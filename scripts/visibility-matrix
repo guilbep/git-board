@@ -1,0 +1,28 @@
+#!/bin/sh
+# The visibility matrix (issue #77; docs/guide/visibility-matrix.md).
+#
+#   scripts/visibility-matrix                     every cell, against the fake forge
+#   scripts/visibility-matrix gh-private-to-gl-public   one cell
+#   scripts/visibility-matrix --real [--keep] [CELL]    github.com and gitlab.epfl.ch
+#
+# The report goes to visibility-matrix.md (--report FILE to change it).
+# The real mode reads its tokens from GB_MATRIX_GITHUB_TOKEN and
+# GB_MATRIX_GITLAB_TOKEN, never from a file.
+set -eu
+cd "$(dirname "$0")/.."
+args="" report=visibility-matrix.md cell=""
+while [ $# -gt 0 ]; do
+	case $1 in
+	--real) args="$args -matrix.real" ;;
+	--keep) args="$args -matrix.keep" ;;
+	--report) report=$2; shift ;;
+	-h|--help) sed -n '2,11p' "$0"; exit 0 ;;
+	-*) echo "unknown option $1" >&2; exit 2 ;;
+	*) cell=$1 ;;
+	esac
+	shift
+done
+case $report in /*) ;; *) report="$PWD/$report" ;; esac
+# the real mode waits on forges: an hour, not go test's ten minutes
+exec go test -count=1 -timeout 60m -v ./internal/matrix/ -run "^TestMatrix\$/^${cell:-.*}\$" \
+	-args -matrix.report "$report" $args

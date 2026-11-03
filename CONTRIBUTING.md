@@ -69,7 +69,12 @@ pre-push hook: wtx's push guard is `.git/hooks/pre-push`.
 
 ## Live tests
 
-Only on the scratch forges: guilbep/git-board-test, guilbep/git-bug-sync-test,
+The visibility matrix (`scripts/visibility-matrix`, issue #77) has its own
+bot accounts and `gb-matrix-*` projects: see
+[docs/guide/visibility-matrix.md](docs/guide/visibility-matrix.md). Its fake
+mode runs in `make ci`.
+
+Otherwise, only on the scratch forges: guilbep/git-board-test, guilbep/git-bug-sync-test,
 gitlab.epfl.ch project 42400, GitHub Project #1. Run the server on a scratch
 clone (`git board serve --addr localhost:<port>`), never on a real board.
 
