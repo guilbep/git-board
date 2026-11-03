@@ -34,7 +34,7 @@ the table.
 
 | What | Command |
 |---|---|
-| Every cell, fake forge | `scripts/visibility-matrix` |
+| Every cell, fake forge | `scripts/visibility-matrix` (or `--fake`) |
 | One cell | `scripts/visibility-matrix gh-private-to-gl-public` (or `gl-internal-alone`) |
 | Every cell, real forges | `scripts/visibility-matrix --real` |
 | Keep the projects and local repositories | `scripts/visibility-matrix --real --keep` |
@@ -57,9 +57,12 @@ the table.
   - A visibility the forge refuses (an instance that forbids public
     projects) makes the cell *unavailable*, not failed.
 
-For the first real run, use `--keep`. The log names each cell's local
-repository: open it with `git board`, open the projects in the browser, and
-walk through the report's checklist. Then delete the projects:
+For the first real run, use `--keep`. The log names each cell's projects
+and local repositories: the board, the git remote, and the fresh clone.
+Open the projects in the browser and the repositories with `git board`,
+then walk through the report's checklist. The run gave the projects to
+sync itself, so the board has no forge settings: what the run said is in
+the report's "The run said" column. Then delete the projects:
 `gh repo delete`, and GitLab's project settings.
 
 ## Accounts and tokens
@@ -70,7 +73,8 @@ person's account or on an EPFL-ENAC repository.
 - **Tokens come from the environment only.** Never put them in a file in a
   repository, or in a command line.
 - **Without both tokens, the run stops before it creates anything.** It
-  never falls back to git's credential helper.
+  never falls back to git's credential helper. Each project's adapter must
+  post as the token's owner, or the cell stops before its first write.
 - **No token is ever written** to the report or the log: any value of the
   two variables is replaced by its name.
 

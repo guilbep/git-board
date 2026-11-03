@@ -78,6 +78,7 @@ func (e *realEnv) project(t *testing.T, c Cell, role string, k Kind) (forge.Forg
 	// the run's suffix: GitLab keeps a deleted project's path for days
 	name := "gb-matrix-" + c.Name() + "-" + role + "-" + e.run
 	var f forge.Forge
+	var err error
 	if k.GitHub() {
 		path := e.ghOwner + "/" + name
 		create := "/user/repos"
@@ -129,6 +130,20 @@ func (e *realEnv) project(t *testing.T, c Cell, role string, k Kind) (forge.Forg
 			t.Fatal(scrub(err.Error()))
 		}
 		f = x
+	}
+	// the adapter must post as the GB_MATRIX_* token's owner, never as
+	// an account git's credential helper holds
+	var owner struct{ Login, Username string }
+	if k.GitHub() {
+		err = e.gh(ctx, "GET", "/user", nil, &owner)
+	} else {
+		err = e.gl(ctx, "GET", "/user", nil, &owner)
+	}
+	if err != nil {
+		t.Fatalf("the token's owner: %v", scrub(err.Error()))
+	}
+	if me, err := f.Me(ctx); err != nil || me.Login != cmp.Or(owner.Login, owner.Username) {
+		t.Fatalf("%s posts as %q (%v), not as the token's owner %q: stopped before any write", name, me.Login, err, cmp.Or(owner.Login, owner.Username))
 	}
 	if v, err := f.Visibility(ctx); err != nil {
 		t.Fatalf("%s's visibility: %v", name, scrub(err.Error()))

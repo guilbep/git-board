@@ -1,7 +1,7 @@
 #!/bin/sh
 # The visibility matrix (issue #77; docs/guide/visibility-matrix.md).
 #
-#   scripts/visibility-matrix                     every cell, against the fake forge
+#   scripts/visibility-matrix [--fake]            every cell, against the fake forge
 #   scripts/visibility-matrix gh-private-to-gl-public   one cell
 #   scripts/visibility-matrix --real [--keep] [CELL]    github.com and gitlab.epfl.ch
 #
@@ -13,6 +13,7 @@ cd "$(dirname "$0")/.."
 args="" report=visibility-matrix.md cell=""
 while [ $# -gt 0 ]; do
 	case $1 in
+	--fake) ;; # the default
 	--real) args="$args -matrix.real" ;;
 	--keep) args="$args -matrix.keep" ;;
 	--report) report=$2; shift ;;

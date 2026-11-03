@@ -71,6 +71,8 @@ func TestMatrix(t *testing.T) {
 			if !*real {
 				t.Parallel()
 			}
+			// a cell that stops (t.Fatal) is still in the report
+			rows[i] = &row{cell: c, fails: []string{"didn't finish: see the test's log"}}
 			r := runCell(t, e, c)
 			rows[i] = &r
 			for _, f := range r.fails {
@@ -201,8 +203,9 @@ func inBoard(b *store.Backend, title, comment string) (string, error) {
 
 const edited = "(edited)"
 
-// dir is a new directory: kept with -matrix.keep, else the test's.
-func dir(t *testing.T) string {
+// dir is a new directory: kept with -matrix.keep, and logged as what,
+// else the test's.
+func dir(t *testing.T, what string) string {
 	if !*keep {
 		return t.TempDir()
 	}
@@ -210,7 +213,7 @@ func dir(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("kept: %s", d)
+	t.Logf("kept, %s: %s", what, d)
 	return d
 }
 
@@ -241,7 +244,7 @@ func runCell(t *testing.T, e env, c Cell) (r row) {
 		return r
 	}
 
-	origin, here := dir(t), dir(t)
+	origin, here := dir(t, "the git remote"), dir(t, "the board")
 	storetest.Git(t, origin, "init", "-q", "--bare")
 	storetest.Git(t, here, "init", "-q")
 	storetest.Git(t, here, "config", "user.name", "matrix")
@@ -289,7 +292,7 @@ func runCell(t *testing.T, e env, c Cell) (r row) {
 		}
 	}
 
-	clone := dir(t)
+	clone := dir(t, "the fresh clone")
 	storetest.Git(t, clone, "clone", "-q", origin, ".")
 	cb := storetest.Open(t, clone)
 	if issues, err := cb.ListIssues(); err != nil {
@@ -437,8 +440,9 @@ func render(rows []row, real bool) string {
 		}
 	}
 	b.WriteString("\n## What a human looks at\n\n" +
-		"Run with `--keep`; the log names each cell's local repository. Open it with `git board`, " +
-		"and each forge project in the browser.\n\n")
+		"Run with `--keep`; the log names each cell's projects and local repositories (the board, the git remote, the fresh clone). " +
+		"Open each project in the browser, and the board and the clone with `git board`: they have no forge settings, " +
+		"the run gave the projects to sync itself, so the run's words are the report's \"The run said\" column.\n\n")
 	for _, r := range rows {
 		fmt.Fprintf(&b, "### %s\n\n%s\n", r.cell.Name(), checklist(r.cell))
 	}
@@ -460,7 +464,7 @@ func checklist(c Cell) string {
 		} else {
 			items = append(items,
 				"- [ ] On the "+string(c.Dst)+" project, no "+fromForge+": not its title, not its comment.",
-				"- [ ] The Sync page says the issue wasn't sent to "+string(c.Dst)+", and why. Is publish-private offered? (The run says nothing of it today.)",
+				"- [ ] What the run said (the report's column, the lines the Sync page lists) tells the issue wasn't sent to "+string(c.Dst)+", and why. Is publish-private offered? (Nothing says it today.)",
 				"- [ ] With publish-private on, the next sync sends it.")
 		}
 	}
