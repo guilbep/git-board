@@ -1,8 +1,9 @@
 package issues
 
 import (
+	"bufio"
 	"context"
-	"encoding/json"
+	"encoding/gob"
 	"errors"
 	"net/url"
 	"os"
@@ -156,24 +157,25 @@ func (k *KeptRecords) keep(sum string, recs map[string][]bsync.Record) {
 	k.mu.Unlock()
 }
 
-// keptFile holds the records read1 last kept, by their heads' sum, in
-// the disposable view's folder: a CLI process starts cold, and reading
-// every sync entity again cost it ~80 ms on 20,000 synced issues. A
-// missing, unreadable or other sum's file is read past, never an error.
-type keptFile struct {
+// keptHead opens the file the records read1 last kept, by their heads'
+// sum, in the disposable view's folder: a CLI process starts cold, and
+// reading every sync entity again cost it ~80 ms on 20,000 synced issues.
+// The file is two gob values, this head then the records, so another
+// sum's or another binary's file is read past before its records decode.
+// A missing, unreadable or other sum's file is read past, never an error.
+type keptHead struct {
 	Version int // keptVersion: another binary's file is read past
 	Sum     string
-	Recs    map[string][]bsync.Record
 }
 
 // keptVersion is the file's: change it with Record or the records' fold.
-const keptVersion = 1
+const keptVersion = 2
 
 func (s *Service) keptPath() string {
 	if s.Folder == "" {
 		return ""
 	}
-	return filepath.Join(s.Folder, "v2", "records.json")
+	return filepath.Join(s.Folder, "v2", "records.gob")
 }
 
 func (s *Service) keptOnDisk(sum string) (map[string][]bsync.Record, bool) {
@@ -181,34 +183,40 @@ func (s *Service) keptOnDisk(sum string) (map[string][]bsync.Record, bool) {
 	if p == "" {
 		return nil, false
 	}
-	data, err := os.ReadFile(p)
+	f, err := os.Open(p)
 	if err != nil {
 		return nil, false
 	}
-	var k keptFile
-	if json.Unmarshal(data, &k) != nil || k.Version != keptVersion || k.Sum != sum || k.Recs == nil {
+	defer f.Close()
+	d := gob.NewDecoder(bufio.NewReaderSize(f, 1<<16))
+	var h keptHead
+	if d.Decode(&h) != nil || h.Version != keptVersion || h.Sum != sum {
 		return nil, false
 	}
-	return k.Recs, true
+	// spike: gob decodes an empty Seen or Posted as nil; every reader
+	// only looks keys up, so nil and empty read the same.
+	var recs map[string][]bsync.Record
+	if d.Decode(&recs) != nil || recs == nil {
+		return nil, false
+	}
+	return recs, true
 }
 
 // keepOnDisk writes the file through a temporary one and a rename: a
 // reader sees the old file or the new one. A failed write keeps nothing.
 func (s *Service) keepOnDisk(sum string, recs map[string][]bsync.Record) {
 	p := s.keptPath()
-	if p == "" {
-		return
-	}
-	data, err := json.Marshal(keptFile{Version: keptVersion, Sum: sum, Recs: recs})
-	if err != nil || os.MkdirAll(filepath.Dir(p), 0o755) != nil {
+	if p == "" || os.MkdirAll(filepath.Dir(p), 0o755) != nil {
 		return
 	}
 	f, err := os.CreateTemp(filepath.Dir(p), "records-*.tmp")
 	if err != nil {
 		return
 	}
-	_, err = f.Write(data)
-	if err = errors.Join(err, f.Close()); err == nil {
+	w := bufio.NewWriterSize(f, 1<<16)
+	e := gob.NewEncoder(w)
+	err = errors.Join(e.Encode(keptHead{Version: keptVersion, Sum: sum}), e.Encode(recs), w.Flush(), f.Close())
+	if err == nil {
 		err = os.Rename(f.Name(), p)
 	}
 	if err != nil {

@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"encoding/gob"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -27,7 +28,7 @@ func TestRecordsKeptAcrossProcesses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	kept := filepath.Join(dir, ".git", "board", "v2", "records.json")
+	kept := filepath.Join(dir, ".git", "board", "v2", "records.gob")
 	// ls in a fresh process: what it did, and each issue's forges' URLs
 	process := func(check func(*did)) map[string][]string {
 		t.Helper()
@@ -91,11 +92,16 @@ func TestRecordsKeptAcrossProcesses(t *testing.T) {
 		func() error { return os.WriteFile(kept, []byte("{not json"), 0o644) },
 		func() error { return os.Remove(kept) },
 		func() error { // another binary's file, or another sum's
-			b, err := os.ReadFile(kept)
+			h, err := keptHead(kept)
 			if err != nil {
 				return err
 			}
-			return os.WriteFile(kept, bytes.Replace(b, []byte(`{"Version":1,`), []byte(`{"Version":0,`), 1), 0o644)
+			var b bytes.Buffer
+			h.Version--
+			if err := gob.NewEncoder(&b).Encode(h); err != nil {
+				return err
+			}
+			return os.WriteFile(kept, b.Bytes(), 0o644)
 		},
 	} {
 		if err := broke(); err != nil {
@@ -109,8 +115,21 @@ func TestRecordsKeptAcrossProcesses(t *testing.T) {
 		if len(again) != 2 {
 			t.Errorf("broken file: forges %v, want 2", again)
 		}
-		if b, err := os.ReadFile(kept); err != nil || !json.Valid(b) {
+		if h, err := keptHead(kept); err != nil || h.Sum == "" {
 			t.Errorf("broken file: not kept again (%v)", err)
 		}
 	}
+}
+
+// keptHead is the kept file's head: its version and sum.
+func keptHead(path string) (h struct {
+	Version int
+	Sum     string
+}, err error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return h, err
+	}
+	defer f.Close()
+	return h, gob.NewDecoder(f).Decode(&h)
 }
