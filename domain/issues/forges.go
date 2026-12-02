@@ -82,6 +82,8 @@ func (s *Service) read1(ctx context.Context, notice Notice, now bool) (rd readin
 		}
 		if p := s.keptPath(); p != "" {
 			if k, err := openKeptFile(p, rd.sum); err == nil {
+				// spike: without ReadOnce, each reading opens the file again;
+				// the fallback holds this call's ctx (a CLI process's).
 				if s.Records == nil || !s.Records.Whole { // a process reads what it needs
 					sum := rd.sum
 					rd.kept = &keptSource{k: k, fallback: func() map[string][]bsync.Record {
@@ -91,7 +93,9 @@ func (s *Service) read1(ctx context.Context, notice Notice, now bool) (rd readin
 					return rd
 				}
 				// the server keeps the whole set, never a part of it
-				if recs, err := k.all(); err == nil {
+				recs, err := k.all()
+				k.close()
+				if err == nil {
 					rd.recs = recs
 					s.Records.keep(rd.sum, recs)
 					return rd
@@ -163,6 +167,7 @@ type keptSource struct {
 	fell     bool
 	all      map[string][]bsync.Record // after a fallback
 	linked   map[string][]bsync.Record
+	ones     int // lookups that read one block
 }
 
 func (ks *keptSource) of(id string, full bool) []bsync.Record {
@@ -172,7 +177,12 @@ func (ks *keptSource) of(id string, full bool) []bsync.Record {
 		var rs []bsync.Record
 		var err error
 		switch {
-		case full:
+		case full || (ks.linked == nil && ks.ones < 64):
+			// spike: a caller doesn't say it lists: the first 64 lookups
+			// read their issue's block alone (show, new), then the links
+			// section is read whole (ls, numbering). A landing passes the
+			// intent instead.
+			ks.ones++
 			rs, err = ks.k.full(id)
 		case ks.linked == nil:
 			ks.linked, err = ks.k.links()
@@ -216,6 +226,8 @@ type KeptRecords struct {
 	// Whole: a long-lived process (the server) reads the kept file whole
 	// and keeps it; a CLI process reads only what it needs of it, and
 	// keeps nothing it read from there.
+	// spike: set by the server after app.Open; a landing says it in
+	// app.Options.
 	Whole bool
 	mu    sync.Mutex
 	sum   string

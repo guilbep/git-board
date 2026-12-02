@@ -99,12 +99,13 @@ func TestRecordsKeptAcrossProcesses(t *testing.T) {
 			binary.LittleEndian.PutUint32(b[4:], 0)
 			return os.WriteFile(kept, b, 0o644)
 		},
-		func() error { // a byte of the links section that ls reads
+		func() error { // a byte of the links section and one of the last block: what ls reads
 			b, err := os.ReadFile(kept)
 			if err != nil {
 				return err
 			}
 			b[binary.LittleEndian.Uint32(b[28:])+1] ^= 0xff
+			b[len(b)-1] ^= 0xff
 			return os.WriteFile(kept, b, 0o644)
 		},
 	} {

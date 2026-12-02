@@ -31,6 +31,9 @@ import (
 //
 // A str is a u32 length and its bytes. Any read past a bound, a crc that
 // doesn't match, or a block that doesn't decode is errBadKept.
+// spike: the link fields are stored twice (links and full) and the ids
+// three times: 11.2 MB for 7.0 MB of JSON on 20k issues. A landing keeps
+// Seen/Posted alone in full, and drops the per-record Issue.
 var errBadKept = errors.New("the kept records don't read")
 
 const (
@@ -188,6 +191,7 @@ func (r *rbuf) link() bsync.Record {
 // its sections read on demand.
 type keptIndex struct {
 	f                                            io.ReaderAt
+	close                                        func() error
 	n                                            int
 	repo                                         string
 	crcLinks                                     uint32
@@ -196,6 +200,9 @@ type keptIndex struct {
 }
 
 // openKept reads f's header, index and ids (size bytes long), for sum.
+// spike: it reads, CRCs and sort-checks the whole index and ids (~1.3 MB
+// on 20k issues) on each open, so show isn't a pure seek; a landing reads
+// the index's probes alone and checks the found entry.
 func openKept(f io.ReaderAt, size int64, sum string) (*keptIndex, error) {
 	var h [headerSize]byte
 	if size < headerSize {
@@ -295,6 +302,7 @@ func (k *keptIndex) links() (map[string][]bsync.Record, error) {
 }
 
 // all are every issue's records, whole: what the server keeps.
+// spike: one ReadAt per issue; one read of the full section is cheaper.
 func (k *keptIndex) all() (map[string][]bsync.Record, error) {
 	out := make(map[string][]bsync.Record, k.n)
 	for i := range k.n {
@@ -310,8 +318,8 @@ func (k *keptIndex) all() (map[string][]bsync.Record, error) {
 
 // openKeptFile opens the file at p for sum; the file stays open while
 // the process reads it.
-// spike: the file is never closed (a CLI process exits; the server reads
-// it whole once).
+// spike: a CLI process never closes it (it exits); the server reads it
+// whole and closes it.
 func openKeptFile(p, sum string) (*keptIndex, error) {
 	f, err := os.Open(p)
 	if err != nil {
@@ -321,6 +329,7 @@ func openKeptFile(p, sum string) (*keptIndex, error) {
 	if err == nil {
 		var k *keptIndex
 		if k, err = openKept(f, st.Size(), sum); err == nil {
+			k.close = f.Close
 			return k, nil
 		}
 	}
