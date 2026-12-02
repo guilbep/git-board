@@ -13,3 +13,6 @@ PROMPT.sent.md
 .claude/worktrees/
 opencode.json
 perf-results/
+
+# macOS
+.DS_Store
