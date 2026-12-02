@@ -52,6 +52,9 @@ type Service struct {
 	// Records, when set, keeps the forges' records while the sync
 	// entities stay (KeptRecords). Nil reads them each time.
 	Records *KeptRecords
+	// RecordRows, when set, keeps the records across processes, by the
+	// sync heads' sum (the view's, kernel.Records). Nil: none kept.
+	RecordRows kernel.Records
 }
 
 // KeptList is the issues a List built, and the board's version they were
@@ -218,6 +221,7 @@ func (s *Service) build(ctx context.Context, dir people.Directory) ([]Issue, err
 		s.notice("%s %s: %v", b.Kind, b.ID, b.Err)
 	}
 	rd := s.reading(ctx, s.notice, true)
+	rd.links() // every issue's, in one read
 	_, end := obs.Start(ctx, "issues build", obs.Int("issues", int64(len(rows))))
 	defer end(nil)
 	list := make([]Issue, 0, len(rows))
@@ -359,7 +363,7 @@ func (s *Service) issue(id kernel.ID, r *Row, dir people.Directory, rd reading) 
 	if r.Status == Closed {
 		is.ClosedAt = time.Unix(r.Closed, 0)
 	}
-	is.forged(rd.recs[string(id)])
+	is.forged(rd.of(string(id), false))
 	is.Shown = is.ShownTitle()
 	is.numbered(rd.cnt)
 	is.AuthorLogins = dir.Names(r.Author)

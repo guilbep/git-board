@@ -1,8 +1,8 @@
 package app
 
 import (
-	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -17,7 +17,7 @@ import (
 )
 
 // A CLI process starts cold: the sync entities' records it read are kept
-// in the view's folder, by their heads' sum, so the next process on an
+// in the view's database, by their heads' sum, so the next process on an
 // unchanged board reads no sync entity; a changed one, or a kept file
 // that doesn't read, reads them again.
 func TestRecordsKeptAcrossProcesses(t *testing.T) {
@@ -27,7 +27,17 @@ func TestRecordsKeptAcrossProcesses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	kept := filepath.Join(dir, ".git", "board", "v2", "records.json")
+	kept := filepath.Join(dir, ".git", "board", "v2", "view.db")
+	// sql runs q on the view's database, between processes
+	sqlOn := func(q string) error {
+		db, err := sql.Open("sqlite", "file:"+kept+"?_pragma=busy_timeout(5000)")
+		if err != nil {
+			return err
+		}
+		defer db.Close()
+		_, err = db.Exec(q)
+		return err
+	}
 	// ls in a fresh process: what it did, and each issue's forges' URLs
 	process := func(check func(*did)) map[string][]string {
 		t.Helper()
@@ -86,17 +96,18 @@ func TestRecordsKeptAcrossProcesses(t *testing.T) {
 		t.Errorf("changed: forges %v, want %v and %s", got, first, u)
 	}
 
-	// (3) a corrupt kept file, then a missing one: read again, kept again
+	// (3) a corrupt view, missing records, another binary's or another
+	// sum's: read again, kept again
 	for _, broke := range []func() error{
-		func() error { return os.WriteFile(kept, []byte("{not json"), 0o644) },
-		func() error { return os.Remove(kept) },
-		func() error { // another binary's file, or another sum's
-			b, err := os.ReadFile(kept)
-			if err != nil {
-				return err
+		func() error {
+			for _, f := range []string{kept, kept + "-wal", kept + "-shm"} {
+				os.Remove(f)
 			}
-			return os.WriteFile(kept, bytes.Replace(b, []byte(`{"Version":1,`), []byte(`{"Version":0,`), 1), 0o644)
+			return os.WriteFile(kept, []byte("{not a database"), 0o644)
 		},
+		func() error { return sqlOn("DROP TABLE rec_meta") },
+		func() error { return sqlOn("UPDATE rec_meta SET version = 0") },
+		func() error { return sqlOn("UPDATE rec_meta SET sum = 'another'") },
 	} {
 		if err := broke(); err != nil {
 			t.Fatal(err)
@@ -109,8 +120,12 @@ func TestRecordsKeptAcrossProcesses(t *testing.T) {
 		if len(again) != 2 {
 			t.Errorf("broken file: forges %v, want 2", again)
 		}
-		if b, err := os.ReadFile(kept); err != nil || !json.Valid(b) {
-			t.Errorf("broken file: not kept again (%v)", err)
+		var n int
+		db, _ := sql.Open("sqlite", "file:"+kept)
+		err := db.QueryRow("SELECT count(*) FROM rec_meta WHERE version = 1 AND EXISTS (SELECT 1 FROM rec_links)").Scan(&n)
+		db.Close()
+		if err != nil || n != 1 {
+			t.Errorf("broken file: not kept again (%d, %v)", n, err)
 		}
 	}
 }
