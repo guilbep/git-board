@@ -425,11 +425,20 @@ func (r *run) isPublic(key string) bool {
 // beyond its members, as a public or an internal project is, and origin
 // names a project that isn't public.
 func (r *run) blocked(p *project, origins ...*kernel.Origin) bool {
-	if p.vis == forge.Private || r.opt.PublishPrivate {
+	return Blocked(p.vis, r.opt.PublishPrivate, r.isPublic, origins...)
+}
+
+// Blocked says whether an operation from origins may not go to a
+// destination of visibility dest: one read beyond its members (public or
+// internal) takes nothing whose origin names a project isPublic says
+// isn't, unless publishPrivate. A forge run asks it of each project, a
+// push of the board of the git remote's forge (app/remote.go).
+func Blocked(dest forge.Visibility, publishPrivate bool, isPublic func(key string) bool, origins ...*kernel.Origin) bool {
+	if dest == forge.Private || publishPrivate {
 		return false
 	}
 	for _, o := range origins {
-		if o != nil && !r.isPublic(o.Forge) {
+		if o != nil && !isPublic(o.Forge) {
 			return true
 		}
 	}

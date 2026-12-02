@@ -538,6 +538,22 @@ Deletions are never propagated, either way.
   `publish-private` is set. Between two internal projects, nothing goes
   either. The cost, if that's too strict: private to internal needs
   `publish-private`.
+- **A git remote is a destination too.** `git board push`, Sync's git
+  step and `push --prune` send all of `refs/board/*`, so the rule applies
+  to the whole push: when the board holds a sync entity, the forge behind
+  the remote's push URLs, as resolved and as written (the fetch URL when
+  there is no `pushurl`), is read.
+  If it is public or internal and any operation's `origin` names a project
+  that isn't public (one not configured counts as not public), the push is
+  refused, unless `publish-private` is set. An `origin` that names the
+  remote's own forge project does not count: those issues go back to the
+  project they came from, to the same audience. A board with no sync entity is
+  pushed with no check. A remote that is a local path is pushed with no
+  check. A host that names no forge is pushed, and the note says its
+  visibility went unread. A forge whose visibility can't be read is
+  refused, with the reason. The releases' push (people and release
+  records) isn't checked: neither carries an `origin`, though a person a
+  pull made holds a forge account's login and id.
 
 ## Crash recovery
 

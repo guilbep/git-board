@@ -286,7 +286,8 @@ func (b *Board) dropRefs(ctx context.Context, refs []string, all map[string]stri
 // writes it to a bundle and drops it, then pushes every ref under
 // refs/board/, forced, deleting there what this clone doesn't have. A
 // numbers' counter the remote moved on is taken first, so that no number
-// is handed out twice. Unguarded: it is one of the ways out of a guard.
+// is handed out twice. Out of the reset guard, as one of the ways out of
+// it; not out of the publish guard (publishGuard), whose warning it drops.
 func (b *Board) PushPrune(ctx context.Context, remote string) (ResetReport, error) {
 	var rep ResetReport
 	g, err := b.needGit()
@@ -294,6 +295,9 @@ func (b *Board) PushPrune(ctx context.Context, remote string) (ResetReport, erro
 		return rep, err
 	}
 	if _, err := b.remoteOf(ctx, "git board push", remote); err != nil {
+		return rep, err
+	}
+	if _, err := b.publishGuard(ctx, remote); err != nil {
 		return rep, err
 	}
 	if err := b.fetchResetMark(ctx, remote); err != nil {
