@@ -57,7 +57,8 @@ compat: ## Run git-board over the golden boards and compare with v1's outputs (B
 # The dogfooding job (design.md, section 5; .github/workflows/dogfood.yml
 # runs it daily on this repository's board): a real board read by two
 # binaries, ls --json and show --json of every issue compared with
-# make compat's normalisations (golden TestDogfood). DIR is the
+# make compat's normalisations (golden TestDogfood), less the one known
+# difference: this build's issue JSON has opened_by, v1's has not. DIR is the
 # repository, never written (each binary reads its own copy). OLD is
 # v1's binary, else v1 built from OLD_REF's ./cmd/git-board (default:
 # V1_REF, v1's last commit on main, below); NEW is this checkout's,

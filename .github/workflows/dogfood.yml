@@ -3,7 +3,8 @@
 # fetches the board's refs (refs/board/*, docs/spec/storage.md), builds v1
 # from V1_REF (or the old_ref input) and git-board from this commit, and
 # `make dogfood` diffs ls --json and show --json of every issue, with make
-# compat's normalisations. Any difference fails the job; the differing
+# compat's normalisations. Any difference but the one known (the issue
+# JSON's opened_by, which v1 has not) fails the job; the differing
 # outputs and their diff are uploaded. Daily, and by hand. It writes
 # nothing: no push, no tag, nothing fetched but the board.
 name: dogfood
