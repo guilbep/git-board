@@ -23,7 +23,8 @@ func TestLogRedacts(t *testing.T) {
 			t.Errorf("the log holds %s:\n%s", secret, logs)
 		}
 	}
-	for _, want := range []string{"msg=request method=POST path=/api/issues/" + string(ids[1]) + "/comments status=201 duration=", "bytes=", "query=\"token=REDACTED&x=1\""} {
+	// msg is request, or "slow request" on a slow machine: the line either way
+	for _, want := range []string{" method=POST path=/api/issues/" + string(ids[1]) + "/comments status=201 duration=", "bytes=", "query=\"token=REDACTED&x=1\""} {
 		if !strings.Contains(logs, want) {
 			t.Errorf("no %q in:\n%s", want, logs)
 		}

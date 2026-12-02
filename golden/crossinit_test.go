@@ -30,6 +30,10 @@ func TestCrossInit(t *testing.T) {
 	bin := binary(t)
 	ctx := context.Background()
 	root := t.TempDir()
+	real, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		t.Fatal(err)
+	}
 	home := filepath.Join(root, "home")
 	for _, d := range []string{"home", "out", "a/sub", "b", "c", "d"} {
 		if err := os.MkdirAll(filepath.Join(root, d), 0o755); err != nil {
@@ -50,6 +54,9 @@ func TestCrossInit(t *testing.T) {
 			t.Fatalf("%s: %v", s[1], err)
 		}
 		for _, out := range []*[]byte{&r.Stdout, &r.Stderr} {
+			// the resolved path first: macOS's temp folder is a symlink
+			// (/var -> /private/var), and init prints the path git resolved
+			*out = bytes.ReplaceAll(*out, []byte(real), []byte("$ROOT"))
 			*out = bytes.ReplaceAll(*out, []byte(root), []byte("$ROOT"))
 		}
 		tr.add("in "+s[0]+": "+s[1], r)

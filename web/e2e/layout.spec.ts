@@ -102,10 +102,11 @@ test('the issue side panel resizes by its edge', async ({ page, request }) => {
 test('the expanded issue panel takes the window, its crumb shown', async ({ page, request }) => {
   await identity(request);
   const { id } = await issue(request, 'Expand me');
-  await page.goto('/#/');
-  await page.evaluate(() => localStorage.setItem('gb-panel-mode', 'wide'));
+  // the stored mode is read at boot: set before the page's scripts run.
+  // Set after a first page, then a hash change and a reload, the first
+  // page's late route change could drop ?issue= on a slow machine
+  await page.addInitScript(() => localStorage.setItem('gb-panel-mode', 'wide'));
   await page.goto(`/#/?issue=${id}`);
-  await page.reload(); // a hash route keeps the app: the stored mode is read at boot
   const panel = page.locator('.gb-panel');
   await expect(panel).toBeVisible();
   const vw = page.viewportSize()!.width;

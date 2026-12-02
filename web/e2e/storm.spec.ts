@@ -25,17 +25,21 @@ async function patch(r: APIRequestContext, id: string, data: object) {
 
 // remaining: what the list's "N more" says is left to load (rows shown
 // are windowed: their count says nothing of how many are loaded)
-const remaining = async (page: Page) => {
-  const b = page.locator('.row-more button').last();
-  return (await b.count()) ? Number((await b.textContent())!.replace(/\D/g, '')) : 0;
-};
+// read in one step: the table loads the next page by itself as its end
+// comes near, and the button goes with the last page
+const remaining = (page: Page) =>
+  page.evaluate(() => {
+    const b = [...document.querySelectorAll('.row-more button')].pop();
+    return b ? Number(b.textContent!.replace(/\D/g, '')) : 0;
+  });
 
 // past: "more" until over n rows are loaded
 async function past(page: Page, n: number) {
   const total = await remaining(page) + (await page.locator(ROWS).count());
   for (let i = 0; i < 30 && (await remaining(page)) && total - (await remaining(page)) <= n; i++) {
     const left = await remaining(page);
-    await page.locator('.row-more button').last().click();
+    // the table may have loaded this page already: then no button is left to click
+    await page.locator('.row-more button').last().click({ timeout: 2000 }).catch(() => {});
     await expect.poll(() => remaining(page)).toBeLessThan(left);
   }
 }
@@ -69,6 +73,7 @@ test.beforeAll(async () => {
 test.afterAll(() => r.dispose());
 
 test('a long table, idle, does no work', async ({ page }) => {
+  test.slow(); // 25 steps of 950 ms of waits, after every page is loaded: over 30 s on a slow runner
   const errs = errors(page);
   await page.goto(`${longBoard}/#/?filter=is:closed`);
   await expect(page.locator(ROWS).first()).toBeVisible();
