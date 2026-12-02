@@ -200,7 +200,7 @@ func (s *Service) thread(st *State, r *Row, log []kernel.Entry, dir people.Direc
 			e.Meta = nil
 		}
 	}
-	if rd.now {
+	if rd.now && rd.texts { // a links-only reading would mark every field pending
 		for _, r := range rd.recs[string(st.ID)] {
 			s.pending(&th, st, r, from, changed)
 		}

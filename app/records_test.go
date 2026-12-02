@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/gob"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -91,18 +92,7 @@ func TestRecordsKeptAcrossProcesses(t *testing.T) {
 	for _, broke := range []func() error{
 		func() error { return os.WriteFile(kept, []byte("{not json"), 0o644) },
 		func() error { return os.Remove(kept) },
-		func() error { // another binary's file, or another sum's
-			h, err := keptHead(kept)
-			if err != nil {
-				return err
-			}
-			var b bytes.Buffer
-			h.Version--
-			if err := gob.NewEncoder(&b).Encode(h); err != nil {
-				return err
-			}
-			return os.WriteFile(kept, b.Bytes(), 0o644)
-		},
+		func() error { return older[map[string][]bsync.Record](kept) }, // another binary's file
 	} {
 		if err := broke(); err != nil {
 			t.Fatal(err)
@@ -115,21 +105,73 @@ func TestRecordsKeptAcrossProcesses(t *testing.T) {
 		if len(again) != 2 {
 			t.Errorf("broken file: forges %v, want 2", again)
 		}
-		if h, err := keptHead(kept); err != nil || h.Sum == "" {
+		if h, err := keptHeadOf(kept); err != nil || h.Sum == "" {
 			t.Errorf("broken file: not kept again (%v)", err)
 		}
 	}
+
+	// (4) an older texts file beside good links: ls reads no entity, a
+	// thread reads them again and keeps the texts again
+	texts := filepath.Join(filepath.Dir(kept), "texts.gob")
+	want, err := keptHeadOf(texts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := older[map[string][]struct{ Seen, Posted map[string]string }](texts); err != nil {
+		t.Fatal(err)
+	}
+	process(func(w *did) { w.within(t, "ls with an older texts file", limits{"loads": 0, "entities": 0}) })
+	b, err = Open(t.Context(), dir, Options{Who: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := counting(t, func(ctx context.Context) error {
+		_, err := b.Issues.Threads(ctx, []kernel.ID{kernel.ID(one)})
+		return err
+	})
+	b.Close()
+	if w.Loads.Load() == 0 {
+		t.Errorf("older texts file: a thread read no entity (%v)", w)
+	}
+	if h, err := keptHeadOf(texts); err != nil || h != want {
+		t.Errorf("older texts file: kept again as %+v (%v), want %+v", h, err, want)
+	}
 }
 
-// keptHead is the kept file's head: its version and sum.
-func keptHead(path string) (h struct {
+// keptHead is a kept file's head: its version and sum.
+type keptHead struct {
 	Version int
 	Sum     string
-}, err error) {
+}
+
+func keptHeadOf(path string) (h keptHead, err error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return h, err
 	}
 	defer f.Close()
 	return h, gob.NewDecoder(f).Decode(&h)
+}
+
+// older writes the kept file at path again, its records whole, as an
+// older binary's: its version one less.
+func older[T any](path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	var h keptHead
+	var v T
+	d := gob.NewDecoder(f)
+	err = errors.Join(d.Decode(&h), d.Decode(&v), f.Close())
+	if err != nil {
+		return err
+	}
+	h.Version--
+	var b bytes.Buffer
+	e := gob.NewEncoder(&b)
+	if err := errors.Join(e.Encode(h), e.Encode(v)); err != nil {
+		return err
+	}
+	return os.WriteFile(path, b.Bytes(), 0o644)
 }

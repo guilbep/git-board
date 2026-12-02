@@ -25,6 +25,8 @@ type reading struct {
 	recs map[string][]bsync.Record
 	sum  string // the sync entities' versions, for a cache's key
 	now  bool
+	// texts: the records hold Seen and Posted, which pending reads
+	texts bool
 }
 
 // readKey is what a reading was asked for: texts asks for each record's
@@ -68,7 +70,7 @@ type readOnce struct {
 }
 
 func (s *Service) read1(ctx context.Context, notice Notice, now, texts bool) (rd reading) {
-	rd = reading{cnt: s.counter(ctx, notice), now: now}
+	rd = reading{cnt: s.counter(ctx, notice), now: now, texts: texts}
 	defer func() { // the counter's GitHub repository, from the records too
 		if rd.cnt != nil {
 			c := s.withRepo(*rd.cnt, rd.recs)
@@ -91,7 +93,11 @@ func (s *Service) read1(ctx context.Context, notice Notice, now, texts bool) (rd
 		}
 		if recs, ok := s.keptOnDisk(rd.sum, texts); ok {
 			rd.recs = recs
-			if texts { // never a partial set kept as the whole board's
+			// spike: a links-only hit is never kept in s.Records (a
+			// partial set isn't the board's), so a server that only lists
+			// decodes links.gob on each request until a thread read keeps
+			// the whole set or the sum changes.
+			if texts {
 				s.Records.keep(rd.sum, recs)
 			}
 			return rd
@@ -183,6 +189,10 @@ type keptHead struct {
 // keptTexts are a record's texts, in the texts file.
 type keptTexts struct{ Seen, Posted map[string]string }
 
+// spike: main's records.json is left in the folder, never removed.
+// spike: the two files are one pair by their head's sum alone; the texts
+// are matched to the links by issue and index, checked by length only.
+//
 // keptVersion is the files': change it with Record or the records' fold.
 const keptVersion = 3
 
