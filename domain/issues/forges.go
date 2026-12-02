@@ -2,8 +2,12 @@ package issues
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"net/url"
+	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -76,6 +80,11 @@ func (s *Service) read1(ctx context.Context, notice Notice, now bool) (rd readin
 			rd.recs = recs
 			return rd
 		}
+		if recs, ok := s.keptOnDisk(rd.sum); ok {
+			rd.recs = recs
+			s.Records.keep(rd.sum, recs)
+			return rd
+		}
 		broken := false
 		rd.recs, err = bsync.Records(ctx, s.Board, func(id kernel.ID, err error) {
 			broken = true
@@ -84,9 +93,12 @@ func (s *Service) read1(ctx context.Context, notice Notice, now bool) (rd readin
 			}
 		})
 		if err == nil {
-			cleanNumbers(rd.recs, notice)
+			aside := cleanNumbers(rd.recs, notice)
 			if !broken {
 				s.Records.keep(rd.sum, rd.recs)
+				if !aside { // the next process tells them again
+					s.keepOnDisk(rd.sum, rd.recs)
+				}
 			}
 		}
 	}
@@ -96,11 +108,13 @@ func (s *Service) read1(ctx context.Context, notice Notice, now bool) (rd readin
 	return rd
 }
 
-// cleanNumbers leaves aside a record's forge number that isn't one.
-func cleanNumbers(all map[string][]bsync.Record, notice Notice) {
+// cleanNumbers leaves aside a record's forge number that isn't one, and
+// says whether it left any.
+func cleanNumbers(all map[string][]bsync.Record, notice Notice) (aside bool) {
 	for _, recs := range all {
 		for i, r := range recs {
 			if r.Number != "" && !isNumber(r.Number) {
+				aside = true
 				if notice != nil {
 					notice("sync %s: issue %s's forge number %q isn't one, left aside", r.Forge, r.Issue, r.Number)
 				}
@@ -108,6 +122,7 @@ func cleanNumbers(all map[string][]bsync.Record, notice Notice) {
 			}
 		}
 	}
+	return aside
 }
 
 // KeptRecords are the sync entities' records as read1 last read them, by
@@ -139,6 +154,66 @@ func (k *KeptRecords) keep(sum string, recs map[string][]bsync.Record) {
 	k.mu.Lock()
 	k.sum, k.recs = sum, recs
 	k.mu.Unlock()
+}
+
+// keptFile holds the records read1 last kept, by their heads' sum, in
+// the disposable view's folder: a CLI process starts cold, and reading
+// every sync entity again cost it ~80 ms on 20,000 synced issues. A
+// missing, unreadable or other sum's file is read past, never an error.
+type keptFile struct {
+	Version int // keptVersion: another binary's file is read past
+	Sum     string
+	Recs    map[string][]bsync.Record
+}
+
+// keptVersion is the file's: change it with Record or the records' fold.
+const keptVersion = 1
+
+func (s *Service) keptPath() string {
+	if s.Folder == "" {
+		return ""
+	}
+	return filepath.Join(s.Folder, "v2", "records.json")
+}
+
+func (s *Service) keptOnDisk(sum string) (map[string][]bsync.Record, bool) {
+	p := s.keptPath()
+	if p == "" {
+		return nil, false
+	}
+	data, err := os.ReadFile(p)
+	if err != nil {
+		return nil, false
+	}
+	var k keptFile
+	if json.Unmarshal(data, &k) != nil || k.Version != keptVersion || k.Sum != sum || k.Recs == nil {
+		return nil, false
+	}
+	return k.Recs, true
+}
+
+// keepOnDisk writes the file through a temporary one and a rename: a
+// reader sees the old file or the new one. A failed write keeps nothing.
+func (s *Service) keepOnDisk(sum string, recs map[string][]bsync.Record) {
+	p := s.keptPath()
+	if p == "" {
+		return
+	}
+	data, err := json.Marshal(keptFile{Version: keptVersion, Sum: sum, Recs: recs})
+	if err != nil || os.MkdirAll(filepath.Dir(p), 0o755) != nil {
+		return
+	}
+	f, err := os.CreateTemp(filepath.Dir(p), "records-*.tmp")
+	if err != nil {
+		return
+	}
+	_, err = f.Write(data)
+	if err = errors.Join(err, f.Close()); err == nil {
+		err = os.Rename(f.Name(), p)
+	}
+	if err != nil {
+		os.Remove(f.Name())
+	}
 }
 
 // forged sets where the issue is on forges, from its records, and its
