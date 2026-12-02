@@ -296,6 +296,9 @@ func (b *Board) PushPrune(ctx context.Context, remote string) (ResetReport, erro
 	if _, err := b.remoteOf(ctx, "git board push", remote); err != nil {
 		return rep, err
 	}
+	if _, err := b.publishGuard(ctx, remote); err != nil {
+		return rep, err
+	}
 	if err := b.fetchResetMark(ctx, remote); err != nil {
 		return rep, err
 	}

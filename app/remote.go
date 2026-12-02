@@ -2,11 +2,18 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
+	gosync "sync"
 
+	"github.com/guilbep/git-board/domain/issues"
+	"github.com/guilbep/git-board/domain/issues/issuesync"
+	"github.com/guilbep/git-board/forge"
+	"github.com/guilbep/git-board/kernel"
 	"github.com/guilbep/git-board/store/git"
+	bsync "github.com/guilbep/git-board/sync"
 )
 
 // A git remote's board: fetch, pull and push (storage.md, Fetch and
@@ -111,6 +118,10 @@ func (b *Board) Push(ctx context.Context, remote string) (string, error) {
 	if err := b.resetGuard(ctx, remote); err != nil {
 		return "", err
 	}
+	warn, err := b.publishGuard(ctx, remote)
+	if err != nil {
+		return "", err
+	}
 	if err := g.Push(ctx, remote, Kinds...); err != nil {
 		if msg := err.Error(); strings.Contains(msg, "non-fast-forward") || strings.Contains(msg, "fetch first") {
 			return "", fmt.Errorf("%s has changes this repository doesn't have: git board pull first", remote)
@@ -118,14 +129,121 @@ func (b *Board) Push(ctx context.Context, remote string) (string, error) {
 		return "", err
 	}
 	if remote != NumbersRemote {
-		return "", nil
+		return warn, nil
 	}
 	n, err := b.numberIssues(ctx, remote)
+	note := ""
 	switch {
-	case err != nil || n == 0:
-		return "", err
+	case err != nil:
+		return warn, err
 	case n == 1:
-		return "numbered 1 issue", nil
+		note = "numbered 1 issue"
+	case n > 1:
+		note = fmt.Sprintf("numbered %d issues", n)
 	}
-	return fmt.Sprintf("numbered %d issues", n), nil
+	if warn != "" && note != "" {
+		return warn + "; " + note, nil
+	}
+	return warn + note, nil
+}
+
+// publishGuard refuses a push of the board to remote that would publish
+// what came from a forge that isn't public (sync.md, Nothing private
+// published): the remote's forge, found from its URLs, is public or
+// internal, and an operation's origin names a project that isn't public,
+// or isn't configured. publish-private lifts it. A board with no sync
+// entity holds nothing of a forge: no check. A local path is allowed; a
+// host that names no forge too, warn saying so; a forge whose visibility
+// can't be read is refused.
+func (b *Board) publishGuard(ctx context.Context, remote string) (warn string, err error) {
+	if b.Config.Forges.PublishPrivate {
+		return "", nil
+	}
+	synced, err := b.Kernel.Store().Heads(ctx, bsync.Kind.Name())
+	if err != nil || len(synced) == 0 {
+		return "", err
+	}
+	var urls []string
+	for _, args := range [][]string{
+		{"remote", "get-url", "--push", "--all", remote},
+		{"config", "--get-all", "remote." + remote + ".pushurl"},
+		{"config", "--get-all", "remote." + remote + ".url"},
+	} {
+		out, _ := gitRun(ctx, b.Dir, args...) // no pushurl is no error of the push's
+		for _, u := range strings.Fields(out) {
+			urls = append(urls, NoCredentials(u))
+		}
+	}
+	// ponytail: the URLs as written too, as foundForges reads them: an
+	// insteadOf alias is checked both ways, failing closed
+	dests, skips := forge.Discover(urls)
+	if len(skips) > 0 {
+		warn = "pushed to a host that names no forge, its visibility unread: " + strings.Join(skips, "; ")
+	}
+	var origins, public map[string]bool
+	for _, t := range dests {
+		f, err := OpenForge(ctx, t)
+		var vis forge.Visibility
+		if err == nil {
+			vis, err = f.Visibility(ctx)
+		}
+		if err != nil {
+			return "", fmt.Errorf("pushing the board to %s: %s/%s's visibility can't be read (%w), and the board holds what forges synced: set publish-private under [forges] in .git-board.toml to push it anyway", remote, t.Host, t.Project, err)
+		}
+		if vis == forge.Private {
+			continue
+		}
+		if origins == nil {
+			if origins, err = b.originForges(ctx); err != nil {
+				return "", err
+			}
+			public = b.publicForges(ctx)
+		}
+		isPublic := func(key string) bool { return public[key] || key == f.Key() && vis == forge.Public }
+		for key := range origins {
+			if issuesync.Blocked(vis, false, isPublic, &kernel.Origin{Forge: key}) {
+				return "", fmt.Errorf("pushing the board to %s: %s/%s is %s, and the board holds what %s, which isn't public, synced; nothing private is published: set publish-private under [forges] in .git-board.toml to push it anyway", remote, t.Host, t.Project, vis, key)
+			}
+		}
+	}
+	return warn, nil
+}
+
+// originForges are the forges the board's issues' operations came from.
+func (b *Board) originForges(ctx context.Context) (map[string]bool, error) {
+	var mu gosync.Mutex
+	keys := map[string]bool{}
+	var errs []error
+	err := issues.Kind.Logs(ctx, b.Kernel, func(_ kernel.ID, log []kernel.Entry, err error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if err != nil {
+			errs = append(errs, err)
+			return
+		}
+		for _, e := range log {
+			if e.Origin != nil {
+				keys[e.Origin.Forge] = true
+			}
+		}
+	})
+	return keys, errors.Join(append(errs, err)...)
+}
+
+// publicForges are the keys of the configured forges read public: one
+// that can't be opened or read counts as not public.
+// ponytail: opens every configured forge on a push to a public remote; a
+// key kept in the sync entity would spare the calls if that grows slow
+func (b *Board) publicForges(ctx context.Context) map[string]bool {
+	public := map[string]bool{}
+	for _, t := range b.Config.Forges.List {
+		f, err := OpenForge(ctx, t)
+		if err != nil {
+			continue
+		}
+		if vis, err := f.Visibility(ctx); err == nil && vis == forge.Public {
+			public[f.Key()] = true
+		}
+	}
+	return public
 }
