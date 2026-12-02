@@ -147,7 +147,10 @@ page's `Run`, `Env` and `Normalise`; the cases are `ls --json`, `ls
 is:closed --json` and `show <id> --json` of every issue in
 `refs/board/issue/`. Exit codes and stdout are compared; stderr is kept
 beside, not compared (git-board words its errors anew). There is no
-allowed list: a difference fails, and its outputs go to `DOGFOOD_OUT`.
+allowed list, and one known difference: the issue JSON's `opened_by`,
+which v1 never printed, is taken out of git-board's stdout before the
+compare (`withoutOpenedBy`). Any other difference fails, and its outputs
+go to `DOGFOOD_OUT`.
 `.github/workflows/dogfood.yml` runs it daily on this repository's
 board. No v0.11 release is its baseline: none has `show`, nor `ls
 --json`'s `closed_at` and `comments`.

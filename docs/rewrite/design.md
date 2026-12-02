@@ -922,8 +922,10 @@ written, nothing is fetched or pushed), and `ls --json`, `ls is:closed
 compared through make compat's `Run`, `Env` and `Normalise`
 ([compat.md](compat.md#dogfooding)): exit code and stdout. `OLD` is v1's
 binary, else v1 built from `OLD_REF` (`git archive`, no worktree; the
-newest `v0.11.*` tag by default); `NEW` v2's, else built now. A difference
-fails it, and the differing outputs and their diff go to `DOGFOOD_OUT`
+`V1_REF` by default, v1's last commit); `NEW` v2's, else built now. A
+difference fails it, but for the issue JSON's `opened_by`, which v1 never
+printed and is taken out of `NEW`'s stdout first; the differing outputs
+and their diff go to `DOGFOOD_OUT`
 (`dogfood-out/dogfood.diff`). It reads boards kept in git: a clone whose
 `board.datastore` names PostgreSQL or a folder is refused.
 `.github/workflows/dogfood.yml` runs it daily (and by hand, with an
