@@ -545,7 +545,9 @@ Deletions are never propagated, either way.
   there is no `pushurl`), is read.
   If it is public or internal and any operation's `origin` names a project
   that isn't public (one not configured counts as not public), the push is
-  refused, unless `publish-private` is set. A board with no sync entity is
+  refused, unless `publish-private` is set. An `origin` that names the
+  remote's own forge project does not count: those issues go back to the
+  project they came from, to the same audience. A board with no sync entity is
   pushed with no check. A remote that is a local path is pushed with no
   check. A host that names no forge is pushed, and the note says its
   visibility went unread. A forge whose visibility can't be read is

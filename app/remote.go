@@ -151,7 +151,8 @@ func (b *Board) Push(ctx context.Context, remote string) (string, error) {
 // what came from a forge that isn't public (sync.md, Nothing private
 // published): the remote's forge, found from its URLs, is public or
 // internal, and an operation's origin names a project that isn't public,
-// or isn't configured. publish-private lifts it. A board with no sync
+// or isn't configured; the remote's own project doesn't count.
+// publish-private lifts it. A board with no sync
 // entity holds nothing of a forge: no check. A local path is allowed; a
 // host that names no forge too, warn saying so; a forge whose visibility
 // can't be read is refused.
@@ -200,7 +201,9 @@ func (b *Board) publishGuard(ctx context.Context, remote string) (warn string, e
 			}
 			public = b.publicForges(ctx)
 		}
-		isPublic := func(key string) bool { return public[key] || key == f.Key() && vis == forge.Public }
+		// the remote's own project's issues go back where they came from,
+		// to the same audience: they don't count
+		isPublic := func(key string) bool { return public[key] || key == f.Key() }
 		for key := range origins {
 			if issuesync.Blocked(vis, false, isPublic, &kernel.Origin{Forge: key}) {
 				return "", fmt.Errorf("pushing the board to %s: %s/%s is %s, and the board holds what %s, which isn't public, synced; nothing private is published: set publish-private under [forges] in .git-board.toml to push it anyway", remote, t.Host, t.Project, vis, key)

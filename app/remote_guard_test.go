@@ -97,11 +97,32 @@ func TestPushGuard(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
-	// an internal project isn't public as a source, the remote's own
-	// issues included: publish-private pushes them
-	t.Run("internal remote, its own issues: refused", func(t *testing.T) {
+	// the remote's own issues go back to the project they came from, with
+	// the same audience
+	t.Run("internal remote, its own issues: pushed", func(t *testing.T) {
 		open(forge.Internal, false)
 		b := pushBoard(t, ghURL, "github.com/acme/pub")
+		if _, err := b.Push(t.Context(), "pub"); err != nil {
+			t.Fatal(err)
+		}
+	})
+	t.Run("internal remote, its own issues and a private project's: refused", func(t *testing.T) {
+		open(forge.Internal, false)
+		b := pushBoard(t, ghURL, "github.com/acme/pub")
+		other := fake.New(secret)
+		other.Add(forge.Issue{Author: forge.Account{ID: "8", Login: "bob"}, Title: "Other", Body: "from another private project"})
+		if _, err := b.SyncForges(t.Context(), WayPull, ForgeRun{Forges: []NamedForge{{Name: "other", Forge: other}}}); err != nil {
+			t.Fatal(err)
+		}
+		_, err := b.Push(t.Context(), "pub")
+		refused(t, err)
+		if !strings.Contains(err.Error(), secret) {
+			t.Fatalf("err = %v, want the other project named", err)
+		}
+	})
+	t.Run("internal remote, another internal project's issues: refused", func(t *testing.T) {
+		open(forge.Internal, false)
+		b := pushBoard(t, ghURL, "github.com/acme/other")
 		_, err := b.Push(t.Context(), "pub")
 		refused(t, err)
 	})
