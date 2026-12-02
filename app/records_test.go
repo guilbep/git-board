@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"os"
@@ -89,6 +90,13 @@ func TestRecordsKeptAcrossProcesses(t *testing.T) {
 	for _, broke := range []func() error{
 		func() error { return os.WriteFile(kept, []byte("{not json"), 0o644) },
 		func() error { return os.Remove(kept) },
+		func() error { // another binary's file, or another sum's
+			b, err := os.ReadFile(kept)
+			if err != nil {
+				return err
+			}
+			return os.WriteFile(kept, bytes.Replace(b, []byte(`{"Version":1,`), []byte(`{"Version":0,`), 1), 0o644)
+		},
 	} {
 		if err := broke(); err != nil {
 			t.Fatal(err)
