@@ -164,6 +164,7 @@ func renderFiles(ctx context.Context, dir string, m *md.Store) error {
 		return err
 	}
 	defer v.Close()
+	// spike: no RecordRows: this render reads the sync entities, where it read records.json
 	svc := &issues.Service{Board: kb, Schema: schema, Avatars: people.Forge, Folder: m.Folder()}
 	return mdfiles.Open(m.Dir(), m.Folder(), m.LockFiles, svc, func(string, ...any) {}).Render(ctx)
 }

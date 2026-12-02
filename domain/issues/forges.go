@@ -80,6 +80,9 @@ func (s *Service) read1(ctx context.Context, notice Notice, now bool) (rd readin
 			return rd
 		}
 		if s.RecordRows != nil { // read from the view as asked, the entities on a miss
+			// spike: a hit never fills s.Records: the server reads SQLite on
+			// each request (files.go's Heads scans every link each call,
+			// Threads one transaction per issue), where main kept the set whole
 			// spike: keeps read1's ctx for the reads it makes later
 			rd.kept = &keptRows{ctx: ctx, s: s, notice: notice, sum: rd.sum, of: map[string][]bsync.Record{}}
 			return rd
@@ -160,6 +163,8 @@ type keptRows struct {
 // recordsVersion is the rows': change it with Record or the records' fold.
 const recordsVersion = 1
 
+// spike: all or nothing: any one read's error reads every entity again
+// and rewrites every row.
 func (k *keptRows) miss() map[string][]bsync.Record {
 	if !k.read {
 		k.read = true
@@ -246,6 +251,7 @@ type recordTexts struct {
 
 // keepRows replaces the view's records with recs, at sum. A failed write
 // keeps nothing: the next process reads the entities again.
+// spike: an older binary's records.json is left in the folder, unread.
 func (s *Service) keepRows(ctx context.Context, sum string, recs map[string][]bsync.Record) {
 	if s.RecordRows == nil {
 		return
