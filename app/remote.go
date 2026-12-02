@@ -163,19 +163,20 @@ func (b *Board) publishGuard(ctx context.Context, remote string) (warn string, e
 	if err != nil || len(synced) == 0 {
 		return "", err
 	}
-	var urls []string
-	for _, args := range [][]string{
-		{"remote", "get-url", "--push", "--all", remote},
-		{"config", "--get-all", "remote." + remote + ".pushurl"},
-		{"config", "--get-all", "remote." + remote + ".url"},
-	} {
+	read := func(args ...string) []string {
 		out, _ := gitRun(ctx, b.Dir, args...) // no pushurl is no error of the push's
-		for _, u := range strings.Fields(out) {
-			urls = append(urls, NoCredentials(u))
-		}
+		return strings.Fields(out)
 	}
-	// ponytail: the URLs as written too, as foundForges reads them: an
-	// insteadOf alias is checked both ways, failing closed
+	// the push URLs as resolved and as written: an insteadOf alias is
+	// checked both ways, failing closed; the fetch URL only with no pushurl
+	written := read("config", "--get-all", "remote."+remote+".pushurl")
+	if len(written) == 0 {
+		written = read("config", "--get-all", "remote."+remote+".url")
+	}
+	var urls []string
+	for _, u := range append(read("remote", "get-url", "--push", "--all", remote), written...) {
+		urls = append(urls, NoCredentials(u))
+	}
 	dests, skips := forge.Discover(urls)
 	if len(skips) > 0 {
 		warn = "pushed to a host that names no forge, its visibility unread: " + strings.Join(skips, "; ")

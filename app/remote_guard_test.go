@@ -21,10 +21,10 @@ func (unreadable) Visibility(context.Context) (forge.Visibility, error) {
 
 // pushBoard is a board in a throwaway repository with a remote "pub",
 // written as url and pushed to a bare repository through insteadOf (no url:
-// the bare repository's path itself). synced pulls one issue from a
-// private forge first, so the board holds a sync entity and an operation
-// whose origin is that forge's.
-func pushBoard(t *testing.T, url string, synced bool) *Board {
+// the bare repository's path itself). A src pulls one issue from the
+// forge of that key first, so the board holds a sync entity and an
+// operation whose origin is src; none leaves the board with no sync entity.
+func pushBoard(t *testing.T, url, src string) *Board {
 	t.Helper()
 	dir, bare := t.TempDir(), filepath.Join(t.TempDir(), "pub.git")
 	git := func(args ...string) {
@@ -46,8 +46,8 @@ func pushBoard(t *testing.T, url string, synced bool) *Board {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { b.Close() })
-	if synced {
-		src := fake.New("gitlab.example.com/team/secret")
+	if src != "" {
+		src := fake.New(src)
 		src.Add(forge.Issue{Author: forge.Account{ID: "7", Login: "ann"}, Title: "Private", Body: "from a private project"})
 		if _, err := b.SyncForges(t.Context(), WayPull, ForgeRun{Forges: []NamedForge{{Name: "secret", Forge: src}}}); err != nil {
 			t.Fatal(err)
@@ -59,7 +59,7 @@ func pushBoard(t *testing.T, url string, synced bool) *Board {
 // A push of the board to a git remote, guarded as a forge is (sync.md,
 // Nothing private published). Serial: it swaps OpenForge.
 func TestPushGuard(t *testing.T) {
-	const ghURL = "https://github.com/acme/pub.git"
+	const ghURL, secret = "https://github.com/acme/pub.git", "gitlab.example.com/team/secret"
 	calls := 0
 	open := func(vis forge.Visibility, fail bool) {
 		OpenForge = func(_ context.Context, f forge.Table) (forge.Forge, error) {
@@ -83,22 +83,52 @@ func TestPushGuard(t *testing.T) {
 
 	t.Run("public remote, private origin: refused", func(t *testing.T) {
 		open(forge.Public, false)
-		b := pushBoard(t, ghURL, true)
+		b := pushBoard(t, ghURL, secret)
 		_, err := b.Push(t.Context(), "pub")
 		refused(t, err)
 		if !strings.Contains(err.Error(), "gitlab.example.com/team/secret") {
 			t.Fatalf("err = %v, want the private forge named", err)
 		}
 	})
+	t.Run("public remote, its own issues: pushed", func(t *testing.T) {
+		open(forge.Public, false)
+		b := pushBoard(t, ghURL, "github.com/acme/pub")
+		if _, err := b.Push(t.Context(), "pub"); err != nil {
+			t.Fatal(err)
+		}
+	})
+	// an internal project isn't public as a source, the remote's own
+	// issues included: publish-private pushes them
+	t.Run("internal remote, its own issues: refused", func(t *testing.T) {
+		open(forge.Internal, false)
+		b := pushBoard(t, ghURL, "github.com/acme/pub")
+		_, err := b.Push(t.Context(), "pub")
+		refused(t, err)
+	})
+	t.Run("local push URL, forge fetch URL: pushed, no forge call", func(t *testing.T) {
+		open(forge.Public, false)
+		calls = 0
+		b := pushBoard(t, "", secret)
+		if out, err := exec.Command("git", "-C", b.Dir, "remote", "set-url", "pub", ghURL).CombinedOutput(); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		if out, err := exec.Command("git", "-C", b.Dir, "remote", "set-url", "--push", "pub", b.Dir+"/../pub.git").CombinedOutput(); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		_, _ = b.Push(t.Context(), "pub")
+		if calls != 0 {
+			t.Fatalf("%d forge calls", calls)
+		}
+	})
 	t.Run("internal remote, private origin: refused", func(t *testing.T) {
 		open(forge.Internal, false)
-		b := pushBoard(t, ghURL, true)
+		b := pushBoard(t, ghURL, secret)
 		_, err := b.Push(t.Context(), "pub")
 		refused(t, err)
 	})
 	t.Run("publish-private: pushed", func(t *testing.T) {
 		open(forge.Public, false)
-		b := pushBoard(t, ghURL, true)
+		b := pushBoard(t, ghURL, secret)
 		b.Config.Forges.PublishPrivate = true
 		if _, err := b.Push(t.Context(), "pub"); err != nil {
 			t.Fatal(err)
@@ -106,7 +136,7 @@ func TestPushGuard(t *testing.T) {
 	})
 	t.Run("private remote: pushed", func(t *testing.T) {
 		open(forge.Private, false)
-		b := pushBoard(t, ghURL, true)
+		b := pushBoard(t, ghURL, secret)
 		if _, err := b.Push(t.Context(), "pub"); err != nil {
 			t.Fatal(err)
 		}
@@ -114,7 +144,7 @@ func TestPushGuard(t *testing.T) {
 	t.Run("local path: pushed, no forge call", func(t *testing.T) {
 		open(forge.Public, false)
 		calls = 0
-		b := pushBoard(t, "", true)
+		b := pushBoard(t, "", secret)
 		if _, err := b.Push(t.Context(), "pub"); err != nil || calls != 0 {
 			t.Fatalf("err %v, %d forge calls", err, calls)
 		}
@@ -122,7 +152,7 @@ func TestPushGuard(t *testing.T) {
 	t.Run("unknown host: pushed, with a warning", func(t *testing.T) {
 		open(forge.Public, false)
 		calls = 0
-		b := pushBoard(t, "https://git.example.com/acme/pub.git", true)
+		b := pushBoard(t, "https://git.example.com/acme/pub.git", secret)
 		note, err := b.Push(t.Context(), "pub")
 		if err != nil || calls != 0 || !strings.Contains(note, "git.example.com") {
 			t.Fatalf("note %q, err %v, %d forge calls", note, err, calls)
@@ -130,7 +160,7 @@ func TestPushGuard(t *testing.T) {
 	})
 	t.Run("unreadable visibility: refused", func(t *testing.T) {
 		open(forge.Public, true)
-		b := pushBoard(t, ghURL, true)
+		b := pushBoard(t, ghURL, secret)
 		_, err := b.Push(t.Context(), "pub")
 		refused(t, err)
 		if !strings.Contains(err.Error(), "403") {
@@ -140,14 +170,14 @@ func TestPushGuard(t *testing.T) {
 	t.Run("no sync entity: pushed, no forge call", func(t *testing.T) {
 		open(forge.Public, false)
 		calls = 0
-		b := pushBoard(t, ghURL, false)
+		b := pushBoard(t, ghURL, "")
 		if _, err := b.Push(t.Context(), "pub"); err != nil || calls != 0 {
 			t.Fatalf("err %v, %d forge calls", err, calls)
 		}
 	})
 	t.Run("push --prune: refused", func(t *testing.T) {
 		open(forge.Public, false)
-		b := pushBoard(t, ghURL, true)
+		b := pushBoard(t, ghURL, secret)
 		_, err := b.PushPrune(t.Context(), "pub")
 		refused(t, err)
 		if errors.Is(err, ErrNoStartOver) {
