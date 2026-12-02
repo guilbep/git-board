@@ -52,6 +52,13 @@ type Service struct {
 	// Records, when set, keeps the forges' records while the sync
 	// entities stay (KeptRecords). Nil reads them each time.
 	Records *KeptRecords
+	// RecordRows, when set, keeps the records across processes, by the
+	// sync heads' sum (the view's, kernel.Records). Nil: none kept.
+	RecordRows kernel.Records
+	// Long is a long-lived process (the server): it reads RecordRows whole
+	// once per sum and keeps them in Records; else each reading reads the
+	// rows it is asked for.
+	Long bool
 }
 
 // KeptList is the issues a List built, and the board's version they were
@@ -165,6 +172,27 @@ type ListReq struct {
 // List answers the issues r.Filter matches, oldest first (by creation,
 // then id), as v1's ls lists them before its --sort.
 func (s *Service) List(ctx context.Context, r ListReq) ([]Issue, error) {
+	list, _, err := s.list(ctx, r, false)
+	return list, err
+}
+
+// ListLate is List for a caller that sorts, cuts and prints: when the
+// filter reads no forge (free text, number:), the issues come without
+// what their forges give (Forges, GithubURL, Shown, a Number from a
+// forge), and forge gives it to the issues the caller keeps, before it
+// reads any of it. forge does nothing when the issues came with theirs.
+func (s *Service) ListLate(ctx context.Context, r ListReq) (list []Issue, forge func([]Issue), err error) {
+	return s.list(ctx, r, true)
+}
+
+// forgesRead says a filter reads an issue's forges: free text (its
+// number, itself), number:, follows: (a followed view's filter).
+func forgesRead(conds []Condition) bool {
+	return slices.ContainsFunc(conds, func(c Condition) bool { return c.Kind == QText || c.Kind == QNumber || c.Kind == QFollows })
+}
+
+func (s *Service) list(ctx context.Context, r ListReq, late bool) ([]Issue, func([]Issue), error) {
+	forge := func([]Issue) {}
 	ctx = s.Board.Snapshot(ctx)
 	if r.Today.IsZero() {
 		r.Today = time.Now()
@@ -174,17 +202,36 @@ func (s *Service) List(ctx context.Context, r ListReq) ([]Issue, error) {
 	if !kept {
 		var err error
 		if dir, err = people.Read(ctx, s.Board, s.Avatars); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	// the free text's hits first: a first build then indexes as it reads
 	conds, me, err := s.prepare(ctx, dir, r, true)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	if !kept {
-		if list, err = s.build(ctx, dir); err != nil {
-			return nil, err
+	switch {
+	case kept:
+	case late && !forgesRead(conds): // without forges: not kept
+		rd := s.reading(ctx, s.notice, true)
+		bare := rd
+		bare.bare = true
+		if list, err = s.build(ctx, dir, bare); err != nil {
+			return nil, nil, err
+		}
+		// ponytail: every link in one read, for -L 10 too; read by issue
+		// when a short list shows slow
+		forge = func(l []Issue) {
+			links := rd.links()
+			for i := range l {
+				l[i].forged(links[l[i].ID])
+				l[i].Shown = l[i].ShownTitle()
+				l[i].numbered(rd.cnt)
+			}
+		}
+	default:
+		if list, err = s.build(ctx, dir, s.reading(ctx, s.notice, true)); err != nil {
+			return nil, nil, err
 		}
 		s.Kept.keep(version, dir, list)
 	}
@@ -192,7 +239,7 @@ func (s *Service) List(ctx context.Context, r ListReq) ([]Issue, error) {
 	if slices.ContainsFunc(conds, func(c Condition) bool { return c.Kind == QFollows }) {
 		f, err := s.following(ctx, dir, me, list, r.Today)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		for i := range conds {
 			if conds[i].Kind == QFollows {
@@ -200,12 +247,12 @@ func (s *Service) List(ctx context.Context, r ListReq) ([]Issue, error) {
 			}
 		}
 	}
-	return s.keep(list, conds, me, r.Today), nil
+	return s.keep(list, conds, me, r.Today), forge, nil
 }
 
 // build is every issue, as a list shows it, oldest first, from the
 // view's rows.
-func (s *Service) build(ctx context.Context, dir people.Directory) ([]Issue, error) {
+func (s *Service) build(ctx context.Context, dir people.Directory, rd reading) ([]Issue, error) {
 	rows, err := Kind.List(ctx, s.Board, kernel.Query{Sort: "created"})
 	if err != nil {
 		return nil, fmt.Errorf("listing the issues: %w", err)
@@ -217,7 +264,9 @@ func (s *Service) build(ctx context.Context, dir people.Directory) ([]Issue, err
 	for _, b := range broken {
 		s.notice("%s %s: %v", b.Kind, b.ID, b.Err)
 	}
-	rd := s.reading(ctx, s.notice, true)
+	if !rd.bare {
+		rd.links() // every issue's, in one read
+	}
 	_, end := obs.Start(ctx, "issues build", obs.Int("issues", int64(len(rows))))
 	defer end(nil)
 	list := make([]Issue, 0, len(rows))
@@ -359,7 +408,7 @@ func (s *Service) issue(id kernel.ID, r *Row, dir people.Directory, rd reading) 
 	if r.Status == Closed {
 		is.ClosedAt = time.Unix(r.Closed, 0)
 	}
-	is.forged(rd.recs[string(id)])
+	is.forged(rd.of(string(id), false))
 	is.Shown = is.ShownTitle()
 	is.numbered(rd.cnt)
 	is.AuthorLogins = dir.Names(r.Author)

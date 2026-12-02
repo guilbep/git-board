@@ -28,7 +28,7 @@ func TestNumberBelowStartOneRepo(t *testing.T) {
 		var is Issue
 		is.forged(recs[id])
 		svc := &Service{GitHub: fallback}
-		c = svc.withRepo(c, recs)
+		c = svc.withRepo(c, func() string { return oneRepo(recs) })
 		return c.NumberOf(id, is.Forges)
 	}
 	c := Counter{Prefix: "P", Start: 100, ByID: map[string]int{}}
@@ -55,7 +55,7 @@ func TestNumberBelowStartOneRepo(t *testing.T) {
 	// one repo on the whole board: its numbers, as before
 	one := map[string][]bsync.Record{x: {gh("o/a", "5")}, y: {gh("o/a", "6")}}
 	svc := &Service{}
-	if r := svc.withRepo(c, one).GitHub; r != "o/a" {
+	if r := svc.withRepo(c, func() string { return oneRepo(one) }).GitHub; r != "o/a" {
 		t.Fatalf("one repo: %q", r)
 	}
 	// a number at start or above isn't the issue's own

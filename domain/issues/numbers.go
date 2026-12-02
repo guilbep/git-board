@@ -131,7 +131,7 @@ func gitHubRepo(u string) string {
 // (s.GitHub), else the one github.com repository the sync records link
 // to. Links to two, and none named: none, rather than one number on two
 // issues, or an issue's number that moves when it is linked again.
-func (s *Service) withRepo(c Counter, recs map[string][]bsync.Record) Counter {
+func (s *Service) withRepo(c Counter, repo func() string) Counter {
 	if c.GitHub != "" {
 		return c
 	}
@@ -139,20 +139,27 @@ func (s *Service) withRepo(c Counter, recs map[string][]bsync.Record) Counter {
 		c.GitHub = s.GitHub
 		return c
 	}
+	c.GitHub = repo()
+	return c
+}
+
+// oneRepo is the one github.com repository recs link to, else "": none,
+// or two.
+func oneRepo(recs map[string][]bsync.Record) string {
+	one := ""
 	for _, rs := range recs {
 		for _, r := range rs {
 			repo := gitHubRepo(r.URL)
 			switch {
-			case repo == "" || repo == c.GitHub:
-			case c.GitHub == "":
-				c.GitHub = repo
+			case repo == "" || repo == one:
+			case one == "":
+				one = repo
 			default:
-				c.GitHub = ""
-				return c
+				return ""
 			}
 		}
 	}
-	return c
+	return one
 }
 
 // Format is a number as people write it: CO2-3075.
@@ -276,8 +283,8 @@ func (s *Service) Number(ctx context.Context) (int, error) {
 		if err != nil {
 			return 0, err
 		}
-		recs := s.reading(ctx, s.notice, false).recs
-		todo, err := s.unnumbered(ctx, s.withRepo(cnt, recs), recs)
+		rd := s.reading(ctx, s.notice, false)
+		todo, err := s.unnumbered(ctx, s.withRepo(cnt, rd.repo), rd.links())
 		if err != nil || len(todo) == 0 {
 			return 0, err
 		}
@@ -328,6 +335,6 @@ func (s *Service) unnumbered(ctx context.Context, c Counter, recs map[string][]b
 // number below the start being an issue's own: what a counter kept
 // elsewhere (origin's) numbers next.
 func (s *Service) Unnumbered(ctx context.Context, c Counter) ([]string, error) {
-	recs := s.reading(ctx, s.notice, false).recs
-	return s.unnumbered(ctx, s.withRepo(c, recs), recs)
+	rd := s.reading(ctx, s.notice, false)
+	return s.unnumbered(ctx, s.withRepo(c, rd.repo), rd.links())
 }

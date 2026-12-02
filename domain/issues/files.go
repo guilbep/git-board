@@ -42,6 +42,7 @@ func (s *Service) Heads(ctx context.Context) ([]Head, string, error) {
 		return nil, "", err
 	}
 	rd := s.reading(ctx, s.notice, true)
+	rd.links() // every issue's, in one read
 	h := sha256.New()
 	for _, p := range ps {
 		h.Write([]byte(string(p.ID) + " " + string(p.Version) + "\n"))

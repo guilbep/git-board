@@ -14,6 +14,7 @@ import (
 	"github.com/guilbep/git-board/domain/people"
 	"github.com/guilbep/git-board/kernel"
 	"github.com/guilbep/git-board/store/git"
+	"github.com/guilbep/git-board/tools/boardgen"
 	"github.com/guilbep/git-board/view"
 )
 
@@ -144,6 +145,64 @@ func TestColumnsAsTabwriter(t *testing.T) {
 		tabs(&want, rows)
 		if got.String() != want.String() {
 			t.Errorf("writeColumns(%q) =\n%q\ntabwriter:\n%q", rows, got.String(), want.String())
+		}
+	}
+}
+
+// ls gives the issues their forges when it prints what they give: JSON
+// with all its fields or one of theirs, the table's title once the
+// project numbers its issues; else it reads none.
+func TestPrintsForges(t *testing.T) {
+	t.Parallel()
+	plain, counted := []issues.Issue{{ID: "a"}}, []issues.Issue{{ID: "a"}, {ID: "b", Counted: true}}
+	for _, c := range []struct {
+		json string
+		list []issues.Issue
+		want bool
+	}{
+		{"", plain, false},
+		{"", counted, true},
+		{"true", plain, true},
+		{"id,title,status", counted, false},
+		{"id,forges", plain, true},
+		{"github_url", plain, true},
+		{"shown_title", plain, true},
+		{"number", plain, true},
+	} {
+		js := &jsonOut{fields: c.json, valid: jsonFields(issues.Issue{})}
+		if err := js.prepare(); err != nil {
+			t.Fatal(err)
+		}
+		if got := printsForges(c.list, js); got != c.want {
+			t.Errorf("--json %q, counted %v: %v, want %v", c.json, len(c.list) > 1, got, c.want)
+		}
+	}
+}
+
+// ls -L prints the forges of the issues it keeps, given after the cut:
+// the same as without -L. It chdirs (-C): serial.
+func TestLsForgesAfterLimit(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "board")
+	if _, err := boardgen.Git(ctx, dir, boardgen.Options{Issues: 10, Seed: 1, Forge: true, Synced: true}); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	ls := func(args ...string) []issues.Issue {
+		t.Helper()
+		out, errs, code := run(t, append([]string{"-C", dir, "ls", "--json", "id,forges,shown_title"}, args...)...)
+		var got []issues.Issue
+		if code != 0 || json.Unmarshal([]byte(out), &got) != nil {
+			t.Fatalf("ls %v: exit %d: %s%s", args, code, out, errs)
+		}
+		return got
+	}
+	all, cut := ls(), ls("-L", "2")
+	if len(cut) != 2 || len(cut[0].Forges) == 0 {
+		t.Fatalf("ls -L 2: %+v, want 2 issues with their forges", cut)
+	}
+	for i := range cut {
+		if a, b := fmt.Sprint(cut[i]), fmt.Sprint(all[i]); a != b {
+			t.Errorf("ls -L 2: %s, want %s", a, b)
 		}
 	}
 }

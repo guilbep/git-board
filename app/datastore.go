@@ -164,6 +164,8 @@ func renderFiles(ctx context.Context, dir string, m *md.Store) error {
 		return err
 	}
 	defer v.Close()
-	svc := &issues.Service{Board: kb, Schema: schema, Avatars: people.Forge, Folder: m.Folder()}
+	// the records the render's first read keeps in this throwaway view
+	// serve its next (Heads, then Threads)
+	svc := &issues.Service{Board: kb, Schema: schema, Avatars: people.Forge, Folder: m.Folder(), RecordRows: v}
 	return mdfiles.Open(m.Dir(), m.Folder(), m.LockFiles, svc, func(string, ...any) {}).Render(ctx)
 }

@@ -73,7 +73,7 @@ func New(ctx context.Context, o Options) (*Server, error) {
 	open := o.Open
 	if open == nil {
 		open = func(ctx context.Context, dir string) (*app.Board, error) {
-			return app.Open(ctx, dir, app.Options{Who: true, Notice: func(format string, args ...any) {
+			return app.Open(ctx, dir, app.Options{Who: true, Server: true, Notice: func(format string, args ...any) {
 				s.log.Warn(strings.TrimPrefix(sprintf(format, args...), "warning: "))
 			}})
 		}

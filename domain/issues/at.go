@@ -74,6 +74,7 @@ func (s *Service) ListAt(ctx context.Context, r ListReq, at time.Time) ([]Issue,
 	}
 	slices.SortFunc(reads, func(a, b read) int { return strings.Compare(string(a.id), string(b.id)) })
 	rdg := s.reading(ctx, notice, false)
+	rdg.links() // every issue's, in one read
 	var list []Issue
 	for _, rd := range reads {
 		err := rd.err
