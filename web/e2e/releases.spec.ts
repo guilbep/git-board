@@ -35,7 +35,7 @@ test('a release cut from the page, its page, its notes, a comment and a yank', a
   expect(set.ok(), await set.text()).toBeTruthy();
   try {
     await page.goto('/#/releases');
-    await expect(page.getByRole('link', { name: 'Releases' })).toHaveClass(/active/);
+    await expect(page.getByRole('link', { name: 'Releases', exact: true })).toHaveClass(/active/);
     await expect(page.locator('.gb-env')).toHaveCount(2);
     await expect(page.getByText('No release tag yet.')).toBeVisible();
 
