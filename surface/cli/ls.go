@@ -6,6 +6,7 @@ import (
 
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -66,15 +67,29 @@ func list(cmd *cobra.Command, req issues.ListReq, at time.Time, group, sort stri
 	firstPull(cmd, b)
 
 	var found []issues.Issue
+	forge := func([]issues.Issue) {} // ListAt's come with their forges
 	if at.IsZero() {
-		found, err = b.issues.List(ctx, req)
+		found, forge, err = b.issues.ListLate(ctx, req)
 	} else {
 		found, err = b.issues.ListAt(ctx, req, at)
 	}
 	if err != nil {
 		return err
 	}
-	return render(cmd.OutOrStdout(), found, group, sort, limit, md, js, b.issues.Schema)
+	return render(cmd.OutOrStdout(), found, group, sort, limit, md, js, b.issues.Schema, forge)
+}
+
+// forgeFields are the JSON fields an issue's forges give (ListLate).
+var forgeFields = []string{"github_url", "forges", "shown_title", "number"}
+
+// printsForges says what render prints of list reads its forges: JSON's
+// fields, or the table's title (Headline) once the project numbers its
+// issues.
+func printsForges(list []issues.Issue, js *jsonOut) bool {
+	if js.on() {
+		return js.keep == nil || slices.ContainsFunc(js.keep, func(f string) bool { return slices.Contains(forgeFields, f) })
+	}
+	return slices.ContainsFunc(list, func(is issues.Issue) bool { return is.Counted })
 }
 
 func newView() *cobra.Command {
@@ -117,12 +132,21 @@ func needsMe(filter string) bool {
 
 // render prints issues as a table, Markdown or JSON, sorted, cut and
 // grouped. JSON is the flat sorted list.
-func render(out io.Writer, list []issues.Issue, group, sortSpec string, limit int, md bool, js *jsonOut, s *issues.Schema) error {
+// forge gives the issues their forges (issues.ListLate): before a sort
+// by title, else after the cut, when what is printed reads them.
+func render(out io.Writer, list []issues.Issue, group, sortSpec string, limit int, md bool, js *jsonOut, s *issues.Schema, forge func([]issues.Issue)) error {
+	early := strings.HasPrefix(strings.TrimSpace(sortSpec)+" ", "title ")
+	if early {
+		forge(list)
+	}
 	if err := s.Sort(list, sortSpec); err != nil {
 		return err
 	}
 	if limit > 0 && len(list) > limit {
 		list = list[:limit]
+	}
+	if !early && printsForges(list, js) {
+		forge(list)
 	}
 	if js.on() {
 		return js.write(out, list)

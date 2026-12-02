@@ -25,6 +25,7 @@ type reading struct {
 	kept *keptRows                 // else read from the view as asked
 	sum  string                    // the sync entities' versions, for a cache's key
 	now  bool
+	bare bool // of reads none: a list's forges come later (ListLate)
 }
 
 // reading is the board's counter and records. Records that don't read
@@ -125,6 +126,9 @@ func (s *Service) entities(ctx context.Context, notice Notice, sum string) (map[
 // of are an issue's records; texts says Seen and Posted are wanted too,
 // else they may be left out.
 func (rd reading) of(id string, texts bool) []bsync.Record {
+	if rd.bare {
+		return nil
+	}
 	if rd.kept == nil {
 		return rd.recs[id]
 	}

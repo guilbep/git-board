@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -214,5 +216,69 @@ func TestServerKeepsRecordsWhole(t *testing.T) {
 	}
 	if n := c.reads.Load(); n != 1 {
 		t.Errorf("row reads %d, want 1: the set read whole once, then kept", n)
+	}
+}
+
+// A command's list whose filter reads no forge reads no kept record; its
+// forges, given after to the issues it prints, are what List gives them.
+// A filter that reads forges (free text) reads them first.
+func TestListLateReadsNoLinks(t *testing.T) {
+	t.Parallel()
+	dir := filepath.Join(t.TempDir(), "board")
+	if _, err := boardgen.Git(t.Context(), dir, boardgen.Options{Issues: 20, Seed: 1, Forge: true, Synced: true}); err != nil {
+		t.Fatal(err)
+	}
+	b, err := Open(t.Context(), dir, Options{Who: true}) // keeps the rows
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := b.Issues.List(t.Context(), issues.ListReq{Filter: issues.DefaultFilter})
+	b.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	late := func(filter string) ([]issues.Issue, func([]issues.Issue), *countRows) {
+		t.Helper()
+		b, err := Open(t.Context(), dir, Options{Who: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { b.Close() })
+		c := &countRows{Records: b.Issues.RecordRows}
+		b.Issues.RecordRows = c
+		list, forge, err := b.Issues.ListLate(t.Context(), issues.ListReq{Filter: filter})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return list, forge, c
+	}
+	list, forge, c := late(issues.DefaultFilter)
+	if n := c.reads.Load(); n != 0 {
+		t.Errorf("plain list: %d row reads, want 0", n)
+	}
+	if slices.ContainsFunc(list, func(is issues.Issue) bool { return len(is.Forges) > 0 }) {
+		t.Error("plain list: forges before forge")
+	}
+	if len(list) != len(want) || len(list) < 3 {
+		t.Fatalf("plain list: %d issues, want %d (3 at least)", len(list), len(want))
+	}
+	forge(list[:3])
+	if n := c.reads.Load(); n != 1 {
+		t.Errorf("forge: %d row reads, want 1", n)
+	}
+	for i := range 3 {
+		if !reflect.DeepEqual(list[i], want[i]) {
+			t.Errorf("forged %s:\n%+v\nwant\n%+v", want[i].ID, list[i], want[i])
+		}
+	}
+
+	word := strings.Fields(want[0].Title)[0]
+	list, _, c = late(word)
+	if c.reads.Load() == 0 {
+		t.Errorf("free text %q: no row read before the filter", word)
+	}
+	if !slices.ContainsFunc(list, func(is issues.Issue) bool { return len(is.Forges) > 0 }) {
+		t.Errorf("free text %q: no issue with its forges", word)
 	}
 }
