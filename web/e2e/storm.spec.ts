@@ -69,6 +69,7 @@ test.beforeAll(async () => {
 test.afterAll(() => r.dispose());
 
 test('a long table, idle, does no work', async ({ page }) => {
+  test.slow(); // 25 steps of 950 ms of waits, after every page is loaded: over 30 s on a slow runner
   const errs = errors(page);
   await page.goto(`${longBoard}/#/?filter=is:closed`);
   await expect(page.locator(ROWS).first()).toBeVisible();
