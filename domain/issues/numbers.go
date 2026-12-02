@@ -276,7 +276,7 @@ func (s *Service) Number(ctx context.Context) (int, error) {
 		if err != nil {
 			return 0, err
 		}
-		recs := s.reading(ctx, s.notice, false).recs
+		recs := s.reading(ctx, s.notice, false, false).recs
 		todo, err := s.unnumbered(ctx, s.withRepo(cnt, recs), recs)
 		if err != nil || len(todo) == 0 {
 			return 0, err
@@ -328,6 +328,6 @@ func (s *Service) unnumbered(ctx context.Context, c Counter, recs map[string][]b
 // number below the start being an issue's own: what a counter kept
 // elsewhere (origin's) numbers next.
 func (s *Service) Unnumbered(ctx context.Context, c Counter) ([]string, error) {
-	recs := s.reading(ctx, s.notice, false).recs
+	recs := s.reading(ctx, s.notice, false, false).recs
 	return s.unnumbered(ctx, s.withRepo(c, recs), recs)
 }

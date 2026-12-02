@@ -37,7 +37,7 @@ func (s *Service) ThreadsOf(ctx context.Context, list []Issue, each func(i int, 
 	if err != nil {
 		return err
 	}
-	rd := s.reading(ctx, s.notice, true)
+	rd := s.reading(ctx, s.notice, true, true)
 	heads := make([]kernel.Head, len(list))
 	place := make(map[kernel.ID]int, len(list))
 	for i, is := range list {
@@ -110,7 +110,7 @@ func (s *Service) read(ctx context.Context, name string) (Thread, []kernel.Entry
 	if err != nil {
 		return Thread{}, nil, err
 	}
-	th, err := s.threadOf(id, v, log, dir, s.reading(ctx, s.notice, true))
+	th, err := s.threadOf(id, v, log, dir, s.reading(ctx, s.notice, true, true))
 	if err != nil {
 		return Thread{}, nil, err
 	}

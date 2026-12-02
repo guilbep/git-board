@@ -28,7 +28,7 @@ func TestRecordsKeptAcrossProcesses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	kept := filepath.Join(dir, ".git", "board", "v2", "records.gob")
+	kept := filepath.Join(dir, ".git", "board", "v2", "links.gob")
 	// ls in a fresh process: what it did, and each issue's forges' URLs
 	process := func(check func(*did)) map[string][]string {
 		t.Helper()

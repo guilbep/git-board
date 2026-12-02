@@ -217,7 +217,7 @@ func (s *Service) build(ctx context.Context, dir people.Directory) ([]Issue, err
 	for _, b := range broken {
 		s.notice("%s %s: %v", b.Kind, b.ID, b.Err)
 	}
-	rd := s.reading(ctx, s.notice, true)
+	rd := s.reading(ctx, s.notice, true, false)
 	_, end := obs.Start(ctx, "issues build", obs.Int("issues", int64(len(rows))))
 	defer end(nil)
 	list := make([]Issue, 0, len(rows))

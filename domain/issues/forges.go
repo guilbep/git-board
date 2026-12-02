@@ -27,20 +27,28 @@ type reading struct {
 	now  bool
 }
 
+// readKey is what a reading was asked for: texts asks for each record's
+// Seen and Posted too, which only a thread's pending marks read.
+type readKey struct{ now, texts bool }
+
 // reading is the board's counter and records. Records that don't read
-// are told to notice: the issues show without their forges.
-func (s *Service) reading(ctx context.Context, notice Notice, now bool) reading {
+// are told to notice: the issues show without their forges. Without
+// texts the records may lack Seen and Posted.
+func (s *Service) reading(ctx context.Context, notice Notice, now, texts bool) reading {
 	o, _ := ctx.Value(readOnceKey{}).(*readOnce)
 	if o == nil {
-		return s.read1(ctx, notice, now)
+		return s.read1(ctx, notice, now, texts)
 	}
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if rd, ok := o.kept[now]; ok {
+	if rd, ok := o.kept[readKey{now, true}]; ok {
 		return rd
 	}
-	rd := s.read1(ctx, notice, now)
-	o.kept[now] = rd
+	if rd, ok := o.kept[readKey{now, texts}]; ok {
+		return rd
+	}
+	rd := s.read1(ctx, notice, now, texts)
+	o.kept[readKey{now, texts}] = rd
 	return rd
 }
 
@@ -48,18 +56,18 @@ func (s *Service) reading(ctx context.Context, notice Notice, now bool) reading 
 // lists): the counter and the forges' records are read once for all of
 // them, where each list read them again.
 func ReadOnce(ctx context.Context) context.Context {
-	return context.WithValue(ctx, readOnceKey{}, &readOnce{kept: map[bool]reading{}})
+	return context.WithValue(ctx, readOnceKey{}, &readOnce{kept: map[readKey]reading{}})
 }
 
 type readOnceKey struct{}
 
 type readOnce struct {
 	mu      sync.Mutex
-	kept    map[bool]reading // by now
-	version *string          // the board's, for the kept list (Service.version)
+	kept    map[readKey]reading
+	version *string // the board's, for the kept list (Service.version)
 }
 
-func (s *Service) read1(ctx context.Context, notice Notice, now bool) (rd reading) {
+func (s *Service) read1(ctx context.Context, notice Notice, now, texts bool) (rd reading) {
 	rd = reading{cnt: s.counter(ctx, notice), now: now}
 	defer func() { // the counter's GitHub repository, from the records too
 		if rd.cnt != nil {
@@ -81,9 +89,11 @@ func (s *Service) read1(ctx context.Context, notice Notice, now bool) (rd readin
 			rd.recs = recs
 			return rd
 		}
-		if recs, ok := s.keptOnDisk(rd.sum); ok {
+		if recs, ok := s.keptOnDisk(rd.sum, texts); ok {
 			rd.recs = recs
-			s.Records.keep(rd.sum, recs)
+			if texts { // never a partial set kept as the whole board's
+				s.Records.keep(rd.sum, recs)
+			}
 			return rd
 		}
 		broken := false
@@ -157,71 +167,113 @@ func (k *KeptRecords) keep(sum string, recs map[string][]bsync.Record) {
 	k.mu.Unlock()
 }
 
-// keptHead opens the file the records read1 last kept, by their heads'
+// keptHead heads the files the records read1 last kept, by their heads'
 // sum, in the disposable view's folder: a CLI process starts cold, and
 // reading every sync entity again cost it ~80 ms on 20,000 synced issues.
-// The file is two gob values, this head then the records, so another
-// sum's or another binary's file is read past before its records decode.
-// A missing, unreadable or other sum's file is read past, never an error.
+// Each file is two gob values, this head then its part, so another sum's
+// or another binary's file is read past before its part decodes. The
+// links file holds the records without Seen and Posted, the texts file
+// those, record by record: a list reads the links alone. A missing,
+// unreadable or other sum's file is read past, never an error.
 type keptHead struct {
 	Version int // keptVersion: another binary's file is read past
 	Sum     string
 }
 
-// keptVersion is the file's: change it with Record or the records' fold.
-const keptVersion = 2
+// keptTexts are a record's texts, in the texts file.
+type keptTexts struct{ Seen, Posted map[string]string }
 
-func (s *Service) keptPath() string {
+// keptVersion is the files': change it with Record or the records' fold.
+const keptVersion = 3
+
+func (s *Service) keptPath(name string) string {
 	if s.Folder == "" {
 		return ""
 	}
-	return filepath.Join(s.Folder, "v2", "records.gob")
+	return filepath.Join(s.Folder, "v2", name)
 }
 
-func (s *Service) keptOnDisk(sum string) (map[string][]bsync.Record, bool) {
-	p := s.keptPath()
+// keptPart decodes the part of the file name kept for sum into v.
+func (s *Service) keptPart(name, sum string, v any) bool {
+	p := s.keptPath(name)
 	if p == "" {
-		return nil, false
+		return false
 	}
 	f, err := os.Open(p)
 	if err != nil {
-		return nil, false
+		return false
 	}
 	defer f.Close()
 	d := gob.NewDecoder(bufio.NewReaderSize(f, 1<<16))
 	var h keptHead
-	if d.Decode(&h) != nil || h.Version != keptVersion || h.Sum != sum {
-		return nil, false
-	}
+	return d.Decode(&h) == nil && h.Version == keptVersion && h.Sum == sum && d.Decode(v) == nil
+}
+
+func (s *Service) keptOnDisk(sum string, texts bool) (map[string][]bsync.Record, bool) {
 	// spike: gob decodes an empty Seen or Posted as nil; every reader
 	// only looks keys up, so nil and empty read the same.
 	var recs map[string][]bsync.Record
-	if d.Decode(&recs) != nil || recs == nil {
+	if !s.keptPart("links.gob", sum, &recs) || recs == nil {
 		return nil, false
+	}
+	if !texts {
+		return recs, true
+	}
+	var ts map[string][]keptTexts
+	if !s.keptPart("texts.gob", sum, &ts) || len(ts) != len(recs) {
+		return nil, false
+	}
+	for id, rs := range recs {
+		t := ts[id]
+		if len(t) != len(rs) {
+			return nil, false
+		}
+		for i := range rs {
+			rs[i].Seen, rs[i].Posted = t[i].Seen, t[i].Posted
+		}
 	}
 	return recs, true
 }
 
-// keepOnDisk writes the file through a temporary one and a rename: a
-// reader sees the old file or the new one. A failed write keeps nothing.
+// keepOnDisk writes the texts file, then the links one, each through a
+// temporary file and a rename: a reader sees each old or new, and reads
+// past a pair whose sums differ. A failed write keeps nothing.
 func (s *Service) keepOnDisk(sum string, recs map[string][]bsync.Record) {
-	p := s.keptPath()
+	links := make(map[string][]bsync.Record, len(recs))
+	ts := make(map[string][]keptTexts, len(recs))
+	for id, rs := range recs {
+		l, t := make([]bsync.Record, len(rs)), make([]keptTexts, len(rs))
+		for i, r := range rs {
+			t[i] = keptTexts{r.Seen, r.Posted}
+			r.Seen, r.Posted = nil, nil
+			l[i] = r
+		}
+		links[id], ts[id] = l, t
+	}
+	if s.keepPart("texts.gob", sum, ts) {
+		s.keepPart("links.gob", sum, links)
+	}
+}
+
+func (s *Service) keepPart(name, sum string, v any) bool {
+	p := s.keptPath(name)
 	if p == "" || os.MkdirAll(filepath.Dir(p), 0o755) != nil {
-		return
+		return false
 	}
 	f, err := os.CreateTemp(filepath.Dir(p), "records-*.tmp")
 	if err != nil {
-		return
+		return false
 	}
 	w := bufio.NewWriterSize(f, 1<<16)
 	e := gob.NewEncoder(w)
-	err = errors.Join(e.Encode(keptHead{Version: keptVersion, Sum: sum}), e.Encode(recs), w.Flush(), f.Close())
+	err = errors.Join(e.Encode(keptHead{Version: keptVersion, Sum: sum}), e.Encode(v), w.Flush(), f.Close())
 	if err == nil {
 		err = os.Rename(f.Name(), p)
 	}
 	if err != nil {
 		os.Remove(f.Name())
 	}
+	return err == nil
 }
 
 // forged sets where the issue is on forges, from its records, and its

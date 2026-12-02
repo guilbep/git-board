@@ -73,7 +73,7 @@ func (s *Service) ListAt(ctx context.Context, r ListReq, at time.Time) ([]Issue,
 		return nil, fmt.Errorf("listing the issues: %w", err)
 	}
 	slices.SortFunc(reads, func(a, b read) int { return strings.Compare(string(a.id), string(b.id)) })
-	rdg := s.reading(ctx, notice, false)
+	rdg := s.reading(ctx, notice, false, false)
 	var list []Issue
 	for _, rd := range reads {
 		err := rd.err
@@ -152,5 +152,5 @@ func (s *Service) ShowAt(ctx context.Context, name string, at time.Time) (Thread
 		return Thread{}, err
 	}
 	d := index(&st)
-	return s.thread(&st, &d.Row, then, dir, s.reading(ctx, s.notice, false)), nil
+	return s.thread(&st, &d.Row, then, dir, s.reading(ctx, s.notice, false, true)), nil
 }

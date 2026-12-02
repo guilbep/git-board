@@ -41,7 +41,7 @@ func (s *Service) Heads(ctx context.Context) ([]Head, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
-	rd := s.reading(ctx, s.notice, true)
+	rd := s.reading(ctx, s.notice, true, false)
 	h := sha256.New()
 	for _, p := range ps {
 		h.Write([]byte(string(p.ID) + " " + string(p.Version) + "\n"))
@@ -75,7 +75,7 @@ func (s *Service) Threads(ctx context.Context, ids []kernel.ID) ([]Thread, error
 	if err != nil {
 		return nil, err
 	}
-	rd := s.reading(ctx, s.notice, true)
+	rd := s.reading(ctx, s.notice, true, true)
 	out := make([]Thread, len(ids))
 	at := make(map[kernel.ID]int, len(ids))
 	for i, id := range ids {
