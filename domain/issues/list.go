@@ -359,7 +359,7 @@ func (s *Service) issue(id kernel.ID, r *Row, dir people.Directory, rd reading) 
 	if r.Status == Closed {
 		is.ClosedAt = time.Unix(r.Closed, 0)
 	}
-	is.forged(rd.recs[string(id)])
+	is.forged(rd.links(string(id)))
 	is.Shown = is.ShownTitle()
 	is.numbered(rd.cnt)
 	is.AuthorLogins = dir.Names(r.Author)

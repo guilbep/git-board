@@ -2,7 +2,6 @@ package issues
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/url"
 	"os"
@@ -21,8 +20,9 @@ import (
 // a thread, what waits for a forge: not on a board as it was then.
 type reading struct {
 	cnt  *Counter
-	recs map[string][]bsync.Record
-	sum  string // the sync entities' versions, for a cache's key
+	recs map[string][]bsync.Record // nil when kept is set
+	kept *keptSource               // the kept file, read as asked
+	sum  string                    // the sync entities' versions, for a cache's key
 	now  bool
 }
 
@@ -62,7 +62,7 @@ func (s *Service) read1(ctx context.Context, notice Notice, now bool) (rd readin
 	rd = reading{cnt: s.counter(ctx, notice), now: now}
 	defer func() { // the counter's GitHub repository, from the records too
 		if rd.cnt != nil {
-			c := s.withRepo(*rd.cnt, rd.recs)
+			c := s.withRepo(*rd.cnt, rd)
 			rd.cnt = &c
 		}
 	}()
@@ -80,32 +80,112 @@ func (s *Service) read1(ctx context.Context, notice Notice, now bool) (rd readin
 			rd.recs = recs
 			return rd
 		}
-		if recs, ok := s.keptOnDisk(rd.sum); ok {
-			rd.recs = recs
-			s.Records.keep(rd.sum, recs)
-			return rd
-		}
-		broken := false
-		rd.recs, err = bsync.Records(ctx, s.Board, func(id kernel.ID, err error) {
-			broken = true
-			if notice != nil {
-				notice("sync %s: %v", id, err)
-			}
-		})
-		if err == nil {
-			aside := cleanNumbers(rd.recs, notice)
-			if !broken {
-				s.Records.keep(rd.sum, rd.recs)
-				if !aside { // the next process tells them again
-					s.keepOnDisk(rd.sum, rd.recs)
+		if p := s.keptPath(); p != "" {
+			if k, err := openKeptFile(p, rd.sum); err == nil {
+				if s.Records == nil || !s.Records.Whole { // a process reads what it needs
+					sum := rd.sum
+					rd.kept = &keptSource{k: k, fallback: func() map[string][]bsync.Record {
+						recs, _ := s.fromEntities(ctx, sum, notice)
+						return recs
+					}}
+					return rd
+				}
+				// the server keeps the whole set, never a part of it
+				if recs, err := k.all(); err == nil {
+					rd.recs = recs
+					s.Records.keep(rd.sum, recs)
+					return rd
 				}
 			}
 		}
+		rd.recs, err = s.fromEntities(ctx, rd.sum, notice)
 	}
 	if err != nil && notice != nil {
 		notice("the sync records: %v; the issues show without their forges", err)
 	}
 	return rd
+}
+
+// fromEntities reads the records from the sync entities, and keeps them
+// (in memory and on disk) when every entity read and no number was left
+// aside.
+func (s *Service) fromEntities(ctx context.Context, sum string, notice Notice) (map[string][]bsync.Record, error) {
+	broken := false
+	recs, err := bsync.Records(ctx, s.Board, func(id kernel.ID, err error) {
+		broken = true
+		if notice != nil {
+			notice("sync %s: %v", id, err)
+		}
+	})
+	if err == nil {
+		aside := cleanNumbers(recs, notice)
+		if !broken {
+			s.Records.keep(sum, recs)
+			if !aside { // the next process tells them again
+				s.keepOnDisk(sum, recs)
+			}
+		}
+	}
+	return recs, err
+}
+
+// links are the issue's records without Seen and Posted, for where it is.
+func (rd reading) links(id string) []bsync.Record {
+	if rd.kept != nil {
+		return rd.kept.of(id, false)
+	}
+	return rd.recs[id]
+}
+
+// full are the issue's records whole, for what is pending.
+func (rd reading) full(id string) []bsync.Record {
+	if rd.kept != nil {
+		return rd.kept.of(id, true)
+	}
+	return rd.recs[id]
+}
+
+// repo is repoWalk over every record.
+func (rd reading) repo() string {
+	if rd.kept != nil {
+		return rd.kept.k.repo
+	}
+	return repoWalk(rd.recs)
+}
+
+// keptSource reads the kept file as a reading asks: a list the links of
+// every issue in one read, a thread its issue's block alone. A read that
+// fails reads the sync entities instead, once, and writes the file again.
+type keptSource struct {
+	k        *keptIndex
+	fallback func() map[string][]bsync.Record
+	mu       sync.Mutex
+	fell     bool
+	all      map[string][]bsync.Record // after a fallback
+	linked   map[string][]bsync.Record
+}
+
+func (ks *keptSource) of(id string, full bool) []bsync.Record {
+	ks.mu.Lock()
+	defer ks.mu.Unlock()
+	if !ks.fell {
+		var rs []bsync.Record
+		var err error
+		switch {
+		case full:
+			rs, err = ks.k.full(id)
+		case ks.linked == nil:
+			ks.linked, err = ks.k.links()
+			rs = ks.linked[id]
+		default:
+			rs = ks.linked[id]
+		}
+		if err == nil {
+			return rs
+		}
+		ks.fell, ks.all = true, ks.fallback()
+	}
+	return ks.all[id]
 }
 
 // cleanNumbers leaves aside a record's forge number that isn't one, and
@@ -133,9 +213,13 @@ func cleanNumbers(all map[string][]bsync.Record, notice Notice) (aside bool) {
 // ponytail: kept whole by the sync heads' sum; a forge number left aside
 // is told on the read that kept them, not on each request.
 type KeptRecords struct {
-	mu   sync.Mutex
-	sum  string
-	recs map[string][]bsync.Record
+	// Whole: a long-lived process (the server) reads the kept file whole
+	// and keeps it; a CLI process reads only what it needs of it, and
+	// keeps nothing it read from there.
+	Whole bool
+	mu    sync.Mutex
+	sum   string
+	recs  map[string][]bsync.Record
 }
 
 func (k *KeptRecords) at(sum string) (map[string][]bsync.Record, bool) {
@@ -156,40 +240,20 @@ func (k *KeptRecords) keep(sum string, recs map[string][]bsync.Record) {
 	k.mu.Unlock()
 }
 
-// keptFile holds the records read1 last kept, by their heads' sum, in
-// the disposable view's folder: a CLI process starts cold, and reading
+// The kept file holds the records read1 last kept, by their heads' sum,
+// in the disposable view's folder: a CLI process starts cold, and reading
 // every sync entity again cost it ~80 ms on 20,000 synced issues. A
-// missing, unreadable or other sum's file is read past, never an error.
-type keptFile struct {
-	Version int // keptVersion: another binary's file is read past
-	Sum     string
-	Recs    map[string][]bsync.Record
-}
+// missing, unreadable or other sum's file is read past, never an error
+// (recfile.go).
 
 // keptVersion is the file's: change it with Record or the records' fold.
-const keptVersion = 1
+const keptVersion = 2
 
 func (s *Service) keptPath() string {
 	if s.Folder == "" {
 		return ""
 	}
-	return filepath.Join(s.Folder, "v2", "records.json")
-}
-
-func (s *Service) keptOnDisk(sum string) (map[string][]bsync.Record, bool) {
-	p := s.keptPath()
-	if p == "" {
-		return nil, false
-	}
-	data, err := os.ReadFile(p)
-	if err != nil {
-		return nil, false
-	}
-	var k keptFile
-	if json.Unmarshal(data, &k) != nil || k.Version != keptVersion || k.Sum != sum || k.Recs == nil {
-		return nil, false
-	}
-	return k.Recs, true
+	return filepath.Join(s.Folder, "v2", "records.bin")
 }
 
 // keepOnDisk writes the file through a temporary one and a rename: a
@@ -199,8 +263,8 @@ func (s *Service) keepOnDisk(sum string, recs map[string][]bsync.Record) {
 	if p == "" {
 		return
 	}
-	data, err := json.Marshal(keptFile{Version: keptVersion, Sum: sum, Recs: recs})
-	if err != nil || os.MkdirAll(filepath.Dir(p), 0o755) != nil {
+	data := encodeKept(sum, recs)
+	if os.MkdirAll(filepath.Dir(p), 0o755) != nil {
 		return
 	}
 	f, err := os.CreateTemp(filepath.Dir(p), "records-*.tmp")

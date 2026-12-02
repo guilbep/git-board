@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -27,7 +28,7 @@ func TestRecordsKeptAcrossProcesses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	kept := filepath.Join(dir, ".git", "board", "v2", "records.json")
+	kept := filepath.Join(dir, ".git", "board", "v2", "records.bin")
 	// ls in a fresh process: what it did, and each issue's forges' URLs
 	process := func(check func(*did)) map[string][]string {
 		t.Helper()
@@ -95,7 +96,16 @@ func TestRecordsKeptAcrossProcesses(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			return os.WriteFile(kept, bytes.Replace(b, []byte(`{"Version":1,`), []byte(`{"Version":0,`), 1), 0o644)
+			binary.LittleEndian.PutUint32(b[4:], 0)
+			return os.WriteFile(kept, b, 0o644)
+		},
+		func() error { // a byte of the links section that ls reads
+			b, err := os.ReadFile(kept)
+			if err != nil {
+				return err
+			}
+			b[binary.LittleEndian.Uint32(b[28:])+1] ^= 0xff
+			return os.WriteFile(kept, b, 0o644)
 		},
 	} {
 		if err := broke(); err != nil {
@@ -109,7 +119,7 @@ func TestRecordsKeptAcrossProcesses(t *testing.T) {
 		if len(again) != 2 {
 			t.Errorf("broken file: forges %v, want 2", again)
 		}
-		if b, err := os.ReadFile(kept); err != nil || !json.Valid(b) {
+		if b, err := os.ReadFile(kept); err != nil || !bytes.HasPrefix(b, []byte("GBRI")) {
 			t.Errorf("broken file: not kept again (%v)", err)
 		}
 	}

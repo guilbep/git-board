@@ -88,6 +88,9 @@ func New(ctx context.Context, o Options) (*Server, error) {
 		if err == nil {
 			b.PRs = s.pulls
 			b.Issues.MeName = o.Me
+			if b.Issues.Records != nil {
+				b.Issues.Records.Whole = true
+			} // spike: the server keeps the records whole
 		}
 		return b, err
 	}

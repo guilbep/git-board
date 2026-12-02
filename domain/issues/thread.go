@@ -201,7 +201,7 @@ func (s *Service) thread(st *State, r *Row, log []kernel.Entry, dir people.Direc
 		}
 	}
 	if rd.now {
-		for _, r := range rd.recs[string(st.ID)] {
+		for _, r := range rd.full(string(st.ID)) {
 			s.pending(&th, st, r, from, changed)
 		}
 	}
