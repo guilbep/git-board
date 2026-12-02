@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -26,7 +27,8 @@ import (
 // itself is never written, and nothing is fetched or pushed. Outputs are
 // compared as make compat compares them (Run, Normalise, Env): exit code
 // and stdout; stderr is kept in the files, not compared (v2 words its
-// errors anew, compat.md).
+// errors anew, compat.md). One difference is known: this build's issue
+// JSON has "opened_by", v1's has not (withoutOpenedBy takes it out).
 func TestDogfood(t *testing.T) {
 	dir := os.Getenv("GIT_BOARD_DOGFOOD_DIR")
 	if dir == "" {
@@ -85,6 +87,8 @@ func TestDogfood(t *testing.T) {
 			res[side] = r
 		}
 		o, n := res["old"], res["new"]
+		n.Stdout = withoutOpenedBy(n.Stdout)
+		res["new"] = n
 		if o.Exit == n.Exit && bytes.Equal(o.Stdout, n.Stdout) {
 			continue
 		}
@@ -100,6 +104,46 @@ func TestDogfood(t *testing.T) {
 	}
 	if differ > 0 {
 		t.Logf("%d of %d cases differ", differ, len(cases))
+	}
+}
+
+// openedBy is an issue's "opened_by" member on a line of its own.
+var openedBy = regexp.MustCompile(`^\s*"opened_by": "(?:[^"\\]|\\.)*"(,?)$`)
+
+// withoutOpenedBy takes the one known difference out of this build's
+// stdout: the issue JSON's "opened_by", added after v1 (bb202bef). Its
+// line goes; when it was the object's last member, so does the comma it
+// put on the line before. Only the new side is changed: v1 printing it
+// would still fail.
+func withoutOpenedBy(out []byte) []byte {
+	lines := bytes.Split(out, []byte("\n"))
+	kept := lines[:0]
+	for _, l := range lines {
+		m := openedBy.FindSubmatch(l)
+		if m == nil {
+			kept = append(kept, l)
+			continue
+		}
+		if len(m[1]) == 0 && len(kept) > 0 {
+			kept[len(kept)-1] = bytes.TrimSuffix(kept[len(kept)-1], []byte(","))
+		}
+	}
+	return bytes.Join(kept, []byte("\n"))
+}
+
+func TestWithoutOpenedBy(t *testing.T) {
+	t.Parallel()
+	for in, want := range map[string]string{
+		// ls: the last member
+		"  {\n    \"comments\": 0,\n    \"opened_by\": \"guilbep\"\n  },\n": "  {\n    \"comments\": 0\n  },\n",
+		// show: a member in the middle
+		"{\n  \"title\": \"a\",\n  \"opened_by\": \"a \\\"b\\\"\",\n  \"state\": \"open\"\n}\n": "{\n  \"title\": \"a\",\n  \"state\": \"open\"\n}\n",
+		// none, or only in a text: unchanged
+		"{\n  \"title\": \"\\\"opened_by\\\": x\",\n  \"comments\": 1\n}\n": "{\n  \"title\": \"\\\"opened_by\\\": x\",\n  \"comments\": 1\n}\n",
+	} {
+		if got := string(withoutOpenedBy([]byte(in))); got != want {
+			t.Errorf("withoutOpenedBy(%q) = %q, want %q", in, got, want)
+		}
 	}
 }
 
