@@ -19,7 +19,8 @@ async function open(browser: Browser, baseURL: string, url: string): Promise<Ope
   page.on('requestfinished', (r) => {
     const u = new URL(r.url());
     if (u.origin !== baseURL) return;
-    if (u.pathname.startsWith('/api/')) out.api.push(`${r.method()} ${u.pathname}${u.search}`);
+    // /api/slow is the report of a slow act: a slow machine sends it, the page doesn't ask it
+    if (u.pathname.startsWith('/api/') && u.pathname !== '/api/slow') out.api.push(`${r.method()} ${u.pathname}${u.search}`);
     else if (/\.(js|css)$/.test(u.pathname))
       sizes.push(
         (async () => {

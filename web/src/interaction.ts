@@ -83,7 +83,13 @@ const frame = (fn: () => void) => (typeof requestAnimationFrame === 'function' ?
 function settleSoon() {
   const i = current;
   if (!i) return;
-  if (!i.asked && performance.now() - i.start < QUIET_MS) return; // its first request may come
+  const quiet = performance.now() - i.start;
+  if (!i.asked && quiet < QUIET_MS) {
+    // its first request may come. A timer may fire a little early: ask
+    // again at the end of the wait, else an act that asks nothing never ends
+    setTimeout(settleSoon, QUIET_MS - quiet + 1);
+    return;
+  }
   frame(() => {
     if (current !== i || inflight) return; // another began, or a request followed
     current = null;

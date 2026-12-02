@@ -50,10 +50,13 @@ test('j/k go on after the open issue is closed out of the view', async ({ page, 
   await page.goto(`/#/?filter=${filter}&issue=${made[1]!.id}`);
   const panel = page.locator('.gb-panel');
   await expect(panel.locator('.gb-head-title')).toHaveText(titles[1]!);
+  // in the list first: j/k go on from where the issue was, and the panel
+  // (its thread) may show before the list does
+  const board = page.locator('main');
+  await expect(board.getByText(titles[1]!, { exact: true })).toBeVisible();
   // closed elsewhere: the board hears it (the change events) and reloads
   const r = await request.patch(`/api/issues/${made[1]!.id}`, { data: { status: 'closed' } });
   expect(r.ok(), await r.text()).toBeTruthy();
-  const board = page.locator('main');
   await expect(board.getByText(titles[0]!, { exact: true })).toBeVisible();
   await expect(board.getByText(titles[1]!, { exact: true })).toHaveCount(0);
   const prev = panel.getByRole('button', { name: 'Previous issue (k)' });
