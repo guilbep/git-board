@@ -4,6 +4,9 @@
 // line, which tools/perfcheck holds to testdata/perf/budgets.txt:
 //   node web/perf/lighthouse.mjs <git-board> <board dir> <runs> > web.txt
 // Chrome: $CHROME_PATH, else Playwright's Chromium, else the one installed.
+// --no-sandbox, as Playwright launches it: Ubuntu 24.04's AppArmor denies
+// the user namespaces Chrome's sandbox needs to a Chrome it has no profile
+// for (Playwright's), and Chrome then dies before its debugging port opens.
 import { spawn, execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -38,7 +41,7 @@ try {
   for (const [name, path] of Object.entries(pages)) {
     for (let r = 0; r < Number(runs); r++) {
       const file = join(out, `${name}-${r}.json`);
-      execFileSync('npx', ['-y', 'lighthouse@12.6.1', base + path, '--only-categories=performance', '--output=json', `--output-path=${file}`, '--chrome-flags=--headless=new', '--quiet'], { env, stdio: ['ignore', 'ignore', 'inherit'] });
+      execFileSync('npx', ['-y', 'lighthouse@12.6.1', base + path, '--only-categories=performance', '--output=json', `--output-path=${file}`, '--chrome-flags=--headless=new --no-sandbox', '--quiet'], { env, stdio: ['ignore', 'ignore', 'inherit'] });
       const a = JSON.parse(readFileSync(file, 'utf8')).audits;
       const ms = { LCP: a['largest-contentful-paint'], FCP: a['first-contentful-paint'], TBT: a['total-blocking-time'] };
       for (const [m, audit] of Object.entries(ms)) console.log(`Benchmark${name}${m}\t1\t${Math.round(audit.numericValue * 1e6)} ns/op`);
