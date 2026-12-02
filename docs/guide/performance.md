@@ -195,3 +195,14 @@ opened. The server keeps them while the sync entities' heads stay
 (`issues.KeptRecords`): a thread reads its issue alone. The complexity
 guards' board links every issue to a forge (`boardgen` `Synced`), so a
 read of the records again shows as one entity more.
+
+A command is a new process each time, and it keeps nothing in memory.
+The records are rows in the view's SQLite, by the sync heads' sum
+(`kernel.Records`). `show`, `new` and `delete` read the rows of one
+issue. `ls` reads every link in one query, and only when it needs the
+links. Three things need them: a filter (free text, `number:`,
+`follows:`), a sort by title, and a printed forge field. If only the
+printed fields need the links, `ls` reads them after the sort and
+`--limit`. The server reads the rows whole one time and keeps them.
+The PostgreSQL view keeps no records. Its commands read the sync
+entities each time.
