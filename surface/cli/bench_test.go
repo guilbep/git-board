@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -112,5 +113,35 @@ func BenchmarkLsTextFirst(b *testing.B) {
 		if code := Main(ctx, []string{"-C", dir, "ls", "export crash"}, io.Discard, os.Stderr); code != 0 {
 			b.Fatalf("exit %d", code)
 		}
+	}
+}
+
+// delete: a write, budget 50 ms. Each run deletes issues of the bench
+// board, linked to its forge on a boardgen -forge board, one an
+// iteration; ls lists them first, out of the timing, so a deleted one
+// is never picked again. anIssue's stays: show, comment and set use it.
+func BenchmarkDelete(b *testing.B) {
+	dir := benchRepo(b)
+	keep := anIssue(b, dir)
+	var out strings.Builder
+	if code := Main(ctx, []string{"-C", dir, "ls", "--json", "id", "-L", "0"}, &out, os.Stderr); code != 0 {
+		b.Fatalf("ls: exit %d", code)
+	}
+	var rows []struct{ ID string }
+	if err := json.Unmarshal([]byte(out.String()), &rows); err != nil {
+		b.Fatal(err)
+	}
+	i := 0
+	for b.Loop() {
+		for i < len(rows) && strings.HasPrefix(rows[i].ID, keep) {
+			i++
+		}
+		if i == len(rows) {
+			b.Fatalf("no issue left to delete, after %d", i)
+		}
+		if code := Main(ctx, []string{"-C", dir, "delete", "--yes", rows[i].ID}, io.Discard, io.Discard); code != 0 {
+			b.Fatalf("delete %s: exit %d", rows[i].ID, code)
+		}
+		i++
 	}
 }
