@@ -141,8 +141,9 @@ func (jsonCodec[R]) Decode(src []byte, r *R) error { return json.Unmarshal(src, 
 // (PostgreSQL's) leaves the records to be read from the sync entities.
 // Each read is false on a miss: none kept, another version's or sum's,
 // or any error.
-// spike: optional, by type assertion, rather than a View method: View is
-// unchanged and view.PG keeps nothing.
+// ponytail: optional, by type assertion, rather than a View method:
+// view.PG keeps none, so a PostgreSQL board's processes read every sync
+// entity. Make it a View method when view.PG gets the tables.
 type Records interface {
 	// PutRecords replaces every record, grouped by issue, each issue's in
 	// order; repo is what the caller derives from all of them.
@@ -151,6 +152,9 @@ type Records interface {
 	// RecordLinks are every record without its Texts.
 	RecordLinks(ctx context.Context, version int, sum string) ([]RecordRow, bool)
 	RecordsOf(ctx context.Context, version int, sum, issue string) ([]RecordRow, bool)
+	// RecordsAll are every record, texts included: a long-lived process
+	// keeps them whole.
+	RecordsAll(ctx context.Context, version int, sum string) ([]RecordRow, bool)
 }
 
 // RecordRow is one sync record: its link's fields, and its texts (the

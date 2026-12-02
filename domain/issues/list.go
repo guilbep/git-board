@@ -55,6 +55,10 @@ type Service struct {
 	// RecordRows, when set, keeps the records across processes, by the
 	// sync heads' sum (the view's, kernel.Records). Nil: none kept.
 	RecordRows kernel.Records
+	// Long is a long-lived process (the server): it reads RecordRows whole
+	// once per sum and keeps them in Records; else each reading reads the
+	// rows it is asked for.
+	Long bool
 }
 
 // KeptList is the issues a List built, and the board's version they were

@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"maps"
 	"net/url"
+	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -79,12 +81,15 @@ func (s *Service) read1(ctx context.Context, notice Notice, now bool) (rd readin
 			rd.recs = recs
 			return rd
 		}
-		if s.RecordRows != nil { // read from the view as asked, the entities on a miss
-			// spike: a hit never fills s.Records: the server reads SQLite on
-			// each request (files.go's Heads scans every link each call,
-			// Threads one transaction per issue), where main kept the set whole
-			// spike: keeps read1's ctx for the reads it makes later
+		if s.RecordRows != nil && !s.Long { // read from the view as asked, the entities on a miss
+			// the rows are read with read1's ctx: a reading lives within
+			// one command
 			rd.kept = &keptRows{ctx: ctx, s: s, notice: notice, sum: rd.sum, of: map[string][]bsync.Record{}}
+			return rd
+		}
+		if recs, ok := s.wholeRows(ctx, rd.sum); ok { // a long-lived process: once per sum
+			s.Records.keep(rd.sum, recs)
+			rd.recs = recs
 			return rd
 		}
 		rd.recs, err = s.entities(ctx, notice, rd.sum)
@@ -163,8 +168,9 @@ type keptRows struct {
 // recordsVersion is the rows': change it with Record or the records' fold.
 const recordsVersion = 1
 
-// spike: all or nothing: any one read's error reads every entity again
-// and rewrites every row.
+// ponytail: all or nothing: any one read's error reads every entity
+// again and rewrites every row; repair by issue if misses show in the
+// measures.
 func (k *keptRows) miss() map[string][]bsync.Record {
 	if !k.read {
 		k.read = true
@@ -194,16 +200,46 @@ func (k *keptRows) records(id string, texts bool) []bsync.Record {
 	}
 	var recs []bsync.Record
 	for _, r := range rows {
-		rec := record(r)
-		var t recordTexts
-		if json.Unmarshal(r.Texts, &t) != nil {
+		rec, ok := withTexts(r)
+		if !ok {
 			return k.miss()[id]
 		}
-		rec.Seen, rec.Posted = t.Seen, t.Posted
 		recs = append(recs, rec)
 	}
 	k.of[id] = recs
 	return recs
+}
+
+// wholeRows are every record kept in the view at sum, texts included;
+// false on a miss, or with no RecordRows.
+func (s *Service) wholeRows(ctx context.Context, sum string) (map[string][]bsync.Record, bool) {
+	if s.RecordRows == nil {
+		return nil, false
+	}
+	rows, ok := s.RecordRows.RecordsAll(ctx, recordsVersion, sum)
+	if !ok {
+		return nil, false
+	}
+	recs := map[string][]bsync.Record{}
+	for _, r := range rows {
+		rec, ok := withTexts(r)
+		if !ok {
+			return nil, false
+		}
+		recs[r.Issue] = append(recs[r.Issue], rec)
+	}
+	return recs, true
+}
+
+// withTexts is a row as a record, its texts decoded.
+func withTexts(r kernel.RecordRow) (bsync.Record, bool) {
+	rec := record(r)
+	var t recordTexts
+	if json.Unmarshal(r.Texts, &t) != nil {
+		return rec, false
+	}
+	rec.Seen, rec.Posted = t.Seen, t.Posted
+	return rec, true
 }
 
 func (k *keptRows) links() map[string][]bsync.Record {
@@ -250,8 +286,8 @@ type recordTexts struct {
 }
 
 // keepRows replaces the view's records with recs, at sum. A failed write
-// keeps nothing: the next process reads the entities again.
-// spike: an older binary's records.json is left in the folder, unread.
+// keeps nothing: the next process reads the entities again. Once kept,
+// an older binary's records.json goes: nothing reads it.
 func (s *Service) keepRows(ctx context.Context, sum string, recs map[string][]bsync.Record) {
 	if s.RecordRows == nil {
 		return
@@ -266,7 +302,9 @@ func (s *Service) keepRows(ctx context.Context, sum string, recs map[string][]bs
 			rows = append(rows, kernel.RecordRow{Issue: id, Forge: string(r.Forge), ForgeID: r.ForgeID, Number: r.Number, URL: r.URL, Texts: texts})
 		}
 	}
-	_ = s.RecordRows.PutRecords(ctx, recordsVersion, sum, oneRepo(recs), rows)
+	if s.RecordRows.PutRecords(ctx, recordsVersion, sum, oneRepo(recs), rows) == nil && s.Folder != "" {
+		_ = os.Remove(filepath.Join(s.Folder, "v2", "records.json")) // missing is fine
+	}
 }
 
 // cleanNumbers leaves aside a record's forge number that isn't one, and

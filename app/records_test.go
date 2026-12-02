@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -127,5 +128,91 @@ func TestRecordsKeptAcrossProcesses(t *testing.T) {
 		if err != nil || n != 1 {
 			t.Errorf("broken file: not kept again (%d, %v)", n, err)
 		}
+	}
+}
+
+// countRows counts the reads of the records kept in the view.
+type countRows struct {
+	kernel.Records
+	reads atomic.Int64
+}
+
+func (c *countRows) RecordRepo(ctx context.Context, v int, sum string) (string, bool) {
+	c.reads.Add(1)
+	return c.Records.RecordRepo(ctx, v, sum)
+}
+
+func (c *countRows) RecordLinks(ctx context.Context, v int, sum string) ([]kernel.RecordRow, bool) {
+	c.reads.Add(1)
+	return c.Records.RecordLinks(ctx, v, sum)
+}
+
+func (c *countRows) RecordsOf(ctx context.Context, v int, sum, issue string) ([]kernel.RecordRow, bool) {
+	c.reads.Add(1)
+	return c.Records.RecordsOf(ctx, v, sum, issue)
+}
+
+func (c *countRows) RecordsAll(ctx context.Context, v int, sum string) ([]kernel.RecordRow, bool) {
+	c.reads.Add(1)
+	return c.Records.RecordsAll(ctx, v, sum)
+}
+
+// The server reads the kept records whole once for a sum and keeps them
+// in memory: its list, heads and threads read no row again. Keeping the
+// rows removes an older binary's records.json.
+func TestServerKeepsRecordsWhole(t *testing.T) {
+	t.Parallel()
+	dir := filepath.Join(t.TempDir(), "board")
+	if _, err := boardgen.Git(t.Context(), dir, boardgen.Options{Issues: 20, Seed: 1, Forge: true, Synced: true}); err != nil {
+		t.Fatal(err)
+	}
+	old := filepath.Join(dir, ".git", "board", "v2", "records.json")
+	if err := os.MkdirAll(filepath.Dir(old), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(old, []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	b, err := Open(t.Context(), dir, Options{Who: true}) // a command keeps the rows
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = b.Issues.List(t.Context(), issues.ListReq{})
+	b.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(old); !os.IsNotExist(err) {
+		t.Errorf("records.json: %v, want removed", err)
+	}
+
+	b, err = Open(t.Context(), dir, Options{Who: true, Server: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	c := &countRows{Records: b.Issues.RecordRows}
+	b.Issues.RecordRows = c
+	list, err := b.Issues.List(t.Context(), issues.ListReq{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []kernel.ID
+	forged := 0
+	for _, is := range list {
+		ids = append(ids, kernel.ID(is.ID))
+		forged += len(is.Forges)
+	}
+	if forged == 0 {
+		t.Fatal("no issue listed with its forge")
+	}
+	if _, _, err := b.Issues.Heads(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Issues.Threads(t.Context(), ids); err != nil {
+		t.Fatal(err)
+	}
+	if n := c.reads.Load(); n != 1 {
+		t.Errorf("row reads %d, want 1: the set read whole once, then kept", n)
 	}
 }

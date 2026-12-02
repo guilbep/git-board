@@ -11,9 +11,10 @@ import (
 // cold process reads one issue's, or every issue's links, not a whole
 // file. Disposable as the rest: a missing table, another version's or
 // another sum's is a miss, and the caller reads the sync entities again.
-// spike: the tables are made by the first write, not by schema and
-// version, so an existing view keeps its rows (no rebuild) and an older
-// binary still opens the file; a landing would put them in schema.
+// ponytail: the tables are made by the first write, not by schema and
+// its version, so an existing view keeps its rows (no rebuild) and an
+// older binary still opens the file; move them into schema at the view's
+// next version.
 const recordsSchema = `
 CREATE TABLE IF NOT EXISTS rec_meta (one INTEGER PRIMARY KEY CHECK (one = 1), version INTEGER NOT NULL, sum TEXT NOT NULL, repo TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS rec_links (issue TEXT NOT NULL, ord INTEGER NOT NULL, forge TEXT NOT NULL, forge_id TEXT NOT NULL,
@@ -111,16 +112,25 @@ func (v *View) RecordLinks(ctx context.Context, version int, sum string) (out []
 }
 
 // RecordsOf are one issue's records, texts included, in order.
-func (v *View) RecordsOf(ctx context.Context, version int, sum, issue string) (out []kernel.RecordRow, ok bool) {
+func (v *View) RecordsOf(ctx context.Context, version int, sum, issue string) ([]kernel.RecordRow, bool) {
+	return v.withTexts(ctx, version, sum, "WHERE issue = ?", issue)
+}
+
+// RecordsAll are every record, texts included, by issue and order.
+func (v *View) RecordsAll(ctx context.Context, version int, sum string) ([]kernel.RecordRow, bool) {
+	return v.withTexts(ctx, version, sum, "")
+}
+
+func (v *View) withTexts(ctx context.Context, version int, sum, where string, args ...any) (out []kernel.RecordRow, ok bool) {
 	ok = v.records(ctx, version, sum, func(tx *sql.Tx, _ string) error {
-		rows, err := tx.QueryContext(ctx, "SELECT l.forge, l.forge_id, l.number, l.url, t.texts FROM rec_links l JOIN rec_texts t USING (issue, ord) WHERE issue = ? ORDER BY ord", issue)
+		rows, err := tx.QueryContext(ctx, "SELECT issue, l.forge, l.forge_id, l.number, l.url, t.texts FROM rec_links l JOIN rec_texts t USING (issue, ord) "+where+" ORDER BY issue, ord", args...)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 		for rows.Next() {
-			r := kernel.RecordRow{Issue: issue}
-			if err := rows.Scan(&r.Forge, &r.ForgeID, &r.Number, &r.URL, &r.Texts); err != nil {
+			var r kernel.RecordRow
+			if err := rows.Scan(&r.Issue, &r.Forge, &r.ForgeID, &r.Number, &r.URL, &r.Texts); err != nil {
 				return err
 			}
 			out = append(out, r)

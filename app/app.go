@@ -63,6 +63,9 @@ type Options struct {
 	// Notice is told what a read leaves aside (an entity broken, a
 	// counter that doesn't read), as v1 logs it.
 	Notice issues.Notice
+	// Server is a long-lived process: it keeps the forges' records whole
+	// in memory (issues.Service.Long), where a command reads what it asks.
+	Server bool
 }
 
 // Open opens the board of the repository holding dir: the datastore the
@@ -120,10 +123,13 @@ func Open(ctx context.Context, dir string, o Options) (*Board, error) {
 		v.Close()
 		return nil, err
 	}
-	rows, _ := v.(kernel.Records) // spike: view.PG keeps none: its processes read the sync entities
+	// ponytail: view.PG keeps no records: a PostgreSQL board's processes
+	// read every sync entity; add the three tables to its pgSchema and the
+	// kernel.Records methods with pgx when such a board is measured slow.
+	rows, _ := v.(kernel.Records)
 	c := &clone{dir: dir}
 	b := &Board{Kernel: kb, Config: cfg, Views: views, Dir: dir, clone: c,
-		Issues: &issues.Service{Board: kb, Schema: schema, Avatars: people.Forge, Notice: o.Notice, Kept: &issues.KeptList{}, Records: &issues.KeptRecords{}, RecordRows: rows, Folder: ds.Folder(), Views: views, Held: cfg.Held,
+		Issues: &issues.Service{Board: kb, Schema: schema, Avatars: people.Forge, Notice: o.Notice, Kept: &issues.KeptList{}, Records: &issues.KeptRecords{}, RecordRows: rows, Long: o.Server, Folder: ds.Folder(), Views: views, Held: cfg.Held,
 			GitHub: cfg.gitHubRepo()},
 		People: &people.Service{Board: kb, Avatars: people.Forge, SetMe: c.setMe}}
 	if o.Who {
