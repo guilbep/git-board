@@ -1,6 +1,9 @@
 package forge
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 // Release is a forge's release of a tag: GitHub's releases, GitLab's.
 type Release struct {
@@ -11,6 +14,21 @@ type Release struct {
 	Prerelease bool     // a candidate; GitLab has no such flag, and keeps none
 	Assets     []string // the files attached, by name
 	URL        string   // its page
+
+	// Read from the forge, never written: who made the release there and
+	// when, and its files with their addresses. A release made on the
+	// forge's page is known by these (ADR 0024).
+	Author string        // the forge account's login; "" when unknown
+	Date   time.Time     // when it was published; zero when unknown
+	Draft  bool          // not out yet: GitHub's draft; GitLab has none
+	Files  []ReleaseFile // Assets, with their addresses
+}
+
+// ReleaseFile is a file attached to a forge's release.
+type ReleaseFile struct {
+	Name string // as Assets has it
+	URL  string // where it downloads
+	Size int64  // in bytes; 0 when the forge doesn't say
 }
 
 // Releaser is a forge that carries releases: the release mapper

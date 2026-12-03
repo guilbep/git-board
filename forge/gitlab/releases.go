@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/guilbep/git-board/forge"
 )
@@ -28,9 +29,14 @@ type glRelease struct {
 	Links       struct {
 		Self string `json:"self"`
 	} `json:"_links"`
-	Assets struct {
+	Author struct {
+		Username string `json:"username"`
+	} `json:"author"`
+	Released time.Time `json:"released_at"`
+	Assets   struct {
 		Links []struct {
 			Name string `json:"name"`
+			URL  string `json:"url"`
 		} `json:"links"`
 	} `json:"assets"`
 }
@@ -42,9 +48,11 @@ func (g glRelease) key() int64 {
 }
 
 func (g glRelease) release() forge.Release {
-	r := forge.Release{ID: g.Tag, Tag: g.Tag, Name: g.Name, Body: text(g.Description), URL: g.Links.Self}
+	r := forge.Release{ID: g.Tag, Tag: g.Tag, Name: g.Name, Body: text(g.Description), URL: g.Links.Self,
+		Author: g.Author.Username, Date: g.Released}
 	for _, l := range g.Assets.Links {
 		r.Assets = append(r.Assets, l.Name)
+		r.Files = append(r.Files, forge.ReleaseFile{Name: l.Name, URL: l.URL})
 	}
 	return r
 }

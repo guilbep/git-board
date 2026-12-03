@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/guilbep/git-board/forge"
 )
@@ -25,15 +26,28 @@ type ghRelease struct {
 	Prerelease bool   `json:"prerelease"`
 	HTMLURL    string `json:"html_url"`
 	UploadURL  string `json:"upload_url"`
-	Assets     []struct {
+	Draft      bool   `json:"draft"`
+	Author     struct {
+		Login string `json:"login"`
+	} `json:"author"`
+	Created   time.Time  `json:"created_at"`
+	Published *time.Time `json:"published_at"` // null for a draft
+	Assets    []struct {
 		Name string `json:"name"`
+		URL  string `json:"browser_download_url"`
+		Size int64  `json:"size"`
 	} `json:"assets"`
 }
 
 func (g ghRelease) release() forge.Release {
-	r := forge.Release{ID: id(g.ID), Tag: g.Tag, Name: g.Name, Body: lf(g.Body), Prerelease: g.Prerelease, URL: g.HTMLURL}
+	r := forge.Release{ID: id(g.ID), Tag: g.Tag, Name: g.Name, Body: lf(g.Body), Prerelease: g.Prerelease, URL: g.HTMLURL,
+		Author: g.Author.Login, Date: g.Created, Draft: g.Draft}
+	if g.Published != nil {
+		r.Date = *g.Published
+	}
 	for _, a := range g.Assets {
 		r.Assets = append(r.Assets, a.Name)
+		r.Files = append(r.Files, forge.ReleaseFile{Name: a.Name, URL: a.URL, Size: a.Size})
 	}
 	return r
 }

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/guilbep/git-board/forge"
 	"github.com/guilbep/git-board/forge/fake"
@@ -13,12 +14,17 @@ import (
 
 func (h *hub) releaseJSON(r forge.Release) map[string]any {
 	n, _ := strconv.ParseInt(r.ID, 10, 64)
-	var assets []map[string]string
-	for _, a := range r.Assets {
-		assets = append(assets, map[string]string{"name": a})
+	var assets []map[string]any
+	for _, a := range r.Files {
+		assets = append(assets, map[string]any{"name": a.Name, "browser_download_url": a.URL, "size": a.Size})
+	}
+	var published any // null for a draft, as GitHub has it
+	if !r.Draft {
+		published = r.Date
 	}
 	return map[string]any{"id": n, "tag_name": r.Tag, "name": r.Name, "body": r.Body, "prerelease": r.Prerelease,
-		"html_url": r.URL, "upload_url": h.url + "/upload/" + r.ID + "{?name,label}", "assets": assets}
+		"html_url": r.URL, "upload_url": h.url + "/upload/" + r.ID + "{?name,label}", "assets": assets,
+		"draft": r.Draft, "author": map[string]string{"login": r.Author}, "created_at": r.Date.Add(-time.Hour), "published_at": published}
 }
 
 func (h *hub) releases(w http.ResponseWriter, r *http.Request, ff forge.Forge) {
@@ -120,5 +126,37 @@ func TestReleases(t *testing.T) {
 	}
 	if err := a.EditRelease(ctx, "999", forge.Release{}); err == nil {
 		t.Error("an edit of no release landed")
+	}
+}
+
+// A release made on GitHub's page is read with its author, its date and
+// its files' addresses; a draft says so, dated when it was made.
+func TestReleaseMadeOnTheForge(t *testing.T) {
+	t.Parallel()
+	f := fake.New("example.com/p")
+	a := newHub(t, f).adapter(t)
+	ctx := t.Context()
+	when := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
+	made, err := f.CreateRelease(ctx, forge.Release{Tag: "v0.13.0", Name: "v0.13.0", Body: "notes", Author: "guilbep", Date: when})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Attach(ctx, made.ID, "app_linux_amd64.tar.gz", []byte("bytes")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.CreateRelease(ctx, forge.Release{Tag: "v0.14.0", Draft: true, Date: when}); err != nil {
+		t.Fatal(err)
+	}
+	rs, err := a.Releases(ctx)
+	if err != nil || len(rs) != 2 {
+		t.Fatalf("Releases = %+v, %v", rs, err)
+	}
+	if d := rs[0]; !d.Draft || !d.Date.Equal(when.Add(-time.Hour)) {
+		t.Errorf("draft = %+v", d)
+	}
+	r := rs[1]
+	want := []forge.ReleaseFile{{Name: "app_linux_amd64.tar.gz", URL: made.URL + "/download/app_linux_amd64.tar.gz", Size: 5}}
+	if r.Author != "guilbep" || !r.Date.Equal(when) || r.Draft || !slices.Equal(r.Files, want) {
+		t.Errorf("release = %+v", r)
 	}
 }
