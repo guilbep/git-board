@@ -103,7 +103,7 @@ type Data struct {
 // Kind is the release kind.
 var Kind = kernel.Define(kernel.Spec[State, State]{
 	Name:  "release",
-	Rev:   1,
+	Rev:   2, // 2: an unknown operation is skipped (ADR 0024)
 	New:   func(id kernel.ID) State { return State{ID: id} },
 	Apply: apply,
 	Index: func(s *State) kernel.Doc[State] {
@@ -114,17 +114,25 @@ var Kind = kernel.Define(kernel.Spec[State, State]{
 // ErrBad is an operation no release folds.
 var ErrBad = errors.New("releases: bad operation")
 
+// known are the operations this git-board writes and folds.
+var known = map[string]bool{"create": true, "set-notes": true, "comment": true, "yank": true}
+
 // apply folds one operation (data-model.md, Releases). An operation it
-// doesn't know is an error, as for every kind.
+// doesn't know, after the create, is skipped: a newer git-board wrote it,
+// and this one still reads the release (ADR 0024). Service never writes
+// one.
 func apply(s *State, e kernel.Entry) error {
+	if s.made && !known[e.Kind] {
+		return nil
+	}
+	if !s.made != (e.Kind == "create") {
+		return fmt.Errorf("%w: release %s: operation %s is %q, and only the first is a create", ErrBad, s.ID, e.ID, e.Kind)
+	}
 	var d Data
 	if len(e.Data) > 0 {
 		if err := json.Unmarshal(e.Data, &d); err != nil {
 			return fmt.Errorf("release %s, operation %s: %w", s.ID, e.ID, err)
 		}
-	}
-	if !s.made != (e.Kind == "create") {
-		return fmt.Errorf("%w: release %s: operation %s is %q, and only the first is a create", ErrBad, s.ID, e.ID, e.Kind)
 	}
 	switch e.Kind {
 	case "create":
@@ -146,8 +154,6 @@ func apply(s *State, e kernel.Entry) error {
 			return fmt.Errorf("%w: release %s, operation %s: a yank needs its reason", ErrBad, s.ID, e.ID)
 		}
 		s.Yanked = d.Reason
-	default:
-		return fmt.Errorf("%w: release %s: unknown operation %q, operation %s", ErrBad, s.ID, e.Kind, e.ID)
 	}
 	return nil
 }
@@ -274,6 +280,9 @@ func (s *Service) op(kind string, d Data) kernel.Op {
 func (s *Service) edit(ctx context.Context, id string, op kernel.Op) error {
 	if s.Me == "" {
 		return people.ErrNoMe
+	}
+	if !known[op.Kind] {
+		return fmt.Errorf("%w: release %s: unknown operation %q", ErrBad, id, op.Kind)
 	}
 	_, err := Kind.Do(ctx, s.Board, kernel.ID(id), func(kernel.Entity[State]) ([]kernel.Op, error) { return []kernel.Op{op}, nil })
 	if err != nil {

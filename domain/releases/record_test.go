@@ -154,8 +154,9 @@ func TestNoMe(t *testing.T) {
 	}
 }
 
-// An operation this git-board doesn't know is an error, as the kernel's
-// rule for every kind is: never written, never folded.
+// An operation this git-board doesn't know is never written, and a newer
+// one's is skipped when read: the release still reads. A log that doesn't
+// start with a create is still an error.
 func TestUnknownOp(t *testing.T) {
 	t.Parallel()
 	s, _ := board(t)
@@ -166,9 +167,11 @@ func TestUnknownOp(t *testing.T) {
 	if err := s.edit(t.Context(), r.ID, s.op("shiny", Data{})); !errors.Is(err, ErrBad) {
 		t.Fatalf("adding the unknown operation = %v, want ErrBad", err)
 	}
-	log := []kernel.Entry{{ID: "a:0", Op: s.op("create", Data{Commit: commit})}, {ID: "a:1", Op: s.op("shiny", Data{})}}
-	if _, err := Kind.Fold("a", log); !errors.Is(err, ErrBad) {
-		t.Errorf("Fold = %v, want ErrBad", err)
+	shiny := s.op("shiny", Data{})
+	shiny.Data = json.RawMessage(`{"notes":["not","a","string"]}`) // its data is never read
+	log := []kernel.Entry{{ID: "a:0", Op: s.op("create", Data{Commit: commit})}, {ID: "a:1", Op: shiny}, {ID: "a:2", Op: s.op("set-notes", Data{Notes: "After."})}}
+	if st, err := Kind.Fold("a", log); err != nil || st.Commit != commit || st.Notes != "After." {
+		t.Errorf("Fold = %+v, %v; want the create and the notes", st, err)
 	}
 	if _, err := Kind.Fold("a", log[1:]); !errors.Is(err, ErrBad) {
 		t.Errorf("Fold without a create = %v, want ErrBad", err)

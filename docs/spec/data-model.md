@@ -757,8 +757,10 @@ first pack's hash. Its four operations, which git-board reads:
 | `yank` | `reason` | marks the release yanked |
 
 - The first operation must be `create`, with a `commit`; a second `create`
-  is an error. An empty `message` or `reason` is an error, and so is any
-  other `kind`.
+  is an error. An empty `message` or `reason` is an error.
+- An operation of a `kind` git-board doesn't know, after the `create`, is
+  skipped when read, and its data is never parsed: a newer git-board wrote
+  it, and the release still reads. git-board never writes one.
 - **One record per commit.** Two clones that record one commit before
   fetching each other make two releases. The one whose id sorts first is
   the commit's record; git-board never shows the other.
