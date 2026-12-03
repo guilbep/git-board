@@ -1,11 +1,20 @@
 // Package releasesync is the releases' mapper on the sync engine
-// (docs/rewrite/design.md, Sync): ours to the forge, never back. Each
-// release tag whose commit has a record is the forge's release of that
-// tag: made when missing, its notes and its yank kept the same, the
-// files a cut built attached. A record with no notes leaves the forge's
-// text as it is. It reads git's tags as given, and the
-// records; it writes nothing here. A forge release is found by its tag,
-// so no sync record is kept: a second run finds what the first made.
+// (docs/rewrite/design.md, Sync).
+//
+// A push publishes ours to the forge. Each release tag whose commit has a
+// record is the forge's release of that tag: made when missing, its notes
+// and its yank kept the same, the files a cut built attached. A record
+// with no notes leaves the forge's text as it is.
+//
+// A pull takes in (ADR 0024). Each release tag gets a named line on its
+// commit's record, made when missing: cut when git-board cut it, forge
+// when a forge has a release of it, tag otherwise. A forge's release
+// brings its link, its account, its date, and its text when the record has
+// no notes. A draft is taken in as nothing. After that the record wins:
+// the forge never edits it.
+//
+// It reads git's tags as given. A forge release is found by its tag, so no
+// sync record is kept: a second run finds what the first made.
 package releasesync
 
 import (
@@ -23,8 +32,24 @@ import (
 	bsync "github.com/guilbep/git-board/sync"
 )
 
-// Mapper publishes the release records on the forges that carry releases.
+// Book is where a pull takes the releases in: the release records.
+type Book interface {
+	For(ctx context.Context, commit string) (releases.Record, bool, error)
+	Create(ctx context.Context, r releases.Record) (releases.Record, error)
+	SetNotes(ctx context.Context, id, notes string) error
+	Name(ctx context.Context, id string, n releases.Named) error
+}
+
+// Mapper publishes the release records on the forges that carry releases,
+// and takes in the releases made there.
 type Mapper struct {
+	// Book takes the releases in on a pull. Nil takes nothing in.
+	Book Book
+	// PushTo tells whether a push publishes on the forge with this key.
+	// Nil publishes on every forge.
+	PushTo func(key string) bool
+	// NoPush and NoPull leave that way out: a run of some parts only.
+	NoPush, NoPull bool
 	// Records are the release records, one per commit.
 	Records func(ctx context.Context) ([]releases.Record, error)
 	// Tags are the repository's release tags, newest first.
@@ -38,8 +63,8 @@ type Mapper struct {
 	Report Report
 }
 
-// Report is what a run wrote.
-type Report struct{ Created, Edited, Attached int }
+// Report is what a run wrote: on the forges, and here, the records named.
+type Report struct{ Created, Edited, Attached, Named int }
 
 var _ bsync.Mapper = (*Mapper)(nil)
 
@@ -51,17 +76,32 @@ func (m *Mapper) Carries(f forge.Forge) bool {
 	return ok
 }
 
-// Run publishes when the way pushes; a pull takes nothing.
+// Run takes in when the way pulls, then publishes when it pushes.
 func (m *Mapper) Run(ctx context.Context, _ *kernel.Board, way bsync.Way, fs []forge.Forge) error {
 	m.Report = Report{}
-	if !way.Pushes() {
+	pulls, pushes := way.Pulls() && !m.NoPull && m.Book != nil, way.Pushes() && !m.NoPush
+	if !pulls && !pushes {
 		return nil
 	}
-	recs, err := m.Records(ctx)
+	tags, err := m.Tags(ctx)
 	if err != nil {
 		return err
 	}
-	tags, err := m.Tags(ctx)
+	theirs := map[string][]forge.Release{} // by forge key
+	for _, f := range fs {
+		if theirs[f.Key()], err = f.(forge.Releaser).Releases(ctx); err != nil {
+			return fmt.Errorf("%s: %w", f.Key(), err)
+		}
+	}
+	if pulls {
+		if err := m.takeIn(ctx, tags, fs, theirs); err != nil {
+			return err
+		}
+	}
+	if !pushes {
+		return nil
+	}
+	recs, err := m.Records(ctx)
 	if err != nil {
 		return err
 	}
@@ -70,11 +110,11 @@ func (m *Mapper) Run(ctx context.Context, _ *kernel.Board, way bsync.Way, fs []f
 		byCommit[r.Commit] = r
 	}
 	for _, f := range fs {
-		rel := f.(forge.Releaser)
-		theirs, err := rel.Releases(ctx)
-		if err != nil {
-			return fmt.Errorf("%s: %w", f.Key(), err)
+		if m.PushTo != nil && !m.PushTo(f.Key()) {
+			continue
 		}
+		rel := f.(forge.Releaser)
+		theirs := theirs[f.Key()]
 		for i := len(tags) - 1; i >= 0; i-- { // oldest first: the forge lists its newest first
 			t := tags[i]
 			r, ok := byCommit[t.Commit]
@@ -181,4 +221,60 @@ func (m *Mapper) publish(ctx context.Context, key string, f forge.Releaser, thei
 func same(have, want forge.Release) bool {
 	return cmp.Or(have.Name, have.Tag) == want.Name && strings.TrimSpace(have.Body) == want.Body &&
 		(have.Prerelease == want.Prerelease || !have.Prerelease && have.ID == have.Tag)
+}
+
+// takeIn names each release tag on its commit's record, oldest first,
+// making the record when missing (see the package's doc).
+func (m *Mapper) takeIn(ctx context.Context, tags []releases.Tag, fs []forge.Forge, theirs map[string][]forge.Release) error {
+	for i := len(tags) - 1; i >= 0; i-- {
+		t := tags[i]
+		n, body := releases.Named{Tag: t.Name, Source: releases.SourceTag}, ""
+		if t.Cut() {
+			n.Source = releases.SourceCut
+		} else {
+			for _, f := range fs {
+				j := slices.IndexFunc(theirs[f.Key()], func(r forge.Release) bool { return r.Tag == t.Name && !r.Draft })
+				if j < 0 {
+					continue
+				}
+				r := theirs[f.Key()][j]
+				n = releases.Named{Tag: t.Name, Source: releases.SourceForge, Forge: f.Key(), URL: r.URL, Author: r.Author}
+				if !r.Date.IsZero() {
+					n.Date = r.Date.Unix()
+				}
+				body = strings.TrimSpace(r.Body)
+				break
+			}
+		}
+		rec, ok, err := m.Book.For(ctx, t.Commit)
+		if err != nil {
+			return err
+		}
+		if ok && slices.ContainsFunc(rec.Named, func(x releases.Named) bool {
+			return x.Tag == t.Name && (x.Source != releases.SourceTag || n.Source == releases.SourceTag)
+		}) {
+			continue // named: only a forge's release made later adds to a plain tag's line
+		}
+		m.Report.Named++
+		if m.Did != nil {
+			m.Did("", "named "+n.Source, t.Name)
+		}
+		if m.Dry {
+			continue
+		}
+		if !ok {
+			if rec, err = m.Book.Create(ctx, releases.Record{Commit: t.Commit, Previous: releases.Previous(tags, t)}); err != nil {
+				return fmt.Errorf("%s: %w", t.Name, err)
+			}
+		}
+		if err := m.Book.Name(ctx, rec.ID, n); err != nil {
+			return fmt.Errorf("%s: %w", t.Name, err)
+		}
+		if body != "" && strings.TrimSpace(rec.Notes) == "" {
+			if err := m.Book.SetNotes(ctx, rec.ID, body); err != nil {
+				return fmt.Errorf("%s: %w", t.Name, err)
+			}
+		}
+	}
+	return nil
 }

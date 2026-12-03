@@ -42,7 +42,7 @@ type ReleaseRow struct {
 }
 
 // gitBoardMark ends the subject of a tag a cut pushes: v1.4.20 (git-board).
-const gitBoardMark = " (git-board)"
+const gitBoardMark = releases.Mark
 
 // Status is what runs where, and the releases.
 type Status struct {

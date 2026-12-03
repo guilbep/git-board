@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/guilbep/git-board/domain/releases"
 	"github.com/guilbep/git-board/forge"
@@ -152,5 +153,131 @@ func TestEmptyNotesKeepTheForgeText(t *testing.T) {
 	recs[0].Yanked, recs[0].Notes = "", "From the record."
 	if got := body(); got != "From the record." {
 		t.Errorf("body %q", got)
+	}
+}
+
+// book is a Book in memory.
+type book struct {
+	recs   []releases.Record
+	writes int
+}
+
+func (b *book) For(_ context.Context, commit string) (releases.Record, bool, error) {
+	for _, r := range b.recs {
+		if r.Commit == commit {
+			return r, true, nil
+		}
+	}
+	return releases.Record{}, false, nil
+}
+
+func (b *book) Create(_ context.Context, r releases.Record) (releases.Record, error) {
+	b.writes++
+	r.ID = "r" + r.Commit
+	b.recs = append(b.recs, r)
+	return r, nil
+}
+
+func (b *book) at(id string) *releases.Record {
+	for i := range b.recs {
+		if b.recs[i].ID == id {
+			return &b.recs[i]
+		}
+	}
+	panic("no record " + id)
+}
+
+func (b *book) SetNotes(_ context.Context, id, notes string) error {
+	b.writes++
+	b.at(id).Notes = notes
+	return nil
+}
+
+func (b *book) Name(_ context.Context, id string, n releases.Named) error {
+	b.writes++
+	r := b.at(id)
+	r.Named = append(r.Named, n)
+	return nil
+}
+
+func (b *book) Records(context.Context) ([]releases.Record, error) { return b.recs, nil }
+
+// A pull names each release tag on its commit's record: a cut's tag cut,
+// a release made on the forge's page forge, with its link, account, date
+// and text, and a plain tag tag. A draft is no release. A record's own
+// notes stay. A second pull writes nothing; a release made later on the
+// forge's page is still taken in.
+func TestPullTakesIn(t *testing.T) {
+	t.Parallel()
+	f := fake.New("example.com/p")
+	when := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
+	for _, r := range []forge.Release{
+		{Tag: "v0.13.0", Name: "v0.13.0", Body: "Written on the forge.\n", Author: "guilbep", Date: when},
+		{Tag: "v0.12.0", Name: "v0.12.0", Body: "Published by the cut."},
+		{Tag: "v0.11.0", Name: "v0.11.0", Body: "Not out yet.", Draft: true},
+		{Tag: "v0.10.0", Name: "v0.10.0", Body: "Forge text."},
+	} {
+		if _, err := f.CreateRelease(t.Context(), r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cut := tag("v0.12.0", "c12")
+	cut.Message = "v0.12.0" + releases.Mark
+	tags := []releases.Tag{tag("v0.14.0", "c14"), tag("v0.13.0", "c13"), cut, tag("v0.11.0", "c11"), tag("v0.10.0", "c10")}
+	b := &book{recs: []releases.Record{{ID: "r10", Commit: "c10", Notes: "Our notes."}}}
+	m := &Mapper{Book: b, Records: b.Records, Tags: func(context.Context) ([]releases.Tag, error) { return tags, nil }}
+	pull := func() {
+		t.Helper()
+		if err := m.Run(t.Context(), nil, bsync.Pull, []forge.Forge{f}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pull()
+	rel13, _ := f.Releases(t.Context())
+	want := map[string]releases.Record{
+		"c14": {Previous: "v0.13.0", Named: []releases.Named{{Tag: "v0.14.0", Source: releases.SourceTag}}},
+		"c13": {Previous: "v0.12.0", Notes: "Written on the forge.", Named: []releases.Named{{Tag: "v0.13.0", Source: releases.SourceForge,
+			Forge: "example.com/p", URL: rel13[3].URL, Author: "guilbep", Date: when.Unix()}}},
+		"c12": {Previous: "v0.11.0", Named: []releases.Named{{Tag: "v0.12.0", Source: releases.SourceCut}}},
+		"c11": {Previous: "v0.10.0", Named: []releases.Named{{Tag: "v0.11.0", Source: releases.SourceTag}}},
+		"c10": {Notes: "Our notes.", Named: []releases.Named{{Tag: "v0.10.0", Source: releases.SourceForge, Forge: "example.com/p", URL: rel13[0].URL}}},
+	}
+	for _, r := range b.recs {
+		w := want[r.Commit]
+		if r.Previous != w.Previous || r.Notes != w.Notes || !slices.Equal(r.Named, w.Named) {
+			t.Errorf("%s: %+v, want %+v", r.Commit, r, w)
+		}
+	}
+	if len(b.recs) != 5 || m.Report.Named != 5 {
+		t.Fatalf("%d records, report %+v", len(b.recs), m.Report)
+	}
+	writes := b.writes
+	pull()
+	if b.writes != writes || m.Report.Named != 0 {
+		t.Errorf("a second pull wrote %d, report %+v", b.writes-writes, m.Report)
+	}
+	if _, err := f.CreateRelease(t.Context(), forge.Release{Tag: "v0.14.0", Name: "v0.14.0", Body: "Late."}); err != nil {
+		t.Fatal(err)
+	}
+	pull()
+	if r, _, _ := b.For(t.Context(), "c14"); len(r.Named) != 2 || r.Named[1].Source != releases.SourceForge || r.Notes != "Late." {
+		t.Errorf("a release made later: %+v", r)
+	}
+}
+
+// A dry pull hears what it would name, and writes nothing.
+func TestDryPull(t *testing.T) {
+	t.Parallel()
+	b := &book{}
+	var heard []string
+	m := &Mapper{Book: b, Dry: true, Records: b.Records,
+		Tags: func(context.Context) ([]releases.Tag, error) { return []releases.Tag{tag("v1.0.0", "c1")}, nil },
+		Did:  func(key, what, tag string) { heard = append(heard, what+" "+tag) },
+	}
+	if err := m.Run(t.Context(), nil, bsync.Pull, []forge.Forge{fake.New("example.com/p")}); err != nil {
+		t.Fatal(err)
+	}
+	if b.writes != 0 || !slices.Equal(heard, []string{"named tag v1.0.0"}) || m.Report.Named != 1 {
+		t.Errorf("writes %d, heard %v, report %+v", b.writes, heard, m.Report)
 	}
 }

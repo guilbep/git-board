@@ -597,18 +597,24 @@ func (b *Board) SyncForges(ctx context.Context, way Way, run ForgeRun) (issuesyn
 	})
 	im := &issuesync.Mapper{Options: opt}
 	ms := []bsync.Mapper{im}
-	// v1 publishes the releases of binaries alone; a release goes with
-	// send: a run without it pushes nothing to a forge
-	if len(cfg.Release.Binaries) > 0 && !forgeOnly && (run.Only == nil || slices.Contains(run.Only, issuesync.Send)) {
+	// every repository's releases (ADR 0024): a pull takes in the
+	// releases made on a forge, with pull-new; a push publishes ours,
+	// with send, on the forges that aren't read-only mirrors
+	if !forgeOnly {
 		var raw []forge.Forge
 		for _, f := range run.Forges {
-			if forgeWayOf(f.Way) != bsync.Pull { // a release is published: a read-only mirror takes none
-				raw = append(raw, f.Forge)
-			}
+			raw = append(raw, f.Forge)
 		}
 		rm := b.releaseMapper(run.DryRun, func(key, what, tag string) {
-			see(SyncEvent{Forge: names[key], Way: "push", What: "release", Issue: tag, Line: what})
+			w := "push"
+			if strings.HasPrefix(what, "named") {
+				w = "pull"
+			}
+			see(SyncEvent{Forge: names[key], Way: w, What: "release", Issue: tag, Line: what})
 		})
+		rm.PushTo = func(key string) bool { return ways[key] != bsync.Pull }
+		rm.NoPush = run.Only != nil && !slices.Contains(run.Only, issuesync.Send)
+		rm.NoPull = run.Only != nil && !slices.Contains(run.Only, issuesync.PullNew)
 		ms = append(ms, onForges{rm, raw})
 	}
 	err := bsync.Run(ctx, kb, bsync.Way(way), fs, ms...)

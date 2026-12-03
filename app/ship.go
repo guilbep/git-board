@@ -88,10 +88,15 @@ func (b *Board) releaseForge(ctx context.Context) (string, func(context.Context)
 }
 
 // releaseMapper is the releases' mapper over the board's records and the
-// repository's tags.
+// repository's tags. A clone with no board.me takes nothing in: it has no
+// one to write as.
 func (b *Board) releaseMapper(dry bool, did func(key, what, tag string)) *releasesync.Mapper {
-	return &releasesync.Mapper{Dry: dry, Did: did,
+	m := &releasesync.Mapper{Dry: dry, Did: did,
 		Records: b.Book().Records,
 		Tags:    func(ctx context.Context) ([]releases.Tag, error) { return ship.ReleaseTags(ctx, b.Dir) },
 	}
+	if b.Issues.Me != "" {
+		m.Book = b.Book()
+	}
+	return m
 }
