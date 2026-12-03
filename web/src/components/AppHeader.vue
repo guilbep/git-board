@@ -64,7 +64,8 @@
   <div v-if="tipWhere === 'strip'" class="app-tipstrip"><TipLine /></div>
   <!-- a fresh clone's first open: what the server pulled from origin, or why it couldn't -->
   <p v-if="firstPull && !firstPullHidden" class="epfl-alert app-firstpull" :class="firstPull.error ? 'epfl-alert-warning' : 'epfl-alert-success'" role="status">
-    <template v-if="firstPull.error"><b>This clone has no board yet.</b> {{ firstPull.error }}. Pull it from Sync once {{ firstPull.remote }} answers.</template>
+    <template v-if="firstPull.refused"><b>This clone has no board yet.</b> {{ firstPull.error }}.</template>
+    <template v-else-if="firstPull.error"><b>This clone has no board yet.</b> {{ firstPull.error }}. Pull it from Sync once {{ firstPull.remote }} answers.</template>
     <template v-else><b>This clone had no board:</b> {{ firstPull.issues }} issue{{ firstPull.issues === 1 ? '' : 's' }} pulled from {{ firstPull.remote }}.</template>
     <button type="button" class="gb-linkbtn" @click="firstPullHidden = true">Hide</button>
   </p>

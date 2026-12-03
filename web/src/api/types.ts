@@ -168,7 +168,7 @@ export interface BoardInfo {
   experimental: string[];
   // this clone opened with no board, and the server pulled origin's, or
   // couldn't (docs/prd/clone-shows-board.md)
-  first_pull?: { remote: string; issues: number; error?: string };
+  first_pull?: { remote: string; issues: number; error?: string; refused?: boolean };
 }
 
 // the inbox, as `status --json`

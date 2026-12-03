@@ -29,11 +29,14 @@ const BoardRemote = "origin"
 var ProbeTimeout = 20 * time.Second
 
 // FirstPull is what the first open of a fresh clone did: how many issues
-// it pulled from which remote, or why it couldn't.
+// it pulled from which remote, or why it couldn't. Refused: the remote
+// answered, and the pull was refused, one board started over without the
+// other (resetGuard); Error then says which, and what settles it.
 type FirstPull struct {
-	Remote string `json:"remote"`
-	Issues int    `json:"issues"`
-	Error  string `json:"error,omitempty"`
+	Remote  string `json:"remote"`
+	Issues  int    `json:"issues"`
+	Error   string `json:"error,omitempty"`
+	Refused bool   `json:"refused,omitempty"`
 }
 
 // PullIfEmpty pulls origin's board into a clone that has none of its
@@ -41,7 +44,10 @@ type FirstPull struct {
 // lost, there is nothing local. It answers nil when it did nothing: a
 // board with issues, a remote fetched before (an empty board stays empty,
 // no fetch on every open), no origin, a board not kept in git, or an
-// origin with no board yet.
+// origin with no board yet. A board emptied by git board reset --hard has
+// no fetched copy left: it looks at origin on every open, and says each
+// time that origin's board is still there, until one side takes the
+// other's.
 func (b *Board) PullIfEmpty(ctx context.Context) *FirstPull {
 	g, ok := b.Kernel.Store().(*git.Store)
 	if !ok {
@@ -72,7 +78,12 @@ func (b *Board) PullIfEmpty(ctx context.Context) *FirstPull {
 	if !has {
 		return nil // origin has no board yet
 	}
-	if _, err := b.Pull(ctx, BoardRemote); err != nil {
+	if _, err := b.Pull(ctx, BoardRemote); errors.Is(err, ErrStartedOver) {
+		// origin was read: the reset guard refused, and says what settles it
+		note.Refused = true
+		note.Error = fmt.Sprintf("%s's board wasn't pulled: %v", BoardRemote, err)
+		return note
+	} else if err != nil {
 		return fail(err)
 	}
 	pulled, err := b.Issues.List(ctx, issues.ListReq{}) // every issue the board shows

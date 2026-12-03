@@ -144,8 +144,9 @@ its repository (`git_dir`), and what a page reads first. `datastore` is
 `{name, where}`: `git`, `Markdown files` or `PostgreSQL`, and where it
 is (never a password). `experimental` lists the features on.
 `first_pull`, there only when the server's first open of a fresh clone
-pulled origin's board or couldn't, is `{remote, issues, error}`: how many
-issues came, or why none did ([A clone shows its
+pulled origin's board or couldn't, is `{remote, issues, error, refused}`:
+how many issues came, or why none did; `refused` when origin answered and
+the pull was refused, one board started over without the other ([A clone shows its
 board](https://github.com/guilbep/git-board/blob/main/docs/prd/clone-shows-board.md)). The pull runs once the server
 serves; a page already open hears it as a `me` event, and an `issue`
 event for each issue pulled.

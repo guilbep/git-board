@@ -52,3 +52,24 @@ func TestFirstPullUnreadable(t *testing.T) {
 		t.Fatalf("first_pull: %+v", got.FirstPull)
 	}
 }
+
+// A clone that started over (git board reset --hard) and never gave
+// origin its mark: origin is read, the pull is refused, and the notice
+// says that, with what settles it, not that origin can't be read.
+func TestFirstPullStartedOver(t *testing.T) {
+	t.Parallel()
+	origin, _ := newBoard(t)
+	gitRun(t, origin, "commit", "-q", "--allow-empty", "-m", "init")
+	clone := filepath.Join(t.TempDir(), "clone")
+	gitRun(t, "", "clone", "-q", origin, clone)
+	gitRun(t, clone, "update-ref", "refs/board/reset", "HEAD") // the reset's mark, origin has none
+	a := newAPI(t, clone)
+	a.s.FirstPull(ctx)
+	got := want[boardRes](t, a.do("GET", "/api/board", nil), http.StatusOK).FirstPull
+	if got == nil || !got.Refused || got.Issues != 0 {
+		t.Fatalf("first_pull: %+v", got)
+	}
+	if strings.Contains(got.Error, "can't be read") || !strings.Contains(got.Error, "git board reset --hard origin") {
+		t.Errorf("the notice: %q", got.Error)
+	}
+}
