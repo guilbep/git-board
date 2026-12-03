@@ -11,14 +11,14 @@ Four things went wrong, and none of them was said:
 - The release had no archives. Only a cut runs the `[release]` build.
 - The release list did not know the release. A tag without a record shows
   no author, no notes and no files, and `release notes` leaves it out.
-- The next cut, promote, deploy or rollback would have made its record
-  blind. `Reconcile` (`tools/ship/runner.go`) records a release tag that
-  has no record with its commit and its images only. A record is frozen
-  at creation but for its notes, comments and yank, so the archives could
-  never be added.
-- The next pushing sync would have erased the text written on GitHub. The
-  release mapper makes the forge's body equal to the record's notes, and
-  the blind record's notes are empty.
+- The next cut, promote, deploy or rollback makes its record blind.
+  `Reconcile` (`tools/ship/runner.go`) records a release tag that has no
+  record with its commit and its images only. A record is frozen at
+  creation but for its notes, comments and yank, so nothing can add the
+  archives later.
+- The next pushing sync erases the text written on GitHub. The release
+  mapper makes the forge's body equal to the record's notes, and the
+  blind record's notes are empty.
 
 A cut also depends on a forge more than it says. The archives of a release
 are stored on the forge's release only. The record keeps each archive's
@@ -43,9 +43,10 @@ The `create` operation of a release gains `origin`:
 | `forge` | a person made the release on a forge, and git-board adopted it | `forge` (its key), `url`, `author`, `date` |
 | `tag` | a person pushed the tag, and no forge has a release of it | none |
 
-A record made before this ADR has no `origin`. The list reads it as today:
-`cut` when its tag's subject ends with ` (git-board)`, else "before
-git-board". `ReleaseRow.BeforeGitBoard` stays for those records only.
+A record made before this ADR has no `origin`. The list reads it as
+today. If its tag's subject ends with ` (git-board)`, it is a `cut`. If
+not, it is "before git-board". `ReleaseRow.BeforeGitBoard` stays for
+those records only.
 
 The Releases page and `git board release status` show the origin of each
 release: "cut by Ada", "made on GitHub by ada, adopted", "tag pushed by
@@ -83,8 +84,8 @@ that call is refused as "tag taken".
 `Reconcile` does not build. It runs inside deploy and rollback, where a
 build of several minutes is a surprise. When `[release]` lists binaries
 and no store has files for the tag, `Reconcile` makes no record, and the
-list says: "v0.13.0: tag pushed by hand, no files. Run `git board release
-cut v0.13.0`."
+list says that v0.13.0 is a tag pushed by hand with no files, and gives
+the command to run.
 
 ### 4. The sync never erases a forge's text
 
@@ -94,9 +95,9 @@ edit the forge. This also repairs the records that an older `Reconcile`
 made blind.
 
 In every other case the record wins, as today. `docs/spec/sync.md` and
-`releasesync.go` say "ours to the forge, never back". The sentence becomes:
-"ours to the forge. A forge's text comes back once, into a record that
-has none."
+`releasesync.go` say "ours to the forge, never back". The new rule is
+ours to the forge, with one exception: a forge's text comes back once,
+into a record that has none.
 
 ### 5. The files of a release go to the stores the team names
 
@@ -113,9 +114,9 @@ publish = ["forge", "uploads"]
 - `uploads` is the S3 bucket of `[uploads]`, with the same keys in the
   environment and the same endpoint rule (ADR 0002, section 7).
 
-The default is `["forge"]` when the remote is on a forge, else
-`["uploads"]`. A cut refuses only when no store can take the files, and
-the message names both stores.
+If the remote is on a forge, the default is `["forge"]`. If not, it is
+`["uploads"]`. If no store can take the files, a cut refuses, and the
+message names both stores.
 
 A file's key in the bucket is `<prefix>/releases/<tag>/<name>`. It has no
 random part: a release's files are meant to be found, and the address
@@ -123,14 +124,14 @@ must be the same on every machine. The attachment rules of `Check` (file
 types, 25 MB) do not apply. `Store.Put` holds a file in memory, which is
 enough for archives of tens of megabytes.
 
-The record's `create` gains `places`: the stores that had the files when
-the record was made. The page builds the download links from them. The
+The record's `create` gains `places`: the stores that had the files at
+the record's creation. The page builds the download links from them. The
 sha256 in the record stays the truth: a copy from any store, or a rebuild
 from the tag, is checked against it.
 
 The files on the bucket are public to anyone who has the address, also
-for a private repository. This is why `uploads` is never added silently
-when the remote is on a forge.
+for a private repository. For that reason, if the remote is on a forge,
+git-board never adds `uploads` silently.
 
 ## Order
 
@@ -169,4 +170,4 @@ Each part is one pull request.
    the third goal stays unmet.
 4. A two-way sync of releases. A forge's release proves nothing about its
    files, so a record made from one must say so. Adoption says it once,
-   at creation. A continuous sync would let a forge edit a record.
+   at creation. A continuous sync lets a forge edit a record.
