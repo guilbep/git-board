@@ -190,3 +190,76 @@ func TestCreateWithoutAssetsIsUnchanged(t *testing.T) {
 		t.Errorf("a record without assets serializes them: %s", raw)
 	}
 }
+
+// named folds once for a tag and its source; a second tag is a second
+// line. A named with no tag, an unknown source or a forge's with no forge
+// is an error.
+func TestNamed(t *testing.T) {
+	t.Parallel()
+	s, _ := board(t)
+	r, err := s.Create(t.Context(), Record{Commit: commit})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gh := Named{Tag: "v0.13.0", Source: SourceForge, Forge: "github.com/guilbep/git-board", URL: "https://github.com/guilbep/git-board/releases/tag/v0.13.0", Author: "guilbep", Date: 1796200000}
+	for _, n := range []Named{gh, gh, {Tag: "v0.13.0-rc.1", Source: SourceCut}} {
+		if err := s.Name(t.Context(), r.ID, n); err != nil {
+			t.Fatalf("Name %+v: %v", n, err)
+		}
+	}
+	got, _, err := s.For(t.Context(), commit)
+	if err != nil || !slices.Equal(got.Named, []Named{gh, {Tag: "v0.13.0-rc.1", Source: SourceCut}}) {
+		t.Fatalf("Named = %+v, %v", got.Named, err)
+	}
+	log := func(d Data) []kernel.Entry {
+		return []kernel.Entry{{ID: "a:0", Op: s.op("create", Data{Commit: commit})}, {ID: "a:1", Op: s.op("named", d)}}
+	}
+	for name, d := range map[string]Data{
+		"no tag":              {Source: SourceTag},
+		"an unknown source":   {Tag: "v1.0.0", Source: "magic"},
+		"a forge's, no forge": {Tag: "v1.0.0", Source: SourceForge},
+	} {
+		if _, err := Kind.Fold("a", log(d)); !errors.Is(err, ErrBad) {
+			t.Errorf("%s: Fold = %v, want ErrBad", name, err)
+		}
+	}
+}
+
+// published folds once for one artifact at one place with one digest: a
+// second digest is a second line, both kept. The create's artifacts,
+// chart and assets read as published lines, first.
+func TestPublished(t *testing.T) {
+	t.Parallel()
+	s, _ := board(t)
+	r, err := s.Create(t.Context(), Record{Commit: commit,
+		Artifacts: []Artifact{{Image: "frontend", Registry: "ghcr.io/x", Digest: "sha256:aa"}},
+		Chart:     ChartArtifact{Version: "v1.4.20", Digest: "sha256:cc"},
+		Assets:    []Asset{{Name: "app.tar.gz", SHA256: "ab"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	npm := Published{Type: "npm", Name: "@epfl/x", Version: "1.4.20", Digest: "sha512:ee", Place: "registry.npmjs.org"}
+	again := npm
+	again.Digest = "sha512:ff"
+	same := Published{Type: "image", Name: "frontend", Digest: "sha256:aa", Place: "ghcr.io/x"} // the create's
+	for _, p := range []Published{npm, npm, again, same} {
+		if err := s.Publish(t.Context(), r.ID, p); err != nil {
+			t.Fatalf("Publish %+v: %v", p, err)
+		}
+	}
+	got, _, err := s.For(t.Context(), commit)
+	want := []Published{same,
+		{Type: "chart", Name: "chart", Version: "v1.4.20", Digest: "sha256:cc", Place: "chart"},
+		{Type: "archive", Name: "app.tar.gz", Digest: "sha256:ab", Place: "forge"},
+		npm, again}
+	if err != nil || !slices.Equal(got.Published, want) {
+		t.Fatalf("Published = %+v, %v", got.Published, err)
+	}
+	bad := []kernel.Entry{{ID: "a:0", Op: s.op("create", Data{Commit: commit})}, {ID: "a:1", Op: s.op("published", Data{Name: "x"})}}
+	if _, err := Kind.Fold("a", bad); !errors.Is(err, ErrBad) {
+		t.Errorf("a published with no type or place: Fold = %v, want ErrBad", err)
+	}
+	if err := s.Publish(t.Context(), strings.Repeat("0", 40), npm); err == nil {
+		t.Error("a publish on no record was taken")
+	}
+}

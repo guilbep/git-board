@@ -747,7 +747,7 @@ A release is the record of one released commit: what it shipped, and what
 was said about it. git-board writes and reads it; the core stores, fetches,
 pushes, merges and watches it like the other kinds, and gives its
 operations no meaning. A release is created without an id, so its id is its
-first pack's hash. Its four operations, which git-board reads:
+first pack's hash. Its six operations, which git-board reads:
 
 | `kind` | `data` | What it does |
 |---|---|---|
@@ -755,6 +755,8 @@ first pack's hash. Its four operations, which git-board reads:
 | `set-notes` | `notes` | replaces the notes |
 | `comment` | `message` | adds a comment |
 | `yank` | `reason` | marks the release yanked |
+| `named` | `tag`, `source`, and for a forge's release `forge`, `url`, `author`, `date` | says how a tag on the commit came to exist |
+| `published` | `type`, `name`, `version`, `digest`, `place`, `url`, `built` | says one artifact is at one place |
 
 - The first operation must be `create`, with a `commit`; a second `create`
   is an error. An empty `message` or `reason` is an error.
@@ -764,7 +766,26 @@ first pack's hash. Its four operations, which git-board reads:
 - **One record per commit.** Two clones that record one commit before
   fetching each other make two releases. The one whose id sorts first is
   the commit's record; git-board never shows the other.
-- Its names are the tags on its commit, read from git, never stored.
+- `source` is `cut` (git-board cut the tag), `forge` (a person made its
+  release on a forge's page) or `tag` (a tag pushed, nothing more). A
+  `named` with no `tag`, another `source`, or `forge` as its source and no
+  `forge` is an error. A second `named` with the same `tag` and `source`
+  adds nothing. `author` and `date` are the forge's: its account's login,
+  and the release's time in unix seconds.
+- A `published` with no `type`, `name` or `place` is an error. One with the
+  same `type`, `name`, `version`, `digest` and `place` as a line the
+  release has adds nothing. Two digests of one artifact are two lines,
+  both kept. `built` is true when git-board built the artifact from the
+  commit.
+- The `create`'s `artifacts`, `chart` and `assets` read as `published`
+  lines, before the others: an image at its registry, the chart at
+  `chart`, an archive at `forge` with its `sha256:` digest.
+- Nothing in a release is deleted or edited, but its notes. A wrong
+  release is yanked, and the next one fixes it.
+- Its names are the tags on its commit, read from git, never stored. A
+  `named` line says how a tag came to exist. It doesn't make the tag one
+  of the release's names: a tag gone from git is no name, and its `named`
+  line stays, as history.
 
 ## Origins
 
