@@ -11,6 +11,7 @@ import (
 	"github.com/guilbep/git-board/domain/releases"
 	"github.com/guilbep/git-board/forge"
 	"github.com/guilbep/git-board/forge/fake"
+	"github.com/guilbep/git-board/kernel"
 	bsync "github.com/guilbep/git-board/sync"
 )
 
@@ -187,7 +188,10 @@ func (b *book) at(id string) *releases.Record {
 	panic("no record " + id)
 }
 
-func (b *book) SetNotes(_ context.Context, id, notes string) error {
+func (b *book) TakeNotes(_ context.Context, id, notes string, from kernel.Origin) error {
+	if from.Forge == "" {
+		panic("text from no forge")
+	}
 	b.writes++
 	b.at(id).Notes = notes
 	return nil

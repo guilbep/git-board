@@ -353,6 +353,15 @@ func (s *Service) SetNotes(ctx context.Context, id, notes string) error {
 	return s.edit(ctx, id, s.op("set-notes", Data{Notes: notes}))
 }
 
+// TakeNotes replaces the notes of the record with this id with the text of
+// a forge's release: the operation's origin says which, so a push of the
+// board publishes nothing private (sync.md, Nothing private published).
+func (s *Service) TakeNotes(ctx context.Context, id, notes string, from kernel.Origin) error {
+	op := s.op("set-notes", Data{Notes: notes})
+	op.Origin = &from
+	return s.edit(ctx, id, op)
+}
+
 // Comment comments on the record with this id.
 func (s *Service) Comment(ctx context.Context, id, message string) error {
 	if message == "" {
@@ -368,7 +377,11 @@ func (s *Service) Name(ctx context.Context, id string, n Named) error {
 	if err != nil || slices.ContainsFunc(r.Named, func(x Named) bool { return x.Tag == n.Tag && x.Source == n.Source }) {
 		return err
 	}
-	return s.edit(ctx, id, s.op("named", Data{Tag: n.Tag, Source: n.Source, Forge: n.Forge, URL: n.URL, By: n.Author, Date: n.Date}))
+	op := s.op("named", Data{Tag: n.Tag, Source: n.Source, Forge: n.Forge, URL: n.URL, By: n.Author, Date: n.Date})
+	if n.Source == SourceForge {
+		op.Origin = &kernel.Origin{Forge: n.Forge, Event: "release:" + n.Tag}
+	}
+	return s.edit(ctx, id, op)
 }
 
 // Publish records that one artifact of the record with this id is at one

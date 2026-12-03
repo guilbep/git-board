@@ -126,6 +126,34 @@ func TestPushGuard(t *testing.T) {
 		_, err := b.Push(t.Context(), "pub")
 		refused(t, err)
 	})
+	// a release taken in from a private project carries its text: a
+	// board that holds only that is still guarded
+	t.Run("public remote, a private project's release text: refused", func(t *testing.T) {
+		open(forge.Public, false)
+		b := pushBoard(t, ghURL, "")
+		me, err := b.People.New(t.Context(), "me", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.Issues.Me = me.ID
+		for _, args := range [][]string{{"commit", "-q", "--allow-empty", "-m", "first"}, {"tag", "v1.0.0"}} {
+			if out, err := exec.Command("git", append([]string{"-C", b.Dir, "-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...).CombinedOutput(); err != nil {
+				t.Fatalf("git %v: %v\n%s", args, err, out)
+			}
+		}
+		src := fake.New(secret)
+		if _, err := src.CreateRelease(t.Context(), forge.Release{Tag: "v1.0.0", Name: "v1.0.0", Body: "from a private project"}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := b.SyncForges(t.Context(), WayPull, ForgeRun{Forges: []NamedForge{{Name: "secret", Forge: src}}}); err != nil {
+			t.Fatal(err)
+		}
+		if rs, err := b.Book().Records(t.Context()); err != nil || len(rs) != 1 || rs[0].Notes != "from a private project" {
+			t.Fatalf("records = %+v, %v; want the release taken in", rs, err)
+		}
+		_, err = b.Push(t.Context(), "pub")
+		refused(t, err)
+	})
 	t.Run("local push URL, forge fetch URL: pushed, no forge call", func(t *testing.T) {
 		open(forge.Public, false)
 		calls = 0

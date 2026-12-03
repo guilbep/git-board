@@ -36,7 +36,7 @@ import (
 type Book interface {
 	For(ctx context.Context, commit string) (releases.Record, bool, error)
 	Create(ctx context.Context, r releases.Record) (releases.Record, error)
-	SetNotes(ctx context.Context, id, notes string) error
+	TakeNotes(ctx context.Context, id, notes string, from kernel.Origin) error
 	Name(ctx context.Context, id string, n releases.Named) error
 }
 
@@ -271,7 +271,7 @@ func (m *Mapper) takeIn(ctx context.Context, tags []releases.Tag, fs []forge.For
 			return fmt.Errorf("%s: %w", t.Name, err)
 		}
 		if body != "" && strings.TrimSpace(rec.Notes) == "" {
-			if err := m.Book.SetNotes(ctx, rec.ID, body); err != nil {
+			if err := m.Book.TakeNotes(ctx, rec.ID, body, kernel.Origin{Forge: n.Forge, Event: "release:" + t.Name}); err != nil {
 				return fmt.Errorf("%s: %w", t.Name, err)
 			}
 		}

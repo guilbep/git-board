@@ -551,9 +551,13 @@ Deletions are never propagated, either way.
   pushed with no check. A remote that is a local path is pushed with no
   check. A host that names no forge is pushed, and the note says its
   visibility went unread. A forge whose visibility can't be read is
-  refused, with the reason. The releases' push (people and release
-  records) isn't checked: neither carries an `origin`, though a person a
-  pull made holds a forge account's login and id.
+  refused, with the reason. A release record's operations that a pull
+  took from a forge's release (its `named` line, and its notes when they
+  are that release's text) carry an `origin`, whose `event` is
+  `release:<tag>`, and count as an issue's do. A board with release
+  records and no sync entity is checked too. People aren't checked: a
+  person carries no `origin`, though a person a pull made holds a forge
+  account's login and id.
 
 ## Releases
 
