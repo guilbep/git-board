@@ -74,15 +74,23 @@ test('a release cut from the page, its page, its notes, a comment and a yank', a
   expect(errs).toEqual([]);
 });
 
+// with release tags, the list shows them still (ADR 0024, level 1), with
+// the same way to set it up
 test('Releases without [release] says how to set it up', async ({ page, request, baseURL }) => {
   const errs = errors(page);
   const before = await config(request);
   const off = await request.patch('/api/config', { data: { set: { release: null } }, headers: { ...own(baseURL), 'If-Match': `"${before.version}"` } });
   expect(off.ok(), await off.text()).toBeTruthy();
   try {
+    const listed = (await (await request.get('/api/releases?local=1')).json()) as { enabled: boolean; releases: unknown[] };
+    expect(listed.enabled).toBe(false);
     await page.goto('/#/releases');
-    await expect(page.getByRole('heading', { name: 'No releases here yet' })).toBeVisible();
-    await page.getByRole('link', { name: 'Set up the release in Settings' }).click();
+    if (listed.releases.length) {
+      await expect(page.getByRole('heading', { name: 'All releases' })).toBeVisible();
+    } else {
+      await expect(page.getByRole('heading', { name: 'No releases here yet' })).toBeVisible();
+    }
+    await page.getByRole('link', { name: 'set up the release in Settings' }).click();
     await expect(page).toHaveURL(/#\/settings\/release/);
   } finally {
     const now = await config(request);

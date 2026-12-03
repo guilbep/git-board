@@ -29,12 +29,16 @@
     <template v-if="detail && row">
       <p class="gb-env-sub gb-rel-meta">
         <span>Commit <span class="gb-mono gb-fg">{{ sha7(row.tag.commit) }}</span></span>
-        <span>cut <template v-if="author">by <b>{{ author }}</b></template> {{ on(row.tag.date, true) }}</span>
-        <span v-if="row.beforeGitBoard" class="gb-tag">before git-board</span>
+        <span v-if="source.source === 'forge'">made on <a v-if="safeHref(source.url)" :href="safeHref(source.url)" target="_blank" rel="noopener noreferrer">{{ forgeHost }}</a><template v-else>{{ forgeHost }}</template> by <b>{{ forgeAccount }}</b> {{ on(row.tag.date, true) }}</span>
+        <span v-else>cut <template v-if="author">by <b>{{ author }}</b></template> {{ on(row.tag.date, true) }}</span>
+        <span v-if="source.source === 'tag'" class="gb-tag">tag only</span>
+        <span v-else-if="row.beforeGitBoard && source.source !== 'forge'" class="gb-tag">before git-board</span>
         <span v-if="record?.previous">after <router-link :to="releasePath(record.previous)">{{ record.previous }}</router-link></span>
         <span><b>{{ plural(detail.issues.length, 'issue') }}</b></span>
         <span v-if="promote">Promoting adds the tag <span class="gb-mono gb-fg">{{ promote.final }}</span> to this same commit: no new build.</span>
       </p>
+
+      <p v-if="source.warn" class="epfl-alert epfl-alert-warning" role="note">{{ source.warn }}</p>
 
       <ReleaseJob v-if="data?.job && (data.job.state === 'running' || watched)" :job="data.job" :names="repoNames(envs)" class="gb-rel-job" />
 
@@ -59,7 +63,10 @@
               <MarkdownBody class="gb-comment-body" :html="notesHtml" />
             </article>
             <p v-else-if="record" class="gb-hint">No notes yet.</p>
-            <p v-else class="gb-hint">No release record yet: a cut, promotion or rollback writes one once its tag is an hour old. Its notes and conversation live there.</p>
+            <p v-else class="gb-hint">No release record yet: the next sync writes one, as a cut, promotion or rollback does once its tag is an hour old. Its notes and conversation live there.</p>
+            <p v-if="source.source === 'forge' && record?.notes && !editing" class="gb-note gb-rel-after">
+              Taken in from the release on {{ forgeHost }}. The notes live here now: edit them here, and the next sync writes them over the text on {{ forgeHost }}.
+            </p>
             <p v-if="record?.notes && !editing && !row.beforeGitBoard" class="gb-note gb-rel-after">
               Drafted by git-board from the issues merged since {{ record.previous || 'the start' }}.<template v-if="!finalCut && row.tag.version.rc"> They become {{ finalTag }}'s notes when it is promoted.</template>
             </p>
@@ -174,6 +181,7 @@
             <div class="gb-side-head"><h2 id="rec" class="gb-section-title">Record</h2></div>
             <ul class="gb-plain-list">
               <li v-if="!record">None yet</li>
+              <li v-else-if="source.source === 'forge'">Taken in from {{ forgeHost }} by {{ record.author }}, in git</li>
               <li v-else-if="row.beforeGitBoard">Recorded from its tag by {{ record.author }}, in git</li>
               <li v-else>Made by {{ record.author }}, in git</li>
               <li v-if="record"><span class="gb-mono">refs/releases/{{ sha7(record.id) }}</span></li>
@@ -221,7 +229,8 @@ import { configModel, loadConfigModel } from '@/configmodel';
 import { message } from '@/issue';
 import { debounced, onLive } from '@/live';
 import { initials } from '@/me';
-import { bump, envMark, finalOf, markClass, newest, plural, promotion, registryName, releaseBadge, releasePath, repoNames, runs, sha7, tagPattern } from '@/releases';
+import { safeHref } from '@/links';
+import { releaseSource, bump, envMark, finalOf, markClass, newest, plural, promotion, registryName, releaseBadge, releasePath, repoNames, runs, sha7, tagPattern } from '@/releases';
 import { on, when } from '@/when';
 
 const route = useRoute();
@@ -256,6 +265,11 @@ const record = computed(() => row.value?.record ?? null);
 // who cut it: its record's author, but a release before git-board's, whose
 // record's author only reconciled it
 const author = computed(() => (row.value?.beforeGitBoard ? '' : (record.value?.author ?? '')));
+// how its tag came to exist (ADR 0024): a forge's release names its host and account
+const source = computed(() => (row.value ? releaseSource(row.value, data.value?.binaries ?? []) : { source: '' as const, text: '' }));
+const forgeNamed = computed(() => (record.value?.named ?? []).find((n) => n.tag === row.value?.tag.name && n.source === 'forge'));
+const forgeHost = computed(() => (forgeNamed.value?.forge ?? '').split('/')[0] || 'the forge');
+const forgeAccount = computed(() => forgeNamed.value?.author || 'someone');
 const finalTag = computed(() => (row.value ? `v${finalOf(row.value.tag.version)}` : ''));
 // its version's final is cut already (a candidate promoted, maybe another)
 const finalCut = computed(() => data.value?.releases.some((r) => r.tag.name === finalTag.value) ?? false);

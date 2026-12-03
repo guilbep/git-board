@@ -20,7 +20,7 @@
     <p v-if="error" class="epfl-alert epfl-alert-danger" role="alert">{{ error }}</p>
     <p v-if="actionError" class="epfl-alert epfl-alert-danger" role="alert"><b>Not started.</b> {{ actionError }}</p>
 
-    <section v-if="data && !data.enabled" aria-labelledby="setup">
+    <section v-if="data && !data.enabled && !data.releases.length" aria-labelledby="setup">
       <h2 id="setup" class="gb-h2 gb-rel-setup">No releases here yet</h2>
       <p>A <span class="gb-mono">[release]</span> table in .git-board.toml says what this repository releases: its environments and their overlays, or the binaries git-board builds and publishes.</p>
       <p><router-link to="/settings/release">Set up the release in Settings</router-link></p>
@@ -108,8 +108,13 @@
                     </span>
                     <span v-else :class="markClass('off')">nowhere</span>
                   </td>
-                  <!-- a release before git-board: its record's author only reconciled it -->
-                  <td><span v-if="r.beforeGitBoard" class="gb-tag">before git-board</span><template v-else>{{ r.record?.author }}</template></td>
+                  <!-- how its tag came to exist (ADR 0024): a cut, a forge's release page, a tag -->
+                  <td>
+                    <span v-if="src(r).source === 'tag' || (!src(r).source && r.beforeGitBoard)" class="gb-tag">{{ src(r).text }}</span>
+                    <a v-else-if="safeHref(src(r).url)" :href="safeHref(src(r).url)" target="_blank" rel="noopener noreferrer">{{ src(r).text }}</a>
+                    <template v-else>{{ src(r).text }}</template>
+                    <span v-if="src(r).warn" class="gb-note" role="note"> · {{ src(r).warn }}</span>
+                  </td>
                 </tr>
               </template>
             </tbody>
@@ -119,6 +124,7 @@
           <button v-if="groups.length > shownGroups.length" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" @click="showAll = true">Show older releases</button>
           <span v-if="legacy" class="gb-note">Releases cut before git-board get their record from their tag: commit and images by digest.</span>
         </div>
+        <p v-if="!data.enabled" class="gb-note">These are the repository's release tags. To cut and deploy them here, <router-link to="/settings/release">set up the release in Settings</router-link>.</p>
       </section>
     </template>
 
@@ -144,7 +150,8 @@ import { adoptOverlays, cutRelease, deployEnvironment, getDraft, getReleases, pr
 import { configModel, loadConfigModel } from '@/configmodel';
 import { message } from '@/issue';
 import { debounced, onLive } from '@/live';
-import { behindText, byVersion, envMark, groupReleases, markClass, newest, promotion, releasePath, repoNames, runs, sha7, splitParts, tagPattern } from '@/releases';
+import { safeHref } from '@/links';
+import { behindText, byVersion, envMark, groupReleases, markClass, newest, promotion, releasePath, releaseSource, repoNames, runs, sha7, splitParts, tagPattern } from '@/releases';
 import { on, when } from '@/when';
 
 const viewNames = computed(() => configModel.value?.view_order ?? []);
@@ -166,6 +173,8 @@ const running = computed(() => data.value?.job?.state === 'running');
 const busy = computed(() => running.value || pending.value);
 const envs = computed(() => data.value?.environments ?? []);
 // every app cuts: one whose only environment follows the trunk tags what it runs; binaries only, it publishes
+// src: how a row's tag came to exist, and what its project misses
+const src = (r: ReleaseRow) => releaseSource(r, data.value?.binaries ?? []);
 const canCut = computed(() => !!data.value?.enabled);
 const list = new Intl.ListFormat('en', { type: 'conjunction' });
 // "dev, stage, prod · deployed to enack8s and openshift"

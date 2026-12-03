@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Draft, EnvState, ReleaseJob, ReleaseRow, ReleaseStep, TargetState } from './api/releases.ts';
-import { behindText, bump, checkIcon, cutHint, cutLabel, groupReleases, jobTitle, markClass, nextTag, older, olderFinals, plural, promotion, registryName, releaseBadge, releasePath, repoName, repoNames, sha7, splitParts, splitText, stepLabel, stepState, takenOf } from './releases.ts';
+import { behindText, bump, checkIcon, cutHint, cutLabel, groupReleases, jobTitle, markClass, nextTag, older, olderFinals, plural, promotion, registryName, releaseBadge, releaseSource, releasePath, repoName, repoNames, sha7, splitParts, splitText, stepLabel, stepState, takenOf } from './releases.ts';
 
 function row(name: string): ReleaseRow {
   const [, major, minor, patch, rc] = /^v(\d+)\.(\d+)\.(\d+)(?:-rc\.(\d+))?$/.exec(name)!.map(Number);
@@ -210,4 +210,24 @@ test('stepLabel names the build and publish steps', () => {
   assert.equal(stepLabel({ name: 'build', detail: '', state: 'running' }), 'Archives');
   assert.equal(stepLabel({ name: 'publish', detail: '', state: 'running' }), 'GitHub release');
   assert.equal(stepLabel({ name: 'publish', detail: 'v1.0.0 on GitHub, 6 files', state: 'done' }), 'Published on GitHub');
+});
+
+test('releaseSource says how a tag came to exist', () => {
+  const rec = (named: NonNullable<ReleaseRow['record']>['named'], published: NonNullable<ReleaseRow['record']>['published'] = null) =>
+    ({ author: 'Alice', named, published }) as ReleaseRow['record'];
+  const at = (r: ReleaseRow['record'], name = 'v1.0.0') => ({ ...row(name), record: r });
+  // no record, or none named: as before
+  assert.deepEqual(releaseSource(row('v1.0.0')), { source: '', text: '' });
+  assert.deepEqual(releaseSource({ ...row('v1.0.0'), beforeGitBoard: true }), { source: '', text: 'before git-board' });
+  assert.deepEqual(releaseSource(at(rec(null))), { source: '', text: 'Alice' });
+  // a cut wins over the forge's release it published
+  const forge = { tag: 'v1.0.0', source: 'forge' as const, forge: 'github.com/o/r', url: 'https://github.com/o/r/releases/tag/v1.0.0', author: 'bob' };
+  assert.deepEqual(releaseSource(at(rec([forge, { tag: 'v1.0.0', source: 'cut' }]))), { source: 'cut', text: 'Alice' });
+  assert.deepEqual(releaseSource(at(rec([{ tag: 'v1.0.0', source: 'tag' }, forge]))), { source: 'forge', text: 'bob on github.com', url: forge.url });
+  assert.deepEqual(releaseSource(at(rec([{ tag: 'v1.0.0', source: 'tag' }]))), { source: 'tag', text: 'tag only' });
+  // another tag's line on the same commit doesn't count
+  assert.deepEqual(releaseSource(at(rec([{ tag: 'v1.0.0-rc.1', source: 'cut' }]))), { source: '', text: 'Alice' });
+  // a project with binaries expects archives
+  assert.match(releaseSource(at(rec([forge])), ['./cmd/x']).warn ?? '', /none is recorded/);
+  assert.equal(releaseSource(at(rec([forge], [{ type: 'archive', name: 'x.tar.gz', place: 'forge' }])), ['./cmd/x']).warn, undefined);
 });

@@ -59,6 +59,30 @@ export interface ReleaseRecord {
   yanked: string; // the reason, "" when not
   author: string;
   created: string;
+  named: ReleaseNamed[] | null; // how each tag on its commit came to exist (ADR 0024)
+  published: ReleasePublished[] | null; // each artifact at each place, the create's first
+}
+
+// ReleaseNamed: how a tag came to exist. A forge's release brings where it
+// is, and its account and date there (unix seconds).
+export interface ReleaseNamed {
+  tag: string;
+  source: 'cut' | 'forge' | 'tag';
+  forge?: string; // the project's key: github.com/owner/repo
+  url?: string;
+  author?: string;
+  date?: number;
+}
+
+// ReleasePublished: one artifact at one place.
+export interface ReleasePublished {
+  type: string; // image, chart, archive, npm, ...
+  name: string;
+  version?: string;
+  digest?: string;
+  place: string; // a registry, "forge", "chart"
+  url?: string;
+  built?: boolean;
 }
 
 export interface ReleaseRow {

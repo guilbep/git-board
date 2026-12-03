@@ -251,3 +251,36 @@ export const markClass = (m: EnvMark): string[] => ['gb-envmark', m === 'dev' ? 
 // repoNames: each config repo's target name (enack8s), for the job steps
 // that name the repo
 export const repoNames = (envs: EnvState[]): Record<string, string> => Object.fromEntries(envs.flatMap((e) => e.targets.map((t) => [t.repo, t.name])));
+
+// ReleaseSource: how a release's tag came to exist, as its row says it.
+export interface ReleaseSource {
+  source: 'cut' | 'forge' | 'tag' | '';
+  text: string; // Made by: a person, "<account> on github.com", "tag only"
+  url?: string; // a forge's release page
+  warn?: string; // what the project expects and does not find
+}
+
+const rank = { cut: 3, forge: 2, tag: 1 } as const;
+
+// releaseSource reads a row's named lines for its tag: a cut first, then a
+// forge's release, then a plain tag. A project that publishes binaries
+// expects archives: a release made on a forge with none recorded says so.
+export function releaseSource(r: ReleaseRow, binaries: string[] = []): ReleaseSource {
+  const n = (r.record?.named ?? []).filter((x) => x.tag === r.tag.name).sort((a, b) => rank[b.source] - rank[a.source])[0];
+  if (!n) return { source: '', text: r.beforeGitBoard ? 'before git-board' : (r.record?.author ?? '') };
+  switch (n.source) {
+    case 'cut':
+      return { source: 'cut', text: r.record?.author || 'git-board' };
+    case 'forge': {
+      const host = (n.forge ?? '').split('/')[0] ?? '';
+      const s: ReleaseSource = { source: 'forge', text: `${n.author || 'someone'} on ${host || 'the forge'}` };
+      if (n.url) s.url = n.url;
+      if (binaries.length && !(r.record?.published ?? []).some((p) => p.type === 'archive')) {
+        s.warn = 'Made on the forge: this project publishes archives, and none is recorded for this release.';
+      }
+      return s;
+    }
+    default:
+      return { source: 'tag', text: 'tag only' };
+  }
+}
