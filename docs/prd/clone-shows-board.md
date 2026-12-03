@@ -36,7 +36,7 @@ setup this project promises.
 | A board with local work, behind origin | never a silent pull: Sync's badge shows what a fetch found ("N to get"), Pull is a click. A fetch on open (once per 5 minutes, as the inbox does) is the next step, not in the first cut |
 | `git clone` itself | can't be changed, and needs no fetch rule: git-board fetches the board itself, into `refs/board-remotes/<remote>/`, and merges it on pull (`store.Fetch`, `Pull`) |
 | No forge configured, only origin | the supported minimum: every acceptance test below runs with no forge |
-| The empty board's page | when origin can't be read, a notice under the header says why ("origin can't be read, your issues may be there"), not just "No issues" |
+| The empty board's page | when origin can't be read, a notice under the header says why ("origin can't be read, your issues may be there"), not just "No issues". When origin answers and the pull is refused, this clone started over or origin did, it says that instead ("origin's board wasn't pulled: …"), with the command that settles it |
 | The first look at origin | `git ls-remote origin refs/board/issue/*`, no prompt (BatchMode, no askpass), 20 s at most: an SSH host to confirm or a dead remote is said, never waited on with the server's writes held |
 
 ## Acceptance
