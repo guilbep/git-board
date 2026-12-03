@@ -2,7 +2,8 @@
 // (docs/rewrite/design.md, Sync): ours to the forge, never back. Each
 // release tag whose commit has a record is the forge's release of that
 // tag: made when missing, its notes and its yank kept the same, the
-// files a cut built attached. It reads git's tags as given, and the
+// files a cut built attached. A record with no notes leaves the forge's
+// text as it is. It reads git's tags as given, and the
 // records; it writes nothing here. A forge release is found by its tag,
 // so no sync record is kept: a second run finds what the first made.
 package releasesync
@@ -80,6 +81,14 @@ func (m *Mapper) Run(ctx context.Context, _ *kernel.Board, way bsync.Way, fs []f
 			if !ok {
 				continue // a tag with no record yet: the runner's Reconcile makes it
 			}
+			if strings.TrimSpace(r.Notes) == "" { // the forge's text stands in, its yank line apart
+				if j := slices.IndexFunc(theirs, func(x forge.Release) bool { return x.Tag == t.Name }); j >= 0 {
+					r.Notes = strings.TrimSpace(theirs[j].Body)
+					if r.Yanked != "" {
+						r.Notes = strings.TrimSpace(strings.TrimPrefix(r.Notes, "**Yanked:** "+r.Yanked))
+					}
+				}
+			}
 			if err := m.publish(ctx, f.Key(), rel, theirs, Want(t, r), nil); err != nil {
 				return fmt.Errorf("%s %s: %w", f.Key(), t.Name, err)
 			}
@@ -119,6 +128,9 @@ func (m *Mapper) publish(ctx context.Context, key string, f forge.Releaser, thei
 		}
 	}
 	i := slices.IndexFunc(theirs, func(r forge.Release) bool { return r.Tag == want.Tag })
+	if i >= 0 && want.Body == "" { // a record with no notes never erases the forge's text (ADR 0024)
+		want.Body = strings.TrimSpace(theirs[i].Body)
+	}
 	var got forge.Release
 	switch {
 	case i < 0:

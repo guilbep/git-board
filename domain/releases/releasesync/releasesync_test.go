@@ -115,3 +115,42 @@ func TestPublishAttaches(t *testing.T) {
 		t.Errorf("file %q", b)
 	}
 }
+
+// A record with no notes never erases the text of the forge's release: a
+// release made on the forge's page keeps it. A yank is said above that text,
+// once, and notes the record gains replace the text.
+func TestEmptyNotesKeepTheForgeText(t *testing.T) {
+	t.Parallel()
+	f := fake.New("example.com/p")
+	if _, err := f.CreateRelease(t.Context(), forge.Release{Tag: "v0.13.0", Name: "v0.13.0", Body: "Written on the forge."}); err != nil {
+		t.Fatal(err)
+	}
+	recs := []releases.Record{{ID: "r1", Commit: "c1"}}
+	var heard []string
+	m := &Mapper{
+		Records: func(context.Context) ([]releases.Record, error) { return recs, nil },
+		Tags:    func(context.Context) ([]releases.Tag, error) { return []releases.Tag{tag("v0.13.0", "c1")}, nil },
+		Did:     func(key, what, tag string) { heard = append(heard, what) },
+	}
+	body := func() string {
+		t.Helper()
+		if err := m.Run(t.Context(), nil, bsync.Push, []forge.Forge{f}); err != nil {
+			t.Fatal(err)
+		}
+		rs, _ := f.Releases(t.Context())
+		return rs[0].Body
+	}
+	if got := body(); got != "Written on the forge." || len(heard) != 0 {
+		t.Fatalf("body %q, heard %v", got, heard)
+	}
+	recs[0].Yanked = "no archives"
+	for range 2 { // said once, however many runs
+		if got := body(); got != "**Yanked:** no archives\n\nWritten on the forge." {
+			t.Errorf("yanked body %q", got)
+		}
+	}
+	recs[0].Yanked, recs[0].Notes = "", "From the record."
+	if got := body(); got != "From the record." {
+		t.Errorf("body %q", got)
+	}
+}
