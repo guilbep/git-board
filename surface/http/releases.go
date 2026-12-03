@@ -100,8 +100,10 @@ type releasesReq struct {
 // releases is route 43; local: this clone's, at once, without a fetch.
 func (s *Server) releases(ctx context.Context, q releasesReq) (releasesRes, error) {
 	res := releasesRes{Environments: []ship.EnvState{}, Binaries: []string{}, Releases: []ship.ReleaseRow{}, Proposals: []ship.Proposal{}, Job: s.lastJob()}
-	if !board(ctx).Config.Release.Enabled() {
-		return res, nil // the page's shape still, its lists empty
+	if b := board(ctx); !b.Config.Release.Enabled() { // level 1: the tags and their records, nothing to cut or deploy
+		rows, err := ship.List(ctx, b.Dir, b.Book())
+		res.Releases = orEmpty(rows)
+		return res, err
 	}
 	r, done, err := s.reader(ctx)
 	if err != nil {
@@ -134,6 +136,13 @@ type releaseReq struct {
 // release is route 45: a release's page; the tag next is the draft of
 // the next cut (final: of the final).
 func (s *Server) release(ctx context.Context, q releaseReq) (any, error) {
+	if b := board(ctx); !b.Config.Release.Enabled() && q.Tag != "next" {
+		rows, err := ship.List(ctx, b.Dir, b.Book())
+		if err != nil {
+			return nil, err
+		}
+		return releasePage(rows, q.Tag)
+	}
 	r, done, err := s.reader(ctx)
 	if err != nil {
 		return nil, err
@@ -147,16 +156,9 @@ func (s *Server) release(ctx context.Context, q releaseReq) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	i := slices.IndexFunc(st.Releases, func(row ship.ReleaseRow) bool { return row.Tag.Name == q.Tag })
-	if i < 0 {
-		return nil, &app.Error{Class: app.NotFound, Err: fmt.Errorf("no release tag %s", q.Tag)}
-	}
-	d := releaseRes{Row: st.Releases[i], Candidates: []ship.ReleaseRow{}, History: map[string][]historyEntry{}}
-	final := d.Row.Tag.Version.Final()
-	for _, row := range st.Releases {
-		if v := row.Tag.Version; v.RC != 0 && v.Final() == final && row.Tag.Name != q.Tag {
-			d.Candidates = append(d.Candidates, row)
-		}
+	d, err := releasePage(st.Releases, q.Tag)
+	if err != nil {
+		return nil, err
 	}
 	if d.Issues, err = r.Issues(ctx, d.Row.Tag); err != nil {
 		return nil, err
@@ -177,6 +179,23 @@ func (s *Server) release(ctx context.Context, q releaseReq) (any, error) {
 					d.History[e.Name] = append(d.History[e.Name], historyEntry{Change: ch, Target: t.Name})
 				}
 			}
+		}
+	}
+	return d, nil
+}
+
+// releasePage is the release page of tag among rows: its row and its candidates,
+// what shipped and where it ran left empty.
+func releasePage(rows []ship.ReleaseRow, tag string) (releaseRes, error) {
+	i := slices.IndexFunc(rows, func(row ship.ReleaseRow) bool { return row.Tag.Name == tag })
+	if i < 0 {
+		return releaseRes{}, &app.Error{Class: app.NotFound, Err: fmt.Errorf("no release tag %s", tag)}
+	}
+	d := releaseRes{Row: rows[i], Issues: []ship.DraftIssue{}, Candidates: []ship.ReleaseRow{}, History: map[string][]historyEntry{}}
+	final := d.Row.Tag.Version.Final()
+	for _, row := range rows {
+		if v := row.Tag.Version; v.RC != 0 && v.Final() == final && row.Tag.Name != tag {
+			d.Candidates = append(d.Candidates, row)
 		}
 	}
 	return d, nil

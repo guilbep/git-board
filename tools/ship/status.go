@@ -81,31 +81,46 @@ func (r *Runner) status(ctx context.Context) (Status, map[string]*ConfigRepo, er
 		}
 		st.Envs = append(st.Envs, e)
 	}
-	tags, err := ReleaseTags(ctx, r.Dir)
+	st.Releases, err = rows(ctx, r.Dir, r.B, st.Envs)
+	return st, repos, err
+}
+
+// List is the releases of the repository at dir with no [release] table
+// (ADR 0024, level 1): each release tag and its commit's record, run
+// nowhere. It fetches nothing and writes nothing.
+func List(ctx context.Context, dir string, b Book) ([]ReleaseRow, error) {
+	return rows(ctx, dir, b, nil)
+}
+
+// rows is a row per release tag of dir, newest first, with its commit's
+// record and the environments of envs that run it.
+func rows(ctx context.Context, dir string, b Book, envs []EnvState) ([]ReleaseRow, error) {
+	tags, err := ReleaseTags(ctx, dir)
 	if err != nil {
-		return Status{}, nil, err
+		return nil, err
 	}
-	recs, err := r.B.Records(ctx)
+	recs, err := b.Records(ctx)
 	if err != nil {
-		return Status{}, nil, err
+		return nil, err
 	}
 	records := map[string]*releases.Record{}
 	for i := range recs {
 		records[recs[i].Commit] = &recs[i]
 	}
+	var out []ReleaseRow
 	for _, t := range tags {
 		row := ReleaseRow{Tag: t, Record: records[t.Commit], BeforeGitBoard: !strings.HasSuffix(t.Message, gitBoardMark)}
 		for _, at := range releases.TagsAt(tags, t.Commit) {
 			row.Names = append(row.Names, at.Name)
 		}
-		for _, e := range st.Envs {
+		for _, e := range envs {
 			if e.Commit == t.Commit {
 				row.RunsIn = append(row.RunsIn, e.Name)
 			}
 		}
-		st.Releases = append(st.Releases, row)
+		out = append(out, row)
 	}
-	return st, repos, nil
+	return out, nil
 }
 
 // configRepos opens each deploy target's config repo once, keyed by its URL,

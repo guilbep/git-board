@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -128,16 +129,31 @@ func TestReleases(t *testing.T) {
 }
 
 // Without [release], the list answers its shape, empty; a release's
-// page, not found.
+// page, not found. A release tag is listed then, with its page (ADR 0024,
+// level 1), and nothing to cut or deploy.
 func TestReleasesOff(t *testing.T) {
 	t.Parallel()
 	dir, _ := newBoard(t)
 	a := newAPI(t, dir)
 	r := want[releasesBody](t, a.do("GET", "/api/releases", nil), 200)
-	if r.Enabled || r.Releases == nil || r.Environments == nil {
+	if r.Enabled || r.Releases == nil || r.Environments == nil || len(r.Releases) != 0 {
 		t.Fatalf("GET /api/releases without [release] = %+v", r)
 	}
 	if e := want[apiError](t, a.do("GET", "/api/releases/v1.0.0", nil), 404); e.Code != "not-found" {
 		t.Fatalf("a release without [release] = %+v", e)
+	}
+	for _, args := range [][]string{{"commit", "-q", "--allow-empty", "-m", "first"}, {"tag", "v1.0.0"}} {
+		if out, err := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	r = want[releasesBody](t, a.do("GET", "/api/releases", nil), 200)
+	if r.Enabled || len(r.Releases) != 1 || r.Releases[0].Tag.Name != "v1.0.0" || r.Releases[0].Record != nil {
+		t.Fatalf("GET /api/releases with a tag = %+v", r)
+	}
+	if p := want[struct {
+		Row struct{ Tag struct{ Name string } }
+	}](t, a.do("GET", "/api/releases/v1.0.0", nil), 200); p.Row.Tag.Name != "v1.0.0" {
+		t.Fatalf("its page = %+v", p)
 	}
 }
