@@ -104,6 +104,9 @@ func TestCutAndPromoteSameDigests(t *testing.T) {
 		rec.Chart.Version != rc.Name || rec.Chart.Digest != tools.Charts["oci://ghcr.test/app/helm "+rc.Name] {
 		t.Errorf("record = %+v, %v, %v", rec, ok, err)
 	}
+	if want := []releases.Named{{Tag: rc.Name, Source: releases.SourceCut}}; !slices.Equal(rec.Named, want) {
+		t.Errorf("named %+v, want %+v", rec.Named, want)
+	}
 	for _, a := range rec.Artifacts {
 		if !slices.Contains(tools.Tagged, a.Registry+"/"+a.Image+"@"+a.Digest+" → "+rc.Name) {
 			t.Errorf("%s/%s not tagged %s: %q", a.Registry, a.Image, rc.Name, tools.Tagged)
@@ -150,8 +153,12 @@ func TestCutAndPromoteSameDigests(t *testing.T) {
 	if got := records(t, fx.App); len(got) != 2 { // one ref, one object
 		t.Errorf("records %q, want the rc's only", got)
 	}
-	if after, _, _ := r.B.For(ctx, m); after.ID != rec.ID || after.Notes != "Hand-edited." {
+	after, _, _ := r.B.For(ctx, m)
+	if after.ID != rec.ID || after.Notes != "Hand-edited." {
 		t.Errorf("record after promote = %+v", after)
+	}
+	if want := []releases.Named{{Tag: rc.Name, Source: releases.SourceCut}, {Tag: "v1.0.1", Source: releases.SourceCut}}; !slices.Equal(after.Named, want) {
+		t.Errorf("named after promote %+v, want %+v", after.Named, want)
 	}
 	if tools.Charts["oci://ghcr.test/app/helm v1.0.1"] == "" || !slices.Contains(tools.Tagged, rec.Artifacts[0].Registry+"/"+rec.Artifacts[0].Image+"@"+rec.Artifacts[0].Digest+" → v1.0.1") {
 		t.Errorf("charts %v, tagged %q; want both at v1.0.1", tools.Charts, tools.Tagged)

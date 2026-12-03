@@ -334,6 +334,12 @@ func (r *Runner) finish(ctx context.Context, t releases.Tag, d Draft, where map[
 			}
 			detail += ", notes set"
 		}
+		if !slices.ContainsFunc(rec.Named, func(n releases.Named) bool { return n.Tag == t.Name && n.Source == releases.SourceCut }) {
+			if err := r.B.Name(ctx, rec.ID, releases.Named{Tag: t.Name, Source: releases.SourceCut}); err != nil {
+				return "", err
+			}
+			detail += ", named " + t.Name
+		}
 		return detail + ", pushed", r.B.Push(ctx, r.Cfg.RemoteName())
 	})
 }
