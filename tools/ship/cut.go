@@ -486,9 +486,9 @@ func (r *Runner) built(ctx context.Context, commit string, recorded []releases.A
 
 // published are the published lines of what a cut made sure of: the
 // images at their registries, the chart, the archives it built (built,
-// by sha256), and the ones the forge's release had already (no digest:
-// theirs, unread).
-func published(arts []releases.Artifact, chart releases.ChartArtifact, assets []releases.Asset, kept []string) []releases.Published {
+// by sha256), and the ones the forge's release had already, theirs: by
+// the sha256 read from the forge, or none when it couldn't be read.
+func published(arts []releases.Artifact, chart releases.ChartArtifact, assets, kept []releases.Asset) []releases.Published {
 	var out []releases.Published
 	for _, a := range arts {
 		out = append(out, releases.Published{Type: "image", Name: a.Image, Digest: a.Digest, Place: a.Registry})
@@ -499,10 +499,15 @@ func published(arts []releases.Artifact, chart releases.ChartArtifact, assets []
 	for _, a := range assets {
 		out = append(out, releases.Published{Type: "archive", Name: a.Name, Digest: "sha256:" + a.SHA256, Place: "forge", Built: true})
 	}
-	for _, name := range kept {
-		if name != "checksums.txt" {
-			out = append(out, releases.Published{Type: "archive", Name: name, Place: "forge"})
+	for _, a := range kept {
+		if a.Name == "checksums.txt" {
+			continue
 		}
+		p := releases.Published{Type: "archive", Name: a.Name, Place: "forge"}
+		if a.SHA256 != "" {
+			p.Digest = "sha256:" + a.SHA256
+		}
+		out = append(out, p)
 	}
 	return out
 }

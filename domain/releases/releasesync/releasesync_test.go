@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"crypto/sha256"
+	"encoding/hex"
 	"github.com/guilbep/git-board/domain/releases"
 	"github.com/guilbep/git-board/forge"
 	"github.com/guilbep/git-board/forge/fake"
@@ -109,7 +111,7 @@ func TestPublishAttaches(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if i == 1 && !slices.Equal(kept, []string{"app_linux_amd64.tar.gz", "checksums.txt"}) || i == 0 && kept != nil {
+		if i == 1 && !slices.Equal(kept, []releases.Asset{{Name: "app_linux_amd64.tar.gz", SHA256: sha(t, files[0])}, {Name: "checksums.txt", SHA256: sha(t, files[1])}}) || i == 0 && kept != nil {
 			t.Errorf("run %d kept %v", i, kept)
 		}
 	}
@@ -288,4 +290,15 @@ func TestDryPull(t *testing.T) {
 	if b.writes != 0 || !slices.Equal(heard, []string{"named tag v1.0.0"}) || m.Report.Named != 1 {
 		t.Errorf("writes %d, heard %v, report %+v", b.writes, heard, m.Report)
 	}
+}
+
+// sha is a file's sha256 in hex.
+func sha(t *testing.T, file string) string {
+	t.Helper()
+	data, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
 }

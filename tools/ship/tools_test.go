@@ -10,6 +10,8 @@ import (
 
 	"github.com/guilbep/git-board/tools/ship"
 	"github.com/guilbep/git-board/tools/ship/shiptest"
+
+	"github.com/guilbep/git-board/domain/releases"
 )
 
 // fakeBin puts an executable shell script called name first on PATH.
@@ -99,7 +101,7 @@ func TestFakeToolsDigestRefsAndTags(t *testing.T) {
 // refuses one without a publisher.
 func TestExecPublish(t *testing.T) {
 	var got []string
-	publish := func(_ context.Context, tag, notes string, files []string) ([]string, error) {
+	publish := func(_ context.Context, tag, notes string, files []string) ([]releases.Asset, error) {
 		got = append([]string{tag, notes}, files...)
 		return nil, nil
 	}

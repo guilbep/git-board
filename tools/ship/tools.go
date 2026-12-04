@@ -10,6 +10,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/guilbep/git-board/domain/releases"
 )
 
 // ErrNoImage means the registry has no such image.
@@ -35,12 +37,12 @@ type Tools interface {
 	// notes as its body and files attached: the tag is pushed already.
 	// Kept are the files' names the release had already, left as they
 	// were there.
-	Publish(ctx context.Context, tag, notes string, files []string) (kept []string, err error)
+	Publish(ctx context.Context, tag, notes string, files []string) (kept []releases.Asset, err error)
 }
 
 // Publisher publishes a release on the forge: the application's, which
 // holds the forge's token (app, over the release mapper).
-type Publisher func(ctx context.Context, tag, notes string, files []string) (kept []string, err error)
+type Publisher func(ctx context.Context, tag, notes string, files []string) (kept []releases.Asset, err error)
 
 // Exec runs the real docker, crane, trivy and helm found on PATH, and
 // publishes through publish.
@@ -168,7 +170,7 @@ func (execTools) PushChart(ctx context.Context, file, registry string) (string, 
 	return "", fmt.Errorf("helm push %s: no Digest line in %q", file, out)
 }
 
-func (t execTools) Publish(ctx context.Context, tag, notes string, files []string) ([]string, error) {
+func (t execTools) Publish(ctx context.Context, tag, notes string, files []string) ([]releases.Asset, error) {
 	if t.publish == nil {
 		return nil, errors.New("no forge to publish the release on")
 	}

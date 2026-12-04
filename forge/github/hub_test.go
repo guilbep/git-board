@@ -58,6 +58,7 @@ func newHub(t *testing.T, f *fake.Forge) *hub {
 		"GET /repos/{o}/{r}/releases":                    h.releases,
 		"POST /repos/{o}/{r}/releases":                   h.createRelease,
 		"GET /repos/{o}/{r}/releases/{id}":               h.release,
+		"GET /repos/{o}/{r}/releases/assets/{id}":        h.asset,
 		"PATCH /repos/{o}/{r}/releases/{id}":             h.editRelease,
 		"POST /upload/{id}":                              h.attach,
 	} {

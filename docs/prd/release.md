@@ -594,7 +594,8 @@ the way (GB-17):
   makes sure of each step, as a cut's finish does. It reuses an image at
   its registry, keeps an archive the forge's release has already, makes
   the record when missing, and records each artifact as a `published`
-  line. An archive the forge had already is recorded with no digest. It
+  line. An archive the forge had already stays there: git-board reads it
+  once and records its sha256, or no digest when it can't be read. It
   makes no tag and deploys nowhere. A tag made on a forge's page, or a cut
   that stopped halfway, is finished this way.
 

@@ -20,6 +20,8 @@ package releasesync
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -151,16 +153,33 @@ func Want(t releases.Tag, r releases.Record) forge.Release {
 
 // Publish makes, or brings up to date, the forge's release of want.Tag,
 // and attaches the files it lacks, by their base names: what a cut does
-// once its binaries are built. Kept are the names the release had
-// already: their files there are not the ones given.
-func Publish(ctx context.Context, f forge.Releaser, want forge.Release, files []string) (kept []string, err error) {
+// once its binaries are built. Kept are the files the release had
+// already, left as they were there: not the ones given. A forge that
+// serves its files has each read once, its sha256 kept (ADR 0024); one
+// that can't be read keeps "".
+func Publish(ctx context.Context, f forge.Releaser, want forge.Release, files []string) (kept []releases.Asset, err error) {
 	theirs, err := f.Releases(ctx)
 	if err != nil {
 		return nil, err
 	}
 	m := &Mapper{}
-	err = m.publish(ctx, "", f, theirs, want, files)
-	return m.kept, err
+	if err = m.publish(ctx, "", f, theirs, want, files); err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(theirs, func(r forge.Release) bool { return r.Tag == want.Tag })
+	for _, name := range m.kept {
+		a := releases.Asset{Name: name}
+		if d, ok := f.(forge.Downloader); ok && i >= 0 {
+			if j := slices.IndexFunc(theirs[i].Files, func(x forge.ReleaseFile) bool { return x.Name == name }); j >= 0 {
+				if data, err := d.Download(ctx, theirs[i].Files[j]); err == nil {
+					sum := sha256.Sum256(data)
+					a.SHA256 = hex.EncodeToString(sum[:])
+				}
+			}
+		}
+		kept = append(kept, a)
+	}
+	return kept, nil
 }
 
 // publish makes or edits want on f, given its releases there, and

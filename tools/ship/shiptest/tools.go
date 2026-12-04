@@ -11,6 +11,8 @@ import (
 	"sync"
 
 	"github.com/guilbep/git-board/tools/ship"
+
+	"github.com/guilbep/git-board/domain/releases"
 )
 
 // FakeImage is an image the fake registry holds.
@@ -27,10 +29,10 @@ type Tools struct {
 	Copied        []string
 	Tagged        []string
 	FailScan      map[string]bool
-	Charts        map[string]string   // registry + " " + version → digest
-	Published     []Published         // the forge releases made
-	CopyPublished string              // a directory Publish copies its files into, for tests to open: the checkout is gone once the cut returns
-	OnForge       map[string][]string // tag → the files its forge release has already: Publish keeps them
+	Charts        map[string]string           // registry + " " + version → digest
+	Published     []Published                 // the forge releases made
+	CopyPublished string                      // a directory Publish copies its files into, for tests to open: the checkout is gone once the cut returns
+	OnForge       map[string][]releases.Asset // tag → the files its forge release has already, their sha256 as read: Publish keeps them
 }
 
 // Published is a forge release Publish made.
@@ -128,14 +130,14 @@ func (f *Tools) PushChart(_ context.Context, file, registry string) (string, err
 	return d, nil
 }
 
-func (f *Tools) Publish(_ context.Context, tag, notes string, files []string) ([]string, error) {
+func (f *Tools) Publish(_ context.Context, tag, notes string, files []string) ([]releases.Asset, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.Published = append(f.Published, Published{Tag: tag, Notes: notes, Files: files})
-	var kept []string
+	var kept []releases.Asset
 	for _, file := range files {
-		if slices.Contains(f.OnForge[tag], filepath.Base(file)) {
-			kept = append(kept, filepath.Base(file))
+		if i := slices.IndexFunc(f.OnForge[tag], func(a releases.Asset) bool { return a.Name == filepath.Base(file) }); i >= 0 {
+			kept = append(kept, f.OnForge[tag][i])
 		}
 	}
 	if f.CopyPublished == "" {

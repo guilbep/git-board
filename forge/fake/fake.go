@@ -569,6 +569,22 @@ func (f *Forge) Attach(_ context.Context, id, name string, data []byte) error {
 	})
 }
 
+var _ forge.Downloader = (*Forge)(nil)
+
+// Download reads a release's file by its address.
+func (f *Forge) Download(_ context.Context, file forge.ReleaseFile) ([]byte, error) {
+	f.p.mu.Lock()
+	defer f.p.mu.Unlock()
+	for _, x := range f.p.releases {
+		for _, rf := range x.Files {
+			if rf.URL == file.URL && rf.Name == file.Name {
+				return slices.Clone(x.files[rf.Name]), nil
+			}
+		}
+	}
+	return nil, forge.ErrNotFound
+}
+
 // File is a release's file, as attached: for tests to read.
 func (f *Forge) File(tag, name string) ([]byte, bool) {
 	f.p.mu.Lock()

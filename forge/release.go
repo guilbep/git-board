@@ -29,6 +29,17 @@ type ReleaseFile struct {
 	Name string // as Assets has it
 	URL  string // where it downloads
 	Size int64  // in bytes; 0 when the forge doesn't say
+	API  string // where the forge's API serves it, with the token; "" when it doesn't
+}
+
+// MaxDownload caps a release file a forge serves: 2 GB, GitHub's limit.
+const MaxDownload = 2 << 30
+
+// Downloader is a forge that serves its releases' files: a cut of an
+// existing tag reads each file the release had once, to record its sha256
+// (ADR 0024). The sync never does.
+type Downloader interface {
+	Download(ctx context.Context, f ReleaseFile) ([]byte, error)
 }
 
 // Releaser is a forge that carries releases: the release mapper

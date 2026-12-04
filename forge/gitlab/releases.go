@@ -134,3 +134,34 @@ func (f *Forge) Attach(ctx context.Context, tag, name string, data []byte) error
 	_, err = f.call(ctx, http.MethodPost, f.p.api+"/releases/"+url.PathEscape(tag)+"/assets/links", nil, in, nil)
 	return err
 }
+
+var _ forge.Downloader = (*Forge)(nil)
+
+// Download reads a release's link. The token goes only to the project's
+// own host: a link elsewhere is read without it.
+func (f *Forge) Download(ctx context.Context, file forge.ReleaseFile) ([]byte, error) {
+	u, err := url.Parse(file.URL)
+	if err != nil || u.Host == "" || u.Scheme != "https" && u.Scheme != f.p.scheme {
+		return nil, fmt.Errorf("gitlab: bad link %q", file.URL)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, file.URL, nil)
+	if err != nil {
+		return nil, err
+	}
+	if u.Host == f.p.host {
+		req.Header.Set("PRIVATE-TOKEN", f.token)
+	}
+	resp, err := f.p.http.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("gitlab: GET %s: %s", file.Name, resp.Status)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, forge.MaxDownload+1))
+	if err == nil && len(data) > forge.MaxDownload {
+		err = fmt.Errorf("gitlab: %s is over 2 GB", file.Name)
+	}
+	return data, err
+}

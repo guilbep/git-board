@@ -235,7 +235,7 @@ func TestFinishAnExistingTag(t *testing.T) {
 		}
 	}
 	name := "app_v0.13.0_" + runtime.GOOS + "_" + runtime.GOARCH + ext()
-	tools.OnForge = map[string][]string{"v0.13.0": {"checksums.txt"}}
+	tools.OnForge = map[string][]releases.Asset{"v0.13.0": {{Name: "checksums.txt"}}}
 	tg, err := r.Finish(ctx, "v0.13.0")
 	if err != nil || tg.Commit != c {
 		t.Fatalf("Finish = %+v, %v", tg, err)
@@ -258,13 +258,13 @@ func TestFinishAnExistingTag(t *testing.T) {
 	}
 
 	// the forge's release has the archive now, built by someone else: kept,
-	// recorded with no digest beside ours
-	tools.OnForge["v0.13.0"] = []string{name, "checksums.txt"}
+	// recorded with the digest read from the forge, beside ours
+	tools.OnForge["v0.13.0"] = []releases.Asset{{Name: name, SHA256: "ff"}, {Name: "checksums.txt"}}
 	if _, err := r.Finish(ctx, "v0.13.0"); err != nil {
 		t.Fatal(err)
 	}
 	rec, _, _ = r.B.For(ctx, c)
-	if len(rec.Published) != 2 || rec.Published[1].Name != name || rec.Published[1].Digest != "" || rec.Published[1].Built {
+	if len(rec.Published) != 2 || rec.Published[1].Name != name || rec.Published[1].Digest != "sha256:ff" || rec.Published[1].Built {
 		t.Errorf("published %+v, want ours and the forge's", rec.Published)
 	}
 	if _, err := r.Finish(ctx, "v0.13.0"); err != nil {

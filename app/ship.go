@@ -39,7 +39,7 @@ func (b *Board) Runner(ctx context.Context) (*ship.Runner, error) {
 		who = me.Login
 	}
 	name, open := b.releaseForge(ctx)
-	publish := func(ctx context.Context, tag, notes string, files []string) ([]string, error) {
+	publish := func(ctx context.Context, tag, notes string, files []string) ([]releases.Asset, error) {
 		f, err := open(ctx)
 		if err != nil {
 			return nil, err
