@@ -857,6 +857,7 @@ registry = "quay.example.org/acme"
 | `chart` | none | The helm chart: its `path` and the OCI `registry` it is pushed to. |
 | `version_values` | none | Dotted paths under the chart entry's `valuesInline` that get the version as a string (`backend.env.APP_VERSION`). |
 | `builder` | the local buildx builder | A remote buildx builder to build on. |
+| `prepare` | none | A bash command run in the clean checkout of the commit before its first image is built. It brings what the build needs and git does not hold, such as a dataset. It runs on your machine with your credentials. If it fails, the build fails. |
 | `deploy` | none | One `[[release.deploy]]` per config repo: its `repo`, the overlay `path` (with `{env}`, replaced by the environment) and the `registry` of its images. |
 | `argocd` | none | The address of the Argo CD server that deploys the overlays, `"https://argocd.example.org"`. git-board reads there what really runs, and writes nothing. |
 

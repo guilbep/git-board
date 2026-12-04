@@ -61,9 +61,15 @@ jobs:
       org: epfl-acme
       repo: app
       build_context: '["./backend", "./frontend"]'
+      build_args_script: |
+        bash scripts/fetch-data.sh >&2
+        echo "DATA_REF=dev"
 `,
 	})
 	f, err := ship.Discover(context.Background(), dir)
+	if f.Prepare != "bash scripts/fetch-data.sh >&2\necho \"DATA_REF=dev\"" {
+		t.Errorf("prepare = %q, want the workflow's script", f.Prepare)
+	}
 	deploy := []releases.Target{{Repo: "git@github.com:EPFL-ENAC/enack8s-app-config.git", Path: "epfl-acme/app/overlays/{env}", Registry: "ghcr.io/epfl-enac/epfl-acme/app"}}
 	images := []releases.Image{{Name: "backend", Context: "./backend"}, {Name: "frontend", Context: "./frontend"}}
 	if err != nil || !reflect.DeepEqual(f.Deploy, deploy) || !reflect.DeepEqual(f.Images, images) || !reflect.DeepEqual(f.Environments, []string{"dev", "prod"}) {

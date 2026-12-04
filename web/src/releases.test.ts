@@ -323,5 +323,7 @@ test('errorParts: a build log gives its reason, a hint for a refused push, and t
   assert.equal(p.reason, 'backend: failed to build: failed to solve: failed to fetch anonymous token: unexpected status from GET request to https://ghcr.io/token?scope=x: 403 Forbidden');
   assert.match(p.hint, /Settings › Sync/);
   assert.equal(p.log, log);
+  const step = errorParts(["frontend: docker buildx build /tmp/x: exit status 1: #0 building", "#17 1.394 Error: ENOENT: no such file or directory, open '/app/public/data/x.csv'", '#17 1.394     at readFileSync (node:fs:539:20)', 'ERROR: failed to build: failed to solve: process "/bin/sh -c npm run build" did not complete successfully: exit code: 1'].join('\n'));
+  assert.equal(step.reason, 'frontend: failed to build: failed to solve: process "/bin/sh -c npm run build" did not complete successfully: exit code: 1. Error: ENOENT: no such file or directory, open \'/app/public/data/x.csv\'');
   assert.deepEqual(errorParts('v1.2.0 is older than what prod runs'), { reason: 'v1.2.0 is older than what prod runs', hint: '', log: '' });
 });

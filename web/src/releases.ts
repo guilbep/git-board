@@ -424,7 +424,10 @@ export function errorParts(text: string): { reason: string; hint: string; log: s
   const last = errs.length ? errs[errs.length - 1]!.replace(/^.*?\bERROR: /, '') : lines[lines.length - 1]!;
   // the command's name before its first colon says what failed: "backend: docker buildx build ..."
   const what = /^([\w./-]+): /.exec(lines[0]!)?.[1];
-  return { reason: what && !last.startsWith(what) ? `${what}: ${last}` : last, hint: registryHint(text), log: text };
+  // a build step's own error ("#17 1.394 Error: ENOENT: ...") says more than docker's "exit code: 1"
+  const own = /^#\d+ [\d.]+ (\w*Error: .+)$/.exec(lines.find((l) => /^#\d+ [\d.]+ \w*Error: /.test(l)) ?? '')?.[1];
+  const reason = what && !last.startsWith(what) ? `${what}: ${last}` : last;
+  return { reason: own ? `${reason}. ${own}` : reason, hint: registryHint(text), log: text };
 }
 
 // a registry that refused a push: docker has no login for it, or its

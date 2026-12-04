@@ -11,6 +11,7 @@ test('Discover fills the release form and says what is still to fill in', async 
       json: {
         environments: ['dev', 'prod'],
         checks: 'make ci',
+        prepare: 'bash scripts/fetch-data.sh',
         images: [{ name: 'backend', context: './backend' }],
         chart_path: '',
         deploy: [{ repo: 'git@github.com:acme/config.git', path: 'acme/app/overlays/{env}', registry: 'ghcr.io/acme/app' }],
@@ -24,6 +25,7 @@ test('Discover fills the release form and says what is still to fill in', async 
   await page.getByRole('button', { name: 'Discover from the repository' }).click();
   await expect(page.getByLabel('Environment 1')).toHaveValue('dev');
   await expect(page.getByLabel('The checks command')).toHaveValue('make ci');
+  await expect(page.getByLabel('The command run before the images are built')).toHaveValue('bash scripts/fetch-data.sh');
   await expect(page.getByLabel("The image's name")).toHaveValue('backend');
   await expect(page.getByLabel('The config repository')).toHaveValue('git@github.com:acme/config.git');
   await expect(page.getByLabel('The registry of the images')).toHaveValue('ghcr.io/acme/app');
