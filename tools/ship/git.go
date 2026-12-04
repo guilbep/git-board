@@ -69,11 +69,20 @@ func ReleaseTags(ctx context.Context, dir string) ([]releases.Tag, error) {
 	return tags, nil
 }
 
-// PushTag creates the annotated tag locally and pushes it. A remote that
+// PushTag creates the annotated tag locally, signed when git's
+// gpg.format is ssh and user.signingkey is set, and pushes it. A remote that
 // already has the name refuses: the local tag is dropped and taken is true.
 // Nothing is ever moved or deleted on the remote.
 func PushTag(ctx context.Context, dir, remote string, t releases.Tag) (taken bool, err error) {
-	if _, err := Git(ctx, dir, "tag", "-a", t.Name, "-m", t.Message, t.Commit); err != nil {
+	// signed when the clone signs with an SSH key: the tag is the decision,
+	// and a person signs it (ADR 0024, section 7). A key that doesn't
+	// answer makes no tag.
+	how := "-a"
+	format, _ := Git(ctx, dir, "config", "--get", "gpg.format")
+	if key, _ := Git(ctx, dir, "config", "--get", "user.signingkey"); format == "ssh" && key != "" {
+		how = "-s"
+	}
+	if _, err := Git(ctx, dir, "tag", how, t.Name, "-m", t.Message, t.Commit); err != nil {
 		return false, err
 	}
 	_, err = Git(ctx, dir, "push", remote, "refs/tags/"+t.Name)

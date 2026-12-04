@@ -13,7 +13,8 @@ import (
 // A release's lines, as its page reads them: a signature names its signer
 // when the base's signers file lets that key sign releases, and never
 // otherwise: a key that signs check results alone, a line changed since,
-// a signer unknown.
+// a signer unknown. Its tag names its signer the same way, in git's
+// namespace.
 func TestVouched(t *testing.T) {
 	t.Parallel()
 	if _, err := exec.LookPath("ssh-keygen"); err != nil {
@@ -33,7 +34,7 @@ func TestVouched(t *testing.T) {
 	ci, ciPub := key("ci")
 	mallory, _ := key("mallory")
 	gitT(t, dir, "init", "-q", "-b", "main")
-	signers := `alice namespaces="git-board-ci,git-board-release" ` + alicePub + `ci namespaces="git-board-ci" ` + ciPub
+	signers := `alice namespaces="git,git-board-ci,git-board-release" ` + alicePub + `ci namespaces="git-board-ci" ` + ciPub
 	if err := os.WriteFile(filepath.Join(dir, ".allowed_signers"), []byte(signers), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -73,5 +74,17 @@ func TestVouched(t *testing.T) {
 	}
 	if rec.Published[0].Sigs[0].Signer != "" {
 		t.Error("Vouched wrote on the record it was given")
+	}
+
+	// the tag: signed by a person the file lets sign for git, or no one
+	for tag, keyFile := range map[string]string{"v1.0.0": alice, "v1.0.1": ci, "v1.0.2": mallory} {
+		gitT(t, dir, "-c", "gpg.format=ssh", "-c", "user.signingkey="+keyFile, "tag", "-s", tag, "-m", tag)
+	}
+	gitT(t, dir, "tag", "-a", "v1.0.3", "-m", "not signed")
+	gitT(t, dir, "tag", "v1.0.4")
+	for tag, want := range map[string]string{"v1.0.0": "alice", "v1.0.1": "", "v1.0.2": "", "v1.0.3": "", "v1.0.4": "", "v9.9.9": ""} {
+		if got := b.TagSigner(ctx, tag); got != want {
+			t.Errorf("TagSigner(%s) = %q, want %q", tag, got, want)
+		}
 	}
 }

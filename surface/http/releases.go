@@ -55,6 +55,7 @@ type releaseRes struct {
 	Issues     []ship.DraftIssue         `json:"issues"`     // what shipped
 	Candidates []ship.ReleaseRow         `json:"candidates"` // the rc rows of its final, but itself
 	History    map[string][]historyEntry `json:"history"`    // env → its overlays' changes naming this version
+	TagSigner  string                    `json:"tagSigner"`  // who signed its tag, by the base's signers file; "" for no one known
 }
 
 type historyEntry struct {
@@ -195,6 +196,7 @@ func releasePage(ctx context.Context, b *app.Board, rows []ship.ReleaseRow, tag 
 		return releaseRes{}, &app.Error{Class: app.NotFound, Err: fmt.Errorf("no release tag %s", tag)}
 	}
 	d := releaseRes{Row: rows[i], Issues: []ship.DraftIssue{}, Candidates: []ship.ReleaseRow{}, History: map[string][]historyEntry{}}
+	d.TagSigner = b.TagSigner(ctx, tag)
 	if d.Row.Record != nil { // its page alone verifies its signatures
 		rec := *d.Row.Record
 		rec.Published = b.Vouched(ctx, rec)

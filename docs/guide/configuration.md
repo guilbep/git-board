@@ -837,7 +837,9 @@ A release's page reads the signers file at the base branch and shows one of thre
 - Signed: a signer of the file vouches for the digest.
 - Rebuilt: two signers of the file built the artifact and got the same digest.
 
-A release never waits for a signature. If `user.signingkey` is unset, or the key does not answer, the cut writes the lines unsigned and its record step says why. To sign them later, run `git board release cut <tag>` again. To rebuild a release as a second party, run the same command in your own clone: an archive that git-board builds is the same bytes on each build of one commit with one Go version.
+A cut signs its tag when git's `gpg.format` is `ssh` and `user.signingkey` is set, as `git tag -s` does. A key that does not answer makes no tag, and the cut stops there: the tag is the decision to release, and a person signs it. The release's page names the tag's signer when that person's line of the signers file names the namespace `git`.
+
+A published line never waits for a signature. If `user.signingkey` is unset, or the key does not answer, the cut writes the lines unsigned and its record step says why. To sign them later, run `git board release cut <tag>` again. To rebuild a release as a second party, run the same command in your own clone: an archive that git-board builds is the same bytes on each build of one commit with one Go version.
 
 ## Repos
 

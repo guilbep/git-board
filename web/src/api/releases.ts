@@ -158,6 +158,7 @@ export interface ReleaseDetail {
   row: ReleaseRow;
   issues: DraftIssue[];
   candidates: ReleaseRow[]; // the rc rows of its final, but itself
+  tagSigner?: string; // who signed its tag, by the base branch's signers file; "" for no one known
   history: Record<string, (OverlayChange & { target: string })[]>; // environment → its overlays' changes naming this version
 }
 

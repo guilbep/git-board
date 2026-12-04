@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"slices"
+	"strings"
 
 	"github.com/guilbep/git-board/domain/releases"
 	"github.com/guilbep/git-board/domain/releases/proof"
@@ -33,4 +34,28 @@ func (b *Board) Vouched(ctx context.Context, rec releases.Record) []releases.Pub
 		}
 	}
 	return out
+}
+
+// TagSigner is who signed the release tag, as the base's signers file
+// names them: git signs a tag in the namespace "git", so the signer's
+// line names it. "" for a tag not signed, not annotated, signed with
+// another kind of key, or by a key the file doesn't let sign for git: a
+// developer's own gpg.ssh.allowedSignersFile plays no part.
+func (b *Board) TagSigner(ctx context.Context, tag string) string {
+	const begin, end = "-----BEGIN SSH SIGNATURE-----\n", "-----END SSH SIGNATURE-----"
+	obj, err := gitRun(ctx, b.Dir, "cat-file", "tag", "refs/tags/"+tag)
+	payload, armored, signed := strings.Cut(obj, begin)
+	if err != nil || !signed {
+		return ""
+	}
+	sig, _, _ := strings.Cut(armored, end)
+	rules, err := AtBase(ctx, b.Dir, b.BaseRef(ctx, b.Config.Branches.Base))
+	if err != nil || rules.Signers == nil {
+		return ""
+	}
+	who, err := proof.VerifyAs(ctx, "git", rules.Signers, []byte(payload), strings.ReplaceAll(sig, "\n", ""))
+	if err != nil {
+		return ""
+	}
+	return who
 }

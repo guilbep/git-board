@@ -31,6 +31,7 @@
         <span>Commit <span class="gb-mono gb-fg">{{ sha7(row.tag.commit) }}</span></span>
         <span v-if="source.source === 'forge'">made on <a v-if="safeHref(source.url)" :href="safeHref(source.url)" target="_blank" rel="noopener noreferrer">{{ forgeHost }}</a><template v-else>{{ forgeHost }}</template> by <b>{{ forgeAccount }}</b> {{ on(row.tag.date, true) }}</span>
         <span v-else>cut <template v-if="author">by <b>{{ author }}</b></template> {{ on(row.tag.date, true) }}</span>
+        <span v-if="detail.tagSigner">tag signed by <b>{{ detail.tagSigner }}</b></span>
         <span v-if="source.source === 'tag'" class="gb-tag">tag only</span>
         <span v-else-if="row.beforeGitBoard && source.source !== 'forge'" class="gb-tag">before git-board</span>
         <span v-if="record?.previous">after <router-link :to="releasePath(record.previous)">{{ record.previous }}</router-link></span>

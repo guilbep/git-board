@@ -3,6 +3,7 @@ package ship_test
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -241,5 +242,32 @@ func TestMergesParsesBothSubjects(t *testing.T) {
 	}
 	if ms, err := ship.Merges(ctx, fx.App, c, "dev"); err != nil || ms != nil {
 		t.Errorf("Merges since the head = %+v, %v", ms, err)
+	}
+}
+
+// A clone that signs with an SSH key signs the tag it cuts, and the tag
+// still reads as its commit's.
+func TestPushTagSigned(t *testing.T) {
+	identity(t)
+	if _, err := exec.LookPath("ssh-keygen"); err != nil {
+		t.Skip("no ssh-keygen")
+	}
+	work, _ := shiptest.NewRemote(t)
+	key := filepath.Join(t.TempDir(), "key")
+	if out, err := exec.Command("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", key).CombinedOutput(); err != nil {
+		t.Fatalf("ssh-keygen: %v\n%s", err, out)
+	}
+	shiptest.Git(t, work, "config", "gpg.format", "ssh")
+	shiptest.Git(t, work, "config", "user.signingkey", key)
+	c := shiptest.Git(t, work, "rev-parse", "HEAD")
+	if taken, err := ship.PushTag(ctx, work, "origin", releases.Tag{Name: "v1.0.0", Commit: c, Message: "v1.0.0 (git-board)"}); err != nil || taken {
+		t.Fatalf("taken=%v err=%v", taken, err)
+	}
+	if got := shiptest.Git(t, work, "cat-file", "tag", "v1.0.0"); !strings.Contains(got, "-----BEGIN SSH SIGNATURE-----") {
+		t.Errorf("the tag isn't signed:\n%s", got)
+	}
+	tags, err := ship.ReleaseTags(ctx, work)
+	if err != nil || len(tags) != 1 || tags[0].Commit != c || tags[0].Message != "v1.0.0 (git-board)" {
+		t.Errorf("tags %+v, %v", tags, err)
 	}
 }
