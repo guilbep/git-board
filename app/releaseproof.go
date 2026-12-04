@@ -9,6 +9,10 @@ import (
 	"github.com/guilbep/git-board/domain/releases/proof"
 )
 
+// ReleaseCheck is a check of the base at a release's commit: the proof
+// domain's, named here for the surfaces.
+type ReleaseCheck = proof.CheckStatus
+
 // ReleaseProof is what a release's page shows of its proof (ADR 0024,
 // sections 7 and 8), all of it read against what the base branch commits
 // (ADR 0001, section 5).

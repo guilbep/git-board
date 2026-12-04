@@ -12,7 +12,6 @@ import (
 
 	"github.com/guilbep/git-board/app"
 	"github.com/guilbep/git-board/domain/releases"
-	"github.com/guilbep/git-board/domain/releases/proof"
 	"github.com/guilbep/git-board/tools/ship"
 )
 
@@ -57,7 +56,7 @@ type releaseRes struct {
 	Candidates []ship.ReleaseRow         `json:"candidates"` // the rc rows of its final, but itself
 	History    map[string][]historyEntry `json:"history"`    // env → its overlays' changes naming this version
 	TagSigner  string                    `json:"tagSigner"`  // who signed its tag, by the base's signers file; "" for no one known
-	Checks     []proof.CheckStatus       `json:"checks"`     // the base's checks at its commit (ADR 0001)
+	Checks     []app.ReleaseCheck        `json:"checks"`     // the base's checks at its commit (ADR 0001)
 }
 
 type historyEntry struct {
