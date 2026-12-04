@@ -12,8 +12,13 @@ import (
 	"time"
 )
 
-// Namespace is the SSH signature namespace of a result line.
-const Namespace = "git-board-ci"
+// Namespace is the SSH signature namespace of a result line;
+// ReleaseNamespace that of a release's published line (ADR 0024, section
+// 7): a signature made for one never verifies as the other.
+const (
+	Namespace        = "git-board-ci"
+	ReleaseNamespace = "git-board-release"
+)
 
 // ErrUnknownSigner: no key of the signers file made the signature.
 var ErrUnknownSigner = errors.New("unknown signer")
@@ -43,10 +48,15 @@ func SigningKey(ctx context.Context, dir string) (string, error) {
 // Sign signs a payload with the key file: `ssh-keygen -Y sign -n
 // git-board-ci`, the signature's base64 on one line.
 func Sign(ctx context.Context, keyFile string, payload []byte) (string, error) {
+	return SignAs(ctx, Namespace, keyFile, payload)
+}
+
+// SignAs is Sign in another namespace.
+func SignAs(ctx context.Context, namespace, keyFile string, payload []byte) (string, error) {
 	// a key with a passphrase and no agent would wait on the terminal
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	out, err := sshKeygen(ctx, payload, "-Y", "sign", "-n", Namespace, "-f", keyFile)
+	out, err := sshKeygen(ctx, payload, "-Y", "sign", "-n", namespace, "-f", keyFile)
 	if err != nil {
 		return "", err
 	}
@@ -63,6 +73,11 @@ func Sign(ctx context.Context, keyFile string, payload []byte) (string, error) {
 // file, and names its signer: `ssh-keygen -Y find-principals`, then `-Y
 // verify` as that principal. Nothing in the line names the signer.
 func Verify(ctx context.Context, signers, payload []byte, sig string) (string, error) {
+	return VerifyAs(ctx, Namespace, signers, payload, sig)
+}
+
+// VerifyAs is Verify in another namespace.
+func VerifyAs(ctx context.Context, namespace string, signers, payload []byte, sig string) (string, error) {
 	tmp, err := os.MkdirTemp("", "git-board-verify-")
 	if err != nil {
 		return "", err
@@ -85,7 +100,7 @@ func Verify(ctx context.Context, signers, payload []byte, sig string) (string, e
 	if err != nil || principal == "" {
 		return "", ErrUnknownSigner
 	}
-	if _, err := sshKeygen(ctx, payload, "-Y", "verify", "-f", signersFile, "-I", principal, "-n", Namespace, "-s", sigFile); err != nil {
+	if _, err := sshKeygen(ctx, payload, "-Y", "verify", "-f", signersFile, "-I", principal, "-n", namespace, "-s", sigFile); err != nil {
 		return "", fmt.Errorf("bad signature by %s: %w", principal, err)
 	}
 	return principal, nil

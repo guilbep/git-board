@@ -551,9 +551,37 @@ Deletions are never propagated, either way.
   pushed with no check. A remote that is a local path is pushed with no
   check. A host that names no forge is pushed, and the note says its
   visibility went unread. A forge whose visibility can't be read is
-  refused, with the reason. The releases' push (people and release
-  records) isn't checked: neither carries an `origin`, though a person a
-  pull made holds a forge account's login and id.
+  refused, with the reason. A release record's operations that a pull
+  took from a forge's release (its `named` line, and its notes when they
+  are that release's text) carry an `origin`, whose `event` is
+  `release:<tag>`, and count as an issue's do. A board with release
+  records and no sync entity is checked too. People aren't checked: a
+  person carries no `origin`, though a person a pull made holds a forge
+  account's login and id.
+
+## Releases
+
+Every repository's releases meet its forges too (ADR 0024), with no
+`[release]` table needed. A forge-only board has none.
+
+- **A pull takes in**, with `pull-new`. Each release tag gets a `named`
+  line on its commit's release record, made when missing. Its source is
+  `cut` when git-board cut the tag, `forge` when a forge has a release of
+  it, and `tag` otherwise. A forge's release brings its link, its
+  account, its date, and its text when the record has no notes. A draft is
+  no release. A tag already named is left alone, but a release made later
+  on a forge adds a `forge` line to a plain tag's. A clone with no
+  `board.me` takes nothing in. Only a whole sync takes in, past its pull
+  (or with no remote): the forge step alone (`git board forge`) takes
+  nothing in, so two clones never write two records of one commit
+  before they meet.
+- **A push publishes**, with `send`, on each forge that isn't a read-only
+  mirror. Each release tag with a record is the forge's release of that
+  tag: made when missing, its notes and its yank kept the same. A record
+  with no notes leaves the forge's text as it is. After a release is
+  taken in, the record wins: a push writes its notes over an edit made on
+  the forge.
+- A forge's release is found by its tag, so no sync record is kept.
 
 ## Crash recovery
 

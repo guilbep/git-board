@@ -49,7 +49,15 @@ func pushBoard(t *testing.T, url, src string) *Board {
 	if src != "" {
 		src := fake.New(src)
 		src.Add(forge.Issue{Author: forge.Account{ID: "7", Login: "ann"}, Title: "Private", Body: "from a private project"})
-		if _, err := b.SyncForges(t.Context(), WayPull, ForgeRun{Forges: []NamedForge{{Name: "secret", Forge: src}}}); err != nil {
+		run := ForgeRun{Forges: []NamedForge{{Name: "secret", Forge: src}}}
+		// the forge step alone takes nothing in: the board wasn't pulled
+		if _, err := b.SyncForges(t.Context(), WayPull, run); err != nil {
+			t.Fatal(err)
+		}
+		if rs, err := b.Book().Records(t.Context()); err != nil || len(rs) != 0 {
+			t.Fatalf("records = %+v, %v; want none from the forge step alone", rs, err)
+		}
+		if _, err := b.SyncForges(context.WithValue(t.Context(), boardPulled{}, true), WayPull, run); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -124,6 +132,42 @@ func TestPushGuard(t *testing.T) {
 		open(forge.Internal, false)
 		b := pushBoard(t, ghURL, "github.com/acme/other")
 		_, err := b.Push(t.Context(), "pub")
+		refused(t, err)
+	})
+	// a release taken in from a private project carries its text: a
+	// board that holds only that is still guarded
+	t.Run("public remote, a private project's release text: refused", func(t *testing.T) {
+		open(forge.Public, false)
+		b := pushBoard(t, ghURL, "")
+		me, err := b.People.New(t.Context(), "me", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.Issues.Me = me.ID
+		for _, args := range [][]string{{"commit", "-q", "--allow-empty", "-m", "first"}, {"tag", "v1.0.0"}} {
+			if out, err := exec.Command("git", append([]string{"-C", b.Dir, "-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...).CombinedOutput(); err != nil {
+				t.Fatalf("git %v: %v\n%s", args, err, out)
+			}
+		}
+		src := fake.New(secret)
+		if _, err := src.CreateRelease(t.Context(), forge.Release{Tag: "v1.0.0", Name: "v1.0.0", Body: "from a private project"}); err != nil {
+			t.Fatal(err)
+		}
+		run := ForgeRun{Forges: []NamedForge{{Name: "secret", Forge: src}}}
+		// the forge step alone takes nothing in: the board wasn't pulled
+		if _, err := b.SyncForges(t.Context(), WayPull, run); err != nil {
+			t.Fatal(err)
+		}
+		if rs, err := b.Book().Records(t.Context()); err != nil || len(rs) != 0 {
+			t.Fatalf("records = %+v, %v; want none from the forge step alone", rs, err)
+		}
+		if _, err := b.SyncForges(context.WithValue(t.Context(), boardPulled{}, true), WayPull, run); err != nil {
+			t.Fatal(err)
+		}
+		if rs, err := b.Book().Records(t.Context()); err != nil || len(rs) != 1 || rs[0].Notes != "from a private project" {
+			t.Fatalf("records = %+v, %v; want the release taken in", rs, err)
+		}
+		_, err = b.Push(t.Context(), "pub")
 		refused(t, err)
 	})
 	t.Run("local push URL, forge fetch URL: pushed, no forge call", func(t *testing.T) {
@@ -205,4 +249,19 @@ func TestPushGuard(t *testing.T) {
 			t.Fatalf("err = %v, want the guard's refusal", err)
 		}
 	})
+}
+
+// A whole sync's forge step runs past the pull: there, and only there, a
+// pull takes in the forges' releases (boardPulled).
+func TestWholeSyncForgeStepIsPulled(t *testing.T) {
+	t.Parallel()
+	b := pushBoard(t, "https://example.com/o/r.git", "")
+	pulled := false
+	if err := b.SyncWhole(t.Context(), Whole{Remote: "none", NoProject: true, Step: func(string, string, string) {},
+		Forges: func(ctx context.Context) error { pulled = ctx.Value(boardPulled{}) != nil; return nil }}); err != nil {
+		t.Fatal(err)
+	}
+	if !pulled {
+		t.Error("the forge step's context isn't marked pulled")
+	}
 }

@@ -4,7 +4,7 @@
 // of a release's page and its dialogs (ReleasePage.vue, CutReleaseDialog,
 // RollbackDialog): the cut's tag and label, the checks, rollback targets.
 // Pure, no "@/" imports: node runs releases.test.ts on it.
-import type { Draft, EnvState, ReleaseJob, ReleaseRow, ReleaseStep, ReleaseVersion, TargetState } from './api/releases.ts';
+import type { Deployment, Draft, EnvState, ReleaseCheck, ReleasePublished, ReleaseScan, ReleaseJob, ReleaseRow, ReleaseStep, ReleaseVersion, TargetState } from './api/releases.ts';
 
 // a release tag: v1.4.20, v1.4.20-rc.2 (release.ParseTag)
 export const tagPattern = /^v(\d+)\.(\d+)\.(\d+)(?:-rc\.(\d+))?$/;
@@ -124,15 +124,17 @@ export function stepLabel(s: ReleaseStep, names: Record<string, string> = {}): s
       return done ? `Archives built (${s.detail})` : 'Archives';
     case 'publish':
       return done ? 'Published on GitHub' : 'GitHub release';
+    case 'scan':
+      return done ? `Images scanned (${s.detail})` : 'Scan';
   }
   if (/\s/.test(s.name)) return s.name; // no image name has a space: a step this page doesn't know
   if (!done) return `Image ${s.name}`;
   return s.detail.startsWith('reused ') ? `Image ${s.name} ready` : `Image ${s.name} built and pushed`;
 }
 
-const doing = { deploy: 'Deploying', cut: 'Cutting', promote: 'Promoting', rollback: 'Rolling back' };
-const did = { deploy: 'Deployed', cut: 'Cut', promote: 'Promoted', rollback: 'Rolled back' };
-const what = { deploy: 'deploy', cut: 'cut', promote: 'promotion', rollback: 'rollback' };
+const doing = { deploy: 'Deploying', cut: 'Cutting', promote: 'Promoting', rollback: 'Rolling back', finish: 'Finishing' };
+const did = { deploy: 'Deployed', cut: 'Cut', promote: 'Promoted', rollback: 'Rolled back', finish: 'Finished' };
+const what = { deploy: 'deploy', cut: 'cut', promote: 'promotion', rollback: 'rollback', finish: 'finish' };
 
 // jobTitle: "Deploying dev", "Rolled back prod to v1.4.19", "The cut of
 // v1.4.20 stopped"
@@ -251,3 +253,161 @@ export const markClass = (m: EnvMark): string[] => ['gb-envmark', m === 'dev' ? 
 // repoNames: each config repo's target name (enack8s), for the job steps
 // that name the repo
 export const repoNames = (envs: EnvState[]): Record<string, string> => Object.fromEntries(envs.flatMap((e) => e.targets.map((t) => [t.repo, t.name])));
+
+// ReleaseSource: how a release's tag came to exist, as its row says it.
+export interface ReleaseSource {
+  source: 'cut' | 'forge' | 'tag' | '';
+  text: string; // Made by: a person, "<account> on github.com", "tag only"
+  url?: string; // a forge's release page
+  warn?: string; // what the project expects and does not find
+}
+
+const rank = { cut: 3, forge: 2, tag: 1 } as const;
+
+// releaseSource reads a row's named lines for its tag: a cut first, then a
+// forge's release, then a plain tag. What the project expects and the
+// record lacks is said: a release made on a forge is not completed in
+// silence.
+export function releaseSource(r: ReleaseRow): ReleaseSource {
+  const s = source(r);
+  const missing = r.missing ?? [];
+  if (missing.length) {
+    s.warn = `${s.source === 'forge' ? 'Made on the forge' : 'Incomplete'}: this project expects ${missing.join(', ')}, and the record has none. Finish, or git-board release cut ${r.tag.name}, makes them.`;
+  }
+  return s;
+}
+
+function source(r: ReleaseRow): ReleaseSource {
+  const n = (r.record?.named ?? []).filter((x) => x.tag === r.tag.name).sort((a, b) => rank[b.source] - rank[a.source])[0];
+  if (!n) return { source: '', text: r.beforeGitBoard ? 'before git-board' : (r.record?.author ?? '') };
+  switch (n.source) {
+    case 'cut':
+      return { source: 'cut', text: r.record?.author || 'git-board' };
+    case 'forge': {
+      const host = (n.forge ?? '').split('/')[0] ?? '';
+      const s: ReleaseSource = { source: 'forge', text: `${n.author || 'someone'} on ${host || 'the forge'}` };
+      if (n.url) s.url = n.url;
+      return s;
+    }
+    default:
+      return { source: 'tag', text: 'tag only' };
+  }
+}
+
+// ArtifactLine: one artifact at one place, as the release page lists it.
+export interface ArtifactLine {
+  type: string;
+  name: string;
+  version: string;
+  place: string;
+  url: string;
+  digests: string[]; // two or more: two builds gave two digests
+  built: boolean;
+  unread: boolean; // a file the forge had: no digest read
+  signers: string[]; // who vouches for a digest of it, by a signature that verifies
+  rebuilt: boolean; // two of them built it and got one digest
+}
+
+// artifactLines groups a record's published lines by artifact and place.
+// Two digests of one artifact stay apart in digests: the page says that
+// they differ (ADR 0024, section 5).
+export function artifactLines(published: ReleasePublished[] | null | undefined): ArtifactLine[] {
+  const out: ArtifactLine[] = [];
+  for (const p of published ?? []) {
+    const key = (a: ArtifactLine) => a.type === p.type && a.name === p.name && a.version === (p.version ?? '') && a.place === p.place;
+    let a = out.find(key);
+    if (!a) {
+      a = { type: p.type, name: p.name, version: p.version ?? '', place: p.place, url: '', digests: [], built: false, unread: true, signers: [], rebuilt: false };
+      out.push(a);
+    }
+    if (p.url && !a.url) a.url = p.url;
+    if (p.built) a.built = true;
+    if (p.digest) {
+      a.unread = false;
+      if (!a.digests.includes(p.digest)) a.digests.push(p.digest);
+    }
+    const builders = new Set<string>();
+    for (const s of p.sigs ?? []) {
+      if (!s.signer) continue;
+      if (!a.signers.includes(s.signer)) a.signers.push(s.signer);
+      if (s.built) builders.add(s.signer);
+    }
+    if (builders.size > 1) a.rebuilt = true;
+  }
+  return out;
+}
+
+// proofText says how much the lines of one artifact prove (ADR 0024,
+// section 7): recorded (someone said so), signed (a known signer vouches
+// for the digest), or rebuilt (two known signers built it and got one
+// digest).
+export function proofText(lines: ArtifactLine[]): string {
+  const signers = [...new Set(lines.flatMap((a) => a.signers))];
+  if (!signers.length) return 'Recorded';
+  const names = signers.length > 1 ? `${signers.slice(0, -1).join(', ')} and ${signers.at(-1)}` : signers[0];
+  return lines.some((a) => a.rebuilt) ? `Rebuilt: ${names} signed, and two of them built the same digest` : `Signed by ${names}`;
+}
+
+// deploymentText says what Argo CD reports for one overlay, and whether
+// it is as it must be: synced, healthy, and up to the overlay's newest
+// commit.
+export function deploymentText(d: Deployment | undefined): { text: string; ok: boolean } | null {
+  if (!d) return null;
+  if (!d.app) return { text: 'Argo CD: no application reads this overlay', ok: false };
+  if (d.behind) return { text: `Argo CD (${d.app}): has not seen the last deploy yet`, ok: false };
+  const words: Record<string, string> = { Synced: 'synced', OutOfSync: 'out of sync', Unknown: 'sync unknown' };
+  const health: Record<string, string> = { Healthy: 'healthy', Progressing: 'progressing', Degraded: 'degraded', Suspended: 'suspended', Missing: 'missing', Unknown: 'health unknown' };
+  return {
+    text: `Argo CD (${d.app}): ${words[d.sync] ?? 'sync unknown'}, ${health[d.health] ?? 'health unknown'}`,
+    ok: d.sync === 'Synced' && d.health === 'Healthy',
+  };
+}
+
+// scanText says what the cut's scan found in an image at a digest: the
+// findings that have a fix, by severity. warn when one is critical or
+// high: a build refuses those, so they were found since.
+export function scanText(scans: ReleaseScan[] | null | undefined, image: string, digest: string): { text: string; warn: boolean } {
+  const s = (scans ?? []).find((x) => x.image === image && x.digest === digest);
+  if (!s) return { text: 'No scan recorded', warn: false };
+  const n = (k: string) => s.counts[k] ?? 0;
+  const day = new Date(s.at * 1000).toISOString().slice(0, 10);
+  return {
+    text: `Scan (${s.tool}, ${day}): ${n('CRITICAL')} critical, ${n('HIGH')} high, ${n('MEDIUM')} medium, ${n('LOW')} low with a fix`,
+    warn: n('CRITICAL') + n('HIGH') > 0,
+  };
+}
+
+// checkText says what a check of the base proved at the release's commit.
+export function checkText(c: ReleaseCheck): string {
+  if (!c.verdict) return 'No signed result in this clone';
+  const by = c.signer ? `, signed by ${c.signer}` : '';
+  return (c.verdict === 'PASSED' ? 'Passed' : 'Failed') + by;
+}
+
+// installSteps is the default install text of a release, from its
+// artifacts: a command for each kind the page knows, a link for a file.
+export function installSteps(lines: ArtifactLine[]): { title: string; code?: string; url?: string }[] {
+  const steps: { title: string; code?: string; url?: string }[] = [];
+  const seen = new Set<string>();
+  for (const a of lines) {
+    const d = a.digests[0];
+    switch (a.type) {
+      case 'image': {
+        const ref = `${a.place}/${a.name}${d ? '@' + d : ''}`;
+        if (!seen.has(ref)) steps.push({ title: `Pull the ${a.name} image`, code: `docker pull ${ref}` });
+        seen.add(ref);
+        break;
+      }
+      case 'npm':
+        steps.push({ title: `Install ${a.name}`, code: `npm install ${a.name}@${a.version}` });
+        break;
+      case 'pypi':
+        steps.push({ title: `Install ${a.name}`, code: `pip install ${a.name}==${a.version}` });
+        break;
+      case 'archive':
+        if (a.url) steps.push({ title: `Download ${a.name}`, url: a.url, ...(d ? { code: `sha256sum ${a.name}  # ${d.replace(/^sha256:/, '')}` } : {}) });
+        break;
+    }
+  }
+  return steps;
+}

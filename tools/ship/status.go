@@ -39,16 +39,20 @@ type ReleaseRow struct {
 	Record         *releases.Record `json:"record"`         // nil until Reconcile makes it
 	RunsIn         []string         `json:"runsIn"`         // environments whose commit is its commit
 	BeforeGitBoard bool             `json:"beforeGitBoard"` // its tag wasn't cut by git-board: its subject lacks gitBoardMark
+	Missing        []string         `json:"missing"`        // what its project expects and its record lacks (ADR 0024)
 }
 
 // gitBoardMark ends the subject of a tag a cut pushes: v1.4.20 (git-board).
-const gitBoardMark = " (git-board)"
+const gitBoardMark = releases.Mark
 
 // Status is what runs where, and the releases.
 type Status struct {
 	Envs     []EnvState   `json:"envs"`
 	Releases []ReleaseRow `json:"releases"` // one per release tag, newest first
 	Head     string       `json:"head"`     // the trunk's head on the authority remote
+	// TagBuilds are the CI files on the trunk that build on a tag: CI
+	// builds there too, and a cut says so (ADR 0024).
+	TagBuilds []string `json:"tagBuilds"`
 }
 
 // Status reads what runs where from the overlays. Unless Offline it first
@@ -70,6 +74,9 @@ func (r *Runner) status(ctx context.Context) (Status, map[string]*ConfigRepo, er
 		return Status{}, nil, err
 	}
 	st := Status{Head: head}
+	if st.TagBuilds, err = TagBuilds(ctx, r.Dir, head); err != nil {
+		return Status{}, nil, err
+	}
 	repos, err := r.configRepos(ctx)
 	if err != nil {
 		return Status{}, nil, err
@@ -81,31 +88,53 @@ func (r *Runner) status(ctx context.Context) (Status, map[string]*ConfigRepo, er
 		}
 		st.Envs = append(st.Envs, e)
 	}
-	tags, err := ReleaseTags(ctx, r.Dir)
-	if err != nil {
-		return Status{}, nil, err
+	if st.Releases, err = rows(ctx, r.Dir, r.B, st.Envs); err != nil {
+		return st, repos, err
 	}
-	recs, err := r.B.Records(ctx)
+	for i := range st.Releases { // a tag with no record yet says so already
+		if st.Releases[i].Record != nil {
+			st.Releases[i].Missing = r.Cfg.Missing(st.Releases[i].Record)
+		}
+	}
+	return st, repos, nil
+}
+
+// List is the releases of the repository at dir with no [release] table
+// (ADR 0024, level 1): each release tag and its commit's record, run
+// nowhere. It fetches nothing and writes nothing.
+func List(ctx context.Context, dir string, b Book) ([]ReleaseRow, error) {
+	return rows(ctx, dir, b, nil)
+}
+
+// rows is a row per release tag of dir, newest first, with its commit's
+// record and the environments of envs that run it.
+func rows(ctx context.Context, dir string, b Book, envs []EnvState) ([]ReleaseRow, error) {
+	tags, err := ReleaseTags(ctx, dir)
 	if err != nil {
-		return Status{}, nil, err
+		return nil, err
+	}
+	recs, err := b.Records(ctx)
+	if err != nil {
+		return nil, err
 	}
 	records := map[string]*releases.Record{}
 	for i := range recs {
 		records[recs[i].Commit] = &recs[i]
 	}
+	var out []ReleaseRow
 	for _, t := range tags {
 		row := ReleaseRow{Tag: t, Record: records[t.Commit], BeforeGitBoard: !strings.HasSuffix(t.Message, gitBoardMark)}
 		for _, at := range releases.TagsAt(tags, t.Commit) {
 			row.Names = append(row.Names, at.Name)
 		}
-		for _, e := range st.Envs {
+		for _, e := range envs {
 			if e.Commit == t.Commit {
 				row.RunsIn = append(row.RunsIn, e.Name)
 			}
 		}
-		st.Releases = append(st.Releases, row)
+		out = append(out, row)
 	}
-	return st, repos, nil
+	return out, nil
 }
 
 // configRepos opens each deploy target's config repo once, keyed by its URL,

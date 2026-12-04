@@ -501,12 +501,13 @@ Until then they answer 404 `not-found`.
 
 | | Route | What |
 |---|---|---|
-| 43 | `GET /api/releases` | `local`: `{enabled, remote, trunk, environments, binaries, releases, proposals, job}`, as `release status` reads it (built) |
+| 43 | `GET /api/releases` | `local`: `{enabled, remote, trunk, environments, binaries, releases, proposals, tagBuilds, job}`, as `release status` reads it, each release row with `missing`, what its project declares and its record lacks, and `tagBuilds` the trunk's CI files that build on a tag; with no `[release]`, `enabled` false and the release tags with their records, fetched from nowhere (ADR 0024) (built) |
 | 44 | `POST /api/releases` | `{version, final, hotfix, commit, notes, deploy}`: cut one; 202, the job, its steps as `release` events (built) |
-| 45 | `GET /api/releases/{tag}` | one release, `{row, issues, candidates, history}`; the tag `next` is the draft (`final`), v1's `/releases/draft` (built) |
-| 46 | `PATCH /api/releases/{tag}` | `{notes}`, `{state: "yanked", reason}`, `{adopt: [proposal]}`: `{}`; `{state: "promoted"}`: 202, the job (built) |
+| 45 | `GET /api/releases/{tag}` | one release, `{row, issues, candidates, history, tagSigner, checks}`, `tagSigner` who signed its tag by the base branch's signers file, "" for no one known, `checks` the base branch's checks at its commit, each with its verdict and signer; the tag `next` is the draft (`final`), v1's `/releases/draft`; with no `[release]`, `issues` and `history` empty; each signature of the row's `published` lines carries its `signer`, as the base branch's signers file names it, when it verifies (built) |
+| 46 | `PATCH /api/releases/{tag}` | `{notes}`, `{state: "yanked", reason}`, `{adopt: [proposal]}`: `{}`; `{state: "promoted"}`: 202, the job; `{state: "finished"}`: 202, the job that builds and records what the release lacks, as `release cut <tag>` does (built) |
 | 47 | `POST /api/releases/{tag}/comments` | `{body}`: a comment on its record (built) |
 | 48 | `POST /api/environments/{env}/deploy` | `{tag}` (none: the trunk's head, to the followed environment); a rollback is a deploy of an older tag with `reason`; 202, the job (built) |
+| 69 | `GET /api/deployments` | what Argo CD says of each overlay, `{configured, problem, targets: [{env, target, app, sync, health, behind}]}`: read-only, from the server of `[release] argocd` with the token of `ARGOCD_AUTH_TOKEN`, sent only when `ARGOCD_SERVER` names that server; a server not reached is `problem`, never an error (built) |
 | 49 | `GET /api/issues/{id}/cycle` | the cycle (experimental): its step, gate and evidence (branches, plan, tests, PRs), and the environments, as one read (built); its list, `GET /api/cycle` (`who`: `me`, `team`), is the Work page's `{needs, waiting}` (built) |
 | 50 | `POST /api/issues/{id}/cycle/{action}` | a step's action: the risk, a status move, approve the plan, the spec's verdict, review and resolve, open, edit or merge a pull, verify, check, sign off (built; below) |
 | 51 | `GET /api/insights` | `field`, `days`, `view`: flow, throughput, cycle time, burn-up, as `insights --json` (built); `sprint` (`@current` or a slug): `{sprint, title, markdown}`, its report |

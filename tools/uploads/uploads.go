@@ -82,8 +82,50 @@ func or(v, def string) string {
 
 // Put stores a file and returns its public address.
 func (s *Store) Put(ctx context.Context, name string, data []byte, contentType string) (string, error) {
-	k := key(s.Prefix, name, time.Now())
-	req, err := http.NewRequestWithContext(ctx, http.MethodPut, strings.TrimSuffix(s.Endpoint, "/")+"/"+s.Bucket+"/"+k, bytes.NewReader(data))
+	return s.PutAt(ctx, key(s.Prefix, name, time.Now()), data, contentType)
+}
+
+// ReleaseKey is where a release's file goes: prefix/releases/<tag>/<name>.
+// It is fixed, so a second cut finds the file there (ADR 0024).
+func (s *Store) ReleaseKey(tag, name string) string {
+	return path.Join(s.Prefix, "releases", safeName(tag), safeName(name))
+}
+
+// URL is the public address of key.
+func (s *Store) URL(key string) string { return s.PublicURL + "/" + key }
+
+// Stat is the sha256 the file at key was stored with, as PutAt keeps it;
+// ok is false when no file is there. A file stored without one is there,
+// its sha256 "".
+func (s *Store) Stat(ctx context.Context, key string) (sha string, ok bool, err error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodHead, s.object(key), nil)
+	if err != nil {
+		return "", false, err
+	}
+	sign(req, emptySHA256, s.AccessKey, s.SecretKey, s.Region, time.Now())
+	resp, err := s.Client.Do(req)
+	if err != nil {
+		return "", false, err
+	}
+	defer resp.Body.Close()
+	switch resp.StatusCode {
+	case http.StatusOK:
+		return resp.Header.Get("X-Amz-Meta-Sha256"), true, nil
+	case http.StatusNotFound:
+		return "", false, nil
+	}
+	return "", false, fmt.Errorf("S3 answered %s to a HEAD of %s", resp.Status, key)
+}
+
+func (s *Store) object(key string) string {
+	return strings.TrimSuffix(s.Endpoint, "/") + "/" + s.Bucket + "/" + key
+}
+
+// PutAt stores a file at key, its sha256 kept as the object's metadata,
+// and returns its public address.
+func (s *Store) PutAt(ctx context.Context, key string, data []byte, contentType string) (string, error) {
+	k := key
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, s.object(k), bytes.NewReader(data))
 	if err != nil {
 		return "", err
 	}
@@ -92,6 +134,7 @@ func (s *Store) Put(ctx context.Context, name string, data []byte, contentType s
 		req.Header.Set("X-Amz-Acl", s.ACL)
 	}
 	sum := sha256.Sum256(data)
+	req.Header.Set("X-Amz-Meta-Sha256", hex.EncodeToString(sum[:]))
 	sign(req, hex.EncodeToString(sum[:]), s.AccessKey, s.SecretKey, s.Region, time.Now())
 	resp, err := s.Client.Do(req)
 	if err != nil {

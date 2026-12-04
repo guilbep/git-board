@@ -10,6 +10,7 @@ import (
 
 	"github.com/guilbep/git-board/domain/issues"
 	"github.com/guilbep/git-board/domain/issues/issuesync"
+	"github.com/guilbep/git-board/domain/releases"
 	"github.com/guilbep/git-board/forge"
 	"github.com/guilbep/git-board/kernel"
 	"github.com/guilbep/git-board/store/git"
@@ -161,7 +162,11 @@ func (b *Board) publishGuard(ctx context.Context, remote string) (warn string, e
 		return "", nil
 	}
 	synced, err := b.Kernel.Store().Heads(ctx, bsync.Kind.Name())
-	if err != nil || len(synced) == 0 {
+	if err != nil {
+		return "", err
+	}
+	recorded, err := b.Kernel.Store().Heads(ctx, releases.Kind.Name())
+	if err != nil || len(synced) == 0 && len(recorded) == 0 {
 		return "", err
 	}
 	read := func(args ...string) []string {
@@ -213,12 +218,13 @@ func (b *Board) publishGuard(ctx context.Context, remote string) (warn string, e
 	return warn, nil
 }
 
-// originForges are the forges the board's issues' operations came from.
+// originForges are the forges the board's issues' and releases'
+// operations came from.
 func (b *Board) originForges(ctx context.Context) (map[string]bool, error) {
 	var mu gosync.Mutex
 	keys := map[string]bool{}
 	var errs []error
-	err := issues.Kind.Logs(ctx, b.Kernel, func(_ kernel.ID, log []kernel.Entry, err error) {
+	read := func(_ kernel.ID, log []kernel.Entry, err error) {
 		mu.Lock()
 		defer mu.Unlock()
 		if err != nil {
@@ -230,8 +236,10 @@ func (b *Board) originForges(ctx context.Context) (map[string]bool, error) {
 				keys[e.Origin.Forge] = true
 			}
 		}
-	})
-	return keys, errors.Join(append(errs, err)...)
+	}
+	err := issues.Kind.Logs(ctx, b.Kernel, read)
+	rerr := releases.Kind.Logs(ctx, b.Kernel, read)
+	return keys, errors.Join(append(errs, err, rerr)...)
 }
 
 // publicForges are the keys of the configured forges read public: one

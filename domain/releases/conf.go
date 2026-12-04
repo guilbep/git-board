@@ -8,6 +8,7 @@ package releases
 import (
 	"cmp"
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -39,6 +40,15 @@ type Config struct {
 	// Build is a command run with sh -c in a clean checkout of the tag
 	// instead of the Go builds; it leaves the archives in dist/.
 	Build string `toml:"build" json:"build"`
+	// Deliver is a command run with sh -c in the clean checkout of the
+	// tag, once per archive, with FILE, NAME, TAG and SHA256 set: it puts
+	// the file at a place of the team's and prints its address on its last
+	// line (ADR 0024). A failure fails the cut.
+	Deliver string `toml:"deliver" json:"deliver"`
+	// Argocd is the address of the Argo CD server that deploys the
+	// overlays: git-board reads there, and only reads, what really runs
+	// (ADR 0024). "": it reads the overlays alone.
+	Argocd string `toml:"argocd" json:"argocd"`
 }
 
 // DefaultPlatforms are the platforms binaries are built for when
@@ -159,6 +169,9 @@ func check(r *Config) error {
 			return fmt.Errorf("release: deploy %s: registry needs a value, for the images", t.Repo)
 		}
 	}
+	if u, err := url.Parse(r.Argocd); r.Argocd != "" && (err != nil || u.Host == "" || u.Scheme != "https" && u.Scheme != "http") {
+		return fmt.Errorf("release: argocd %q isn't a server's address, like https://argocd.example.org", r.Argocd)
+	}
 	for _, i := range r.Images {
 		if strings.TrimSpace(i.Name) == "" {
 			return fmt.Errorf("release: image needs a name")
@@ -183,4 +196,38 @@ func check(r *Config) error {
 		}
 	}
 	return nil
+}
+
+// Missing is what a release of this project lacks, by its record (ADR
+// 0024, level 2): each image at each deploy registry, the chart, and
+// archives when the project publishes binaries. A record that is nil
+// lacks all of them. A project that declares none of these lacks nothing:
+// a tag and its text are a complete release.
+func (r Config) Missing(rec *Record) []string {
+	var have []Published
+	if rec != nil {
+		have = rec.Published
+	}
+	has := func(f func(p Published) bool) bool { return slices.ContainsFunc(have, f) }
+	var out []string
+	var regs []string
+	for _, d := range r.Deploy {
+		if !slices.Contains(regs, d.Registry) {
+			regs = append(regs, d.Registry)
+		}
+	}
+	for _, img := range r.Images {
+		for _, reg := range regs {
+			if !has(func(p Published) bool { return p.Type == "image" && p.Name == img.Name && p.Place == reg }) {
+				out = append(out, "image "+img.Name+" at "+reg)
+			}
+		}
+	}
+	if r.Chart != nil && !has(func(p Published) bool { return p.Type == "chart" }) {
+		out = append(out, "the chart")
+	}
+	if len(r.Binaries) > 0 && !has(func(p Published) bool { return p.Type == "archive" }) {
+		out = append(out, "the archives")
+	}
+	return out
 }

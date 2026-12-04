@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Draft, EnvState, ReleaseJob, ReleaseRow, ReleaseStep, TargetState } from './api/releases.ts';
-import { behindText, bump, checkIcon, cutHint, cutLabel, groupReleases, jobTitle, markClass, nextTag, older, olderFinals, plural, promotion, registryName, releaseBadge, releasePath, repoName, repoNames, sha7, splitParts, splitText, stepLabel, stepState, takenOf } from './releases.ts';
+import { behindText, bump, checkIcon, cutHint, cutLabel, groupReleases, jobTitle, markClass, nextTag, older, olderFinals, plural, promotion, registryName, releaseBadge, releaseSource, artifactLines, proofText, checkText, scanText, deploymentText, installSteps, releasePath, repoName, repoNames, sha7, splitParts, splitText, stepLabel, stepState, takenOf } from './releases.ts';
 
 function row(name: string): ReleaseRow {
   const [, major, minor, patch, rc] = /^v(\d+)\.(\d+)\.(\d+)(?:-rc\.(\d+))?$/.exec(name)!.map(Number);
@@ -94,6 +94,7 @@ test('stepLabel says what each step did', () => {
   assert.equal(stepLabel(s('backend', 'reused sha256:bb'), names), 'Image backend ready');
   assert.equal(stepLabel(s('backend', '', 'running'), names), 'Image backend');
   assert.equal(stepLabel(s('chart', 'pushed v1.4.20 sha256:cc'), names), 'Chart packaged');
+  assert.equal(stepLabel(s('scan', 'frontend 0 critical, 0 high'), names), 'Images scanned (frontend 0 critical, 0 high)');
   assert.equal(stepLabel(s('chart', 'helm: no Chart.yaml', 'failed'), names), 'Chart');
   assert.equal(stepLabel(s('tag', 'pushed v1.4.20-rc.3'), names), 'Tag v1.4.20-rc.3 pushed');
   assert.equal(stepLabel(s('record', 'created abc1234'), names), 'Release record written');
@@ -210,4 +211,101 @@ test('stepLabel names the build and publish steps', () => {
   assert.equal(stepLabel({ name: 'build', detail: '', state: 'running' }), 'Archives');
   assert.equal(stepLabel({ name: 'publish', detail: '', state: 'running' }), 'GitHub release');
   assert.equal(stepLabel({ name: 'publish', detail: 'v1.0.0 on GitHub, 6 files', state: 'done' }), 'Published on GitHub');
+});
+
+test('releaseSource says how a tag came to exist', () => {
+  const rec = (named: NonNullable<ReleaseRow['record']>['named'], published: NonNullable<ReleaseRow['record']>['published'] = null) =>
+    ({ author: 'Alice', named, published }) as ReleaseRow['record'];
+  const at = (r: ReleaseRow['record'], name = 'v1.0.0') => ({ ...row(name), record: r });
+  // no record, or none named: as before
+  assert.deepEqual(releaseSource(row('v1.0.0')), { source: '', text: '' });
+  assert.deepEqual(releaseSource({ ...row('v1.0.0'), beforeGitBoard: true }), { source: '', text: 'before git-board' });
+  assert.deepEqual(releaseSource(at(rec(null))), { source: '', text: 'Alice' });
+  // a cut wins over the forge's release it published
+  const forge = { tag: 'v1.0.0', source: 'forge' as const, forge: 'github.com/o/r', url: 'https://github.com/o/r/releases/tag/v1.0.0', author: 'bob' };
+  assert.deepEqual(releaseSource(at(rec([forge, { tag: 'v1.0.0', source: 'cut' }]))), { source: 'cut', text: 'Alice' });
+  assert.deepEqual(releaseSource(at(rec([{ tag: 'v1.0.0', source: 'tag' }, forge]))), { source: 'forge', text: 'bob on github.com', url: forge.url });
+  assert.deepEqual(releaseSource(at(rec([{ tag: 'v1.0.0', source: 'tag' }]))), { source: 'tag', text: 'tag only' });
+  // another tag's line on the same commit doesn't count
+  assert.deepEqual(releaseSource(at(rec([{ tag: 'v1.0.0-rc.1', source: 'cut' }]))), { source: '', text: 'Alice' });
+  // what the project expects and the record lacks is said, with the fix
+  assert.equal(releaseSource({ ...at(rec([forge])), missing: ['the archives'] }).warn,
+    'Made on the forge: this project expects the archives, and the record has none. Finish, or git-board release cut v1.0.0, makes them.');
+  assert.match(releaseSource({ ...row('v1.0.0'), missing: ['the chart'] }).warn ?? '', /^Incomplete: this project expects the chart/);
+  assert.equal(releaseSource({ ...at(rec([forge])), missing: [] }).warn, undefined);
+});
+
+test('artifactLines groups by artifact and place, and keeps two digests apart', () => {
+  const lines = artifactLines([
+    { type: 'archive', name: 'a.tar.gz', digest: 'sha256:aa', place: 'forge', built: true },
+    { type: 'archive', name: 'a.tar.gz', place: 'forge' },
+    { type: 'archive', name: 'a.tar.gz', digest: 'sha256:bb', place: 'forge' },
+    { type: 'archive', name: 'a.tar.gz', digest: 'sha256:aa', place: 's3', url: 'https://cdn/a.tar.gz', built: true },
+    { type: 'archive', name: 'b.tar.gz', place: 'forge' },
+  ]);
+  assert.deepEqual(lines.map((l) => [l.name, l.place, l.digests, l.built, l.unread, l.url]), [
+    ['a.tar.gz', 'forge', ['sha256:aa', 'sha256:bb'], true, false, ''],
+    ['a.tar.gz', 's3', ['sha256:aa'], true, false, 'https://cdn/a.tar.gz'],
+    ['b.tar.gz', 'forge', [], false, true, ''],
+  ]);
+  assert.deepEqual(artifactLines(null), []);
+});
+
+test('proofText: recorded, signed by a known signer, rebuilt by two who built one digest', () => {
+  const p = { type: 'archive', name: 'a.tar.gz', digest: 'sha256:aa', place: 'forge' };
+  const sig = (signer: string, built: boolean) => ({ by: 'id', sig: 's', built, ...(signer ? { signer } : {}) });
+  const text = (...sigs: ReturnType<typeof sig>[]) => proofText(artifactLines([{ ...p, sigs }]));
+  assert.equal(proofText(artifactLines([p])), 'Recorded');
+  assert.equal(text(sig('', true)), 'Recorded'); // a signature that didn't verify
+  assert.equal(text(sig('alice', true)), 'Signed by alice');
+  assert.equal(text(sig('alice', true), sig('alice', true)), 'Signed by alice'); // one signer twice is one party
+  assert.equal(text(sig('alice', true), sig('ci', false)), 'Signed by alice and ci'); // ci read it, and didn't build it
+  assert.equal(text(sig('alice', true), sig('ci', true)), 'Rebuilt: alice and ci signed, and two of them built the same digest');
+  // two builds of two digests are no rebuild
+  const two = artifactLines([{ ...p, sigs: [sig('alice', true)] }, { ...p, digest: 'sha256:bb', sigs: [sig('ci', true)] }]);
+  assert.equal(proofText(two), 'Signed by alice and ci');
+});
+
+test('checkText: not run, passed or failed, with its signer', () => {
+  assert.equal(checkText({ name: 'ci', proven: false }), 'No signed result in this clone');
+  assert.equal(checkText({ name: 'ci', proven: true, verdict: 'PASSED', signer: 'alice' }), 'Passed, signed by alice');
+  assert.equal(checkText({ name: 'ci', proven: false, verdict: 'FAILED', signer: 'ci' }), 'Failed, signed by ci');
+});
+
+test('scanText: the counts with a fix, a warning at a critical or a high, or no scan', () => {
+  const at = Date.UTC(2026, 11, 4) / 1000;
+  const scans = [
+    { image: 'frontend', digest: 'sha256:aa', tool: 'trivy', counts: { CRITICAL: 0, HIGH: 0, MEDIUM: 3, LOW: 12 }, at },
+    { image: 'backend', digest: 'sha256:bb', tool: 'trivy', counts: { HIGH: 1 }, at },
+  ];
+  assert.deepEqual(scanText(scans, 'frontend', 'sha256:aa'), { text: 'Scan (trivy, 2026-12-04): 0 critical, 0 high, 3 medium, 12 low with a fix', warn: false });
+  assert.equal(scanText(scans, 'backend', 'sha256:bb').warn, true);
+  assert.deepEqual(scanText(scans, 'frontend', 'sha256:cc'), { text: 'No scan recorded', warn: false }); // another digest
+  assert.deepEqual(scanText(null, 'frontend', 'sha256:aa'), { text: 'No scan recorded', warn: false });
+});
+
+test('deploymentText: what Argo CD says of an overlay', () => {
+  const d = { env: 'prod', target: 'k8s', app: 'app-prod', sync: 'Synced', health: 'Healthy', behind: false } as const;
+  assert.equal(deploymentText(undefined), null);
+  assert.deepEqual(deploymentText(d), { text: 'Argo CD (app-prod): synced, healthy', ok: true });
+  assert.deepEqual(deploymentText({ ...d, sync: 'OutOfSync', health: 'Degraded' }), { text: 'Argo CD (app-prod): out of sync, degraded', ok: false });
+  assert.deepEqual(deploymentText({ ...d, behind: true }), { text: 'Argo CD (app-prod): has not seen the last deploy yet', ok: false });
+  assert.deepEqual(deploymentText({ ...d, app: '', sync: '', health: '' }), { text: 'Argo CD: no application reads this overlay', ok: false });
+});
+
+test('installSteps writes a command for each kind it knows', () => {
+  const steps = installSteps(artifactLines([
+    { type: 'image', name: 'frontend', digest: 'sha256:aa', place: 'ghcr.io/o' },
+    { type: 'npm', name: '@epfl/x', version: '1.2.0', place: 'registry.npmjs.org' },
+    { type: 'pypi', name: 'lmc', version: '0.3.1', place: 'pypi.org' },
+    { type: 'archive', name: 'a.tar.gz', digest: 'sha256:cc', place: 's3', url: 'https://cdn/a.tar.gz' },
+    { type: 'archive', name: 'b.tar.gz', place: 'forge' }, // no address: left out
+    { type: 'chart', name: 'chart', place: 'chart' }, // no command known: left out
+  ]));
+  assert.deepEqual(steps, [
+    { title: 'Pull the frontend image', code: 'docker pull ghcr.io/o/frontend@sha256:aa' },
+    { title: 'Install @epfl/x', code: 'npm install @epfl/x@1.2.0' },
+    { title: 'Install lmc', code: 'pip install lmc==0.3.1' },
+    { title: 'Download a.tar.gz', url: 'https://cdn/a.tar.gz', code: 'sha256sum a.tar.gz  # cc' },
+  ]);
 });

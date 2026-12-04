@@ -39,10 +39,18 @@ type Runner struct {
 	// Forge is the forge the binaries' releases are published on, as
 	// people name it (GitHub, GitLab): Tools.Publish's. "" when the
 	// authority remote is on none: binaries can't publish.
-	Forge   string
-	Step    func(Step)   // may be nil
-	OnTag   func(string) // may be nil: told the tag a cut or promote pushes, or tries to, once it knows it
-	Offline bool         // no fetch of the app remote or config repos; a config repo not cloned yet is cloned
+	Forge string
+	// Places are where a release's archives go besides the forge (ADR
+	// 0024): the S3 bucket of [uploads], the [release] deliver command.
+	Places []Place
+	// Sign signs what a published line's signature signs, as this clone's
+	// runner (ADR 0024, section 7). nil signs nothing; its error is why a
+	// line stays unsigned, as the record step tells it.
+	Sign    func(ctx context.Context, payload []byte) (string, error)
+	placed  []releases.Published // the last binaries' deliveries, for finish
+	Step    func(Step)           // may be nil
+	OnTag   func(string)         // may be nil: told the tag a cut or promote pushes, or tries to, once it knows it
+	Offline bool                 // no fetch of the app remote or config repos; a config repo not cloned yet is cloned
 }
 
 // Book is where the runner keeps what it ships: the release records of
@@ -53,6 +61,9 @@ type Book interface {
 	For(ctx context.Context, commit string) (releases.Record, bool, error)
 	Create(ctx context.Context, r releases.Record) (releases.Record, error)
 	SetNotes(ctx context.Context, id, notes string) error
+	Name(ctx context.Context, id string, n releases.Named) error
+	Publish(ctx context.Context, id string, p releases.Published) error
+	Scanned(ctx context.Context, id string, sc releases.Scan) error
 	Comment(ctx context.Context, id, message string) error
 	Yank(ctx context.Context, id, reason string) error
 	// Pull fetches the remote's records, and the persons who wrote them,

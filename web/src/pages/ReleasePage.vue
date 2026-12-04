@@ -17,6 +17,7 @@
       <span v-if="badge" :class="['epfl-badge', badge.cls]">{{ badge.text }}</span>
       <div v-if="row" class="gb-titlerow-actions">
         <button v-if="record && !record.yanked" type="button" class="epfl-btn epfl-btn-secondary" :disabled="busy" @click="openYank">Yank…</button>
+        <button v-if="row?.missing?.length && !record?.yanked" type="button" class="epfl-btn epfl-btn-secondary" :disabled="busy" @click="startFinish"><GbIcon name="check" />Finish</button>
         <button v-if="promote" type="button" class="epfl-btn epfl-btn-primary" :disabled="busy" @click="startPromote"><GbIcon name="forward" />Promote to {{ promote.to }} as {{ promote.final }}</button>
       </div>
     </div>
@@ -29,17 +30,33 @@
     <template v-if="detail && row">
       <p class="gb-env-sub gb-rel-meta">
         <span>Commit <span class="gb-mono gb-fg">{{ sha7(row.tag.commit) }}</span></span>
-        <span>cut <template v-if="author">by <b>{{ author }}</b></template> {{ on(row.tag.date, true) }}</span>
-        <span v-if="row.beforeGitBoard" class="gb-tag">before git-board</span>
+        <span v-if="source.source === 'forge'">made on <a v-if="safeHref(source.url)" :href="safeHref(source.url)" target="_blank" rel="noopener noreferrer">{{ forgeHost }}</a><template v-else>{{ forgeHost }}</template> by <b>{{ forgeAccount }}</b> {{ on(row.tag.date, true) }}</span>
+        <span v-else>cut <template v-if="author">by <b>{{ author }}</b></template> {{ on(row.tag.date, true) }}</span>
+        <span v-if="detail.tagSigner">tag signed by <b>{{ detail.tagSigner }}</b></span>
+        <span v-if="source.source === 'tag'" class="gb-tag">tag only</span>
+        <span v-else-if="row.beforeGitBoard && source.source !== 'forge'" class="gb-tag">before git-board</span>
         <span v-if="record?.previous">after <router-link :to="releasePath(record.previous)">{{ record.previous }}</router-link></span>
         <span><b>{{ plural(detail.issues.length, 'issue') }}</b></span>
         <span v-if="promote">Promoting adds the tag <span class="gb-mono gb-fg">{{ promote.final }}</span> to this same commit: no new build.</span>
       </p>
 
+      <p v-if="source.warn" class="epfl-alert epfl-alert-warning" role="note">{{ source.warn }}</p>
+
       <ReleaseJob v-if="data?.job && (data.job.state === 'running' || watched)" :job="data.job" :names="repoNames(envs)" class="gb-rel-job" />
 
       <div class="gb-cols gb-rel-cols">
         <div class="gb-maincol">
+          <!-- an install page first (ADR 0024, section 8): written from its artifacts -->
+          <section v-if="install.length" aria-labelledby="install">
+            <div class="gb-side-head"><h2 id="install" class="gb-h2">Install</h2></div>
+            <ol class="gb-rel-install">
+              <li v-for="s in install" :key="s.title">
+                <a v-if="safeHref(s.url)" :href="safeHref(s.url)" rel="noopener noreferrer">{{ s.title }}</a><template v-else>{{ s.title }}</template>
+                <pre v-if="s.code" class="gb-mono">{{ s.code }}</pre>
+              </li>
+            </ol>
+          </section>
+
           <section aria-labelledby="notes">
             <div class="gb-side-head">
               <h2 id="notes" class="gb-h2">Notes</h2>
@@ -59,7 +76,10 @@
               <MarkdownBody class="gb-comment-body" :html="notesHtml" />
             </article>
             <p v-else-if="record" class="gb-hint">No notes yet.</p>
-            <p v-else class="gb-hint">No release record yet: a cut, promotion or rollback writes one once its tag is an hour old. Its notes and conversation live there.</p>
+            <p v-else class="gb-hint">No release record yet: the next sync writes one, as a cut, promotion or rollback does once its tag is an hour old. Its notes and conversation live there.</p>
+            <p v-if="source.source === 'forge' && record?.notes && !editing" class="gb-note gb-rel-after">
+              Taken in from the release on {{ forgeHost }}. The notes live here now: edit them here, and the next sync writes them over the text on {{ forgeHost }}.
+            </p>
             <p v-if="record?.notes && !editing && !row.beforeGitBoard" class="gb-note gb-rel-after">
               Drafted by git-board from the issues merged since {{ record.previous || 'the start' }}.<template v-if="!finalCut && row.tag.version.rc"> They become {{ finalTag }}'s notes when it is promoted.</template>
             </p>
@@ -153,8 +173,8 @@
             <div class="gb-side-head"><h2 id="imgs" class="gb-section-title">Images</h2></div>
             <p v-if="!images.length && !record?.chart.version" class="gb-hint">None recorded.</p>
             <div v-else class="gb-artifacts">
-              <div v-for="[name, img] in images" :key="name" class="gb-artifact"><b>{{ name }}</b><span class="gb-mono">{{ [...img.registries, short(img.digest)].join(' · ') }}</span></div>
-              <div v-if="record?.chart.version" class="gb-artifact"><b>chart</b><span class="gb-mono">{{ [record.chart.version, ...(record.chart.digest ? [short(record.chart.digest)] : [])].join(' · ') }}</span></div>
+              <div v-for="[name, img] in images" :key="name" class="gb-artifact"><b>{{ name }}</b><span class="gb-mono">{{ [...img.registries, short(img.digest)].join(' · ') }}</span><span class="gb-note">{{ proofOf('image', name) }}</span><span class="gb-note" :class="{ 'gb-state-warn': scanOf(name, img.digest).warn }" :role="scanOf(name, img.digest).warn ? 'note' : undefined">{{ scanOf(name, img.digest).text }}</span></div>
+              <div v-if="record?.chart.version" class="gb-artifact"><b>chart</b><span class="gb-mono">{{ [record.chart.version, ...(record.chart.digest ? [short(record.chart.digest)] : [])].join(' · ') }}</span><span class="gb-note">{{ proofOf('chart', 'chart') }}</span></div>
             </div>
             <p v-if="images.length" class="gb-note gb-rel-after">
               <template v-if="row.beforeGitBoard">Read from the registries by its tag, when it was recorded.</template>
@@ -162,18 +182,39 @@
             </p>
           </section>
 
-          <section v-if="record?.assets?.length" class="gb-side-sec" aria-labelledby="dl">
-            <div class="gb-side-head"><h2 id="dl" class="gb-section-title">Archives</h2></div>
+          <!-- each artifact at each place (ADR 0024): images are above -->
+          <section v-if="files.length" class="gb-side-sec" aria-labelledby="dl">
+            <div class="gb-side-head"><h2 id="dl" class="gb-section-title">Files and packages</h2></div>
             <div class="gb-artifacts">
-              <div v-for="a in record.assets" :key="a.name" class="gb-artifact"><b>{{ a.name }}</b><span class="gb-mono">{{ short(a.sha256) }}</span></div>
+              <div v-for="a in files" :key="a.type + a.name + a.place" class="gb-artifact">
+                <b>{{ a.name }}<template v-if="a.version"> {{ a.version }}</template></b>
+                <span class="gb-mono">
+                  <a v-if="safeHref(a.url)" :href="safeHref(a.url)" rel="noopener noreferrer">{{ a.place }}</a><template v-else>{{ a.place }}</template>
+                  · <template v-if="a.unread">digest not read</template><template v-else>{{ a.digests.map(short).join(' · ') }}</template>
+                  <template v-if="a.built"> · built by git-board</template>
+                </span>
+                <span class="gb-note">{{ proofText([a]) }}</span>
+                <span v-if="a.digests.length > 1" class="gb-note" role="note">Two builds gave two digests.</span>
+              </div>
             </div>
-            <p class="gb-note gb-rel-after">Published on GitHub with the tag; sha256 as in checksums.txt.</p>
+          </section>
+
+          <!-- what the base's checks proved at this commit (ADR 0001): left out when it declares none -->
+          <section v-if="detail.checks?.length" class="gb-side-sec" aria-labelledby="chk">
+            <div class="gb-side-head"><h2 id="chk" class="gb-section-title">Checks</h2></div>
+            <div class="gb-artifacts">
+              <div v-for="c in detail.checks" :key="c.name" class="gb-artifact">
+                <b>{{ c.name }}</b>
+                <span class="gb-note">{{ checkText(c) }}</span>
+              </div>
+            </div>
           </section>
 
           <section class="gb-side-sec" aria-labelledby="rec">
             <div class="gb-side-head"><h2 id="rec" class="gb-section-title">Record</h2></div>
             <ul class="gb-plain-list">
               <li v-if="!record">None yet</li>
+              <li v-else-if="source.source === 'forge'">Taken in from {{ forgeHost }} by {{ record.author }}, in git</li>
               <li v-else-if="row.beforeGitBoard">Recorded from its tag by {{ record.author }}, in git</li>
               <li v-else>Made by {{ record.author }}, in git</li>
               <li v-if="record"><span class="gb-mono">refs/releases/{{ sha7(record.id) }}</span></li>
@@ -216,12 +257,13 @@ import GbIcon from '@/components/GbIcon.vue';
 import MarkdownBody from '@/components/MarkdownBody.vue';
 import MarkdownEditor from '@/components/MarkdownEditor.vue';
 import ReleaseJob from '@/components/ReleaseJob.vue';
-import { commentRelease, getRelease, getReleases, promoteRelease, renderMarkdown, setReleaseNotes, yankRelease, type EnvState, type ReleaseDetail, type ReleaseRecord, type ReleaseRow, type Releases } from '@/api';
+import { commentRelease, finishRelease, getRelease, getReleases, promoteRelease, renderMarkdown, setReleaseNotes, yankRelease, type EnvState, type ReleaseDetail, type ReleaseRecord, type ReleaseRow, type Releases } from '@/api';
 import { configModel, loadConfigModel } from '@/configmodel';
 import { message } from '@/issue';
 import { debounced, onLive } from '@/live';
 import { initials } from '@/me';
-import { bump, envMark, finalOf, markClass, newest, plural, promotion, registryName, releaseBadge, releasePath, repoNames, runs, sha7, tagPattern } from '@/releases';
+import { safeHref } from '@/links';
+import { artifactLines, checkText, installSteps, proofText, scanText, releaseSource, bump, envMark, finalOf, markClass, newest, plural, promotion, registryName, releaseBadge, releasePath, repoNames, runs, sha7, tagPattern } from '@/releases';
 import { on, when } from '@/when';
 
 const route = useRoute();
@@ -256,6 +298,11 @@ const record = computed(() => row.value?.record ?? null);
 // who cut it: its record's author, but a release before git-board's, whose
 // record's author only reconciled it
 const author = computed(() => (row.value?.beforeGitBoard ? '' : (record.value?.author ?? '')));
+// how its tag came to exist (ADR 0024): a forge's release names its host and account
+const source = computed(() => (row.value ? releaseSource(row.value) : { source: '' as const, text: '' }));
+const forgeNamed = computed(() => (record.value?.named ?? []).find((n) => n.tag === row.value?.tag.name && n.source === 'forge'));
+const forgeHost = computed(() => (forgeNamed.value?.forge ?? '').split('/')[0] || 'the forge');
+const forgeAccount = computed(() => forgeNamed.value?.author || 'someone');
 const finalTag = computed(() => (row.value ? `v${finalOf(row.value.tag.version)}` : ''));
 // its version's final is cut already (a candidate promoted, maybe another)
 const finalCut = computed(() => data.value?.releases.some((r) => r.tag.name === finalTag.value) ?? false);
@@ -302,6 +349,14 @@ const runsIn = computed(() => {
     return { env, targets, here: targets.some((t) => t.here) };
   }).sort((a, b) => +b.here - +a.here);
 });
+
+// its artifacts at their places, and the install text they make
+const lines = computed(() => artifactLines(record.value?.published));
+const files = computed(() => lines.value.filter((a) => a.type !== 'image' && a.type !== 'chart'));
+const install = computed(() => installSteps(lines.value));
+const scanOf = (image: string, digest: string) => scanText(record.value?.scans, image, digest);
+// how much an image or the chart proves, over its places
+const proofOf = (type: string, name: string) => proofText(lines.value.filter((a) => a.type === type && a.name === name));
 
 // the record's images, a line each: its registries and digest
 const images = computed(() => {
@@ -384,6 +439,17 @@ function startPromote() {
   const t = tag.value;
   void act('top', async () => {
     const job = await promoteRelease(t);
+    watched.value = true;
+    if (data.value) data.value.job = job;
+  });
+}
+
+// Finish builds and records what the release lacks: the job of
+// `git-board release cut <tag>`
+function startFinish() {
+  const t = tag.value;
+  void act('top', async () => {
+    const job = await finishRelease(t);
     watched.value = true;
     if (data.value) data.value.job = job;
   });

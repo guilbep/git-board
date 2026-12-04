@@ -81,6 +81,11 @@ format, with `namespaces="git-board-ci"`. Its path is `[cycle] signers`,
 `.allowed_signers` by default. A developer's own
 `gpg.ssh.allowedSignersFile` plays no part.
 
+A release's `published` lines are signed the same way, in the namespace
+`git-board-release` (ADR 0024, section 7). A key signs releases only when
+its line of the signers file names that namespace. The payload is in
+`data-model.md`, Releases.
+
 ## The refs
 
 - A clone writes only `refs/notes/ci/<writer>`. `git config

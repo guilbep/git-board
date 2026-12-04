@@ -10,6 +10,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/guilbep/git-board/domain/releases"
 )
 
 // ErrNoImage means the registry has no such image.
@@ -27,18 +29,23 @@ type Tools interface {
 	Revision(ctx context.Context, ref string) (digest, revision string, err error)
 	Build(ctx context.Context, b Build) (digest string, err error)
 	Scan(ctx context.Context, ref string) error
+	// Findings counts by severity what a scan finds in ref that has a fix:
+	// what a release's record keeps (ADR 0024, section 8).
+	Findings(ctx context.Context, ref string) (map[string]int, error)
 	Copy(ctx context.Context, src, dst string) error
 	Tag(ctx context.Context, ref, tag string) error
 	PackageChart(ctx context.Context, path, version, dir string) (file string, err error)
 	PushChart(ctx context.Context, file, registry string) (digest string, err error)
 	// Publish makes the forge's release of tag (Runner.Forge's) with
 	// notes as its body and files attached: the tag is pushed already.
-	Publish(ctx context.Context, tag, notes string, files []string) error
+	// Kept are the files' names the release had already, left as they
+	// were there.
+	Publish(ctx context.Context, tag, notes string, files []string) (kept []releases.Asset, err error)
 }
 
 // Publisher publishes a release on the forge: the application's, which
 // holds the forge's token (app, over the release mapper).
-type Publisher func(ctx context.Context, tag, notes string, files []string) error
+type Publisher func(ctx context.Context, tag, notes string, files []string) (kept []releases.Asset, err error)
 
 // Exec runs the real docker, crane, trivy and helm found on PATH, and
 // publishes through publish.
@@ -130,6 +137,34 @@ func (execTools) Scan(ctx context.Context, ref string) error {
 	return err
 }
 
+func (execTools) Findings(ctx context.Context, ref string) (map[string]int, error) {
+	out, err := run(ctx, "trivy", "image", "--quiet", "--format", "json", "--ignore-unfixed", ref)
+	if err != nil {
+		return nil, err
+	}
+	return countFindings([]byte(out))
+}
+
+// countFindings counts trivy's JSON report by severity: the four that
+// matter always there, so a release says "0 critical" and not nothing.
+func countFindings(report []byte) (map[string]int, error) {
+	var r struct {
+		Results []struct {
+			Vulnerabilities []struct{ Severity string }
+		}
+	}
+	if err := json.Unmarshal(report, &r); err != nil {
+		return nil, fmt.Errorf("trivy's report: %w", err)
+	}
+	counts := map[string]int{"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0, "LOW": 0}
+	for _, res := range r.Results {
+		for _, v := range res.Vulnerabilities {
+			counts[v.Severity]++
+		}
+	}
+	return counts, nil
+}
+
 func (execTools) Copy(ctx context.Context, src, dst string) error {
 	_, err := run(ctx, "crane", "copy", src, dst)
 	return err
@@ -166,9 +201,9 @@ func (execTools) PushChart(ctx context.Context, file, registry string) (string, 
 	return "", fmt.Errorf("helm push %s: no Digest line in %q", file, out)
 }
 
-func (t execTools) Publish(ctx context.Context, tag, notes string, files []string) error {
+func (t execTools) Publish(ctx context.Context, tag, notes string, files []string) ([]releases.Asset, error) {
 	if t.publish == nil {
-		return errors.New("no forge to publish the release on")
+		return nil, errors.New("no forge to publish the release on")
 	}
 	return t.publish(ctx, tag, notes, files)
 }

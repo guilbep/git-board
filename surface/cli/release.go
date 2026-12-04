@@ -133,14 +133,32 @@ func newCutCmd() *cobra.Command {
 	var version, commit, notesFile string
 	var final, hotfix, noDeploy, offline bool
 	cmd := &cobra.Command{
-		Use:   "cut",
-		Short: "Tag the next candidate (or the final), build it and deploy it",
+		Use:   "cut [tag]",
+		Short: "Tag the next candidate (or the final), build it and deploy it; with a tag, finish that release",
+		Long: `Tag the next candidate (or the final), build it and deploy it.
+
+With a tag that exists, make sure of its release: build what is missing,
+publish it, and record it. It makes no tag and deploys nowhere. A tag made
+on a forge's page, or a cut that stopped halfway, is finished this way.`,
 		Example: `  git-board release cut
   git-board release cut --final
   git-board release cut --version 1.4.20 --no-deploy
-  git-board release cut --offline --no-deploy`,
-		Args: cobra.NoArgs,
+  git-board release cut --offline --no-deploy
+  git-board release cut v0.13.0`,
+		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if len(args) == 1 {
+				if version != "" || final || hotfix || commit != "" || notesFile != "" || offline {
+					return errors.New("a cut of an existing tag takes no other flag: it makes no tag and deploys nowhere")
+				}
+				return withRunner(cmd, func(ctx context.Context, r *ship.Runner, out io.Writer) error {
+					t, err := r.Finish(ctx, args[0])
+					if err == nil {
+						fmt.Fprintf(out, "finished %s\n", t.Name)
+					}
+					return err
+				})
+			}
 			c := ship.Cut{Final: final, Hotfix: hotfix, Deploy: !noDeploy, Commit: commit}
 			if version != "" {
 				v, ok := releases.ParseTag("v" + strings.TrimPrefix(version, "v"))

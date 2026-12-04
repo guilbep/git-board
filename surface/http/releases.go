@@ -45,6 +45,8 @@ type releasesRes struct {
 	Binaries     []string          `json:"binaries"` // [release] binaries: a cut builds and publishes their archives
 	Releases     []ship.ReleaseRow `json:"releases"`
 	Proposals    []ship.Proposal   `json:"proposals"` // the commits the overlays not adopted run, proposed
+	TagBuilds    []string          `json:"tagBuilds"` // the trunk's CI files that build on a tag (ADR 0024)
+	Argocd       bool              `json:"argocd"`    // [release] argocd is set: route 69 has something to say
 	Job          *Job              `json:"job"`
 }
 
@@ -54,6 +56,8 @@ type releaseRes struct {
 	Issues     []ship.DraftIssue         `json:"issues"`     // what shipped
 	Candidates []ship.ReleaseRow         `json:"candidates"` // the rc rows of its final, but itself
 	History    map[string][]historyEntry `json:"history"`    // env → its overlays' changes naming this version
+	TagSigner  string                    `json:"tagSigner"`  // who signed its tag, by the base's signers file; "" for no one known
+	Checks     []app.ReleaseCheck        `json:"checks"`     // the base's checks at its commit (ADR 0001)
 }
 
 type historyEntry struct {
@@ -93,15 +97,38 @@ func orEmpty[T any](s []T) []T {
 	return s
 }
 
+// deployments is route 69: what Argo CD says of each overlay, read after
+// the page shows, from this clone's overlays without a fetch. A server
+// not reached is said in the answer, never an error.
+func (s *Server) deployments(ctx context.Context, _ struct{}) (app.Deployments, error) {
+	b := board(ctx)
+	if b.Config.Release.Argocd == "" || !b.Config.Release.Enabled() {
+		return b.Deployments(ctx, nil, ""), nil
+	}
+	r, done, err := s.reader(ctx)
+	if err != nil {
+		return app.Deployments{}, err
+	}
+	r.Offline = true
+	st, err := r.Status(ctx)
+	done() // Argo CD is asked without holding the runner
+	if err != nil {
+		return app.Deployments{}, err
+	}
+	return b.Deployments(ctx, st.Envs, r.CacheDir), nil
+}
+
 type releasesReq struct {
 	Local bool `query:"local"`
 }
 
 // releases is route 43; local: this clone's, at once, without a fetch.
 func (s *Server) releases(ctx context.Context, q releasesReq) (releasesRes, error) {
-	res := releasesRes{Environments: []ship.EnvState{}, Binaries: []string{}, Releases: []ship.ReleaseRow{}, Proposals: []ship.Proposal{}, Job: s.lastJob()}
-	if !board(ctx).Config.Release.Enabled() {
-		return res, nil // the page's shape still, its lists empty
+	res := releasesRes{Environments: []ship.EnvState{}, Binaries: []string{}, Releases: []ship.ReleaseRow{}, Proposals: []ship.Proposal{}, TagBuilds: []string{}, Job: s.lastJob()}
+	if b := board(ctx); !b.Config.Release.Enabled() { // level 1: the tags and their records, nothing to cut or deploy
+		rows, err := ship.List(ctx, b.Dir, b.Book())
+		res.Releases = orEmpty(rows)
+		return res, err
 	}
 	r, done, err := s.reader(ctx)
 	if err != nil {
@@ -115,6 +142,7 @@ func (s *Server) releases(ctx context.Context, q releasesReq) (releasesRes, erro
 	}
 	res.Enabled, res.Remote, res.Trunk = true, r.Cfg.RemoteName(), r.BaseBranch()
 	res.Environments, res.Binaries, res.Releases = orEmpty(st.Envs), orEmpty(r.Cfg.Binaries), orEmpty(st.Releases)
+	res.TagBuilds, res.Argocd = orEmpty(st.TagBuilds), r.Cfg.Argocd != ""
 	if slices.ContainsFunc(st.Envs, func(e ship.EnvState) bool { return !e.Adopted && len(e.Targets) > 0 }) {
 		r.Offline = true // fetched just now
 		ps, err := r.Proposals(ctx)
@@ -134,6 +162,13 @@ type releaseReq struct {
 // release is route 45: a release's page; the tag next is the draft of
 // the next cut (final: of the final).
 func (s *Server) release(ctx context.Context, q releaseReq) (any, error) {
+	if b := board(ctx); !b.Config.Release.Enabled() && q.Tag != "next" {
+		rows, err := ship.List(ctx, b.Dir, b.Book())
+		if err != nil {
+			return nil, err
+		}
+		return releasePage(ctx, b, rows, q.Tag)
+	}
 	r, done, err := s.reader(ctx)
 	if err != nil {
 		return nil, err
@@ -147,16 +182,9 @@ func (s *Server) release(ctx context.Context, q releaseReq) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	i := slices.IndexFunc(st.Releases, func(row ship.ReleaseRow) bool { return row.Tag.Name == q.Tag })
-	if i < 0 {
-		return nil, &app.Error{Class: app.NotFound, Err: fmt.Errorf("no release tag %s", q.Tag)}
-	}
-	d := releaseRes{Row: st.Releases[i], Candidates: []ship.ReleaseRow{}, History: map[string][]historyEntry{}}
-	final := d.Row.Tag.Version.Final()
-	for _, row := range st.Releases {
-		if v := row.Tag.Version; v.RC != 0 && v.Final() == final && row.Tag.Name != q.Tag {
-			d.Candidates = append(d.Candidates, row)
-		}
+	d, err := releasePage(ctx, board(ctx), st.Releases, q.Tag)
+	if err != nil {
+		return nil, err
 	}
 	if d.Issues, err = r.Issues(ctx, d.Row.Tag); err != nil {
 		return nil, err
@@ -177,6 +205,32 @@ func (s *Server) release(ctx context.Context, q releaseReq) (any, error) {
 					d.History[e.Name] = append(d.History[e.Name], historyEntry{Change: ch, Target: t.Name})
 				}
 			}
+		}
+	}
+	return d, nil
+}
+
+// releasePage is the release page of tag among rows: its row, each
+// signature of its published lines named with its signer, and its
+// candidates, what shipped and where it ran left empty.
+func releasePage(ctx context.Context, b *app.Board, rows []ship.ReleaseRow, tag string) (releaseRes, error) {
+	i := slices.IndexFunc(rows, func(row ship.ReleaseRow) bool { return row.Tag.Name == tag })
+	if i < 0 {
+		return releaseRes{}, &app.Error{Class: app.NotFound, Err: fmt.Errorf("no release tag %s", tag)}
+	}
+	d := releaseRes{Row: rows[i], Issues: []ship.DraftIssue{}, Candidates: []ship.ReleaseRow{}, History: map[string][]historyEntry{}}
+	// its page alone reads its proof: a list never pays for it
+	p := b.ReleaseProof(ctx, tag, d.Row.Tag.Commit, d.Row.Record)
+	d.TagSigner, d.Checks = p.TagSigner, p.Checks
+	if d.Row.Record != nil {
+		rec := *d.Row.Record
+		rec.Published = p.Published
+		d.Row.Record = &rec
+	}
+	final := d.Row.Tag.Version.Final()
+	for _, row := range rows {
+		if v := row.Tag.Version; v.RC != 0 && v.Final() == final && row.Tag.Name != tag {
+			d.Candidates = append(d.Candidates, row)
 		}
 	}
 	return d, nil
@@ -213,13 +267,13 @@ var errReleasing = &app.Error{Class: app.Busy, Err: errors.New("a release job is
 type patchReleaseReq struct {
 	Tag    string          `path:"tag"`
 	Notes  *string         `json:"notes"`
-	State  string          `json:"state"`  // promoted, yanked
+	State  string          `json:"state"`  // promoted, finished, yanked
 	Reason string          `json:"reason"` // a yank's
 	Adopt  []ship.Proposal `json:"adopt"`  // the commits its overlays run
 }
 
 // patchRelease is route 46: its notes, yanked with a reason, adopted by
-// the overlays running it, or promoted (a job, 202).
+// the overlays running it, or promoted or finished (a job, 202).
 func (s *Server) patchRelease(ctx context.Context, q patchReleaseReq) (any, error) {
 	switch q.State {
 	case "", "yanked":
@@ -234,8 +288,20 @@ func (s *Server) patchRelease(ctx context.Context, q patchReleaseReq) (any, erro
 			_, err := r.Promote(ctx, q.Tag)
 			return "", err
 		})
+	case "finished":
+		// what `git-board release cut <tag>` does: it builds and publishes
+		if err := runsCode(ctx, "releases are finished"); err != nil {
+			return nil, err
+		}
+		if _, err := runner(ctx); err != nil {
+			return nil, err
+		}
+		return s.startJob(ctx, "finish", q.Tag, func(ctx context.Context, r *ship.Runner) (string, error) {
+			_, err := r.Finish(ctx, q.Tag)
+			return "", err
+		})
 	default:
-		return nil, invalid("state", fmt.Errorf("state %q: promoted or yanked", q.State))
+		return nil, invalid("state", fmt.Errorf("state %q: promoted, finished or yanked", q.State))
 	}
 	if q.State == "yanked" && strings.TrimSpace(q.Reason) == "" {
 		return nil, invalid("reason", errors.New("a yank takes a reason"))

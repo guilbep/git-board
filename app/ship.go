@@ -4,12 +4,17 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/guilbep/git-board/domain/releases"
+	"github.com/guilbep/git-board/domain/releases/proof"
 	"github.com/guilbep/git-board/domain/releases/releasesync"
 	"github.com/guilbep/git-board/forge"
 	"github.com/guilbep/git-board/tools/ship"
+	"github.com/guilbep/git-board/tools/uploads"
 )
 
 // The release runner (tools/ship), wired: the board's records, the
@@ -35,10 +40,10 @@ func (b *Board) Runner(ctx context.Context) (*ship.Runner, error) {
 		who = me.Login
 	}
 	name, open := b.releaseForge(ctx)
-	publish := func(ctx context.Context, tag, notes string, files []string) error {
+	publish := func(ctx context.Context, tag, notes string, files []string) ([]releases.Asset, error) {
 		f, err := open(ctx)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		v, _ := releases.ParseTag(tag)
 		return releasesync.Publish(ctx, f, forge.Release{Tag: tag, Name: tag, Body: strings.TrimSpace(notes), Prerelease: v.RC != 0}, files)
@@ -48,7 +53,68 @@ func (b *Board) Runner(ctx context.Context) (*ship.Runner, error) {
 		return nil, err
 	}
 	r.Forge = name
+	// the key is read when a cut signs, not at each read of the releases
+	r.Sign = func(ctx context.Context, payload []byte) (string, error) {
+		key, err := proof.SigningKey(ctx, b.Dir)
+		if err != nil {
+			return "", err
+		}
+		return proof.SignAs(ctx, proof.ReleaseNamespace, key, payload)
+	}
+	if st, ok := b.uploadStore(); ok {
+		r.Places = append(r.Places, &s3Place{st: st, open: open})
+	}
+	if b.Config.Release.Deliver != "" {
+		r.Places = append(r.Places, ship.Command{Run: b.Config.Release.Deliver})
+	}
 	return r, nil
+}
+
+// s3Place is the S3 bucket of [uploads] as a release's place (ADR 0024):
+// each file at a fixed key, never replaced. The bucket's files are public
+// to anyone with their address, as an issue's are: a private repository's
+// archives go there too, and the step says so.
+type s3Place struct {
+	st      *uploads.Store
+	open    func(context.Context) (forge.Releaser, error)
+	once    sync.Once
+	private bool
+}
+
+func (*s3Place) Name() string { return "s3" }
+
+func (p *s3Place) Deliver(ctx context.Context, _, tag, file, sum string) (url, there, note string, err error) {
+	p.once.Do(func() {
+		if f, err := p.open(ctx); err == nil {
+			if v, ok := f.(interface {
+				Visibility(context.Context) (forge.Visibility, error)
+			}); ok {
+				vis, err := v.Visibility(ctx)
+				p.private = err == nil && vis == forge.Private
+			}
+		}
+	})
+	if p.private {
+		note = "this repository is private: the bucket may serve these files to anyone who has the address"
+	}
+	key := p.st.ReleaseKey(tag, filepath.Base(file))
+	there, ok, err := p.st.Stat(ctx, key)
+	switch {
+	case err != nil:
+		return "", "", "", err
+	case ok && there != sum:
+		return p.st.URL(key), there, strings.TrimPrefix(note+"; a different file is there already, kept", "; "), nil
+	case ok:
+		return p.st.URL(key), there, note, nil
+	}
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return "", "", "", err
+	}
+	if url, err = p.st.PutAt(ctx, key, data, "application/octet-stream"); err != nil {
+		return "", "", "", err
+	}
+	return url, sum, note, nil
 }
 
 // releaseForge is the forge of the authority remote, as people name it
@@ -88,10 +154,15 @@ func (b *Board) releaseForge(ctx context.Context) (string, func(context.Context)
 }
 
 // releaseMapper is the releases' mapper over the board's records and the
-// repository's tags.
+// repository's tags. A clone with no board.me takes nothing in: it has no
+// one to write as.
 func (b *Board) releaseMapper(dry bool, did func(key, what, tag string)) *releasesync.Mapper {
-	return &releasesync.Mapper{Dry: dry, Did: did,
+	m := &releasesync.Mapper{Dry: dry, Did: did,
 		Records: b.Book().Records,
 		Tags:    func(ctx context.Context) ([]releases.Tag, error) { return ship.ReleaseTags(ctx, b.Dir) },
 	}
+	if b.Issues.Me != "" {
+		m.Book = b.Book()
+	}
+	return m
 }

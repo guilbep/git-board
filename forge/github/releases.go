@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/guilbep/git-board/forge"
 )
@@ -25,15 +26,29 @@ type ghRelease struct {
 	Prerelease bool   `json:"prerelease"`
 	HTMLURL    string `json:"html_url"`
 	UploadURL  string `json:"upload_url"`
-	Assets     []struct {
+	Draft      bool   `json:"draft"`
+	Author     struct {
+		Login string `json:"login"`
+	} `json:"author"`
+	Created   time.Time  `json:"created_at"`
+	Published *time.Time `json:"published_at"` // null for a draft
+	Assets    []struct {
 		Name string `json:"name"`
+		URL  string `json:"browser_download_url"`
+		API  string `json:"url"`
+		Size int64  `json:"size"`
 	} `json:"assets"`
 }
 
 func (g ghRelease) release() forge.Release {
-	r := forge.Release{ID: id(g.ID), Tag: g.Tag, Name: g.Name, Body: lf(g.Body), Prerelease: g.Prerelease, URL: g.HTMLURL}
+	r := forge.Release{ID: id(g.ID), Tag: g.Tag, Name: g.Name, Body: lf(g.Body), Prerelease: g.Prerelease, URL: g.HTMLURL,
+		Author: g.Author.Login, Date: g.Created, Draft: g.Draft}
+	if g.Published != nil {
+		r.Date = *g.Published
+	}
 	for _, a := range g.Assets {
 		r.Assets = append(r.Assets, a.Name)
+		r.Files = append(r.Files, forge.ReleaseFile{Name: a.Name, URL: a.URL, Size: a.Size, API: a.API})
 	}
 	return r
 }
@@ -102,4 +117,37 @@ func (f *Forge) Attach(ctx context.Context, rid, name string, data []byte) error
 		return statusError(http.MethodPost, at, resp.StatusCode, fmt.Sprintf("%s: %s", name, e.Message), false)
 	}
 	return nil
+}
+
+var _ forge.Downloader = (*Forge)(nil)
+
+// Download reads a release's file through the API's address for it, with
+// the token: a private repository's files too. GitHub answers with a
+// redirect to its storage, which Go follows without the token.
+func (f *Forge) Download(ctx context.Context, file forge.ReleaseFile) ([]byte, error) {
+	api, _ := url.Parse(f.s.api)
+	if err := checkURL(file.API, api.Host); err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, file.API, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+f.token)
+	req.Header.Set("Accept", "application/octet-stream")
+	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
+	req.Header.Set("User-Agent", "git-board")
+	resp, err := f.s.client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("github: GET %s: %s", file.Name, resp.Status)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, forge.MaxDownload+1))
+	if err == nil && len(data) > forge.MaxDownload {
+		err = fmt.Errorf("github: %s is over 2 GB", file.Name)
+	}
+	return data, err
 }

@@ -783,7 +783,8 @@ A Go program with no deploy targets lists `binaries` instead: the main packages 
 |---|---|
 | `binaries` | main packages, `["./cmd/git-board"]`. A table with binaries and no environments is enabled: every cut is a final, deployed nowhere. |
 | `platforms` | `os/arch` to build for; default `linux/amd64`, `linux/arm64`, `darwin/amd64`, `darwin/arm64`, `windows/amd64`. |
-| `build` | a command run with `sh -c` in a clean checkout of the tag instead of the Go builds, `"make dist"`; it leaves the archives in `dist/`. |
+| `build` | a command run with `sh -c` in a clean checkout of the tag instead of the Go builds, `"make dist"`; it leaves the archives in `dist/`. It runs with `VERSION` set to the tag and `SOURCE_DATE_EPOCH` set to the commit's date. |
+| `deliver` | a command run with `sh -c` in the clean checkout of the tag, once per archive, with `FILE`, `NAME`, `TAG` and `SHA256` set. It puts the file at a place of yours and prints the file's address on its last line. Its other output shows in the cut's step. A failure fails the cut. With `[uploads]` set up, the archives also go to the bucket, at `<prefix>/releases/<tag>/<name>`, and a file already there is never replaced. The bucket's files are public to anyone who has their address, a private repository's too. |
 
 The environments have roles, from their order. The one that **follows** the trunk takes its head (`dev` when listed, else none). The **last** takes final releases. Those **between** take candidates. One environment that is the followed one has no releases.
 
@@ -821,8 +822,29 @@ registry = "quay.example.org/acme"
 | `version_values` | none | Dotted paths under the chart entry's `valuesInline` that get the version as a string (`backend.env.APP_VERSION`). |
 | `builder` | the local buildx builder | A remote buildx builder to build on. |
 | `deploy` | none | One `[[release.deploy]]` per config repo: its `repo`, the overlay `path` (with `{env}`, replaced by the environment) and the `registry` of its images. |
+| `argocd` | none | The address of the Argo CD server that deploys the overlays, `"https://argocd.example.org"`. git-board reads there what really runs, and writes nothing. |
 
 A deploy edits the overlay's `kustomization.yaml` and nothing else (comments, key order and other entries stay): the `images[]` entry named `<registry>/<image>` gets `newTag` and `digest`; the `helmCharts[]` entry whose `repo` is the chart's `registry` gets `version`, and each `version_values` path under its `valuesInline` gets the version; `commonAnnotations` `git-board/commit` and `git-board/version` record what runs.
+
+**Argo CD.** The overlays say what must run. With `[release] argocd` set, the Releases page also shows what Argo CD says really runs. For each overlay, it finds the application whose source is the config repository and the overlay's path. Then it shows three facts: the sync (synced or out of sync), the health, and a note if Argo CD did not see the last deploy yet. Set `ARGOCD_AUTH_TOKEN` to a read-only token in the environment where git-board runs, and `ARGOCD_SERVER` to the host of that server. git-board sends the token only when the two servers are the same, because a branch can change the address in `.git-board.toml`. Never write the token in a file of the repository. git-board sends one `GET` request to that server, over https only, and waits five seconds at most. If the server does not answer, the page says so and shows the overlays as before.
+
+**The scan.** A build scans its image with trivy and refuses one that has a HIGH or CRITICAL finding with a fix. A cut scans each image again by digest, built or reused, and keeps the counts by severity on the record. That second scan stops nothing: a finding known since the build is recorded, and the release's page shows it as a warning. If trivy cannot read an image, the scan step says so and the record keeps the counts it had.
+
+**Signed releases.** A cut signs each line of the record that says one artifact is at one place with its digest. It signs with git's `user.signingkey`, as a check result is signed, in the namespace `git-board-release`. The signers file of `[cycle] signers` says who signs a release. Add the namespace to the line of each person or builder who does:
+
+```
+alice namespaces="git-board-ci,git-board-release" ssh-ed25519 AAAAC3Nza… alice@laptop
+```
+
+A release's page reads the signers file at the base branch and shows one of three words for each artifact:
+
+- Recorded: someone said so, and no signature verifies.
+- Signed: a signer of the file vouches for the digest.
+- Rebuilt: two signers of the file built the artifact and got the same digest.
+
+A cut signs its tag when git's `gpg.format` is `ssh` and `user.signingkey` is set, as `git tag -s` does. A key that does not answer makes no tag, and the cut stops there: the tag is the decision to release, and a person signs it. The release's page names the tag's signer when that person's line of the signers file names the namespace `git`.
+
+A published line never waits for a signature. If `user.signingkey` is unset, or the key does not answer, the cut writes the lines unsigned and its record step says why. To sign them later, run `git board release cut <tag>` again. To rebuild a release as a second party, run the same command in your own clone: an archive that git-board builds from `binaries` is the same bytes on each build of one commit with one Go version. A `[release] build` command makes its own archives: it runs with `SOURCE_DATE_EPOCH` set to the commit's date, and it is the same bytes twice only if the command makes it so.
 
 ## Repos
 

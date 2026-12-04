@@ -517,7 +517,7 @@ func (f *Forge) Releases(context.Context) ([]forge.Release, error) {
 	out := make([]forge.Release, 0, len(f.p.releases))
 	for i := len(f.p.releases) - 1; i >= 0; i-- {
 		r := f.p.releases[i].Release
-		r.Assets = slices.Clone(r.Assets)
+		r.Assets, r.Files = slices.Clone(r.Assets), slices.Clone(r.Files)
 		out = append(out, r)
 	}
 	return out, nil
@@ -531,7 +531,7 @@ func (f *Forge) CreateRelease(_ context.Context, r forge.Release) (forge.Release
 		if slices.ContainsFunc(p.releases, func(x *release) bool { return x.Tag == r.Tag }) {
 			return &forge.Refused{Values: []string{r.Tag}, Why: "a release of this tag exists"}
 		}
-		r.ID, r.Assets = p.id(3_000_000), nil
+		r.ID, r.Assets, r.Files = p.id(3_000_000), nil, nil
 		r.URL = "https://" + p.key + "/releases/" + r.Tag
 		p.releases = append(p.releases, &release{Release: r, files: map[string][]byte{}})
 		out = r
@@ -564,8 +564,25 @@ func (f *Forge) Attach(_ context.Context, id, name string, data []byte) error {
 		}
 		x.files[name] = slices.Clone(data)
 		x.Assets = append(x.Assets, name)
+		x.Files = append(x.Files, forge.ReleaseFile{Name: name, URL: x.URL + "/download/" + name, Size: int64(len(data))})
 		return nil
 	})
+}
+
+var _ forge.Downloader = (*Forge)(nil)
+
+// Download reads a release's file by its address.
+func (f *Forge) Download(_ context.Context, file forge.ReleaseFile) ([]byte, error) {
+	f.p.mu.Lock()
+	defer f.p.mu.Unlock()
+	for _, x := range f.p.releases {
+		for _, rf := range x.Files {
+			if rf.URL == file.URL && rf.Name == file.Name {
+				return slices.Clone(x.files[rf.Name]), nil
+			}
+		}
+	}
+	return nil, forge.ErrNotFound
 }
 
 // File is a release's file, as attached: for tests to read.

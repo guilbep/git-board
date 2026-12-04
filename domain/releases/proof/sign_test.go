@@ -43,6 +43,26 @@ func TestSignVerify(t *testing.T) {
 		t.Error("a signature in namespace git verified")
 	}
 
+	// a release's line has its own namespace, and the signers file says
+	// who signs in it: neither signature verifies as the other
+	rel, err := SignAs(ctx(t), ReleaseNamespace, alice, Payload(line))
+	if err != nil {
+		t.Fatal(err)
+	}
+	both := []byte(strings.Replace(signers, `"git-board-ci"`, `"git-board-ci,git-board-release"`, 1))
+	if who, err := VerifyAs(ctx(t), ReleaseNamespace, both, Payload(line), rel); err != nil || who != "alice" {
+		t.Errorf("a release signature: %q %v", who, err)
+	}
+	if _, err := VerifyAs(ctx(t), ReleaseNamespace, []byte(signers), Payload(line), rel); err == nil {
+		t.Error("a signer of check results alone signed a release")
+	}
+	if _, err := Verify(ctx(t), both, Payload(line), rel); err == nil {
+		t.Error("a release signature verified as a check result")
+	}
+	if _, err := VerifyAs(ctx(t), ReleaseNamespace, both, Payload(line), r.Sig); err == nil {
+		t.Error("a check result's signature verified as a release's")
+	}
+
 	sig, _ := Sign(ctx(t), mallory, Payload(line))
 	if _, err := Verify(ctx(t), []byte(signers), Payload(line), sig); !errors.Is(err, ErrUnknownSigner) {
 		t.Errorf("a key not in the signers file: %v", err)

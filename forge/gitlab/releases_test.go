@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/guilbep/git-board/forge"
 	"github.com/guilbep/git-board/forge/fake"
@@ -13,11 +14,12 @@ import (
 
 func releaseJSON(r forge.Release) map[string]any {
 	var links []map[string]string
-	for _, a := range r.Assets {
-		links = append(links, map[string]string{"name": a})
+	for _, a := range r.Files {
+		links = append(links, map[string]string{"name": a.Name, "url": a.URL})
 	}
 	return map[string]any{"tag_name": r.Tag, "name": r.Name, "description": r.Body,
-		"_links": map[string]string{"self": r.URL}, "assets": map[string]any{"links": links}}
+		"_links": map[string]string{"self": r.URL}, "assets": map[string]any{"links": links},
+		"author": map[string]string{"username": r.Author}, "released_at": r.Date}
 }
 
 func (s *server) releases(w http.ResponseWriter, r *http.Request, view forge.Forge) {
@@ -132,5 +134,31 @@ func TestReleases(t *testing.T) {
 	}
 	if b, ok := f.File("v1.0.0", "app_linux_amd64.tar.gz"); !ok || string(b) != "bytes" {
 		t.Errorf("file = %q, %v", b, ok)
+	}
+}
+
+// A release made on GitLab's page is read with its author, its date and
+// its links' addresses; GitLab gives no size.
+func TestReleaseMadeOnTheForge(t *testing.T) {
+	t.Parallel()
+	f := fake.New("gitlab.example.com/g/p")
+	_, a := serve(t, f, "g/p")
+	ctx := t.Context()
+	when := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
+	made, err := f.CreateRelease(ctx, forge.Release{Tag: "v0.13.0", Name: "v0.13.0", Body: "notes", Author: "guilbep", Date: when})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Attach(ctx, made.ID, "app.tar.gz", []byte("bytes")); err != nil {
+		t.Fatal(err)
+	}
+	rs, err := a.Releases(ctx)
+	if err != nil || len(rs) != 1 {
+		t.Fatalf("Releases = %+v, %v", rs, err)
+	}
+	r := rs[0]
+	want := []forge.ReleaseFile{{Name: "app.tar.gz", URL: made.URL + "/download/app.tar.gz"}}
+	if r.Author != "guilbep" || !r.Date.Equal(when) || !slices.Equal(r.Files, want) {
+		t.Errorf("release = %+v", r)
 	}
 }

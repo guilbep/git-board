@@ -6,10 +6,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
 	"github.com/guilbep/git-board/tools/ship"
+
+	"github.com/guilbep/git-board/domain/releases"
 )
 
 // FakeImage is an image the fake registry holds.
@@ -23,12 +26,15 @@ type Tools struct {
 	Images        map[string]FakeImage
 	Built         []ship.Build
 	Scanned       []string
+	Counted       []string                  // the refs Findings was asked
+	Found         map[string]map[string]int // ref → what Findings answers
 	Copied        []string
 	Tagged        []string
 	FailScan      map[string]bool
-	Charts        map[string]string // registry + " " + version → digest
-	Published     []Published       // the forge releases made
-	CopyPublished string            // a directory Publish copies its files into, for tests to open: the checkout is gone once the cut returns
+	Charts        map[string]string           // registry + " " + version → digest
+	Published     []Published                 // the forge releases made
+	CopyPublished string                      // a directory Publish copies its files into, for tests to open: the checkout is gone once the cut returns
+	OnForge       map[string][]releases.Asset // tag → the files its forge release has already, their sha256 as read: Publish keeps them
 }
 
 // Published is a forge release Publish made.
@@ -79,6 +85,21 @@ func (f *Tools) Build(_ context.Context, b ship.Build) (string, error) {
 	return d, nil
 }
 
+// Findings answers Found[ref], else no finding, and notes ref in Counted;
+// FailScan[ref] fails it.
+func (f *Tools) Findings(_ context.Context, ref string) (map[string]int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Counted = append(f.Counted, ref)
+	if f.FailScan[ref] {
+		return nil, fmt.Errorf("scan %s: no report", ref)
+	}
+	if c, ok := f.Found[ref]; ok {
+		return c, nil
+	}
+	return map[string]int{"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0, "LOW": 0}, nil
+}
+
 func (f *Tools) Scan(_ context.Context, ref string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -126,21 +147,27 @@ func (f *Tools) PushChart(_ context.Context, file, registry string) (string, err
 	return d, nil
 }
 
-func (f *Tools) Publish(_ context.Context, tag, notes string, files []string) error {
+func (f *Tools) Publish(_ context.Context, tag, notes string, files []string) ([]releases.Asset, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.Published = append(f.Published, Published{Tag: tag, Notes: notes, Files: files})
+	var kept []releases.Asset
+	for _, file := range files {
+		if i := slices.IndexFunc(f.OnForge[tag], func(a releases.Asset) bool { return a.Name == filepath.Base(file) }); i >= 0 {
+			kept = append(kept, f.OnForge[tag][i])
+		}
+	}
 	if f.CopyPublished == "" {
-		return nil
+		return kept, nil
 	}
 	for _, file := range files {
 		raw, err := os.ReadFile(file)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if err := os.WriteFile(filepath.Join(f.CopyPublished, filepath.Base(file)), raw, 0o644); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	return nil
+	return kept, nil
 }

@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -118,16 +119,16 @@ func TestBinariesArchiveLayout(t *testing.T) {
 }
 
 // A build command replaces the Go builds: whatever it leaves in dist/
-// ships, VERSION being the tag.
+// ships, VERSION being the tag and SOURCE_DATE_EPOCH the commit's date.
 func TestBinariesBuildCommand(t *testing.T) {
 	r, tools, _, c := binariesApp(t)
-	r.Cfg.Build = `mkdir -p dist && echo "$VERSION" > dist/app.txt`
+	r.Cfg.Build = `mkdir -p dist && echo "$VERSION $SOURCE_DATE_EPOCH" > dist/app.txt`
 	tools.CopyPublished = t.TempDir()
 	cut(t, r, ship.Cut{Version: releases.Version{Major: 1}, Final: true})
 	if got := base(tools.Published[0].Files); !slices.Equal(got, []string{"app.txt", "checksums.txt"}) {
 		t.Errorf("files %v", got)
 	}
-	if raw, _ := os.ReadFile(filepath.Join(tools.CopyPublished, "app.txt")); string(raw) != "v1.0.0\n" {
+	if raw, _ := os.ReadFile(filepath.Join(tools.CopyPublished, "app.txt")); string(raw) != "v1.0.0 "+shiptest.Git(t, r.Dir, "log", "-1", "--format=%ct", c)+"\n" {
 		t.Errorf("app.txt %q", raw)
 	}
 	if rec, _, _ := r.B.For(ctx, c); len(rec.Assets) != 1 || rec.Assets[0].Name != "app.txt" {
@@ -218,5 +219,168 @@ func TestBinariesDraftHasNoChecks(t *testing.T) {
 	d, err := r.Draft(context.Background(), true)
 	if err != nil || len(d.Checks) != 0 {
 		t.Errorf("checks %+v, %v", d.Checks, err)
+	}
+}
+
+// A tag made without git-board (on the forge's page, say) is finished by
+// `release cut <tag>`: no tag pushed, the archives built, the one the
+// forge's release had already kept and recorded with no digest, the
+// others published and recorded by sha256, and the record not named a
+// cut. A second run finds the work done.
+func TestFinishAnExistingTag(t *testing.T) {
+	r, tools, fx, c := binariesApp(t)
+	for _, args := range [][]string{{"tag", "v0.13.0", c}, {"push", "-q", "origin", "v0.13.0"}} {
+		if _, err := ship.Git(ctx, fx.App, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	name := "app_v0.13.0_" + runtime.GOOS + "_" + runtime.GOARCH + ext()
+	tools.OnForge = map[string][]releases.Asset{"v0.13.0": {{Name: "checksums.txt"}}}
+	tg, err := r.Finish(ctx, "v0.13.0")
+	if err != nil || tg.Commit != c {
+		t.Fatalf("Finish = %+v, %v", tg, err)
+	}
+	rec, ok, err := r.B.For(ctx, c)
+	if err != nil || !ok {
+		t.Fatalf("record %+v, %v, %v", rec, ok, err)
+	}
+	if len(rec.Published) != 1 || rec.Published[0].Name != name || !rec.Published[0].Built || !strings.HasPrefix(rec.Published[0].Digest, "sha256:") {
+		t.Errorf("published %+v, want %s built", rec.Published, name)
+	}
+	if len(rec.Named) != 0 {
+		t.Errorf("named %+v: a tag git-board didn't cut is no cut", rec.Named)
+	}
+	if st, err := r.Status(ctx); err != nil || len(st.Releases) != 1 || len(st.Releases[0].Missing) != 0 {
+		t.Errorf("status %+v, %v: nothing missing once finished", st.Releases, err)
+	}
+	if tags, _ := ship.ReleaseTags(ctx, fx.App); len(tags) != 1 {
+		t.Errorf("tags %+v: Finish makes none", tags)
+	}
+
+	// the forge's release has the archive now, built by someone else: kept,
+	// recorded with the digest read from the forge, beside ours
+	tools.OnForge["v0.13.0"] = []releases.Asset{{Name: name, SHA256: "ff"}, {Name: "checksums.txt"}}
+	if _, err := r.Finish(ctx, "v0.13.0"); err != nil {
+		t.Fatal(err)
+	}
+	rec, _, _ = r.B.For(ctx, c)
+	if len(rec.Published) != 2 || rec.Published[1].Name != name || rec.Published[1].Digest != "sha256:ff" || rec.Published[1].Built {
+		t.Errorf("published %+v, want ours and the forge's", rec.Published)
+	}
+	if _, err := r.Finish(ctx, "v0.13.0"); err != nil {
+		t.Fatal(err)
+	}
+	if again, _, _ := r.B.For(ctx, c); len(again.Published) != 2 {
+		t.Errorf("a third run added %+v", again.Published)
+	}
+	if _, err := r.Finish(ctx, "v9.9.9"); !errors.Is(err, ship.ErrNoTag) {
+		t.Errorf("Finish of no tag = %v", err)
+	}
+}
+
+// fixedPlace is a place that holds one file already: another one.
+type fixedPlace struct{}
+
+func (fixedPlace) Name() string { return "mirror" }
+func (fixedPlace) Deliver(_ context.Context, _, tag, file, _ string) (string, string, string, error) {
+	return "https://mirror.example/" + tag + "/" + filepath.Base(file), "0000", "a different file is there already, kept", nil
+}
+
+// A cut delivers each archive to each place: the deliver command, run in
+// the clean checkout with FILE, NAME, TAG and SHA256, prints the address;
+// a place that holds another file keeps it, and the record says both.
+func TestCutDeliversToPlaces(t *testing.T) {
+	r, _, fx, c := binariesApp(t)
+	out := t.TempDir()
+	r.Places = []ship.Place{
+		ship.Command{Run: `test -f go.mod && cp "$FILE" ` + out + `/ && echo "delivering $NAME for $TAG" >&2 && echo "file://` + out + `/$NAME#$SHA256"`},
+		fixedPlace{},
+	}
+	var steps []string
+	r.Step = func(s ship.Step) {
+		if s.State == "done" && strings.HasPrefix(s.Name, "deliver") {
+			steps = append(steps, s.Name+": "+s.Detail)
+		}
+	}
+	tg, err := r.Cut(ctx, ship.Cut{Final: true, Commit: c, Version: releases.Version{Major: 1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := "app_" + tg.Name + "_" + runtime.GOOS + "_" + runtime.GOARCH + ext()
+	if _, err := os.Stat(filepath.Join(out, name)); err != nil {
+		t.Errorf("the command delivered nothing: %v", err)
+	}
+	rec, _, _ := r.B.For(ctx, c)
+	var deliver, mirror []releases.Published
+	for _, p := range rec.Published {
+		switch p.Place {
+		case "deliver":
+			deliver = append(deliver, p)
+		case "mirror":
+			mirror = append(mirror, p)
+		}
+	}
+	if len(deliver) != 1 || !deliver[0].Built || !strings.HasPrefix(deliver[0].URL, "file://"+out+"/"+name+"#") || deliver[0].Digest != "sha256:"+strings.TrimPrefix(deliver[0].URL, "file://"+out+"/"+name+"#") {
+		t.Errorf("deliver lines %+v", deliver)
+	}
+	if len(mirror) != 1 || mirror[0].Built || mirror[0].Digest != "sha256:0000" {
+		t.Errorf("mirror lines %+v", mirror)
+	}
+	if len(steps) != 2 || !strings.Contains(steps[0], "delivering "+name+" for "+tg.Name) || !strings.Contains(steps[1], "kept") {
+		t.Errorf("steps %q", steps)
+	}
+	_ = fx
+}
+
+// A cut signs each line it makes sure of, and a release is never held
+// for a signature: with no key the lines are written unsigned and the
+// step says why, a later run signs them, the create's line too, and a
+// key that fails leaves the release as it is. A run that builds the file
+// the forge has signs that it built it.
+func TestFinishSigns(t *testing.T) {
+	r, tools, fx, c := binariesApp(t)
+	for _, args := range [][]string{{"tag", "v0.13.0", c}, {"push", "-q", "origin", "v0.13.0"}} {
+		if _, err := ship.Git(ctx, fx.App, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	record := ""
+	r.Step = func(s ship.Step) {
+		if s.Name == "record" && s.State == "done" {
+			record = s.Detail
+		}
+	}
+	finish := func() releases.Published {
+		t.Helper()
+		if _, err := r.Finish(ctx, "v0.13.0"); err != nil {
+			t.Fatal(err)
+		}
+		rec, _, err := r.B.For(ctx, c)
+		if err != nil || len(rec.Published) != 1 {
+			t.Fatalf("record %+v, %v", rec, err)
+		}
+		return rec.Published[0]
+	}
+	r.Sign = func(context.Context, []byte) (string, error) { return "", errors.New("no key") }
+	if p := finish(); len(p.Sigs) != 0 || !strings.Contains(record, "not signed: no key") {
+		t.Errorf("with no key: %+v, step %q", p, record)
+	}
+	// the forge's release has the file now, and this run builds the very
+	// same: it signs that it built it, not that it read it there
+	first := finish()
+	tools.OnForge = map[string][]releases.Asset{"v0.13.0": {{Name: first.Name, SHA256: strings.TrimPrefix(first.Digest, "sha256:")}}}
+	var payloads []string
+	r.Sign = func(_ context.Context, payload []byte) (string, error) {
+		payloads = append(payloads, string(payload))
+		return "sig", nil
+	}
+	p := finish()
+	want, _ := p.Payload(c, true)
+	if len(p.Sigs) != 1 || p.Sigs[0].Sig != "sig" || !p.Sigs[0].Built || !slices.Equal(payloads, []string{string(want)}) || !strings.Contains(record, "1 signed") {
+		t.Errorf("signed: %+v, payloads %q, step %q", p, payloads, record)
+	}
+	r.Sign = func(context.Context, []byte) (string, error) { return "", errors.New("no touch") }
+	if p := finish(); len(p.Sigs) != 1 || !strings.Contains(record, "not signed: no touch") || !strings.Contains(record, "0 signed") {
+		t.Errorf("a key that fails: %+v, step %q", p, record)
 	}
 }

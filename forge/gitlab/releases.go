@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/guilbep/git-board/forge"
 )
@@ -28,9 +29,14 @@ type glRelease struct {
 	Links       struct {
 		Self string `json:"self"`
 	} `json:"_links"`
-	Assets struct {
+	Author struct {
+		Username string `json:"username"`
+	} `json:"author"`
+	Released time.Time `json:"released_at"`
+	Assets   struct {
 		Links []struct {
 			Name string `json:"name"`
+			URL  string `json:"url"`
 		} `json:"links"`
 	} `json:"assets"`
 }
@@ -42,9 +48,11 @@ func (g glRelease) key() int64 {
 }
 
 func (g glRelease) release() forge.Release {
-	r := forge.Release{ID: g.Tag, Tag: g.Tag, Name: g.Name, Body: text(g.Description), URL: g.Links.Self}
+	r := forge.Release{ID: g.Tag, Tag: g.Tag, Name: g.Name, Body: text(g.Description), URL: g.Links.Self,
+		Author: g.Author.Username, Date: g.Released}
 	for _, l := range g.Assets.Links {
 		r.Assets = append(r.Assets, l.Name)
+		r.Files = append(r.Files, forge.ReleaseFile{Name: l.Name, URL: l.URL})
 	}
 	return r
 }
@@ -125,4 +133,35 @@ func (f *Forge) Attach(ctx context.Context, tag, name string, data []byte) error
 	in := map[string]string{"name": name, "url": link, "link_type": "package"}
 	_, err = f.call(ctx, http.MethodPost, f.p.api+"/releases/"+url.PathEscape(tag)+"/assets/links", nil, in, nil)
 	return err
+}
+
+var _ forge.Downloader = (*Forge)(nil)
+
+// Download reads a release's link. The token goes only to the project's
+// own host: a link elsewhere is read without it.
+func (f *Forge) Download(ctx context.Context, file forge.ReleaseFile) ([]byte, error) {
+	u, err := url.Parse(file.URL)
+	if err != nil || u.Host == "" || u.Scheme != "https" && u.Scheme != f.p.scheme {
+		return nil, fmt.Errorf("gitlab: bad link %q", file.URL)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, file.URL, nil)
+	if err != nil {
+		return nil, err
+	}
+	if u.Host == f.p.host {
+		req.Header.Set("PRIVATE-TOKEN", f.token)
+	}
+	resp, err := f.p.http.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("gitlab: GET %s: %s", file.Name, resp.Status)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, forge.MaxDownload+1))
+	if err == nil && len(data) > forge.MaxDownload {
+		err = fmt.Errorf("gitlab: %s is over 2 GB", file.Name)
+	}
+	return data, err
 }

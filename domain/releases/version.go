@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -121,6 +122,27 @@ type Tag struct {
 	Message string    `json:"message"`
 	Version Version   `json:"version"`
 	Date    time.Time `json:"date"`
+}
+
+// Mark ends the subject of a tag a cut pushes: v1.4.20 (git-board).
+const Mark = " (git-board)"
+
+// Cut tells whether git-board cut the tag: its subject ends with Mark. An
+// interrupted cut's tag has it too.
+func (t Tag) Cut() bool { return strings.HasSuffix(t.Message, Mark) }
+
+// Previous is the newest final older than t among tags, "" when none is.
+func Previous(tags []Tag, t Tag) string {
+	var prev *Tag
+	for i, x := range tags {
+		if x.Version.RC == 0 && x.Version.Less(t.Version) && (prev == nil || prev.Version.Less(x.Version)) {
+			prev = &tags[i]
+		}
+	}
+	if prev == nil {
+		return ""
+	}
+	return prev.Name
 }
 
 // TagsAt returns the tags pointing at commit.

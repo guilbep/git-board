@@ -17,7 +17,9 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/guilbep/git-board/domain/releases"
 	"github.com/guilbep/git-board/forge"
@@ -97,27 +99,31 @@ func Infer(ctx context.Context, dir string) (Setup, error) {
 
 // binaries builds the archives of t in a clean checkout of it and
 // publishes them on the forge's release with notes: the build and
-// publish steps. Nothing when the table lists no binaries.
-func (r *Runner) binaries(ctx context.Context, t releases.Tag, notes string) ([]releases.Asset, error) {
+// publish steps. Nothing when the table lists no binaries. Kept are the
+// archives the forge's release had already: theirs, not the ones built,
+// so out of assets, but one that is byte for byte the one built.
+func (r *Runner) binaries(ctx context.Context, t releases.Tag, notes string) (assets, kept []releases.Asset, err error) {
 	if len(r.Cfg.Binaries) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
 	if r.Forge == "" {
-		return nil, fmt.Errorf("%s isn't on github.com nor a GitLab host: git-board publishes releases there only", r.Cfg.RemoteName())
+		return nil, nil, fmt.Errorf("%s isn't on github.com nor a GitLab host: git-board publishes releases there only", r.Cfg.RemoteName())
 	}
 	dir, err := r.checkout(ctx, t.Commit)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer r.removeCheckout(dir)
 	dist := filepath.Join(dir, "dist")
-	var assets []releases.Asset
 	err = r.do("build", func() (string, error) {
 		what := "for " + strings.Join(r.Cfg.BuildPlatforms(), ", ")
 		if r.Cfg.Build != "" {
 			what = "from dist/"
 			cmd := exec.CommandContext(ctx, "sh", "-c", r.Cfg.Build) // ponytail: the shell parses it, as make would
-			cmd.Dir, cmd.Env = dir, append(os.Environ(), "VERSION="+t.Name)
+			// SOURCE_DATE_EPOCH, the commit's date: what a build needs to make
+			// the same bytes twice (reproducible-builds.org)
+			epoch, _ := Git(ctx, dir, "log", "-1", "--format=%ct")
+			cmd.Dir, cmd.Env = dir, append(os.Environ(), "VERSION="+t.Name, "SOURCE_DATE_EPOCH="+epoch)
 			if out, err := cmd.CombinedOutput(); err != nil {
 				return "", fmt.Errorf("build %q: %w: %s", r.Cfg.Build, err, strings.TrimSpace(string(out)))
 			}
@@ -140,7 +146,7 @@ func (r *Runner) binaries(ctx context.Context, t releases.Tag, notes string) ([]
 		return fmt.Sprintf("%d archives %s", len(assets), what), nil
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	err = r.do("publish", func() (string, error) {
 		files := make([]string, 0, len(assets)+1)
@@ -148,9 +154,28 @@ func (r *Runner) binaries(ctx context.Context, t releases.Tag, notes string) ([]
 			files = append(files, filepath.Join(dist, a.Name))
 		}
 		files = append(files, filepath.Join(dist, "checksums.txt"))
-		return fmt.Sprintf("%s on %s, %d files", t.Name, r.Forge, len(files)), r.Tools.Publish(ctx, t.Name, notes, files)
+		var err error
+		if kept, err = r.Tools.Publish(ctx, t.Name, notes, files); err != nil {
+			return "", err
+		}
+		detail := fmt.Sprintf("%s on %s, %d files", t.Name, r.Forge, len(files))
+		if len(kept) > 0 {
+			detail += fmt.Sprintf(", %d there already", len(kept))
+		}
+		return detail, nil
 	})
-	return assets, err
+	if err != nil {
+		return nil, nil, err
+	}
+	if r.placed, err = r.deliver(ctx, dir, dist, t, assets); err != nil {
+		return nil, nil, err
+	}
+	// a file the forge had is theirs, unless it is the very file built
+	// here: then this cut rebuilt it, and says so
+	assets = slices.DeleteFunc(assets, func(a releases.Asset) bool {
+		return slices.ContainsFunc(kept, func(k releases.Asset) bool { return k.Name == a.Name && k.SHA256 != a.SHA256 })
+	})
+	return assets, kept, nil
 }
 
 // binaryName is what pkg builds: cmd/git-board gives git-board; the
@@ -194,10 +219,27 @@ func goBuild(ctx context.Context, dir, pkg, name, version, platform string) erro
 			}
 		}
 	}
-	if goos == "windows" {
-		return zipDir(stage+".zip", stage)
+	// the commit's date, as SOURCE_DATE_EPOCH would be
+	out, err := Git(ctx, dir, "log", "-1", "--format=%ct")
+	if err != nil {
+		return err
 	}
-	return tarDir(stage+".tar.gz", stage)
+	secs, _ := strconv.ParseInt(out, 10, 64)
+	if goos == "windows" {
+		return zipDir(stage+".zip", stage, time.Unix(secs, 0))
+	}
+	return tarDir(stage+".tar.gz", stage, time.Unix(secs, 0))
+}
+
+// An archive holds nothing of the machine or the hour that built it: two
+// builds of one commit by one Go are the same bytes, so a second party
+// who rebuilds a release gets its digest (ADR 0024, section 7). Each
+// file is dated when, owned by no one, and 0755 when it runs, else 0644.
+func archiveMode(fi fs.FileInfo) fs.FileMode {
+	if fi.Mode()&0o111 != 0 {
+		return 0o755
+	}
+	return 0o644
 }
 
 // walkFiles calls fn with each regular file under dir: its path in the
@@ -221,7 +263,7 @@ func walkFiles(dir string, fn func(name string, fi fs.FileInfo, src io.Reader) e
 	})
 }
 
-func tarDir(out, dir string) error {
+func tarDir(out, dir string, when time.Time) error {
 	f, err := os.Create(out)
 	if err != nil {
 		return err
@@ -234,7 +276,7 @@ func tarDir(out, dir string) error {
 		if err != nil {
 			return err
 		}
-		h.Name = name
+		*h = tar.Header{Typeflag: tar.TypeReg, Name: name, Size: h.Size, Mode: int64(archiveMode(fi)), ModTime: when}
 		if err := tw.WriteHeader(h); err != nil {
 			return err
 		}
@@ -250,7 +292,7 @@ func tarDir(out, dir string) error {
 	return gz.Close()
 }
 
-func zipDir(out, dir string) error {
+func zipDir(out, dir string, when time.Time) error {
 	f, err := os.Create(out)
 	if err != nil {
 		return err
@@ -262,7 +304,8 @@ func zipDir(out, dir string) error {
 		if err != nil {
 			return err
 		}
-		h.Name, h.Method = name, zip.Deflate
+		h.Name, h.Method, h.Modified = name, zip.Deflate, when.UTC()
+		h.SetMode(archiveMode(fi))
 		w, err := zw.CreateHeader(h)
 		if err != nil {
 			return err

@@ -59,6 +59,52 @@ export interface ReleaseRecord {
   yanked: string; // the reason, "" when not
   author: string;
   created: string;
+  named: ReleaseNamed[] | null; // how each tag on its commit came to exist (ADR 0024)
+  published: ReleasePublished[] | null; // each artifact at each place, the create's first
+  scans?: ReleaseScan[] | null; // what a scan found in each image, the latest of each digest
+}
+
+// ReleaseScan: the findings that have a fix in an image, by severity
+// (CRITICAL, HIGH, MEDIUM, LOW), as the cut's scan counted them.
+export interface ReleaseScan {
+  image: string;
+  digest: string;
+  tool: string; // trivy
+  counts: Record<string, number>;
+  at: number; // unix seconds
+}
+
+// ReleaseNamed: how a tag came to exist. A forge's release brings where it
+// is, and its account and date there (unix seconds).
+export interface ReleaseNamed {
+  tag: string;
+  source: 'cut' | 'forge' | 'tag';
+  forge?: string; // the project's key: github.com/owner/repo
+  url?: string;
+  author?: string;
+  date?: number;
+}
+
+// ReleasePublished: one artifact at one place.
+export interface ReleasePublished {
+  type: string; // image, chart, archive, npm, ...
+  name: string;
+  version?: string;
+  digest?: string;
+  place: string; // a registry, "forge", "chart"
+  url?: string;
+  built?: boolean;
+  sigs?: ReleaseSignature[] | null; // one per writer
+}
+
+// ReleaseSignature: a writer's signature of a published line. A release's
+// page alone names its signer, as the base branch's signers file does:
+// none when the signature doesn't verify there (ADR 0024, section 7).
+export interface ReleaseSignature {
+  by: string; // the writer, a person's id
+  sig: string;
+  built?: boolean; // the signer built the artifact from the commit
+  signer?: string;
 }
 
 export interface ReleaseRow {
@@ -67,6 +113,7 @@ export interface ReleaseRow {
   record: ReleaseRecord | null; // null until reconciled
   runsIn: string[]; // environments running its commit
   beforeGitBoard: boolean; // its tag wasn't cut by git-board (no " (git-board)" in its subject)
+  missing?: string[] | null; // what its project expects and its record lacks (ADR 0024)
 }
 
 export interface ReleaseStep {
@@ -76,7 +123,7 @@ export interface ReleaseStep {
 }
 
 export interface ReleaseJob {
-  kind: 'deploy' | 'cut' | 'promote' | 'rollback';
+  kind: 'deploy' | 'cut' | 'promote' | 'rollback' | 'finish';
   subject: string; // dev, v1.0.1-rc.1 to stage, prod to v1.0.0, the rc promoted, a cut's tag
   state: 'running' | 'done' | 'failed';
   error?: string;
@@ -93,6 +140,8 @@ export interface Releases {
   trunk: string; // the trunk branch (dev)
   environments: EnvState[];
   binaries: string[]; // [release] binaries: a cut builds and publishes their archives
+  tagBuilds?: string[]; // the trunk's CI files that build on a tag (ADR 0024)
+  argocd?: boolean; // [release] argocd is set: getDeployments has something to say
   releases: ReleaseRow[]; // newest first
   job: ReleaseJob | null; // running, or the last one
   proposals: Proposal[]; // the commits the overlays not adopted run, proposed
@@ -117,10 +166,22 @@ export interface Draft {
   checks: { ok: boolean; text: string; detail: string }[];
 }
 
+// ReleaseCheck: a check of the base branch at the release's commit, by
+// the signed results that verify.
+export interface ReleaseCheck {
+  name: string;
+  verdict?: 'PASSED' | 'FAILED'; // none: no result verifies at this commit
+  proven: boolean;
+  signer?: string;
+  result?: { at: string } | null;
+}
+
 export interface ReleaseDetail {
   row: ReleaseRow;
   issues: DraftIssue[];
   candidates: ReleaseRow[]; // the rc rows of its final, but itself
+  tagSigner?: string; // who signed its tag, by the base branch's signers file; "" for no one known
+  checks?: ReleaseCheck[] | null; // the base branch's checks at its commit (ADR 0001)
   history: Record<string, (OverlayChange & { target: string })[]>; // environment → its overlays' changes naming this version
 }
 
@@ -166,6 +227,29 @@ export async function getReleases(local = false): Promise<Releases> {
 }
 
 // the draft of the next cut: the tag next
+// Deployment: what Argo CD says of one overlay (ADR 0024). app is "" when
+// no application reads the overlay.
+export interface Deployment {
+  env: string;
+  target: string;
+  app: string;
+  sync: 'Synced' | 'OutOfSync' | 'Unknown' | '';
+  health: 'Healthy' | 'Progressing' | 'Degraded' | 'Suspended' | 'Missing' | 'Unknown' | '';
+  behind: boolean; // Argo CD hasn't seen the overlay's newest commit yet
+}
+
+export interface Deployments {
+  configured: boolean; // [release] argocd is set
+  problem: string; // why Argo CD says nothing, "" when it does
+  targets: Deployment[];
+}
+
+// getDeployments asks Argo CD, read-only, what really runs: after the
+// page shows, never in its way.
+export function getDeployments(): Promise<Deployments> {
+  return get<Deployments>('/api/deployments');
+}
+
 export async function getDraft(final = false): Promise<Draft> {
   const d = await get<Draft>(tagPath('next'), { query: { final: final || undefined } });
   return { ...d, undeployed: d.undeployed ?? [], issues: d.issues ?? [], checks: d.checks ?? [] };
@@ -197,6 +281,12 @@ export async function promoteRelease(tag: string): Promise<ReleaseJob> {
 }
 
 // tag "": the trunk's head, to the followed environment only
+// finishRelease makes sure of what a release lacks, as `git-board release
+// cut <tag>` does: no tag made, no environment moved.
+export async function finishRelease(tag: string): Promise<ReleaseJob> {
+  return releaseJob(await send<ReleaseJob>('PATCH', tagPath(tag), { body: { state: 'finished' } }))!;
+}
+
 export async function deployEnvironment(env: string, tag = ''): Promise<ReleaseJob> {
   return releaseJob(await send<ReleaseJob>('POST', envPath(env), { body: tag ? { tag } : {} }))!;
 }

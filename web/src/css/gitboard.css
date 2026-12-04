@@ -313,6 +313,8 @@ span.gb-hint{display:inline;margin:0}
 .gb-artifact{display:flex;flex-direction:column;gap:.125rem;min-width:0}
 .gb-artifact b{font-size:.9375rem}
 .gb-artifact .gb-mono{overflow-wrap:anywhere;color:var(--fg-muted)}
+.gb-rel-install{display:flex;flex-direction:column;gap:.75rem;padding-left:1.25rem;margin:0 0 1.5rem}
+.gb-rel-install pre{margin:.25rem 0 0;padding:.5rem .75rem;background:var(--bg-subtle);border-radius:.25rem;overflow-x:auto;white-space:pre}
 /* the canvas's, outside its releases block: the heading, a target behind;
    and a step that failed, which the canvas has none of */
 .gb-h2{font-size:1.25rem;line-height:1.35;font-weight:700}

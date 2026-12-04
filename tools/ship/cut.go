@@ -189,6 +189,49 @@ func (r *Runner) tagNamed(ctx context.Context, name string) (releases.Tag, error
 	return releases.Tag{}, fmt.Errorf("%w %s", ErrNoTag, name)
 }
 
+// Finish makes sure of the release of the tag named name, which exists:
+// it is `release cut <tag>` (ADR 0024). Each step reads the result it must
+// produce before it acts, as a cut's finish does: an image of the commit
+// at its registry is reused, an archive the forge's release has already
+// is kept, and its record is made when missing. It makes no tag and moves
+// no environment. The record says what it made sure of, as published
+// lines; its notes stay, and are drafted only for a record it makes.
+// Offline it refuses.
+func (r *Runner) Finish(ctx context.Context, name string) (releases.Tag, error) {
+	if err := r.online("a cut of an existing tag"); err != nil {
+		return releases.Tag{}, err
+	}
+	if err := r.Reconcile(ctx); err != nil {
+		return releases.Tag{}, err
+	}
+	t, err := r.tagNamed(ctx, name)
+	if err != nil {
+		return releases.Tag{}, err
+	}
+	st, _, err := r.status(ctx)
+	if err != nil {
+		return t, err
+	}
+	rec, _, err := r.B.For(ctx, t.Commit)
+	if err != nil {
+		return t, err
+	}
+	if rec.Yanked != "" {
+		return t, refused{fmt.Errorf("%s is yanked: %s", t.Name, rec.Yanked)}
+	}
+	where, err := r.where("any environment", deployedOf(st.Envs...)...)
+	if err != nil {
+		return t, err
+	}
+	var d Draft
+	if prev := releases.Previous(tagsOf(st), t); prev != "" {
+		if p, err := r.tagNamed(ctx, prev); err == nil {
+			d.Previous = &p
+		}
+	}
+	return t, r.finish(ctx, t, d, where, "")
+}
+
 // cut is Cut after Reconcile; a promote never builds. Offline, it keeps
 // the tag pending.
 func (r *Runner) cut(ctx context.Context, c Cut, promote bool) (releases.Tag, error) {
@@ -303,6 +346,7 @@ func (r *Runner) finish(ctx context.Context, t releases.Tag, d Draft, where map[
 	if err != nil {
 		return err
 	}
+	scans := r.scan(ctx, arts)
 	var chart releases.ChartArtifact
 	if r.Cfg.Chart != nil && !recorded { // R19: a recorded commit's chart is the deploy's to package
 		digest, err := r.ensureChart(ctx, t.Commit, t.Name)
@@ -311,10 +355,12 @@ func (r *Runner) finish(ctx context.Context, t releases.Tag, d Draft, where map[
 		}
 		chart = releases.ChartArtifact{Version: t.Name, Digest: digest}
 	}
-	assets, err := r.binaries(ctx, t, cmp.Or(notes, d.Notes))
+	r.placed = nil
+	assets, kept, err := r.binaries(ctx, t, cmp.Or(notes, d.Notes))
 	if err != nil {
 		return err
 	}
+	placed := r.placed
 	return r.do("record", func() (string, error) {
 		detail := "kept " + rec.ID[:min(7, len(rec.ID))]
 		if !recorded {
@@ -334,8 +380,83 @@ func (r *Runner) finish(ctx context.Context, t releases.Tag, d Draft, where map[
 			}
 			detail += ", notes set"
 		}
+		// what this cut made sure of, as published lines: the create's
+		// read as theirs already, so a new record writes none of these
+		lines, signing := r.sign(ctx, t.Commit, append(published(arts, chart, assets, kept), placed...))
+		for _, p := range lines {
+			if err := r.B.Publish(ctx, rec.ID, p); err != nil {
+				return "", err
+			}
+		}
+		detail += signing
+		for _, sc := range scans {
+			if err := r.B.Scanned(ctx, rec.ID, sc); err != nil {
+				return "", err
+			}
+		}
+		if t.Cut() && !slices.ContainsFunc(rec.Named, func(n releases.Named) bool { return n.Tag == t.Name && n.Source == releases.SourceCut }) {
+			if err := r.B.Name(ctx, rec.ID, releases.Named{Tag: t.Name, Source: releases.SourceCut}); err != nil {
+				return "", err
+			}
+			detail += ", named " + t.Name
+		}
 		return detail + ", pushed", r.B.Push(ctx, r.Cfg.RemoteName())
 	})
+}
+
+// scan scans each image of the release by digest, built by this cut or
+// reused, and returns what it found, for the record: the scan step. It
+// holds no release: a build already refused an image with a finding to
+// fix on its day, a finding known since is recorded and shown, and an
+// image the scanner can't read is said so in the step, and has no counts.
+func (r *Runner) scan(ctx context.Context, arts []releases.Artifact) []releases.Scan {
+	var scans []releases.Scan
+	if len(arts) == 0 {
+		return nil
+	}
+	_ = r.do("scan", func() (string, error) {
+		var said []string
+		seen := map[string]bool{}
+		for _, a := range arts {
+			if seen[a.Image+"@"+a.Digest] {
+				continue // one digest at two registries is scanned once
+			}
+			seen[a.Image+"@"+a.Digest] = true
+			counts, err := r.Tools.Findings(ctx, a.Registry+"/"+a.Image+"@"+a.Digest)
+			if err != nil {
+				said = append(said, fmt.Sprintf("%s not scanned: %v", a.Image, err))
+				continue
+			}
+			scans = append(scans, releases.Scan{Image: a.Image, Digest: a.Digest, Tool: "trivy", Counts: counts})
+			said = append(said, fmt.Sprintf("%s %d critical, %d high", a.Image, counts["CRITICAL"], counts["HIGH"]))
+		}
+		return strings.Join(said, "; "), nil
+	})
+	return scans
+}
+
+// sign signs each line that has a digest, before any is written, and
+// says what it did, for the record step. A release is never held for a
+// signature: with no key, or at the first that fails (a key that waits
+// for a passphrase or a touch no one gives), the lines left are written
+// unsigned, and the next `release cut <tag>` signs them.
+func (r *Runner) sign(ctx context.Context, commit string, lines []releases.Published) ([]releases.Published, string) {
+	if r.Sign == nil {
+		return lines, ""
+	}
+	n := 0
+	for i, p := range lines {
+		payload, err := p.Payload(commit, p.Built)
+		if err != nil {
+			continue // no digest: nothing to vouch for
+		}
+		sig, err := r.Sign(ctx, payload)
+		if err != nil {
+			return lines, fmt.Sprintf(", %d signed, the rest not signed: %v", n, err)
+		}
+		lines[i].Sigs, n = []releases.Signature{{Sig: sig, Built: p.Built}}, n+1
+	}
+	return lines, fmt.Sprintf(", %d signed", n)
 }
 
 // refuse is why t can't be cut, unless c.Hotfix: its commit doesn't
@@ -424,4 +545,32 @@ func (r *Runner) built(ctx context.Context, commit string, recorded []releases.A
 		}
 	}
 	return nil
+}
+
+// published are the published lines of what a cut made sure of: the
+// images at their registries, the chart, the archives it built (built,
+// by sha256), and the ones the forge's release had already, theirs: by
+// the sha256 read from the forge, or none when it couldn't be read.
+func published(arts []releases.Artifact, chart releases.ChartArtifact, assets, kept []releases.Asset) []releases.Published {
+	var out []releases.Published
+	for _, a := range arts {
+		out = append(out, releases.Published{Type: "image", Name: a.Image, Digest: a.Digest, Place: a.Registry})
+	}
+	if chart.Digest != "" {
+		out = append(out, releases.Published{Type: "chart", Name: "chart", Version: chart.Version, Digest: chart.Digest, Place: "chart"})
+	}
+	for _, a := range assets {
+		out = append(out, releases.Published{Type: "archive", Name: a.Name, Digest: "sha256:" + a.SHA256, Place: "forge", Built: true})
+	}
+	for _, a := range kept {
+		if a.Name == "checksums.txt" || slices.Contains(assets, a) { // the file built here: said above
+			continue
+		}
+		p := releases.Published{Type: "archive", Name: a.Name, Place: "forge"}
+		if a.SHA256 != "" {
+			p.Digest = "sha256:" + a.SHA256
+		}
+		out = append(out, p)
+	}
+	return out
 }
