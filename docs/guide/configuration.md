@@ -802,6 +802,16 @@ Nothing here is in `.git-board.toml`: people are kept with the board, in
 
 `[release]` is how the project's code reaches its environments: the ordered `environments`, the `checks` a merge must pass, what to build (`images`, `chart`) and the config repos holding each environment's overlay (`[[release.deploy]]`). Without `environments` or `binaries`, the project has no releases. See [the release design](https://github.com/guilbep/git-board/blob/main/docs/prd/release.md).
 
+In the web page, Settings › Release has a button, **Discover from the repository**. It fills the form from the files of the repository, and saves nothing until you save:
+
+- an image for each `Dockerfile`, the one at the root and the one in each folder
+- the chart in `helm/` or `chart/`
+- `make ci` as the checks, when the Makefile has a `ci` target
+- the main packages as `binaries`
+- the deploy target, the registry and the environments `dev` and `prod`, when a GitHub workflow uses `EPFL-ENAC/epfl-enac-build-push-deploy-action`. The target is the folder `<org>/<repo>/overlays/{env}` of `EPFL-ENAC/enack8s-app-config`, and the registry is `ghcr.io/epfl-enac/<org>/<repo>`.
+
+The page lists what it found, and what the files do not tell.
+
 A Go program with no deploy targets lists `binaries` instead: the main packages to build per platform and publish as archives on the forge's release. The Releases page writes these for you: **Enable binary release** infers them from the repo.
 
 | key | meaning |

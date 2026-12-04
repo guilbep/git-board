@@ -91,7 +91,7 @@
                 <td v-if="key === 'id'" class="cell-id">{{ issue.id.slice(0, 8) }}</td>
                 <td v-else-if="key === 'title'" class="cell-title"><span v-if="changed?.has(issue.id)" class="gb-changed-dot" title="Changed since your last visit" /><button type="button" class="title-button" :title="issue.shown_title"><span v-if="issue.number" class="gb-num">{{ issue.number }}</span>{{ issue.shown_title }}</button></td>
                 <td v-else-if="key === 'is'">{{ issue.status }}</td>
-                <td v-else-if="key === 'author'" class="cell-author">{{ issue.opened_by }}</td>
+                <td v-else-if="key === 'author'" class="cell-author" :title="issue.opened_by" :aria-label="`Author: ${issue.opened_by ?? 'unknown'}`"><GbAvatar v-if="issue.opened_by" small :name="issue.opened_by" :src="everyone?.find((p) => p.name === issue.opened_by)?.avatar_url" /></td>
                 <td v-else-if="key === 'links'" class="cell-links" @click.stop>
                   <a v-for="f in issue.forges ?? []" :key="f.url" :href="safeHref(f.url)" target="_blank" rel="noopener noreferrer" class="forge-link" :title="`Open on ${f.name}${f.number ? ` #${f.number}` : ''}`">
                     {{ f.name }} #{{ f.number || '?' }}
@@ -117,6 +117,8 @@
 </template>
 
 <script setup lang="ts">
+import GbAvatar from '@/components/GbAvatar.vue';
+import { people as everyone } from '@/me';
 import { prefetchThread } from '@/issue';
 import { safeHref } from '@/links';
 import { computed, reactive, ref, watch, onBeforeUnmount } from 'vue';
