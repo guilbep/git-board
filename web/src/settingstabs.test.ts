@@ -27,7 +27,7 @@ test('settingsTab takes the address, the Sync without one or for an unknown link
 test('the tabs, in the menu order: the project file with its Sync, then what is kept elsewhere', () => {
   assert.deepEqual(
     settingsTabs.map((t) => t.id),
-    ['sync', 'fields', 'labels', 'views', 'sprints', 'roles', 'branches', 'cycle', 'release', 'repos', 'attachments', 'experimental', 'advanced', 'datastore', 'numbers', 'you'],
+    ['sync', 'fields', 'labels', 'views', 'sprints', 'roles', 'branches', 'cycle', 'release', 'repos', 'attachments', 'experimental', 'advanced', 'datastore', 'numbers', 'people', 'you'],
   );
 });
 
@@ -39,7 +39,7 @@ test('the sidebar groups by where a tab is kept: the project file, the Sync in i
   );
   const byId = (i: number) => groups[i]?.tabs.map((t) => t.id) ?? [];
   assert.deepEqual(byId(0), ['sync', 'fields', 'labels', 'views', 'sprints', 'roles', 'branches', 'cycle', 'release', 'repos', 'attachments', 'experimental', 'advanced']);
-  assert.deepEqual(byId(1), ['datastore', 'numbers', 'you']);
+  assert.deepEqual(byId(1), ['datastore', 'numbers', 'people', 'you']);
 });
 
 test('the Sync says in one line where it stands', () => {
@@ -58,6 +58,6 @@ test('an experimental feature’s tab shows while it is on; its link is the Sync
   assert.equal(settingsTab('experimental', none), 'experimental');
   const cycleOnly = (f: string) => f === 'cycle';
   assert.equal(settingsTab('cycle', cycleOnly), 'cycle');
-  assert.deepEqual(settingsGroups(cycleOnly)[1]?.tabs.map((t) => t.id), ['datastore', 'numbers', 'you']);
+  assert.deepEqual(settingsGroups(cycleOnly)[1]?.tabs.map((t) => t.id), ['datastore', 'numbers', 'people', 'you']);
   assert.ok(settingsGroups(cycleOnly)[0]?.tabs.some((t) => t.id === 'cycle'));
 });

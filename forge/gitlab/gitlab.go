@@ -219,15 +219,30 @@ func (f *Forge) As(ctx context.Context, a forge.Account) (forge.Forge, error) {
 	return g, nil
 }
 
+// User is the account of a login (forge.UserFinder).
+func (f *Forge) User(ctx context.Context, login string) (forge.Account, error) {
+	var us []user
+	if _, err := f.call(ctx, http.MethodGet, f.p.root+"/users", url.Values{"username": {login}}, nil, &us); err != nil {
+		return forge.Account{}, err
+	}
+	for _, u := range us {
+		if strings.EqualFold(u.Username, login) {
+			return u.account(), nil
+		}
+	}
+	return forge.Account{}, forge.ErrNotFound
+}
+
 // What GitLab answers.
 
 type user struct {
-	ID       int64  `json:"id"`
-	Username string `json:"username"`
+	ID        int64  `json:"id"`
+	Username  string `json:"username"`
+	AvatarURL string `json:"avatar_url"`
 }
 
 func (u user) account() forge.Account {
-	return forge.Account{ID: strconv.FormatInt(u.ID, 10), Login: u.Username}
+	return forge.Account{ID: strconv.FormatInt(u.ID, 10), Login: u.Username, Avatar: u.AvatarURL}
 }
 
 type glIssue struct {

@@ -47,7 +47,8 @@ shows it, but no server code ever fills it.
 | Question | Decision |
 |---|---|
 | Where the picture comes from | 1. the person's **github.com account** (by numeric id); 2. **Gravatar**, by email, only if switched on; 3. **initials**, as today |
-| GitLab, GitHub Enterprise | no picture yet: their avatar URLs need an API call (GitLab) or differ by host (GHE). Initials. Later: store the forge's `avatar_url` at pull (see Later) |
+| GitLab | a pull keeps the `avatar_url` GitLab gives for an account, when it is on the forge's own host (data-model.md, People). The page loads it through `/api/media`, which sends the forge's token, as it loads an issue's pictures. Not tried on a GitLab that asks for a login: a picture that does not load shows initials. A person joined to a github.com account (Settings › People) shows that account's picture first |
+| GitHub Enterprise | no picture yet: initials |
 | Who computes the URL | the **server**, into `store.Person.avatar_url`, everywhere `personOf` makes a person. The email never goes to the page; the page only renders what it gets |
 | The setting | git config **`board.avatars`**: `forge` (unset means this), `gravatar` (forge, then Gravatar), `none` (initials only). Per person, like `board.view`; `--global` for every repository |
 | Default | `forge`. **Gravatar is opt-in**: it sends a hash of every listed person's email to a third party, and a SHA-256 of a guessable address (an EPFL directory) is reversible by guessing |
@@ -92,9 +93,8 @@ shows it, but no server code ever fills it.
 
 ## Later
 
-- At pull, keep the forge's own `avatar_url` per account (GitLab, GHE,
-  EMU) as an account field, so every forge gets pictures without a
-  guessed URL.
+- At pull, keep the forge's own `avatar_url` for GitHub Enterprise and
+  EMU accounts too. GitLab's is kept (built).
 - A server-side image proxy with a disk cache (offline, no third-party
   requests from the browser).
 

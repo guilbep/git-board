@@ -354,7 +354,10 @@ func (s *Service) myNames(dir people.Directory) []string {
 	if s.Me == "" || !ok {
 		return nil
 	}
-	names := p.Logins()
+	names := slices.Clone(dir.Logins(s.Me)) // with those of the persons they are one human with
+	if len(names) == 0 {
+		names = p.Logins()
+	}
 	if p.Name != "" && !slices.ContainsFunc(names, func(l string) bool { return strings.EqualFold(l, p.Name) }) {
 		names = append(names, p.Name)
 	}

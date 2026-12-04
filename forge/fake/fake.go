@@ -48,6 +48,7 @@ type project struct {
 	labels        []forge.Label // the project's labels, as made
 	before, after func(Write) error
 	writes        []Write
+	users         []forge.Account // whom User knows
 	releases      []*release
 	pulls         []*forge.PR // by number, from 1
 	heads         []string    // each pull's head branch
@@ -77,6 +78,25 @@ func New(key string) *Forge {
 func now() int64 { return time.Now().Unix() }
 
 func (f *Forge) Key() string { return f.p.key }
+
+// Users are the accounts User knows, by login: a test's own.
+func (f *Forge) Users(as ...forge.Account) {
+	f.p.mu.Lock()
+	defer f.p.mu.Unlock()
+	f.p.users = append(f.p.users, as...)
+}
+
+// User is who a login is, among Users (forge.UserFinder).
+func (f *Forge) User(_ context.Context, login string) (forge.Account, error) {
+	f.p.mu.Lock()
+	defer f.p.mu.Unlock()
+	for _, a := range f.p.users {
+		if strings.EqualFold(a.Login, login) {
+			return a, nil
+		}
+	}
+	return forge.Account{}, forge.ErrNotFound
+}
 
 // Server is the key up to its first /.
 func (f *Forge) Server() string {

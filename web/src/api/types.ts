@@ -20,6 +20,26 @@ export interface Person {
   avatar_url?: string;
 }
 
+// one user on one forge server
+export interface Account {
+  server: string;
+  id: string;
+  login: string;
+}
+
+// a person in Settings › People: its own name and accounts; shown_as is
+// the person every list shows it as, when it shares an account with them
+export interface ListedPerson extends Person {
+  accounts: Account[];
+  shown_as?: string;
+  you?: boolean;
+}
+
+export interface Everyone {
+  items: ListedPerson[];
+  servers: string[]; // where an account can be found by its login
+}
+
 // where an issue is on a forge
 export interface Forge {
   name: string; // GitHub, GitLab, or the host

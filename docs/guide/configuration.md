@@ -771,6 +771,30 @@ Choose the prefix once: issues carry it wherever a forge could read the number, 
 
 After the switch, a bare number (`3075`, `fix/3075-…`) and `CO2-3075` are the project's number; `#3075` is always a forge's. git-board always writes a project number with its prefix; `#N` is only ever a forge's. Cards, rows and the issue page show the number before the title.
 
+## People
+
+A sync makes a person for each forge account it meets. Someone with an
+account on GitHub and one on GitLab can then be two persons on a board.
+Settings › People lists everyone with their accounts, and has two buttons
+for each person:
+
+- **Add an account** takes a forge and a login. git-board asks that forge
+  once who the login is, and keeps the account on the person. The forge is
+  one of the board's forges, or github.com. A person with a github.com
+  account shows their GitHub picture.
+- **Same person as…** takes another person. Each takes the accounts of
+  the other, and every list then shows the two as one, under the name you
+  choose. What each wrote stays theirs. To part them, remove the shared
+  accounts from one.
+
+A GitLab account shows the picture GitLab has for it, after a pull that
+meets the account, or after Add an account with their GitLab login. The
+page loads it through git-board's server, which sends the forge's token.
+A picture that does not load shows initials. `git config board.avatars none` shows initials only.
+
+Nothing here is in `.git-board.toml`: people are kept with the board, in
+`refs/board/person`.
+
 ## Release
 
 *These are the forms of Settings › Release; this section is the reference.*

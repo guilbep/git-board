@@ -46,7 +46,13 @@ const (
 )
 
 // Account is a user of a forge.
-type Account struct{ ID, Login string }
+type Account struct {
+	ID, Login string
+	// Avatar is the address of the user's picture, when the forge gives
+	// one that can't be built from the id (GitLab). Never part of who the
+	// account is.
+	Avatar string
+}
 
 // Comment is a comment on a forge issue. Times are in Unix seconds; Edited
 // is its text's last edit, 0 if never.
@@ -144,6 +150,13 @@ type Labeler interface {
 	// SetLabel creates the label, or with update edits the one of its
 	// name: its color and description.
 	SetLabel(ctx context.Context, l Label, update bool) error
+}
+
+// UserFinder is a forge that says who a login is: the account with its
+// id, ErrNotFound for no such user. It asks the forge once, and writes
+// nothing.
+type UserFinder interface {
+	User(ctx context.Context, login string) (Account, error)
 }
 
 // Replier is a forge whose comments form threads (GitLab's discussions):

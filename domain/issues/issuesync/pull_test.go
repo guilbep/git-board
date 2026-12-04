@@ -280,6 +280,34 @@ func TestPullLoginRename(t *testing.T) {
 	}
 }
 
+// A forge that gives a picture's address on its own host has it kept on
+// the person's account; one elsewhere (GitLab's Gravatar address, with
+// its hash of the email) is never written; and an answer with no address
+// keeps the one known and writes nothing.
+func TestPullKeepsThePicture(t *testing.T) {
+	t.Parallel()
+	const pic = "https://example.com/uploads/user/avatar/7/a.png"
+	s, f := newStore(t), fake.New(key)
+	is := sample()
+	is.Author.Avatar = "https://secure.gravatar.com/avatar/abc"
+	f.Add(is)
+	pull(t, s, f)
+	if p := personOfAccount(t, s, "7"); p.Accounts[0].Avatar != "" {
+		t.Fatalf("an address off the forge's host was kept: %+v", p.Accounts)
+	}
+	f.Edit("1", func(i *forge.Issue) { i.Author.Avatar = pic })
+	pull(t, s, f)
+	if p := personOfAccount(t, s, "7"); p.Accounts[0].Avatar != pic {
+		t.Fatalf("accounts = %+v, want the picture", p.Accounts)
+	}
+	f.Edit("1", func(i *forge.Issue) { i.Author.Avatar = "" })
+	refsBefore := refs(t, s)
+	pull(t, s, f)
+	if p := personOfAccount(t, s, "7"); p.Accounts[0].Avatar != pic || !reflect.DeepEqual(refsBefore, refs(t, s)) {
+		t.Fatalf("an answer with no picture wrote, or lost it: %+v", p.Accounts)
+	}
+}
+
 // A person that fails to load stops the pull before it writes anything.
 func TestPullStopsOnBrokenPerson(t *testing.T) {
 	t.Parallel()

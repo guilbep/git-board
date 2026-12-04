@@ -23,6 +23,7 @@ export const settingsTabs = [
   { id: 'advanced', label: 'The file', group: 'The project file', via: '.git-board.toml' },
   { id: 'datastore', label: 'Datastore', group: 'Kept elsewhere', via: 'git config board.datastore' },
   { id: 'numbers', label: 'Numbers', group: 'Kept elsewhere', via: 'refs/board/seq' },
+  { id: 'people', label: 'People', group: 'Kept elsewhere', via: 'refs/board/person' },
   { id: 'you', label: 'You', group: 'Kept elsewhere', via: 'git config, this browser' },
 ] as const;
 

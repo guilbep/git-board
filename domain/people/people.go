@@ -20,11 +20,27 @@ import (
 	"github.com/guilbep/git-board/kernel/pack"
 )
 
-// Account is one user on one forge server, named by (Server, ID).
+// Account is one user on one forge server, named by (Server, ID). Avatar
+// is the address of its picture as the forge gave it, kept only when it
+// is on the forge's own host (AvatarOn).
 type Account struct {
 	Server string `json:"server"`
 	ID     string `json:"id"`
 	Login  string `json:"login"`
+	Avatar string `json:"avatar,omitempty"`
+}
+
+// AvatarOn is raw when it is a picture's address on server itself, over
+// https, else "". An address elsewhere is refused: GitLab answers with a
+// Gravatar address for a user with no picture, and that holds a hash of
+// their email. It is checked when written and again when read, as a
+// record comes from any clone.
+func AvatarOn(server, raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Host != server || u.User != nil || len(raw) > 2000 {
+		return ""
+	}
+	return raw
 }
 
 // Person is a person's state, and its row: small, every list reads all.
@@ -39,7 +55,7 @@ type Person struct {
 // Kind is the person kind.
 var Kind = kernel.Define(kernel.Spec[Person, Person]{
 	Name:  "person",
-	Rev:   1,
+	Rev:   2,
 	New:   func(id kernel.ID) Person { return Person{ID: id} },
 	Apply: apply,
 	Index: func(p *Person) kernel.Doc[Person] {
@@ -65,6 +81,7 @@ type data struct {
 	Server string `json:"server"`
 	ID     string `json:"id"`
 	Login  string `json:"login"`
+	Avatar string `json:"avatar"`
 }
 
 // apply is one operation, as data-model.md › Person state says. Only an
@@ -87,6 +104,8 @@ func apply(p *Person, e kernel.Entry) error {
 			return r.String(&d.ID)
 		case "login":
 			return r.String(&d.Login)
+		case "avatar":
+			return r.String(&d.Avatar)
 		}
 		return r.Skip()
 	})
@@ -131,8 +150,11 @@ func apply(p *Person, e kernel.Entry) error {
 	case "set-email":
 		p.Email = d.Email
 	case "add-account":
-		a := Account{d.Server, d.ID, d.Login}
+		a := Account{Server: d.Server, ID: d.ID, Login: d.Login, Avatar: AvatarOn(d.Server, d.Avatar)}
 		if i := slices.IndexFunc(p.Accounts, same); i >= 0 {
+			if a.Avatar == "" { // an operation that names no picture keeps the one known
+				a.Avatar = p.Accounts[i].Avatar
+			}
 			p.Accounts[i] = a
 			break
 		}
@@ -189,20 +211,14 @@ func ParseAvatars(s string) Avatars {
 const avatarSize = 88
 
 // Avatar is the person's picture's URL as m allows, "" for none: their
-// GitHub account's (its numeric id, never a login), else with Gravatar
-// their email's.
+// GitHub account's (its numeric id, never a login), else the one another
+// forge gave for an account of theirs, else with Gravatar their email's.
 func (p Person) Avatar(m Avatars) string {
 	if m == None {
 		return ""
 	}
-	for _, a := range p.Accounts {
-		if a.Server != "github.com" {
-			continue
-		}
-		if _, err := strconv.ParseUint(a.ID, 10, 64); err != nil {
-			continue
-		}
-		return "https://avatars.githubusercontent.com/u/" + a.ID + "?s=" + strconv.Itoa(avatarSize)
+	if u := forgeAvatar(p.Accounts); u != "" {
+		return u
 	}
 	email := strings.ToLower(strings.TrimSpace(p.Email))
 	if m != Gravatar || email == "" {
@@ -213,12 +229,117 @@ func (p Person) Avatar(m Avatars) string {
 	return "https://gravatar.com/avatar/" + hex.EncodeToString(sum[:]) + "?" + q.Encode()
 }
 
+// forgeAvatar is the picture of the first github.com account, else the
+// first one a forge gave, on its own host.
+func forgeAvatar(as []Account) string {
+	for _, a := range as {
+		if a.Server != "github.com" {
+			continue
+		}
+		if _, err := strconv.ParseUint(a.ID, 10, 64); err != nil {
+			continue
+		}
+		return "https://avatars.githubusercontent.com/u/" + a.ID + "?s=" + strconv.Itoa(avatarSize)
+	}
+	for _, a := range as {
+		if u := AvatarOn(a.Server, a.Avatar); u != "" {
+			return u
+		}
+	}
+	return ""
+}
+
 // Directory is every person of a board, by id, as a surface names them.
+//
+// Two persons that hold the same account are one human (data-model.md,
+// One human): a surface shows them as the one whose id sorts first, with
+// the accounts of all.
 type Directory struct {
 	ByID    map[kernel.ID]Person
 	Avatars Avatars
-	logins  map[kernel.ID][]string // each one's Logins, read once
-	names   map[kernel.ID][]string // its name, then its logins
+	logins  map[kernel.ID][]string    // each one's Logins with its group's, read once
+	names   map[kernel.ID][]string    // its name, then its logins
+	first   map[kernel.ID]kernel.ID   // a person that isn't its group's first: the first
+	group   map[kernel.ID][]kernel.ID // a first of several: all of them, sorted
+}
+
+// First is the person id is shown as: the one of its group whose id sorts
+// first, id itself when it is alone.
+func (d Directory) First(id kernel.ID) kernel.ID {
+	if f, ok := d.first[id]; ok {
+		return f
+	}
+	return id
+}
+
+// Group is every person of id's group, sorted, id's first among them.
+func (d Directory) Group(id kernel.ID) []kernel.ID {
+	f := d.First(id)
+	if g, ok := d.group[f]; ok {
+		return g
+	}
+	return []kernel.ID{f}
+}
+
+// accounts are the accounts of id's whole group, the first's first.
+func (d Directory) accounts(id kernel.ID) []Account {
+	g := d.Group(id)
+	if len(g) == 1 {
+		return d.ByID[g[0]].Accounts
+	}
+	var out []Account
+	for _, m := range g {
+		for _, a := range d.ByID[m].Accounts {
+			if !slices.ContainsFunc(out, func(x Account) bool { return x.Server == a.Server && x.ID == a.ID }) {
+				out = append(out, a)
+			}
+		}
+	}
+	return out
+}
+
+// groups joins the persons that share an account.
+func (d *Directory) groups() {
+	root := map[kernel.ID]kernel.ID{}
+	var find func(kernel.ID) kernel.ID
+	find = func(x kernel.ID) kernel.ID {
+		if r, ok := root[x]; ok && r != x {
+			root[x] = find(r)
+			return root[x]
+		}
+		return x
+	}
+	owner := map[[2]string]kernel.ID{}
+	for id, p := range d.ByID {
+		for _, a := range p.Accounts {
+			k := [2]string{a.Server, a.ID}
+			o, ok := owner[k]
+			if !ok {
+				owner[k] = id
+				continue
+			}
+			if x, y := find(id), find(o); x != y { // the smaller id is the root
+				root[max(x, y)] = min(x, y)
+			}
+		}
+	}
+	if len(root) == 0 {
+		return
+	}
+	d.first, d.group = map[kernel.ID]kernel.ID{}, map[kernel.ID][]kernel.ID{}
+	for id := range d.ByID { // the root of a group is its smallest id
+		d.group[find(id)] = append(d.group[find(id)], id)
+	}
+	for r, g := range d.group {
+		if len(g) == 1 {
+			delete(d.group, r)
+			continue
+		}
+		slices.Sort(g)
+		for _, m := range g[1:] {
+			d.first[m] = r
+		}
+	}
 }
 
 // Logins are a person's logins, as Person.Logins, shared: read them,
@@ -238,8 +359,18 @@ func Read(ctx context.Context, b *kernel.Board, m Avatars) (Directory, error) {
 		logins: make(map[kernel.ID][]string, len(ls)), names: make(map[kernel.ID][]string, len(ls))}
 	for _, l := range ls {
 		d.ByID[l.ID] = l.Row
-		d.logins[l.ID] = l.Row.Logins()
-		d.names[l.ID] = append([]string{l.Row.Name}, d.logins[l.ID]...)
+	}
+	d.groups()
+	for id := range d.ByID {
+		d.logins[id] = Person{Accounts: d.accounts(id)}.Logins()
+		names := []string{}
+		for _, m := range d.Group(id) { // the first's name first
+			if n := d.ByID[m].Name; !slices.Contains(names, n) {
+				names = append(names, n)
+			}
+		}
+		d.names[id] = append([]string{names[0]}, d.logins[id]...)
+		d.names[id] = append(d.names[id], names[1:]...)
 	}
 	return d, nil
 }
@@ -247,11 +378,26 @@ func Read(ctx context.Context, b *kernel.Board, m Avatars) (Directory, error) {
 // Who is id as a surface shows them; one not known (not fetched yet)
 // shows by its id's first 7 digits.
 func (d Directory) Who(id kernel.ID) Who {
-	p, ok := d.ByID[id]
-	if !ok {
+	if _, ok := d.ByID[id]; !ok {
 		return Who{ID: id, Name: string(id[:min(7, len(id))])}
 	}
-	w := Who{ID: p.ID, Name: p.Name, AvatarURL: p.Avatar(d.Avatars)}
+	p := d.ByID[d.First(id)]
+	p.Accounts = d.accounts(id)
+	return who(p, d.Avatars)
+}
+
+// Own is person id as themselves, whatever group they are in: the list
+// one chooses who to write as from names every person.
+func (d Directory) Own(id kernel.ID) Who {
+	p, ok := d.ByID[id]
+	if !ok {
+		return d.Who(id)
+	}
+	return who(p, d.Avatars)
+}
+
+func who(p Person, m Avatars) Who {
+	w := Who{ID: p.ID, Name: p.Name, AvatarURL: p.Avatar(m)}
 	if ls := p.Logins(); len(ls) > 0 {
 		w.Login = ls[0]
 	}

@@ -165,6 +165,52 @@ func (f *Forge) Me(ctx context.Context) (forge.Account, error) {
 	return *f.me, nil
 }
 
+// User is the account of a login (forge.UserFinder).
+func (f *Forge) User(ctx context.Context, login string) (forge.Account, error) {
+	var u user
+	if err := f.call(ctx, http.MethodGet, f.s.api+"/users/"+url.PathEscape(login), nil, &u); err != nil {
+		return forge.Account{}, err
+	}
+	if u.ID == 0 {
+		return forge.Account{}, forge.ErrNotFound
+	}
+	return u.account(), nil
+}
+
+// PublicUser is the account of a login on github.com, asked with no
+// token: a public fact, for a board that syncs with no GitHub forge. api
+// is "" for api.github.com; tests, a fake.
+func PublicUser(ctx context.Context, api, login string) (forge.Account, error) {
+	api = strings.TrimSuffix(cmp.Or(api, "https://api.github.com"), "/")
+	if err := checkURL(api, "api.github.com"); err != nil {
+		return forge.Account{}, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, api+"/users/"+url.PathEscape(login), nil)
+	if err != nil {
+		return forge.Account{}, err
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	client := &http.Client{Transport: obs.Transport(nil), CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	res, err := client.Do(req)
+	if err != nil {
+		return forge.Account{}, fmt.Errorf("github: %w", err)
+	}
+	defer res.Body.Close()
+	var u user
+	switch {
+	case res.StatusCode == http.StatusNotFound:
+		return forge.Account{}, forge.ErrNotFound
+	case res.StatusCode != http.StatusOK:
+		return forge.Account{}, fmt.Errorf("github: GET /users/%s: %s", login, res.Status)
+	}
+	if err := json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&u); err != nil || u.ID == 0 {
+		return forge.Account{}, fmt.Errorf("github: GET /users/%s: no user in the answer", login)
+	}
+	return u.account(), nil
+}
+
 // FullName is the repository's owner/repo as GitHub spells it: a URL may
 // name it in another case.
 func (f *Forge) FullName(ctx context.Context) (string, error) {
