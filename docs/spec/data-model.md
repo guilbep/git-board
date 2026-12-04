@@ -747,7 +747,7 @@ A release is the record of one released commit: what it shipped, and what
 was said about it. git-board writes and reads it; the core stores, fetches,
 pushes, merges and watches it like the other kinds, and gives its
 operations no meaning. A release is created without an id, so its id is its
-first pack's hash. Its six operations, which git-board reads:
+first pack's hash. Its seven operations, which git-board reads:
 
 | `kind` | `data` | What it does |
 |---|---|---|
@@ -757,6 +757,7 @@ first pack's hash. Its six operations, which git-board reads:
 | `yank` | `reason` | marks the release yanked |
 | `named` | `tag`, `source`, and for a forge's release `forge`, `url`, `author`, `date` | says how a tag on the commit came to exist |
 | `published` | `type`, `name`, `version`, `digest`, `place`, `url`, `built`, `sig` | says one artifact is at one place, signed by its writer |
+| `scanned` | `name`, `digest`, `tool`, `counts` | says what a scan found in the image `name` at `digest` |
 
 - The first operation must be `create`, with a `commit`; a second `create`
   is an error. An empty `message` or `reason` is an error.
@@ -784,6 +785,11 @@ first pack's hash. Its six operations, which git-board reads:
   the latest. A second `published` of a line the release has adds only
   its signature. A line with no digest is never signed. Nothing in the
   operation names the signer: the signers file on the base branch does.
+- `counts` is the number of findings that have a fix, by severity
+  (`CRITICAL`, `HIGH`, `MEDIUM`, `LOW`). `tool` is `trivy`. A cut scans
+  each image by digest, built or reused. A `scanned` with no `name`,
+  `digest` or `tool` is an error. A later `scanned` of the same image and
+  digest replaces the counts, and the operation's time is the scan's.
 - The `create`'s `artifacts`, `chart` and `assets` read as `published`
   lines, before the others: an image at its registry, the chart at
   `chart`, an archive at `forge` with its `sha256:` digest, built: only a

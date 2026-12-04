@@ -825,6 +825,8 @@ registry = "quay.example.org/acme"
 
 A deploy edits the overlay's `kustomization.yaml` and nothing else (comments, key order and other entries stay): the `images[]` entry named `<registry>/<image>` gets `newTag` and `digest`; the `helmCharts[]` entry whose `repo` is the chart's `registry` gets `version`, and each `version_values` path under its `valuesInline` gets the version; `commonAnnotations` `git-board/commit` and `git-board/version` record what runs.
 
+**The scan.** A build scans its image with trivy and refuses one that has a HIGH or CRITICAL finding with a fix. A cut scans each image again by digest, built or reused, and keeps the counts by severity on the record. That second scan stops nothing: a finding known since the build is recorded, and the release's page shows it as a warning. If trivy cannot read an image, the scan step says so and the record keeps the counts it had.
+
 **Signed releases.** A cut signs each line of the record that says one artifact is at one place with its digest. It signs with git's `user.signingkey`, as a check result is signed, in the namespace `git-board-release`. The signers file of `[cycle] signers` says who signs a release. Add the namespace to the line of each person or builder who does:
 
 ```

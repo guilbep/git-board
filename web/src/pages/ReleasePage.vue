@@ -172,7 +172,7 @@
             <div class="gb-side-head"><h2 id="imgs" class="gb-section-title">Images</h2></div>
             <p v-if="!images.length && !record?.chart.version" class="gb-hint">None recorded.</p>
             <div v-else class="gb-artifacts">
-              <div v-for="[name, img] in images" :key="name" class="gb-artifact"><b>{{ name }}</b><span class="gb-mono">{{ [...img.registries, short(img.digest)].join(' · ') }}</span><span class="gb-note">{{ proofOf('image', name) }}</span></div>
+              <div v-for="[name, img] in images" :key="name" class="gb-artifact"><b>{{ name }}</b><span class="gb-mono">{{ [...img.registries, short(img.digest)].join(' · ') }}</span><span class="gb-note">{{ proofOf('image', name) }}</span><span class="gb-note" :class="{ 'gb-state-warn': scanOf(name, img.digest).warn }" :role="scanOf(name, img.digest).warn ? 'note' : undefined">{{ scanOf(name, img.digest).text }}</span></div>
               <div v-if="record?.chart.version" class="gb-artifact"><b>chart</b><span class="gb-mono">{{ [record.chart.version, ...(record.chart.digest ? [short(record.chart.digest)] : [])].join(' · ') }}</span><span class="gb-note">{{ proofOf('chart', 'chart') }}</span></div>
             </div>
             <p v-if="images.length" class="gb-note gb-rel-after">
@@ -262,7 +262,7 @@ import { message } from '@/issue';
 import { debounced, onLive } from '@/live';
 import { initials } from '@/me';
 import { safeHref } from '@/links';
-import { artifactLines, checkText, installSteps, proofText, releaseSource, bump, envMark, finalOf, markClass, newest, plural, promotion, registryName, releaseBadge, releasePath, repoNames, runs, sha7, tagPattern } from '@/releases';
+import { artifactLines, checkText, installSteps, proofText, scanText, releaseSource, bump, envMark, finalOf, markClass, newest, plural, promotion, registryName, releaseBadge, releasePath, repoNames, runs, sha7, tagPattern } from '@/releases';
 import { on, when } from '@/when';
 
 const route = useRoute();
@@ -353,6 +353,7 @@ const runsIn = computed(() => {
 const lines = computed(() => artifactLines(record.value?.published));
 const files = computed(() => lines.value.filter((a) => a.type !== 'image' && a.type !== 'chart'));
 const install = computed(() => installSteps(lines.value));
+const scanOf = (image: string, digest: string) => scanText(record.value?.scans, image, digest);
 // how much an image or the chart proves, over its places
 const proofOf = (type: string, name: string) => proofText(lines.value.filter((a) => a.type === type && a.name === name));
 

@@ -2,6 +2,7 @@ package ship
 
 import (
 	"bytes"
+	"maps"
 	"os"
 	"path/filepath"
 	"testing"
@@ -45,5 +46,19 @@ func TestArchivesAreReproducible(t *testing.T) {
 	}
 	if len(zip1) == 0 || !bytes.Equal(zip1, zip2) {
 		t.Error("two builds made two .zip")
+	}
+}
+
+// trivy's report counts by severity, the four that matter there even at 0.
+func TestCountFindings(t *testing.T) {
+	t.Parallel()
+	report := `{"Results":[{"Vulnerabilities":[{"Severity":"HIGH"},{"Severity":"LOW"}]},{"Target":"no finding"},{"Vulnerabilities":[{"Severity":"HIGH"},{"Severity":"UNKNOWN"}]}]}`
+	got, err := countFindings([]byte(report))
+	want := map[string]int{"CRITICAL": 0, "HIGH": 2, "MEDIUM": 0, "LOW": 1, "UNKNOWN": 1}
+	if err != nil || !maps.Equal(got, want) {
+		t.Errorf("countFindings = %v, %v, want %v", got, err, want)
+	}
+	if _, err := countFindings([]byte("not json")); err == nil {
+		t.Error("a report that isn't JSON was counted")
 	}
 }

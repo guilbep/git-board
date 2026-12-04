@@ -4,7 +4,7 @@
 // of a release's page and its dialogs (ReleasePage.vue, CutReleaseDialog,
 // RollbackDialog): the cut's tag and label, the checks, rollback targets.
 // Pure, no "@/" imports: node runs releases.test.ts on it.
-import type { Draft, EnvState, ReleaseCheck, ReleasePublished, ReleaseJob, ReleaseRow, ReleaseStep, ReleaseVersion, TargetState } from './api/releases.ts';
+import type { Draft, EnvState, ReleaseCheck, ReleasePublished, ReleaseScan, ReleaseJob, ReleaseRow, ReleaseStep, ReleaseVersion, TargetState } from './api/releases.ts';
 
 // a release tag: v1.4.20, v1.4.20-rc.2 (release.ParseTag)
 export const tagPattern = /^v(\d+)\.(\d+)\.(\d+)(?:-rc\.(\d+))?$/;
@@ -124,6 +124,8 @@ export function stepLabel(s: ReleaseStep, names: Record<string, string> = {}): s
       return done ? `Archives built (${s.detail})` : 'Archives';
     case 'publish':
       return done ? 'Published on GitHub' : 'GitHub release';
+    case 'scan':
+      return done ? `Images scanned (${s.detail})` : 'Scan';
   }
   if (/\s/.test(s.name)) return s.name; // no image name has a space: a step this page doesn't know
   if (!done) return `Image ${s.name}`;
@@ -344,6 +346,20 @@ export function proofText(lines: ArtifactLine[]): string {
   if (!signers.length) return 'Recorded';
   const names = signers.length > 1 ? `${signers.slice(0, -1).join(', ')} and ${signers.at(-1)}` : signers[0];
   return lines.some((a) => a.rebuilt) ? `Rebuilt: ${names} signed, and two of them built the same digest` : `Signed by ${names}`;
+}
+
+// scanText says what the cut's scan found in an image at a digest: the
+// findings that have a fix, by severity. warn when one is critical or
+// high: a build refuses those, so they were found since.
+export function scanText(scans: ReleaseScan[] | null | undefined, image: string, digest: string): { text: string; warn: boolean } {
+  const s = (scans ?? []).find((x) => x.image === image && x.digest === digest);
+  if (!s) return { text: 'No scan recorded', warn: false };
+  const n = (k: string) => s.counts[k] ?? 0;
+  const day = new Date(s.at * 1000).toISOString().slice(0, 10);
+  return {
+    text: `Scan (${s.tool}, ${day}): ${n('CRITICAL')} critical, ${n('HIGH')} high, ${n('MEDIUM')} medium, ${n('LOW')} low with a fix`,
+    warn: n('CRITICAL') + n('HIGH') > 0,
+  };
 }
 
 // checkText says what a check of the base proved at the release's commit.

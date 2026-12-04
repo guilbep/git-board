@@ -346,6 +346,7 @@ func (r *Runner) finish(ctx context.Context, t releases.Tag, d Draft, where map[
 	if err != nil {
 		return err
 	}
+	scans := r.scan(ctx, arts)
 	var chart releases.ChartArtifact
 	if r.Cfg.Chart != nil && !recorded { // R19: a recorded commit's chart is the deploy's to package
 		digest, err := r.ensureChart(ctx, t.Commit, t.Name)
@@ -388,6 +389,11 @@ func (r *Runner) finish(ctx context.Context, t releases.Tag, d Draft, where map[
 			}
 		}
 		detail += signing
+		for _, sc := range scans {
+			if err := r.B.Scanned(ctx, rec.ID, sc); err != nil {
+				return "", err
+			}
+		}
 		if t.Cut() && !slices.ContainsFunc(rec.Named, func(n releases.Named) bool { return n.Tag == t.Name && n.Source == releases.SourceCut }) {
 			if err := r.B.Name(ctx, rec.ID, releases.Named{Tag: t.Name, Source: releases.SourceCut}); err != nil {
 				return "", err
@@ -396,6 +402,37 @@ func (r *Runner) finish(ctx context.Context, t releases.Tag, d Draft, where map[
 		}
 		return detail + ", pushed", r.B.Push(ctx, r.Cfg.RemoteName())
 	})
+}
+
+// scan scans each image of the release by digest, built by this cut or
+// reused, and returns what it found, for the record: the scan step. It
+// holds no release: a build already refused an image with a finding to
+// fix on its day, a finding known since is recorded and shown, and an
+// image the scanner can't read is said so in the step, and has no counts.
+func (r *Runner) scan(ctx context.Context, arts []releases.Artifact) []releases.Scan {
+	var scans []releases.Scan
+	if len(arts) == 0 {
+		return nil
+	}
+	_ = r.do("scan", func() (string, error) {
+		var said []string
+		seen := map[string]bool{}
+		for _, a := range arts {
+			if seen[a.Image+"@"+a.Digest] {
+				continue // one digest at two registries is scanned once
+			}
+			seen[a.Image+"@"+a.Digest] = true
+			counts, err := r.Tools.Findings(ctx, a.Registry+"/"+a.Image+"@"+a.Digest)
+			if err != nil {
+				said = append(said, fmt.Sprintf("%s not scanned: %v", a.Image, err))
+				continue
+			}
+			scans = append(scans, releases.Scan{Image: a.Image, Digest: a.Digest, Tool: "trivy", Counts: counts})
+			said = append(said, fmt.Sprintf("%s %d critical, %d high", a.Image, counts["CRITICAL"], counts["HIGH"]))
+		}
+		return strings.Join(said, "; "), nil
+	})
+	return scans
 }
 
 // sign signs each line that has a digest, before any is written, and

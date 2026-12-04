@@ -336,3 +336,34 @@ func TestPublishedPayload(t *testing.T) {
 		}
 	}
 }
+
+// A scan's counts are kept per image and digest, the latest: the same
+// counts again write nothing, new ones replace them.
+func TestScanned(t *testing.T) {
+	t.Parallel()
+	s, _ := board(t)
+	ctx := t.Context()
+	r, err := s.Create(ctx, Record{Commit: commit})
+	if err != nil {
+		t.Fatal(err)
+	}
+	scan := func(digest string, high int) Scan {
+		return Scan{Image: "frontend", Digest: digest, Tool: "trivy", Counts: map[string]int{"HIGH": high, "LOW": 2}}
+	}
+	for _, sc := range []Scan{scan("sha256:aa", 0), scan("sha256:aa", 0), scan("sha256:bb", 0), scan("sha256:aa", 1)} {
+		if err := s.Scanned(ctx, r.ID, sc); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e, err := Kind.Get(ctx, s.Board, kernel.ID(r.ID))
+	if err != nil || e.Clock != 4 { // the create and three scans
+		t.Fatalf("clock %d, %v: the same counts wrote again", e.Clock, err)
+	}
+	got, _, err := s.For(ctx, commit)
+	if err != nil || len(got.Scans) != 2 || got.Scans[0].Digest != "sha256:bb" || got.Scans[1].Counts["HIGH"] != 1 || got.Scans[1].At == 0 {
+		t.Fatalf("Scans = %+v, %v", got.Scans, err)
+	}
+	if err := s.Scanned(ctx, r.ID, Scan{Image: "frontend"}); !errors.Is(err, ErrBad) {
+		t.Errorf("a scan of no digest: %v, want ErrBad", err)
+	}
+}

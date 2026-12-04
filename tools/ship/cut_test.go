@@ -760,3 +760,47 @@ func TestCutTagSaysGitBoard(t *testing.T) {
 		}
 	}
 }
+
+// A cut scans each image by digest, once however many registries have it,
+// and records what it found. A later cut of the commit scans again: a
+// finding known since is recorded and holds nothing, and an image the
+// scanner can't read keeps the counts it had.
+func TestCutScansEachImage(t *testing.T) {
+	r, tools, fx := shiptest.NewRunner(t)
+	m := shipped(t, r, fx)
+	rc := cut(t, r, ship.Cut{Deploy: true})
+	rec, _, err := r.B.For(ctx, m)
+	if err != nil || len(rec.Scans) != 2 || len(tools.Counted) != 2 {
+		t.Fatalf("scans %+v, asked %q, %v: want frontend and backend, once each", rec.Scans, tools.Counted, err)
+	}
+	ref := map[string]string{}
+	for _, a := range rec.Artifacts {
+		if _, ok := ref[a.Image]; !ok {
+			ref[a.Image] = a.Registry + "/" + a.Image + "@" + a.Digest
+		}
+	}
+	if !slices.Contains(tools.Counted, ref["frontend"]) || rec.Scans[0].Tool != "trivy" || rec.Scans[0].Counts["HIGH"] != 0 {
+		t.Errorf("scans %+v, asked %q", rec.Scans, tools.Counted)
+	}
+
+	tools.Found = map[string]map[string]int{ref["frontend"]: {"CRITICAL": 0, "HIGH": 1, "MEDIUM": 0, "LOW": 0}}
+	tools.FailScan[ref["backend"]] = true
+	said := ""
+	r.Step = func(s ship.Step) {
+		if s.Name == "scan" && s.State == "done" {
+			said = s.Detail
+		}
+	}
+	if _, err := r.Promote(ctx, rc.Name); err != nil {
+		t.Fatalf("Promote: %v", err)
+	}
+	rec, _, _ = r.B.For(ctx, m)
+	high := map[string]int{}
+	for _, s := range rec.Scans {
+		high[s.Image] = s.Counts["HIGH"]
+	}
+	if len(rec.Scans) != 2 || high["frontend"] != 1 || high["backend"] != 0 ||
+		!strings.Contains(said, "frontend 0 critical, 1 high") || !strings.Contains(said, "backend not scanned") {
+		t.Errorf("scans %+v, step %q", rec.Scans, said)
+	}
+}

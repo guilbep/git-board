@@ -61,6 +61,17 @@ export interface ReleaseRecord {
   created: string;
   named: ReleaseNamed[] | null; // how each tag on its commit came to exist (ADR 0024)
   published: ReleasePublished[] | null; // each artifact at each place, the create's first
+  scans?: ReleaseScan[] | null; // what a scan found in each image, the latest of each digest
+}
+
+// ReleaseScan: the findings that have a fix in an image, by severity
+// (CRITICAL, HIGH, MEDIUM, LOW), as the cut's scan counted them.
+export interface ReleaseScan {
+  image: string;
+  digest: string;
+  tool: string; // trivy
+  counts: Record<string, number>;
+  at: number; // unix seconds
 }
 
 // ReleaseNamed: how a tag came to exist. A forge's release brings where it

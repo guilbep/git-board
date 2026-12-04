@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Draft, EnvState, ReleaseJob, ReleaseRow, ReleaseStep, TargetState } from './api/releases.ts';
-import { behindText, bump, checkIcon, cutHint, cutLabel, groupReleases, jobTitle, markClass, nextTag, older, olderFinals, plural, promotion, registryName, releaseBadge, releaseSource, artifactLines, proofText, checkText, installSteps, releasePath, repoName, repoNames, sha7, splitParts, splitText, stepLabel, stepState, takenOf } from './releases.ts';
+import { behindText, bump, checkIcon, cutHint, cutLabel, groupReleases, jobTitle, markClass, nextTag, older, olderFinals, plural, promotion, registryName, releaseBadge, releaseSource, artifactLines, proofText, checkText, scanText, installSteps, releasePath, repoName, repoNames, sha7, splitParts, splitText, stepLabel, stepState, takenOf } from './releases.ts';
 
 function row(name: string): ReleaseRow {
   const [, major, minor, patch, rc] = /^v(\d+)\.(\d+)\.(\d+)(?:-rc\.(\d+))?$/.exec(name)!.map(Number);
@@ -94,6 +94,7 @@ test('stepLabel says what each step did', () => {
   assert.equal(stepLabel(s('backend', 'reused sha256:bb'), names), 'Image backend ready');
   assert.equal(stepLabel(s('backend', '', 'running'), names), 'Image backend');
   assert.equal(stepLabel(s('chart', 'pushed v1.4.20 sha256:cc'), names), 'Chart packaged');
+  assert.equal(stepLabel(s('scan', 'frontend 0 critical, 0 high'), names), 'Images scanned (frontend 0 critical, 0 high)');
   assert.equal(stepLabel(s('chart', 'helm: no Chart.yaml', 'failed'), names), 'Chart');
   assert.equal(stepLabel(s('tag', 'pushed v1.4.20-rc.3'), names), 'Tag v1.4.20-rc.3 pushed');
   assert.equal(stepLabel(s('record', 'created abc1234'), names), 'Release record written');
@@ -269,6 +270,18 @@ test('checkText: not run, passed or failed, with its signer', () => {
   assert.equal(checkText({ name: 'ci', proven: false }), 'Not run at this commit');
   assert.equal(checkText({ name: 'ci', proven: true, verdict: 'PASSED', signer: 'alice' }), 'Passed, signed by alice');
   assert.equal(checkText({ name: 'ci', proven: false, verdict: 'FAILED', signer: 'ci' }), 'Failed, signed by ci');
+});
+
+test('scanText: the counts with a fix, a warning at a critical or a high, or no scan', () => {
+  const at = Date.UTC(2026, 11, 4) / 1000;
+  const scans = [
+    { image: 'frontend', digest: 'sha256:aa', tool: 'trivy', counts: { CRITICAL: 0, HIGH: 0, MEDIUM: 3, LOW: 12 }, at },
+    { image: 'backend', digest: 'sha256:bb', tool: 'trivy', counts: { HIGH: 1 }, at },
+  ];
+  assert.deepEqual(scanText(scans, 'frontend', 'sha256:aa'), { text: 'Scan (trivy, 2026-12-04): 0 critical, 0 high, 3 medium, 12 low with a fix', warn: false });
+  assert.equal(scanText(scans, 'backend', 'sha256:bb').warn, true);
+  assert.deepEqual(scanText(scans, 'frontend', 'sha256:cc'), { text: 'No scan recorded', warn: false }); // another digest
+  assert.deepEqual(scanText(null, 'frontend', 'sha256:aa'), { text: 'No scan recorded', warn: false });
 });
 
 test('installSteps writes a command for each kind it knows', () => {

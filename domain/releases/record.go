@@ -110,6 +110,18 @@ func (p Published) Payload(commit string, built bool) ([]byte, error) {
 	return []byte("git-board-release/v1\n" + strings.Join(fields, "\n") + "\n"), nil
 }
 
+// Scan is what a scanner found in an image of the release, counted by
+// severity (ADR 0024, section 8): the findings that have a fix. A cut
+// scans each image by digest, built or reused, so the counts are of the
+// day of the cut, and a later scan of the digest replaces them.
+type Scan struct {
+	Image  string         `json:"image"`
+	Digest string         `json:"digest"`
+	Tool   string         `json:"tool"` // trivy
+	Counts map[string]int `json:"counts"`
+	At     int64          `json:"at"` // unix seconds, as the scanning clone's clock had it
+}
+
 // Record is a release's page, as surfaces show it: its people by name.
 type Record struct {
 	ID        string        `json:"id"`
@@ -125,6 +137,7 @@ type Record struct {
 	Created   time.Time     `json:"created"` // as its author's clock had it
 	Named     []Named       `json:"named"`
 	Published []Published   `json:"published"` // the create's artifacts, chart and assets first
+	Scans     []Scan        `json:"scans"`     // the latest of each image's digest
 }
 
 // State is a release's state, and its row: few, small, read whole from
@@ -144,6 +157,7 @@ type State struct {
 	Created   int64         `json:"created"`
 	Named     []Named       `json:"named,omitempty"`
 	Published []Published   `json:"published,omitempty"` // the operations', not the create's
+	Scans     []Scan        `json:"scans,omitempty"`
 	made      bool
 }
 
@@ -180,12 +194,15 @@ type Data struct {
 	Place   string `json:"place,omitempty"`
 	Built   bool   `json:"built,omitempty"`
 	Sig     string `json:"sig,omitempty"` // the author's signature of the line
+	// scanned: of the image name at digest
+	Tool   string         `json:"tool,omitempty"`
+	Counts map[string]int `json:"counts,omitempty"`
 }
 
 // Kind is the release kind.
 var Kind = kernel.Define(kernel.Spec[State, State]{
 	Name:  "release",
-	Rev:   4, // 2: an unknown operation is skipped; 3: named and published; 4: a published line's signatures (ADR 0024)
+	Rev:   4, // 2: an unknown operation is skipped; 3: named and published; 4: a published line's signatures, and scanned (ADR 0024)
 	New:   func(id kernel.ID) State { return State{ID: id} },
 	Apply: apply,
 	Index: func(s *State) kernel.Doc[State] {
@@ -197,7 +214,7 @@ var Kind = kernel.Define(kernel.Spec[State, State]{
 var ErrBad = errors.New("releases: bad operation")
 
 // known are the operations this git-board writes and folds.
-var known = map[string]bool{"create": true, "set-notes": true, "comment": true, "yank": true, "named": true, "published": true}
+var known = map[string]bool{"create": true, "set-notes": true, "comment": true, "yank": true, "named": true, "published": true, "scanned": true}
 
 // apply folds one operation (data-model.md, Releases). An operation it
 // doesn't know, after the create, is skipped: a newer git-board wrote it,
@@ -262,6 +279,13 @@ func apply(s *State, e kernel.Entry) error {
 				s.Published[i].Sigs = append(sigs, sig)
 			}
 		}
+	case "scanned":
+		sc := Scan{Image: d.Name, Digest: d.Digest, Tool: d.Tool, Counts: d.Counts, At: e.Time}
+		if sc.Image == "" || sc.Digest == "" || sc.Tool == "" {
+			return fmt.Errorf("%w: release %s, operation %s: scanned needs an image, its digest and a tool", ErrBad, s.ID, e.ID)
+		}
+		scans := slices.DeleteFunc(slices.Clone(s.Scans), func(x Scan) bool { return x.Image == sc.Image && x.Digest == sc.Digest })
+		s.Scans = append(scans, sc)
 	}
 	return nil
 }
@@ -353,7 +377,7 @@ func (s *Service) Records(ctx context.Context) ([]Record, error) {
 func record(s State, dir people.Directory) Record {
 	r := Record{ID: string(s.ID), Commit: s.Commit, Previous: s.Previous, Artifacts: s.Artifacts, Chart: s.Chart,
 		Assets: s.Assets, Notes: s.Notes, Yanked: s.Yanked, Created: time.Unix(s.Created, 0),
-		Named: slices.Clone(s.Named), Published: s.published()}
+		Named: slices.Clone(s.Named), Published: s.published(), Scans: slices.Clone(s.Scans)}
 	if s.Author != "" {
 		r.Author = dir.Who(s.Author).Name
 	}
@@ -447,6 +471,18 @@ func (s *Service) Publish(ctx context.Context, id string, p Published) error {
 		return nil
 	}
 	return s.edit(ctx, id, s.op("published", Data{Type: p.Type, Name: p.Name, Version: p.Version, Digest: p.Digest, Place: p.Place, URL: p.URL, Built: p.Built, Sig: sig}))
+}
+
+// Scanned records what a scan of an image of the record with this id
+// found. The counts the record has already for that digest write nothing.
+func (s *Service) Scanned(ctx context.Context, id string, sc Scan) error {
+	r, err := s.byID(ctx, id)
+	if err != nil || slices.ContainsFunc(r.Scans, func(x Scan) bool {
+		return x.Image == sc.Image && x.Digest == sc.Digest && x.Tool == sc.Tool && maps.Equal(x.Counts, sc.Counts)
+	}) {
+		return err
+	}
+	return s.edit(ctx, id, s.op("scanned", Data{Name: sc.Image, Digest: sc.Digest, Tool: sc.Tool, Counts: sc.Counts}))
 }
 
 // byID is the record with this id, as shown: an error if none is.

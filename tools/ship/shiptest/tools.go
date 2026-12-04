@@ -26,6 +26,8 @@ type Tools struct {
 	Images        map[string]FakeImage
 	Built         []ship.Build
 	Scanned       []string
+	Counted       []string                  // the refs Findings was asked
+	Found         map[string]map[string]int // ref → what Findings answers
 	Copied        []string
 	Tagged        []string
 	FailScan      map[string]bool
@@ -81,6 +83,21 @@ func (f *Tools) Build(_ context.Context, b ship.Build) (string, error) {
 	d := fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(b.Ref+b.Revision)))[:7+12]
 	f.put(b.Ref, FakeImage{Digest: d, Revision: b.Revision})
 	return d, nil
+}
+
+// Findings answers Found[ref], else no finding, and notes ref in Counted;
+// FailScan[ref] fails it.
+func (f *Tools) Findings(_ context.Context, ref string) (map[string]int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Counted = append(f.Counted, ref)
+	if f.FailScan[ref] {
+		return nil, fmt.Errorf("scan %s: no report", ref)
+	}
+	if c, ok := f.Found[ref]; ok {
+		return c, nil
+	}
+	return map[string]int{"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0, "LOW": 0}, nil
 }
 
 func (f *Tools) Scan(_ context.Context, ref string) error {

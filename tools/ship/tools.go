@@ -29,6 +29,9 @@ type Tools interface {
 	Revision(ctx context.Context, ref string) (digest, revision string, err error)
 	Build(ctx context.Context, b Build) (digest string, err error)
 	Scan(ctx context.Context, ref string) error
+	// Findings counts by severity what a scan finds in ref that has a fix:
+	// what a release's record keeps (ADR 0024, section 8).
+	Findings(ctx context.Context, ref string) (map[string]int, error)
 	Copy(ctx context.Context, src, dst string) error
 	Tag(ctx context.Context, ref, tag string) error
 	PackageChart(ctx context.Context, path, version, dir string) (file string, err error)
@@ -132,6 +135,34 @@ func (execTools) Build(ctx context.Context, b Build) (string, error) {
 func (execTools) Scan(ctx context.Context, ref string) error {
 	_, err := run(ctx, "trivy", "image", "--exit-code", "1", "--severity", "HIGH,CRITICAL", "--ignore-unfixed", ref)
 	return err
+}
+
+func (execTools) Findings(ctx context.Context, ref string) (map[string]int, error) {
+	out, err := run(ctx, "trivy", "image", "--quiet", "--format", "json", "--ignore-unfixed", ref)
+	if err != nil {
+		return nil, err
+	}
+	return countFindings([]byte(out))
+}
+
+// countFindings counts trivy's JSON report by severity: the four that
+// matter always there, so a release says "0 critical" and not nothing.
+func countFindings(report []byte) (map[string]int, error) {
+	var r struct {
+		Results []struct {
+			Vulnerabilities []struct{ Severity string }
+		}
+	}
+	if err := json.Unmarshal(report, &r); err != nil {
+		return nil, fmt.Errorf("trivy's report: %w", err)
+	}
+	counts := map[string]int{"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0, "LOW": 0}
+	for _, res := range r.Results {
+		for _, v := range res.Vulnerabilities {
+			counts[v.Severity]++
+		}
+	}
+	return counts, nil
 }
 
 func (execTools) Copy(ctx context.Context, src, dst string) error {
