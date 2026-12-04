@@ -334,6 +334,9 @@ func (r *Runner) existing(ctx context.Context, recorded []releases.Artifact, img
 // scans it, and only when the scan passes tags it <commit>: an image that
 // failed its scan is never found as built.
 func (r *Runner) build(ctx context.Context, img releases.Image, reg, commit, tree string) (string, error) {
+	if why := r.noLogin(reg); why != "" {
+		return "", errors.New(why) // said before a build of minutes, not after it
+	}
 	scratch := reg + "/" + img.Name + ":scan-" + commit
 	digest, err := r.Tools.Build(ctx, Build{Context: filepath.Join(tree, img.Context), Ref: scratch, Revision: commit, Builder: r.Cfg.Builder})
 	if err != nil {
