@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Draft, EnvState, ReleaseJob, ReleaseRow, ReleaseStep, TargetState } from './api/releases.ts';
-import { behindText, bump, checkIcon, cutHint, cutLabel, groupReleases, jobTitle, markClass, nextTag, older, olderFinals, plural, promotion, registryName, releaseBadge, releaseSource, releasePath, repoName, repoNames, sha7, splitParts, splitText, stepLabel, stepState, takenOf } from './releases.ts';
+import { behindText, bump, checkIcon, cutHint, cutLabel, groupReleases, jobTitle, markClass, nextTag, older, olderFinals, plural, promotion, registryName, releaseBadge, releaseSource, artifactLines, installSteps, releasePath, repoName, repoNames, sha7, splitParts, splitText, stepLabel, stepState, takenOf } from './releases.ts';
 
 function row(name: string): ReleaseRow {
   const [, major, minor, patch, rc] = /^v(\d+)\.(\d+)\.(\d+)(?:-rc\.(\d+))?$/.exec(name)!.map(Number);
@@ -232,4 +232,37 @@ test('releaseSource says how a tag came to exist', () => {
     'Made on the forge: this project expects the archives, and the record has none. git-board release cut v1.0.0 finishes it.');
   assert.match(releaseSource({ ...row('v1.0.0'), missing: ['the chart'] }).warn ?? '', /^Incomplete: this project expects the chart/);
   assert.equal(releaseSource({ ...at(rec([forge])), missing: [] }).warn, undefined);
+});
+
+test('artifactLines groups by artifact and place, and keeps two digests apart', () => {
+  const lines = artifactLines([
+    { type: 'archive', name: 'a.tar.gz', digest: 'sha256:aa', place: 'forge', built: true },
+    { type: 'archive', name: 'a.tar.gz', place: 'forge' },
+    { type: 'archive', name: 'a.tar.gz', digest: 'sha256:bb', place: 'forge' },
+    { type: 'archive', name: 'a.tar.gz', digest: 'sha256:aa', place: 's3', url: 'https://cdn/a.tar.gz', built: true },
+    { type: 'archive', name: 'b.tar.gz', place: 'forge' },
+  ]);
+  assert.deepEqual(lines.map((l) => [l.name, l.place, l.digests, l.built, l.unread, l.url]), [
+    ['a.tar.gz', 'forge', ['sha256:aa', 'sha256:bb'], true, false, ''],
+    ['a.tar.gz', 's3', ['sha256:aa'], true, false, 'https://cdn/a.tar.gz'],
+    ['b.tar.gz', 'forge', [], false, true, ''],
+  ]);
+  assert.deepEqual(artifactLines(null), []);
+});
+
+test('installSteps writes a command for each kind it knows', () => {
+  const steps = installSteps(artifactLines([
+    { type: 'image', name: 'frontend', digest: 'sha256:aa', place: 'ghcr.io/o' },
+    { type: 'npm', name: '@epfl/x', version: '1.2.0', place: 'registry.npmjs.org' },
+    { type: 'pypi', name: 'lmc', version: '0.3.1', place: 'pypi.org' },
+    { type: 'archive', name: 'a.tar.gz', digest: 'sha256:cc', place: 's3', url: 'https://cdn/a.tar.gz' },
+    { type: 'archive', name: 'b.tar.gz', place: 'forge' }, // no address: left out
+    { type: 'chart', name: 'chart', place: 'chart' }, // no command known: left out
+  ]));
+  assert.deepEqual(steps, [
+    { title: 'Pull the frontend image', code: 'docker pull ghcr.io/o/frontend@sha256:aa' },
+    { title: 'Install @epfl/x', code: 'npm install @epfl/x@1.2.0' },
+    { title: 'Install lmc', code: 'pip install lmc==0.3.1' },
+    { title: 'Download a.tar.gz', url: 'https://cdn/a.tar.gz', code: 'sha256sum a.tar.gz  # cc' },
+  ]);
 });

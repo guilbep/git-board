@@ -4,7 +4,7 @@
 // of a release's page and its dialogs (ReleasePage.vue, CutReleaseDialog,
 // RollbackDialog): the cut's tag and label, the checks, rollback targets.
 // Pure, no "@/" imports: node runs releases.test.ts on it.
-import type { Draft, EnvState, ReleaseJob, ReleaseRow, ReleaseStep, ReleaseVersion, TargetState } from './api/releases.ts';
+import type { Draft, EnvState, ReleasePublished, ReleaseJob, ReleaseRow, ReleaseStep, ReleaseVersion, TargetState } from './api/releases.ts';
 
 // a release tag: v1.4.20, v1.4.20-rc.2 (release.ParseTag)
 export const tagPattern = /^v(\d+)\.(\d+)\.(\d+)(?:-rc\.(\d+))?$/;
@@ -290,4 +290,66 @@ function source(r: ReleaseRow): ReleaseSource {
     default:
       return { source: 'tag', text: 'tag only' };
   }
+}
+
+// ArtifactLine: one artifact at one place, as the release page lists it.
+export interface ArtifactLine {
+  type: string;
+  name: string;
+  version: string;
+  place: string;
+  url: string;
+  digests: string[]; // two or more: two builds gave two digests
+  built: boolean;
+  unread: boolean; // a file the forge had: no digest read
+}
+
+// artifactLines groups a record's published lines by artifact and place.
+// Two digests of one artifact stay apart in digests: the page says that
+// they differ (ADR 0024, section 5).
+export function artifactLines(published: ReleasePublished[] | null | undefined): ArtifactLine[] {
+  const out: ArtifactLine[] = [];
+  for (const p of published ?? []) {
+    const key = (a: ArtifactLine) => a.type === p.type && a.name === p.name && a.version === (p.version ?? '') && a.place === p.place;
+    let a = out.find(key);
+    if (!a) {
+      a = { type: p.type, name: p.name, version: p.version ?? '', place: p.place, url: '', digests: [], built: false, unread: true };
+      out.push(a);
+    }
+    if (p.url && !a.url) a.url = p.url;
+    if (p.built) a.built = true;
+    if (p.digest) {
+      a.unread = false;
+      if (!a.digests.includes(p.digest)) a.digests.push(p.digest);
+    }
+  }
+  return out;
+}
+
+// installSteps is the default install text of a release, from its
+// artifacts: a command for each kind the page knows, a link for a file.
+export function installSteps(lines: ArtifactLine[]): { title: string; code?: string; url?: string }[] {
+  const steps: { title: string; code?: string; url?: string }[] = [];
+  const seen = new Set<string>();
+  for (const a of lines) {
+    const d = a.digests[0];
+    switch (a.type) {
+      case 'image': {
+        const ref = `${a.place}/${a.name}${d ? '@' + d : ''}`;
+        if (!seen.has(ref)) steps.push({ title: `Pull the ${a.name} image`, code: `docker pull ${ref}` });
+        seen.add(ref);
+        break;
+      }
+      case 'npm':
+        steps.push({ title: `Install ${a.name}`, code: `npm install ${a.name}@${a.version}` });
+        break;
+      case 'pypi':
+        steps.push({ title: `Install ${a.name}`, code: `pip install ${a.name}==${a.version}` });
+        break;
+      case 'archive':
+        if (a.url) steps.push({ title: `Download ${a.name}`, url: a.url, ...(d ? { code: `sha256sum ${a.name}  # ${d.replace(/^sha256:/, '')}` } : {}) });
+        break;
+    }
+  }
+  return steps;
 }

@@ -44,6 +44,17 @@
 
       <div class="gb-cols gb-rel-cols">
         <div class="gb-maincol">
+          <!-- an install page first (ADR 0024, section 8): written from its artifacts -->
+          <section v-if="install.length" aria-labelledby="install">
+            <div class="gb-side-head"><h2 id="install" class="gb-h2">Install</h2></div>
+            <ol class="gb-rel-install">
+              <li v-for="s in install" :key="s.title">
+                <a v-if="safeHref(s.url)" :href="safeHref(s.url)" rel="noopener noreferrer">{{ s.title }}</a><template v-else>{{ s.title }}</template>
+                <pre v-if="s.code" class="gb-mono">{{ s.code }}</pre>
+              </li>
+            </ol>
+          </section>
+
           <section aria-labelledby="notes">
             <div class="gb-side-head">
               <h2 id="notes" class="gb-h2">Notes</h2>
@@ -169,12 +180,20 @@
             </p>
           </section>
 
-          <section v-if="record?.assets?.length" class="gb-side-sec" aria-labelledby="dl">
-            <div class="gb-side-head"><h2 id="dl" class="gb-section-title">Archives</h2></div>
+          <!-- each artifact at each place (ADR 0024): images are above -->
+          <section v-if="files.length" class="gb-side-sec" aria-labelledby="dl">
+            <div class="gb-side-head"><h2 id="dl" class="gb-section-title">Files and packages</h2></div>
             <div class="gb-artifacts">
-              <div v-for="a in record.assets" :key="a.name" class="gb-artifact"><b>{{ a.name }}</b><span class="gb-mono">{{ short(a.sha256) }}</span></div>
+              <div v-for="a in files" :key="a.type + a.name + a.place" class="gb-artifact">
+                <b>{{ a.name }}<template v-if="a.version"> {{ a.version }}</template></b>
+                <span class="gb-mono">
+                  <a v-if="safeHref(a.url)" :href="safeHref(a.url)" rel="noopener noreferrer">{{ a.place }}</a><template v-else>{{ a.place }}</template>
+                  · <template v-if="a.unread">digest not read</template><template v-else>{{ a.digests.map(short).join(' · ') }}</template>
+                  <template v-if="a.built"> · built by git-board</template>
+                </span>
+                <span v-if="a.digests.length > 1" class="gb-note" role="note">Two builds gave two digests.</span>
+              </div>
             </div>
-            <p class="gb-note gb-rel-after">Published on GitHub with the tag; sha256 as in checksums.txt.</p>
           </section>
 
           <section class="gb-side-sec" aria-labelledby="rec">
@@ -230,7 +249,7 @@ import { message } from '@/issue';
 import { debounced, onLive } from '@/live';
 import { initials } from '@/me';
 import { safeHref } from '@/links';
-import { releaseSource, bump, envMark, finalOf, markClass, newest, plural, promotion, registryName, releaseBadge, releasePath, repoNames, runs, sha7, tagPattern } from '@/releases';
+import { artifactLines, installSteps, releaseSource, bump, envMark, finalOf, markClass, newest, plural, promotion, registryName, releaseBadge, releasePath, repoNames, runs, sha7, tagPattern } from '@/releases';
 import { on, when } from '@/when';
 
 const route = useRoute();
@@ -316,6 +335,11 @@ const runsIn = computed(() => {
     return { env, targets, here: targets.some((t) => t.here) };
   }).sort((a, b) => +b.here - +a.here);
 });
+
+// its artifacts at their places, and the install text they make
+const lines = computed(() => artifactLines(record.value?.published));
+const files = computed(() => lines.value.filter((a) => a.type !== 'image' && a.type !== 'chart'));
+const install = computed(() => installSteps(lines.value));
 
 // the record's images, a line each: its registries and digest
 const images = computed(() => {
