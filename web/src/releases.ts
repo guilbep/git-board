@@ -132,9 +132,9 @@ export function stepLabel(s: ReleaseStep, names: Record<string, string> = {}): s
   return s.detail.startsWith('reused ') ? `Image ${s.name} ready` : `Image ${s.name} built and pushed`;
 }
 
-const doing = { deploy: 'Deploying', cut: 'Cutting', promote: 'Promoting', rollback: 'Rolling back' };
-const did = { deploy: 'Deployed', cut: 'Cut', promote: 'Promoted', rollback: 'Rolled back' };
-const what = { deploy: 'deploy', cut: 'cut', promote: 'promotion', rollback: 'rollback' };
+const doing = { deploy: 'Deploying', cut: 'Cutting', promote: 'Promoting', rollback: 'Rolling back', finish: 'Finishing' };
+const did = { deploy: 'Deployed', cut: 'Cut', promote: 'Promoted', rollback: 'Rolled back', finish: 'Finished' };
+const what = { deploy: 'deploy', cut: 'cut', promote: 'promotion', rollback: 'rollback', finish: 'finish' };
 
 // jobTitle: "Deploying dev", "Rolled back prod to v1.4.19", "The cut of
 // v1.4.20 stopped"
@@ -272,7 +272,7 @@ export function releaseSource(r: ReleaseRow): ReleaseSource {
   const s = source(r);
   const missing = r.missing ?? [];
   if (missing.length) {
-    s.warn = `${s.source === 'forge' ? 'Made on the forge' : 'Incomplete'}: this project expects ${missing.join(', ')}, and the record has none. git-board release cut ${r.tag.name} finishes it.`;
+    s.warn = `${s.source === 'forge' ? 'Made on the forge' : 'Incomplete'}: this project expects ${missing.join(', ')}, and the record has none. Finish, or git-board release cut ${r.tag.name}, makes them.`;
   }
   return s;
 }

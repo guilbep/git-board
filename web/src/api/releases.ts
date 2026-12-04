@@ -123,7 +123,7 @@ export interface ReleaseStep {
 }
 
 export interface ReleaseJob {
-  kind: 'deploy' | 'cut' | 'promote' | 'rollback';
+  kind: 'deploy' | 'cut' | 'promote' | 'rollback' | 'finish';
   subject: string; // dev, v1.0.1-rc.1 to stage, prod to v1.0.0, the rc promoted, a cut's tag
   state: 'running' | 'done' | 'failed';
   error?: string;
@@ -257,6 +257,12 @@ export async function promoteRelease(tag: string): Promise<ReleaseJob> {
 }
 
 // tag "": the trunk's head, to the followed environment only
+// finishRelease makes sure of what a release lacks, as `git-board release
+// cut <tag>` does: no tag made, no environment moved.
+export async function finishRelease(tag: string): Promise<ReleaseJob> {
+  return releaseJob(await send<ReleaseJob>('PATCH', tagPath(tag), { body: { state: 'finished' } }))!;
+}
+
 export async function deployEnvironment(env: string, tag = ''): Promise<ReleaseJob> {
   return releaseJob(await send<ReleaseJob>('POST', envPath(env), { body: tag ? { tag } : {} }))!;
 }

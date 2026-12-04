@@ -17,6 +17,7 @@
       <span v-if="badge" :class="['epfl-badge', badge.cls]">{{ badge.text }}</span>
       <div v-if="row" class="gb-titlerow-actions">
         <button v-if="record && !record.yanked" type="button" class="epfl-btn epfl-btn-secondary" :disabled="busy" @click="openYank">Yank…</button>
+        <button v-if="row?.missing?.length && !record?.yanked" type="button" class="epfl-btn epfl-btn-secondary" :disabled="busy" @click="startFinish"><GbIcon name="check" />Finish</button>
         <button v-if="promote" type="button" class="epfl-btn epfl-btn-primary" :disabled="busy" @click="startPromote"><GbIcon name="forward" />Promote to {{ promote.to }} as {{ promote.final }}</button>
       </div>
     </div>
@@ -256,7 +257,7 @@ import GbIcon from '@/components/GbIcon.vue';
 import MarkdownBody from '@/components/MarkdownBody.vue';
 import MarkdownEditor from '@/components/MarkdownEditor.vue';
 import ReleaseJob from '@/components/ReleaseJob.vue';
-import { commentRelease, getRelease, getReleases, promoteRelease, renderMarkdown, setReleaseNotes, yankRelease, type EnvState, type ReleaseDetail, type ReleaseRecord, type ReleaseRow, type Releases } from '@/api';
+import { commentRelease, finishRelease, getRelease, getReleases, promoteRelease, renderMarkdown, setReleaseNotes, yankRelease, type EnvState, type ReleaseDetail, type ReleaseRecord, type ReleaseRow, type Releases } from '@/api';
 import { configModel, loadConfigModel } from '@/configmodel';
 import { message } from '@/issue';
 import { debounced, onLive } from '@/live';
@@ -438,6 +439,17 @@ function startPromote() {
   const t = tag.value;
   void act('top', async () => {
     const job = await promoteRelease(t);
+    watched.value = true;
+    if (data.value) data.value.job = job;
+  });
+}
+
+// Finish builds and records what the release lacks: the job of
+// `git-board release cut <tag>`
+function startFinish() {
+  const t = tag.value;
+  void act('top', async () => {
+    const job = await finishRelease(t);
     watched.value = true;
     if (data.value) data.value.job = job;
   });

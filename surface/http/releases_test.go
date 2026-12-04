@@ -88,9 +88,10 @@ func TestReleases(t *testing.T) {
 			Tag struct{ Name string }
 		}
 		Issues []struct{ Number, Title string }
+		Checks []struct{ Name string } // the base's checks at its commit: none declared here
 	}
 	p := want[page](t, a.do("GET", "/api/releases/v1.0.1-rc.1", nil), 200)
-	if p.Row.Tag.Name != "v1.0.1-rc.1" || p.Issues == nil {
+	if p.Row.Tag.Name != "v1.0.1-rc.1" || p.Issues == nil || p.Checks == nil {
 		t.Fatalf("GET /api/releases/{tag} = %+v", p)
 	}
 	if e := want[apiError](t, a.do("GET", "/api/releases/v9.9.9", nil), 404); e.Code != "not-found" {
@@ -109,6 +110,23 @@ func TestReleases(t *testing.T) {
 	}
 	if e := want[apiError](t, a.do("PATCH", "/api/releases/v1.0.0", map[string]any{"notes": "x"}), 404); e.Code != "not-found" {
 		t.Fatalf("notes on a tag without a record = %+v", e)
+	}
+
+	// Finish, the page's button: the job of `release cut <tag>` on a tag
+	// that exists. v1.0.0 has no record: the job makes it, and no tag.
+	job = want[Job](t, a.do("PATCH", "/api/releases/v1.0.0", map[string]any{"state": "finished"}, "Origin", a.srv.URL), 202)
+	if job.Kind != "finish" || job.Subject != "v1.0.0" || job.State != "running" {
+		t.Fatalf("PATCH state finished = %+v", job)
+	}
+	for deadline := time.Now().Add(20 * time.Second); ; {
+		all = want[releasesBody](t, a.do("GET", "/api/releases", nil), 200)
+		if all.Job != nil && all.Job.State != "running" || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if all.Job == nil || all.Job.Kind != "finish" || all.Job.State != "done" || len(all.Releases) != 2 || all.Releases[1].Record == nil {
+		t.Fatalf("the finish's job = %+v, releases %+v", all.Job, all.Releases)
 	}
 
 	for _, c := range []struct {

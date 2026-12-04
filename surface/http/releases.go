@@ -246,13 +246,13 @@ var errReleasing = &app.Error{Class: app.Busy, Err: errors.New("a release job is
 type patchReleaseReq struct {
 	Tag    string          `path:"tag"`
 	Notes  *string         `json:"notes"`
-	State  string          `json:"state"`  // promoted, yanked
+	State  string          `json:"state"`  // promoted, finished, yanked
 	Reason string          `json:"reason"` // a yank's
 	Adopt  []ship.Proposal `json:"adopt"`  // the commits its overlays run
 }
 
 // patchRelease is route 46: its notes, yanked with a reason, adopted by
-// the overlays running it, or promoted (a job, 202).
+// the overlays running it, or promoted or finished (a job, 202).
 func (s *Server) patchRelease(ctx context.Context, q patchReleaseReq) (any, error) {
 	switch q.State {
 	case "", "yanked":
@@ -267,8 +267,20 @@ func (s *Server) patchRelease(ctx context.Context, q patchReleaseReq) (any, erro
 			_, err := r.Promote(ctx, q.Tag)
 			return "", err
 		})
+	case "finished":
+		// what `git-board release cut <tag>` does: it builds and publishes
+		if err := runsCode(ctx, "releases are finished"); err != nil {
+			return nil, err
+		}
+		if _, err := runner(ctx); err != nil {
+			return nil, err
+		}
+		return s.startJob(ctx, "finish", q.Tag, func(ctx context.Context, r *ship.Runner) (string, error) {
+			_, err := r.Finish(ctx, q.Tag)
+			return "", err
+		})
 	default:
-		return nil, invalid("state", fmt.Errorf("state %q: promoted or yanked", q.State))
+		return nil, invalid("state", fmt.Errorf("state %q: promoted, finished or yanked", q.State))
 	}
 	if q.State == "yanked" && strings.TrimSpace(q.Reason) == "" {
 		return nil, invalid("reason", errors.New("a yank takes a reason"))
