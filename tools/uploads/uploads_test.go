@@ -3,11 +3,14 @@ package uploads
 import (
 	"bytes"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"crypto/sha256"
+	"encoding/hex"
 	"github.com/guilbep/git-board/tools"
 )
 
@@ -117,5 +120,43 @@ func TestFromEnvSendsTheKeysOnlyWhereTheEnvironmentSays(t *testing.T) {
 		if got := map[bool]string{true: st.Endpoint}[ok]; got != tt.want {
 			t.Errorf("%+v, env %q: endpoint %q (on %v), want %q", tt.s, tt.env, st.Endpoint, ok, tt.want)
 		}
+	}
+}
+
+// A release's file goes to a fixed key, with its sha256 kept; Stat reads
+// it back, and says when no file is there.
+func TestReleaseFileAtAFixedKey(t *testing.T) {
+	t.Parallel()
+	objects := map[string]http.Header{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodPut:
+			objects[r.URL.Path] = r.Header.Clone()
+		case http.MethodHead:
+			h, ok := objects[r.URL.Path]
+			if !ok {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			w.Header().Set("X-Amz-Meta-Sha256", h.Get("X-Amz-Meta-Sha256"))
+		}
+	}))
+	t.Cleanup(srv.Close)
+	s := &Store{Endpoint: srv.URL, Region: "us-east-1", Bucket: "b", AccessKey: "k", SecretKey: "s",
+		PublicURL: "https://cdn.example", Prefix: "git-board/app", Client: srv.Client()}
+	k := s.ReleaseKey("v1.0.0", "app_linux_amd64.tar.gz")
+	if k != "git-board/app/releases/v1.0.0/app_linux_amd64.tar.gz" {
+		t.Fatalf("key %q", k)
+	}
+	if _, ok, err := s.Stat(t.Context(), k); ok || err != nil {
+		t.Fatalf("Stat before = %v, %v", ok, err)
+	}
+	url, err := s.PutAt(t.Context(), k, []byte("archive"), "application/gzip")
+	if err != nil || url != "https://cdn.example/"+k {
+		t.Fatalf("PutAt = %q, %v", url, err)
+	}
+	sum := sha256.Sum256([]byte("archive"))
+	if sha, ok, err := s.Stat(t.Context(), k); !ok || err != nil || sha != hex.EncodeToString(sum[:]) {
+		t.Errorf("Stat = %q, %v, %v", sha, ok, err)
 	}
 }
