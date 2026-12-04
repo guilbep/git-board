@@ -122,10 +122,11 @@ const who = (t: ForgeToken) =>
 // whose the forge says it is. Never the token.
 function line(t: ForgeToken): string {
   if (!t.found) return 'none found: add one above';
-  if (t.error) return `found (${t.source}), but the forge refused it: ${t.error}`;
+  if (t.error) return `found (${t.source}), but the forge refused it: ${t.error}. Log in again, or add a token.`;
   if (t.owner && t.login && t.owner.toLowerCase() !== t.login.toLowerCase()) return `found (${t.source}), but it is ${t.owner}'s`;
   if (t.owner) return `found (${t.source}), it is ${t.owner}'s`;
-  return `found (${t.source})`;
+  // found is not good: only Check asks the forge
+  return `found (${t.source}), not checked: Check asks the forge if it takes it`;
 }
 
 async function load(check = false) {
