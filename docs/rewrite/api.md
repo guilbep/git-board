@@ -240,7 +240,7 @@ opened it, you are assigned).
 |---|---|---|---|
 | 15 | `GET /api/labels` | `filter` | `{"items": [label count]}`, as `labels --json` |
 | 16 | `GET /api/fields` | | `{name: field}` |
-| 17 | `GET /api/people` | | `{"items": [person]}`, as `me --ls --json`: persons that share an account are one item |
+| 17 | `GET /api/people` | | `{"items": [person]}`, as `me --ls --json`: every person, as themselves |
 | 70 | `GET /api/people/all` | | `{"items": [listed person], "servers": [host]}`: every person with its own `accounts`, `shown_as` (the person it shows as, when it shares an account with them) and `you`; `servers` are where an account can be found by its login: the board's forges and github.com |
 | 71 | `POST /api/people/{id}/accounts` | `{server, login}` | the same as 70. Asks the forge once who the login is: a forge of the board with its posting account's token, github.com with none. Writes `add-account` |
 | 72 | `DELETE /api/people/{id}/accounts/{server}/{account}` | | the same as 70. Writes `remove-account` |

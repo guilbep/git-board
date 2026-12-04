@@ -363,10 +363,14 @@ func Read(ctx context.Context, b *kernel.Board, m Avatars) (Directory, error) {
 	d.groups()
 	for id := range d.ByID {
 		d.logins[id] = Person{Accounts: d.accounts(id)}.Logins()
-		d.names[id] = append([]string{d.ByID[d.First(id)].Name}, d.logins[id]...)
-		if f := d.First(id); f != id && d.ByID[id].Name != d.ByID[f].Name {
-			d.names[id] = append(d.names[id], d.ByID[id].Name)
+		names := []string{}
+		for _, m := range d.Group(id) { // the first's name first
+			if n := d.ByID[m].Name; !slices.Contains(names, n) {
+				names = append(names, n)
+			}
 		}
+		d.names[id] = append([]string{names[0]}, d.logins[id]...)
+		d.names[id] = append(d.names[id], names[1:]...)
 	}
 	return d, nil
 }
@@ -379,7 +383,21 @@ func (d Directory) Who(id kernel.ID) Who {
 	}
 	p := d.ByID[d.First(id)]
 	p.Accounts = d.accounts(id)
-	w := Who{ID: p.ID, Name: p.Name, AvatarURL: p.Avatar(d.Avatars)}
+	return who(p, d.Avatars)
+}
+
+// Own is person id as themselves, whatever group they are in: the list
+// one chooses who to write as from names every person.
+func (d Directory) Own(id kernel.ID) Who {
+	p, ok := d.ByID[id]
+	if !ok {
+		return d.Who(id)
+	}
+	return who(p, d.Avatars)
+}
+
+func who(p Person, m Avatars) Who {
+	w := Who{ID: p.ID, Name: p.Name, AvatarURL: p.Avatar(m)}
 	if ls := p.Logins(); len(ls) > 0 {
 		w.Login = ls[0]
 	}

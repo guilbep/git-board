@@ -537,3 +537,37 @@ func TestConditionalReads(t *testing.T) {
 		t.Errorf("If-None-Match sent: %q, want none then \"v1\"", sent)
 	}
 }
+
+// User says who a login is, through the forge's token; PublicUser asks
+// github.com with none. A login nobody has is ErrNotFound.
+func TestUser(t *testing.T) {
+	t.Parallel()
+	a := newHub(t, fake.New("github.com/r")).adapter(t)
+	if got, err := a.User(t.Context(), "Ann"); err != nil || got != ann {
+		t.Fatalf("User(Ann) = %+v, %v", got, err)
+	}
+	if _, err := a.User(t.Context(), "nobody"); !errors.Is(err, forge.ErrNotFound) {
+		t.Fatalf("User(nobody) = %v, want not found", err)
+	}
+
+	pub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "" {
+			t.Error("PublicUser sent a token")
+		}
+		if r.URL.Path != "/users/ann" {
+			http.Error(w, `{"message":"Not Found"}`, http.StatusNotFound)
+			return
+		}
+		fmt.Fprint(w, `{"id": 7, "login": "ann"}`)
+	}))
+	defer pub.Close()
+	if got, err := PublicUser(t.Context(), pub.URL, "ann"); err != nil || got != ann {
+		t.Fatalf("PublicUser(ann) = %+v, %v", got, err)
+	}
+	if _, err := PublicUser(t.Context(), pub.URL, "nobody"); !errors.Is(err, forge.ErrNotFound) {
+		t.Fatalf("PublicUser(nobody) = %v, want not found", err)
+	}
+	if _, err := PublicUser(t.Context(), "https://evil.example", "ann"); err == nil {
+		t.Fatal("PublicUser asked a host that isn't GitHub's")
+	}
+}

@@ -489,3 +489,17 @@ func TestLabelWithoutColor(t *testing.T) {
 		t.Fatalf("labels %+v, %v", got, err)
 	}
 }
+
+// User says who a login is, with the picture GitLab has for them; a login
+// nobody has is ErrNotFound.
+func TestUser(t *testing.T) {
+	t.Parallel()
+	_, a := serve(t, fake.New("example.com/p"), "p")
+	got, err := a.User(t.Context(), "Ann")
+	if want := (forge.Account{ID: ann.ID, Login: ann.Login, Avatar: "https://example.com/uploads/-/system/user/avatar/7/avatar.png"}); err != nil || got != want {
+		t.Fatalf("User(Ann) = %+v, %v", got, err)
+	}
+	if _, err := a.User(t.Context(), "nobody"); !errors.Is(err, forge.ErrNotFound) {
+		t.Fatalf("User(nobody) = %v, want not found", err)
+	}
+}

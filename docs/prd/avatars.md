@@ -47,7 +47,7 @@ shows it, but no server code ever fills it.
 | Question | Decision |
 |---|---|
 | Where the picture comes from | 1. the person's **github.com account** (by numeric id); 2. **Gravatar**, by email, only if switched on; 3. **initials**, as today |
-| GitLab | a pull keeps the `avatar_url` GitLab gives for an account, when it is on the forge's own host (data-model.md, People). The page loads it through `/api/media`, with the forge's token, as it loads an issue's pictures: a GitLab that asks for a login serves it too. A person joined to a github.com account (Settings › People) shows that account's picture first |
+| GitLab | a pull keeps the `avatar_url` GitLab gives for an account, when it is on the forge's own host (data-model.md, People). The page loads it through `/api/media`, which sends the forge's token, as it loads an issue's pictures. Not tried on a GitLab that asks for a login: a picture that does not load shows initials. A person joined to a github.com account (Settings › People) shows that account's picture first |
 | GitHub Enterprise | no picture yet: initials |
 | Who computes the URL | the **server**, into `store.Person.avatar_url`, everywhere `personOf` makes a person. The email never goes to the page; the page only renders what it gets |
 | The setting | git config **`board.avatars`**: `forge` (unset means this), `gravatar` (forge, then Gravatar), `none` (initials only). Per person, like `board.view`; `--global` for every repository |

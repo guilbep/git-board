@@ -56,10 +56,8 @@ func (s *Service) List(ctx context.Context) ([]Who, error) {
 		return nil, err
 	}
 	out := make([]Who, 0, len(d.ByID))
-	for id := range d.ByID {
-		if d.First(id) == id { // one human once
-			out = append(out, d.Who(id))
-		}
+	for id := range d.ByID { // every person, as themselves: the list to choose from
+		out = append(out, d.Own(id))
 	}
 	slices.SortFunc(out, func(x, y Who) int { return cmp.Or(cmp.Compare(x.Name, y.Name), cmp.Compare(x.ID, y.ID)) })
 	return out, nil
@@ -131,11 +129,8 @@ func (s *Service) Everyone(ctx context.Context) ([]Listed, error) {
 	}
 	out := make([]Listed, 0, len(d.ByID))
 	for id, p := range d.ByID {
-		l := Listed{Who: d.Who(id), Accounts: p.Accounts, You: id == s.Me}
-		l.ID, l.Name = id, p.Name
-		if ls := p.Logins(); len(ls) > 0 {
-			l.Login = ls[0]
-		}
+		l := Listed{Who: d.Own(id), Accounts: p.Accounts, You: id == s.Me}
+		l.AvatarURL = d.Who(id).AvatarURL // the picture every list shows for them
 		if f := d.First(id); f != id {
 			l.ShownAs = f
 		}

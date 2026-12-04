@@ -788,8 +788,9 @@ for each person:
   accounts from one.
 
 A GitLab account shows the picture GitLab has for it, after a pull that
-meets the account. The page loads it through git-board's server, with the
-forge's token. `git config board.avatars none` shows initials only.
+meets the account, or after Add an account with their GitLab login. The
+page loads it through git-board's server, which sends the forge's token.
+A picture that does not load shows initials. `git config board.avatars none` shows initials only.
 
 Nothing here is in `.git-board.toml`: people are kept with the board, in
 `refs/board/person`.

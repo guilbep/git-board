@@ -585,10 +585,12 @@ Persons that hold the same account are one human. The rule goes through
 every link: if A shares an account with B, and B another with C, the three
 are one group.
 
-- **A surface shows a group as one person**: the one whose id sorts
-  first, in byte order, with that person's name and the accounts of all.
-  A list of people holds the group once. `author:` matches any name or
-  login of the group.
+- **A surface shows a group as one person**: the author of an issue or a
+  comment shows as the one whose id sorts first, in byte order, with that
+  person's name and the accounts of all. `author:` matches any name or
+  login of the group, and `assignee:@me` any login of yours.
+- **The list one chooses who to write as from** (`me --ls`, route 17)
+  names every person as themselves.
 - **Nothing is rewritten.** Each person keeps its operations, and each
   operation keeps its author.
 - **Saying that two persons are one** writes `add-account` on each, for

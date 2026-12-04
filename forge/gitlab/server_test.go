@@ -78,6 +78,20 @@ func (s *server) routes() http.Handler {
 			reply(w, 401, map[string]string{"message": "401 Unauthorized"})
 		}
 	})
+	// who a login is: ann alone, with her picture, to a known token
+	m.HandleFunc("GET /api/v4/users", func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := s.account(r); !ok {
+			reply(w, 401, map[string]string{"message": "401 Unauthorized"})
+			return
+		}
+		out := []map[string]any{}
+		if strings.EqualFold(r.URL.Query().Get("username"), ann.Login) {
+			u := userJSON(ann)
+			u["avatar_url"] = "https://example.com/uploads/-/system/user/avatar/7/avatar.png"
+			out = append(out, u)
+		}
+		reply(w, 200, out)
+	})
 	p := "/api/v4/projects/{project}"
 	s.handle(m, "GET "+p, s.project)
 	s.handle(m, "GET "+p+"/issues", s.list)

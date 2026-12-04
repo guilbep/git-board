@@ -1,14 +1,21 @@
 package httpapi
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/guilbep/git-board/app"
 	"github.com/guilbep/git-board/domain/people"
+	"github.com/guilbep/git-board/forge"
+	"github.com/guilbep/git-board/forge/fake"
 )
 
 // Settings › People: an account added by its login, asked of github.com
@@ -36,7 +43,19 @@ func TestPeopleAccounts(t *testing.T) {
 	app.GitHubAPI = hub.URL
 	t.Cleanup(func() { app.GitHubAPI = was })
 
-	dir, _ := newBoard(t)
+	dir, ids := newBoard(t)
+	// the board's own forge answers for its host, with its token: here a
+	// fake that knows ben, and the picture GitLab has for him
+	const pic = "https://gitlab.example.org/uploads/-/system/user/avatar/7/avatar.png"
+	toml := boardToml + "\n[forges.gl]\nkind = \"gitlab\"\nhost = \"gitlab.example.org\"\nproject = \"9\"\nsync = true\n"
+	if err := os.WriteFile(filepath.Join(dir, ".git-board.toml"), []byte(toml), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gl := fake.New("gitlab.example.org/9")
+	gl.Users(forge.Account{ID: "7", Login: "benjamin.botros", Avatar: pic})
+	opened := app.OpenForge
+	app.OpenForge = func(context.Context, forge.Table) (forge.Forge, error) { return gl, nil }
+	t.Cleanup(func() { app.OpenForge = opened })
 	a := newAPI(t, dir)
 	all := func() everyoneRes { return want[everyoneRes](t, a.do("GET", "/api/people/all", nil), 200) }
 	byName := func(res everyoneRes, name string) people.Listed {
@@ -65,7 +84,16 @@ func TestPeopleAccounts(t *testing.T) {
 	if len(ben.Accounts) != 1 || ben.Accounts[0] != (people.Account{Server: "github.com", ID: "77", Login: "BenBotros"}) || !strings.Contains(ben.AvatarURL, "/u/77?") || asked != 1 {
 		t.Fatalf("ben = %+v after %d requests", ben, asked)
 	}
+	// his GitLab account, asked of the board's forge: its picture comes with it
+	res = want[everyoneRes](t, a.do("POST", "/api/people/"+string(ben.ID)+"/accounts", map[string]any{"server": "gitlab.example.org", "login": "benjamin.botros"}), 200)
+	if ben = byName(res, "benjamin.botros"); len(ben.Accounts) != 2 || ben.Accounts[1] != (people.Account{Server: "gitlab.example.org", ID: "7", Login: "benjamin.botros", Avatar: pic}) || asked != 1 {
+		t.Fatalf("ben = %+v after %d requests to github.com", ben, asked)
+	}
+	if !slices.Contains(first.Servers, "gitlab.example.org") {
+		t.Errorf("servers = %v, want the board's forge", first.Servers)
+	}
 	for _, bad := range []map[string]any{
+		{"server": "gitlab.example.org", "login": "nobody"},
 		{"server": "github.com", "login": "nobody"},
 		{"server": "gitlab.example.org", "login": "ben"},
 		{"server": "github.com", "login": "a/b"},
@@ -89,11 +117,31 @@ func TestPeopleAccounts(t *testing.T) {
 			hidden = p
 		}
 	}
-	if shown.Name != "Ada B." || shown.ShownAs != "" || hidden.ShownAs != lo || len(shown.Accounts) != 2 || len(hidden.Accounts) != 2 {
+	if shown.Name != "Ada B." || shown.ShownAs != "" || hidden.ShownAs != lo || len(shown.Accounts) != 3 || len(hidden.Accounts) != 3 {
 		t.Fatalf("after the join: shown %+v, hidden %+v", shown, hidden)
 	}
-	if list := want[items[people.Who]](t, a.do("GET", "/api/people", nil), 200); len(list.Items) != 1 || list.Items[0].ID != lo || list.Items[0].Name != "Ada B." {
-		t.Fatalf("GET /api/people = %+v, want the two as one", list.Items)
+	// what Ada wrote shows as the one human, with a picture, whichever of
+	// the two persons she is; the list to choose who writes keeps both
+	type authored struct {
+		Author people.Who `json:"author"`
+		Events []struct {
+			Author people.Who `json:"author"`
+		} `json:"events"`
+	}
+	th := want[authored](t, a.do("GET", "/api/issues/"+string(ids[0]), nil), 200)
+	if th.Author.ID != lo || th.Author.Name != "Ada B." || th.Author.AvatarURL == "" {
+		t.Fatalf("the issue's author = %+v, want the one human %s", th.Author, lo)
+	}
+	for _, e := range th.Events {
+		if e.Author.ID != lo || e.Author.AvatarURL != th.Author.AvatarURL {
+			t.Fatalf("an event's author = %+v, want %s", e.Author, lo)
+		}
+	}
+	if list := want[items[people.Who]](t, a.do("GET", "/api/people", nil), 200); len(list.Items) != 2 {
+		t.Fatalf("GET /api/people = %+v, want both persons, to choose from", list.Items)
+	}
+	if n := len(want[issuePage](t, a.do("GET", "/api/issues?filter="+url.QueryEscape("author:BenBotros"), nil), 200).Items); n == 0 {
+		t.Error("author:BenBotros finds nothing Ada wrote, though they are one human")
 	}
 	if r := a.do("POST", "/api/people/"+string(ada.ID)+"/same", map[string]any{"other": ada.ID}); r.StatusCode < 400 || r.StatusCode >= 500 {
 		t.Errorf("a person joined to themselves: %d", r.StatusCode)

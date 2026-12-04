@@ -67,7 +67,7 @@
             <div>
               <label class="pp-label" for="pp-login">Their login there</label>
               <input id="pp-login" v-model.trim="draft.login" class="epfl-input" type="text" autocomplete="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-form-type="other" placeholder="like ada" required />
-              <p class="pp-note">git-board asks {{ draft.server }} once who this login is, and keeps the account's id: a renamed login is then followed.</p>
+              <p class="pp-note">git-board asks {{ draft.server }} once who this login is, and keeps the account's id: a renamed login is then followed. If another person has this account already, the two then show as one.</p>
             </div>
           </div>
           <div v-else class="pp-fields">

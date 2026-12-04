@@ -40,6 +40,7 @@ func newHub(t *testing.T, f *fake.Forge) *hub {
 	mux := http.NewServeMux()
 	for pattern, fn := range map[string]func(http.ResponseWriter, *http.Request, forge.Forge){
 		"GET /user":                                      h.user,
+		"GET /users/{login}":                             h.userByLogin,
 		"GET /repos/{o}/{r}":                             h.repo,
 		"GET /repos/{o}/{r}/issues":                      h.list,
 		"POST /repos/{o}/{r}/issues":                     h.create,
@@ -134,6 +135,15 @@ func (h *hub) auth(r *http.Request) (forge.Forge, bool) {
 func (h *hub) user(w http.ResponseWriter, r *http.Request, ff forge.Forge) {
 	me, _ := ff.Me(r.Context())
 	write(w, http.StatusOK, userJSON(me))
+}
+
+// userByLogin is who a login is: ann alone.
+func (h *hub) userByLogin(w http.ResponseWriter, r *http.Request, _ forge.Forge) {
+	if !strings.EqualFold(r.PathValue("login"), ann.Login) {
+		write(w, http.StatusNotFound, map[string]string{"message": "Not Found"})
+		return
+	}
+	write(w, http.StatusOK, userJSON(ann))
 }
 
 func (h *hub) repo(w http.ResponseWriter, r *http.Request, ff forge.Forge) {
