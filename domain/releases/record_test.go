@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -252,7 +253,7 @@ func TestPublished(t *testing.T) {
 		{Type: "chart", Name: "chart", Version: "v1.4.20", Digest: "sha256:cc", Place: "chart"},
 		{Type: "archive", Name: "app.tar.gz", Digest: "sha256:ab", Place: "forge", Built: true},
 		npm, again}
-	if err != nil || !slices.Equal(got.Published, want) {
+	if err != nil || !reflect.DeepEqual(got.Published, want) {
 		t.Fatalf("Published = %+v, %v", got.Published, err)
 	}
 	bad := []kernel.Entry{{ID: "a:0", Op: s.op("create", Data{Commit: commit})}, {ID: "a:1", Op: s.op("published", Data{Name: "x"})}}
@@ -261,5 +262,77 @@ func TestPublished(t *testing.T) {
 	}
 	if err := s.Publish(t.Context(), strings.Repeat("0", 40), npm); err == nil {
 		t.Error("a publish on no record was taken")
+	}
+}
+
+// A published line keeps one signature per writer: a second writer of a
+// line the record has adds its own, on a create's line too, and a writer
+// who signed it writes nothing more.
+func TestPublishedSignatures(t *testing.T) {
+	t.Parallel()
+	alice, bob := board(t)
+	ctx := t.Context()
+	r, err := alice.Create(ctx, Record{Commit: commit, Assets: []Asset{{Name: "app.tar.gz", SHA256: "ab"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := Published{Type: "archive", Name: "app.tar.gz", Digest: "sha256:ab", Place: "forge", Built: true}
+	signed := func(sig string) Published {
+		p := line
+		p.Sigs = []Signature{{Sig: sig}}
+		return p
+	}
+	ops := func() int {
+		t.Helper()
+		e, err := Kind.Get(ctx, alice.Board, kernel.ID(r.ID))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return int(e.Clock)
+	}
+	for _, step := range []struct {
+		who  *Service
+		p    Published
+		want int // the record's writes after it, its create one
+	}{
+		{alice, line, 1},         // the create's line, unsigned: nothing to add
+		{alice, signed("a1"), 2}, // her signature of the create's line
+		{alice, signed("a2"), 2}, // signed by her already: another signing is no news
+		{bob, signed("b1"), 3},   // a second writer
+		{bob, line, 3},
+	} {
+		if err := step.who.Publish(ctx, r.ID, step.p); err != nil {
+			t.Fatal(err)
+		}
+		if got := ops(); got != step.want {
+			t.Fatalf("after %+v: %d writes, want %d", step.p, got, step.want)
+		}
+	}
+	got, _, err := alice.For(ctx, commit)
+	want := []Signature{{By: string(alice.Me), Sig: "a1", Built: true}, {By: string(bob.Me), Sig: "b1", Built: true}}
+	if err != nil || len(got.Published) != 1 || !reflect.DeepEqual(got.Published[0].Sigs, want) {
+		t.Fatalf("Published = %+v, %v", got.Published, err)
+	}
+}
+
+// What a signature signs names the commit and every field that tells a
+// line from another, and whether the signer built it.
+func TestPublishedPayload(t *testing.T) {
+	t.Parallel()
+	p := Published{Type: "image", Name: "frontend", Version: "v1", Digest: "sha256:aa", Place: "ghcr.io/x", URL: "https://x"}
+	got, err := p.Payload(commit, true)
+	want := "git-board-release/v1\ncommit " + commit + "\ntype image\nname frontend\nversion v1\ndigest sha256:aa\nplace ghcr.io/x\nbuilt true\n"
+	if err != nil || string(got) != want {
+		t.Errorf("Payload = %q, %v", got, err)
+	}
+	if other, _ := p.Payload(commit, false); string(other) == want {
+		t.Error("built or not sign the same")
+	}
+	noDigest, broken := p, p
+	noDigest.Digest, broken.Name = "", "a\ndigest sha256:bb"
+	for _, bad := range []Published{noDigest, broken} {
+		if _, err := bad.Payload(commit, true); err == nil {
+			t.Errorf("%+v was signed", bad)
+		}
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -75,6 +76,35 @@ type Published struct {
 	Place   string `json:"place"` // a registry, "forge", "chart"
 	URL     string `json:"url,omitempty"`
 	Built   bool   `json:"built,omitempty"` // git-board built it from the commit
+	// Sigs are the signatures of the line, one per writer: the latest of each.
+	Sigs []Signature `json:"sigs,omitempty"`
+}
+
+// Signature is one writer's signature of a published line (ADR 0024,
+// section 7), over Payload: nothing in it names its signer, the signers
+// file does (proof.VerifyAs).
+type Signature struct {
+	By    string `json:"by"` // the operation's author, a person's id
+	Sig   string `json:"sig"`
+	Built bool   `json:"built,omitempty"` // the signer built the artifact from the commit
+}
+
+// Payload is what a signature of the line signs: the record's commit, the
+// line's type, name, version, digest and place, and whether the signer
+// built it. A line with no digest says nothing a signature can vouch for,
+// and a field holding a newline could read as another line: both are
+// refused.
+func (p Published) Payload(commit string, built bool) ([]byte, error) {
+	if p.Digest == "" {
+		return nil, fmt.Errorf("%s at %s has no digest to sign", p.Name, p.Place)
+	}
+	fields := []string{"commit " + commit, "type " + p.Type, "name " + p.Name, "version " + p.Version, "digest " + p.Digest, "place " + p.Place, fmt.Sprintf("built %t", built)}
+	for _, f := range fields {
+		if strings.ContainsAny(f, "\n\r") {
+			return nil, fmt.Errorf("%s at %s: a line break in %q", p.Name, p.Place, f)
+		}
+	}
+	return []byte("git-board-release/v1\n" + strings.Join(fields, "\n") + "\n"), nil
 }
 
 // Record is a release's page, as surfaces show it: its people by name.
@@ -146,12 +176,13 @@ type Data struct {
 	Digest  string `json:"digest,omitempty"`
 	Place   string `json:"place,omitempty"`
 	Built   bool   `json:"built,omitempty"`
+	Sig     string `json:"sig,omitempty"` // the author's signature of the line
 }
 
 // Kind is the release kind.
 var Kind = kernel.Define(kernel.Spec[State, State]{
 	Name:  "release",
-	Rev:   3, // 2: an unknown operation is skipped; 3: named and published (ADR 0024)
+	Rev:   4, // 2: an unknown operation is skipped; 3: named and published; 4: a published line's signatures (ADR 0024)
 	New:   func(id kernel.ID) State { return State{ID: id} },
 	Apply: apply,
 	Index: func(s *State) kernel.Doc[State] {
@@ -217,8 +248,16 @@ func apply(s *State, e kernel.Entry) error {
 		switch {
 		case p.Type == "" || p.Name == "" || p.Place == "":
 			return fmt.Errorf("%w: release %s, operation %s: published needs a type, a name and a place", ErrBad, s.ID, e.ID)
-		case !slices.ContainsFunc(s.Published, p.same):
-			s.Published = append(s.Published, p)
+		default:
+			i := slices.IndexFunc(s.Published, p.same)
+			if i < 0 {
+				s.Published, i = append(s.Published, p), len(s.Published)
+			}
+			if d.Sig != "" { // a second writer of one line adds its signature
+				sig := Signature{By: e.Author, Sig: d.Sig, Built: d.Built}
+				sigs := slices.DeleteFunc(slices.Clone(s.Published[i].Sigs), func(x Signature) bool { return x.By == sig.By })
+				s.Published[i].Sigs = append(sigs, sig)
+			}
 		}
 	}
 	return nil
@@ -231,7 +270,7 @@ func (p Published) same(x Published) bool {
 }
 
 // published is the create's artifacts, chart and assets as published
-// lines, then the operations'.
+// lines, signed as the operations sign them, then the operations'.
 func (s State) published() []Published {
 	var out []Published
 	for _, a := range s.Artifacts {
@@ -248,7 +287,9 @@ func (s State) published() []Published {
 		out = append(out, Published{Type: "archive", Name: a.Name, Digest: d, Place: "forge", Built: true}) // only a cut writes assets
 	}
 	for _, p := range s.Published {
-		if !slices.ContainsFunc(out, p.same) {
+		if i := slices.IndexFunc(out, p.same); i >= 0 {
+			out[i].Sigs = p.Sigs
+		} else {
 			out = append(out, p)
 		}
 	}
@@ -385,13 +426,24 @@ func (s *Service) Name(ctx context.Context, id string, n Named) error {
 }
 
 // Publish records that one artifact of the record with this id is at one
-// place. A line the record has already writes nothing.
+// place, with p's first signature when it has one: Me's. A line the
+// record has already writes nothing, unless it brings Me's signature to a
+// line Me hasn't signed: a signature differs at each signing, so it is
+// never what tells two apart.
 func (s *Service) Publish(ctx context.Context, id string, p Published) error {
 	r, err := s.byID(ctx, id)
-	if err != nil || slices.ContainsFunc(r.Published, p.same) {
+	if err != nil {
 		return err
 	}
-	return s.edit(ctx, id, s.op("published", Data{Type: p.Type, Name: p.Name, Version: p.Version, Digest: p.Digest, Place: p.Place, URL: p.URL, Built: p.Built}))
+	sig := ""
+	if len(p.Sigs) > 0 {
+		sig = p.Sigs[0].Sig
+	}
+	if i := slices.IndexFunc(r.Published, p.same); i >= 0 &&
+		(sig == "" || slices.ContainsFunc(r.Published[i].Sigs, func(x Signature) bool { return x.By == string(s.Me) })) {
+		return nil
+	}
+	return s.edit(ctx, id, s.op("published", Data{Type: p.Type, Name: p.Name, Version: p.Version, Digest: p.Digest, Place: p.Place, URL: p.URL, Built: p.Built, Sig: sig}))
 }
 
 // byID is the record with this id, as shown: an error if none is.

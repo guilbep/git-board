@@ -756,7 +756,7 @@ first pack's hash. Its six operations, which git-board reads:
 | `comment` | `message` | adds a comment |
 | `yank` | `reason` | marks the release yanked |
 | `named` | `tag`, `source`, and for a forge's release `forge`, `url`, `author`, `date` | says how a tag on the commit came to exist |
-| `published` | `type`, `name`, `version`, `digest`, `place`, `url`, `built` | says one artifact is at one place |
+| `published` | `type`, `name`, `version`, `digest`, `place`, `url`, `built`, `sig` | says one artifact is at one place, signed by its writer |
 
 - The first operation must be `create`, with a `commit`; a second `create`
   is an error. An empty `message` or `reason` is an error.
@@ -777,6 +777,13 @@ first pack's hash. Its six operations, which git-board reads:
   release has adds nothing. Two digests of one artifact are two lines,
   both kept. `built` is true when git-board built the artifact from the
   commit.
+- `sig` is the writer's SSH signature of the line, in the namespace
+  `git-board-release`. It signs `git-board-release/v1`, then one line each
+  for the `commit`, `type`, `name`, `version`, `digest`, `place` and
+  `built`, as `<field> <value>`. A line keeps one signature per writer,
+  the latest. A second `published` of a line the release has adds only
+  its signature. A line with no digest is never signed. Nothing in the
+  operation names the signer: the signers file on the base branch does.
 - The `create`'s `artifacts`, `chart` and `assets` read as `published`
   lines, before the others: an image at its registry, the chart at
   `chart`, an archive at `forge` with its `sha256:` digest, built: only a
