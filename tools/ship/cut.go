@@ -361,6 +361,18 @@ func (r *Runner) finish(ctx context.Context, t releases.Tag, d Draft, where map[
 		return err
 	}
 	placed := r.placed
+	// no binaries: the forge's release is still the cut's to publish, with
+	// its notes and no file, so the release is there without a sync. A
+	// forge that refuses (no token) doesn't undo a cut that is made: the
+	// step says why, and a sync publishes it later.
+	if len(r.Cfg.Binaries) == 0 && r.Forge != "" {
+		_ = r.do("publish", func() (string, error) {
+			if _, err := r.Tools.Publish(ctx, t.Name, cmp.Or(notes, d.Notes, rec.Notes), nil); err != nil {
+				return fmt.Sprintf("not published on %s: %v. A sync publishes it.", r.Forge, err), nil
+			}
+			return t.Name + " on " + r.Forge, nil
+		})
+	}
 	return r.do("record", func() (string, error) {
 		detail := "kept " + rec.ID[:min(7, len(rec.ID))]
 		if !recorded {
