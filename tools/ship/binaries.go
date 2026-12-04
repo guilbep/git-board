@@ -17,7 +17,9 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/guilbep/git-board/domain/releases"
 	"github.com/guilbep/git-board/forge"
@@ -212,10 +214,27 @@ func goBuild(ctx context.Context, dir, pkg, name, version, platform string) erro
 			}
 		}
 	}
-	if goos == "windows" {
-		return zipDir(stage+".zip", stage)
+	// the commit's date, as SOURCE_DATE_EPOCH would be
+	out, err := Git(ctx, dir, "log", "-1", "--format=%ct")
+	if err != nil {
+		return err
 	}
-	return tarDir(stage+".tar.gz", stage)
+	secs, _ := strconv.ParseInt(out, 10, 64)
+	if goos == "windows" {
+		return zipDir(stage+".zip", stage, time.Unix(secs, 0))
+	}
+	return tarDir(stage+".tar.gz", stage, time.Unix(secs, 0))
+}
+
+// An archive holds nothing of the machine or the hour that built it: two
+// builds of one commit by one Go are the same bytes, so a second party
+// who rebuilds a release gets its digest (ADR 0024, section 7). Each
+// file is dated when, owned by no one, and 0755 when it runs, else 0644.
+func archiveMode(fi fs.FileInfo) fs.FileMode {
+	if fi.Mode()&0o111 != 0 {
+		return 0o755
+	}
+	return 0o644
 }
 
 // walkFiles calls fn with each regular file under dir: its path in the
@@ -239,7 +258,7 @@ func walkFiles(dir string, fn func(name string, fi fs.FileInfo, src io.Reader) e
 	})
 }
 
-func tarDir(out, dir string) error {
+func tarDir(out, dir string, when time.Time) error {
 	f, err := os.Create(out)
 	if err != nil {
 		return err
@@ -252,7 +271,7 @@ func tarDir(out, dir string) error {
 		if err != nil {
 			return err
 		}
-		h.Name = name
+		*h = tar.Header{Typeflag: tar.TypeReg, Name: name, Size: h.Size, Mode: int64(archiveMode(fi)), ModTime: when}
 		if err := tw.WriteHeader(h); err != nil {
 			return err
 		}
@@ -268,7 +287,7 @@ func tarDir(out, dir string) error {
 	return gz.Close()
 }
 
-func zipDir(out, dir string) error {
+func zipDir(out, dir string, when time.Time) error {
 	f, err := os.Create(out)
 	if err != nil {
 		return err
@@ -280,7 +299,8 @@ func zipDir(out, dir string) error {
 		if err != nil {
 			return err
 		}
-		h.Name, h.Method = name, zip.Deflate
+		h.Name, h.Method, h.Modified = name, zip.Deflate, when.UTC()
+		h.SetMode(archiveMode(fi))
 		w, err := zw.CreateHeader(h)
 		if err != nil {
 			return err
