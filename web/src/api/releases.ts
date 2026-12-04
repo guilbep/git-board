@@ -314,3 +314,21 @@ export function commentRelease(tag: string, body: string): Promise<object> {
 export function yankRelease(tag: string, reason: string): Promise<object> {
   return send('PATCH', tagPath(tag), { body: { state: 'yanked', reason } });
 }
+
+// Discovered is what the repository's files say of a [release] table: a
+// part not found is empty, notes say where each part comes from, missing
+// what the files do not tell.
+export interface Discovered {
+  environments: string[] | null;
+  checks: string;
+  images: { name: string; context: string }[] | null;
+  chart_path: string;
+  deploy: { repo: string; path: string; registry: string }[] | null;
+  binaries: string[] | null;
+  notes: string[] | null;
+  missing: string[] | null;
+}
+
+export function discoverRelease(): Promise<Discovered> {
+  return get('/api/releases/discover');
+}

@@ -546,3 +546,13 @@ func jobCode(err error) string {
 	}
 	return ""
 }
+
+// discoverRelease is what the repository's files say of a [release]
+// table (ship.Discover): read, proposed to the form, written nowhere.
+func discoverRelease(ctx context.Context, _ struct{}) (Reply, error) {
+	f, err := ship.Discover(ctx, board(ctx).Dir)
+	if err != nil {
+		return Reply{}, err
+	}
+	return Reply{Body: f}, nil
+}

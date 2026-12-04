@@ -14,6 +14,24 @@
         <p v-else-if="!draft.value.value" class="rls-muted">Loading…</p>
 
         <template v-else>
+          <div class="rls-discover">
+            <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="discovering" @click="discover">Discover from the repository</button>
+            <span class="gb-hint">Fills this form from the Dockerfiles, the chart, the Makefile and the deploy workflow. Nothing is saved until you save.</span>
+          </div>
+          <div v-if="found" class="rls-found" role="status">
+            <p v-if="!found.notes.length">Nothing found in the repository.</p>
+            <ul v-else>
+              <li v-for="n in found.notes" :key="n">{{ n }}</li>
+            </ul>
+            <template v-if="found.missing.length">
+              <p>Still yours to fill in:</p>
+              <ul>
+                <li v-for="n in found.missing" :key="n">{{ n }}</li>
+              </ul>
+            </template>
+          </div>
+          <p v-if="discoverError" class="epfl-alert epfl-alert-danger" role="alert">{{ discoverError }}</p>
+
           <ConfigRows :rows="draft.value.value.environments" add-label="Add an environment" @update="draft.value.value.environments = $event" @add="draft.value.value.environments = [...draft.value.value.environments, '']">
             <template #extra>
               <ConfigPreset label="From the preset" :presets="releasePresets" @pick="draft.value.value && (draft.value.value.environments = [...releasePresets[$event]!.value])" />
@@ -72,12 +90,13 @@
               <div class="rls-pair">
                 <input :value="row.repo" class="rls-input" placeholder="e.g. acme/app-deploy" spellcheck="false" aria-label="The config repository" @input="setRow({ ...row, repo: inputValue($event) })" />
                 <input :value="row.path" class="rls-input" placeholder="e.g. apps/app/{env}" spellcheck="false" aria-label="The overlays' path, {env} in it" @input="setRow({ ...row, path: inputValue($event) })" />
+                <input :value="row.registry ?? ''" class="rls-input" placeholder="e.g. ghcr.io/acme/app" spellcheck="false" aria-label="The registry of the images" @input="setRow({ ...row, registry: inputValue($event) })" />
               </div>
             </template>
           </ConfigRows>
           <p class="gb-hint">
-            The path holds <code>{env}</code>; the overlay there gets the image tags and the version. Images built, every
-            target needs a registry for them.
+            The config repository, the overlays' path, the registry of the images. The path holds <code>{env}</code>; the
+            overlay there gets the image tags and the version. Images built, every target needs a registry for them.
           </p>
 
           <details class="rls-more" :open="binaries.length > 0">
@@ -118,7 +137,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted } from 'vue';
+import { computed, onMounted, ref } from 'vue';
+import { discoverRelease } from '@/api/releases';
+import { message } from '@/api/http';
 import type { ConfigRelease } from '@/configparse';
 import { releasePresets } from '@/configpresets';
 import { SectionDraft, configModel, configModelError, inputValue } from '@/configmodel';
@@ -188,6 +209,35 @@ function setChart(key: 'path' | 'registry', v: string) {
   set(key === 'path' ? 'chartPath' : 'chartRegistry', v);
 }
 
+// Discover: what the repository's files say, put in the form. A part the
+// files do not tell stays as the form has it; nothing is saved.
+const found = ref<{ notes: string[]; missing: string[] } | null>(null);
+const discovering = ref(false);
+const discoverError = ref('');
+async function discover() {
+  discovering.value = true;
+  discoverError.value = '';
+  try {
+    const d = await discoverRelease();
+    const cur = draft.value.value;
+    if (!cur) return;
+    draft.value.value = {
+      ...cur,
+      environments: d.environments?.length ? d.environments : cur.environments,
+      checks: d.checks || cur.checks,
+      images: d.images?.length ? d.images : cur.images,
+      chartPath: d.chart_path || cur.chartPath,
+      deploy: d.deploy?.length ? d.deploy : cur.deploy,
+      binaries: d.binaries?.length ? d.binaries : cur.binaries,
+    };
+    found.value = { notes: d.notes ?? [], missing: d.missing ?? [] };
+  } catch (e) {
+    discoverError.value = message(e);
+  } finally {
+    discovering.value = false;
+  }
+}
+
 const imageRows = computed({
   get: () => draft.value.value?.images ?? [],
   set: (rows) => set('images', rows),
@@ -254,6 +304,9 @@ h2, h3, p { margin: 0; }
 .rls-field > span { color: var(--fg-muted); }
 .rls-input { padding: .375rem .625rem; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font: inherit; }
 .rls-input:focus { outline: 2px solid var(--fg); outline-offset: 2px; border-color: var(--fg); }
+.rls-discover { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
+.rls-found { padding: .5rem .75rem; border: 1px solid var(--border); font-size: .875rem; display: grid; gap: .25rem; }
+.rls-found ul { margin: 0; padding-left: 1.25rem; }
 .rls-env { display: flex; align-items: center; gap: .5rem; }
 .rls-tag { font-size: .75rem; color: var(--fg-muted); }
 .rls-pair { display: flex; gap: .5rem; flex-wrap: wrap; }

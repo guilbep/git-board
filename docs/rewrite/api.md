@@ -249,6 +249,7 @@ opened it, you are assigned).
 | 71 | `POST /api/people/{id}/accounts` | `{server, login}` | the same as 70. Asks the forge once who the login is: a forge of the board with its posting account's token, github.com with none. Writes `add-account` |
 | 72 | `DELETE /api/people/{id}/accounts/{server}/{account}` | | the same as 70. Writes `remove-account` |
 | 73 | `POST /api/people/{id}/same` | `{other, name}` | the same as 70. The two persons are one human: each takes the accounts of the other, and `name`, when given, names the one they show as |
+| 74 | `GET /api/releases/discover` | | `{environments, checks, images, chart_path, deploy, binaries, notes, missing}`: what the files of the repository say of a `[release]` table. It reads the Dockerfiles, `helm/` or `chart/`, the Makefile, the main packages and the GitHub workflows. It writes nothing. A part that the files do not tell is empty, and `missing` names it. |
 | 18 | `GET /api/me` | | `{me, avatars}` |
 | 19 | `PUT /api/me` | `{id}`, or `{name, email}`, or `{avatars, global}` | the same as 18 |
 | 54 | `POST /api/fields/{name}/migrate` | `dry_run` | `{plans, error}`, as `sync --migrate` |

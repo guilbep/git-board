@@ -100,6 +100,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	Route(mux, "POST /api/markdown", markdown)
 
 	Route(mux, "GET /api/releases", s.releases)
+	Route(mux, "GET /api/releases/discover", discoverRelease)
 	Route(mux, "GET /api/deployments", s.deployments)
 	Route(mux, "POST /api/releases", s.cut)
 	Route(mux, "GET /api/releases/{tag}", s.release)
