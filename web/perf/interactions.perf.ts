@@ -84,6 +84,8 @@ test('each interaction, timed', async ({ browser, baseURL }) => {
       for (let r = 0; r < runs; r++) {
         const given = await one(); // read each time: a rename moved its title
         const ctx = await browser.newContext({ baseURL: baseURL ?? '' });
+        // PERF_FONTS=epfl: the fonts chosen in Settings, to time each
+        if (process.env.PERF_FONTS) await ctx.addInitScript((f) => localStorage.setItem('gb-fonts', f), process.env.PERF_FONTS);
         const page = await ctx.newPage();
         await throttled(ctx, page, s);
         await it.arrange(page, given);

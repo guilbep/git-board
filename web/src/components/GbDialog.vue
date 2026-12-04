@@ -58,7 +58,21 @@ const shown = ref(false);
 const warmed = ref(false);
 if (props.warm) {
   const idle = (fn: () => void) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(fn, { timeout: 2000 }) : setTimeout(fn, 500));
-  onMounted(() => idle(() => (warmed.value = true)));
+  // made, then laid out once while it is still closed and unseen: the
+  // browser shapes its text then, not at the keystroke that opens it. A
+  // closed dialog has no box, so its first layout was the opening's cost
+  // (55 ms of 140 on a slow phone with the system's font, GB-64)
+  onMounted(() =>
+    idle(async () => {
+      warmed.value = true;
+      await nextTick();
+      const d = el.value;
+      if (!d || d.open) return;
+      d.classList.add('gb-dialog-prelayout');
+      void d.offsetHeight;
+      d.classList.remove('gb-dialog-prelayout');
+    }),
+  );
 }
 let before: Element | null = null; // what had the focus: it gets it back
 
