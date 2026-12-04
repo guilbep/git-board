@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -87,6 +88,43 @@ func (au *authors) person(ctx context.Context, server string, a forge.Account) (
 	au.dir.Put(p)
 	au.persons[p.ID] = p
 	return p, nil
+}
+
+// pictures asks p's forge for the picture of each account of its server
+// that has none: a pull reads only the issues that moved, so an account
+// pulled before pictures were kept is not met again. A forge that cannot
+// say, or an answer that fails, leaves the account as it is: a picture is
+// not worth a failed sync.
+// ponytail: an account whose user has no picture on the forge is asked at
+// each sync; keep "asked, none" if a board has hundreds of them
+func (r *run) pictures(p *project) {
+	uf, ok := p.f.(forge.UserFinder)
+	server := p.f.Server()
+	if !ok || server == "github.com" { // a github.com picture comes from the account's id
+		return
+	}
+	// an account two persons hold is asked once, and not at all when
+	// either has its picture: the two show as one
+	logins, has := map[string]string{}, map[string]bool{}
+	for _, pe := range r.au.persons {
+		for _, a := range pe.Accounts {
+			if a.Server == server && a.Login != "" {
+				logins[a.ID] = a.Login
+				has[a.ID] = has[a.ID] || a.Avatar != ""
+			}
+		}
+	}
+	for _, id := range slices.Sorted(maps.Keys(logins)) {
+		if has[id] {
+			continue
+		}
+		a := Account{ID: id, Login: logins[id]}
+		got, err := uf.User(r.ctx, a.Login)
+		if err != nil || got.ID != a.ID || people.AvatarOn(server, got.Avatar) == "" {
+			continue
+		}
+		_, _ = r.au.person(r.ctx, server, got)
+	}
 }
 
 // isAssignee says whether a label is an assignee label: the prefix

@@ -117,6 +117,7 @@ export interface IssueEvent {
 
 // a thread, as `show --json`, and its version
 export interface Thread extends Issue {
+  tag: string; // the version, and what the thread shows besides its log: asked again with it
   author: Person;
   edited_at: string;
   participants: Person[] | null;

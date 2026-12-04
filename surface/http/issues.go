@@ -22,9 +22,15 @@ type issueJSON struct {
 }
 
 // threadJSON is a thread as `show --json` prints it, and its version.
+// threadJSON is a thread as the API gives it. Version is the issue's own,
+// what a write says it started from. Tag is what a read is asked again
+// with: on GET it is the version, a dot, and a mark of what the thread
+// shows besides its log (people, sync: issues.ThreadsMark), so a person's
+// new picture is not answered 304. A write takes either as If-Match.
 type threadJSON struct {
 	issues.Thread
 	Version string `json:"version"`
+	Tag     string `json:"tag"`
 }
 
 // page is one page of a list.
@@ -180,7 +186,7 @@ func threadReply(ctx context.Context, th issues.Thread, status int) Reply {
 			th.Events[i].History[j].HTML = render(v.Body, media)
 		}
 	}
-	return Reply{Status: status, ETag: string(th.Version), Body: threadJSON{Thread: th, Version: string(th.Version)}}
+	return Reply{Status: status, ETag: string(th.Version), Body: threadJSON{Thread: th, Version: string(th.Version), Tag: string(th.Version)}}
 }
 
 type showReq struct {
@@ -204,6 +210,11 @@ func showIssue(ctx context.Context, r showReq) (Reply, error) {
 		return rep, nil
 	}
 	rep, err := thread(ctx, r.ID, http.StatusOK)
+	if mark, merr := board(ctx).Issues.ThreadsMark(ctx); err == nil && merr == nil {
+		body := rep.Body.(threadJSON)
+		body.Tag += "." + mark[:12]
+		rep.ETag, rep.Body = body.Tag, body
+	}
 	if err == nil && r.IfNoneMatch != "" && version(r.IfNoneMatch) == rep.ETag {
 		return Reply{Status: http.StatusNotModified, ETag: rep.ETag}, nil
 	}
@@ -239,7 +250,7 @@ func expect(ctx context.Context, name, ifMatch string) (context.Context, string,
 	if err != nil {
 		return ctx, "", err
 	}
-	if v := version(ifMatch); v != "" {
+	if v, _, _ := strings.Cut(version(ifMatch), "."); v != "" { // a read's tag: its version part
 		ctx = kernel.Expect(ctx, id, kernel.Version(v))
 	}
 	return ctx, string(id), nil

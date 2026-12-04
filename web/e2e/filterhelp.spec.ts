@@ -40,7 +40,7 @@ test('the empty Filter box offers examples; ↓ ↵ takes one', async ({ page })
   await page.goto('/#/');
   const box = page.locator('#filter');
   await box.fill('');
-  await box.focus();
+  await box.click();
   const list = page.getByRole('listbox', { name: 'Filter suggestions' });
   await expect(list.getByRole('option', { name: /is:closed/ })).toBeVisible();
   await expect(list.getByRole('option')).toHaveCount(await list.getByRole('option').count());
@@ -49,6 +49,17 @@ test('the empty Filter box offers examples; ↓ ↵ takes one', async ({ page })
   const first = (await list.getByRole('option').first().locator('code').textContent()) ?? '';
   await box.press('Enter');
   await expect(box).toHaveValue(first);
+});
+
+test('focus alone leaves the list closed; a click opens it', async ({ page }) => {
+  await page.goto('/#/');
+  const box = page.locator('#filter');
+  const list = page.getByRole('listbox', { name: 'Filter suggestions' });
+  await box.focus(); // as a browser does when the window comes back
+  await expect(box).toBeFocused();
+  await expect(list).toBeHidden();
+  await box.click();
+  await expect(list).toBeVisible();
 });
 
 test('typing completes; Esc closes the list first; Tab takes one', async ({ page }) => {
@@ -74,7 +85,7 @@ test('the list’s link opens How filtering works', async ({ page }) => {
   await page.goto('/#/');
   const box = page.locator('#filter');
   await box.fill('');
-  await box.focus();
+  await box.click();
   await page.getByRole('button', { name: 'How filtering works', exact: true }).filter({ hasText: 'How filtering works' }).click();
   await expect(how(page)).toBeVisible();
 });

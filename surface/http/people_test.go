@@ -77,9 +77,24 @@ func TestPeopleAccounts(t *testing.T) {
 	// Ben is someone else, made by a pull of another forge: here, by hand
 	want[meRes](t, a.do("PUT", "/api/me", map[string]any{"name": "benjamin.botros", "email": ""}), 200)
 	ben := byName(all(), "benjamin.botros")
+	a.do("POST", "/api/issues/"+string(ids[0])+"/comments", map[string]any{"body": "Ben was here"}) // as Ben: his picture shows in the thread
 	want[meRes](t, a.do("PUT", "/api/me", map[string]any{"id": ada.ID}), 200)
 
+	// a thread read before: asked again after a person changed, it is not a 304
+	before := a.do("GET", "/api/issues/"+string(ids[0]), nil)
+	if r := a.do("GET", "/api/issues/"+string(ids[0]), nil, "If-None-Match", etag(before)); r.StatusCode != http.StatusNotModified {
+		t.Fatalf("a thread asked again with nothing changed: %d, want 304", r.StatusCode)
+	}
 	res := want[everyoneRes](t, a.do("POST", "/api/people/"+string(ben.ID)+"/accounts", map[string]any{"server": "github.com", "login": "@BenBotros"}), 200)
+	type benWrote struct {
+		Events []struct {
+			Author people.Who `json:"author"`
+		} `json:"events"`
+	}
+	again := want[benWrote](t, a.do("GET", "/api/issues/"+string(ids[0]), nil, "If-None-Match", etag(before)), 200)
+	if last := again.Events[len(again.Events)-1].Author; last.ID != ben.ID || !strings.Contains(last.AvatarURL, "/u/77?") {
+		t.Fatalf("the thread asked again after Ben's account changed says %+v, want his new picture", last)
+	}
 	ben = byName(res, "benjamin.botros")
 	if len(ben.Accounts) != 1 || ben.Accounts[0] != (people.Account{Server: "github.com", ID: "77", Login: "BenBotros"}) || !strings.Contains(ben.AvatarURL, "/u/77?") || asked != 1 {
 		t.Fatalf("ben = %+v after %d requests", ben, asked)

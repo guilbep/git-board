@@ -308,6 +308,27 @@ func TestPullKeepsThePicture(t *testing.T) {
 	}
 }
 
+// An account pulled with no picture gets it at the next sync, though its
+// issue did not move: the run asks the forge who the login is.
+func TestPullAsksForMissingPictures(t *testing.T) {
+	t.Parallel()
+	const pic = "https://example.com/uploads/user/avatar/7/a.png"
+	s, f := newStore(t), fake.New(key)
+	is := sample()
+	f.Add(is)
+	pull(t, s, f)
+	if p := personOfAccount(t, s, "7"); p.Accounts[0].Avatar != "" {
+		t.Fatalf("accounts = %+v, want no picture yet", p.Accounts)
+	}
+	who := is.Author
+	who.Avatar = pic
+	f.Users(who)
+	pull(t, s, f)
+	if p := personOfAccount(t, s, "7"); p.Accounts[0].Avatar != pic {
+		t.Fatalf("accounts = %+v, want the picture the forge has for the login", p.Accounts)
+	}
+}
+
 // A person that fails to load stops the pull before it writes anything.
 func TestPullStopsOnBrokenPerson(t *testing.T) {
 	t.Parallel()
