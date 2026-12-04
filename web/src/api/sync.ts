@@ -119,10 +119,14 @@ export interface DeviceLogin {
   expires_at?: string;
   login?: string; // done: whose token was stored
   error?: string; // failed: why
+  docker?: string; // done, asked with packages: the registry docker is logged in to (ghcr.io)
+  docker_error?: string; // done: why docker's login failed; the token is stored all the same
 }
 
-export function startDeviceLogin(forge: string): Promise<DeviceLogin> {
-  return send('POST', '/api/forges/auth/device', { body: { forge } });
+// packages: the token can also write packages, and the server logs docker
+// in to ghcr.io with it
+export function startDeviceLogin(forge: string, packages = false): Promise<DeviceLogin> {
+  return send('POST', '/api/forges/auth/device', { body: { forge, packages } });
 }
 
 export function getDeviceLogin(): Promise<DeviceLogin> {

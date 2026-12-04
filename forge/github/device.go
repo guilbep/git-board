@@ -28,6 +28,10 @@ var ClientID = "Ov23liNIr0SF9H21d2ux"
 // fields.
 const DeviceScopes = "repo project"
 
+// PackagesScope is what a push of an image to ghcr.io asks besides: only
+// a login that says it wants Docker logged in asks for it.
+const PackagesScope = "write:packages"
+
 // Device is a device flow started: the code the person types at URL,
 // until Expires. Its device code is the flow's secret, and stays here.
 type Device struct {
@@ -48,7 +52,8 @@ var (
 
 // StartDevice asks base (https://github.com; a loopback fake in tests)
 // for a device code for clientID.
-func StartDevice(ctx context.Context, base, clientID string) (*Device, error) {
+// Extra scopes are asked on top of DeviceScopes (PackagesScope).
+func StartDevice(ctx context.Context, base, clientID string, extra ...string) (*Device, error) {
 	if clientID == "" {
 		return nil, errors.New("github: no OAuth App: the device flow is off in this build")
 	}
@@ -65,7 +70,7 @@ func StartDevice(ctx context.Context, base, clientID string) (*Device, error) {
 		Error           string `json:"error"`
 		Description     string `json:"error_description"`
 	}
-	if err := postForm(ctx, base+"/login/device/code", url.Values{"client_id": {clientID}, "scope": {DeviceScopes}}, &res); err != nil {
+	if err := postForm(ctx, base+"/login/device/code", url.Values{"client_id": {clientID}, "scope": {strings.Join(append([]string{DeviceScopes}, extra...), " ")}}, &res); err != nil {
 		return nil, err
 	}
 	if res.Error != "" || res.DeviceCode == "" {

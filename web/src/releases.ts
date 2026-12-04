@@ -433,5 +433,6 @@ function registryHint(text: string): string {
   if (!/failed to fetch anonymous token|unauthorized|denied: |401 Unauthorized|403 Forbidden/.test(text)) return '';
   const host = /failed to push ([\w.-]+)\//.exec(text)?.[1] ?? /https:\/\/([\w.-]+)\/token/.exec(text)?.[1];
   if (!host) return '';
-  return `Docker has no login for ${host} on this machine, or its account cannot push there. Log in with "docker login ${host}", with a token that can write packages, then try again.`;
+  if (host === 'ghcr.io') return 'Docker has no login for ghcr.io on this machine, or its account cannot push there. In Settings › Sync, "Log in, and log Docker in to ghcr.io" does it, then try again.';
+  return `Docker has no login for ${host} on this machine, or its account cannot push there. Log Docker in to ${host} with an account that can push, then try again.`;
 }

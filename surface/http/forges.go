@@ -105,6 +105,9 @@ type newToken struct {
 	Forge string `json:"forge"`
 	Login string `json:"login"`
 	Token string `json:"token"`
+	// Packages, for a login in the browser: the token can also write
+	// packages, and docker is logged in to ghcr.io with it
+	Packages bool `json:"packages"`
 }
 
 // tokenStored answers what was stored, where: the token itself never.
@@ -150,13 +153,17 @@ type deviceRes struct {
 	Expires  time.Time `json:"expires_at,omitzero"`
 	Login    string    `json:"login,omitempty"` // done: whose token was stored
 	Error    string    `json:"error,omitempty"` // failed: why
+	// done, asked with packages: the registry docker is logged in to, or
+	// why that failed (the token is stored either way)
+	Docker      string `json:"docker,omitempty"`
+	DockerError string `json:"docker_error,omitempty"`
 }
 
 // startDevice (62) starts a device flow for a forge: the person types
 // user_code at verification_uri, and the server waits for the approval,
 // beyond the request, then stores the token (63 says when).
 func (s *Server) startDevice(ctx context.Context, r newToken) (Reply, error) {
-	d, err := board(ctx).StartDevice(ctx, r.Forge)
+	d, err := board(ctx).StartDevice(ctx, r.Forge, r.Packages)
 	if err != nil {
 		return Reply{}, on("forge", err)
 	}
@@ -182,6 +189,7 @@ func (s *Server) startDevice(ctx context.Context, r newToken) (Reply, error) {
 			return
 		}
 		s.device.cur.State, s.device.cur.Login = "done", login
+		s.device.cur.Docker, s.device.cur.DockerError = d.Docker, d.DockerError
 		s.log.Info("a token was stored from the device flow", "forge", r.Forge, "login", login)
 	}()
 	return Reply{Status: http.StatusAccepted, Body: res}, nil
