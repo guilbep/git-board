@@ -256,7 +256,7 @@ async function reload(local = false) {
     else actionError.value = ''; // a refusal while a job ran is stale once none runs
     data.value = r;
     error.value = '';
-    if (!local && r.enabled) void loadDeployments(); // after the overlays are fetched
+    if (!local && r.argocd) void loadDeployments(); // after the overlays are fetched
   } catch (e) {
     if (!local) error.value = message(e); // the fetch says what's wrong, if it is
   } finally {

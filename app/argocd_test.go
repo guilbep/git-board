@@ -35,8 +35,9 @@ func TestDeployments(t *testing.T) {
 	}
 	first, second := commit("a: 1\n"), commit("a: 2\n")
 
-	seen := first
+	seen, asked := first, 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked++
 		if r.Method != http.MethodGet || r.Header.Get("Authorization") != "Bearer tok" {
 			t.Errorf("%s %s, Authorization %q: one GET with the token", r.Method, r.URL, r.Header.Get("Authorization"))
 			w.WriteHeader(http.StatusForbidden)
@@ -69,6 +70,15 @@ func TestDeployments(t *testing.T) {
 		t.Errorf("no token: %+v", d)
 	}
 	t.Setenv(ArgoTokenEnv, "tok")
+	// a server the environment doesn't name gets no token: the fake fails
+	// the test on any request without it, and none reaches it
+	for _, other := range []string{"", "argocd.example.org", "https://evil.example.org"} {
+		t.Setenv(ArgoServerEnv, other)
+		if d := b.Deployments(ctx, envs, cache); !strings.Contains(d.Problem, "isn't sent") || len(d.Targets) != 0 || asked != 0 {
+			t.Errorf("ARGOCD_SERVER=%q: %+v, %d requests", other, d, asked)
+		}
+	}
+	t.Setenv(ArgoServerEnv, strings.TrimPrefix(srv.URL, "http://"))
 	d := b.Deployments(ctx, envs, cache)
 	want := []Deployment{
 		{Env: "prod", Target: "k8s", App: "app-prod", Sync: "Synced", Health: "Healthy", Behind: true},

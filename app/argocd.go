@@ -3,7 +3,9 @@ package app
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/guilbep/git-board/tools/argocd"
@@ -13,6 +15,19 @@ import (
 // ArgoTokenEnv is the variable holding the Argo CD token, the argocd
 // command's own: never in a file of the repository.
 const ArgoTokenEnv = "ARGOCD_AUTH_TOKEN"
+
+// ArgoServerEnv is the variable naming the server the token is for, the
+// argocd command's own: a host, with its port when it has one.
+const ArgoServerEnv = "ARGOCD_SERVER"
+
+// argoHost is the host[:port] of what ARGOCD_SERVER holds, an address or
+// a bare host.
+func argoHost(server string) string {
+	if u, err := url.Parse(server); err == nil && u.Host != "" {
+		return u.Host
+	}
+	return strings.Trim(server, "/")
+}
 
 // Deployment is what Argo CD says of one overlay: the application that
 // reads it, its sync and its health.
@@ -36,7 +51,8 @@ type Deployments struct {
 }
 
 // Deployments reads the real state of envs' overlays from the Argo CD
-// server of [release] argocd, with the token of ARGOCD_AUTH_TOKEN: one
+// server of [release] argocd, with the token of ARGOCD_AUTH_TOKEN, sent
+// only when ARGOCD_SERVER names that server: one
 // GET, five seconds at most. cacheDir holds the config repos' clones,
 // which tell whether Argo CD has seen an overlay's newest commit. It
 // writes nothing, there or here.
@@ -48,6 +64,12 @@ func (b *Board) Deployments(ctx context.Context, envs []ship.EnvState, cacheDir 
 	token := os.Getenv(ArgoTokenEnv)
 	if token == "" {
 		d.Problem = "set " + ArgoTokenEnv + " to a read-only Argo CD token where git-board runs"
+		return d
+	}
+	// the address is the working tree's file, which a branch can change:
+	// the token goes only to the server the environment names too
+	if u, err := url.Parse(b.Config.Release.Argocd); err != nil || !strings.EqualFold(u.Host, argoHost(os.Getenv(ArgoServerEnv))) {
+		d.Problem = "the Argo CD token isn't sent: " + ArgoServerEnv + " doesn't name the server of [release] argocd. Set it to that server's host where git-board runs"
 		return d
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)

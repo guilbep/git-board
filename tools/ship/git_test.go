@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/guilbep/git-board/domain/releases"
 	"github.com/guilbep/git-board/tools/ship"
@@ -269,5 +270,30 @@ func TestPushTagSigned(t *testing.T) {
 	tags, err := ship.ReleaseTags(ctx, work)
 	if err != nil || len(tags) != 1 || tags[0].Commit != c || tags[0].Message != "v1.0.0 (git-board)" {
 		t.Errorf("tags %+v, %v", tags, err)
+	}
+}
+
+// A key that never answers holds no release: the tag gives up, says to
+// unlock the key, and leaves no tag.
+func TestPushTagSigningKeyNeverAnswers(t *testing.T) {
+	identity(t)
+	work, _ := shiptest.NewRemote(t)
+	slow := filepath.Join(t.TempDir(), "slow")
+	if err := os.WriteFile(slow, []byte("#!/bin/sh\nsleep 60\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	shiptest.Git(t, work, "config", "gpg.format", "ssh")
+	shiptest.Git(t, work, "config", "user.signingkey", "/nowhere/key")
+	shiptest.Git(t, work, "config", "gpg.ssh.program", slow)
+	old := ship.TagSignTimeout
+	ship.TagSignTimeout = 300 * time.Millisecond
+	t.Cleanup(func() { ship.TagSignTimeout = old })
+	start := time.Now()
+	_, err := ship.PushTag(ctx, work, "origin", releases.Tag{Name: "v1.0.0", Commit: shiptest.Git(t, work, "rev-parse", "HEAD"), Message: "x"})
+	if err == nil || !strings.Contains(err.Error(), "didn't answer") || time.Since(start) > 10*time.Second {
+		t.Fatalf("err %v after %s", err, time.Since(start))
+	}
+	if got := shiptest.Git(t, work, "tag", "-l"); got != "" {
+		t.Errorf("a tag was left: %q", got)
 	}
 }

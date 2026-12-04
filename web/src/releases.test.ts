@@ -267,7 +267,7 @@ test('proofText: recorded, signed by a known signer, rebuilt by two who built on
 });
 
 test('checkText: not run, passed or failed, with its signer', () => {
-  assert.equal(checkText({ name: 'ci', proven: false }), 'Not run at this commit');
+  assert.equal(checkText({ name: 'ci', proven: false }), 'No signed result in this clone');
   assert.equal(checkText({ name: 'ci', proven: true, verdict: 'PASSED', signer: 'alice' }), 'Passed, signed by alice');
   assert.equal(checkText({ name: 'ci', proven: false, verdict: 'FAILED', signer: 'ci' }), 'Failed, signed by ci');
 });

@@ -227,6 +227,8 @@ For level 3, the overlays say what must run. With `[release] argocd`
 set, git-board also reads what Argo CD says really runs. It finds the
 application by its config repository and overlay path. It sends one GET
 with the token of `ARGOCD_AUTH_TOKEN`, over https, and writes nothing.
+It sends the token only when `ARGOCD_SERVER` names the same server,
+because a branch can change the address in the file.
 If the server does not answer, the page says so.
 
 If the repository shows what it is, git-board knows the common types of

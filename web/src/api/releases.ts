@@ -141,6 +141,7 @@ export interface Releases {
   environments: EnvState[];
   binaries: string[]; // [release] binaries: a cut builds and publishes their archives
   tagBuilds?: string[]; // the trunk's CI files that build on a tag (ADR 0024)
+  argocd?: boolean; // [release] argocd is set: getDeployments has something to say
   releases: ReleaseRow[]; // newest first
   job: ReleaseJob | null; // running, or the last one
   proposals: Proposal[]; // the commits the overlays not adopted run, proposed

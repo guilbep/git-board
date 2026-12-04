@@ -46,6 +46,7 @@ type releasesRes struct {
 	Releases     []ship.ReleaseRow `json:"releases"`
 	Proposals    []ship.Proposal   `json:"proposals"` // the commits the overlays not adopted run, proposed
 	TagBuilds    []string          `json:"tagBuilds"` // the trunk's CI files that build on a tag (ADR 0024)
+	Argocd       bool              `json:"argocd"`    // [release] argocd is set: route 69 has something to say
 	Job          *Job              `json:"job"`
 }
 
@@ -141,7 +142,7 @@ func (s *Server) releases(ctx context.Context, q releasesReq) (releasesRes, erro
 	}
 	res.Enabled, res.Remote, res.Trunk = true, r.Cfg.RemoteName(), r.BaseBranch()
 	res.Environments, res.Binaries, res.Releases = orEmpty(st.Envs), orEmpty(r.Cfg.Binaries), orEmpty(st.Releases)
-	res.TagBuilds = orEmpty(st.TagBuilds)
+	res.TagBuilds, res.Argocd = orEmpty(st.TagBuilds), r.Cfg.Argocd != ""
 	if slices.ContainsFunc(st.Envs, func(e ship.EnvState) bool { return !e.Adopted && len(e.Targets) > 0 }) {
 		r.Offline = true // fetched just now
 		ps, err := r.Proposals(ctx)

@@ -379,7 +379,7 @@ export function scanText(scans: ReleaseScan[] | null | undefined, image: string,
 
 // checkText says what a check of the base proved at the release's commit.
 export function checkText(c: ReleaseCheck): string {
-  if (!c.verdict) return 'Not run at this commit';
+  if (!c.verdict) return 'No signed result in this clone';
   const by = c.signer ? `, signed by ${c.signer}` : '';
   return (c.verdict === 'PASSED' ? 'Passed' : 'Failed') + by;
 }

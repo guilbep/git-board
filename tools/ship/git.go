@@ -69,6 +69,10 @@ func ReleaseTags(ctx context.Context, dir string) ([]releases.Tag, error) {
 	return tags, nil
 }
 
+// TagSignTimeout is how long a signed tag waits for its key: a var, for
+// the tests.
+var TagSignTimeout = 30 * time.Second
+
 // PushTag creates the annotated tag locally, signed when git's
 // gpg.format is ssh and user.signingkey is set, and pushes it. A remote that
 // already has the name refuses: the local tag is dropped and taken is true.
@@ -85,13 +89,16 @@ func PushTag(ctx context.Context, dir, remote string, t releases.Tag) (taken boo
 	if how == "-s" {
 		// a key that waits for a passphrase or a touch no one gives would
 		// hold the release for ever
-		tctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		tctx, cancel := context.WithTimeout(ctx, TagSignTimeout)
 		defer cancel()
-		if _, err := Git(tctx, dir, "tag", how, t.Name, "-m", t.Message, t.Commit); err != nil {
+		cmd := exec.CommandContext(tctx, "git", "-C", dir, "tag", how, t.Name, "-m", t.Message, t.Commit)
+		// git's signing program outlives a killed git and holds its pipes
+		cmd.WaitDelay = time.Second
+		if out, err := cmd.CombinedOutput(); err != nil {
 			if tctx.Err() != nil && ctx.Err() == nil {
-				return false, fmt.Errorf("signing the tag %s: the key of git's user.signingkey didn't answer in 30 seconds: unlock it (ssh-add) or touch it, and cut again", t.Name)
+				return false, fmt.Errorf("signing the tag %s: the key of git's user.signingkey didn't answer in %s: unlock it (ssh-add) or touch it, and cut again", t.Name, TagSignTimeout)
 			}
-			return false, err
+			return false, fmt.Errorf("git tag -s %s: %w: %s", t.Name, err, strings.TrimSpace(string(out)))
 		}
 	} else if _, err := Git(ctx, dir, "tag", how, t.Name, "-m", t.Message, t.Commit); err != nil {
 		return false, err
