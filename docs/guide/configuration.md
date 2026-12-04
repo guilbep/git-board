@@ -822,8 +822,11 @@ registry = "quay.example.org/acme"
 | `version_values` | none | Dotted paths under the chart entry's `valuesInline` that get the version as a string (`backend.env.APP_VERSION`). |
 | `builder` | the local buildx builder | A remote buildx builder to build on. |
 | `deploy` | none | One `[[release.deploy]]` per config repo: its `repo`, the overlay `path` (with `{env}`, replaced by the environment) and the `registry` of its images. |
+| `argocd` | none | The address of the Argo CD server that deploys the overlays, `"https://argocd.example.org"`. git-board reads there what really runs, and writes nothing. |
 
 A deploy edits the overlay's `kustomization.yaml` and nothing else (comments, key order and other entries stay): the `images[]` entry named `<registry>/<image>` gets `newTag` and `digest`; the `helmCharts[]` entry whose `repo` is the chart's `registry` gets `version`, and each `version_values` path under its `valuesInline` gets the version; `commonAnnotations` `git-board/commit` and `git-board/version` record what runs.
+
+**Argo CD.** The overlays say what must run. With `[release] argocd` set, the Releases page also shows what Argo CD says really runs. For each overlay, it finds the application whose source is the config repository and the overlay's path. Then it shows three facts: the sync (synced or out of sync), the health, and a note if Argo CD did not see the last deploy yet. Set `ARGOCD_AUTH_TOKEN` to a read-only token in the environment where git-board runs. Never write the token in a file of the repository. git-board sends one `GET` request to that server, over https only, and waits five seconds at most. If the server does not answer, the page says so and shows the overlays as before.
 
 **The scan.** A build scans its image with trivy and refuses one that has a HIGH or CRITICAL finding with a fix. A cut scans each image again by digest, built or reused, and keeps the counts by severity on the record. That second scan stops nothing: a finding known since the build is recorded, and the release's page shows it as a warning. If trivy cannot read an image, the scan step says so and the record keeps the counts it had.
 

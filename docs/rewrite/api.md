@@ -507,6 +507,7 @@ Until then they answer 404 `not-found`.
 | 46 | `PATCH /api/releases/{tag}` | `{notes}`, `{state: "yanked", reason}`, `{adopt: [proposal]}`: `{}`; `{state: "promoted"}`: 202, the job; `{state: "finished"}`: 202, the job that builds and records what the release lacks, as `release cut <tag>` does (built) |
 | 47 | `POST /api/releases/{tag}/comments` | `{body}`: a comment on its record (built) |
 | 48 | `POST /api/environments/{env}/deploy` | `{tag}` (none: the trunk's head, to the followed environment); a rollback is a deploy of an older tag with `reason`; 202, the job (built) |
+| 69 | `GET /api/deployments` | what Argo CD says of each overlay, `{configured, problem, targets: [{env, target, app, sync, health, behind}]}`: read-only, from the server of `[release] argocd` with the token of `ARGOCD_AUTH_TOKEN`; a server not reached is `problem`, never an error (built) |
 | 49 | `GET /api/issues/{id}/cycle` | the cycle (experimental): its step, gate and evidence (branches, plan, tests, PRs), and the environments, as one read (built); its list, `GET /api/cycle` (`who`: `me`, `team`), is the Work page's `{needs, waiting}` (built) |
 | 50 | `POST /api/issues/{id}/cycle/{action}` | a step's action: the risk, a status move, approve the plan, the spec's verdict, review and resolve, open, edit or merge a pull, verify, check, sign off (built; below) |
 | 51 | `GET /api/insights` | `field`, `days`, `view`: flow, throughput, cycle time, burn-up, as `insights --json` (built); `sprint` (`@current` or a slug): `{sprint, title, markdown}`, its report |

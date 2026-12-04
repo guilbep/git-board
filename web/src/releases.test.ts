@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Draft, EnvState, ReleaseJob, ReleaseRow, ReleaseStep, TargetState } from './api/releases.ts';
-import { behindText, bump, checkIcon, cutHint, cutLabel, groupReleases, jobTitle, markClass, nextTag, older, olderFinals, plural, promotion, registryName, releaseBadge, releaseSource, artifactLines, proofText, checkText, scanText, installSteps, releasePath, repoName, repoNames, sha7, splitParts, splitText, stepLabel, stepState, takenOf } from './releases.ts';
+import { behindText, bump, checkIcon, cutHint, cutLabel, groupReleases, jobTitle, markClass, nextTag, older, olderFinals, plural, promotion, registryName, releaseBadge, releaseSource, artifactLines, proofText, checkText, scanText, deploymentText, installSteps, releasePath, repoName, repoNames, sha7, splitParts, splitText, stepLabel, stepState, takenOf } from './releases.ts';
 
 function row(name: string): ReleaseRow {
   const [, major, minor, patch, rc] = /^v(\d+)\.(\d+)\.(\d+)(?:-rc\.(\d+))?$/.exec(name)!.map(Number);
@@ -282,6 +282,15 @@ test('scanText: the counts with a fix, a warning at a critical or a high, or no 
   assert.equal(scanText(scans, 'backend', 'sha256:bb').warn, true);
   assert.deepEqual(scanText(scans, 'frontend', 'sha256:cc'), { text: 'No scan recorded', warn: false }); // another digest
   assert.deepEqual(scanText(null, 'frontend', 'sha256:aa'), { text: 'No scan recorded', warn: false });
+});
+
+test('deploymentText: what Argo CD says of an overlay', () => {
+  const d = { env: 'prod', target: 'k8s', app: 'app-prod', sync: 'Synced', health: 'Healthy', behind: false } as const;
+  assert.equal(deploymentText(undefined), null);
+  assert.deepEqual(deploymentText(d), { text: 'Argo CD (app-prod): synced, healthy', ok: true });
+  assert.deepEqual(deploymentText({ ...d, sync: 'OutOfSync', health: 'Degraded' }), { text: 'Argo CD (app-prod): out of sync, degraded', ok: false });
+  assert.deepEqual(deploymentText({ ...d, behind: true }), { text: 'Argo CD (app-prod): has not seen the last deploy yet', ok: false });
+  assert.deepEqual(deploymentText({ ...d, app: '', sync: '', health: '' }), { text: 'Argo CD: no application reads this overlay', ok: false });
 });
 
 test('installSteps writes a command for each kind it knows', () => {

@@ -8,6 +8,7 @@ package releases
 import (
 	"cmp"
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -44,6 +45,10 @@ type Config struct {
 	// the file at a place of the team's and prints its address on its last
 	// line (ADR 0024). A failure fails the cut.
 	Deliver string `toml:"deliver" json:"deliver"`
+	// Argocd is the address of the Argo CD server that deploys the
+	// overlays: git-board reads there, and only reads, what really runs
+	// (ADR 0024). "": it reads the overlays alone.
+	Argocd string `toml:"argocd" json:"argocd"`
 }
 
 // DefaultPlatforms are the platforms binaries are built for when
@@ -163,6 +168,9 @@ func check(r *Config) error {
 		case len(r.Images) > 0 && strings.TrimSpace(t.Registry) == "":
 			return fmt.Errorf("release: deploy %s: registry needs a value, for the images", t.Repo)
 		}
+	}
+	if u, err := url.Parse(r.Argocd); r.Argocd != "" && (err != nil || u.Host == "" || u.Scheme != "https" && u.Scheme != "http") {
+		return fmt.Errorf("release: argocd %q isn't a server's address, like https://argocd.example.org", r.Argocd)
 	}
 	for _, i := range r.Images {
 		if strings.TrimSpace(i.Name) == "" {

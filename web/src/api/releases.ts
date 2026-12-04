@@ -226,6 +226,29 @@ export async function getReleases(local = false): Promise<Releases> {
 }
 
 // the draft of the next cut: the tag next
+// Deployment: what Argo CD says of one overlay (ADR 0024). app is "" when
+// no application reads the overlay.
+export interface Deployment {
+  env: string;
+  target: string;
+  app: string;
+  sync: 'Synced' | 'OutOfSync' | 'Unknown' | '';
+  health: 'Healthy' | 'Progressing' | 'Degraded' | 'Suspended' | 'Missing' | 'Unknown' | '';
+  behind: boolean; // Argo CD hasn't seen the overlay's newest commit yet
+}
+
+export interface Deployments {
+  configured: boolean; // [release] argocd is set
+  problem: string; // why Argo CD says nothing, "" when it does
+  targets: Deployment[];
+}
+
+// getDeployments asks Argo CD, read-only, what really runs: after the
+// page shows, never in its way.
+export function getDeployments(): Promise<Deployments> {
+  return get<Deployments>('/api/deployments');
+}
+
 export async function getDraft(final = false): Promise<Draft> {
   const d = await get<Draft>(tagPath('next'), { query: { final: final || undefined } });
   return { ...d, undeployed: d.undeployed ?? [], issues: d.issues ?? [], checks: d.checks ?? [] };

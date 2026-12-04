@@ -97,6 +97,27 @@ func orEmpty[T any](s []T) []T {
 	return s
 }
 
+// deployments is route 69: what Argo CD says of each overlay, read after
+// the page shows, from this clone's overlays without a fetch. A server
+// not reached is said in the answer, never an error.
+func (s *Server) deployments(ctx context.Context, _ struct{}) (app.Deployments, error) {
+	b := board(ctx)
+	if b.Config.Release.Argocd == "" || !b.Config.Release.Enabled() {
+		return b.Deployments(ctx, nil, ""), nil
+	}
+	r, done, err := s.reader(ctx)
+	if err != nil {
+		return app.Deployments{}, err
+	}
+	r.Offline = true
+	st, err := r.Status(ctx)
+	done() // Argo CD is asked without holding the runner
+	if err != nil {
+		return app.Deployments{}, err
+	}
+	return b.Deployments(ctx, st.Envs, r.CacheDir), nil
+}
+
 type releasesReq struct {
 	Local bool `query:"local"`
 }

@@ -4,7 +4,7 @@
 // of a release's page and its dialogs (ReleasePage.vue, CutReleaseDialog,
 // RollbackDialog): the cut's tag and label, the checks, rollback targets.
 // Pure, no "@/" imports: node runs releases.test.ts on it.
-import type { Draft, EnvState, ReleaseCheck, ReleasePublished, ReleaseScan, ReleaseJob, ReleaseRow, ReleaseStep, ReleaseVersion, TargetState } from './api/releases.ts';
+import type { Deployment, Draft, EnvState, ReleaseCheck, ReleasePublished, ReleaseScan, ReleaseJob, ReleaseRow, ReleaseStep, ReleaseVersion, TargetState } from './api/releases.ts';
 
 // a release tag: v1.4.20, v1.4.20-rc.2 (release.ParseTag)
 export const tagPattern = /^v(\d+)\.(\d+)\.(\d+)(?:-rc\.(\d+))?$/;
@@ -346,6 +346,21 @@ export function proofText(lines: ArtifactLine[]): string {
   if (!signers.length) return 'Recorded';
   const names = signers.length > 1 ? `${signers.slice(0, -1).join(', ')} and ${signers.at(-1)}` : signers[0];
   return lines.some((a) => a.rebuilt) ? `Rebuilt: ${names} signed, and two of them built the same digest` : `Signed by ${names}`;
+}
+
+// deploymentText says what Argo CD reports for one overlay, and whether
+// it is as it must be: synced, healthy, and up to the overlay's newest
+// commit.
+export function deploymentText(d: Deployment | undefined): { text: string; ok: boolean } | null {
+  if (!d) return null;
+  if (!d.app) return { text: 'Argo CD: no application reads this overlay', ok: false };
+  if (d.behind) return { text: `Argo CD (${d.app}): has not seen the last deploy yet`, ok: false };
+  const words: Record<string, string> = { Synced: 'synced', OutOfSync: 'out of sync', Unknown: 'sync unknown' };
+  const health: Record<string, string> = { Healthy: 'healthy', Progressing: 'progressing', Degraded: 'degraded', Suspended: 'suspended', Missing: 'missing', Unknown: 'health unknown' };
+  return {
+    text: `Argo CD (${d.app}): ${words[d.sync] ?? 'sync unknown'}, ${health[d.health] ?? 'health unknown'}`,
+    ok: d.sync === 'Synced' && d.health === 'Healthy',
+  };
 }
 
 // scanText says what the cut's scan found in an image at a digest: the

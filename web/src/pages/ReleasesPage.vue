@@ -71,9 +71,11 @@
                 <GbIcon v-else name="error" small class="gb-state-warn" />
                 <span>{{ t.name }}<template v-if="v.split"> · {{ runs(t) }}<template v-if="j === 0 && t.since"> since {{ when(t.since.date, true) }}, {{ t.since.author }}</template></template></span>
                 <span v-if="!v.split" class="gb-mono" :title="t.path">{{ t.path.split('/').slice(-2).join('/') }}</span>
+                <span v-if="argo(v.env.name, t.name)" class="gb-note" :class="{ 'gb-state-warn': !argo(v.env.name, t.name)!.ok }">{{ argo(v.env.name, t.name)!.text }}</span>
               </li>
             </ul>
             <p v-if="!v.env.adopted && v.targets.length" class="gb-env-sub">The overlays don't say which commit they run yet.</p>
+            <p v-if="deployments?.problem && v.targets.length" class="gb-env-sub" role="status">{{ deployments.problem }}</p>
             <div v-if="v.env.behind.length" class="gb-env-drift" role="status">
               <GbIcon name="warn" small />
               <span><b>{{ behindText(v.env, data.trunk || v.env.name) }}:</b> {{ merges(v.env.behind) }} {{ v.env.behind.length === 1 ? "isn't" : "aren't" }} deployed yet.</span>
@@ -150,12 +152,12 @@ import CutReleaseDialog from '@/components/CutReleaseDialog.vue';
 import GbIcon from '@/components/GbIcon.vue';
 import ReleaseJob from '@/components/ReleaseJob.vue';
 import RollbackDialog from '@/components/RollbackDialog.vue';
-import { adoptOverlays, cutRelease, deployEnvironment, getDraft, getReleases, promoteRelease, type CutRequest, type ReleaseJob as Job, type Proposal, type ReleaseRow, type Releases } from '@/api';
+import { adoptOverlays, cutRelease, deployEnvironment, getDeployments, getDraft, getReleases, promoteRelease, type CutRequest, type Deployments, type ReleaseJob as Job, type Proposal, type ReleaseRow, type Releases } from '@/api';
 import { configModel, loadConfigModel } from '@/configmodel';
 import { message } from '@/issue';
 import { debounced, onLive } from '@/live';
 import { safeHref } from '@/links';
-import { behindText, byVersion, envMark, groupReleases, markClass, newest, promotion, releasePath, releaseSource, repoNames, runs, sha7, splitParts, tagPattern } from '@/releases';
+import { behindText, byVersion, deploymentText, envMark, groupReleases, markClass, newest, promotion, releasePath, releaseSource, repoNames, runs, sha7, splitParts, tagPattern } from '@/releases';
 import { on, when } from '@/when';
 
 const viewNames = computed(() => configModel.value?.view_order ?? []);
@@ -172,6 +174,19 @@ const dialog = ref<{ kind: 'cut' } | { kind: 'rollback'; env: string } | null>(n
 const dialogOpen = ref(false);
 // the cut this page last asked for, to ask again when its tag was taken
 const lastCut = ref<CutRequest | null>(null);
+
+// what Argo CD says really runs ([release] argocd): asked after the page
+// shows, and never in its way
+const deployments = ref<Deployments | null>(null);
+const argo = (env: string, target: string) => deploymentText(deployments.value?.targets.find((d) => d.env === env && d.target === target));
+async function loadDeployments() {
+  try {
+    const d = await getDeployments();
+    deployments.value = d.configured ? d : null;
+  } catch {
+    deployments.value = null;
+  }
+}
 
 const running = computed(() => data.value?.job?.state === 'running');
 const busy = computed(() => running.value || pending.value);
@@ -241,6 +256,7 @@ async function reload(local = false) {
     else actionError.value = ''; // a refusal while a job ran is stale once none runs
     data.value = r;
     error.value = '';
+    if (!local && r.enabled) void loadDeployments(); // after the overlays are fetched
   } catch (e) {
     if (!local) error.value = message(e); // the fetch says what's wrong, if it is
   } finally {
