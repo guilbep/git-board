@@ -39,6 +39,7 @@ type ReleaseRow struct {
 	Record         *releases.Record `json:"record"`         // nil until Reconcile makes it
 	RunsIn         []string         `json:"runsIn"`         // environments whose commit is its commit
 	BeforeGitBoard bool             `json:"beforeGitBoard"` // its tag wasn't cut by git-board: its subject lacks gitBoardMark
+	Missing        []string         `json:"missing"`        // what its project expects and its record lacks (ADR 0024)
 }
 
 // gitBoardMark ends the subject of a tag a cut pushes: v1.4.20 (git-board).
@@ -81,8 +82,15 @@ func (r *Runner) status(ctx context.Context) (Status, map[string]*ConfigRepo, er
 		}
 		st.Envs = append(st.Envs, e)
 	}
-	st.Releases, err = rows(ctx, r.Dir, r.B, st.Envs)
-	return st, repos, err
+	if st.Releases, err = rows(ctx, r.Dir, r.B, st.Envs); err != nil {
+		return st, repos, err
+	}
+	for i := range st.Releases { // a tag with no record yet says so already
+		if st.Releases[i].Record != nil {
+			st.Releases[i].Missing = r.Cfg.Missing(st.Releases[i].Record)
+		}
+	}
+	return st, repos, nil
 }
 
 // List is the releases of the repository at dir with no [release] table

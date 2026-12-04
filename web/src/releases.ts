@@ -263,9 +263,19 @@ export interface ReleaseSource {
 const rank = { cut: 3, forge: 2, tag: 1 } as const;
 
 // releaseSource reads a row's named lines for its tag: a cut first, then a
-// forge's release, then a plain tag. A project that publishes binaries
-// expects archives: a release made on a forge with none recorded says so.
-export function releaseSource(r: ReleaseRow, binaries: string[] = []): ReleaseSource {
+// forge's release, then a plain tag. What the project expects and the
+// record lacks is said: a release made on a forge is not completed in
+// silence.
+export function releaseSource(r: ReleaseRow): ReleaseSource {
+  const s = source(r);
+  const missing = r.missing ?? [];
+  if (missing.length) {
+    s.warn = `${s.source === 'forge' ? 'Made on the forge' : 'Incomplete'}: this project expects ${missing.join(', ')}, and the record has none. git-board release cut ${r.tag.name} finishes it.`;
+  }
+  return s;
+}
+
+function source(r: ReleaseRow): ReleaseSource {
   const n = (r.record?.named ?? []).filter((x) => x.tag === r.tag.name).sort((a, b) => rank[b.source] - rank[a.source])[0];
   if (!n) return { source: '', text: r.beforeGitBoard ? 'before git-board' : (r.record?.author ?? '') };
   switch (n.source) {
@@ -275,9 +285,6 @@ export function releaseSource(r: ReleaseRow, binaries: string[] = []): ReleaseSo
       const host = (n.forge ?? '').split('/')[0] ?? '';
       const s: ReleaseSource = { source: 'forge', text: `${n.author || 'someone'} on ${host || 'the forge'}` };
       if (n.url) s.url = n.url;
-      if (binaries.length && !(r.record?.published ?? []).some((p) => p.type === 'archive')) {
-        s.warn = 'Made on the forge: this project publishes archives, and none is recorded for this release.';
-      }
       return s;
     }
     default:

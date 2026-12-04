@@ -227,7 +227,9 @@ test('releaseSource says how a tag came to exist', () => {
   assert.deepEqual(releaseSource(at(rec([{ tag: 'v1.0.0', source: 'tag' }]))), { source: 'tag', text: 'tag only' });
   // another tag's line on the same commit doesn't count
   assert.deepEqual(releaseSource(at(rec([{ tag: 'v1.0.0-rc.1', source: 'cut' }]))), { source: '', text: 'Alice' });
-  // a project with binaries expects archives
-  assert.match(releaseSource(at(rec([forge])), ['./cmd/x']).warn ?? '', /none is recorded/);
-  assert.equal(releaseSource(at(rec([forge], [{ type: 'archive', name: 'x.tar.gz', place: 'forge' }])), ['./cmd/x']).warn, undefined);
+  // what the project expects and the record lacks is said, with the fix
+  assert.equal(releaseSource({ ...at(rec([forge])), missing: ['the archives'] }).warn,
+    'Made on the forge: this project expects the archives, and the record has none. git-board release cut v1.0.0 finishes it.');
+  assert.match(releaseSource({ ...row('v1.0.0'), missing: ['the chart'] }).warn ?? '', /^Incomplete: this project expects the chart/);
+  assert.equal(releaseSource({ ...at(rec([forge])), missing: [] }).warn, undefined);
 });

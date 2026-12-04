@@ -91,6 +91,7 @@ export interface ReleaseRow {
   record: ReleaseRecord | null; // null until reconciled
   runsIn: string[]; // environments running its commit
   beforeGitBoard: boolean; // its tag wasn't cut by git-board (no " (git-board)" in its subject)
+  missing?: string[] | null; // what its project expects and its record lacks (ADR 0024)
 }
 
 export interface ReleaseStep {

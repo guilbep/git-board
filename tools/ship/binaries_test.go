@@ -250,6 +250,9 @@ func TestFinishAnExistingTag(t *testing.T) {
 	if len(rec.Named) != 0 {
 		t.Errorf("named %+v: a tag git-board didn't cut is no cut", rec.Named)
 	}
+	if st, err := r.Status(ctx); err != nil || len(st.Releases) != 1 || len(st.Releases[0].Missing) != 0 {
+		t.Errorf("status %+v, %v: nothing missing once finished", st.Releases, err)
+	}
 	if tags, _ := ship.ReleaseTags(ctx, fx.App); len(tags) != 1 {
 		t.Errorf("tags %+v: Finish makes none", tags)
 	}

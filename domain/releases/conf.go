@@ -184,3 +184,37 @@ func check(r *Config) error {
 	}
 	return nil
 }
+
+// Missing is what a release of this project lacks, by its record (ADR
+// 0024, level 2): each image at each deploy registry, the chart, and
+// archives when the project publishes binaries. A record that is nil
+// lacks all of them. A project that declares none of these lacks nothing:
+// a tag and its text are a complete release.
+func (r Config) Missing(rec *Record) []string {
+	var have []Published
+	if rec != nil {
+		have = rec.Published
+	}
+	has := func(f func(p Published) bool) bool { return slices.ContainsFunc(have, f) }
+	var out []string
+	var regs []string
+	for _, d := range r.Deploy {
+		if !slices.Contains(regs, d.Registry) {
+			regs = append(regs, d.Registry)
+		}
+	}
+	for _, img := range r.Images {
+		for _, reg := range regs {
+			if !has(func(p Published) bool { return p.Type == "image" && p.Name == img.Name && p.Place == reg }) {
+				out = append(out, "image "+img.Name+" at "+reg)
+			}
+		}
+	}
+	if r.Chart != nil && !has(func(p Published) bool { return p.Type == "chart" }) {
+		out = append(out, "the chart")
+	}
+	if len(r.Binaries) > 0 && !has(func(p Published) bool { return p.Type == "archive" }) {
+		out = append(out, "the archives")
+	}
+	return out
+}

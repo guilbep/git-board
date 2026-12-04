@@ -174,7 +174,7 @@ const busy = computed(() => running.value || pending.value);
 const envs = computed(() => data.value?.environments ?? []);
 // every app cuts: one whose only environment follows the trunk tags what it runs; binaries only, it publishes
 // src: how a row's tag came to exist, and what its project misses
-const src = (r: ReleaseRow) => releaseSource(r, data.value?.binaries ?? []);
+const src = (r: ReleaseRow) => releaseSource(r);
 const canCut = computed(() => !!data.value?.enabled);
 const list = new Intl.ListFormat('en', { type: 'conjunction' });
 // "dev, stage, prod · deployed to enack8s and openshift"

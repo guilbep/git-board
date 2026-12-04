@@ -266,7 +266,7 @@ const record = computed(() => row.value?.record ?? null);
 // record's author only reconciled it
 const author = computed(() => (row.value?.beforeGitBoard ? '' : (record.value?.author ?? '')));
 // how its tag came to exist (ADR 0024): a forge's release names its host and account
-const source = computed(() => (row.value ? releaseSource(row.value, data.value?.binaries ?? []) : { source: '' as const, text: '' }));
+const source = computed(() => (row.value ? releaseSource(row.value) : { source: '' as const, text: '' }));
 const forgeNamed = computed(() => (record.value?.named ?? []).find((n) => n.tag === row.value?.tag.name && n.source === 'forge'));
 const forgeHost = computed(() => (forgeNamed.value?.forge ?? '').split('/')[0] || 'the forge');
 const forgeAccount = computed(() => forgeNamed.value?.author || 'someone');
