@@ -50,6 +50,9 @@ type Status struct {
 	Envs     []EnvState   `json:"envs"`
 	Releases []ReleaseRow `json:"releases"` // one per release tag, newest first
 	Head     string       `json:"head"`     // the trunk's head on the authority remote
+	// TagBuilds are the CI files on the trunk that build on a tag: CI
+	// builds there too, and a cut says so (ADR 0024).
+	TagBuilds []string `json:"tagBuilds"`
 }
 
 // Status reads what runs where from the overlays. Unless Offline it first
@@ -71,6 +74,9 @@ func (r *Runner) status(ctx context.Context) (Status, map[string]*ConfigRepo, er
 		return Status{}, nil, err
 	}
 	st := Status{Head: head}
+	if st.TagBuilds, err = TagBuilds(ctx, r.Dir, head); err != nil {
+		return Status{}, nil, err
+	}
 	repos, err := r.configRepos(ctx)
 	if err != nil {
 		return Status{}, nil, err

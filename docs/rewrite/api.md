@@ -501,7 +501,7 @@ Until then they answer 404 `not-found`.
 
 | | Route | What |
 |---|---|---|
-| 43 | `GET /api/releases` | `local`: `{enabled, remote, trunk, environments, binaries, releases, proposals, job}`, as `release status` reads it, each release row with `missing`, what its project declares and its record lacks; with no `[release]`, `enabled` false and the release tags with their records, fetched from nowhere (ADR 0024) (built) |
+| 43 | `GET /api/releases` | `local`: `{enabled, remote, trunk, environments, binaries, releases, proposals, tagBuilds, job}`, as `release status` reads it, each release row with `missing`, what its project declares and its record lacks, and `tagBuilds` the trunk's CI files that build on a tag; with no `[release]`, `enabled` false and the release tags with their records, fetched from nowhere (ADR 0024) (built) |
 | 44 | `POST /api/releases` | `{version, final, hotfix, commit, notes, deploy}`: cut one; 202, the job, its steps as `release` events (built) |
 | 45 | `GET /api/releases/{tag}` | one release, `{row, issues, candidates, history}`; the tag `next` is the draft (`final`), v1's `/releases/draft`; with no `[release]`, `issues` and `history` empty (built) |
 | 46 | `PATCH /api/releases/{tag}` | `{notes}`, `{state: "yanked", reason}`, `{adopt: [proposal]}`: `{}`; `{state: "promoted"}`: 202, the job (built) |

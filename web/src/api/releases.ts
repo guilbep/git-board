@@ -118,6 +118,7 @@ export interface Releases {
   trunk: string; // the trunk branch (dev)
   environments: EnvState[];
   binaries: string[]; // [release] binaries: a cut builds and publishes their archives
+  tagBuilds?: string[]; // the trunk's CI files that build on a tag (ADR 0024)
   releases: ReleaseRow[]; // newest first
   job: ReleaseJob | null; // running, or the last one
   proposals: Proposal[]; // the commits the overlays not adopted run, proposed

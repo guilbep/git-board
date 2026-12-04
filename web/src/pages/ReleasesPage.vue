@@ -19,6 +19,10 @@
     <p v-else-if="fetching" class="gb-hint" role="status">Checking origin and the overlays for newer releases…</p>
     <p v-if="error" class="epfl-alert epfl-alert-danger" role="alert">{{ error }}</p>
     <p v-if="actionError" class="epfl-alert epfl-alert-danger" role="alert"><b>Not started.</b> {{ actionError }}</p>
+    <!-- CI builds on a tag here too: git-board doesn't compete, it says so (ADR 0024) -->
+    <p v-if="data?.enabled && data.tagBuilds?.length" class="epfl-alert epfl-alert-info" role="note">
+      CI builds on a tag here: {{ data.tagBuilds.join(', ') }}. A cut pushes a tag, so CI builds it too. The first to build publishes, and the other finds the work done and records it.
+    </p>
 
     <section v-if="data && !data.enabled && !data.releases.length" aria-labelledby="setup">
       <h2 id="setup" class="gb-h2 gb-rel-setup">No releases here yet</h2>

@@ -45,6 +45,7 @@ type releasesRes struct {
 	Binaries     []string          `json:"binaries"` // [release] binaries: a cut builds and publishes their archives
 	Releases     []ship.ReleaseRow `json:"releases"`
 	Proposals    []ship.Proposal   `json:"proposals"` // the commits the overlays not adopted run, proposed
+	TagBuilds    []string          `json:"tagBuilds"` // the trunk's CI files that build on a tag (ADR 0024)
 	Job          *Job              `json:"job"`
 }
 
@@ -99,7 +100,7 @@ type releasesReq struct {
 
 // releases is route 43; local: this clone's, at once, without a fetch.
 func (s *Server) releases(ctx context.Context, q releasesReq) (releasesRes, error) {
-	res := releasesRes{Environments: []ship.EnvState{}, Binaries: []string{}, Releases: []ship.ReleaseRow{}, Proposals: []ship.Proposal{}, Job: s.lastJob()}
+	res := releasesRes{Environments: []ship.EnvState{}, Binaries: []string{}, Releases: []ship.ReleaseRow{}, Proposals: []ship.Proposal{}, TagBuilds: []string{}, Job: s.lastJob()}
 	if b := board(ctx); !b.Config.Release.Enabled() { // level 1: the tags and their records, nothing to cut or deploy
 		rows, err := ship.List(ctx, b.Dir, b.Book())
 		res.Releases = orEmpty(rows)
@@ -117,6 +118,7 @@ func (s *Server) releases(ctx context.Context, q releasesReq) (releasesRes, erro
 	}
 	res.Enabled, res.Remote, res.Trunk = true, r.Cfg.RemoteName(), r.BaseBranch()
 	res.Environments, res.Binaries, res.Releases = orEmpty(st.Envs), orEmpty(r.Cfg.Binaries), orEmpty(st.Releases)
+	res.TagBuilds = orEmpty(st.TagBuilds)
 	if slices.ContainsFunc(st.Envs, func(e ship.EnvState) bool { return !e.Adopted && len(e.Targets) > 0 }) {
 		r.Offline = true // fetched just now
 		ps, err := r.Proposals(ctx)
