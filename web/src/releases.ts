@@ -4,7 +4,7 @@
 // of a release's page and its dialogs (ReleasePage.vue, CutReleaseDialog,
 // RollbackDialog): the cut's tag and label, the checks, rollback targets.
 // Pure, no "@/" imports: node runs releases.test.ts on it.
-import type { Draft, EnvState, ReleasePublished, ReleaseJob, ReleaseRow, ReleaseStep, ReleaseVersion, TargetState } from './api/releases.ts';
+import type { Draft, EnvState, ReleaseCheck, ReleasePublished, ReleaseJob, ReleaseRow, ReleaseStep, ReleaseVersion, TargetState } from './api/releases.ts';
 
 // a release tag: v1.4.20, v1.4.20-rc.2 (release.ParseTag)
 export const tagPattern = /^v(\d+)\.(\d+)\.(\d+)(?:-rc\.(\d+))?$/;
@@ -344,6 +344,13 @@ export function proofText(lines: ArtifactLine[]): string {
   if (!signers.length) return 'Recorded';
   const names = signers.length > 1 ? `${signers.slice(0, -1).join(', ')} and ${signers.at(-1)}` : signers[0];
   return lines.some((a) => a.rebuilt) ? `Rebuilt: ${names} signed, and two of them built the same digest` : `Signed by ${names}`;
+}
+
+// checkText says what a check of the base proved at the release's commit.
+export function checkText(c: ReleaseCheck): string {
+  if (!c.verdict) return 'Not run at this commit';
+  const by = c.signer ? `, signed by ${c.signer}` : '';
+  return (c.verdict === 'PASSED' ? 'Passed' : 'Failed') + by;
 }
 
 // installSteps is the default install text of a release, from its

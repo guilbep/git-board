@@ -198,6 +198,17 @@
             </div>
           </section>
 
+          <!-- what the base's checks proved at this commit (ADR 0001): left out when it declares none -->
+          <section v-if="detail.checks?.length" class="gb-side-sec" aria-labelledby="chk">
+            <div class="gb-side-head"><h2 id="chk" class="gb-section-title">Checks</h2></div>
+            <div class="gb-artifacts">
+              <div v-for="c in detail.checks" :key="c.name" class="gb-artifact">
+                <b>{{ c.name }}</b>
+                <span class="gb-note">{{ checkText(c) }}</span>
+              </div>
+            </div>
+          </section>
+
           <section class="gb-side-sec" aria-labelledby="rec">
             <div class="gb-side-head"><h2 id="rec" class="gb-section-title">Record</h2></div>
             <ul class="gb-plain-list">
@@ -251,7 +262,7 @@ import { message } from '@/issue';
 import { debounced, onLive } from '@/live';
 import { initials } from '@/me';
 import { safeHref } from '@/links';
-import { artifactLines, installSteps, proofText, releaseSource, bump, envMark, finalOf, markClass, newest, plural, promotion, registryName, releaseBadge, releasePath, repoNames, runs, sha7, tagPattern } from '@/releases';
+import { artifactLines, checkText, installSteps, proofText, releaseSource, bump, envMark, finalOf, markClass, newest, plural, promotion, registryName, releaseBadge, releasePath, repoNames, runs, sha7, tagPattern } from '@/releases';
 import { on, when } from '@/when';
 
 const route = useRoute();

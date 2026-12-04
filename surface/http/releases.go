@@ -12,6 +12,7 @@ import (
 
 	"github.com/guilbep/git-board/app"
 	"github.com/guilbep/git-board/domain/releases"
+	"github.com/guilbep/git-board/domain/releases/proof"
 	"github.com/guilbep/git-board/tools/ship"
 )
 
@@ -56,6 +57,7 @@ type releaseRes struct {
 	Candidates []ship.ReleaseRow         `json:"candidates"` // the rc rows of its final, but itself
 	History    map[string][]historyEntry `json:"history"`    // env → its overlays' changes naming this version
 	TagSigner  string                    `json:"tagSigner"`  // who signed its tag, by the base's signers file; "" for no one known
+	Checks     []proof.CheckStatus       `json:"checks"`     // the base's checks at its commit (ADR 0001)
 }
 
 type historyEntry struct {
@@ -196,10 +198,12 @@ func releasePage(ctx context.Context, b *app.Board, rows []ship.ReleaseRow, tag 
 		return releaseRes{}, &app.Error{Class: app.NotFound, Err: fmt.Errorf("no release tag %s", tag)}
 	}
 	d := releaseRes{Row: rows[i], Issues: []ship.DraftIssue{}, Candidates: []ship.ReleaseRow{}, History: map[string][]historyEntry{}}
-	d.TagSigner = b.TagSigner(ctx, tag)
-	if d.Row.Record != nil { // its page alone verifies its signatures
+	// its page alone reads its proof: a list never pays for it
+	p := b.ReleaseProof(ctx, tag, d.Row.Tag.Commit, d.Row.Record)
+	d.TagSigner, d.Checks = p.TagSigner, p.Checks
+	if d.Row.Record != nil {
 		rec := *d.Row.Record
-		rec.Published = b.Vouched(ctx, rec)
+		rec.Published = p.Published
 		d.Row.Record = &rec
 	}
 	final := d.Row.Tag.Version.Final()

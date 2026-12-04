@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Draft, EnvState, ReleaseJob, ReleaseRow, ReleaseStep, TargetState } from './api/releases.ts';
-import { behindText, bump, checkIcon, cutHint, cutLabel, groupReleases, jobTitle, markClass, nextTag, older, olderFinals, plural, promotion, registryName, releaseBadge, releaseSource, artifactLines, proofText, installSteps, releasePath, repoName, repoNames, sha7, splitParts, splitText, stepLabel, stepState, takenOf } from './releases.ts';
+import { behindText, bump, checkIcon, cutHint, cutLabel, groupReleases, jobTitle, markClass, nextTag, older, olderFinals, plural, promotion, registryName, releaseBadge, releaseSource, artifactLines, proofText, checkText, installSteps, releasePath, repoName, repoNames, sha7, splitParts, splitText, stepLabel, stepState, takenOf } from './releases.ts';
 
 function row(name: string): ReleaseRow {
   const [, major, minor, patch, rc] = /^v(\d+)\.(\d+)\.(\d+)(?:-rc\.(\d+))?$/.exec(name)!.map(Number);
@@ -263,6 +263,12 @@ test('proofText: recorded, signed by a known signer, rebuilt by two who built on
   // two builds of two digests are no rebuild
   const two = artifactLines([{ ...p, sigs: [sig('alice', true)] }, { ...p, digest: 'sha256:bb', sigs: [sig('ci', true)] }]);
   assert.equal(proofText(two), 'Signed by alice and ci');
+});
+
+test('checkText: not run, passed or failed, with its signer', () => {
+  assert.equal(checkText({ name: 'ci', proven: false }), 'Not run at this commit');
+  assert.equal(checkText({ name: 'ci', proven: true, verdict: 'PASSED', signer: 'alice' }), 'Passed, signed by alice');
+  assert.equal(checkText({ name: 'ci', proven: false, verdict: 'FAILED', signer: 'ci' }), 'Failed, signed by ci');
 });
 
 test('installSteps writes a command for each kind it knows', () => {

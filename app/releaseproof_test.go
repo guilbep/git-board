@@ -14,7 +14,7 @@ import (
 // when the base's signers file lets that key sign releases, and never
 // otherwise: a key that signs check results alone, a line changed since,
 // a signer unknown. Its tag names its signer the same way, in git's
-// namespace.
+// namespace, and the base's checks say what they proved at its commit.
 func TestVouched(t *testing.T) {
 	t.Parallel()
 	if _, err := exec.LookPath("ssh-keygen"); err != nil {
@@ -36,6 +36,9 @@ func TestVouched(t *testing.T) {
 	gitT(t, dir, "init", "-q", "-b", "main")
 	signers := `alice namespaces="git,git-board-ci,git-board-release" ` + alicePub + `ci namespaces="git-board-ci" ` + ciPub
 	if err := os.WriteFile(filepath.Join(dir, ".allowed_signers"), []byte(signers), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".git-board.toml"), []byte("[cycle.checks.ok]\nrun = [\"true\"]\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	gitT(t, dir, "add", "-A")
@@ -64,7 +67,7 @@ func TestVouched(t *testing.T) {
 	other.Digest = "sha256:cd"
 	line.Sigs = []releases.Signature{sign(alice, line), sign(ci, line), sign(mallory, line), sign(alice, other)}
 	rec := releases.Record{Commit: commit, Published: []releases.Published{line, {Type: "archive", Name: "old.tar.gz", Place: "forge"}}}
-	got := b.Vouched(ctx, rec)
+	got := b.ReleaseProof(ctx, "v0.0.0", commit, &rec).Published
 	var who []string
 	for _, s := range got[0].Sigs {
 		who = append(who, s.Signer)
@@ -73,7 +76,19 @@ func TestVouched(t *testing.T) {
 		t.Errorf("signers %q, want %q", who, want)
 	}
 	if rec.Published[0].Sigs[0].Signer != "" {
-		t.Error("Vouched wrote on the record it was given")
+		t.Error("ReleaseProof wrote on the record it was given")
+	}
+
+	// the base's checks at the commit: not run, then passed, signed by ci
+	ok := proof.Suite{Run: []string{"true"}}
+	if p := b.ReleaseProof(ctx, "v0.0.0", commit, nil); len(p.Checks) != 1 || p.Checks[0].Name != "ok" || p.Checks[0].Verdict != "" {
+		t.Errorf("a check not run: %+v", p.Checks)
+	}
+	if _, err := proof.Run(ctx, dir, commit, "ok", ok, ci, "ci-a-0001"); err != nil {
+		t.Fatal(err)
+	}
+	if p := b.ReleaseProof(ctx, "v0.0.0", commit, nil); len(p.Checks) != 1 || !p.Checks[0].Proven || p.Checks[0].Signer != "ci" {
+		t.Errorf("a check passed: %+v", p.Checks)
 	}
 
 	// the tag: signed by a person the file lets sign for git, or no one
@@ -83,7 +98,7 @@ func TestVouched(t *testing.T) {
 	gitT(t, dir, "tag", "-a", "v1.0.3", "-m", "not signed")
 	gitT(t, dir, "tag", "v1.0.4")
 	for tag, want := range map[string]string{"v1.0.0": "alice", "v1.0.1": "", "v1.0.2": "", "v1.0.3": "", "v1.0.4": "", "v9.9.9": ""} {
-		if got := b.TagSigner(ctx, tag); got != want {
+		if got := b.ReleaseProof(ctx, tag, commit, nil).TagSigner; got != want {
 			t.Errorf("TagSigner(%s) = %q, want %q", tag, got, want)
 		}
 	}

@@ -154,11 +154,22 @@ export interface Draft {
   checks: { ok: boolean; text: string; detail: string }[];
 }
 
+// ReleaseCheck: a check of the base branch at the release's commit, by
+// the signed results that verify.
+export interface ReleaseCheck {
+  name: string;
+  verdict?: 'PASSED' | 'FAILED'; // none: no result verifies at this commit
+  proven: boolean;
+  signer?: string;
+  result?: { at: string } | null;
+}
+
 export interface ReleaseDetail {
   row: ReleaseRow;
   issues: DraftIssue[];
   candidates: ReleaseRow[]; // the rc rows of its final, but itself
   tagSigner?: string; // who signed its tag, by the base branch's signers file; "" for no one known
+  checks?: ReleaseCheck[] | null; // the base branch's checks at its commit (ADR 0001)
   history: Record<string, (OverlayChange & { target: string })[]>; // environment → its overlays' changes naming this version
 }
 
