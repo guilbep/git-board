@@ -75,3 +75,33 @@ jobs:
 		}
 	}
 }
+
+// The same on GitLab: a CI file that includes the EPFL-ENAC component
+// names the target, its registry, and the environment its job deploys to.
+func TestDiscoverGitLabComponent(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, map[string]string{
+		"frontend/Dockerfile": "FROM scratch\n", "backend/Dockerfile": "FROM scratch\n", "docs/Dockerfile": "FROM scratch\n",
+		".gitlab-ci.yml": `include:
+  - component: $CI_SERVER_FQDN/EPFL-ENAC/build-push-deploy/deploy@0.5.2
+    inputs:
+      org: epfl-acme
+      repo: app
+      build_contexts: [backend, frontend]
+      registries: |
+        [{"prefix": "harbor.example.org/public/epfl-acme/app",
+          "argo_repositories": ["EPFL-ENAC/enack8s-app-config"]}]
+
+enac-update-manifest:
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+      variables: { DEPLOY_ENV: prod }
+`,
+	})
+	f, err := ship.Discover(context.Background(), dir)
+	deploy := []releases.Target{{Repo: "git@github.com:EPFL-ENAC/enack8s-app-config.git", Path: "epfl-acme/app/overlays/{env}", Registry: "harbor.example.org/public/epfl-acme/app"}}
+	images := []releases.Image{{Name: "backend", Context: "./backend"}, {Name: "frontend", Context: "./frontend"}}
+	if err != nil || !reflect.DeepEqual(f.Deploy, deploy) || !reflect.DeepEqual(f.Images, images) || !reflect.DeepEqual(f.Environments, []string{"prod"}) || len(f.Missing) != 0 {
+		t.Fatalf("%+v, %v", f, err)
+	}
+}
