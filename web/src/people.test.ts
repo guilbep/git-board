@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { peopleLabel, peopleOf, personByLogin } from './people.ts';
+import { avatarSrc, peopleGroups, peopleLabel, peopleOf, personByLogin } from './people.ts';
 import type { IssueEvent, Person } from './api/types.ts';
 
 const a: Person = { id: 'a', name: 'Person A' };
@@ -29,4 +29,30 @@ test('personByLogin: a person field names a person by login, case and @ aside', 
   assert.equal(personByLogin(ids, 'alice')?.avatar_url, 'https://avatars.githubusercontent.com/u/1?s=88');
   assert.equal(personByLogin(ids, 'bob'), undefined);
   assert.equal(personByLogin(null, 'alice'), undefined);
+});
+
+test('a GitHub or Gravatar picture loads as it is; another forge\u2019s goes through the server, which has the token', () => {
+  const media = (u: string) => `/api/media?url=${encodeURIComponent(u)}`;
+  assert.equal(avatarSrc(undefined, media), undefined);
+  assert.equal(avatarSrc('https://avatars.githubusercontent.com/u/42?s=88', media), 'https://avatars.githubusercontent.com/u/42?s=88');
+  assert.equal(avatarSrc('https://gravatar.com/avatar/abc?d=404', media), 'https://gravatar.com/avatar/abc?d=404');
+  const pic = 'https://gitlab.epfl.ch/uploads/-/system/user/avatar/7/avatar.png';
+  assert.equal(avatarSrc(pic, media), media(pic));
+  // a host that only looks like GitHub's is no exception
+  assert.equal(avatarSrc('https://avatars.githubusercontent.com.evil.example/u/1', media), media('https://avatars.githubusercontent.com.evil.example/u/1'));
+});
+
+test('Settings \u203a People groups each person with those shown as them', () => {
+  const items = [
+    { id: 'b', name: 'benjamin.botros', shown_as: 'a' },
+    { id: 'a', name: 'Benjamin' },
+    { id: 'c', name: 'Carol' },
+  ];
+  assert.deepEqual(
+    peopleGroups(items).map((g) => [g.first.id, g.others.map((o) => o.id)]),
+    [
+      ['a', ['b']],
+      ['c', []],
+    ],
+  );
 });
