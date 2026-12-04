@@ -529,7 +529,7 @@ func published(arts []releases.Artifact, chart releases.ChartArtifact, assets, k
 		out = append(out, releases.Published{Type: "archive", Name: a.Name, Digest: "sha256:" + a.SHA256, Place: "forge", Built: true})
 	}
 	for _, a := range kept {
-		if a.Name == "checksums.txt" {
+		if a.Name == "checksums.txt" || slices.Contains(assets, a) { // the file built here: said above
 			continue
 		}
 		p := releases.Published{Type: "archive", Name: a.Name, Place: "forge"}

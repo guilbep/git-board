@@ -101,7 +101,7 @@ func Infer(ctx context.Context, dir string) (Setup, error) {
 // publishes them on the forge's release with notes: the build and
 // publish steps. Nothing when the table lists no binaries. Kept are the
 // archives the forge's release had already: theirs, not the ones built,
-// so out of assets.
+// so out of assets, but one that is byte for byte the one built.
 func (r *Runner) binaries(ctx context.Context, t releases.Tag, notes string) (assets, kept []releases.Asset, err error) {
 	if len(r.Cfg.Binaries) == 0 {
 		return nil, nil, nil
@@ -167,8 +167,10 @@ func (r *Runner) binaries(ctx context.Context, t releases.Tag, notes string) (as
 	if r.placed, err = r.deliver(ctx, dir, dist, t, assets); err != nil {
 		return nil, nil, err
 	}
+	// a file the forge had is theirs, unless it is the very file built
+	// here: then this cut rebuilt it, and says so
 	assets = slices.DeleteFunc(assets, func(a releases.Asset) bool {
-		return slices.ContainsFunc(kept, func(k releases.Asset) bool { return k.Name == a.Name })
+		return slices.ContainsFunc(kept, func(k releases.Asset) bool { return k.Name == a.Name && k.SHA256 != a.SHA256 })
 	})
 	return assets, kept, nil
 }

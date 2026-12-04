@@ -335,9 +335,10 @@ func TestCutDeliversToPlaces(t *testing.T) {
 // A cut signs each line it makes sure of, and a release is never held
 // for a signature: with no key the lines are written unsigned and the
 // step says why, a later run signs them, the create's line too, and a
-// key that fails leaves the release as it is.
+// key that fails leaves the release as it is. A run that builds the file
+// the forge has signs that it built it.
 func TestFinishSigns(t *testing.T) {
-	r, _, fx, c := binariesApp(t)
+	r, tools, fx, c := binariesApp(t)
 	for _, args := range [][]string{{"tag", "v0.13.0", c}, {"push", "-q", "origin", "v0.13.0"}} {
 		if _, err := ship.Git(ctx, fx.App, args...); err != nil {
 			t.Fatal(err)
@@ -364,6 +365,10 @@ func TestFinishSigns(t *testing.T) {
 	if p := finish(); len(p.Sigs) != 0 || !strings.Contains(record, "not signed: no key") {
 		t.Errorf("with no key: %+v, step %q", p, record)
 	}
+	// the forge's release has the file now, and this run builds the very
+	// same: it signs that it built it, not that it read it there
+	first := finish()
+	tools.OnForge = map[string][]releases.Asset{"v0.13.0": {{Name: first.Name, SHA256: strings.TrimPrefix(first.Digest, "sha256:")}}}
 	var payloads []string
 	r.Sign = func(_ context.Context, payload []byte) (string, error) {
 		payloads = append(payloads, string(payload))
