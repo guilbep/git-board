@@ -119,16 +119,16 @@ func TestBinariesArchiveLayout(t *testing.T) {
 }
 
 // A build command replaces the Go builds: whatever it leaves in dist/
-// ships, VERSION being the tag.
+// ships, VERSION being the tag and SOURCE_DATE_EPOCH the commit's date.
 func TestBinariesBuildCommand(t *testing.T) {
 	r, tools, _, c := binariesApp(t)
-	r.Cfg.Build = `mkdir -p dist && echo "$VERSION" > dist/app.txt`
+	r.Cfg.Build = `mkdir -p dist && echo "$VERSION $SOURCE_DATE_EPOCH" > dist/app.txt`
 	tools.CopyPublished = t.TempDir()
 	cut(t, r, ship.Cut{Version: releases.Version{Major: 1}, Final: true})
 	if got := base(tools.Published[0].Files); !slices.Equal(got, []string{"app.txt", "checksums.txt"}) {
 		t.Errorf("files %v", got)
 	}
-	if raw, _ := os.ReadFile(filepath.Join(tools.CopyPublished, "app.txt")); string(raw) != "v1.0.0\n" {
+	if raw, _ := os.ReadFile(filepath.Join(tools.CopyPublished, "app.txt")); string(raw) != "v1.0.0 "+shiptest.Git(t, r.Dir, "log", "-1", "--format=%ct", c)+"\n" {
 		t.Errorf("app.txt %q", raw)
 	}
 	if rec, _, _ := r.B.For(ctx, c); len(rec.Assets) != 1 || rec.Assets[0].Name != "app.txt" {
@@ -361,7 +361,7 @@ func TestFinishSigns(t *testing.T) {
 		}
 		return rec.Published[0]
 	}
-	r.Unsigned = "no key"
+	r.Sign = func(context.Context, []byte) (string, error) { return "", errors.New("no key") }
 	if p := finish(); len(p.Sigs) != 0 || !strings.Contains(record, "not signed: no key") {
 		t.Errorf("with no key: %+v, step %q", p, record)
 	}
@@ -380,7 +380,7 @@ func TestFinishSigns(t *testing.T) {
 		t.Errorf("signed: %+v, payloads %q, step %q", p, payloads, record)
 	}
 	r.Sign = func(context.Context, []byte) (string, error) { return "", errors.New("no touch") }
-	if p := finish(); len(p.Sigs) != 1 || !strings.Contains(record, "not signed: no touch") {
+	if p := finish(); len(p.Sigs) != 1 || !strings.Contains(record, "not signed: no touch") || !strings.Contains(record, "0 signed") {
 		t.Errorf("a key that fails: %+v, step %q", p, record)
 	}
 }

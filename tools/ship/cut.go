@@ -442,10 +442,7 @@ func (r *Runner) scan(ctx context.Context, arts []releases.Artifact) []releases.
 // unsigned, and the next `release cut <tag>` signs them.
 func (r *Runner) sign(ctx context.Context, commit string, lines []releases.Published) ([]releases.Published, string) {
 	if r.Sign == nil {
-		if r.Unsigned == "" {
-			return lines, ""
-		}
-		return lines, ", not signed: " + r.Unsigned
+		return lines, ""
 	}
 	n := 0
 	for i, p := range lines {
@@ -455,7 +452,7 @@ func (r *Runner) sign(ctx context.Context, commit string, lines []releases.Publi
 		}
 		sig, err := r.Sign(ctx, payload)
 		if err != nil {
-			return lines, fmt.Sprintf(", %d signed, then not signed: %v", n, err)
+			return lines, fmt.Sprintf(", %d signed, the rest not signed: %v", n, err)
 		}
 		lines[i].Sigs, n = []releases.Signature{{Sig: sig, Built: p.Built}}, n+1
 	}

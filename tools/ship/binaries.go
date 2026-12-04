@@ -120,7 +120,10 @@ func (r *Runner) binaries(ctx context.Context, t releases.Tag, notes string) (as
 		if r.Cfg.Build != "" {
 			what = "from dist/"
 			cmd := exec.CommandContext(ctx, "sh", "-c", r.Cfg.Build) // ponytail: the shell parses it, as make would
-			cmd.Dir, cmd.Env = dir, append(os.Environ(), "VERSION="+t.Name)
+			// SOURCE_DATE_EPOCH, the commit's date: what a build needs to make
+			// the same bytes twice (reproducible-builds.org)
+			epoch, _ := Git(ctx, dir, "log", "-1", "--format=%ct")
+			cmd.Dir, cmd.Env = dir, append(os.Environ(), "VERSION="+t.Name, "SOURCE_DATE_EPOCH="+epoch)
 			if out, err := cmd.CombinedOutput(); err != nil {
 				return "", fmt.Errorf("build %q: %w: %s", r.Cfg.Build, err, strings.TrimSpace(string(out)))
 			}

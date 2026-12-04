@@ -53,12 +53,13 @@ func (b *Board) Runner(ctx context.Context) (*ship.Runner, error) {
 		return nil, err
 	}
 	r.Forge = name
-	if key, err := proof.SigningKey(ctx, b.Dir); err != nil {
-		r.Unsigned = err.Error()
-	} else {
-		r.Sign = func(ctx context.Context, payload []byte) (string, error) {
-			return proof.SignAs(ctx, proof.ReleaseNamespace, key, payload)
+	// the key is read when a cut signs, not at each read of the releases
+	r.Sign = func(ctx context.Context, payload []byte) (string, error) {
+		key, err := proof.SigningKey(ctx, b.Dir)
+		if err != nil {
+			return "", err
 		}
+		return proof.SignAs(ctx, proof.ReleaseNamespace, key, payload)
 	}
 	if st, ok := b.uploadStore(); ok {
 		r.Places = append(r.Places, &s3Place{st: st, open: open})
