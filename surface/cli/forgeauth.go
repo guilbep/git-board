@@ -167,7 +167,7 @@ git board forge status --check then asks the forge whose it is.`,
 // deviceLogin logs in to forge name in the browser (the device flow) and
 // stores the token GitHub gives.
 func deviceLogin(cmd *cobra.Command, b *app.Board, name string) error {
-	d, err := b.StartDevice(cmd.Context(), name)
+	d, err := b.StartDevice(cmd.Context(), name, false)
 	if err != nil {
 		return err
 	}

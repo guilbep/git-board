@@ -60,7 +60,11 @@ func registryHost(registry string) string {
 func (r *Runner) noLogin(registry string) string {
 	l, ok := r.Tools.(logins)
 	if host := registryHost(registry); ok && !l.Login(host) {
-		return fmt.Sprintf("Docker has no login for %s on this machine, so it can't push there. Log Docker in to %s with an account that can write packages, then try again.", host, host)
+		how := "Log Docker in to " + host + " with an account that can push"
+		if host == "ghcr.io" {
+			how = `In Settings › Sync, "Log in, and log Docker in to ghcr.io" does it`
+		}
+		return fmt.Sprintf("Docker has no login for %s on this machine, so it can't push there. %s, then try again.", host, how)
 	}
 	return ""
 }

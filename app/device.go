@@ -7,6 +7,8 @@ import (
 
 	"github.com/guilbep/git-board/forge"
 	"github.com/guilbep/git-board/forge/github"
+	"os/exec"
+	"strings"
 )
 
 // The OAuth device flow (#101, ADR 0010): a person logs in to github.com
@@ -33,11 +35,34 @@ func DeviceLogin(f forge.Table) bool {
 // Device is a device flow started for a forge: the code to type at URL.
 type Device struct {
 	*github.Device
-	f forge.Table
+	f        forge.Table
+	packages bool
+	// Docker is the registry docker was logged in to with the new token
+	// (ghcr.io), "" for none; DockerError is why that login failed. The
+	// token is stored either way.
+	Docker, DockerError string
+}
+
+// GHCR is GitHub's container registry: a github.com token that can write
+// packages logs docker in to it.
+const GHCR = "ghcr.io"
+
+// DockerLogin logs docker in to host as login, the token on its standard
+// input: it goes to docker's own store, and replaces the login docker had
+// for that host. Tests replace it.
+var DockerLogin = func(ctx context.Context, host, login, token string) error {
+	cmd := exec.CommandContext(ctx, "docker", "login", host, "--username", login, "--password-stdin")
+	cmd.Stdin = strings.NewReader(token)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("docker login %s: %w: %s", host, err, strings.TrimSpace(string(out)))
+	}
+	return nil
 }
 
 // StartDevice starts the device flow for forge name.
-func (b *Board) StartDevice(ctx context.Context, name string) (*Device, error) {
+// With packages, the token can also write packages, and Wait logs docker
+// in to ghcr.io with it.
+func (b *Board) StartDevice(ctx context.Context, name string, packages bool) (*Device, error) {
 	f, err := b.forgeNamed(ctx, name)
 	if err != nil {
 		return nil, err
@@ -45,11 +70,15 @@ func (b *Board) StartDevice(ctx context.Context, name string) (*Device, error) {
 	if !DeviceLogin(f) {
 		return nil, &Error{Class: Usage, Code: "invalid", Err: fmt.Errorf("forge %s (%s): no login in the browser here; paste a token", name, f.Host)}
 	}
-	d, err := github.StartDevice(ctx, cmp.Or(GitHubLogin, "https://github.com"), GitHubClientID)
+	var extra []string
+	if packages {
+		extra = append(extra, github.PackagesScope)
+	}
+	d, err := github.StartDevice(ctx, cmp.Or(GitHubLogin, "https://github.com"), GitHubClientID, extra...)
 	if err != nil {
 		return nil, err
 	}
-	return &Device{Device: d, f: f}, nil
+	return &Device{Device: d, f: f, packages: packages}, nil
 }
 
 // Wait waits for the person to approve, asks GitHub whose the token is,
@@ -71,6 +100,13 @@ func (d *Device) Wait(ctx context.Context) (string, error) {
 	}
 	if err := StoreToken(ctx, d.f, me.Login, token); err != nil {
 		return "", err
+	}
+	if d.packages {
+		if err := DockerLogin(ctx, GHCR, me.Login, token); err != nil {
+			d.DockerError = err.Error()
+		} else {
+			d.Docker = GHCR
+		}
 	}
 	return me.Login, nil
 }

@@ -369,7 +369,7 @@ page and the Start page download it.
 | 38 | `POST /api/numbers` | `{prefix, start}` or `{}` | `{where, numbered}` |
 | 59 | `GET /api/forges/auth?check=` | | `{"items": [forge status]}` |
 | 55 | `POST /api/forges/auth` | `{forge, login, token}`; loopback only | 201, `{forge, host, login}` |
-| 62 | `POST /api/forges/auth/device` | `{forge}`; loopback only | 202, `{forge, state, user_code, verification_uri, expires_at}` |
+| 62 | `POST /api/forges/auth/device` | `{forge, packages}`; loopback only | 202, `{forge, state, user_code, verification_uri, expires_at}`. With `packages`, the flow also asks GitHub for `write:packages`, and when the token is stored the server logs docker in to `ghcr.io` with it: 63 then says `docker` (the registry), or `docker_error` (why not). |
 | 63 | `GET /api/forges/auth/device` | loopback only | the last flow: `{state, login, error, …}` |
 
 **Status (30).** `forges` are the forges the board syncs with: its

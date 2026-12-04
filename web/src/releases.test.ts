@@ -321,7 +321,7 @@ test('errorParts: a build log gives its reason, a hint for a refused push, and t
   ].join('\n');
   const p = errorParts(log);
   assert.equal(p.reason, 'backend: failed to build: failed to solve: failed to fetch anonymous token: unexpected status from GET request to https://ghcr.io/token?scope=x: 403 Forbidden');
-  assert.match(p.hint, /docker login ghcr\.io/);
+  assert.match(p.hint, /Settings › Sync/);
   assert.equal(p.log, log);
   assert.deepEqual(errorParts('v1.2.0 is older than what prod runs'), { reason: 'v1.2.0 is older than what prod runs', hint: '', log: '' });
 });

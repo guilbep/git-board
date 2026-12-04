@@ -165,3 +165,13 @@ You can close the page: the sync runs in git-board's server, not in the page. Op
 - **You're told where it stopped.** Settings › Sync says: "The last sync stopped today 14:02, at 612 of 1,034 issues from GitHub (gh)…". The command line says it as well.
 
 **When the connection drops.** A read waits and tries again, after 1, 2, 4 seconds and so on, up to 30 seconds between tries, until the waits add up to 5 minutes: long enough for a Wi-Fi drop or a laptop asleep. (A try that hangs has a minute of its own before it counts as failed.) The progress says so: "GitHub doesn't answer: trying again in 30 s". It says a rate limit's wait the same way. A write is never tried again, as the forge may have made it: the sync stops, and the next one goes on.
+
+## Docker's login for ghcr.io
+
+A release that builds images pushes them with docker, and docker has its own logins. git-board checks that docker has one for each registry before it builds.
+
+For `ghcr.io`, the page does the login: in Settings › Sync, **Log in, and log Docker in to ghcr.io** is the login with GitHub, with one more right. It asks GitHub for `write:packages`, stores the token as the other login does, and gives it to `docker login ghcr.io`. This replaces the login that docker had for `ghcr.io`.
+
+An organization on GitHub can restrict the apps that reach its packages. If the push is still refused after the login, an owner of the organization must approve git-board's OAuth App, or you log docker in with a classic personal access token that has `write:packages`.
+
+For another registry, such as a Harbor, git-board holds no token: log docker in to it yourself.

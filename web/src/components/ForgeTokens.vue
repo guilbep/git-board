@@ -30,7 +30,12 @@
         <p class="ft-code"><code>{{ dev.user_code }}</code> <button type="button" class="gb-linkbtn" @click="copyCode">{{ copied ? 'Copied' : 'Copy' }}</button></p>
         <p class="ft-note">This page waits for GitHub's answer<template v-if="dev.expires_at">, until {{ new Date(dev.expires_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }}</template>.</p>
       </template>
-      <p v-else-if="dev.state === 'done'" class="epfl-alert epfl-alert-success">Logged in: a token for {{ dev.login }} is stored in git's credential helper.</p>
+      <template v-else-if="dev.state === 'done'">
+        <p class="epfl-alert epfl-alert-success">
+          Logged in: a token for {{ dev.login }} is stored in git's credential helper.<template v-if="dev.docker"> Docker is logged in to {{ dev.docker }} as {{ dev.login }}: a release can push its images there.</template>
+        </p>
+        <p v-if="dev.docker_error" class="epfl-alert epfl-alert-danger">Docker was not logged in: {{ dev.docker_error }}</p>
+      </template>
       <p v-else class="epfl-alert epfl-alert-danger">The login did not finish: {{ dev.error }}</p>
     </div>
 
@@ -49,6 +54,10 @@
                 {{ line(t) }}
                 <button v-if="i === 0 && f.device" type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm ft-login" :disabled="busy || dev?.state === 'waiting'" @click="loginInBrowser(f.name)">
                   Log in with GitHub
+                </button>
+                <!-- the same login, its token also able to write packages: docker is logged in to ghcr.io with it -->
+                <button v-if="i === 0 && f.device" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm ft-login" :disabled="busy || dev?.state === 'waiting'" title="For a release that pushes images to ghcr.io. It asks GitHub for the right to write packages, and replaces the login Docker has for ghcr.io." @click="loginInBrowser(f.name, true)">
+                  Log in, and log Docker in to ghcr.io
                 </button>
               </td>
             </tr>
@@ -169,11 +178,11 @@ async function store() {
 const dev = ref<DeviceLogin | null>(null);
 const copied = ref(false);
 let poll: ReturnType<typeof setInterval> | undefined;
-async function loginInBrowser(forge: string) {
+async function loginInBrowser(forge: string, packages = false) {
   error.value = '';
   copied.value = false;
   try {
-    dev.value = await startDeviceLogin(forge);
+    dev.value = await startDeviceLogin(forge, packages);
   } catch (e) {
     error.value = message(e);
     return;
