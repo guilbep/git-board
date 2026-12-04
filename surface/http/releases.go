@@ -143,7 +143,7 @@ func (s *Server) release(ctx context.Context, q releaseReq) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		return releasePage(rows, q.Tag)
+		return releasePage(ctx, b, rows, q.Tag)
 	}
 	r, done, err := s.reader(ctx)
 	if err != nil {
@@ -158,7 +158,7 @@ func (s *Server) release(ctx context.Context, q releaseReq) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	d, err := releasePage(st.Releases, q.Tag)
+	d, err := releasePage(ctx, board(ctx), st.Releases, q.Tag)
 	if err != nil {
 		return nil, err
 	}
@@ -186,14 +186,20 @@ func (s *Server) release(ctx context.Context, q releaseReq) (any, error) {
 	return d, nil
 }
 
-// releasePage is the release page of tag among rows: its row and its candidates,
-// what shipped and where it ran left empty.
-func releasePage(rows []ship.ReleaseRow, tag string) (releaseRes, error) {
+// releasePage is the release page of tag among rows: its row, each
+// signature of its published lines named with its signer, and its
+// candidates, what shipped and where it ran left empty.
+func releasePage(ctx context.Context, b *app.Board, rows []ship.ReleaseRow, tag string) (releaseRes, error) {
 	i := slices.IndexFunc(rows, func(row ship.ReleaseRow) bool { return row.Tag.Name == tag })
 	if i < 0 {
 		return releaseRes{}, &app.Error{Class: app.NotFound, Err: fmt.Errorf("no release tag %s", tag)}
 	}
 	d := releaseRes{Row: rows[i], Issues: []ship.DraftIssue{}, Candidates: []ship.ReleaseRow{}, History: map[string][]historyEntry{}}
+	if d.Row.Record != nil { // its page alone verifies its signatures
+		rec := *d.Row.Record
+		rec.Published = b.Vouched(ctx, rec)
+		d.Row.Record = &rec
+	}
 	final := d.Row.Tag.Version.Final()
 	for _, row := range rows {
 		if v := row.Tag.Version; v.RC != 0 && v.Final() == final && row.Tag.Name != tag {

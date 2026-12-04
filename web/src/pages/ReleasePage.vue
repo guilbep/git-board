@@ -171,8 +171,8 @@
             <div class="gb-side-head"><h2 id="imgs" class="gb-section-title">Images</h2></div>
             <p v-if="!images.length && !record?.chart.version" class="gb-hint">None recorded.</p>
             <div v-else class="gb-artifacts">
-              <div v-for="[name, img] in images" :key="name" class="gb-artifact"><b>{{ name }}</b><span class="gb-mono">{{ [...img.registries, short(img.digest)].join(' · ') }}</span></div>
-              <div v-if="record?.chart.version" class="gb-artifact"><b>chart</b><span class="gb-mono">{{ [record.chart.version, ...(record.chart.digest ? [short(record.chart.digest)] : [])].join(' · ') }}</span></div>
+              <div v-for="[name, img] in images" :key="name" class="gb-artifact"><b>{{ name }}</b><span class="gb-mono">{{ [...img.registries, short(img.digest)].join(' · ') }}</span><span class="gb-note">{{ proofOf('image', name) }}</span></div>
+              <div v-if="record?.chart.version" class="gb-artifact"><b>chart</b><span class="gb-mono">{{ [record.chart.version, ...(record.chart.digest ? [short(record.chart.digest)] : [])].join(' · ') }}</span><span class="gb-note">{{ proofOf('chart', 'chart') }}</span></div>
             </div>
             <p v-if="images.length" class="gb-note gb-rel-after">
               <template v-if="row.beforeGitBoard">Read from the registries by its tag, when it was recorded.</template>
@@ -191,6 +191,7 @@
                   · <template v-if="a.unread">digest not read</template><template v-else>{{ a.digests.map(short).join(' · ') }}</template>
                   <template v-if="a.built"> · built by git-board</template>
                 </span>
+                <span class="gb-note">{{ proofText([a]) }}</span>
                 <span v-if="a.digests.length > 1" class="gb-note" role="note">Two builds gave two digests.</span>
               </div>
             </div>
@@ -249,7 +250,7 @@ import { message } from '@/issue';
 import { debounced, onLive } from '@/live';
 import { initials } from '@/me';
 import { safeHref } from '@/links';
-import { artifactLines, installSteps, releaseSource, bump, envMark, finalOf, markClass, newest, plural, promotion, registryName, releaseBadge, releasePath, repoNames, runs, sha7, tagPattern } from '@/releases';
+import { artifactLines, installSteps, proofText, releaseSource, bump, envMark, finalOf, markClass, newest, plural, promotion, registryName, releaseBadge, releasePath, repoNames, runs, sha7, tagPattern } from '@/releases';
 import { on, when } from '@/when';
 
 const route = useRoute();
@@ -340,6 +341,8 @@ const runsIn = computed(() => {
 const lines = computed(() => artifactLines(record.value?.published));
 const files = computed(() => lines.value.filter((a) => a.type !== 'image' && a.type !== 'chart'));
 const install = computed(() => installSteps(lines.value));
+// how much an image or the chart proves, over its places
+const proofOf = (type: string, name: string) => proofText(lines.value.filter((a) => a.type === type && a.name === name));
 
 // the record's images, a line each: its registries and digest
 const images = computed(() => {

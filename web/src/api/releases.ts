@@ -83,6 +83,17 @@ export interface ReleasePublished {
   place: string; // a registry, "forge", "chart"
   url?: string;
   built?: boolean;
+  sigs?: ReleaseSignature[] | null; // one per writer
+}
+
+// ReleaseSignature: a writer's signature of a published line. A release's
+// page alone names its signer, as the base branch's signers file does:
+// none when the signature doesn't verify there (ADR 0024, section 7).
+export interface ReleaseSignature {
+  by: string; // the writer, a person's id
+  sig: string;
+  built?: boolean; // the signer built the artifact from the commit
+  signer?: string;
 }
 
 export interface ReleaseRow {

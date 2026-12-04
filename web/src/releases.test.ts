@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Draft, EnvState, ReleaseJob, ReleaseRow, ReleaseStep, TargetState } from './api/releases.ts';
-import { behindText, bump, checkIcon, cutHint, cutLabel, groupReleases, jobTitle, markClass, nextTag, older, olderFinals, plural, promotion, registryName, releaseBadge, releaseSource, artifactLines, installSteps, releasePath, repoName, repoNames, sha7, splitParts, splitText, stepLabel, stepState, takenOf } from './releases.ts';
+import { behindText, bump, checkIcon, cutHint, cutLabel, groupReleases, jobTitle, markClass, nextTag, older, olderFinals, plural, promotion, registryName, releaseBadge, releaseSource, artifactLines, proofText, installSteps, releasePath, repoName, repoNames, sha7, splitParts, splitText, stepLabel, stepState, takenOf } from './releases.ts';
 
 function row(name: string): ReleaseRow {
   const [, major, minor, patch, rc] = /^v(\d+)\.(\d+)\.(\d+)(?:-rc\.(\d+))?$/.exec(name)!.map(Number);
@@ -248,6 +248,21 @@ test('artifactLines groups by artifact and place, and keeps two digests apart', 
     ['b.tar.gz', 'forge', [], false, true, ''],
   ]);
   assert.deepEqual(artifactLines(null), []);
+});
+
+test('proofText: recorded, signed by a known signer, rebuilt by two who built one digest', () => {
+  const p = { type: 'archive', name: 'a.tar.gz', digest: 'sha256:aa', place: 'forge' };
+  const sig = (signer: string, built: boolean) => ({ by: 'id', sig: 's', built, ...(signer ? { signer } : {}) });
+  const text = (...sigs: ReturnType<typeof sig>[]) => proofText(artifactLines([{ ...p, sigs }]));
+  assert.equal(proofText(artifactLines([p])), 'Recorded');
+  assert.equal(text(sig('', true)), 'Recorded'); // a signature that didn't verify
+  assert.equal(text(sig('alice', true)), 'Signed by alice');
+  assert.equal(text(sig('alice', true), sig('alice', true)), 'Signed by alice'); // one signer twice is one party
+  assert.equal(text(sig('alice', true), sig('ci', false)), 'Signed by alice and ci'); // ci read it, and didn't build it
+  assert.equal(text(sig('alice', true), sig('ci', true)), 'Rebuilt: alice and ci signed, and two of them built the same digest');
+  // two builds of two digests are no rebuild
+  const two = artifactLines([{ ...p, sigs: [sig('alice', true)] }, { ...p, digest: 'sha256:bb', sigs: [sig('ci', true)] }]);
+  assert.equal(proofText(two), 'Signed by alice and ci');
 });
 
 test('installSteps writes a command for each kind it knows', () => {

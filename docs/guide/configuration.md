@@ -825,6 +825,20 @@ registry = "quay.example.org/acme"
 
 A deploy edits the overlay's `kustomization.yaml` and nothing else (comments, key order and other entries stay): the `images[]` entry named `<registry>/<image>` gets `newTag` and `digest`; the `helmCharts[]` entry whose `repo` is the chart's `registry` gets `version`, and each `version_values` path under its `valuesInline` gets the version; `commonAnnotations` `git-board/commit` and `git-board/version` record what runs.
 
+**Signed releases.** A cut signs each line of the record that says one artifact is at one place with its digest. It signs with git's `user.signingkey`, as a check result is signed, in the namespace `git-board-release`. The signers file of `[cycle] signers` says who signs a release. Add the namespace to the line of each person or builder who does:
+
+```
+alice namespaces="git-board-ci,git-board-release" ssh-ed25519 AAAAC3Nza… alice@laptop
+```
+
+A release's page reads the signers file at the base branch and shows one of three words for each artifact:
+
+- Recorded: someone said so, and no signature verifies.
+- Signed: a signer of the file vouches for the digest.
+- Rebuilt: two signers of the file built the artifact and got the same digest.
+
+A release never waits for a signature. If `user.signingkey` is unset, or the key does not answer, the cut writes the lines unsigned and its record step says why. To sign them later, run `git board release cut <tag>` again. To rebuild a release as a second party, run the same command in your own clone: an archive that git-board builds is the same bytes on each build of one commit with one Go version.
+
 ## Repos
 
 *These are the forms of Settings › Repos; this section is the reference.*

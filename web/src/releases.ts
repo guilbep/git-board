@@ -302,6 +302,8 @@ export interface ArtifactLine {
   digests: string[]; // two or more: two builds gave two digests
   built: boolean;
   unread: boolean; // a file the forge had: no digest read
+  signers: string[]; // who vouches for a digest of it, by a signature that verifies
+  rebuilt: boolean; // two of them built it and got one digest
 }
 
 // artifactLines groups a record's published lines by artifact and place.
@@ -313,7 +315,7 @@ export function artifactLines(published: ReleasePublished[] | null | undefined):
     const key = (a: ArtifactLine) => a.type === p.type && a.name === p.name && a.version === (p.version ?? '') && a.place === p.place;
     let a = out.find(key);
     if (!a) {
-      a = { type: p.type, name: p.name, version: p.version ?? '', place: p.place, url: '', digests: [], built: false, unread: true };
+      a = { type: p.type, name: p.name, version: p.version ?? '', place: p.place, url: '', digests: [], built: false, unread: true, signers: [], rebuilt: false };
       out.push(a);
     }
     if (p.url && !a.url) a.url = p.url;
@@ -322,8 +324,26 @@ export function artifactLines(published: ReleasePublished[] | null | undefined):
       a.unread = false;
       if (!a.digests.includes(p.digest)) a.digests.push(p.digest);
     }
+    const builders = new Set<string>();
+    for (const s of p.sigs ?? []) {
+      if (!s.signer) continue;
+      if (!a.signers.includes(s.signer)) a.signers.push(s.signer);
+      if (s.built) builders.add(s.signer);
+    }
+    if (builders.size > 1) a.rebuilt = true;
   }
   return out;
+}
+
+// proofText says how much the lines of one artifact prove (ADR 0024,
+// section 7): recorded (someone said so), signed (a known signer vouches
+// for the digest), or rebuilt (two known signers built it and got one
+// digest).
+export function proofText(lines: ArtifactLine[]): string {
+  const signers = [...new Set(lines.flatMap((a) => a.signers))];
+  if (!signers.length) return 'Recorded';
+  const names = signers.length > 1 ? `${signers.slice(0, -1).join(', ')} and ${signers.at(-1)}` : signers[0];
+  return lines.some((a) => a.rebuilt) ? `Rebuilt: ${names} signed, and two of them built the same digest` : `Signed by ${names}`;
 }
 
 // installSteps is the default install text of a release, from its

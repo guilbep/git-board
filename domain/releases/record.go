@@ -87,6 +87,9 @@ type Signature struct {
 	By    string `json:"by"` // the operation's author, a person's id
 	Sig   string `json:"sig"`
 	Built bool   `json:"built,omitempty"` // the signer built the artifact from the commit
+	// Signer is who signed, as the signers file names it: never stored,
+	// set by who verifies (app's Vouched), "" while no one has.
+	Signer string `json:"signer,omitempty"`
 }
 
 // Payload is what a signature of the line signs: the record's commit, the
