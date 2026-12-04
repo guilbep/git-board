@@ -35,10 +35,10 @@ func (b *Board) Runner(ctx context.Context) (*ship.Runner, error) {
 		who = me.Login
 	}
 	name, open := b.releaseForge(ctx)
-	publish := func(ctx context.Context, tag, notes string, files []string) error {
+	publish := func(ctx context.Context, tag, notes string, files []string) ([]string, error) {
 		f, err := open(ctx)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		v, _ := releases.ParseTag(tag)
 		return releasesync.Publish(ctx, f, forge.Release{Tag: tag, Name: tag, Body: strings.TrimSpace(notes), Prerelease: v.RC != 0}, files)

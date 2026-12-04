@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -218,5 +219,58 @@ func TestBinariesDraftHasNoChecks(t *testing.T) {
 	d, err := r.Draft(context.Background(), true)
 	if err != nil || len(d.Checks) != 0 {
 		t.Errorf("checks %+v, %v", d.Checks, err)
+	}
+}
+
+// A tag made without git-board (on the forge's page, say) is finished by
+// `release cut <tag>`: no tag pushed, the archives built, the one the
+// forge's release had already kept and recorded with no digest, the
+// others published and recorded by sha256, and the record not named a
+// cut. A second run finds the work done.
+func TestFinishAnExistingTag(t *testing.T) {
+	r, tools, fx, c := binariesApp(t)
+	for _, args := range [][]string{{"tag", "v0.13.0", c}, {"push", "-q", "origin", "v0.13.0"}} {
+		if _, err := ship.Git(ctx, fx.App, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	name := "app_v0.13.0_" + runtime.GOOS + "_" + runtime.GOARCH + ext()
+	tools.OnForge = map[string][]string{"v0.13.0": {"checksums.txt"}}
+	tg, err := r.Finish(ctx, "v0.13.0")
+	if err != nil || tg.Commit != c {
+		t.Fatalf("Finish = %+v, %v", tg, err)
+	}
+	rec, ok, err := r.B.For(ctx, c)
+	if err != nil || !ok {
+		t.Fatalf("record %+v, %v, %v", rec, ok, err)
+	}
+	if len(rec.Published) != 1 || rec.Published[0].Name != name || !rec.Published[0].Built || !strings.HasPrefix(rec.Published[0].Digest, "sha256:") {
+		t.Errorf("published %+v, want %s built", rec.Published, name)
+	}
+	if len(rec.Named) != 0 {
+		t.Errorf("named %+v: a tag git-board didn't cut is no cut", rec.Named)
+	}
+	if tags, _ := ship.ReleaseTags(ctx, fx.App); len(tags) != 1 {
+		t.Errorf("tags %+v: Finish makes none", tags)
+	}
+
+	// the forge's release has the archive now, built by someone else: kept,
+	// recorded with no digest beside ours
+	tools.OnForge["v0.13.0"] = []string{name, "checksums.txt"}
+	if _, err := r.Finish(ctx, "v0.13.0"); err != nil {
+		t.Fatal(err)
+	}
+	rec, _, _ = r.B.For(ctx, c)
+	if len(rec.Published) != 2 || rec.Published[1].Name != name || rec.Published[1].Digest != "" || rec.Published[1].Built {
+		t.Errorf("published %+v, want ours and the forge's", rec.Published)
+	}
+	if _, err := r.Finish(ctx, "v0.13.0"); err != nil {
+		t.Fatal(err)
+	}
+	if again, _, _ := r.B.For(ctx, c); len(again.Published) != 2 {
+		t.Errorf("a third run added %+v", again.Published)
+	}
+	if _, err := r.Finish(ctx, "v9.9.9"); !errors.Is(err, ship.ErrNoTag) {
+		t.Errorf("Finish of no tag = %v", err)
 	}
 }

@@ -189,6 +189,49 @@ func (r *Runner) tagNamed(ctx context.Context, name string) (releases.Tag, error
 	return releases.Tag{}, fmt.Errorf("%w %s", ErrNoTag, name)
 }
 
+// Finish makes sure of the release of the tag named name, which exists:
+// it is `release cut <tag>` (ADR 0024). Each step reads the result it must
+// produce before it acts, as a cut's finish does: an image of the commit
+// at its registry is reused, an archive the forge's release has already
+// is kept, and its record is made when missing. It makes no tag and moves
+// no environment. The record says what it made sure of, as published
+// lines; its notes stay, and are drafted only for a record it makes.
+// Offline it refuses.
+func (r *Runner) Finish(ctx context.Context, name string) (releases.Tag, error) {
+	if err := r.online("a cut of an existing tag"); err != nil {
+		return releases.Tag{}, err
+	}
+	if err := r.Reconcile(ctx); err != nil {
+		return releases.Tag{}, err
+	}
+	t, err := r.tagNamed(ctx, name)
+	if err != nil {
+		return releases.Tag{}, err
+	}
+	st, _, err := r.status(ctx)
+	if err != nil {
+		return t, err
+	}
+	rec, _, err := r.B.For(ctx, t.Commit)
+	if err != nil {
+		return t, err
+	}
+	if rec.Yanked != "" {
+		return t, refused{fmt.Errorf("%s is yanked: %s", t.Name, rec.Yanked)}
+	}
+	where, err := r.where("any environment", deployedOf(st.Envs...)...)
+	if err != nil {
+		return t, err
+	}
+	var d Draft
+	if prev := releases.Previous(tagsOf(st), t); prev != "" {
+		if p, err := r.tagNamed(ctx, prev); err == nil {
+			d.Previous = &p
+		}
+	}
+	return t, r.finish(ctx, t, d, where, "")
+}
+
 // cut is Cut after Reconcile; a promote never builds. Offline, it keeps
 // the tag pending.
 func (r *Runner) cut(ctx context.Context, c Cut, promote bool) (releases.Tag, error) {
@@ -311,7 +354,7 @@ func (r *Runner) finish(ctx context.Context, t releases.Tag, d Draft, where map[
 		}
 		chart = releases.ChartArtifact{Version: t.Name, Digest: digest}
 	}
-	assets, err := r.binaries(ctx, t, cmp.Or(notes, d.Notes))
+	assets, kept, err := r.binaries(ctx, t, cmp.Or(notes, d.Notes))
 	if err != nil {
 		return err
 	}
@@ -334,7 +377,14 @@ func (r *Runner) finish(ctx context.Context, t releases.Tag, d Draft, where map[
 			}
 			detail += ", notes set"
 		}
-		if !slices.ContainsFunc(rec.Named, func(n releases.Named) bool { return n.Tag == t.Name && n.Source == releases.SourceCut }) {
+		// what this cut made sure of, as published lines: the create's
+		// read as theirs already, so a new record writes none of these
+		for _, p := range published(arts, chart, assets, kept) {
+			if err := r.B.Publish(ctx, rec.ID, p); err != nil {
+				return "", err
+			}
+		}
+		if t.Cut() && !slices.ContainsFunc(rec.Named, func(n releases.Named) bool { return n.Tag == t.Name && n.Source == releases.SourceCut }) {
 			if err := r.B.Name(ctx, rec.ID, releases.Named{Tag: t.Name, Source: releases.SourceCut}); err != nil {
 				return "", err
 			}
@@ -430,4 +480,27 @@ func (r *Runner) built(ctx context.Context, commit string, recorded []releases.A
 		}
 	}
 	return nil
+}
+
+// published are the published lines of what a cut made sure of: the
+// images at their registries, the chart, the archives it built (built,
+// by sha256), and the ones the forge's release had already (no digest:
+// theirs, unread).
+func published(arts []releases.Artifact, chart releases.ChartArtifact, assets []releases.Asset, kept []string) []releases.Published {
+	var out []releases.Published
+	for _, a := range arts {
+		out = append(out, releases.Published{Type: "image", Name: a.Image, Digest: a.Digest, Place: a.Registry})
+	}
+	if chart.Digest != "" {
+		out = append(out, releases.Published{Type: "chart", Name: "chart", Version: chart.Version, Digest: chart.Digest, Place: "chart"})
+	}
+	for _, a := range assets {
+		out = append(out, releases.Published{Type: "archive", Name: a.Name, Digest: "sha256:" + a.SHA256, Place: "forge", Built: true})
+	}
+	for _, name := range kept {
+		if name != "checksums.txt" {
+			out = append(out, releases.Published{Type: "archive", Name: name, Place: "forge"})
+		}
+	}
+	return out
 }

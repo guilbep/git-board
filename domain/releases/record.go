@@ -245,7 +245,7 @@ func (s State) published() []Published {
 		if a.SHA256 != "" {
 			d = "sha256:" + a.SHA256
 		}
-		out = append(out, Published{Type: "archive", Name: a.Name, Digest: d, Place: "forge"})
+		out = append(out, Published{Type: "archive", Name: a.Name, Digest: d, Place: "forge", Built: true}) // only a cut writes assets
 	}
 	for _, p := range s.Published {
 		if !slices.ContainsFunc(out, p.same) {

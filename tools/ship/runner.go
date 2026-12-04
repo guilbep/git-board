@@ -54,6 +54,7 @@ type Book interface {
 	Create(ctx context.Context, r releases.Record) (releases.Record, error)
 	SetNotes(ctx context.Context, id, notes string) error
 	Name(ctx context.Context, id string, n releases.Named) error
+	Publish(ctx context.Context, id string, p releases.Published) error
 	Comment(ctx context.Context, id, message string) error
 	Yank(ctx context.Context, id, reason string) error
 	// Pull fetches the remote's records, and the persons who wrote them,

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -26,9 +27,10 @@ type Tools struct {
 	Copied        []string
 	Tagged        []string
 	FailScan      map[string]bool
-	Charts        map[string]string // registry + " " + version → digest
-	Published     []Published       // the forge releases made
-	CopyPublished string            // a directory Publish copies its files into, for tests to open: the checkout is gone once the cut returns
+	Charts        map[string]string   // registry + " " + version → digest
+	Published     []Published         // the forge releases made
+	CopyPublished string              // a directory Publish copies its files into, for tests to open: the checkout is gone once the cut returns
+	OnForge       map[string][]string // tag → the files its forge release has already: Publish keeps them
 }
 
 // Published is a forge release Publish made.
@@ -126,21 +128,27 @@ func (f *Tools) PushChart(_ context.Context, file, registry string) (string, err
 	return d, nil
 }
 
-func (f *Tools) Publish(_ context.Context, tag, notes string, files []string) error {
+func (f *Tools) Publish(_ context.Context, tag, notes string, files []string) ([]string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.Published = append(f.Published, Published{Tag: tag, Notes: notes, Files: files})
+	var kept []string
+	for _, file := range files {
+		if slices.Contains(f.OnForge[tag], filepath.Base(file)) {
+			kept = append(kept, filepath.Base(file))
+		}
+	}
 	if f.CopyPublished == "" {
-		return nil
+		return kept, nil
 	}
 	for _, file := range files {
 		raw, err := os.ReadFile(file)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if err := os.WriteFile(filepath.Join(f.CopyPublished, filepath.Base(file)), raw, 0o644); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	return nil
+	return kept, nil
 }

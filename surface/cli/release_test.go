@@ -139,6 +139,32 @@ func TestCutNoDeploy(t *testing.T) {
 	}
 }
 
+// release cut <tag> finishes a tag that exists: no tag made, no overlay
+// moved, its record made; another flag with it is refused, and a tag that
+// doesn't exist too.
+func TestCutExistingTag(t *testing.T) {
+	_, fx := releaseRepo(t)
+	c := first(t, fx)
+	fx.Tag(t, c, "v1.0.0")
+	both(t, fx, "stage", releases.Deployed{Commit: c, Version: "v1.0.0"})
+	before := heads(t, fx)
+	if _, err := execute(t, []string{"release", "cut", "v1.0.0", "--final"}); err == nil || !strings.Contains(err.Error(), "no other flag") {
+		t.Errorf("a tag and --final: err = %v", err)
+	}
+	if out := runOK(t, "release", "cut", "v1.0.0"); !strings.Contains(out, "finished v1.0.0") {
+		t.Errorf("said:\n%s", out)
+	}
+	if !slices.Equal(heads(t, fx), before) {
+		t.Error("an overlay moved")
+	}
+	if got := shiptest.Git(t, fx.AppBare, "tag", "-l"); strings.TrimSpace(got) != "v1.0.0" {
+		t.Errorf("tags %q", got)
+	}
+	if _, err := execute(t, []string{"release", "cut", "v9.9.9"}); err == nil {
+		t.Error("a cut of no tag was taken")
+	}
+}
+
 // Offline, a cut keeps its tag pending, status says so, and the next
 // online cut pushes and finishes it.
 func TestCutOffline(t *testing.T) {

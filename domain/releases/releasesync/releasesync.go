@@ -61,6 +61,7 @@ type Mapper struct {
 	Did func(key, what, tag string)
 	// Report counts the last run's writes.
 	Report Report
+	kept   []string // Publish's: the files the release had already
 }
 
 // Report is what a run wrote: on the forges, and here, the records named.
@@ -150,13 +151,16 @@ func Want(t releases.Tag, r releases.Record) forge.Release {
 
 // Publish makes, or brings up to date, the forge's release of want.Tag,
 // and attaches the files it lacks, by their base names: what a cut does
-// once its binaries are built.
-func Publish(ctx context.Context, f forge.Releaser, want forge.Release, files []string) error {
+// once its binaries are built. Kept are the names the release had
+// already: their files there are not the ones given.
+func Publish(ctx context.Context, f forge.Releaser, want forge.Release, files []string) (kept []string, err error) {
 	theirs, err := f.Releases(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return (&Mapper{}).publish(ctx, "", f, theirs, want, files)
+	m := &Mapper{}
+	err = m.publish(ctx, "", f, theirs, want, files)
+	return m.kept, err
 }
 
 // publish makes or edits want on f, given its releases there, and
@@ -198,6 +202,7 @@ func (m *Mapper) publish(ctx context.Context, key string, f forge.Releaser, thei
 	for _, file := range files {
 		name := filepath.Base(file)
 		if slices.Contains(got.Assets, name) {
+			m.kept = append(m.kept, name)
 			continue
 		}
 		m.Report.Attached++

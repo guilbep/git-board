@@ -779,7 +779,8 @@ first pack's hash. Its six operations, which git-board reads:
   commit.
 - The `create`'s `artifacts`, `chart` and `assets` read as `published`
   lines, before the others: an image at its registry, the chart at
-  `chart`, an archive at `forge` with its `sha256:` digest.
+  `chart`, an archive at `forge` with its `sha256:` digest, built: only a
+  cut writes `assets`.
 - Nothing in a release is deleted or edited, but its notes. A wrong
   release is yanked, and the next one fixes it.
 - Its names are the tags on its commit, read from git, never stored. A

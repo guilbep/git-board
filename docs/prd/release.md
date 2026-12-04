@@ -590,6 +590,13 @@ the way (GB-17):
 - **A single-environment app tags what it runs**, a final, and deploys
   nowhere.
 - **Tags keep the ` (git-board)` suffix** in their message.
+- **A cut of an existing tag finishes it** (ADR 0024): `release cut <tag>`
+  makes sure of each step, as a cut's finish does. It reuses an image at
+  its registry, keeps an archive the forge's release has already, makes
+  the record when missing, and records each artifact as a `published`
+  line. An archive the forge had already is recorded with no digest. It
+  makes no tag and deploys nowhere. A tag made on a forge's page, or a cut
+  that stopped halfway, is finished this way.
 
 *Built 2026-10-20* (GB-19): binary releases.
 

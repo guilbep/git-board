@@ -104,9 +104,13 @@ func TestPublishAttaches(t *testing.T) {
 		files = append(files, p)
 	}
 	want := forge.Release{Tag: "v1.0.0", Name: "v1.0.0", Body: "notes"}
-	for range 2 {
-		if err := Publish(t.Context(), f, want, files); err != nil {
+	for i := range 2 { // the second keeps what the first attached
+		kept, err := Publish(t.Context(), f, want, files)
+		if err != nil {
 			t.Fatal(err)
+		}
+		if i == 1 && !slices.Equal(kept, []string{"app_linux_amd64.tar.gz", "checksums.txt"}) || i == 0 && kept != nil {
+			t.Errorf("run %d kept %v", i, kept)
 		}
 	}
 	rs, _ := f.Releases(t.Context())

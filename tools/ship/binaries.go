@@ -97,21 +97,22 @@ func Infer(ctx context.Context, dir string) (Setup, error) {
 
 // binaries builds the archives of t in a clean checkout of it and
 // publishes them on the forge's release with notes: the build and
-// publish steps. Nothing when the table lists no binaries.
-func (r *Runner) binaries(ctx context.Context, t releases.Tag, notes string) ([]releases.Asset, error) {
+// publish steps. Nothing when the table lists no binaries. Kept are the
+// archives the forge's release had already: theirs, not the ones built,
+// so out of assets.
+func (r *Runner) binaries(ctx context.Context, t releases.Tag, notes string) (assets []releases.Asset, kept []string, err error) {
 	if len(r.Cfg.Binaries) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
 	if r.Forge == "" {
-		return nil, fmt.Errorf("%s isn't on github.com nor a GitLab host: git-board publishes releases there only", r.Cfg.RemoteName())
+		return nil, nil, fmt.Errorf("%s isn't on github.com nor a GitLab host: git-board publishes releases there only", r.Cfg.RemoteName())
 	}
 	dir, err := r.checkout(ctx, t.Commit)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer r.removeCheckout(dir)
 	dist := filepath.Join(dir, "dist")
-	var assets []releases.Asset
 	err = r.do("build", func() (string, error) {
 		what := "for " + strings.Join(r.Cfg.BuildPlatforms(), ", ")
 		if r.Cfg.Build != "" {
@@ -140,7 +141,7 @@ func (r *Runner) binaries(ctx context.Context, t releases.Tag, notes string) ([]
 		return fmt.Sprintf("%d archives %s", len(assets), what), nil
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	err = r.do("publish", func() (string, error) {
 		files := make([]string, 0, len(assets)+1)
@@ -148,9 +149,18 @@ func (r *Runner) binaries(ctx context.Context, t releases.Tag, notes string) ([]
 			files = append(files, filepath.Join(dist, a.Name))
 		}
 		files = append(files, filepath.Join(dist, "checksums.txt"))
-		return fmt.Sprintf("%s on %s, %d files", t.Name, r.Forge, len(files)), r.Tools.Publish(ctx, t.Name, notes, files)
+		var err error
+		if kept, err = r.Tools.Publish(ctx, t.Name, notes, files); err != nil {
+			return "", err
+		}
+		detail := fmt.Sprintf("%s on %s, %d files", t.Name, r.Forge, len(files))
+		if len(kept) > 0 {
+			detail += fmt.Sprintf(", %d there already", len(kept))
+		}
+		return detail, nil
 	})
-	return assets, err
+	assets = slices.DeleteFunc(assets, func(a releases.Asset) bool { return slices.Contains(kept, a.Name) })
+	return assets, kept, err
 }
 
 // binaryName is what pkg builds: cmd/git-board gives git-board; the

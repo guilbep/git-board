@@ -250,7 +250,7 @@ func TestPublished(t *testing.T) {
 	got, _, err := s.For(t.Context(), commit)
 	want := []Published{same,
 		{Type: "chart", Name: "chart", Version: "v1.4.20", Digest: "sha256:cc", Place: "chart"},
-		{Type: "archive", Name: "app.tar.gz", Digest: "sha256:ab", Place: "forge"},
+		{Type: "archive", Name: "app.tar.gz", Digest: "sha256:ab", Place: "forge", Built: true},
 		npm, again}
 	if err != nil || !slices.Equal(got.Published, want) {
 		t.Fatalf("Published = %+v, %v", got.Published, err)

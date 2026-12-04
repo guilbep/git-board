@@ -99,17 +99,17 @@ func TestFakeToolsDigestRefsAndTags(t *testing.T) {
 // refuses one without a publisher.
 func TestExecPublish(t *testing.T) {
 	var got []string
-	publish := func(_ context.Context, tag, notes string, files []string) error {
+	publish := func(_ context.Context, tag, notes string, files []string) ([]string, error) {
 		got = append([]string{tag, notes}, files...)
-		return nil
+		return nil, nil
 	}
-	if err := ship.Exec(publish).Publish(context.Background(), "v1.0.0", "notes\n", []string{"a.tar.gz", "checksums.txt"}); err != nil {
+	if _, err := ship.Exec(publish).Publish(context.Background(), "v1.0.0", "notes\n", []string{"a.tar.gz", "checksums.txt"}); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Join(got, "|") != "v1.0.0|notes\n|a.tar.gz|checksums.txt" {
 		t.Errorf("published %q", got)
 	}
-	if err := ship.Exec(nil).Publish(context.Background(), "v1.0.0", "", nil); err == nil {
+	if _, err := ship.Exec(nil).Publish(context.Background(), "v1.0.0", "", nil); err == nil {
 		t.Error("published with no publisher")
 	}
 }

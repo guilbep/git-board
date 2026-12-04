@@ -33,12 +33,14 @@ type Tools interface {
 	PushChart(ctx context.Context, file, registry string) (digest string, err error)
 	// Publish makes the forge's release of tag (Runner.Forge's) with
 	// notes as its body and files attached: the tag is pushed already.
-	Publish(ctx context.Context, tag, notes string, files []string) error
+	// Kept are the files' names the release had already, left as they
+	// were there.
+	Publish(ctx context.Context, tag, notes string, files []string) (kept []string, err error)
 }
 
 // Publisher publishes a release on the forge: the application's, which
 // holds the forge's token (app, over the release mapper).
-type Publisher func(ctx context.Context, tag, notes string, files []string) error
+type Publisher func(ctx context.Context, tag, notes string, files []string) (kept []string, err error)
 
 // Exec runs the real docker, crane, trivy and helm found on PATH, and
 // publishes through publish.
@@ -166,9 +168,9 @@ func (execTools) PushChart(ctx context.Context, file, registry string) (string, 
 	return "", fmt.Errorf("helm push %s: no Digest line in %q", file, out)
 }
 
-func (t execTools) Publish(ctx context.Context, tag, notes string, files []string) error {
+func (t execTools) Publish(ctx context.Context, tag, notes string, files []string) ([]string, error) {
 	if t.publish == nil {
-		return errors.New("no forge to publish the release on")
+		return nil, errors.New("no forge to publish the release on")
 	}
 	return t.publish(ctx, tag, notes, files)
 }
