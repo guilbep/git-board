@@ -303,7 +303,7 @@ func start(ctx context.Context, s *kernel.Board, opt Options, forges []forge.For
 			}
 		}
 		for _, p := range r.projects {
-			if p.pull && opt.Issue == "" {
+			if p.pull && opt.Issue == "" && !opt.Check { // a check's copy is dropped: the real run asks
 				r.pictures(p)
 			}
 		}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -102,16 +103,22 @@ func (r *run) pictures(p *project) {
 	if !ok || server == "github.com" { // a github.com picture comes from the account's id
 		return
 	}
-	var ask []Account
+	// an account two persons hold is asked once, and not at all when
+	// either has its picture: the two show as one
+	logins, has := map[string]string{}, map[string]bool{}
 	for _, pe := range r.au.persons {
 		for _, a := range pe.Accounts {
-			if a.Server == server && a.Avatar == "" && a.Login != "" {
-				ask = append(ask, a)
+			if a.Server == server && a.Login != "" {
+				logins[a.ID] = a.Login
+				has[a.ID] = has[a.ID] || a.Avatar != ""
 			}
 		}
 	}
-	slices.SortFunc(ask, func(x, y Account) int { return strings.Compare(x.ID, y.ID) })
-	for _, a := range slices.CompactFunc(ask, func(x, y Account) bool { return x.ID == y.ID }) {
+	for _, id := range slices.Sorted(maps.Keys(logins)) {
+		if has[id] {
+			continue
+		}
+		a := Account{ID: id, Login: logins[id]}
 		got, err := uf.User(r.ctx, a.Login)
 		if err != nil || got.ID != a.ID || people.AvatarOn(server, got.Avatar) == "" {
 			continue
