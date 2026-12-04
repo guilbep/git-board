@@ -222,6 +222,30 @@ func TestBinariesDraftHasNoChecks(t *testing.T) {
 	}
 }
 
+// A cut that stopped after its tag left no record: the release says what
+// it lacks, so the page offers Finish. A tag from before git-board with no
+// record says nothing.
+func TestCutTagWithNoRecordLacksEverything(t *testing.T) {
+	r, _, fx, c := binariesApp(t)
+	for _, args := range [][]string{{"tag", "-a", "-m", "v0.2.0 (git-board)", "v0.2.0", c}, {"tag", "v0.1.0", c + "~0"}, {"push", "-q", "origin", "v0.2.0", "v0.1.0"}} {
+		if _, err := ship.Git(ctx, fx.App, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	st, err := r.Status(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range st.Releases {
+		if cut := row.Tag.Name == "v0.2.0"; cut != (len(row.Missing) > 0) {
+			t.Errorf("%s: missing %v", row.Tag.Name, row.Missing)
+		}
+	}
+	if len(st.Releases) == 0 {
+		t.Error("no release listed")
+	}
+}
+
 // A tag made without git-board (on the forge's page, say) is finished by
 // `release cut <tag>`: no tag pushed, the archives built, the one the
 // forge's release had already kept and recorded with no digest, the

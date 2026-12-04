@@ -91,8 +91,11 @@ func (r *Runner) status(ctx context.Context) (Status, map[string]*ConfigRepo, er
 	if st.Releases, err = rows(ctx, r.Dir, r.B, st.Envs); err != nil {
 		return st, repos, err
 	}
-	for i := range st.Releases { // a tag with no record yet says so already
-		if st.Releases[i].Record != nil {
+	// a tag from before git-board with no record yet says so already. A
+	// tag git-board cut with no record is a cut that stopped halfway: it
+	// lacks everything, and Finish is offered
+	for i := range st.Releases {
+		if st.Releases[i].Record != nil || !st.Releases[i].BeforeGitBoard {
 			st.Releases[i].Missing = r.Cfg.Missing(st.Releases[i].Record)
 		}
 	}
