@@ -1,1 +1,1 @@
-{"clock":1,"nonce":"6e9117a7bebb00dddb4dc43db1c36c6c","ops":[{"kind":"create","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1792575210,"data":{"commit":"f79889ddf6c560e9b43c643c1bb103cd3261c3c7"}}]}
+{"clock":2,"ops":[{"kind":"named","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796387867,"origin":{"forge":"github.com/guilbep/git-board","event":"release:v0.1.0"},"data":{"tag":"v0.1.0","source":"forge","forge":"github.com/guilbep/git-board","url":"https://github.com/guilbep/git-board/releases/tag/v0.1.0","author":"guilbep","date":1794311879}}]}
