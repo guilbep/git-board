@@ -1,1 +1,1 @@
-{"clock":4,"ops":[{"kind":"comment","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796414067,"data":{"body":"Description rewritten on 2026-12-04 after each item was checked against v0.14.2. What is done or gone is out. The old text is in the issue's history."}}]}
+{"clock":5,"ops":[{"kind":"change-labels","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796414150,"data":{"add":["prio:p1"],"remove":["prio:p2"]}}]}
