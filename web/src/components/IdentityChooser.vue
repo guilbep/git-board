@@ -12,7 +12,7 @@
       </label>
       <button v-if="people.length > 5 && !all" type="button" class="gb-linkbtn" @click="all = true">Show all {{ people.length }} identities</button>
     </fieldset>
-    <button type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="!picked || busy" @click="adopt">This is me</button>
+    <button v-if="people.length" type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="!picked || busy" @click="adopt">This is me</button>
 
     <div class="gb-me-new">
       <p><b>{{ people.length ? 'Not in the list? Create yours' : 'Create yours' }}</b></p>
