@@ -1,1 +1,1 @@
-{"clock":2,"ops":[{"kind":"comment","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796414093,"data":{"body":"Checked on 2026-12-04 against v0.14.2: nothing built, and the want stands. The class is set by a person and used for gates only. A small version does not need the Review workspace: a list of paths in [cycle], matched against the changed files that domain/cycle/gather.go already reads."}}]}
+{"clock":3,"ops":[{"kind":"change-labels","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796414151,"data":{"add":["prio:p2"],"remove":null}}]}
