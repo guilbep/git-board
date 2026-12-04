@@ -1,1 +1,1 @@
-{"clock":6,"ops":[{"kind":"comment","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796413539,"data":{"body":"Closed on 2026-12-04. The check above found two items that still hold. They moved to the new issue \"review: refuse an edit of a review comment, and check the gate's approval live\"."}}]}
+{"clock":7,"ops":[{"kind":"change-labels","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796413539,"data":{"add":["status:done"],"remove":["status:backlog"]}}]}
