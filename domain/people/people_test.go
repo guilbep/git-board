@@ -88,7 +88,7 @@ func TestFold(t *testing.T) {
 
 func TestWho(t *testing.T) {
 	t.Parallel()
-	p := Person{ID: "x", Name: "Ann", Email: " Ann@EPFL.ch ", Accounts: []Account{{"gitlab.epfl.ch", "7", "ann2"}, {"github.com", "17847282", "ann"}}}
+	p := Person{ID: "x", Name: "Ann", Email: " Ann@EPFL.ch ", Accounts: []Account{{Server: "gitlab.epfl.ch", ID: "7", Login: "ann2"}, {Server: "github.com", ID: "17847282", Login: "ann"}}}
 	if got := p.Avatar(Forge); got != "https://avatars.githubusercontent.com/u/17847282?s=88" {
 		t.Errorf("Avatar(forge) = %s", got)
 	}
@@ -105,5 +105,73 @@ func TestWho(t *testing.T) {
 	}
 	if w := d.Who("abcdef0123"); w.Name != "abcdef0" {
 		t.Errorf("an unknown person = %+v, want shown by 7 digits", w)
+	}
+}
+
+// A forge's own picture shows for an account that isn't on github.com,
+// only from the forge's own host over https: never Gravatar's address,
+// which GitLab gives for a user with no picture. A later operation that
+// names no picture keeps the one known.
+func TestForgeAvatar(t *testing.T) {
+	t.Parallel()
+	const pic = "https://gitlab.epfl.ch/uploads/-/system/user/avatar/7/avatar.png"
+	p := Person{Accounts: []Account{{Server: "gitlab.epfl.ch", ID: "7", Login: "ann", Avatar: pic}}}
+	if got := p.Avatar(Forge); got != pic {
+		t.Errorf("Avatar(forge) = %q", got)
+	}
+	if p.Avatar(None) != "" {
+		t.Error("none shows a picture")
+	}
+	for _, bad := range []string{"https://secure.gravatar.com/avatar/abc", "http://gitlab.epfl.ch/a.png", "https://x@gitlab.epfl.ch/a.png", "javascript:alert(1)", "//gitlab.epfl.ch/a.png", ""} {
+		p.Accounts[0].Avatar = bad
+		if got := p.Avatar(Forge); got != "" {
+			t.Errorf("Avatar with %q = %q, want none", bad, got)
+		}
+	}
+
+	const id = "1111111111111111111111111111111111111111"
+	op := func(i int, kind, data string) kernel.Entry {
+		return kernel.Entry{ID: kernel.OpID(id + ":" + string(rune('0'+i))), Op: kernel.Op{Kind: kind, Time: 1, Data: json.RawMessage(data)}}
+	}
+	got, err := Kind.Fold(id, []kernel.Entry{
+		op(0, "create", `{"name":"Ann"}`),
+		op(1, "add-account", `{"server":"gitlab.epfl.ch","id":"7","login":"ann","avatar":"`+pic+`"}`),
+		op(2, "add-account", `{"server":"gitlab.epfl.ch","id":"7","login":"ann2"}`),
+		op(3, "add-account", `{"server":"gitlab.epfl.ch","id":"8","login":"bob","avatar":"https://gravatar.com/avatar/abc"}`),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a := got.Accounts; len(a) != 2 || a[0].Login != "ann2" || a[0].Avatar != pic || a[1].Avatar != "" {
+		t.Errorf("accounts %+v: want ann2 with its picture kept, bob with none", a)
+	}
+}
+
+// Persons that hold the same account are one human: each shows as the one
+// whose id sorts first, with the accounts of all, so a GitLab person
+// joined to a GitHub account gets its picture, and author: finds them by
+// any of their names.
+func TestOneHuman(t *testing.T) {
+	t.Parallel()
+	gl := Account{Server: "gitlab.epfl.ch", ID: "7", Login: "benjamin.botros"}
+	gh := Account{Server: "github.com", ID: "42", Login: "BenBotros"}
+	d := Directory{ByID: map[kernel.ID]Person{
+		"b": {ID: "b", Name: "benjamin.botros", Accounts: []Account{gl}},
+		"a": {ID: "a", Name: "Benjamin", Accounts: []Account{gh, gl}},
+		"c": {ID: "c", Name: "Carol", Accounts: []Account{{Server: "github.com", ID: "9", Login: "carol"}}},
+		"d": {ID: "d", Name: "Ben again", Accounts: []Account{gh}},
+	}}
+	d.groups()
+	for _, id := range []kernel.ID{"a", "b", "d"} {
+		w := d.Who(id)
+		if w.ID != "a" || w.Name != "Benjamin" || w.Login != "BenBotros" || w.AvatarURL != "https://avatars.githubusercontent.com/u/42?s=88" {
+			t.Errorf("Who(%s) = %+v, want a's", id, w)
+		}
+	}
+	if g := d.Group("d"); !reflect.DeepEqual(g, []kernel.ID{"a", "b", "d"}) {
+		t.Errorf("Group(d) = %v", g)
+	}
+	if w := d.Who("c"); w.ID != "c" || w.Name != "Carol" || len(d.Group("c")) != 1 {
+		t.Errorf("Who(c) = %+v: someone alone is themselves", w)
 	}
 }

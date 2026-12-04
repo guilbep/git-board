@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/guilbep/git-board/domain/people"
 	"github.com/guilbep/git-board/forge"
 	"github.com/guilbep/git-board/kernel"
 )
@@ -65,13 +66,17 @@ func (au *authors) of(ctx context.Context, server string, fi forge.Issue, assign
 }
 
 func (au *authors) person(ctx context.Context, server string, a forge.Account) (*Person, error) {
-	acc := Account{Server: server, ID: a.ID, Login: a.Login}
+	// the picture's address only when it is on the forge's own host; a
+	// forge that gives none this time keeps the one known, and writes nothing
+	acc := Account{Server: server, ID: a.ID, Login: a.Login, Avatar: people.AvatarOn(server, a.Avatar)}
 	p, ok := au.dir.ForAccount(server, a.ID)
 	var err error
 	switch {
 	case !ok:
 		p, err = CreatePerson(ctx, au.s, NewPerson("", a.Login, ""), AddAccount("", acc))
-	case !slices.Contains(p.Accounts, acc): // its login changed
+	case !slices.ContainsFunc(p.Accounts, func(x Account) bool {
+		return x.Server == acc.Server && x.ID == acc.ID && x.Login == acc.Login && (acc.Avatar == "" || x.Avatar == acc.Avatar)
+	}): // its login or its picture changed
 		p, err = DoPerson(ctx, au.s, p.ID, AddAccount(p.ID, acc))
 	default:
 		return p, nil

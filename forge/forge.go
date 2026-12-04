@@ -46,7 +46,13 @@ const (
 )
 
 // Account is a user of a forge.
-type Account struct{ ID, Login string }
+type Account struct {
+	ID, Login string
+	// Avatar is the address of the user's picture, when the forge gives
+	// one that can't be built from the id (GitLab). Never part of who the
+	// account is.
+	Avatar string
+}
 
 // Comment is a comment on a forge issue. Times are in Unix seconds; Edited
 // is its text's last edit, 0 if never.

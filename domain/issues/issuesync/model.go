@@ -205,7 +205,11 @@ func NewPerson(author, name, email string) kernel.Op {
 }
 
 func AddAccount(author string, a Account) kernel.Op {
-	return newOp("add-account", author, m{"server": a.Server, "id": a.ID, "login": a.Login})
+	d := m{"server": a.Server, "id": a.ID, "login": a.Login}
+	if a.Avatar != "" {
+		d["avatar"] = a.Avatar
+	}
+	return newOp("add-account", author, d)
 }
 
 func ListPersons(b *kernel.Board) ([]string, error) {

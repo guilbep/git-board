@@ -222,12 +222,13 @@ func (f *Forge) As(ctx context.Context, a forge.Account) (forge.Forge, error) {
 // What GitLab answers.
 
 type user struct {
-	ID       int64  `json:"id"`
-	Username string `json:"username"`
+	ID        int64  `json:"id"`
+	Username  string `json:"username"`
+	AvatarURL string `json:"avatar_url"`
 }
 
 func (u user) account() forge.Account {
-	return forge.Account{ID: strconv.FormatInt(u.ID, 10), Login: u.Username}
+	return forge.Account{ID: strconv.FormatInt(u.ID, 10), Login: u.Username, Avatar: u.AvatarURL}
 }
 
 type glIssue struct {
