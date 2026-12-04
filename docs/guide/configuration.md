@@ -809,6 +809,7 @@ In the web page, Settings › Release has a button, **Discover from the reposito
 - `make ci` as the checks, when the Makefile has a `ci` target
 - the main packages as `binaries`
 - the deploy target, the registry and the environments `dev` and `prod`, when a GitHub workflow uses `EPFL-ENAC/epfl-enac-build-push-deploy-action`. The target is the folder `<org>/<repo>/overlays/{env}` of `EPFL-ENAC/enack8s-app-config`, and the registry is `ghcr.io/epfl-enac/<org>/<repo>`.
+- the same from a `.gitlab-ci.yml` that includes the component `EPFL-ENAC/build-push-deploy`. The registry is the first `prefix` of its `registries`, and each `DEPLOY_ENV` that a job sets is an environment.
 
 The page lists what it found, and what the files do not tell.
 

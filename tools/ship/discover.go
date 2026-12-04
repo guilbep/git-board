@@ -6,6 +6,8 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -38,7 +40,11 @@ const (
 	enacAction   = "EPFL-ENAC/epfl-enac-build-push-deploy-action"
 	enacConfig   = "git@github.com:EPFL-ENAC/enack8s-app-config.git"
 	enacRegistry = "ghcr.io/epfl-enac"
+	// the same on GitLab: a CI component, included with the same inputs
+	enacComponent = "/EPFL-ENAC/build-push-deploy/"
 )
+
+var deployEnv = regexp.MustCompile(`DEPLOY_ENV:\s*["']?([A-Za-z0-9_-]+)`)
 
 // Discover reads dir and writes nothing: the images from its
 // Dockerfiles (the root's, and each folder's), the chart from helm/ or
@@ -87,6 +93,9 @@ func Discover(ctx context.Context, dir string) (Found, error) {
 			break
 		}
 	}
+	if len(f.Deploy) == 0 {
+		enacGitLab(&f, filepath.Join(dir, ".gitlab-ci.yml"))
+	}
 	if len(f.Deploy) == 0 && len(f.Images) > 0 {
 		f.Missing = append(f.Missing, "Where to deploy: the config repository, its path and the registry of the images.")
 	}
@@ -131,6 +140,69 @@ func enac(f *Found, w string) bool {
 			}
 		}
 		f.Notes = append(f.Notes, "Deploy, registry and environments: "+filepath.Base(w)+" uses "+enacAction+" for "+app+".")
+		return true
+	}
+	return false
+}
+
+// enacGitLab fills f from the GitLab CI file w when it includes
+// enacComponent, and says whether it did. The registry is the first of
+// the component's registries, and the config repository the first that
+// registry names; a job that sets DEPLOY_ENV names an environment, and
+// with none set the component's own are dev and prod.
+// ponytail: an include list with a bare string in it is not read
+func enacGitLab(f *Found, w string) bool {
+	src, err := os.ReadFile(w)
+	if err != nil {
+		return false
+	}
+	var ci struct {
+		Include []struct {
+			Component string `yaml:"component"`
+			Inputs    struct {
+				Org        string   `yaml:"org"`
+				Repo       string   `yaml:"repo"`
+				Contexts   []string `yaml:"build_contexts"`
+				Registries string   `yaml:"registries"`
+			} `yaml:"inputs"`
+		} `yaml:"include"`
+	}
+	if yaml.Unmarshal(src, &ci) != nil {
+		return false
+	}
+	for _, in := range ci.Include {
+		if !strings.Contains(in.Component, enacComponent) || in.Inputs.Org == "" || in.Inputs.Repo == "" {
+			continue
+		}
+		app := in.Inputs.Org + "/" + in.Inputs.Repo
+		t := releases.Target{Repo: enacConfig, Path: app + "/overlays/{env}", Registry: enacRegistry + "/" + app}
+		var regs []struct {
+			Prefix string   `json:"prefix"`
+			Repos  []string `json:"argo_repositories"`
+		}
+		if json.Unmarshal([]byte(in.Inputs.Registries), &regs) == nil && len(regs) > 0 && regs[0].Prefix != "" {
+			t.Registry = regs[0].Prefix
+			if len(regs[0].Repos) > 0 {
+				t.Repo = "git@github.com:" + regs[0].Repos[0] + ".git"
+			}
+		}
+		f.Deploy = []releases.Target{t}
+		f.Environments = nil
+		for _, m := range deployEnv.FindAllStringSubmatch(string(src), -1) {
+			if !slices.Contains(f.Environments, m[1]) {
+				f.Environments = append(f.Environments, m[1])
+			}
+		}
+		if len(f.Environments) == 0 {
+			f.Environments = []string{"dev", "prod"}
+		}
+		if len(in.Inputs.Contexts) > 0 {
+			f.Images = nil // the file says which folders it builds
+			for _, c := range in.Inputs.Contexts {
+				f.Images = append(f.Images, releases.Image{Name: path.Base(c), Context: "./" + strings.TrimPrefix(c, "./")})
+			}
+		}
+		f.Notes = append(f.Notes, "Deploy, registry and environments: "+filepath.Base(w)+" includes the EPFL-ENAC build-push-deploy component for "+app+".")
 		return true
 	}
 	return false
