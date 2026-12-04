@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/guilbep/git-board/domain/releases"
+	"github.com/guilbep/git-board/domain/releases/proof"
 	"github.com/guilbep/git-board/domain/releases/releasesync"
 	"github.com/guilbep/git-board/forge"
 	"github.com/guilbep/git-board/tools/ship"
@@ -52,6 +53,13 @@ func (b *Board) Runner(ctx context.Context) (*ship.Runner, error) {
 		return nil, err
 	}
 	r.Forge = name
+	if key, err := proof.SigningKey(ctx, b.Dir); err != nil {
+		r.Unsigned = err.Error()
+	} else {
+		r.Sign = func(ctx context.Context, payload []byte) (string, error) {
+			return proof.SignAs(ctx, proof.ReleaseNamespace, key, payload)
+		}
+	}
 	if st, ok := b.uploadStore(); ok {
 		r.Places = append(r.Places, &s3Place{st: st, open: open})
 	}

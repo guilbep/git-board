@@ -381,11 +381,13 @@ func (r *Runner) finish(ctx context.Context, t releases.Tag, d Draft, where map[
 		}
 		// what this cut made sure of, as published lines: the create's
 		// read as theirs already, so a new record writes none of these
-		for _, p := range append(published(arts, chart, assets, kept), placed...) {
+		lines, signing := r.sign(ctx, t.Commit, append(published(arts, chart, assets, kept), placed...))
+		for _, p := range lines {
 			if err := r.B.Publish(ctx, rec.ID, p); err != nil {
 				return "", err
 			}
 		}
+		detail += signing
 		if t.Cut() && !slices.ContainsFunc(rec.Named, func(n releases.Named) bool { return n.Tag == t.Name && n.Source == releases.SourceCut }) {
 			if err := r.B.Name(ctx, rec.ID, releases.Named{Tag: t.Name, Source: releases.SourceCut}); err != nil {
 				return "", err
@@ -394,6 +396,33 @@ func (r *Runner) finish(ctx context.Context, t releases.Tag, d Draft, where map[
 		}
 		return detail + ", pushed", r.B.Push(ctx, r.Cfg.RemoteName())
 	})
+}
+
+// sign signs each line that has a digest, before any is written, and
+// says what it did, for the record step. A release is never held for a
+// signature: with no key, or at the first that fails (a key that waits
+// for a passphrase or a touch no one gives), the lines left are written
+// unsigned, and the next `release cut <tag>` signs them.
+func (r *Runner) sign(ctx context.Context, commit string, lines []releases.Published) ([]releases.Published, string) {
+	if r.Sign == nil {
+		if r.Unsigned == "" {
+			return lines, ""
+		}
+		return lines, ", not signed: " + r.Unsigned
+	}
+	n := 0
+	for i, p := range lines {
+		payload, err := p.Payload(commit, p.Built)
+		if err != nil {
+			continue // no digest: nothing to vouch for
+		}
+		sig, err := r.Sign(ctx, payload)
+		if err != nil {
+			return lines, fmt.Sprintf(", %d signed, then not signed: %v", n, err)
+		}
+		lines[i].Sigs, n = []releases.Signature{{Sig: sig, Built: p.Built}}, n+1
+	}
+	return lines, fmt.Sprintf(", %d signed", n)
 }
 
 // refuse is why t can't be cut, unless c.Hotfix: its commit doesn't

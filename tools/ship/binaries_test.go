@@ -331,3 +331,51 @@ func TestCutDeliversToPlaces(t *testing.T) {
 	}
 	_ = fx
 }
+
+// A cut signs each line it makes sure of, and a release is never held
+// for a signature: with no key the lines are written unsigned and the
+// step says why, a later run signs them, the create's line too, and a
+// key that fails leaves the release as it is.
+func TestFinishSigns(t *testing.T) {
+	r, _, fx, c := binariesApp(t)
+	for _, args := range [][]string{{"tag", "v0.13.0", c}, {"push", "-q", "origin", "v0.13.0"}} {
+		if _, err := ship.Git(ctx, fx.App, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	record := ""
+	r.Step = func(s ship.Step) {
+		if s.Name == "record" && s.State == "done" {
+			record = s.Detail
+		}
+	}
+	finish := func() releases.Published {
+		t.Helper()
+		if _, err := r.Finish(ctx, "v0.13.0"); err != nil {
+			t.Fatal(err)
+		}
+		rec, _, err := r.B.For(ctx, c)
+		if err != nil || len(rec.Published) != 1 {
+			t.Fatalf("record %+v, %v", rec, err)
+		}
+		return rec.Published[0]
+	}
+	r.Unsigned = "no key"
+	if p := finish(); len(p.Sigs) != 0 || !strings.Contains(record, "not signed: no key") {
+		t.Errorf("with no key: %+v, step %q", p, record)
+	}
+	var payloads []string
+	r.Sign = func(_ context.Context, payload []byte) (string, error) {
+		payloads = append(payloads, string(payload))
+		return "sig", nil
+	}
+	p := finish()
+	want, _ := p.Payload(c, true)
+	if len(p.Sigs) != 1 || p.Sigs[0].Sig != "sig" || !p.Sigs[0].Built || !slices.Equal(payloads, []string{string(want)}) || !strings.Contains(record, "1 signed") {
+		t.Errorf("signed: %+v, payloads %q, step %q", p, payloads, record)
+	}
+	r.Sign = func(context.Context, []byte) (string, error) { return "", errors.New("no touch") }
+	if p := finish(); len(p.Sigs) != 1 || !strings.Contains(record, "not signed: no touch") {
+		t.Errorf("a key that fails: %+v, step %q", p, record)
+	}
+}

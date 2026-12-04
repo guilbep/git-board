@@ -42,11 +42,16 @@ type Runner struct {
 	Forge string
 	// Places are where a release's archives go besides the forge (ADR
 	// 0024): the S3 bucket of [uploads], the [release] deliver command.
-	Places  []Place
-	placed  []releases.Published // the last binaries' deliveries, for finish
-	Step    func(Step)           // may be nil
-	OnTag   func(string)         // may be nil: told the tag a cut or promote pushes, or tries to, once it knows it
-	Offline bool                 // no fetch of the app remote or config repos; a config repo not cloned yet is cloned
+	Places []Place
+	// Sign signs what a published line's signature signs, as this clone's
+	// runner (ADR 0024, section 7). nil signs nothing, and Unsigned says
+	// why, as the record step tells it.
+	Sign     func(ctx context.Context, payload []byte) (string, error)
+	Unsigned string
+	placed   []releases.Published // the last binaries' deliveries, for finish
+	Step     func(Step)           // may be nil
+	OnTag    func(string)         // may be nil: told the tag a cut or promote pushes, or tries to, once it knows it
+	Offline  bool                 // no fetch of the app remote or config repos; a config repo not cloned yet is cloned
 }
 
 // Book is where the runner keeps what it ships: the release records of
