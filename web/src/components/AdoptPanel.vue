@@ -44,7 +44,7 @@ const props = defineProps<{ envs: EnvState[]; proposals: Proposal[]; busy: boole
 
 const rows = ref<{ p: Proposal; known: boolean; target: string }[] | null>(null); // null: being read
 const error = ref('');
-const from = { tag: 'its tag', label: "the image's revision label", '': 'not found' };
+const from = { tag: 'its tag', label: "the image's revision label", branch: 'a guess: the head of the branch when the overlay was written. Check it.', '': 'not found' };
 
 const envClass = (env: string) => markClass(envMark(props.envs.find((e) => e.name === env)?.role ?? '', true));
 // the deploy target's name, as the environment strip says it (enack8s)
@@ -54,7 +54,7 @@ const targetName = (p: Proposal) => props.envs.find((e) => e.name === p.env)?.ta
 // the registries for revision labels
 watch(
   () => props.proposals,
-  (ps) => (rows.value = ps.map((p) => ({ p: { ...p }, known: !!p.commit, target: targetName(p) }))),
+  (ps) => (rows.value = ps.map((p) => ({ p: { ...p }, known: !!p.commit && p.from !== 'branch', target: targetName(p) }))),
   { immediate: true },
 );
 

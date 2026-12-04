@@ -212,6 +212,16 @@ func (c *ConfigRepo) Read(ctx context.Context, path string) (*releases.Overlay, 
 	return releases.ParseOverlay([]byte(data + "\n"))
 }
 
+// Written is when the overlay in directory path was last written, as of
+// the last Fetch: its last commit's time, in Unix seconds.
+func (c *ConfigRepo) Written(ctx context.Context, path string) (string, error) {
+	branch, err := c.defaultBranch(ctx)
+	if err != nil {
+		return "", err
+	}
+	return Git(ctx, c.Dir, "log", "-1", "--format=%ct", "origin/"+branch, "--", overlayFile(path))
+}
+
 func (c *ConfigRepo) load(path string) (*releases.Overlay, error) {
 	data, err := os.ReadFile(filepath.Join(c.Dir, overlayFile(path)))
 	if err != nil {
