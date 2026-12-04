@@ -240,7 +240,11 @@ opened it, you are assigned).
 |---|---|---|---|
 | 15 | `GET /api/labels` | `filter` | `{"items": [label count]}`, as `labels --json` |
 | 16 | `GET /api/fields` | | `{name: field}` |
-| 17 | `GET /api/people` | | `{"items": [person]}`, as `me --ls --json` |
+| 17 | `GET /api/people` | | `{"items": [person]}`, as `me --ls --json`: persons that share an account are one item |
+| 70 | `GET /api/people/all` | | `{"items": [listed person], "servers": [host]}`: every person with its own `accounts`, `shown_as` (the person it shows as, when it shares an account with them) and `you`; `servers` are where an account can be found by its login: the board's forges and github.com |
+| 71 | `POST /api/people/{id}/accounts` | `{server, login}` | the same as 70. Asks the forge once who the login is: a forge of the board with its posting account's token, github.com with none. Writes `add-account` |
+| 72 | `DELETE /api/people/{id}/accounts/{server}/{account}` | | the same as 70. Writes `remove-account` |
+| 73 | `POST /api/people/{id}/same` | `{other, name}` | the same as 70. The two persons are one human: each takes the accounts of the other, and `name`, when given, names the one they show as |
 | 18 | `GET /api/me` | | `{me, avatars}` |
 | 19 | `PUT /api/me` | `{id}`, or `{name, email}`, or `{avatars, global}` | the same as 18 |
 | 54 | `POST /api/fields/{name}/migrate` | `dry_run` | `{plans, error}`, as `sync --migrate` |

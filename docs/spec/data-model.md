@@ -409,7 +409,13 @@ An account is one user on one forge server:
 - `server` is the forge's host, like `github.com` or `gitlab.epfl.ch`;
 - `id` is the forge's own id for that user, numeric or opaque, as a string.
   It stays when the user renames their login (see [GitHub](forges.md#github));
-- `login` is the user's login there.
+- `login` is the user's login there;
+- `avatar`, optional, is the address of the user's picture, as the forge
+  gave it. It is kept only when it is an `https` address on `server`
+  itself. GitLab answers with a Gravatar address for a user who uploaded
+  no picture, and that address holds a hash of their email: it is never
+  written. A github.com account has none, as its picture's address
+  follows from its `id`.
 
 An account is named by its `server` and `id`, compared byte for byte.
 
@@ -420,7 +426,7 @@ A person has five operations:
 | `create` | `name`, `email` | makes the person |
 | `set-name` | `name` | replaces the name |
 | `set-email` | `email` | replaces the email |
-| `add-account` | `server`, `id`, `login` | adds an account, or changes its login |
+| `add-account` | `server`, `id`, `login`, `avatar` | adds an account, or changes its login or its picture |
 | `remove-account` | `server`, `id` | removes an account |
 
 ### `create` {#person-create}
@@ -478,7 +484,9 @@ An empty `email` clears it.
 ### `add-account`
 
 An account the person already has, with the same `server` and `id`, takes
-the new `login`. That is how a renamed login is followed.
+the new `login`. That is how a renamed login is followed. It takes the new
+`avatar` too, when the operation holds one. An operation with no `avatar`
+keeps the one known. An older git-board skips the key.
 
 ```json
 {
@@ -517,7 +525,8 @@ A person's state follows from its operations, applied in order:
 3. `set-name` replaces the name.
 4. `set-email` replaces the email. An empty one clears it.
 5. `add-account` adds the account. If the person already has one with the
-   same `server` and `id`, it replaces that one's login instead.
+   same `server` and `id`, it replaces that one's login instead, and its
+   `avatar` when the operation holds one that is on `server` over `https`.
 6. `remove-account` removes the account with that `server` and `id`.
    Removing one the person doesn't have changes nothing.
 7. An empty `name`, `server`, `id` or `login`, in any operation that holds
@@ -569,6 +578,26 @@ account answers that person.
 The GitHub account `583231`, held by the persons
 `4a9d2e7f1b0c6e38d5a2f9b4c7e1d0a36b8f2c95` and
 `d03f6a1c8e5b2f7940a3c6e9d1b4f8a27c5e0b63`, belongs to the first.
+
+### One human {#one-human}
+
+Persons that hold the same account are one human. The rule goes through
+every link: if A shares an account with B, and B another with C, the three
+are one group.
+
+- **A surface shows a group as one person**: the one whose id sorts
+  first, in byte order, with that person's name and the accounts of all.
+  A list of people holds the group once. `author:` matches any name or
+  login of the group.
+- **Nothing is rewritten.** Each person keeps its operations, and each
+  operation keeps its author.
+- **Saying that two persons are one** writes `add-account` on each, for
+  the accounts of the other. It uses no new kind, so every git-board reads
+  it.
+- **Parting them** is `remove-account` of the shared accounts on one.
+
+A group's picture is that of its first github.com account, else the first
+`avatar` among its accounts.
 
 ### Me
 
