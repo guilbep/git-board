@@ -152,6 +152,13 @@ type Labeler interface {
 	SetLabel(ctx context.Context, l Label, update bool) error
 }
 
+// UserFinder is a forge that says who a login is: the account with its
+// id, ErrNotFound for no such user. It asks the forge once, and writes
+// nothing.
+type UserFinder interface {
+	User(ctx context.Context, login string) (Account, error)
+}
+
 // Replier is a forge whose comments form threads (GitLab's discussions):
 // Reply posts a comment in the thread holding toCommentID, ErrNotFound when
 // that comment is gone. GitHub's comments are flat; it has none.
