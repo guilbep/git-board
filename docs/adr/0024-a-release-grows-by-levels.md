@@ -1,7 +1,7 @@
 # ADR 0024: A release grows by levels, and every step makes sure
 
 - Status: proposed
-- Date: 2026-12-03, answers folded in 2026-12-04
+- Date: 2026-12-03, answers folded in 2026-12-04, proof and level 3 built 2026-12-04
 
 ## Context
 
@@ -118,7 +118,13 @@ the commit is at the registry, the step records it and continues.
 - `git board release cut <tag>` on a tag that exists is the same act: it
   makes sure of what is missing. It makes no tag and moves no
   environment. An archive the forge's release holds already is kept
-  there, and recorded with no digest.
+  there. The cut reads it once and records its sha256. If the cut built
+  the same bytes, the line says that the cut built it.
+- An archive that git-board builds holds nothing of the machine or the
+  hour that built it. Two builds of one commit with one Go version are
+  the same bytes. A `[release] build` command makes its own archives. It
+  gets `SOURCE_DATE_EPOCH`, and the rest is the command's work.
+- A whole sync never downloads a file to hash it. Only `cut <tag>` does.
 - A cut records what it made sure of as `published` lines, and names its
   tag `cut`.
 
@@ -169,8 +175,29 @@ commit.
 | Rebuilt | a second party built the tag and got the same digest |
 
 The tag is the decision, and a person signs it. A key that needs a touch
-keeps a program from releasing alone. Each `published` line is signed by
-the runner that made it, as ADR 0001 signs a check result.
+keeps a program from releasing alone. A cut signs its tag when the clone
+signs with an SSH key. A key that does not answer in 30 seconds makes no
+tag.
+
+Each `published` line is signed by the runner that made it, as ADR 0001
+signs a check result:
+
+- The key is git's `user.signingkey`. The namespace is
+  `git-board-release`, not `git-board-ci`. A key signs releases only
+  when its line of the signers file names that namespace. The tag's
+  signer needs the namespace `git`.
+- The signature covers the commit, the line's type, name, version,
+  digest and place, and whether the signer built the artifact.
+- A line keeps one signature for each writer. A line with no digest is
+  never signed.
+- A release never waits for a signature of a line. With no key, or a key
+  that fails, the cut writes the line unsigned and says why. The next
+  `cut <tag>` signs it.
+- The page verifies against the signers file on the base branch. Two
+  signers who read the same file from a forge are two signatures, and no
+  rebuild. Rebuilt needs two signers who each built the artifact.
+- An image line never says "built" today. An image shows Recorded or
+  Signed, never Rebuilt.
 
 ### 8. The page first
 
@@ -185,6 +212,22 @@ The release page is an install page. It shows:
 - what is known: the checks of the commit, the scan, the proof,
 - for level 3, where it runs,
 - what changed.
+
+The checks are those of the base branch at the release's commit, read as
+ADR 0001 reads them. The scan is trivy's count of findings that have a
+fix, by severity. A build refuses an image with a high or critical
+finding. A cut scans each image again by digest, built or reused, and
+records the counts with a `scanned` operation. That second scan stops
+nothing. The page shows a finding known since as a warning.
+
+A release that lacks something has a "Finish" button. It starts the job
+of `cut <tag>`.
+
+For level 3, the overlays say what must run. With `[release] argocd`
+set, git-board also reads what Argo CD says really runs. It finds the
+application by its config repository and overlay path. It sends one GET
+with the token of `ARGOCD_AUTH_TOKEN`, over https, and writes nothing.
+If the server does not answer, the page says so.
 
 If the repository shows what it is, git-board knows the common types of
 artifact with no configuration. A command covers every other type and
@@ -208,10 +251,10 @@ Each milestone ships alone and leaves every project working.
 
 git-board itself is the first project. It is at level 2 with archives.
 
-Built on `feat/release-origins` by 4 Dec 2026: milestones 0 and 1, and
-from milestone 2 what is missing and `cut <tag>`, and from milestone 4
-the notice about a workflow. Not built: the places for archives, "New
-release", milestone 3, and the state of a deployment.
+Built on `feat/release-origins` by 4 Dec 2026: milestones 0, 1, 3 and
+4, and all of milestone 2 but "New release" in the page as one act. The
+Argo CD reader is tested against a fake server only. No real server
+answered it yet.
 
 ## Consequences
 
@@ -222,6 +265,10 @@ release", milestone 3, and the state of a deployment.
 - The first whole sync of a board writes a `named` line for every release
   tag it has. For the EPFL-ENAC repositories, that is up to 102 boards.
 - A sync lists each forge's releases once a run, on a pull and on a push.
+- A team that signs releases adds `git-board-release`, and `git` for the
+  tags, to the lines of its signers file. Until then every line shows
+  Recorded.
+- A cut runs trivy once more for each image.
 - `docs/spec/data-model.md`, `docs/spec/sync.md`, `docs/prd/release.md`,
   `docs/rewrite/api.md` and `docs/spec/flows.json` change with the code.
 - A record can hold text that came from a forge. Its operation carries
@@ -229,12 +276,11 @@ release", milestone 3, and the state of a deployment.
 
 ## Not decided here
 
-- Hashing the files of a release made on a forge. Milestone 1 reads
-  their names, addresses and sizes, and records none of them.
-- The places for archives. `tools/uploads` refuses a `.tar.gz`, caps a
-  file at 25 MB, makes only dated random keys, and cannot check that a
-  key exists. It needs a change before it holds release files.
-- Reading the real state of a deployment from Argo CD.
+- More than one Argo CD server for one project.
+- Whether an image line says that a cut built it, so that an image can
+  show Rebuilt.
+- A `make dist` of git-board that gives the same bytes twice. Its tar
+  and zip keep the times and the owners of the files today.
 - A runner that builds what another machine cannot, such as a macOS app.
 - git-board publishing npm or Python packages itself. Recording what CI
   published needs only a `published` line.
