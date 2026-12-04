@@ -12,7 +12,11 @@
     @click.stop="open"
     @keydown.enter.self.prevent="open"
   >
-    <span v-if="!editing" class="cell-tags">
+    <!-- a person field shows pictures: the name is the cell's label and each picture's title -->
+    <span v-if="!editing && isPerson && values.length" class="cell-people">
+      <span v-for="v in values" :key="v" class="cell-person" :title="personOf(v)?.name ?? v"><GbAvatar small :name="personOf(v)?.name ?? v" :src="personOf(v)?.avatar_url" /></span>
+    </span>
+    <span v-else-if="!editing" class="cell-tags">
       <span v-for="v in values" :key="v" class="gb-val" :class="colorClass(name, v)"><ValueMark chip :field="name" :value="v" />{{ formatValue(name, v, fields) }}</span>
       <span v-if="!values.length && inherited" class="cell-inherited">{{ formatValue(name, inherited, fields) }}</span>
       <span v-else-if="!values.length" class="cell-empty" aria-hidden="true">+</span>
@@ -71,6 +75,9 @@
 </template>
 
 <script setup lang="ts">
+import GbAvatar from '@/components/GbAvatar.vue';
+import { people as everyone } from '@/me';
+import { personByLogin } from '@/people';
 import { computed, nextTick, ref } from 'vue';
 import { patchIssue, type Issue } from '@/api';
 import { colorClass } from '@/colors';
@@ -96,6 +103,8 @@ const single = computed(() => props.fields[props.name]?.single ?? (typeOf(props.
 // a person field's picker: a datalist, never the options (those make
 // board columns)
 const people = computed(() => props.fields[props.name]?.people ?? []);
+const isPerson = computed(() => typeOf(props.name, props.fields) === 'person');
+const personOf = (login: string) => personByLogin(everyone.value, login);
 const options = computed(() => {
   const opts = props.fields[props.name]?.options ?? [];
   const cur = values.value[0];
@@ -166,6 +175,8 @@ function onFocusOut(e: FocusEvent) {
 </script>
 
 <style scoped>
+.cell-people { display: inline-flex; gap: .25rem; align-items: center; }
+.cell-person { display: inline-flex; }
 .cell-field { cursor: pointer; }
 .cell-field:hover:not(.is-editing) { box-shadow: inset 0 0 0 1px var(--border-strong); }
 .cell-field:focus-visible { outline: var(--focus-w) solid var(--primary-hover); outline-offset: -0.125rem; }
