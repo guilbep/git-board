@@ -21,12 +21,13 @@ type Proposal struct {
 	Path   string `json:"path"`
 	Runs   string `json:"runs"`   // newTag, plus the first image's digest prefix when newTag isn't a release tag
 	Commit string `json:"commit"` // "" when unknown
-	From   string `json:"from"`   // "tag", "label", ""
+	From   string `json:"from"`   // "tag", "label", "branch" (a guess to check), ""
 }
 
 // Proposals proposes, for each deploy target's overlay of each environment
 // not carrying git-board/commit yet, the commit it runs: the release tag
-// its first image's newTag names, else that image's revision label. A
+// its first image's newTag names, else that image's revision label, else
+// the head of the branch newTag names when the overlay was written. A
 // commit Dir doesn't have is left out (Commit "").
 func (r *Runner) Proposals(ctx context.Context) ([]Proposal, error) {
 	if err := r.fetch(ctx); err != nil {
@@ -74,6 +75,17 @@ func (r *Runner) Proposals(ctx context.Context) ([]Proposal, error) {
 				case rev != "":
 					if full, err := Git(ctx, r.Dir, "rev-parse", "--verify", rev+"^{commit}"); err == nil {
 						p.Commit, p.From = full, "label"
+					}
+				}
+			}
+			// an overlay that runs a branch (newTag dev): the branch's head
+			// when the overlay was last written. A guess: a push between
+			// the build and the write makes it one commit late.
+			if p.Commit == "" && tag != "" {
+				branch := "refs/remotes/" + r.Cfg.RemoteName() + "/" + tag
+				if at, err := repos[d.Repo].Written(ctx, path); err == nil && at != "" {
+					if c, err := Git(ctx, r.Dir, "rev-list", "-1", "--before="+at, branch, "--"); err == nil && c != "" {
+						p.Commit, p.From = c, "branch"
 					}
 				}
 			}

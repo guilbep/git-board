@@ -192,7 +192,7 @@ export interface Proposal {
   path: string;
   runs: string;
   commit: string; // "": unknown, to type in
-  from: 'tag' | 'label' | '';
+  from: 'tag' | 'label' | 'branch' | '';
 }
 
 const tagPath = (tag: string) => `/api/releases/${enc(tag)}`;

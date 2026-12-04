@@ -49,8 +49,9 @@ func TestProposalsFromTagAndLabel(t *testing.T) {
 		t.Errorf("dev labelled = %+v", p)
 	}
 	p = got["dev app/overlays/dev "+fx.ConfigBare[1]]
-	if p.Commit != "" || p.From != "" {
-		t.Errorf("dev unlabelled = %+v", p)
+	// no label: dev is a branch, and its head when the overlay was written is the guess
+	if p.Commit != c || p.From != "branch" {
+		t.Errorf("dev unlabelled = %+v, want the head of dev (%s) as a guess", p, c)
 	}
 }
 
