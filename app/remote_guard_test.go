@@ -49,7 +49,15 @@ func pushBoard(t *testing.T, url, src string) *Board {
 	if src != "" {
 		src := fake.New(src)
 		src.Add(forge.Issue{Author: forge.Account{ID: "7", Login: "ann"}, Title: "Private", Body: "from a private project"})
-		if _, err := b.SyncForges(t.Context(), WayPull, ForgeRun{Forges: []NamedForge{{Name: "secret", Forge: src}}}); err != nil {
+		run := ForgeRun{Forges: []NamedForge{{Name: "secret", Forge: src}}}
+		// the forge step alone takes nothing in: the board wasn't pulled
+		if _, err := b.SyncForges(t.Context(), WayPull, run); err != nil {
+			t.Fatal(err)
+		}
+		if rs, err := b.Book().Records(t.Context()); err != nil || len(rs) != 0 {
+			t.Fatalf("records = %+v, %v; want none from the forge step alone", rs, err)
+		}
+		if _, err := b.SyncForges(context.WithValue(t.Context(), boardPulled{}, true), WayPull, run); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -145,7 +153,15 @@ func TestPushGuard(t *testing.T) {
 		if _, err := src.CreateRelease(t.Context(), forge.Release{Tag: "v1.0.0", Name: "v1.0.0", Body: "from a private project"}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := b.SyncForges(t.Context(), WayPull, ForgeRun{Forges: []NamedForge{{Name: "secret", Forge: src}}}); err != nil {
+		run := ForgeRun{Forges: []NamedForge{{Name: "secret", Forge: src}}}
+		// the forge step alone takes nothing in: the board wasn't pulled
+		if _, err := b.SyncForges(t.Context(), WayPull, run); err != nil {
+			t.Fatal(err)
+		}
+		if rs, err := b.Book().Records(t.Context()); err != nil || len(rs) != 0 {
+			t.Fatalf("records = %+v, %v; want none from the forge step alone", rs, err)
+		}
+		if _, err := b.SyncForges(context.WithValue(t.Context(), boardPulled{}, true), WayPull, run); err != nil {
 			t.Fatal(err)
 		}
 		if rs, err := b.Book().Records(t.Context()); err != nil || len(rs) != 1 || rs[0].Notes != "from a private project" {
@@ -233,4 +249,19 @@ func TestPushGuard(t *testing.T) {
 			t.Fatalf("err = %v, want the guard's refusal", err)
 		}
 	})
+}
+
+// A whole sync's forge step runs past the pull: there, and only there, a
+// pull takes in the forges' releases (boardPulled).
+func TestWholeSyncForgeStepIsPulled(t *testing.T) {
+	t.Parallel()
+	b := pushBoard(t, "https://example.com/o/r.git", "")
+	pulled := false
+	if err := b.SyncWhole(t.Context(), Whole{Remote: "none", NoProject: true, Step: func(string, string, string) {},
+		Forges: func(ctx context.Context) error { pulled = ctx.Value(boardPulled{}) != nil; return nil }}); err != nil {
+		t.Fatal(err)
+	}
+	if !pulled {
+		t.Error("the forge step's context isn't marked pulled")
+	}
 }

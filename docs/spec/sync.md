@@ -571,7 +571,10 @@ Every repository's releases meet its forges too (ADR 0024), with no
   account, its date, and its text when the record has no notes. A draft is
   no release. A tag already named is left alone, but a release made later
   on a forge adds a `forge` line to a plain tag's. A clone with no
-  `board.me` takes nothing in.
+  `board.me` takes nothing in. Only a whole sync takes in, past its pull
+  (or with no remote): the forge step alone (`git board forge`) takes
+  nothing in, so two clones never write two records of one commit
+  before they meet.
 - **A push publishes**, with `send`, on each forge that isn't a read-only
   mirror. Each release tag with a record is the forge's release of that
   tag: made when missing, its notes and its yank kept the same. A record

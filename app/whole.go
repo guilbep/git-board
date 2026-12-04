@@ -109,8 +109,10 @@ func (b *Board) SyncWhole(ctx context.Context, w Whole) error {
 			steps[3].do, steps[3].skip = nil, "a check pushes nothing: the fetch compared"
 		}
 	}
-	if w.Forges != nil {
-		steps[1].do = func(ctx context.Context) (string, error) { return "", w.Forges(ctx) }
+	if w.Forges != nil { // past the pull: a failed one stops here, and with no remote there is no other clone
+		steps[1].do = func(ctx context.Context) (string, error) {
+			return "", w.Forges(context.WithValue(ctx, boardPulled{}, true))
+		}
 	}
 	var errs []error
 	for i, s := range steps {

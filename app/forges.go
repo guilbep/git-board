@@ -614,7 +614,7 @@ func (b *Board) SyncForges(ctx context.Context, way Way, run ForgeRun) (issuesyn
 		})
 		rm.PushTo = func(key string) bool { return ways[key] != bsync.Pull }
 		rm.NoPush = run.Only != nil && !slices.Contains(run.Only, issuesync.Send)
-		rm.NoPull = run.Only != nil && !slices.Contains(run.Only, issuesync.PullNew)
+		rm.NoPull = run.Only != nil && !slices.Contains(run.Only, issuesync.PullNew) || ctx.Value(boardPulled{}) == nil
 		ms = append(ms, onForges{rm, raw})
 	}
 	err := bsync.Run(ctx, kb, bsync.Way(way), fs, ms...)
@@ -623,6 +623,13 @@ func (b *Board) SyncForges(ctx context.Context, way Way, run ForgeRun) (issuesyn
 	}
 	return im.Report, err
 }
+
+// boardPulled marks the context of a whole sync's forge step: the board
+// was pulled from its remote just before, or has none. Only then does a
+// pull take in the forges' releases: a record written before the other
+// clones' arrive would be a second record of its commit, one never shown
+// (data-model.md, Releases).
+type boardPulled struct{}
 
 // onForges is a mapper run over forges of its own: the release mapper
 // over the forges as opened, as counted ones carry no releases.
