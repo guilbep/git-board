@@ -1,7 +1,7 @@
 # ADR 0024: A release grows by levels, and every step makes sure
 
 - Status: proposed
-- Date: 2026-12-03
+- Date: 2026-12-03, answers folded in 2026-12-04
 
 ## Context
 
@@ -52,16 +52,19 @@ is complete.
 | Level | A release is | Asks for |
 |---|---|---|
 | 1. Named | a tag and its text | nothing more. Every repository has this level, with no `[release]` table. |
-| 2. Built | level 1, and artifacts at their places | each artifact that the project declares, at each place it names |
+| 2. Built | level 1, and artifacts at their places | each image at each deploy registry, the chart, and archives when `[release]` lists binaries |
 | 3. Run | level 2, and environments | each environment says which release it runs, and the result of the deployment |
 
 Proof is not a level. A release of any level can be recorded, signed or
-rebuilt (section 6).
+rebuilt (section 7).
+
+Every repository shows its release list, with or without a `[release]`
+table. Cutting and deploying still need the table.
 
 A release made on a forge's page is a level 1 release. In a level 1
 project it is complete. In a level 2 project the list shows it with a
-warning that names what is missing. git-board does not complete it in
-silence.
+warning that names what is missing, and the command that finishes it.
+git-board does not complete it in silence.
 
 ### 3. A record is a commit and a log of what is known about it
 
@@ -75,15 +78,33 @@ only add, at any time after `create`:
 
 `source` is `cut`, `forge` or `tag`. The key is not named `origin`,
 because an operation's `origin` already drives the push visibility check.
-`built` is true for an artifact that git-board built from the commit.
+`author` is the forge account's login, and `date` is the forge's time in
+unix seconds. `built` is true for an artifact that git-board built from
+the commit.
+
+A second `named` with the same tag and source adds nothing. A second
+`published` with the same type, name, version, digest and place adds
+nothing. Two digests of one artifact are two lines, and both stay.
 
 `create` keeps `artifacts`, `chart` and `assets` for the records that
-exist. The fold reads them as `published` lines.
+exist. The fold reads them as `published` lines, first: an image at its
+registry, the chart at `chart`, an archive at `forge`, built.
+
+A record's names still come from git, as the data model says. A `named`
+line is history. If a tag is gone from git, its line stays.
 
 Nothing in a record is deleted or edited after it is out. A wrong release
 is yanked, and the next release fixes it.
 
-### 4. Every step makes sure
+### 4. An older git-board reads a newer board
+
+A git-board skips a release operation it does not know, and never writes
+one. This changes the rule "never written, never folded" for the release
+kind only. It ships in its own release, before any release that writes
+`named` or `published`. Every clone of a board runs that release before
+the first new operation reaches the board.
+
+### 5. Every step makes sure
 
 Before a step acts, it reads the result that it must produce. If the image of
 the commit is at the registry, the step records it and continues.
@@ -96,27 +117,50 @@ the commit is at the registry, the step records it and continues.
   digests, the record keeps both and the page says that they differ.
 - `git board release cut <tag>` on a tag that exists is the same act: it
   makes sure of what is missing. It makes no tag and moves no
-  environment.
+  environment. An archive the forge's release holds already is kept
+  there, and recorded with no digest.
+- A cut records what it made sure of as `published` lines, and names its
+  tag `cut`.
 
 git-board does not compete with CI. A laptop, the git-board server and a
-CI runner are runners. git-board owns the record and the rules. Before a
-local release, git-board reads the workflow files of the repository. If
-one of them builds on tags, the page says so.
+CI runner are runners. git-board owns the record and the rules. The
+Releases page reads the CI files of the trunk. If one of them builds on
+a tag, the page says so.
 
-### 5. A forge is a place and a mirror, never the owner
+### 6. A forge is a place and a mirror, never the owner
 
-- The sync adopts a release that a person made on the forge: its text,
-  its author, its date and its files, each hashed once. The record says
-  `source: forge`.
-- The sync never erases a forge's text. If the record's notes are empty
-  and the forge has text, the text comes into the record.
-- A forge never edits a record after that. The record wins.
+The sync takes in a release that a person made on a forge. The word is
+"take in", because "adopt" already means marking an overlay as running a
+commit.
+
+- A pull takes in. Each release tag gets a `named` line on its commit's
+  record, and the record is made when missing. The source is `cut` when
+  the tag has git-board's mark, `forge` when a forge holds a release of
+  it, and `tag` otherwise. A release made later on a forge adds a `forge`
+  line to a plain tag's line.
+- A forge's release brings its link, its account, its date, and its text
+  when the record has no notes. A draft is not taken in.
+- Only a whole sync takes in, after its pull, or on a board with no
+  remote. The forge step alone takes nothing in. Two clones then never
+  make two records of one commit before they meet.
+- A clone with no `board.me` takes nothing in.
+- The sync never erases a forge's text. A record with no notes leaves the
+  forge's text as it is. A yank goes above that text, once.
+- After a release is taken in, the record wins. A push writes the
+  record's notes over an edit made on the forge. The release page says
+  so where the notes are edited.
+- An operation that brings a forge's text carries that forge as its
+  `origin`. The push guard reads release records too, so a private
+  project's text never reaches a public remote.
+- The page shows both people: "made on github.com by X", and who took it
+  in. The forge account is not proof. release-please often runs with a
+  person's token.
 - Everything survives the forge: the list, the text, the proof and the
-  files. For that reason the files of a level 2 project have at least one
+  files. For that reason the files of a level 2 project need at least one
   place that the forge does not own: the S3 bucket of `[uploads]`, or a
   command the team writes.
 
-### 6. The page shows how much a release proves
+### 7. The page shows how much a release proves
 
 | State | Meaning |
 |---|---|
@@ -128,7 +172,7 @@ The tag is the decision, and a person signs it. A key that needs a touch
 keeps a program from releasing alone. Each `published` line is signed by
 the runner that made it, as ADR 0001 signs a check result.
 
-### 7. The page first
+### 8. The page first
 
 "New release" in the page is one act. Each step shows its progress and
 says what it does. The CLI does the same steps.
@@ -150,12 +194,13 @@ place.
 
 Each milestone ships alone and leaves every project working.
 
+0. The reader that skips an unknown release operation, alone.
 1. Level 1 for every repository. The two operations, the source in the
-   list, adoption, the sync that never erases, and the release page with
+   list, taking in, the sync that never erases, and the release page with
    its text. Until this lands, a cut on a board that has a foreign tag
    freezes a record without its files.
-2. Level 2. What a project declares, what is missing, `cut <tag>`, the
-   places for archives, and "New release" with its steps.
+2. Level 2. What is missing, `cut <tag>`, the places for archives, and
+   "New release" with its steps.
 3. Proof. The signed tag, the signed lines, the checks and the scan on
    the page.
 4. Level 3. The real state of each deployment, and the notice about a
@@ -163,22 +208,32 @@ Each milestone ships alone and leaves every project working.
 
 git-board itself is the first project. It is at level 2 with archives.
 
+Built on `feat/release-origins` by 4 Dec 2026: milestones 0 and 1, and
+from milestone 2 what is missing and `cut <tag>`, and from milestone 4
+the notice about a workflow. Not built: the places for archives, "New
+release", milestone 3, and the state of a deployment.
+
 ## Consequences
 
-- A git-board older than this ADR fails on an operation that it does not
-  know, and then reads no release. Every clone of a board is upgraded
-  before the first new operation is written there.
+- A git-board older than milestone 0 fails on an operation that it does
+  not know, and then reads no release. Milestone 0 ships first for that
+  reason.
 - A repository with no `[release]` table gains a release list.
-- `docs/spec/data-model.md`, `docs/spec/sync.md`, `docs/spec/forges.md`,
-  `docs/spec/flows.json` and `docs/guide/configuration.md` change with
-  the code.
-- The first sync of a board that has foreign releases downloads each of
-  their files once.
-- A record can hold text that came from a forge, and the push of release
-  records is not checked for visibility.
+- The first whole sync of a board writes a `named` line for every release
+  tag it has. For the EPFL-ENAC repositories, that is up to 102 boards.
+- A sync lists each forge's releases once a run, on a pull and on a push.
+- `docs/spec/data-model.md`, `docs/spec/sync.md`, `docs/prd/release.md`,
+  `docs/rewrite/api.md` and `docs/spec/flows.json` change with the code.
+- A record can hold text that came from a forge. Its operation carries
+  that forge as its `origin`, and the push guard checks it.
 
 ## Not decided here
 
+- Hashing the files of a release made on a forge. Milestone 1 reads
+  their names, addresses and sizes, and records none of them.
+- The places for archives. `tools/uploads` refuses a `.tar.gz`, caps a
+  file at 25 MB, makes only dated random keys, and cannot check that a
+  key exists. It needs a change before it holds release files.
 - Reading the real state of a deployment from Argo CD.
 - A runner that builds what another machine cannot, such as a macOS app.
 - git-board publishing npm or Python packages itself. Recording what CI
@@ -186,6 +241,8 @@ git-board itself is the first project. It is at level 2 with archives.
 - A tag that names one component of a repository, such as
   `ccore-v0.1.0`.
 - The key that signs for a CI run.
+- Whether CI runs git-board to write the record, or git-board reads what
+  CI did.
 
 ## Approaches considered
 
@@ -201,3 +258,6 @@ git-board itself is the first project. It is at level 2 with archives.
    files, and a continuous sync lets a forge edit a record.
 5. Release files in git. A release of git-board adds about 55 MB to every
    clone, forever.
+6. No record for a plain tag. It writes less, but the list then mixes rows
+   with and without a record, and a release made later on the forge has
+   no line to add to. Not chosen.
