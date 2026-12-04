@@ -59,9 +59,9 @@ export function getThread(id: string, at?: string): Promise<Thread> {
   return get(path(id), { query: { at } });
 }
 
-// getThreadSince is the thread, unless it is still at version: null (304)
-export async function getThreadSince(id: string, version: string): Promise<Thread | null> {
-  const r = await call<Thread>('GET', path(id), { ifNoneMatch: version || undefined });
+// getThreadSince is the thread, unless it is still as kept: null (304)
+export async function getThreadSince(id: string, tag: string): Promise<Thread | null> {
+  const r = await call<Thread>('GET', path(id), { ifNoneMatch: tag || undefined });
   return r.status === 304 ? null : r.data;
 }
 

@@ -55,7 +55,11 @@ counts every item the request matches.
 **Versions and compare-and-swap.** Every entity has a version: its head
 commit in git, its head in PostgreSQL or a folder. A read answers it, in
 the body (`version`) and in the `ETag` header (`"<version>"`). A write
-may send it back in `If-Match`. The write then happens only if the
+may send it back in `If-Match`. A read of one issue (`GET
+/api/issues/{id}`) answers a longer `ETag`, also in the body (`tag`): the
+version, a dot, and a mark of the people and the sync state that the
+thread shows. `If-None-Match` takes that tag, so a person's new picture is
+not answered 304. `If-Match` takes the tag or the version. The write then happens only if the
 entity is still at that version, checked where the datastore writes it,
 so nothing can slip in between; else it answers **412** `stale`, and
 nothing is written. Without `If-Match` a write applies to the entity as

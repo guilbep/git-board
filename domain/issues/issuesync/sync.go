@@ -302,6 +302,11 @@ func start(ctx context.Context, s *kernel.Board, opt Options, forges []forge.For
 				return r.report, err
 			}
 		}
+		for _, p := range r.projects {
+			if p.pull && opt.Issue == "" {
+				r.pictures(p)
+			}
+		}
 	}
 	if push {
 		for _, p := range r.projects {

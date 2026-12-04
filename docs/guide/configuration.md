@@ -787,8 +787,9 @@ for each person:
   choose. What each wrote stays theirs. To part them, remove the shared
   accounts from one.
 
-A GitLab account shows the picture GitLab has for it, after a pull that
-meets the account, or after Add an account with their GitLab login. The
+A GitLab account shows the picture GitLab has for it, after the next
+sync: a sync asks the forge for each account of its host that has no
+picture yet. Add an account with their GitLab login gets it at once. The
 page loads it through git-board's server, which sends the forge's token.
 A picture that does not load shows initials. `git config board.avatars none` shows initials only.
 

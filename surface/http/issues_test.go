@@ -30,7 +30,7 @@ func TestIssues(t *testing.T) {
 	id := string(ids[1])
 	res := a.do("GET", "/api/issues/"+id[:8], nil)
 	th := want[threadBody](t, res, 200)
-	if th.ID != id || etag(res) != `"`+th.Version+`"` || th.Events[0].HTML != "<p>Body 1</p>\n" {
+	if th.ID != id || !strings.HasPrefix(etag(res), `"`+th.Version+".") || th.Events[0].HTML != "<p>Body 1</p>\n" {
 		t.Fatalf("GET /api/issues/{id} = %+v, ETag %s", th, etag(res))
 	}
 	if res := a.do("GET", "/api/issues/"+id, nil, "If-None-Match", etag(res)); res.StatusCode != http.StatusNotModified {

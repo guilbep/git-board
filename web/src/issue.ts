@@ -78,7 +78,7 @@ export function useIssue(id: Ref<string>, onChange: (t: Thread) => void = () => 
       return;
     }
     try {
-      const t = kept ? await getThreadSince(id.value, kept.version) : await getThread(id.value);
+      const t = kept ? await getThreadSince(id.value, kept.tag) : await getThread(id.value);
       if (t) keepThread(t);
       if (current()) thread.value = t ?? kept ?? thread.value;
     } catch (e) {

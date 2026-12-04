@@ -79,7 +79,15 @@ func TestPeopleAccounts(t *testing.T) {
 	ben := byName(all(), "benjamin.botros")
 	want[meRes](t, a.do("PUT", "/api/me", map[string]any{"id": ada.ID}), 200)
 
+	// a thread read before: asked again after a person changed, it is not a 304
+	before := a.do("GET", "/api/issues/"+string(ids[0]), nil)
+	if r := a.do("GET", "/api/issues/"+string(ids[0]), nil, "If-None-Match", etag(before)); r.StatusCode != http.StatusNotModified {
+		t.Fatalf("a thread asked again with nothing changed: %d, want 304", r.StatusCode)
+	}
 	res := want[everyoneRes](t, a.do("POST", "/api/people/"+string(ben.ID)+"/accounts", map[string]any{"server": "github.com", "login": "@BenBotros"}), 200)
+	if r := a.do("GET", "/api/issues/"+string(ids[0]), nil, "If-None-Match", etag(before)); r.StatusCode != http.StatusOK {
+		t.Fatalf("a thread asked again after a person's account changed: %d, want 200 (its people show a new picture)", r.StatusCode)
+	}
 	ben = byName(res, "benjamin.botros")
 	if len(ben.Accounts) != 1 || ben.Accounts[0] != (people.Account{Server: "github.com", ID: "77", Login: "BenBotros"}) || !strings.Contains(ben.AvatarURL, "/u/77?") || asked != 1 {
 		t.Fatalf("ben = %+v after %d requests", ben, asked)

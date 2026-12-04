@@ -89,6 +89,37 @@ func (au *authors) person(ctx context.Context, server string, a forge.Account) (
 	return p, nil
 }
 
+// pictures asks p's forge for the picture of each account of its server
+// that has none: a pull reads only the issues that moved, so an account
+// pulled before pictures were kept is not met again. A forge that cannot
+// say, or an answer that fails, leaves the account as it is: a picture is
+// not worth a failed sync.
+// ponytail: an account whose user has no picture on the forge is asked at
+// each sync; keep "asked, none" if a board has hundreds of them
+func (r *run) pictures(p *project) {
+	uf, ok := p.f.(forge.UserFinder)
+	server := p.f.Server()
+	if !ok || server == "github.com" { // a github.com picture comes from the account's id
+		return
+	}
+	var ask []Account
+	for _, pe := range r.au.persons {
+		for _, a := range pe.Accounts {
+			if a.Server == server && a.Avatar == "" && a.Login != "" {
+				ask = append(ask, a)
+			}
+		}
+	}
+	slices.SortFunc(ask, func(x, y Account) int { return strings.Compare(x.ID, y.ID) })
+	for _, a := range slices.CompactFunc(ask, func(x, y Account) bool { return x.ID == y.ID }) {
+		got, err := uf.User(r.ctx, a.Login)
+		if err != nil || got.ID != a.ID || people.AvatarOn(server, got.Avatar) == "" {
+			continue
+		}
+		_, _ = r.au.person(r.ctx, server, got)
+	}
+}
+
 // isAssignee says whether a label is an assignee label: the prefix
 // assignee:, in any case, and a name.
 func isAssignee(l string) bool {
