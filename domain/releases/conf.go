@@ -39,6 +39,11 @@ type Config struct {
 	// Build is a command run with sh -c in a clean checkout of the tag
 	// instead of the Go builds; it leaves the archives in dist/.
 	Build string `toml:"build" json:"build"`
+	// Deliver is a command run with sh -c in the clean checkout of the
+	// tag, once per archive, with FILE, NAME, TAG and SHA256 set: it puts
+	// the file at a place of the team's and prints its address on its last
+	// line (ADR 0024). A failure fails the cut.
+	Deliver string `toml:"deliver" json:"deliver"`
 }
 
 // DefaultPlatforms are the platforms binaries are built for when

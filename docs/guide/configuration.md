@@ -784,6 +784,7 @@ A Go program with no deploy targets lists `binaries` instead: the main packages 
 | `binaries` | main packages, `["./cmd/git-board"]`. A table with binaries and no environments is enabled: every cut is a final, deployed nowhere. |
 | `platforms` | `os/arch` to build for; default `linux/amd64`, `linux/arm64`, `darwin/amd64`, `darwin/arm64`, `windows/amd64`. |
 | `build` | a command run with `sh -c` in a clean checkout of the tag instead of the Go builds, `"make dist"`; it leaves the archives in `dist/`. |
+| `deliver` | a command run with `sh -c` in the clean checkout of the tag, once per archive, with `FILE`, `NAME`, `TAG` and `SHA256` set. It puts the file at a place of yours and prints the file's address on its last line. Its other output shows in the cut's step. A failure fails the cut. With `[uploads]` set up, the archives also go to the bucket, at `<prefix>/releases/<tag>/<name>`, and a file already there is never replaced. The bucket's files are public to anyone who has their address, a private repository's too. |
 
 The environments have roles, from their order. The one that **follows** the trunk takes its head (`dev` when listed, else none). The **last** takes final releases. Those **between** take candidates. One environment that is the followed one has no releases.
 

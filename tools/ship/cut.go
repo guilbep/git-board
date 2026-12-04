@@ -354,10 +354,12 @@ func (r *Runner) finish(ctx context.Context, t releases.Tag, d Draft, where map[
 		}
 		chart = releases.ChartArtifact{Version: t.Name, Digest: digest}
 	}
+	r.placed = nil
 	assets, kept, err := r.binaries(ctx, t, cmp.Or(notes, d.Notes))
 	if err != nil {
 		return err
 	}
+	placed := r.placed
 	return r.do("record", func() (string, error) {
 		detail := "kept " + rec.ID[:min(7, len(rec.ID))]
 		if !recorded {
@@ -379,7 +381,7 @@ func (r *Runner) finish(ctx context.Context, t releases.Tag, d Draft, where map[
 		}
 		// what this cut made sure of, as published lines: the create's
 		// read as theirs already, so a new record writes none of these
-		for _, p := range published(arts, chart, assets, kept) {
+		for _, p := range append(published(arts, chart, assets, kept), placed...) {
 			if err := r.B.Publish(ctx, rec.ID, p); err != nil {
 				return "", err
 			}

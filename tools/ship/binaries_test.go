@@ -277,3 +277,57 @@ func TestFinishAnExistingTag(t *testing.T) {
 		t.Errorf("Finish of no tag = %v", err)
 	}
 }
+
+// fixedPlace is a place that holds one file already: another one.
+type fixedPlace struct{}
+
+func (fixedPlace) Name() string { return "mirror" }
+func (fixedPlace) Deliver(_ context.Context, _, tag, file, _ string) (string, string, string, error) {
+	return "https://mirror.example/" + tag + "/" + filepath.Base(file), "0000", "a different file is there already, kept", nil
+}
+
+// A cut delivers each archive to each place: the deliver command, run in
+// the clean checkout with FILE, NAME, TAG and SHA256, prints the address;
+// a place that holds another file keeps it, and the record says both.
+func TestCutDeliversToPlaces(t *testing.T) {
+	r, _, fx, c := binariesApp(t)
+	out := t.TempDir()
+	r.Places = []ship.Place{
+		ship.Command{Run: `test -f go.mod && cp "$FILE" ` + out + `/ && echo "delivering $NAME for $TAG" >&2 && echo "file://` + out + `/$NAME#$SHA256"`},
+		fixedPlace{},
+	}
+	var steps []string
+	r.Step = func(s ship.Step) {
+		if s.State == "done" && strings.HasPrefix(s.Name, "deliver") {
+			steps = append(steps, s.Name+": "+s.Detail)
+		}
+	}
+	tg, err := r.Cut(ctx, ship.Cut{Final: true, Commit: c, Version: releases.Version{Major: 1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := "app_" + tg.Name + "_" + runtime.GOOS + "_" + runtime.GOARCH + ext()
+	if _, err := os.Stat(filepath.Join(out, name)); err != nil {
+		t.Errorf("the command delivered nothing: %v", err)
+	}
+	rec, _, _ := r.B.For(ctx, c)
+	var deliver, mirror []releases.Published
+	for _, p := range rec.Published {
+		switch p.Place {
+		case "deliver":
+			deliver = append(deliver, p)
+		case "mirror":
+			mirror = append(mirror, p)
+		}
+	}
+	if len(deliver) != 1 || !deliver[0].Built || !strings.HasPrefix(deliver[0].URL, "file://"+out+"/"+name+"#") || deliver[0].Digest != "sha256:"+strings.TrimPrefix(deliver[0].URL, "file://"+out+"/"+name+"#") {
+		t.Errorf("deliver lines %+v", deliver)
+	}
+	if len(mirror) != 1 || mirror[0].Built || mirror[0].Digest != "sha256:0000" {
+		t.Errorf("mirror lines %+v", mirror)
+	}
+	if len(steps) != 2 || !strings.Contains(steps[0], "delivering "+name+" for "+tg.Name) || !strings.Contains(steps[1], "kept") {
+		t.Errorf("steps %q", steps)
+	}
+	_ = fx
+}

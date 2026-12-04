@@ -159,8 +159,14 @@ func (r *Runner) binaries(ctx context.Context, t releases.Tag, notes string) (as
 		}
 		return detail, nil
 	})
+	if err != nil {
+		return nil, nil, err
+	}
+	if r.placed, err = r.deliver(ctx, dir, dist, t, assets); err != nil {
+		return nil, nil, err
+	}
 	assets = slices.DeleteFunc(assets, func(a releases.Asset) bool { return slices.Contains(kept, a.Name) })
-	return assets, kept, err
+	return assets, kept, nil
 }
 
 // binaryName is what pkg builds: cmd/git-board gives git-board; the

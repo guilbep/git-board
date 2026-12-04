@@ -4,12 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/guilbep/git-board/domain/releases"
 	"github.com/guilbep/git-board/domain/releases/releasesync"
 	"github.com/guilbep/git-board/forge"
 	"github.com/guilbep/git-board/tools/ship"
+	"github.com/guilbep/git-board/tools/uploads"
 )
 
 // The release runner (tools/ship), wired: the board's records, the
@@ -48,7 +52,60 @@ func (b *Board) Runner(ctx context.Context) (*ship.Runner, error) {
 		return nil, err
 	}
 	r.Forge = name
+	if st, ok := b.uploadStore(); ok {
+		r.Places = append(r.Places, &s3Place{st: st, open: open})
+	}
+	if b.Config.Release.Deliver != "" {
+		r.Places = append(r.Places, ship.Command{Run: b.Config.Release.Deliver})
+	}
 	return r, nil
+}
+
+// s3Place is the S3 bucket of [uploads] as a release's place (ADR 0024):
+// each file at a fixed key, never replaced. The bucket's files are public
+// to anyone with their address, as an issue's are: a private repository's
+// archives go there too, and the step says so.
+type s3Place struct {
+	st      *uploads.Store
+	open    func(context.Context) (forge.Releaser, error)
+	once    sync.Once
+	private bool
+}
+
+func (*s3Place) Name() string { return "s3" }
+
+func (p *s3Place) Deliver(ctx context.Context, _, tag, file, sum string) (url, there, note string, err error) {
+	p.once.Do(func() {
+		if f, err := p.open(ctx); err == nil {
+			if v, ok := f.(interface {
+				Visibility(context.Context) (forge.Visibility, error)
+			}); ok {
+				vis, err := v.Visibility(ctx)
+				p.private = err == nil && vis == forge.Private
+			}
+		}
+	})
+	if p.private {
+		note = "this repository is private: the bucket may serve these files to anyone who has the address"
+	}
+	key := p.st.ReleaseKey(tag, filepath.Base(file))
+	there, ok, err := p.st.Stat(ctx, key)
+	switch {
+	case err != nil:
+		return "", "", "", err
+	case ok && there != sum:
+		return p.st.URL(key), there, strings.TrimPrefix(note+"; a different file is there already, kept", "; "), nil
+	case ok:
+		return p.st.URL(key), there, note, nil
+	}
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return "", "", "", err
+	}
+	if url, err = p.st.PutAt(ctx, key, data, "application/octet-stream"); err != nil {
+		return "", "", "", err
+	}
+	return url, sum, note, nil
 }
 
 // releaseForge is the forge of the authority remote, as people name it
