@@ -152,10 +152,21 @@ func TestReleaseRowsRunsIn(t *testing.T) {
 		t.Fatalf("rows = %s", got)
 	}
 	names := []string{"v1.0.0", "v1.0.0-rc.2"}
-	for _, row := range st.Releases[:2] {
-		if !slices.Equal(row.Names, names) || !slices.Equal(row.RunsIn, []string{"prod"}) || row.Record != nil {
-			t.Errorf("%s = %+v", row.Tag.Name, row)
+	// two tags on one commit: prod runs the one its overlay names
+	for i, row := range st.Releases[:2] {
+		var runs []string
+		if i == 0 {
+			runs = []string{"prod"}
 		}
+		if !slices.Equal(row.Names, names) || !slices.Equal(row.RunsIn, runs) || row.Record != nil {
+			t.Errorf("%s = %+v, want it to run in %v", row.Tag.Name, row, runs)
+		}
+	}
+	// a dev build of the commit is no tag: it counts for the newest one
+	both(t, fx, "dev", releases.Deployed{Commit: c, Version: "1.0.1-dev.0.g" + c[:7]})
+	st = status(t, r)
+	if a, b := st.Releases[0].RunsIn, st.Releases[1].RunsIn; !slices.Contains(a, "dev") || !slices.Contains(a, "prod") || b != nil {
+		t.Errorf("with a dev build: v1.0.0 in %v, v1.0.0-rc.2 in %v", a, b)
 	}
 	if old := st.Releases[2]; !slices.Equal(old.Names, []string{"v0.9.0"}) || old.RunsIn != nil {
 		t.Errorf("v0.9.0 = %+v", old)

@@ -84,9 +84,14 @@ func TestCutTagTakenWritesNothing(t *testing.T) {
 func TestCutAndPromoteSameDigests(t *testing.T) {
 	r, tools, fx := shiptest.NewRunner(t)
 	m := shipped(t, r, fx)
+	r.Forge = "GitHub"
 	rc := cut(t, r, ship.Cut{Deploy: true})
 	if rc.Name != "v1.0.1-rc.1" || rc.Commit != m {
 		t.Fatalf("cut %s on %.7s, want v1.0.1-rc.1 on %.7s", rc.Name, rc.Commit, m)
+	}
+	// no binaries: the cut still publishes the forge's release, with no file
+	if len(tools.Published) != 1 || tools.Published[0].Tag != rc.Name || len(tools.Published[0].Files) != 0 {
+		t.Errorf("published %+v, want %s with no file", tools.Published, rc.Name)
 	}
 	if got := shiptest.Git(t, fx.AppBare, "rev-parse", rc.Name+"^{commit}"); got != m {
 		t.Errorf("the authority's %s is on %.7s", rc.Name, got)

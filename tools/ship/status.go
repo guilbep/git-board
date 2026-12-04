@@ -37,7 +37,7 @@ type ReleaseRow struct {
 	Tag            releases.Tag     `json:"tag"`
 	Names          []string         `json:"names"`          // every release tag on its commit, newest first
 	Record         *releases.Record `json:"record"`         // nil until Reconcile makes it
-	RunsIn         []string         `json:"runsIn"`         // environments whose commit is its commit
+	RunsIn         []string         `json:"runsIn"`         // environments that run it: its commit, and of the commit's tags this one
 	BeforeGitBoard bool             `json:"beforeGitBoard"` // its tag wasn't cut by git-board: its subject lacks gitBoardMark
 	Missing        []string         `json:"missing"`        // what its project expects and its record lacks (ADR 0024)
 }
@@ -130,8 +130,11 @@ func rows(ctx context.Context, dir string, b Book, envs []EnvState) ([]ReleaseRo
 		for _, at := range releases.TagsAt(tags, t.Commit) {
 			row.Names = append(row.Names, at.Name)
 		}
+		// two tags on one commit: an environment runs the one its overlay
+		// names; a version that is no tag there (a dev build) counts for
+		// the commit's newest tag
 		for _, e := range envs {
-			if e.Commit == t.Commit {
+			if e.Commit == t.Commit && (e.Version == t.Name || !slices.Contains(row.Names, e.Version) && row.Names[0] == t.Name) {
 				row.RunsIn = append(row.RunsIn, e.Name)
 			}
 		}
