@@ -1,7 +1,7 @@
 # ADR 0024: A release grows by levels, and every step makes sure
 
-- Status: proposed
-- Date: 2026-12-03, answers folded in 2026-12-04, proof and level 3 built 2026-12-04
+- Status: accepted
+- Date: 2026-12-03, answers folded in 2026-12-04, proof and level 3 built 2026-12-04, accepted 2026-12-04
 
 ## Context
 
