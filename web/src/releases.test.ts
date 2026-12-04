@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Draft, EnvState, ReleaseJob, ReleaseRow, ReleaseStep, TargetState } from './api/releases.ts';
-import { behindText, bump, checkIcon, cutHint, cutLabel, groupReleases, jobTitle, markClass, nextTag, older, olderFinals, plural, promotion, registryName, releaseBadge, releaseSource, artifactLines, proofText, checkText, scanText, deploymentText, installSteps, releasePath, repoName, repoNames, sha7, splitParts, splitText, stepLabel, stepState, takenOf } from './releases.ts';
+import { errorParts, behindText, bump, checkIcon, cutHint, cutLabel, groupReleases, jobTitle, markClass, nextTag, older, olderFinals, plural, promotion, registryName, releaseBadge, releaseSource, artifactLines, proofText, checkText, scanText, deploymentText, installSteps, releasePath, repoName, repoNames, sha7, splitParts, splitText, stepLabel, stepState, takenOf } from './releases.ts';
 
 function row(name: string): ReleaseRow {
   const [, major, minor, patch, rc] = /^v(\d+)\.(\d+)\.(\d+)(?:-rc\.(\d+))?$/.exec(name)!.map(Number);
@@ -308,4 +308,20 @@ test('installSteps writes a command for each kind it knows', () => {
     { title: 'Install lmc', code: 'pip install lmc==0.3.1' },
     { title: 'Download a.tar.gz', url: 'https://cdn/a.tar.gz', code: 'sha256sum a.tar.gz  # cc' },
   ]);
+});
+
+test('errorParts: a build log gives its reason, a hint for a refused push, and the log', () => {
+  const log = [
+    'backend: docker buildx build --push -t ghcr.io/acme/app/backend:scan-1 /tmp/x: exit status 1: #0 building with "desktop-linux"',
+    '#1 [internal] load build definition from Dockerfile',
+    '#22 ERROR: failed to push ghcr.io/acme/app/backend:scan-1: failed to authorize: failed to fetch anonymous token: 403 Forbidden',
+    '------',
+    'ERROR: failed to build: failed to solve: failed to fetch anonymous token: unexpected status from GET request to https://ghcr.io/token?scope=x: 403 Forbidden',
+    'View build details: docker-desktop://dashboard/build/x',
+  ].join('\n');
+  const p = errorParts(log);
+  assert.equal(p.reason, 'backend: failed to build: failed to solve: failed to fetch anonymous token: unexpected status from GET request to https://ghcr.io/token?scope=x: 403 Forbidden');
+  assert.match(p.hint, /docker login ghcr\.io/);
+  assert.equal(p.log, log);
+  assert.deepEqual(errorParts('v1.2.0 is older than what prod runs'), { reason: 'v1.2.0 is older than what prod runs', hint: '', log: '' });
 });

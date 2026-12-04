@@ -9,7 +9,7 @@
     </div>
     <ol v-if="job.steps.length" class="gb-plan" aria-live="polite">
       <li v-for="(s, i) in job.steps" :key="i" :class="stateClass[stepState(job, i)]">
-        <span class="gb-plan-body">{{ stepLabel(s, names) }}<small v-if="s.detail">{{ s.detail }}</small></span>
+        <span class="gb-plan-body">{{ stepLabel(s, names) }}<small v-if="s.detail">{{ errorParts(s.detail).reason }}</small></span>
       </li>
     </ol>
     <p v-else-if="job.state === 'running'" class="gb-note" role="status">Starting…</p>
@@ -23,8 +23,16 @@
         </div>
         <div v-else class="epfl-alert epfl-alert-danger gb-alert-row" role="alert">
           <GbIcon name="error" />
-          <span><b>{{ job.error }}</b></span>
+          <span class="gb-job-why">
+            <b>{{ failure.reason }}</b>
+            <span v-if="failure.hint">{{ failure.hint }}</span>
+          </span>
         </div>
+        <!-- a tool's whole output (a build's log), folded, its lines kept -->
+        <details v-if="failure.log" class="gb-job-log">
+          <summary>The full output</summary>
+          <pre>{{ failure.log }}</pre>
+        </details>
       </slot>
       <p v-if="codeNote[job.code ?? '']" class="gb-note">{{ codeNote[job.code ?? ''] }}</p>
     </template>
@@ -34,12 +42,14 @@
 <script setup lang="ts">
 import type { ReleaseJob } from '@/api';
 import GbIcon from '@/components/GbIcon.vue';
-import { jobTitle, stepLabel, stepState } from '@/releases';
+import { computed } from 'vue';
+import { errorParts, jobTitle, stepLabel, stepState } from '@/releases';
 import { when } from '@/when';
 
 // names: each config repo's target name (enack8s), for the steps that
 // name the repo
-defineProps<{ job: ReleaseJob; names?: Record<string, string> }>();
+const props = defineProps<{ job: ReleaseJob; names?: Record<string, string> }>();
+const failure = computed(() => errorParts(props.job.error ?? ''));
 
 const stateClass = { done: 'gb-plan-done', now: 'gb-plan-now', todo: '', failed: 'gb-plan-failed' };
 
@@ -53,4 +63,7 @@ const codeNote: Record<string, string> = {
 
 <style scoped>
 .gb-job { display: flex; flex-direction: column; gap: .75rem; margin-bottom: 1.5rem; }
+.gb-job-why { display: grid; gap: .25rem; overflow-wrap: anywhere; }
+.gb-job-log summary { cursor: pointer; font-size: .875rem; color: var(--fg-muted); }
+.gb-job-log pre { margin: .5rem 0 0; padding: .75rem; max-height: 24rem; overflow: auto; border: 1px solid var(--border); font-size: .75rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 </style>

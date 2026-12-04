@@ -411,3 +411,27 @@ export function installSteps(lines: ArtifactLine[]): { title: string; code?: str
   }
   return steps;
 }
+
+// errorParts is a failure's text made readable: a tool's failure carries
+// its whole output (a docker build's log). reason is the line that says
+// why, the output's last "ERROR:" line, else its last line, else its
+// first; hint is what to do, for a failure the page knows; log is the
+// whole text, when it has more than the reason.
+export function errorParts(text: string): { reason: string; hint: string; log: string } {
+  const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
+  if (lines.length <= 1) return { reason: text.trim(), hint: registryHint(text), log: '' };
+  const errs = lines.filter((l) => /\bERROR: /.test(l));
+  const last = errs.length ? errs[errs.length - 1]!.replace(/^.*?\bERROR: /, '') : lines[lines.length - 1]!;
+  // the command's name before its first colon says what failed: "backend: docker buildx build ..."
+  const what = /^([\w./-]+): /.exec(lines[0]!)?.[1];
+  return { reason: what && !last.startsWith(what) ? `${what}: ${last}` : last, hint: registryHint(text), log: text };
+}
+
+// a registry that refused a push: docker has no login for it, or its
+// account cannot write there
+function registryHint(text: string): string {
+  if (!/failed to fetch anonymous token|unauthorized|denied: |401 Unauthorized|403 Forbidden/.test(text)) return '';
+  const host = /failed to push ([\w.-]+)\//.exec(text)?.[1] ?? /https:\/\/([\w.-]+)\/token/.exec(text)?.[1];
+  if (!host) return '';
+  return `Docker has no login for ${host} on this machine, or its account cannot push there. Log in with "docker login ${host}", with a token that can write packages, then try again.`;
+}

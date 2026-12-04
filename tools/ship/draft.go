@@ -226,7 +226,19 @@ func (r *Runner) checks(ctx context.Context, st Status, from string, final bool)
 	if err != nil {
 		return nil, err
 	}
-	return []Check{contains, images, forward}, nil
+	cs := []Check{contains, images, forward}
+	// docker has a login for each registry a build pushes to
+	var hosts []string
+	for _, d := range r.Cfg.Deploy {
+		if h := registryHost(d.Registry); len(r.Cfg.Images) > 0 && h != "" && !slices.Contains(hosts, h) {
+			hosts = append(hosts, h)
+			if _, ok := r.Tools.(logins); ok {
+				why := r.noLogin(d.Registry)
+				cs = append(cs, Check{OK: why == "", Text: "Docker is logged in to " + h, Detail: why})
+			}
+		}
+	}
+	return cs, nil
 }
 
 func (r *Runner) containsCheck(ctx context.Context, e EnvState, from, text string) (Check, error) {
