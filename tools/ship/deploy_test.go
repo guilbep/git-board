@@ -64,6 +64,9 @@ func TestDeployBuildsOnceAndCopies(t *testing.T) {
 	adopt(t, fx, "dev")
 	adopt(t, fx, "stage")
 	c := fx.Commit(t, "feat")
+	// prepare runs once, in the checkout the images are built from
+	seen := filepath.Join(t.TempDir(), "seen")
+	r.Cfg.Prepare = "[[ ! -e .git/HEAD ]] && git rev-parse HEAD >> " + seen // a worktree: .git is a file
 	var steps []ship.Step
 	r.Step = func(s ship.Step) { steps = append(steps, s) }
 	dev := "1.0.1-dev.1.g" + c[:7]
@@ -78,6 +81,9 @@ func TestDeployBuildsOnceAndCopies(t *testing.T) {
 	}
 	if got := shiptest.Git(t, fx.App, "worktree", "list"); strings.Count(got, "\n") != 0 {
 		t.Errorf("the build checkout is left behind: %s", got)
+	}
+	if out, _ := os.ReadFile(seen); strings.TrimSpace(string(out)) != c {
+		t.Errorf("prepare saw %q, want once the checkout of %s", out, c)
 	}
 	fe, be := tools.Images["ghcr.test/app/frontend:"+c].Digest, tools.Images["ghcr.test/app/backend:"+c].Digest
 	wantCopied := []string{"ghcr.test/app/frontend@" + fe + " → quay.test/app/frontend:" + c, "ghcr.test/app/backend@" + be + " → quay.test/app/backend:" + c}

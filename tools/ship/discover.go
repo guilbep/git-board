@@ -24,6 +24,7 @@ type Found struct {
 	Checks       string            `json:"checks"`
 	Images       []releases.Image  `json:"images"`
 	ChartPath    string            `json:"chart_path"`
+	Prepare      string            `json:"prepare"`
 	Deploy       []releases.Target `json:"deploy"`
 	Binaries     []string          `json:"binaries"`
 	Notes        []string          `json:"notes"`
@@ -119,6 +120,7 @@ func enac(f *Found, w string) bool {
 				Org      string `yaml:"org"`
 				Repo     string `yaml:"repo"`
 				Contexts string `yaml:"build_context"`
+				Script   string `yaml:"build_args_script"`
 			} `yaml:"with"`
 		} `yaml:"jobs"`
 	}
@@ -140,6 +142,10 @@ func enac(f *Found, w string) bool {
 			}
 		}
 		f.Notes = append(f.Notes, "Deploy, registry and environments: "+filepath.Base(w)+" uses "+enacAction+" for "+app+".")
+		if s := strings.TrimSpace(j.With.Script); s != "" {
+			f.Prepare = s
+			f.Notes = append(f.Notes, "Before the build: the build_args_script of "+filepath.Base(w)+". Read it before you save: it runs on this machine, where GITHUB_REF is empty, and its output is not given to docker as build arguments.")
+		}
 		return true
 	}
 	return false

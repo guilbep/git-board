@@ -64,6 +64,11 @@
           </div>
 
           <h3 class="h5">Images</h3>
+          <label class="rls-field">
+            <span>Before the build, run</span>
+            <textarea :value="draft.value.value.prepare" class="rls-input" rows="3" placeholder="empty: nothing. e.g. bash scripts/fetch-data.sh" spellcheck="false" aria-label="The command run before the images are built" @input="set('prepare', ($event.target as HTMLTextAreaElement).value)"></textarea>
+            <small class="rls-note">A bash command, run on this machine in the clean checkout of the commit before its first image is built. It brings what the build needs and git does not hold, such as a dataset.</small>
+          </label>
           <ConfigRows :rows="imageRows" add-label="Add an image" @update="imageRows = $event" @add="imageRows = [...imageRows, { name: '', context: '.' }]">
             <template #row="{ row, set: setRow }">
               <div class="rls-pair">
@@ -155,6 +160,7 @@ type Release = {
   environments: string[];
   follow: string | null; // null: no key, the first follows; "": none does
   checks: string;
+  prepare: string;
   images: ImageRow[];
   chartPath: string;
   chartRegistry: string;
@@ -171,6 +177,7 @@ const draft = new SectionDraft<Release>(
     environments: [...(m.release.environments ?? [])],
     follow: m.release.follow ?? null,
     checks: m.release.checks ?? '',
+    prepare: m.release.prepare ?? '',
     images: (m.release.images ?? []).map((i) => ({ ...i })),
     chartPath: m.release.chart?.path ?? '',
     chartRegistry: m.release.chart?.registry ?? '',
@@ -189,6 +196,7 @@ const draft = new SectionDraft<Release>(
       environments: value.environments.filter((e) => e.trim()),
       follow: value.follow,
       checks: value.checks || undefined,
+      prepare: value.prepare.trim() || undefined,
       images: value.images.filter((i) => i.name.trim()),
       deploy: value.deploy.filter((t) => t.repo.trim()),
       binaries: value.binaries.filter((b) => b.trim()),
@@ -225,6 +233,7 @@ async function discover() {
       ...cur,
       environments: d.environments?.length ? d.environments : cur.environments,
       checks: d.checks || cur.checks,
+      prepare: d.prepare || cur.prepare,
       images: d.images?.length ? d.images : cur.images,
       chartPath: d.chart_path || cur.chartPath,
       deploy: d.deploy?.length ? d.deploy : cur.deploy,

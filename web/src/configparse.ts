@@ -60,6 +60,7 @@ export interface ConfigRelease {
   chart?: { path: string; registry: string } | null;
   version_values?: string[] | null;
   builder?: string | undefined;
+  prepare?: string | undefined; // a bash command run in the checkout before the images are built
   deploy?: { repo: string; path: string; registry?: string }[] | null;
   binaries?: string[] | null;
   platforms?: string[] | null;

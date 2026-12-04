@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -286,6 +287,9 @@ func (r *Runner) ensureImages(ctx context.Context, t Target, recorded []releases
 					if tree, err = r.checkout(ctx, t.Commit); err != nil {
 						return "", err
 					}
+					if err := r.prepare(ctx, tree); err != nil {
+						return "", err
+					}
 				}
 				d, err := r.build(ctx, img, regs[0], t.Commit, tree)
 				if err != nil {
@@ -379,6 +383,22 @@ func (r *Runner) checkout(ctx context.Context, commit string) (string, error) {
 		return "", err
 	}
 	return dir, nil
+}
+
+// prepare runs [release] prepare in tree, the checkout the images are
+// built from. bash, as the workflows it comes from write it; no prompt for
+// a password, which a job of the server can't answer.
+func (r *Runner) prepare(ctx context.Context, tree string) error {
+	if r.Cfg.Prepare == "" {
+		return nil
+	}
+	cmd := exec.CommandContext(ctx, "bash", "-c", r.Cfg.Prepare)
+	cmd.Dir = tree
+	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("prepare: %w\n%s", err, strings.TrimSpace(string(out)))
+	}
+	return nil
 }
 
 func (r *Runner) removeCheckout(dir string) {

@@ -31,7 +31,12 @@ type Config struct {
 	Chart         *Chart   `toml:"chart" json:"chart"`                   // the helm chart to package
 	VersionValues []string `toml:"version_values" json:"version_values"` // dotted paths, under the chart's valuesInline, that carry the version
 	Builder       string   `toml:"builder" json:"builder"`               // a remote buildx builder, instead of the local one
-	Deploy        []Target `toml:"deploy" json:"deploy"`                 // the config repos holding the overlays
+	// Prepare is a command run with bash -c in the clean checkout of the
+	// commit before its first image is built: it brings what the build
+	// needs and git doesn't hold, such as a dataset. A failure fails the
+	// build.
+	Prepare string   `toml:"prepare" json:"prepare"`
+	Deploy  []Target `toml:"deploy" json:"deploy"` // the config repos holding the overlays
 	// Binaries are main packages built per platform and published as
 	// archives on the forge's release: "./cmd/git-board". A table with
 	// binaries and no environments is enabled: finals only, deployed nowhere.

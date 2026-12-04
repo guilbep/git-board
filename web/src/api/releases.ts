@@ -323,6 +323,7 @@ export interface Discovered {
   checks: string;
   images: { name: string; context: string }[] | null;
   chart_path: string;
+  prepare: string;
   deploy: { repo: string; path: string; registry: string }[] | null;
   binaries: string[] | null;
   notes: string[] | null;
