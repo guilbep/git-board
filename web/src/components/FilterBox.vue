@@ -21,7 +21,7 @@
       placeholder="Words, #12, status:ready, assignee:@me, is:closed…"
       autocomplete="off"
       :value="modelValue"
-      @focus="boxOpen = true"
+      @focus="onBoxFocus"
       @click="boxOpen = true"
       @input="onBoxInput"
       @keydown="onBoxKey"
@@ -55,7 +55,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { Facet } from '@/facets';
 import type { Fields } from '@/fields';
 import { examples, nextTrick } from '@/filterhelp';
@@ -74,6 +74,16 @@ const suggestions = computed(() => suggest(props.modelValue, props.values));
 const filterInput = ref<HTMLInputElement | null>(null);
 const boxHelp = ref<InstanceType<typeof FilterHelp> | null>(null);
 const boxOpen = ref(false);
+// focus opens the list, but not the focus the browser gives back when the
+// window or the tab is shown again: nobody asked for the list then
+let away = false;
+const onAway = () => (away = document.activeElement === filterInput.value);
+onMounted(() => window.addEventListener('blur', onAway));
+onBeforeUnmount(() => window.removeEventListener('blur', onAway));
+function onBoxFocus() {
+  if (!away) boxOpen.value = true;
+  away = false;
+}
 const boxActive = ref(-1);
 // completing: the last word's values; else examples from this board, the
 // ones the box doesn't hold yet, added after what it holds
