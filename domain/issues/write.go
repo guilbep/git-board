@@ -233,6 +233,20 @@ func text(st *State, id kernel.OpID) (target kernel.OpID, body string, err error
 	return "", "", ErrNoSuchComment
 }
 
+// isReview: the comment carries a review's metadata (review:*).
+func isReview(st *State, id kernel.OpID) bool {
+	i, ok := st.comments[id]
+	if !ok {
+		return false
+	}
+	for k := range st.all[i].Meta {
+		if strings.HasPrefix(k, "review:") {
+			return true
+		}
+	}
+	return false
+}
+
 // EditText replaces a text, the body or a comment's, by its id. base is
 // the text the edit started from: another one there now refuses it
 // (ErrChanged); "" skips the check.
@@ -247,6 +261,10 @@ func (s *Service) EditText(ctx context.Context, name string, id kernel.OpID, bod
 		switch {
 		case err != nil:
 			return nil, err
+		case isReview(st, target):
+			// the sync sends a review comment once and never its edits:
+			// an edit here would leave the pull request saying something else
+			return nil, fmt.Errorf("%w: a review comment is the pull request's, and isn't edited", ErrUsage)
 		case base != "" && now != base:
 			return nil, ErrChanged
 		case now == body:
