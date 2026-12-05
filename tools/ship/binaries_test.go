@@ -214,10 +214,11 @@ func TestBaseIsTheRemoteDefaultBranch(t *testing.T) {
 }
 
 // A binaries-only draft has no environment checks: nothing runs anywhere.
+// Its one check is that the remote takes the tag's push (GB-31).
 func TestBinariesDraftHasNoChecks(t *testing.T) {
 	r, _, _, _ := binariesApp(t)
 	d, err := r.Draft(context.Background(), true)
-	if err != nil || len(d.Checks) != 0 {
+	if err != nil || len(d.Checks) != 1 || !d.Checks[0].OK || d.Checks[0].Text != "origin takes a push from here" {
 		t.Errorf("checks %+v, %v", d.Checks, err)
 	}
 }

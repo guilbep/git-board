@@ -40,6 +40,7 @@ type Job struct {
 type releasesRes struct {
 	Enabled      bool              `json:"enabled"`
 	Remote       string            `json:"remote"` // the authority, [release] remote
+	Repo         string            `json:"repo"`   // its repository, as host/owner/name
 	Trunk        string            `json:"trunk"`  // the trunk branch, dev
 	Environments []ship.EnvState   `json:"environments"`
 	Binaries     []string          `json:"binaries"` // [release] binaries: a cut builds and publishes their archives
@@ -141,6 +142,7 @@ func (s *Server) releases(ctx context.Context, q releasesReq) (releasesRes, erro
 		return res, err
 	}
 	res.Enabled, res.Remote, res.Trunk = true, r.Cfg.RemoteName(), r.BaseBranch()
+	res.Repo = ship.RepoName(ctx, r.Dir, res.Remote)
 	res.Environments, res.Binaries, res.Releases = orEmpty(st.Envs), orEmpty(r.Cfg.Binaries), orEmpty(st.Releases)
 	res.TagBuilds, res.Argocd = orEmpty(st.TagBuilds), r.Cfg.Argocd != ""
 	if slices.ContainsFunc(st.Envs, func(e ship.EnvState) bool { return !e.Adopted && len(e.Targets) > 0 }) {
@@ -550,9 +552,14 @@ func jobCode(err error) string {
 // discoverRelease is what the repository's files say of a [release]
 // table (ship.Discover): read, proposed to the form, written nowhere.
 func discoverRelease(ctx context.Context, _ struct{}) (Reply, error) {
-	f, err := ship.Discover(ctx, board(ctx).Dir)
+	b := board(ctx)
+	f, err := ship.Discover(ctx, b.Dir)
 	if err != nil {
 		return Reply{}, err
+	}
+	// a fork's clone: origin is the upstream, and another remote is ours
+	if name, note := ship.SuggestRemote(ctx, b.Dir, b.Config.Release.RemoteName()); note != "" {
+		f.Remote, f.Notes = name, append(f.Notes, note)
 	}
 	return Reply{Body: f}, nil
 }

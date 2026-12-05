@@ -206,7 +206,7 @@ func notes(issues []DraftIssue, kinds map[string]string) string {
 // to moves forward.
 func (r *Runner) checks(ctx context.Context, st Status, from string, final bool) ([]Check, error) {
 	if len(r.Cfg.Environments) == 0 {
-		return nil, nil // binaries only: nothing runs anywhere, no images
+		return r.pushCheck(ctx), nil // binaries only: nothing runs anywhere, no images
 	}
 	last, to := envNamed(st, r.Cfg.Last()), envNamed(st, r.Cfg.DeployTo(final))
 	runs := "It contains what runs in " + last.Name
@@ -238,7 +238,25 @@ func (r *Runner) checks(ctx context.Context, st Status, from string, final bool)
 			}
 		}
 	}
-	return cs, nil
+	return append(cs, r.pushCheck(ctx)...), nil
+}
+
+// pushCheck: the authority remote takes a push from this clone, where the
+// tag goes; when it doesn't, a remote that does is named (GB-31). None
+// offline: nothing is asked.
+func (r *Runner) pushCheck(ctx context.Context) []Check {
+	if r.Offline {
+		return nil
+	}
+	remote := r.Cfg.RemoteName()
+	c := Check{OK: true, Text: remote + " takes a push from here"}
+	if err := CanPush(ctx, r.Dir, remote); err != nil {
+		c.OK, c.Detail = false, err.Error()
+		if other := OtherPush(ctx, r.Dir, remote); other != "" {
+			c.Detail += "; " + other + " takes one: set it as the remote in Settings › Release"
+		}
+	}
+	return []Check{c}
 }
 
 func (r *Runner) containsCheck(ctx context.Context, e EnvState, from, text string) (Check, error) {

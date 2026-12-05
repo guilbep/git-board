@@ -78,6 +78,7 @@ func TestDraftProposesPatchAndRC(t *testing.T) {
 		{OK: true, Text: "It contains what runs in prod, v1.0.0 (" + first[:7] + ")"},
 		{OK: false, Text: "Images for " + m2[:7] + " exist on ghcr.test/app, quay.test/app: frontend, backend"},
 		{OK: true, Text: "stage moves forward"},
+		{OK: true, Text: "origin takes a push from here"},
 	}
 	if len(d.Checks) != len(checks) {
 		t.Fatalf("checks = %+v", d.Checks)

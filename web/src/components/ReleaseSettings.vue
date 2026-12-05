@@ -234,6 +234,7 @@ async function discover() {
       environments: d.environments?.length ? d.environments : cur.environments,
       checks: d.checks || cur.checks,
       prepare: d.prepare || cur.prepare,
+      remote: d.remote || cur.remote,
       images: d.images?.length ? d.images : cur.images,
       chartPath: d.chart_path || cur.chartPath,
       deploy: d.deploy?.length ? d.deploy : cur.deploy,

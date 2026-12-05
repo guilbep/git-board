@@ -849,7 +849,7 @@ registry = "quay.example.org/acme"
 
 | Key | Default | What it does |
 | --- | --- | --- |
-| `remote` | `origin` | The authority: tags and release records are pushed there, and a refused push is the lock. Other remotes are mirrors. |
+| `remote` | `origin` | The authority: tags and release records are pushed there, and a refused push is the lock. Other remotes are mirrors. In a fork's clone, `origin` is often the upstream, which takes no push from you: the cut's dialog checks that the remote takes a push before any tag is made, and **Discover from the repository** proposes a remote that does. |
 | `environments` | none | The environments in order, each once. The last takes finals, the ones between `follow` and the last take candidates. |
 | `follow` | `"dev"` when listed | The environment that follows the trunk's head. It must be one of `environments`; `follow = ""` means none does. |
 | `checks` | none | The command run on a merge's exact tree before it reaches the trunk (`make ci`). |
