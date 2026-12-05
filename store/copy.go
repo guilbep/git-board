@@ -18,8 +18,11 @@ type Copied struct {
 // Copy copies the kinds' entities of from into to: for each, the packs to
 // lacks, in one Put, so a second copy writes nothing (datastores.md,
 // Copying a board in). Ids stay: they are the packs' hashes, the same
-// bytes. The counter is copied when to keeps one and has none yet. to
-// must take packs as they are (Caps.Put).
+// bytes. The counter is copied when to keeps one and has none yet, or
+// has one that from's goes on from: numbers handed out only in from, a
+// board copied back. Numbers append lines, so from's then starts with
+// to's bytes. Two counters that went apart stay as they are. to must
+// take packs as they are (Caps.Put).
 func Copy(ctx context.Context, from, to Datastore, kinds ...string) (Copied, error) {
 	var c Copied
 	put := to.Caps().Put
@@ -85,11 +88,11 @@ func Copy(ctx context.Context, from, to Datastore, kinds ...string) (Copied, err
 	if err != nil || value == nil {
 		return c, err
 	}
-	mine, _, err := dst.Count(ctx)
-	if err != nil || mine != nil {
+	mine, ver, err := dst.Count(ctx)
+	if err != nil || mine != nil && (len(value) <= len(mine) || !bytes.HasPrefix(value, mine)) {
 		return c, err
 	}
-	if _, err := dst.SetCount(ctx, value, ""); err != nil {
+	if _, err := dst.SetCount(ctx, value, ver); err != nil {
 		return c, fmt.Errorf("copying the counter: %w", err)
 	}
 	c.Counter = true

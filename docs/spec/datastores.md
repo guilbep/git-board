@@ -152,7 +152,9 @@ A lock already held is refused at once, not waited for.
 A copy from another datastore writes, entity by entity, each in one
 transaction, the packs this database lacks, and moves the version by one
 for each entity it wrote to. The counter is copied when this database has
-none. Ids stay: they are the packs' hashes, the same bytes.
+none, or has one the other's goes on from: the other's starts with its
+bytes and holds more numbers. Two counters that went apart stay as they
+are. Ids stay: they are the packs' hashes, the same bytes.
 
 ## Markdown folder
 
