@@ -1,1 +1,1 @@
-{"clock":4,"ops":[{"kind":"comment","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796479340,"data":{"body":"The third gate is on main with pull request #139: at steps 5 and 6 the step's note says when the checks that the base declares are not proven at the head. The first two gates landed with #137. GB-39 holds the other places where the cycle trusts the caller."}}]}
+{"clock":5,"ops":[{"kind":"change-labels","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796479341,"data":{"add":["status:done"],"remove":["status:backlog"]}}]}
