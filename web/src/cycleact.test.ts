@@ -17,6 +17,12 @@ test('sign-off cells are done by their status, not their place in the list', () 
   const at = (id: string) => cells(cycle({ step: 7, at: id, of: 4, stages: st })).map((x) => `${x.id}:${x.state}`);
   assert.deepEqual(at('qa'), ['code:done', 'review:done', 'uat:ahead', 'qa:current']);
   assert.deepEqual(at('uat'), ['code:done', 'review:done', 'uat:current', 'qa:done']);
+  // verify, and a key no status names, keep their place in the list
+  const so = (id: string) => ({ id, kind: 'signoff', name: id, ...(id === 'verify' ? {} : { status: id }) });
+  const st2 = { ...stages, validation: ['qa', 'staging'], steps: [{ id: 'review', kind: 'review', name: 'Review' }, so('qa'), so('verify'), so('typo')] };
+  const at2 = (id: string) => cells(cycle({ step: 7, at: id, of: 4, stages: st2 })).map((x) => `${x.id}:${x.state}`);
+  assert.deepEqual(at2('qa'), ['review:done', 'qa:current', 'verify:ahead', 'typo:ahead']);
+  assert.deepEqual(at2('verify'), ['review:done', 'qa:done', 'verify:current', 'typo:ahead']);
 });
 
 test('the controls follow the actions the server offers', () => {
