@@ -27,6 +27,7 @@ func addCompletions(root *cobra.Command) {
 	byName := map[string]cobra.CompletionFunc{
 		"show": firstIssue, "comment": firstIssue, "edit": firstIssue, "get": firstIssue,
 		"close": firstIssue, "reopen": firstIssue, "log": firstIssue, "branch": firstIssue,
+		"delete": firstIssue, "diff": firstIssue, "follow": firstIssue, "unfollow": firstIssue, "undo": firstIssue,
 		"move": completeMove, "set": completeSet, "new": completeNew,
 		"ls": completeFilterArg, "tui": completeFilterArg,
 		"view": completeView, "me": completeMe,

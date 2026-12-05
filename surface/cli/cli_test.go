@@ -112,6 +112,13 @@ func TestCommands(t *testing.T) {
 		{[]string{"log", short(0)}, 0, []string{`created "Login fails"`, "+prio:p0 +bug", "commented [", "closed"}, nil},
 		{[]string{"log", short(0), "--field", "prio", "--json", "added"}, 0, []string{`"prio:p0"`}, []string{"bug"}},
 		{[]string{"log", short(0), "--since", "nope"}, 2, nil, nil},
+		{[]string{"__complete", "delete", ""}, 0, []string{"Export crashes", "Login fails (closed)"}, nil},
+		{[]string{"__complete", "diff", ""}, 0, []string{"Export crashes"}, nil},
+		{[]string{"__complete", "diff", short(1), ""}, 0, nil, []string{"Export crashes"}},
+		{[]string{"__complete", "follow", ""}, 0, []string{"Export crashes"}, nil},
+		{[]string{"__complete", "unfollow", ""}, 0, []string{"Export crashes"}, nil},
+		{[]string{"__complete", "undo", ""}, 0, []string{"Export crashes"}, nil},
+		{[]string{"__complete", "undo", short(1), ""}, 0, nil, []string{"Export crashes"}},
 	} {
 		out, errs, code := run(t, append([]string{"-C", dir}, c.args...)...)
 		if code != c.code {

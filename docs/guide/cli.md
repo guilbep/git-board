@@ -851,7 +851,7 @@ completion, which doesn't know this command's words. Tab then completes:
 
 | Where | What |
 |---|---|
-| `<id>` (`show`, `comment`, `edit`, `set`, `close`, `reopen`, `move`, `log`, `branch`, `get`) | the issues by short id or project number, each with its title |
+| `<id>` (`show`, `comment`, `edit`, `set`, `close`, `reopen`, `move`, `log`, `branch`, `get`, `delete`, `diff`, `follow`, `unfollow`, `undo`) | the issues by short id or project number, each with its title |
 | `set` and `new`'s `field=value` | the fields, then their options; `@current`, `@next` and the sprints for a sprint; `@me` for a person; else the values on the issues. After `+` or `-` too |
 | `move`, after the id | the status options |
 | a filter (`ls`, `tui`, `set --filter`) | the qualifiers, `is:` and the fields, then their values, for the filter's last word |
