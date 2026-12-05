@@ -405,17 +405,20 @@ func (s *Server) runSync(ctx context.Context, b *app.Board, run *Run, r syncReq,
 	return rep, err
 }
 
+// remoteReq: quiet is the page's fetch on open (GB-42): a bounded look
+// with no prompt first, and the PRs are not read again
 type remoteReq struct {
 	Name   string `path:"name"`
 	Action string `path:"action"`
+	Quiet  bool   `query:"quiet"`
 }
 
+// remoteRes: a fetch answers what waits (issues, people, releases)
 type remoteRes struct {
-	Remote string     `json:"remote"`
-	Action string     `json:"action"`
-	Note   string     `json:"note,omitempty"`
-	Issues *app.Ahead `json:"issues,omitempty"`
-	People *app.Ahead `json:"people,omitempty"`
+	Remote string `json:"remote"`
+	Action string `json:"action"`
+	Note   string `json:"note,omitempty"`
+	*app.Waiting
 }
 
 func remote(ctx context.Context, r remoteReq) (remoteRes, error) {
@@ -424,9 +427,13 @@ func remote(ctx context.Context, r remoteReq) (remoteRes, error) {
 	var err error
 	switch r.Action {
 	case "fetch":
-		var is, ps app.Ahead
-		is, ps, err = b.Fetch(ctx, r.Name)
-		res.Issues, res.People = &is, &ps
+		fetch := b.Fetch
+		if r.Quiet {
+			fetch = b.FetchQuiet
+		}
+		var w app.Waiting
+		w, err = fetch(ctx, r.Name)
+		res.Waiting = &w
 	case "pull":
 		res.Note, err = b.Pull(ctx, r.Name)
 	case "push":
@@ -434,7 +441,7 @@ func remote(ctx context.Context, r remoteReq) (remoteRes, error) {
 	default:
 		return res, invalid("action", fmt.Errorf("%q: fetch, pull or push", r.Action))
 	}
-	if b.PRs != nil && r.Action != "push" {
+	if b.PRs != nil && r.Action != "push" && !r.Quiet {
 		b.PRs.Stale() // the branches moved: each PR is read again
 	}
 	return res, err

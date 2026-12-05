@@ -308,6 +308,7 @@ export interface RemoteResult {
   note?: string;
   issues?: Ahead;
   people?: Ahead;
+  releases?: Ahead; // release records
 }
 
 export interface Numbered {

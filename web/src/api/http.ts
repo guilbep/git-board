@@ -27,7 +27,9 @@ export interface Call {
   // read ahead (a card hovered) is what it opens
   keep?: number | undefined;
   // background: no act waits for it (a check of what the page answered
-  // itself, the filters panel's counts): it isn't counted in an act's time
+  // itself, the filters panel's counts): it isn't counted in an act's time.
+  // A background write (the fetch on open) changes nothing the page shows:
+  // it starts no act, and the GETs kept stay kept
   background?: boolean | undefined;
 }
 
@@ -141,7 +143,7 @@ function remember(key: string, r: Raw) {
 }
 
 export async function call<T>(method: string, path: string, c: Call = {}): Promise<Answer<T>> {
-  if (method !== 'GET') {
+  if (method !== 'GET' && !c.background) {
     forgetPending();
     if (!active()) begin(`${method} ${routeName(path)}`); // a write is an interaction, unless a named one goes on
   }

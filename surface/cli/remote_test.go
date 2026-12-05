@@ -34,7 +34,7 @@ func TestRemoteCommands(t *testing.T) {
 		{[]string{"-C", src, "numbers", "init", "--prefix", "GB", "--start", "7"}, 0, "numbering as GB-N from 7, on origin"},
 		{[]string{"-C", src, "sync", "--git"}, 0, ".: git pull from origin...\n.: git push to origin...\n.: git push to origin: numbered 2 issues\n.: synced\n"},
 		{[]string{"-C", src, "ls", "", "--jq", ".[].number", "--json", "number"}, 0, "GB-7\nGB-8\n"},
-		{[]string{"-C", other, "fetch"}, 0, "origin: issues 3 to receive, 0 to send; people 1 to receive, 0 to send\n"},
+		{[]string{"-C", other, "fetch"}, 0, "origin: issues 3 to receive, 0 to send; people 1 to receive, 0 to send; releases 0 to receive, 0 to send\n"},
 		{[]string{"-C", other, "pull"}, 0, "pulled from origin\n"},
 		{[]string{"-C", other, "ls", "Export"}, 0, "GB-8 Export crashes"},
 		{[]string{"-C", other, "push"}, 0, "pushed to origin\n"},

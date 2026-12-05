@@ -110,7 +110,7 @@ func (b *Board) pullNumbers(ctx context.Context, remote string) (string, error) 
 // pullCheck is Pull's check: a fetch, which merges nothing, and what it
 // would do with the numbers.
 func (b *Board) pullCheck(ctx context.Context, remote string) (string, error) {
-	if _, _, err := b.Fetch(ctx, remote); err != nil {
+	if _, err := b.Fetch(ctx, remote); err != nil {
 		return "", err
 	}
 	if err := b.switched(ctx); err != nil {

@@ -33,11 +33,17 @@
         Set up · {{ setupLeft }} {{ setupLeft === 1 ? 'step' : 'steps' }} left
       </router-link>
       <!-- Sync, drawn as an issue's forge button (ForgeIcons): a badge
-           while a run goes on, a red one when the last one failed -->
+           while a run goes on, a red one when the last one failed, else
+           what waits on origin (the fetch on open, GB-42): its counts to
+           receive and to send -->
       <router-link to="/settings/sync" class="gb-iconbtn gb-sync" active-class="active" :aria-label="`Sync: ${syncWords}`" :title="`Sync: ${syncWords}`">
         <GbIcon name="sync" />
         <span v-if="run?.state === 'running'" class="gb-fbadge is-syncing" aria-hidden="true"><GbIcon name="sync" small /></span>
         <span v-else-if="run?.state === 'failed'" class="gb-fbadge is-conflict" aria-hidden="true"><GbIcon name="warn" small /></span>
+        <template v-else>
+          <span v-if="waits.receive" class="gb-fcount is-in" data-testid="sync-receive" aria-hidden="true"><GbIcon name="arrow-down" small />{{ waits.receive }}</span>
+          <span v-if="waits.send" class="gb-fcount" :class="{ 'is-under': waits.receive }" data-testid="sync-send" aria-hidden="true"><GbIcon name="arrow-up" small />{{ waits.send }}</span>
+        </template>
       </router-link>
       <!-- the palette, as a search field (Zensical's), and the shortcut
            list's key beside ⌘K: two buttons in one field -->
@@ -88,8 +94,8 @@ import { noteUse } from '@/keys';
 import CommandPalette from '@/components/CommandPalette.vue';
 import { openShortcuts, paletteOpen } from '@/commands';
 import { board, boardState, cycleOn, loadMe, me } from '@/me';
-import { loadSync, onStep, syncStatus } from '@/sync';
-import { runWords } from '@/ways';
+import { fetchOnOpen, loadSync, onStep, syncStatus, waiting } from '@/sync';
+import { runWords, waitTotal, waitWords } from '@/ways';
 import { setFavicon } from '@/favicon';
 import GbIcon from '@/components/GbIcon.vue';
 import GbAvatar from '@/components/GbAvatar.vue';
@@ -106,9 +112,19 @@ const issuesHere = computed(() => route.path === '/' || route.path.startsWith('/
 // every Settings page, under the cog
 const settingsHere = computed(() => route.path.startsWith('/settings'));
 const run = computed(() => syncStatus.value?.run ?? null);
-// the tab's dot: red when the last sync failed
-watch(() => (run.value?.state === 'failed' ? 'send' : null), setFavicon, { immediate: true });
-const syncWords = computed(() => runWords(run.value));
+// what waits on origin, every kind summed (GB-42)
+const waits = computed(() => waitTotal(waiting.value));
+// the tab's dot: red when the last sync failed or yours wait to be sent,
+// teal when theirs wait to be received
+watch(() => (run.value?.state === 'failed' ? 'send' : waits.value.receive ? 'get' : waits.value.send ? 'send' : null), setFavicon, { immediate: true });
+const syncWords = computed(() => [runWords(run.value), waitWords(waiting.value)].filter(Boolean).join(' · '));
+// a whole sync ended: what waited is stale until the next fetch
+watch(
+  () => run.value?.state,
+  (s, was) => {
+    if (was === 'running' && s !== 'running' && run.value?.scope === 'all' && !run.value.dry_run) waiting.value = null;
+  },
+);
 const firstPull = computed(() => board.value?.first_pull);
 const firstPullHidden = ref(false);
 // Releases, or one release's page
@@ -204,6 +220,12 @@ onMounted(() => {
   // it meanwhile
   setTimeout(() => {
     if (!inbox.value) void loadInbox();
+    // what waits on origin, after what the page shows first: once a page
+    // load, in the background (sync.ts)
+    void (async () => {
+      if (!syncStatus.value) await loadSync();
+      await fetchOnOpen();
+    })();
   }, 600);
   if (!state.value) reloadState();
   stopLive = onLive((e) => {

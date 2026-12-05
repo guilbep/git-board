@@ -41,6 +41,12 @@ export function remoteAction(name: string, action: 'fetch' | 'pull' | 'push'): P
   return send('POST', `/api/remotes/${enc(name)}/${action}`, {});
 }
 
+// the page's fetch on open (GB-42): a bounded look with no prompt first,
+// in the background, no act waiting on it
+export function quietFetch(name: string): Promise<RemoteResult> {
+  return send('POST', `/api/remotes/${enc(name)}/fetch`, { query: { quiet: 1 }, background: true });
+}
+
 // a git remote, added from the page: the name (origin most of the time)
 // and its URL. A name the clone has already is refused.
 export function addRemote(name: string, url: string): Promise<void> {

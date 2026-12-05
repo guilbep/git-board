@@ -359,7 +359,7 @@ page and the Start page download it.
 | 60 | `GET /api/state` | | the board's state, as `git board state --json` |
 | 31 | `POST /api/sync` | `{scope, way, forges, remote, dry_run, allow_create, only}` | 202, the run |
 | 67 | `DELETE /api/sync` | | 202; 409 `busy` when no run of this server's runs |
-| 32 | `POST /api/remotes/{name}/{action}` | `action`: `fetch`, `pull`, `push` | `{remote, action, note, issues, people}` |
+| 32 | `POST /api/remotes/{name}/{action}?quiet=` | `action`: `fetch`, `pull`, `push` | `{remote, action, note, issues, people, releases}` |
 | 57 | `POST /api/remotes/{name}` | `{url}`; loopback only | 204 |
 | 33 | `POST /api/forges` | `{kind, url, name, login, token, sync, way}`; loopback only | 201, `{name}` |
 | 34 | `PATCH /api/forges/{name}` | `{sync, way}` | `{name, sync, way}` |
@@ -426,9 +426,12 @@ or `warning: <reason>`, its ids and quoted values masked, with its first
 `{created, updated, unchanged, posted, pushed}`.
 
 **Remotes (32)** run at once. A fetch answers what a pull would
-receive and a push would send, of `issues` and `people`
-(`{receive, send}`); a pull and a push answer their `note` (the numbers
-handed out). Adding one (57) is the `git remote add` the sync steps
+receive and a push would send, of `issues`, `people` and `releases`
+(the release records), each `{receive, send}`; a pull and a push answer
+their `note` (the numbers handed out). A fetch with `quiet=1` is the
+page's fetch on open: a look at the remote first (`git ls-remote`, no
+prompt, 20 s at most), so a remote that does not answer fails at once,
+and the pull requests are not read again from the forge. Adding one (57) is the `git remote add` the sync steps
 want, done from the web app: a name in the path and its URL in the
 body; a name the clone has already is refused. **Forges (33 to 36)** are `[forges]` tables, written as
 `PATCH /api/config` writes a key: the board opens again and the pages

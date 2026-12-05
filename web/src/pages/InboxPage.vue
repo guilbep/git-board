@@ -111,7 +111,7 @@ import { debounced, onLive } from '@/live';
 import { me, when } from '@/me';
 import { message } from '@/issue';
 import { panelMode } from '@/panelsize';
-import { loadSync, syncStatus } from '@/sync';
+import { loadSync, noteRemote, syncStatus } from '@/sync';
 import { remoteWords } from '@/ways';
 
 const route = useRoute();
@@ -170,6 +170,7 @@ async function fetchRemote() {
   busy.value = true;
   try {
     const r = await remoteAction(name, 'fetch');
+    noteRemote(r);
     check.value = { name, line: remoteWords(r), incoming: r.issues?.receive ?? 0, failure: '' };
   } catch (e) {
     check.value = { name, line: '', incoming: 0, failure: `${name}: couldn't check: ${message(e)}` };
@@ -182,6 +183,7 @@ async function pull(name: string) {
   busy.value = true;
   try {
     const r = await remoteAction(name, 'pull');
+    noteRemote(r);
     check.value = { name, line: remoteWords(r), incoming: 0, failure: '' };
   } catch (e) {
     check.value = { name, line: '', incoming: 0, failure: `${name}: couldn't pull: ${message(e)}` };
