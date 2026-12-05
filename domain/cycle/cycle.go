@@ -408,8 +408,13 @@ func Compute(in Input) Cycle {
 			}
 		default:
 			c.Step, w, act = 3, Waits{Role: "plan", Login: in.People["plan"], What: "approve the plan"}, "approve-plan"
-			if in.Risk == "structural" {
+			switch {
+			case in.Risk == "structural":
 				w.What, act = "approve the plan’s gate on GitHub", ""
+			case in.Plan == nil:
+				// nothing to approve yet: the gate is not offered
+				w, act = Waits{Role: "assignee", Login: assignee, What: "write the plan"}, ""
+				c.Note = "no plan file"
 			}
 		}
 	case "in-progress":

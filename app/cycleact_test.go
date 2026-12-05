@@ -96,6 +96,13 @@ func TestCycleActs(t *testing.T) {
 	refused(CycleAct{Action: "approve-plan"}, "invalid")
 	refused(CycleAct{Action: "nope"}, "not-found")
 	refused(CycleAct{Action: "verify", Output: "ok"}, "invalid")
+	// normal risk and no plan file: the approval is not offered, and a
+	// direct call is refused (6d149512)
+	v = act(CycleAct{Action: "set-risk", Risk: "normal"})
+	if v.Step != 3 || len(v.Actions) != 0 || v.Waits.What != "write the plan" {
+		t.Fatalf("no plan: %+v", v.Cycle)
+	}
+	refused(CycleAct{Action: "approve-plan"}, "invalid")
 	v = act(CycleAct{Action: "set-risk", Risk: "low"})
 	if v.Step != 3 || v.Risk != "low" || !slices.Equal(v.Actions, []string{"start"}) {
 		t.Fatalf("low risk: %+v", v.Cycle)
@@ -171,11 +178,13 @@ func TestCycleActs(t *testing.T) {
 		t.Fatalf("at Verify: %+v", v.Cycle)
 	}
 	zero := 0
+	// a criterion not checked: no sign-off without a reason (6d149512)
+	act(CycleAct{Action: "verify", Output: "ok"})
+	refused(CycleAct{Action: "signoff"}, "invalid")
 	act(CycleAct{Action: "check", Index: &zero})
 	if th, _ = b.Issues.Show(ctx, id); !strings.Contains(th.Events[0].Body, "- [x] it saves") {
 		t.Fatalf("the criterion isn't ticked: %q", th.Events[0].Body)
 	}
-	refused(CycleAct{Action: "signoff"}, "invalid")
 	act(CycleAct{Action: "verify", Output: "ok\n```\n"})
 	v = act(CycleAct{Action: "signoff"})
 	if !v.Done || v.Evidence.Status != "validated" || !v.Evidence.Closed {

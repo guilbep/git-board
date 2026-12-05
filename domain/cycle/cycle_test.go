@@ -64,7 +64,9 @@ func TestWalk(t *testing.T) {
 		{name: "backlog, spec role, the author", in: input("backlog", func(in *Input) { in.People = map[string]string{"spec": "bob"}; in.Me = "dan" }), step: 1, login: "bob", what: "give the verdict on the description"},
 		{name: "backlog, spec role, no criteria", in: input("backlog", func(in *Input) { in.People = map[string]string{"spec": "bob"}; in.Criteria = nil }), step: 1, login: "dan", what: "add acceptance criteria", gate: "No issue, no agent"},
 		{name: "ready, no risk", in: input("ready", nil), step: 2, login: "alice", what: "set the risk class", mine: true, gate: "Class written on the issue", actions: []string{"set-risk"}},
-		{name: "ready, normal", in: input("ready", risk("normal")), step: 3, login: "bob", what: "approve the plan", gate: "Plan approved by the plan role"},
+		// no plan file: nothing to approve, the gate is not offered (6d149512)
+		{name: "ready, normal", in: input("ready", risk("normal")), step: 3, login: "erin", what: "write the plan", note: "no plan file", gate: "Plan approved by the plan role"},
+		{name: "ready, normal, a plan", in: input("ready", func(in *Input) { in.Risk = "normal"; in.Plan = &Plan{Path: "p.md", Status: "draft"} }), step: 3, login: "bob", what: "approve the plan", gate: "Plan approved by the plan role"},
 		{name: "ready, normal, approved", in: input("ready", approved("normal")), step: 3, login: "erin", what: "move the status to in-progress", note: "plan approved, waits for the status in-progress"},
 		{name: "ready, normal, plan accepted", in: input("ready", func(in *Input) { in.Risk = "normal"; in.Plan = &Plan{Path: "p.md", Status: "accepted"} }), step: 3, login: "erin", what: "move the status to in-progress", note: "plan approved, waits for the status in-progress"},
 		{name: "ready, low, the assignee", in: input("ready", func(in *Input) { in.Risk = "low"; in.Me = "erin" }), step: 3, login: "erin", what: "move the status to in-progress", mine: true, note: "low risk, waits for the status in-progress", skipped: []int{3}, actions: []string{"start"}},

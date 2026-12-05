@@ -89,8 +89,9 @@
           <button type="submit" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy || !output.trim()">Record the run</button>
         </form>
         <form class="gb-cyc-form" @submit.prevent="act('signoff', why.trim() ? { why: why.trim() } : {})">
-          <input v-if="!ranAtHead(cycle)" v-model="why" class="epfl-input" aria-label="Why sign off without a run" placeholder="No run at the head: say why to sign off all the same" />
-          <button type="submit" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy || (!ranAtHead(cycle) && !why.trim())">Sign off {{ ev.status }}</button>
+          <!-- the server asks for a run at the head and every criterion checked, or a reason -->
+          <input v-if="needsWhy" v-model="why" class="epfl-input" :aria-label="ranAtHead(cycle) ? 'Why sign off with criteria not checked' : 'Why sign off without a run'" :placeholder="ranAtHead(cycle) ? `${unchecked} not checked: say why to sign off all the same` : 'No run at the head: say why to sign off all the same'" />
+          <button type="submit" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy || (needsWhy && !why.trim())">Sign off {{ ev.status }}</button>
         </form>
       </div>
     </template>
@@ -136,6 +137,8 @@ const stale = ref(false);
 const text = ref('');
 const output = ref('');
 const why = ref('');
+const unchecked = computed(() => checks.value.filter((k) => !k.by).length);
+const needsWhy = computed(() => !ranAtHead(props.cycle) || unchecked.value > 0);
 const reviewState = ref<'APPROVE' | 'REQUEST_CHANGES' | 'COMMENT'>('APPROVE');
 const editing = ref(false);
 const prTitle = ref('');
