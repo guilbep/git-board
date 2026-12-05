@@ -59,8 +59,8 @@ by a service manager, say. While it is set, the Settings tab can't change
 the datastore.
 
 Back to git: `git config --unset board.datastore`, or choose Git in the
-tab. What was written in PostgreSQL meanwhile stays there: copy it back
-by hand only if you need it (see *Left open* in ADR 0002).
+tab. What was written in PostgreSQL meanwhile stays there. To copy it
+back, run `git board datastore copy --from <url> --to git`.
 
 ## PostgreSQL
 
@@ -175,8 +175,7 @@ git board export --html site --title "Our issues"
 
 To publish it on GitHub Pages, run the command in a workflow, then
 upload the folder. The workflow needs the board's refs, so fetch them
-first. The recipe installs git-board from `main`, because no release has
-`export --html` yet. Pin a release tag once one has it.
+first. The recipe pins the release v0.14.2.
 
 ```yaml
 on: { push: { branches: [main] }, schedule: [{ cron: "0 * * * *" }] }
@@ -188,7 +187,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: git fetch origin "+refs/board/*:refs/board/*"
-      - run: go install github.com/guilbep/git-board/cmd/git-board@main
+      - run: go install github.com/guilbep/git-board/cmd/git-board@v0.14.2
       - run: git board export --html site
       - uses: actions/upload-pages-artifact@v3
         with: { path: site }
