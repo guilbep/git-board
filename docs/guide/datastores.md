@@ -62,6 +62,12 @@ Back to git: `git config --unset board.datastore`, or choose Git in the
 tab. What was written in PostgreSQL meanwhile stays there. To copy it
 back, run `git board datastore copy --from <url> --to git`.
 
+From a Markdown folder, copy the board back first:
+`git board datastore copy --from markdown:issues --to git`. Every
+issue, person and record comes back with its history, ids kept. A hand
+edit in a file comes back only once a write has read it in: make one
+write, or run `git board import`, before the copy.
+
 ## PostgreSQL
 
 - **The tables** are made on first use, in two schemas:
