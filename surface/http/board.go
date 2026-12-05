@@ -78,6 +78,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	Route(local, "POST /api/forges/auth/device", s.startDevice)
 	Route(local, "GET /api/forges/auth/device", s.deviceStatus)
 	Route(local, "POST /api/remotes/{name}", s.addRemote)
+	Route(local, "POST /api/remotes/{name}/start-over", s.startOver)
 	for _, p := range localRoutes {
 		mux.Handle(p, loopbackOnly(local))
 	}
@@ -419,6 +420,9 @@ func (s *Server) initConfig(ctx context.Context, r initConfigReq) (Reply, error)
 	})
 	if errors.Is(err, app.ErrConfigExists) {
 		err = &app.Error{Class: app.Changed, Err: err} // 409: init never overwrites
+	}
+	if errors.Is(err, app.ErrNoTemplate) {
+		return Reply{}, invalid("template", err)
 	}
 	if err != nil {
 		return Reply{}, on("template", err)

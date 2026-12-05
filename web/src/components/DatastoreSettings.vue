@@ -2,8 +2,8 @@
      docs/guide/datastores.md): GET /api/datastore. Another one is chosen
      from here (PUT /api/datastore, api.md, 28): the clone's
      board.datastore is written, the board opens again, no terminal; the
-     board in git is copied into it from here first (POST
-     /api/datastore/copy), every id kept. -->
+     board is copied from where it is kept into the one chosen first (POST
+     /api/datastore/copy, from "kept"), every id kept: back to git too. -->
 <template>
   <div class="set-panel ds">
     <h2 class="h4">Datastore</h2>
@@ -41,20 +41,22 @@
           <p v-if="kind === 'forge'" class="gb-hint">Needs a forge with its sync on (<router-link to="/settings/sync">Sync</router-link>).</p>
 
           <template v-if="kind !== openKind && valid">
+            <ul v-if="copies" class="ds-notes" data-testid="ds-copy-notes">
+              <li v-for="n in copyNotes(openKind, kind)" :key="n">{{ n }}</li>
+            </ul>
             <div class="ds-actions">
               <button
-                v-if="d.replica && kind !== 'forge'"
+                v-if="copies"
                 type="button"
                 class="epfl-btn epfl-btn-secondary"
                 :disabled="busy !== ''"
-                title="Copies every issue, person and record kept in git; what is there already is left alone"
                 @click="copy"
-              >{{ busy === 'copy' ? 'Copying…' : 'Copy the board from git' }}</button>
+              >{{ busy === 'copy' ? 'Copying…' : copyFrom(openKind) }}</button>
               <button type="button" class="epfl-btn epfl-btn-primary" :disabled="busy !== ''" @click="keep">{{ busy === 'keep' ? 'Switching…' : 'Keep the board here' }}</button>
             </div>
-            <p v-if="copied" class="epfl-alert epfl-alert-success" role="status">{{ copied }}</p>
-            <p class="gb-hint">Keeping the board here copies it from git first when it can, then this clone reads it from {{ kinds.find((k) => k.kind === kind)?.label }} at once: no restart, nothing in a terminal.</p>
+            <p class="gb-hint">Keeping the board here {{ copies ? 'copies it first' : 'copies nothing' }}. Then this clone reads it from {{ kinds.find((k) => k.kind === kind)?.label }} at once, with no restart and nothing in a terminal.</p>
           </template>
+          <p v-if="copied" class="epfl-alert epfl-alert-success" role="status">{{ copied }}</p>
         </form>
 
         <aside class="ds-help" aria-labelledby="ds-help-title">
@@ -66,7 +68,7 @@
           </ul>
           <p><a class="epfl-btn epfl-btn-secondary epfl-btn-sm" :href="markdownExportURL()" download data-testid="md-export">Download the issues as Markdown</a></p>
           <p class="gb-hint">One NNN-slug.md per issue, in a zip: a copy, which the board does not read back.</p>
-          <p>A board moves out of git by copying it: every id stays, so the markers sync left on the forges stay true. The git refs aren’t touched.</p>
+          <p>A board moves out of git, and back, by copying it: every id stays, so the markers sync left on the forges stay true. The git refs aren’t touched.</p>
         </aside>
       </div>
     </template>
@@ -77,7 +79,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { copyDatastore, markdownExportURL, message } from '@/api';
 import { setDatastore } from '@/api/sync';
-import { folderProblem, kinds, urlProblem, valueOf, type StoreKind } from '@/datastore';
+import { canCopy, copyFrom, copyNotes, folderProblem, kinds, urlProblem, valueOf, type StoreKind } from '@/datastore';
 import { datastore, loadDatastore } from '@/kept';
 
 const d = datastore;
@@ -94,13 +96,14 @@ const urlErr = computed(() => urlProblem(url.value));
 const dirErr = computed(() => folderProblem(dir.value));
 const valid = computed(() => (kind.value === 'postgres' ? !urlErr.value : kind.value === 'markdown' ? !dirErr.value : true));
 const value = computed(() => valueOf(kind.value, kind.value === 'markdown' ? dir.value : url.value));
+const copies = computed(() => canCopy(openKind.value, kind.value));
 
 async function copy() {
   busy.value = 'copy';
   error.value = '';
   copied.value = '';
   try {
-    const c = await copyDatastore('', value.value);
+    const c = await copyDatastore('kept', value.value);
     copied.value = `Copied ${c.entities.toLocaleString()} entities to ${c.to}${c.counter ? ', and the numbers’ counter' : ''}.`;
   } catch (e) {
     error.value = message(e);
@@ -109,18 +112,18 @@ async function copy() {
   }
 }
 
-// keep switches this clone's board.datastore, from here: the board in
-// git is copied in first, so nothing is left behind (what is there
-// already is left alone, so a second run copies nothing)
+// keep switches this clone's board.datastore, from here: the board is
+// copied in first from where it is kept, so nothing is left behind (what
+// is there already is left alone, so a second run copies nothing)
 async function keep() {
   busy.value = 'keep';
   error.value = '';
   copied.value = '';
   try {
-    if (d.value?.replica && kind.value !== 'forge') await copyDatastore('', value.value);
+    if (copies.value) await copyDatastore('kept', value.value);
     const k = await setDatastore(value.value);
     copied.value = `The board is kept in ${k.name} from now on.`;
-    await loadDatastore();
+    d.value = k; // the menu and the pages read it: asked once, so not asked again
   } catch (e) {
     error.value = message(e);
   } finally {
@@ -153,6 +156,7 @@ onMounted(async () => {
 .ds-gives-up { margin-top: .125rem; }
 .ds-url { display: grid; gap: .5rem; }
 .ds-url .epfl-input { width: 100%; font-family: var(--font-mono, monospace); }
+.ds-notes { margin: 0; padding-left: 1.25rem; display: grid; gap: .25rem; font-size: .875rem; }
 .ds-actions { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
 .ds-help { display: grid; gap: .5rem; padding: .75rem; background: var(--bg-subtle); font-size: .875rem; }
 .ds-help-title { font-size: 1rem; }

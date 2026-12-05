@@ -37,7 +37,10 @@ and what that datastore can do.
 2. **Copy the board from git** copies every issue, person and record this
    clone has in git into it. Every id is kept, so the links and markers
    sync left on the forges stay true. A second copy writes only what is
-   new; the git refs aren't touched.
+   new; the git refs aren't touched. The copy goes from where the board
+   is kept now: choose **Git** on a board kept in Markdown, and the button
+   is **Copy the board from the Markdown folder**. The page says what
+   goes and what stays before you click.
 3. **Keep the board here** copies first when it can, then switches: the
    clone reads the board from there at once, with no restart. A value no
    datastore can open is refused, and the board stays where it was.
@@ -58,11 +61,13 @@ git board datastore          # where the board is kept, and what it can do
 by a service manager, say. While it is set, the Settings tab can't change
 the datastore.
 
-Back to git: `git config --unset board.datastore`, or choose Git in the
-tab. What was written in PostgreSQL meanwhile stays there. To copy it
-back, run `git board datastore copy --from <url> --to git`.
+Back to git: choose Git in the tab. The page copies the board back to
+git first, then switches. From a terminal, run
+`git board datastore copy --from <url> --to git`, then
+`git config --unset board.datastore`. The unset alone leaves in
+PostgreSQL what was written there.
 
-From a Markdown folder, copy the board back first:
+From a Markdown folder the tab does the same. The command is
 `git board datastore copy --from markdown:issues --to git`. Every
 issue, person and record comes back with its history, ids kept. A hand
 edit in a file comes back only once a write has read it in: make one

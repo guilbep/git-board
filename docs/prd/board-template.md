@@ -1,6 +1,6 @@
 # A new board starts as its forge, else as a template: PRD
 
-Nov 3, 2026 · issue #75 · Status: done, the Labels e2e to run (branch feat/75-board-template)
+Nov 3, 2026 · issue #75 · Status: done (branch feat/75-board-template). No Labels e2e: v2's Settings › Labels compares nothing with the forge or the template. Lint lists the drift from the template (app/lint.go checkTemplate). The no-drift test of init is in app/fromforge_test.go.
 
 Written from the issue's brief; the brief's choices are marked (user) and
 are final.

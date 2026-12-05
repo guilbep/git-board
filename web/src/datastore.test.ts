@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { datastoreSummary, folderOf, keptIn, needsGit, folderProblem, kindOf, urlProblem, valueOf } from './datastore.ts';
+import { canCopy, copyFrom, copyNotes, datastoreSummary, folderOf, keptIn, needsGit, folderProblem, kindOf, urlProblem, valueOf } from './datastore.ts';
 
 test('kindOf reads board.datastore', () => {
   assert.equal(kindOf('git'), 'git');
@@ -46,4 +46,28 @@ test('needsGit is the server’s sentence on a board kept elsewhere, nothing on 
   assert.equal(needsGit(null, 'git board pull'), ''); // not known yet: as on git
   assert.equal(keptIn({ name: 'Markdown files', replica: false }), 'the board is kept in Markdown files');
   assert.equal(keptIn({ name: 'git', replica: true }), '');
+});
+
+test('the copy goes from where the board is kept into the one chosen, never into the forges alone', () => {
+  assert.equal(canCopy('markdown', 'git'), true);
+  assert.equal(canCopy('postgres', 'git'), true);
+  assert.equal(canCopy('git', 'postgres'), true);
+  assert.equal(canCopy('markdown', 'postgres'), true);
+  assert.equal(canCopy('forge', 'git'), true);
+  assert.equal(canCopy('git', 'git'), false);
+  assert.equal(canCopy('git', 'forge'), false);
+  assert.equal(copyFrom('markdown'), 'Copy the board from the Markdown folder');
+  assert.equal(copyFrom('git'), 'Copy the board from git');
+  assert.equal(copyFrom('forge'), 'Copy the board from the forges’ copy');
+});
+
+test('the notes say what goes and what stays, and from Markdown the hand edit not read in yet', () => {
+  const md = copyNotes('markdown', 'git');
+  assert.equal(md.length, 3);
+  assert.match(md.join(' '), /from the Markdown folder into git, with the same ids/);
+  assert.ok(md.includes('The Markdown folder is left as it is.'));
+  assert.match(md.join(' '), /hand edit .* stays behind/);
+  const pg = copyNotes('postgres', 'markdown');
+  assert.equal(pg.length, 2);
+  assert.ok(pg.includes('PostgreSQL is left as it is.'));
 });

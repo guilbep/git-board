@@ -83,6 +83,10 @@ func Datastore(ctx context.Context, dir string) (Kept, error) {
 	return Kept{Where: Where(ds), Replica: inGit, Counter: ds.Caps().Counter != nil}, nil
 }
 
+// KeptIn, as a copy's from, is the datastore the clone keeps its board
+// in, as board.datastore (or GIT_BOARD_DATASTORE) names it.
+const KeptIn = "kept"
+
 // Copied is what a datastore copy did.
 type Copied struct {
 	store.Copied
@@ -91,20 +95,27 @@ type Copied struct {
 
 // CopyDatastore copies the board kept in from into to, each a
 // board.datastore value (datastores.md, Copying a board in): from ""
-// is git, to "" the datastore the clone names. Only what to lacks is
-// written, so a second copy writes nothing. from is left as it was.
+// is git, to "" the datastore the clone names, and from KeptIn that one
+// too: the page copies a board back to git, or on to another, without
+// knowing a URL it never shows. Only what to lacks is written, so a
+// second copy writes nothing. from is left as it was.
 func CopyDatastore(ctx context.Context, dir, from, to string) (Copied, error) {
 	g, err := git.Open(ctx, dir)
 	if err != nil {
 		return Copied{}, err
 	}
 	defer g.Close()
-	if to == "" {
+	if to == "" || from == KeptIn {
 		set := settings(ctx, dir)
 		if set.err != nil {
 			return Copied{}, set.err
 		}
-		to = set.datastore
+		if to == "" {
+			to = set.datastore
+		}
+		if from == KeptIn {
+			from = set.datastore
+		}
 	}
 	if to == "" || to == "git" {
 		if from == "" || from == "git" {

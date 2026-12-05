@@ -300,7 +300,7 @@ one read over it.
 | 24 | `PUT /api/config` | `If-Match`; `dry_run`; `{text}` | the same as 23 |
 | 25 | `PATCH /api/config` | `If-Match`; `dry_run`; `{set: {key: value}}` | the same as 23 |
 | 26 | `GET /api/docs/{page}` (*later*) | | `{"items": [{title, html}]}` |
-| 56 | `POST /api/config/init` | `{template}` (none: the default); a path or a URL on loopback only | 201, `{path, lines}` |
+| 56 | `POST /api/config/init` | `{template}` (none: the default); a path or a URL on loopback only | 201, `{path, lines}`; an unknown name 400 |
 
 `schema_version` is the file's schema (1 for a file without one; the
 versioned schema and its upgrades are built beside this). `keys` are
@@ -348,6 +348,9 @@ and the pages hear a `config` event. `dry_run` (open it and say what it
 holds, v1's `/api/datastore/test`) comes later. A copy
 (`from` and `to` are `board.datastore` values: `""` is git, and the
 datastore the clone names) and `PUT` answer only on loopback (ADR 0013).
+A copy's `from` `kept` is the datastore the clone keeps its board in:
+the page copies a board back to git with it, and never needs a URL it
+does not show.
 The export (61) is a copy that the board does not read back. The Datastore
 page and the Start page download it.
 
@@ -361,6 +364,7 @@ page and the Start page download it.
 | 67 | `DELETE /api/sync` | | 202; 409 `busy` when no run of this server's runs |
 | 32 | `POST /api/remotes/{name}/{action}?quiet=` | `action`: `fetch`, `pull`, `push` | `{remote, action, note, issues, people, releases}` |
 | 57 | `POST /api/remotes/{name}` | `{url}`; loopback only | 204 |
+| 75 | `POST /api/remotes/{name}/start-over` | `{way}`: `take`, `give` | `{remote, way, deleted, backup, me, warn}` |
 | 33 | `POST /api/forges` | `{kind, url, name, login, token, sync, way}`; loopback only | 201, `{name}` |
 | 34 | `PATCH /api/forges/{name}` | `{sync, way}` | `{name, sync, way}` |
 | 35 | `DELETE /api/forges/{name}` | | 204 |
@@ -433,7 +437,19 @@ page's fetch on open: a look at the remote first (`git ls-remote`, no
 prompt, 20 s at most), so a remote that does not answer fails at once,
 and the pull requests are not read again from the forge. Adding one (57) is the `git remote add` the sync steps
 want, done from the web app: a name in the path and its URL in the
-body; a name the clone has already is refused. **Forges (33 to 36)** are `[forges]` tables, written as
+body; a name the clone has already is refused. **Starting over (75)**
+settles a board started over on one side, which the reset guard refuses
+to pull, push, fetch or check. It answers on a loopback address alone,
+as the routes that add a remote do. `take` makes this clone's board the
+remote's (`git board reset --hard <remote>`). `give` makes the remote's
+board this clone's (`git board push --prune`), and refuses on a clone
+that didn't start over, or whose start-over the remote has already.
+Each first writes the board it replaces to a bundle in the git
+directory: `backup` is its path. `deleted` counts the refs deleted or
+moved, `me` says `board.me` was unset with its person, and `warn` is the
+publish guard's warning of a give. A failure after the bundle names it
+in its message. It answers 409 `busy` while a sync runs. The board then
+opens again, and the pages hear a `config` event. **Forges (33 to 36)** are `[forges]` tables, written as
 `PATCH /api/config` writes a key: the board opens again and the pages
 hear a `config` event. The token goes to git's credential helper (`git
 credential approve`, as `forge login`), never the file (ADR 0010), and is
@@ -810,8 +826,8 @@ tokens (55, 59), init (56), a git remote (57), and the Project named
 | `POST /api/sync/resolve` | `POST /api/github-project/resolve`: `keep` the same, `issue` for `number` |
 | `PUT /api/github-project` | the same route, 58: `{owner, number}` |
 | `DELETE /api/github-project` | `PATCH /api/config` with `null` |
-| `GET /api/start-over` | dropped: starting over is the CLI's (`git board reset`), a rare and destructive act |
-| `POST /api/start-over` | dropped: the same |
+| `GET /api/start-over` | dropped: nothing to read before the act |
+| `POST /api/start-over` | `POST /api/remotes/{name}/start-over`, 75. Emptying this clone's board alone stays the CLI's (`git board reset --hard`) |
 | `GET /api/sync/all` | `GET /api/sync` |
 | `POST /api/sync/all` | `POST /api/sync` with `scope: all` |
 | `GET /api/releases` | `GET /api/releases` (*M6*) |
@@ -842,7 +858,9 @@ What the table drops, in short:
 - **Status pages** (`/settings`, `/forges`, `/remotes`, `/sync/all`):
   one `GET /api/sync`.
 - **Agents and `wtx`**: their own binary, a client of this API.
-- **Start over and the field migration**: the CLI's.
+- **Start over**: route 75 takes the remote's board or gives it this
+  clone's. Emptying a clone's board (`git board reset --hard`) and the
+  field migration stay the CLI's.
 
 ## Serving
 

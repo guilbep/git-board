@@ -114,7 +114,7 @@ is the issue's `git-board:<owner>/<number>:<field>` metadata.
 | Make a backup both ways again | what is edited there from then on is pulled; no issue is created twice | its records, so it is not a first sync | `TestWayBackupBecomesBoth` |
 | Make a forge read-only (`way = "pull"`) | its issues are pulled; nothing is written there | its records | `TestWayPullOnly`, `TestWayRuns` |
 | Keep the board in Markdown, from git | Copy, then Keep the board here: every issue, person and record, ids kept | the board in git, untouched | `TestDatastoreCopy`, `TestDatastoreChoose` |
-| Keep the board in git again, from Markdown | `git board datastore copy --from markdown:issues --to git`, then the key is unset, and the clone reads git. Every issue, comment, person and record comes back, ids kept. Each operation keeps its author, time and order. A number handed out in the folder comes back. git keeps its commits, and what was written in the folder gets new ones. A hand edit in a file that no write has read in yet is not copied | the Markdown folder, untouched | `TestDatastoreChoose`, `TestCopyBackFromMarkdown` |
+| Keep the board in git again, from Markdown | Choosing Git in Settings › Datastore, which copies first, or `git board datastore copy --from markdown:issues --to git`, then the key is unset, and the clone reads git. Every issue, comment, person and record comes back, ids kept. Each operation keeps its author, time and order. A number handed out in the folder comes back. git keeps its commits, and what was written in the folder gets new ones. A hand edit in a file that no write has read in yet is not copied | the Markdown folder, untouched | `TestDatastoreChoose`, `TestCopyBackFromMarkdown` |
 
 ## The use cases
 

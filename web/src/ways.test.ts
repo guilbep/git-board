@@ -1,7 +1,7 @@
 // Run with: node --test src/ways.test.ts
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { aheadWords, remoteWords, reportWords, runWords, stepWords, tallyGroups, tallyWords, waitTotal, waitWords } from './ways.ts';
+import { aheadWords, remoteWords, reportWords, runWords, startOverWords, stepWords, tallyGroups, tallyWords, waitTotal, waitWords } from './ways.ts';
 
 test('what a fetch found waiting, and what a pull or a push did', () => {
   assert.equal(aheadWords({ send: 3, receive: 0 }, 'issue'), '3 issues to send · 0 to receive');
@@ -53,4 +53,12 @@ test('tallies: in words, by forge and way, warnings apart', () => {
   assert.deepEqual(g[0]!.ways.map((w) => w.way), ['pull', 'push']);
   assert.deepEqual(g[0]!.ways[1]!.tallies.map((t) => t.what), ['create-comment', 'set-status']);
   assert.equal(g[0]!.warnings.length, 1);
+});
+
+test('what a start-over did, and a refusal of the reset guard in a check', () => {
+  assert.equal(startOverWords({ remote: 'origin', way: 'take', deleted: 12, me: true }), "Took origin's board: 12 refs changed here.");
+  assert.equal(startOverWords({ remote: 'origin', way: 'give', deleted: 1, me: false }), "Gave origin this clone's board: 1 ref deleted there.");
+  const line = "origin's board was started over on 2026-12-05 15:04: git board reset --hard origin takes it";
+  assert.equal(stepWords({ name: 'pull', state: 'failed', line }), "git pull: failed (origin's board was started over on 2026-12-05 15:04: Take origin's board, in Settings › Sync › Start over, takes it)");
+  assert.match(runWords({ state: 'failed', error: `pull: ${line}` } as never), /Take origin's board, in Settings › Sync › Start over/);
 });

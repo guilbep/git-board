@@ -41,3 +41,42 @@ test('a git board: the same controls are enabled', async ({ page }) => {
     await expect(b).toHaveAttribute('title', title);
   }
 });
+
+// Settings › Datastore copies a board back: kept in Markdown, Git chosen,
+// the copy goes from the Markdown folder into git, then git is kept. The
+// e2e board stays on git: GET /api/datastore says Markdown, and the copy
+// and the choice are answered here, so no spec after this one sees a
+// change.
+test('a board kept in Markdown copies back into git before it keeps git, saying what stays behind', async ({ page }) => {
+  const errs: Error[] = [];
+  page.on('pageerror', (e) => errs.push(e));
+  const kept = { name: 'Markdown files', where: '/repo/issues', replica: false, counter: true };
+  await page.route('**/api/datastore', (r) =>
+    r.request().method() === 'GET'
+      ? r.fulfill({ json: kept })
+      : r.fulfill({ json: { name: 'git', where: 'git', replica: true, counter: true } }),
+  );
+  const calls: { method: string; body: unknown }[] = [];
+  await page.route('**/api/datastore/copy', (r) => {
+    calls.push({ method: 'POST', body: r.request().postDataJSON() });
+    return r.fulfill({ json: { to: 'git', entities: 3, counter: false } });
+  });
+  page.on('request', (r) => r.url().endsWith('/api/datastore') && r.method() === 'PUT' && calls.push({ method: 'PUT', body: r.postDataJSON() }));
+  await page.goto('/#/settings/datastore');
+  await expect(page.getByRole('status').filter({ hasText: /^Kept in/ })).toContainText('Markdown files');
+  await page.getByRole('radio', { name: /^Git/ }).check();
+  const notes = page.getByTestId('ds-copy-notes');
+  await expect(notes).toContainText('from the Markdown folder into git, with the same ids');
+  await expect(notes).toContainText('The Markdown folder is left as it is.');
+  await expect(notes).toContainText('A hand edit in a .md file that no write has read in yet stays behind.');
+  await expect(notes).toContainText('Change any issue on the board first');
+  await expect(page.getByRole('button', { name: 'Copy the board from the Markdown folder' })).toBeVisible();
+  await page.getByRole('button', { name: 'Keep the board here' }).click();
+  await expect(page.getByText('The board is kept in git from now on.')).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: /^Kept in/ })).toContainText('git');
+  expect(calls).toEqual([
+    { method: 'POST', body: { from: 'kept', to: 'git' } },
+    { method: 'PUT', body: { value: 'git' } },
+  ]);
+  expect(errs).toEqual([]);
+});

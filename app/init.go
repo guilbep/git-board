@@ -31,10 +31,14 @@ var DefaultConfig string
 var starters embed.FS
 
 // starter is a built-in template by name (enac).
+// ErrNoTemplate is a template name that no built-in has. The command
+// keeps its exit code 1 (the recordings). The route answers 400.
+var ErrNoTemplate = errors.New("no built-in template")
+
 func starter(name string) (string, error) {
 	b, err := starters.ReadFile("starter/" + name + ".git-board.toml")
 	if err != nil || strings.ContainsAny(name, "/.") || name == "default" {
-		return "", fmt.Errorf("no built-in template %q (there is enac)", name)
+		return "", fmt.Errorf("%w %q (there is enac)", ErrNoTemplate, name)
 	}
 	return string(b), nil
 }
