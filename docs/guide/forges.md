@@ -149,7 +149,7 @@ Each writes what it deletes to a bundle in the git directory and names it, with 
 
 A new clone, with no board yet, takes origin's mark as it pulls.
 
-Settings › Sync, Start over, runs the same. On the command line the resets refuse while `git board serve` runs on the repository.
+The resets refuse while `git board serve` runs on the repository.
 
 ## Long syncs
 
