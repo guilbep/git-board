@@ -137,6 +137,7 @@ export interface ReleaseJob {
 export interface Releases {
   enabled: boolean;
   remote: string; // the authority remote, [release] remote (origin)
+  repo: string; // its repository, host/owner/name
   trunk: string; // the trunk branch (dev)
   environments: EnvState[];
   binaries: string[]; // [release] binaries: a cut builds and publishes their archives
@@ -217,6 +218,7 @@ export async function getReleases(local = false): Promise<Releases> {
   return {
     enabled: !!r.enabled,
     remote: r.remote ?? '',
+    repo: r.repo ?? '',
     trunk: r.trunk ?? '',
     environments: (r.environments ?? []).map(envState),
     binaries: r.binaries ?? [],
@@ -324,6 +326,7 @@ export interface Discovered {
   images: { name: string; context: string }[] | null;
   chart_path: string;
   prepare: string;
+  remote: string; // another remote, when the configured one refuses a push
   deploy: { repo: string; path: string; registry: string }[] | null;
   binaries: string[] | null;
   notes: string[] | null;

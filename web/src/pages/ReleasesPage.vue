@@ -6,7 +6,7 @@
 <template>
   <AppHeader :views="viewNames" />
   <main class="gb-page">
-    <span class="epfl-eyebrow">Releases</span>
+    <span class="epfl-eyebrow">Releases<template v-if="data?.repo"> · {{ data.repo }}</template></span>
     <div class="gb-titlerow">
       <h1 class="gb-h1">What was released, and where it runs</h1>
       <span v-if="meta" class="gb-meta">{{ meta }}</span>

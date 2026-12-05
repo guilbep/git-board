@@ -25,6 +25,7 @@ type Found struct {
 	Images       []releases.Image  `json:"images"`
 	ChartPath    string            `json:"chart_path"`
 	Prepare      string            `json:"prepare"`
+	Remote       string            `json:"remote"` // another remote, when the configured one refuses a push
 	Deploy       []releases.Target `json:"deploy"`
 	Binaries     []string          `json:"binaries"`
 	Notes        []string          `json:"notes"`

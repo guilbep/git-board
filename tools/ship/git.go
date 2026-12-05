@@ -29,6 +29,77 @@ func Git(ctx context.Context, dir string, args ...string) (string, error) {
 	return strings.TrimSpace(out.String()), nil
 }
 
+// PushCheckTimeout is how long CanPush waits for a remote.
+var PushCheckTimeout = 20 * time.Second
+
+// CanPush asks remote whether it takes a push from this clone: a dry run
+// of a tag's push, which opens the remote's receiving side and sends
+// nothing. A fork's upstream refuses there, before any tag is made
+// (GB-31). The error is the remote's own words.
+func CanPush(ctx context.Context, dir, remote string) error {
+	ctx, cancel := context.WithTimeout(ctx, PushCheckTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "git", "-C", dir, "push", "--dry-run", "--porcelain", remote, "HEAD:refs/tags/git-board-push-check")
+	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		return nil
+	}
+	if ctx.Err() != nil {
+		return fmt.Errorf("%s didn't answer in %s", remote, PushCheckTimeout)
+	}
+	why := strings.TrimSpace(string(out))
+	if i := strings.LastIndex(why, "\n"); i >= 0 && strings.HasPrefix(why[i+1:], "fatal: Could not read from remote") {
+		why = strings.TrimSpace(why[:i]) // git's last line says less than the remote's
+	}
+	if i := strings.Index(why, "\n"); i >= 0 {
+		why = why[:i]
+	}
+	return errors.New(why)
+}
+
+// OtherPush names the first remote other than remote that takes a push
+// from this clone, "" when none does.
+func OtherPush(ctx context.Context, dir, remote string) string {
+	out, _ := Git(ctx, dir, "remote")
+	for _, name := range strings.Fields(out) {
+		if name != remote && CanPush(ctx, dir, name) == nil {
+			return name
+		}
+	}
+	return ""
+}
+
+// SuggestRemote answers the remote a [release] table is better with, and
+// why: another one that takes a push when remote doesn't. "" when remote
+// takes it, or no other does.
+func SuggestRemote(ctx context.Context, dir, remote string) (name, note string) {
+	err := CanPush(ctx, dir, remote)
+	if err == nil {
+		return "", ""
+	}
+	if name = OtherPush(ctx, dir, remote); name == "" {
+		return "", fmt.Sprintf("Remote: %s doesn't take a push from here (%v), and no other remote does.", remote, err)
+	}
+	return name, fmt.Sprintf("Remote: %s doesn't take a push from here (%v); %s does, so tags and releases go there.", remote, err, name)
+}
+
+// RepoName is remote's repository as a person names it: its URL without
+// credentials, scheme, user or .git.
+func RepoName(ctx context.Context, dir, remote string) string {
+	u, err := Git(ctx, dir, "config", "--get", "remote."+remote+".url") // as written, not as an insteadOf resolves it
+	if err != nil {
+		return ""
+	}
+	if i := strings.Index(u, "://"); i >= 0 {
+		u = u[i+3:]
+	}
+	if i := strings.LastIndex(u, "@"); i >= 0 {
+		u = u[i+1:]
+	}
+	return strings.TrimSuffix(strings.Replace(u, ":", "/", 1), ".git")
+}
+
 // IsAncestor reports whether a is an ancestor of b (a == b counts).
 func IsAncestor(ctx context.Context, dir, a, b string) (bool, error) {
 	err := exec.CommandContext(ctx, "git", "-C", dir, "merge-base", "--is-ancestor", a, b).Run()

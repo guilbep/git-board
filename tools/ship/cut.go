@@ -326,6 +326,10 @@ func (r *Runner) check(ctx context.Context, st Status, repos map[string]*ConfigR
 // when another clone has the name.
 func (r *Runner) push(ctx context.Context, t releases.Tag, how string) error {
 	return r.do("tag", func() (string, error) {
+		// asked first: no tag is made, or signed, for a remote that refuses it
+		if err := CanPush(ctx, r.Dir, r.Cfg.RemoteName()); err != nil {
+			return "", fmt.Errorf("%s doesn't take a push from here, so %s is not made: %w", r.Cfg.RemoteName(), t.Name, err)
+		}
 		taken, err := PushTag(ctx, r.Dir, r.Cfg.RemoteName(), t)
 		if taken {
 			return "", fmt.Errorf("%s: %w", t.Name, ErrTaken)
