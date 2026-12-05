@@ -30,7 +30,8 @@ func (b *Board) inGit() bool {
 }
 
 // viaOrigin refuses numbering on git without origin, whose counter hands
-// the numbers out.
+// the numbers out, and as a push does when this clone and origin started
+// over apart (resetGuard): numbering pushes refs/board/seq.
 func (b *Board) viaOrigin(ctx context.Context) error {
 	out, err := gitRun(ctx, b.Dir, "remote")
 	if err != nil {
@@ -39,7 +40,7 @@ func (b *Board) viaOrigin(ctx context.Context) error {
 	if !slices.Contains(strings.Fields(out), NumbersRemote) {
 		return fmt.Errorf("no remote %q", NumbersRemote)
 	}
-	return nil
+	return b.resetGuard(ctx, NumbersRemote, true)
 }
 
 // InitNumbers makes the project number its issues, prefix-N from start:
