@@ -439,7 +439,8 @@ and the pull requests are not read again from the forge. Adding one (57) is the 
 want, done from the web app: a name in the path and its URL in the
 body; a name the clone has already is refused. **Starting over (75)**
 settles a board started over on one side, which the reset guard refuses
-to pull, push, fetch or check. `take` makes this clone's board the
+to pull, push, fetch or check. It answers on a loopback address alone,
+as the routes that add a remote do. `take` makes this clone's board the
 remote's (`git board reset --hard <remote>`). `give` makes the remote's
 board this clone's (`git board push --prune`), and refuses on a clone
 that didn't start over, or whose start-over the remote has already.
@@ -825,8 +826,8 @@ tokens (55, 59), init (56), a git remote (57), and the Project named
 | `POST /api/sync/resolve` | `POST /api/github-project/resolve`: `keep` the same, `issue` for `number` |
 | `PUT /api/github-project` | the same route, 58: `{owner, number}` |
 | `DELETE /api/github-project` | `PATCH /api/config` with `null` |
-| `GET /api/start-over` | dropped: starting over is the CLI's (`git board reset`), a rare and destructive act |
-| `POST /api/start-over` | dropped: the same |
+| `GET /api/start-over` | dropped: nothing to read before the act |
+| `POST /api/start-over` | `POST /api/remotes/{name}/start-over`, 75. Emptying this clone's board alone stays the CLI's (`git board reset --hard`) |
 | `GET /api/sync/all` | `GET /api/sync` |
 | `POST /api/sync/all` | `POST /api/sync` with `scope: all` |
 | `GET /api/releases` | `GET /api/releases` (*M6*) |

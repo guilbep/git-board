@@ -78,6 +78,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	Route(local, "POST /api/forges/auth/device", s.startDevice)
 	Route(local, "GET /api/forges/auth/device", s.deviceStatus)
 	Route(local, "POST /api/remotes/{name}", s.addRemote)
+	Route(local, "POST /api/remotes/{name}/start-over", s.startOver)
 	for _, p := range localRoutes {
 		mux.Handle(p, loopbackOnly(local))
 	}
@@ -86,7 +87,6 @@ func (s *Server) routes(mux *http.ServeMux) {
 	Route(mux, "POST /api/sync", s.startSync)
 	Route(mux, "DELETE /api/sync", s.stopSync)
 	Route(mux, "POST /api/remotes/{name}/{action}", remote)
-	Route(mux, "POST /api/remotes/{name}/start-over", s.startOver)
 	Route(mux, "POST /api/numbers", numbers)
 	Route(mux, "PATCH /api/forges/{name}", s.patchForge)
 	Route(mux, "DELETE /api/forges/{name}", s.removeForge)

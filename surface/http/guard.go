@@ -153,7 +153,8 @@ func runsCode(ctx context.Context, what string) error {
 // localRoutes answer on a loopback address alone: a datastore's value
 // (it can hold a password) and a copy into one, a token stored in git's
 // credential helper (a forge added with its token, or one alone), and a
-// git remote added (where the board is pushed).
+// git remote added (where the board is pushed), and a board started over
+// (it deletes this clone's board, or force-pushes over the remote's).
 var localRoutes = []string{
 	"PUT /api/datastore",
 	"POST /api/datastore/copy",
@@ -162,6 +163,7 @@ var localRoutes = []string{
 	"POST /api/forges/auth/device",
 	"GET /api/forges/auth/device",
 	"POST /api/remotes/{name}",
+	"POST /api/remotes/{name}/start-over",
 }
 
 // loopbackOnly answers next on a loopback address alone: what reaches
