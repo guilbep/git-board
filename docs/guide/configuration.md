@@ -674,7 +674,7 @@ v1 vet PASSED key=5f3a… platform=darwin/arm64 tools=sha256:9c1e… commit=4c1e
 
 The note isn't attached to the commit but to a **content key**: the hash (`git hash-object`) of a text that names the check, its `run`, `dir` and `env`, and the blob of every file `files` selects at the commit. So a commit that changes nothing the check reads keeps its proof, and so does a rebase. `commit=` is there for reading only.
 
-**Signing.** git's `user.signingkey` names the SSH key file, the same one `gpg.format = ssh` signs commits with. A `.pub` path works too: ssh-keygen then finds the private key beside it, or in ssh-agent. A key written into the config itself (`key::…`) is refused, because git-board signs with a key file. The line is signed with `ssh-keygen -Y sign -n git-board-ci`. If `user.signingkey` is unset, Run says so before anything runs.
+**Signing.** git's `user.signingkey` names the SSH key file, the same one `gpg.format = ssh` signs commits with. A `.pub` path works too: ssh-keygen then finds the private key beside it, or in ssh-agent. A public key written into the config itself (`key::ssh-ed25519 AAAA…`) works as it does for git: ssh-keygen signs with the matching private key in ssh-agent. The line is signed with `ssh-keygen -Y sign -n git-board-ci`. If `user.signingkey` is unset, Run says so before anything runs.
 
 **The signers file.** The file is `[cycle] signers`, `.allowed_signers` by default, in OpenSSH's `allowed_signers` format, with one line per person:
 

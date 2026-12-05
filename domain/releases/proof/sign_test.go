@@ -2,7 +2,9 @@ package proof
 
 import (
 	"errors"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -104,5 +106,61 @@ func TestParseRefuses(t *testing.T) {
 	}
 	if p := string(Payload(good)); p != "git-board-ci/v1\n"+strings.TrimSuffix(good, " sig=s") {
 		t.Errorf("payload %q", p)
+	}
+}
+
+// A user.signingkey written as `key::ssh-ed25519 AAAA…` signs with the
+// agent's private key, as git does. The key file is gone: only the agent
+// holds the private key.
+func TestSignLiteralKey(t *testing.T) {
+	alice, signers := key(t, "alice")
+	if _, err := exec.LookPath("ssh-agent"); err != nil {
+		t.Skip("no ssh-agent")
+	}
+	// a short path: macOS caps a socket's path near 104 bytes
+	sockDir, err := os.MkdirTemp("", "gb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(sockDir) })
+	sock := filepath.Join(sockDir, "a")
+	agent := exec.Command("ssh-agent", "-D", "-a", sock)
+	if err := agent.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = agent.Process.Kill(); _ = agent.Wait() })
+	t.Setenv("SSH_AUTH_SOCK", sock)
+	for i := 0; ; i++ {
+		if _, err := os.Stat(sock); err == nil {
+			break
+		} else if i == 50 {
+			t.Fatal("ssh-agent did not start")
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if out, err := exec.Command("ssh-add", "-q", alice).CombinedOutput(); err != nil {
+		t.Fatalf("ssh-add: %v\n%s", err, out)
+	}
+	pub, err := os.ReadFile(alice + ".pub")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(os.Remove(alice), os.Remove(alice+".pub")); err != nil {
+		t.Fatal(err)
+	}
+
+	dir := repo(t)
+	run(t, dir, "config", "user.signingkey", "key::"+strings.TrimSpace(string(pub)))
+	k, err := SigningKey(ctx(t), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload := Payload("v1 vet PASSED key=k platform=p tools=t commit=c at=2026-10-22T09:00:00Z dur=3s log=l sig=s")
+	sig, err := Sign(ctx(t), k, payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if who, err := Verify(ctx(t), []byte(signers), payload, sig); err != nil || who != "alice" {
+		t.Errorf("a literal key's signature: %q %v", who, err)
 	}
 }
