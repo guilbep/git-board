@@ -2,7 +2,8 @@
 // board in two setups (ADR 0023):
 //
 //   Desk:  the CPU as it is, the server on this machine
-//   Worst: the CPU 6x slower (a low-end phone), slow 4G (150 ms a round
+//   Worst: the CPU 6x slower than the reference laptop (a low-end phone;
+//          scaled by this machine's speed, speed.mjs), slow 4G (150 ms a round
 //          trip, 1.6 Mbps down, 750 kbps up)
 //
 // An act's time is measured in the page, never by the test's clock (its
@@ -16,6 +17,7 @@
 import { test, type BrowserContext, type Page } from '@playwright/test';
 import { appendFileSync } from 'node:fs';
 import { interactions, type Given } from '../e2e/interactions';
+import { rate, speedMs } from './speed.mjs';
 
 const out = process.env.PERF_OUT ?? '/dev/stdout';
 const runs = Number(process.env.PERF_RUNS ?? '5');
@@ -74,6 +76,12 @@ async function took(page: Page, shownOnly: boolean): Promise<number> {
 }
 
 test('each interaction, timed', async ({ browser, baseURL }) => {
+  // Worst's slowdown, scaled by this machine's speed (speed.mjs)
+  const ms = await speedMs();
+  const worst = setups.find((x) => x.name === 'Worst')!;
+  worst.cpu = rate(worst.cpu, ms);
+  appendFileSync(out, `BenchmarkMachineSpeed\t1\t${Math.round(ms * 1e6)} ns/op\n`);
+  console.log(`speed ${ms.toFixed(1)} ms: Worst slows the CPU ${worst.cpu} times`);
   const one = async (): Promise<Given> => {
     const [first] = (await (await fetch(`${baseURL}/api/issues?limit=1&sort=created+desc`)).json()).items;
     return { issue: { id: first.id, title: first.title } };
