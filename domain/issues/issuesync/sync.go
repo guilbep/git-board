@@ -98,6 +98,12 @@ type Options struct {
 	// push walks: done of total, the total known before the first, and the
 	// issue's name ("#43 Export CSV"). Nil hears nothing.
 	Progress func(key, way string, done, total int, name string)
+	// Kept hears, after the push to a project, how many issues kept
+	// something off it, as sync.md's "Nothing private published" says: an
+	// issue, a field, a comment that came from a project that isn't public,
+	// held back from one read beyond its members. publish-private lifts it.
+	// Nil hears nothing.
+	Kept func(key string, issues int)
 	// Left hears each project left out of the run, by its key, with why:
 	// its visibility, its posting account or its issues couldn't be read.
 	// The run goes on with the others. Nil returns them all, joined, as
@@ -202,6 +208,7 @@ type project struct {
 	listed     map[string]forge.Issue   // forge id -> as read this run
 	tokens     map[string]forge.Forge   // account id -> its view, nil when it has no token
 	acc        map[string]forge.Account // person id -> their account on this server
+	kept       map[string]bool          // issue id -> something of it held back (blocked)
 }
 
 func start(ctx context.Context, s *kernel.Board, opt Options, forges []forge.Forge, pull, push bool) (_ Report, err error) {
@@ -323,6 +330,9 @@ func start(ctx context.Context, s *kernel.Board, opt Options, forges []forge.For
 			if err := r.pushTo(p); err != nil {
 				return r.report, err
 			}
+			if len(p.kept) > 0 && opt.Kept != nil {
+				opt.Kept(p.key, len(p.kept))
+			}
 		}
 	}
 	if !pull || !push || opt.Issue != "" || !opt.every() {
@@ -426,11 +436,19 @@ func (r *run) isPublic(key string) bool {
 	return false
 }
 
-// blocked says whether an operation from origin may not go to p: p is read
-// beyond its members, as a public or an internal project is, and origin
-// names a project that isn't public.
-func (r *run) blocked(p *project, origins ...*kernel.Origin) bool {
-	return Blocked(p.vis, r.opt.PublishPrivate, r.isPublic, origins...)
+// blocked says whether an operation of issue id from origin may not go to
+// p: p is read beyond its members, as a public or an internal project is,
+// and origin names a project that isn't public. It counts the issue as
+// kept off p (Options.Kept).
+func (r *run) blocked(p *project, id string, origins ...*kernel.Origin) bool {
+	if !Blocked(p.vis, r.opt.PublishPrivate, r.isPublic, origins...) {
+		return false
+	}
+	if p.kept == nil {
+		p.kept = map[string]bool{}
+	}
+	p.kept[id] = true
+	return true
 }
 
 // Blocked says whether an operation from origins may not go to a
@@ -1107,7 +1125,7 @@ func (r *run) mayCreate(p *project, is *Issue) bool {
 			}
 		}
 	}
-	return !r.blocked(p, is.Origin, is.Changes["title"].Origin, is.Changes["body"].Origin)
+	return !r.blocked(p, is.ID, is.Origin, is.Changes["title"].Origin, is.Changes["body"].Origin)
 }
 
 // sent is what creating the issue on p sends: its title and body in p's

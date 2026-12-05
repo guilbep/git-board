@@ -250,7 +250,7 @@ export interface SyncStep {
   state?: 'running' | 'done' | 'skipped' | 'failed';
   forge?: string;
   way?: string;
-  what?: string; // created, updated, linked, posted, pushed, warning, waiting, left, held, note
+  what?: string; // created, updated, linked, posted, pushed, warning, waiting, left, held, kept, note
   issue?: string;
   line?: string;
   done?: number;

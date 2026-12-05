@@ -5,6 +5,10 @@ opening fetches origin once in five minutes, Sync's badge says "N to get"); 5
 waits for visibility-matrix's test repository. First of four (then
 board-template, visibility-matrix, datastores).
 
+Note, 2026-12-05: acceptance 2 was built in v1, and v3 does not have it
+yet. Until a person presses Fetch, the page shows no "2 to receive".
+GB-42 builds the fetch on open.
+
 ## Why
 
 The board lives in git, under `refs/board/*`. Pushing works; but a teammate

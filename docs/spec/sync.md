@@ -525,7 +525,10 @@ Deletions are never propagated, either way.
   of it goes either. Nor is one whose title or body such a project last
   changed: the create sends them, and nothing creates it with the values
   from before that change. For a field, the operation is the one that last
-  changed it; for a comment, its `comment` and its last edit.
+  changed it; for a comment, its `comment` and its last edit. After each
+  push to such a project, the run says how many issues kept something off
+  it, and that `publish-private` sends it: one line per project, on the
+  command line and on the Sync page.
 - **Each run reads the visibility** of every project it syncs with. One
   it can't read is left out of the run, as a destination read as not
   public would take what is private: the others sync, and the run returns

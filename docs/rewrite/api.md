@@ -414,7 +414,9 @@ events. `state` is `running`, `done`, `failed` or
 `stopped`; a
 step is a whole sync's (`{name, state, line}`: `pull`, `forges`,
 `project`, `push`) or a forge's event a person reads whole (`{forge,
-way, what, line}`, `what` one of `waiting`, `left`, `held`, `note`).
+way, what, line}`, `what` one of `waiting`, `left`, `held`, `kept`,
+`note`: `kept` counts the issues that kept something off a project read
+beyond its members, and names `publish-private`).
 What a run did to the issues is tallied, never a step each: a tally is
 `{forge, way, what, n, examples}`, `what` an issue's change (`created`,
 `updated`, `linked`, `posted`, `pushed`, `restored`, `release`), a

@@ -399,8 +399,9 @@ const MaxCreate = 50
 // SyncEvent is one thing a run did on one forge. Way is pull or push.
 // What is created, updated, linked, posted or pushed, with Issue the
 // issue's id and Name its forge number and title; warning, waiting or left, with Line; held: the Ops
-// creations waiting for consent, Line saying why; progress: Done of
-// Total.
+// creations waiting for consent, Line saying why; kept: the Ops issues
+// that kept something off a project read beyond its members (sync.md,
+// Nothing private published); progress: Done of Total.
 type SyncEvent struct {
 	Forge, Way, What, Issue, Name string
 	// Part is the part the event counts in: an issue pulled that changed
@@ -434,6 +435,12 @@ func (e SyncEvent) Text(dry bool, name string) string {
 		return e.Line
 	case "left":
 		return "left out of the run: " + e.Line
+	case "kept":
+		n := fmt.Sprintf("%d issues keep", e.Ops)
+		if e.Ops == 1 {
+			n = "1 issue keeps"
+		}
+		return n + " something off this project: it came from a project that isn't public. publish-private under [forges] in the configuration sends it"
 	case "release":
 		l = map[string]string{"created": "publish the release ", "edited": "update the release ", "attached": "attach a file to the release "}[e.Line] + e.Issue
 	case "held":
@@ -574,6 +581,9 @@ func (b *Board) SyncForges(ctx context.Context, way Way, run ForgeRun) (issuesyn
 		},
 		Progress: func(key, way string, done, total int, name string) {
 			see(SyncEvent{Forge: names[key], Way: way, What: "progress", Done: done, Total: total, Line: name})
+		},
+		Kept: func(key string, n int) {
+			see(SyncEvent{Forge: names[key], Way: "push", What: "kept", Ops: n})
 		},
 		Left: func(key string, why error) {
 			see(SyncEvent{Forge: names[key], What: "left", Line: why.Error()})

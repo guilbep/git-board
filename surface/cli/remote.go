@@ -101,6 +101,9 @@ has already. Every other clone then runs git board reset --hard origin.`,
 			if prune {
 				rep, err := b.PushPrune(cmd.Context(), remote)
 				if err != nil {
+					if rep.Backup != "" { // written before the failure: say where
+						fmt.Fprintf(cmd.ErrOrStderr(), "%s's board as it was: %s\n  git fetch %s 'refs/board-pruned/*:refs/board/*' brings it here\n", remote, rep.Backup, rep.Backup)
+					}
 					return err
 				}
 				fmt.Fprintf(out, "pushed to %s, and deleted there %d refs this clone doesn't have\n", remote, rep.Deleted)

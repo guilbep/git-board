@@ -45,7 +45,12 @@ the [PRD][prd] where it was decided.
 - An operation pulled from a forge says where it came from, as a field.
   ([PRD][model])
 - Every field is a label, `ns:value`, assignees included. The forges get
-  labels, never their own fields. ([PRD][model])
+  labels, never their own fields. ([PRD][model]) Since 2026-11-01 each
+  field has a home on each forge, `[forges.<name>.fields.<field>] to`.
+  The forge sync writes labels, scoped labels and native assignees only.
+  The Project's fields go to its columns through the bridge. A field with
+  another home stays in git-board alone on that forge
+  ([ADR 0008](../adr/0008-sync-state-in-the-data-model.md), section 5).
 - One exception: `assignee:` labels become the forge's own assignees,
   always. ([PRD][model])
 - Acceptance criteria stay text, a task list in the description. The core
@@ -374,12 +379,14 @@ answered in the process, to show what it would create.
   --hard` writes: a commit of a nonce at the reset's time, so that no two
   resets write the same one. `git board push --prune` sends it, `git board
   reset --hard <remote>` takes the remote's, and each fetch brings the
-  remote's to `refs/board-remotes/<remote>/reset`. A pull or a push
-  between two boards whose marks differ refuses, naming the side that
-  started over and the command that settles it: merged, the old board and
-  the refilled one would hold every issue twice, both linked to the same
-  forge issue. A clone with no issue, no person and no mark takes the
-  remote's (`docs/prd/sync-sides.md`).
+  remote's to `refs/board-remotes/<remote>/reset`. A fetch, a pull or a
+  push between two boards whose marks differ refuses, naming the side
+  that started over and the command that settles it: merged, the old
+  board and the refilled one would hold every issue twice, both linked to
+  the same forge issue. Numbering and the releases' push send to origin,
+  so they refuse too. A clone with no issue, no person and no mark takes
+  the remote's when it pulls, and a fetch leaves it as it is
+  (`docs/prd/sync-sides.md`).
 - **Comment metadata isn't carried.** The pull rebuilds the comments from
   the forges, which hold none, and `git bug bug show --format json` gives a
   comment's `author`, `human_id`, `id` and `message` only, so the switch

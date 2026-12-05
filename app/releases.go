@@ -34,13 +34,17 @@ func (k *Book) Pull(ctx context.Context, remote string) error {
 	return nil
 }
 
-// Push pushes the records to remote, and the persons who wrote them.
+// Push pushes the records to remote, and the persons who wrote them,
+// refused as Board.Push is between two boards that started over apart.
 func (k *Book) Push(ctx context.Context, remote string) error {
 	if !k.b.inGit() {
 		return nil
 	}
 	g, err := k.b.remoteOf(ctx, "pushing the releases", remote)
 	if err != nil {
+		return fmt.Errorf("pushing the releases to %s: %w", remote, err)
+	}
+	if err := k.b.resetGuard(ctx, remote, true); err != nil {
 		return fmt.Errorf("pushing the releases to %s: %w", remote, err)
 	}
 	// a record taken in from a private forge carries its text (GB-62)

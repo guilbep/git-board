@@ -475,7 +475,7 @@ var (
 ```
 
 What changes from v1's `core/datastore`: `Heads` takes every kind in one
-call (ADR 0002, *Left open*); `Load` reads many entities at once, at
+call; `Load` reads many entities at once, at
 their versions, so a first build streams (`PacksAt` was a single read);
 capabilities are a struct, not type assertions, so a wrapper (a counting
 store, a test fake) forwards them by copying a value.
@@ -613,7 +613,7 @@ type Items interface {
 
 Issues are the first mapper, people's accounts come with them, releases
 are the second (publish only: ours to the forge). GitHub and GitLab both
-carry both, so a release reaches GitLab too (ADR 0020, *Left open*).
+carry both, so a release reaches GitLab too (ADR 0006, section 4).
 v1's adapters (`core/forge/github`, `gitlab`, 3,355 lines) and their
 conformance suite are ported, not rewritten: they were right.
 

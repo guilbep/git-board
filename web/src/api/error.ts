@@ -31,7 +31,7 @@ export const isNotFound = (e: unknown): e is ApiError => e instanceof ApiError &
 // ending becomes the page's own way, or goes.
 const pageWords: [RegExp, string][] = [
   [/: git board pull first$/, ': pull first, in Sync'],
-  [/; git board reset --hard first$/, '; start over first, in Settings › Sync'],
+  [/; git board reset --hard first$/, ''], // no page starts a board over yet
   [/: run git board project sync to see the conflicts$/, ': sync the project, in Settings › Sync, to see the conflicts'],
   [/choose one \(git board me --new, Settings › You\), or pass --me \/ set GIT_BOARD_ME$/, 'choose one in Settings › You'],
   [/; git board delete \S+ deletes it$/, '; Delete, in its menu, deletes it'],

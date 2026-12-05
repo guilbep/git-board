@@ -98,9 +98,11 @@ func (b *Board) fetchResetMark(ctx context.Context, remote string) error {
 
 // resetGuard fetches the remote's mark and compares it with this clone's:
 // the same, or none on either side, goes on. A clone with no issue nor
-// person and no mark takes the remote's, as a new clone does. Otherwise
-// it refuses, saying which side started over and what settles it.
-func (b *Board) resetGuard(ctx context.Context, remote string) error {
+// person and no mark goes on too, and takes the remote's when take is
+// set, as a new clone's pull does (a fetch changes nothing here).
+// Otherwise it refuses, saying which side started over and what settles
+// it.
+func (b *Board) resetGuard(ctx context.Context, remote string, take bool) error {
 	if err := b.fetchResetMark(ctx, remote); err != nil {
 		return err
 	}
@@ -122,6 +124,9 @@ func (b *Board) resetGuard(ctx context.Context, remote string) error {
 			return err
 		}
 		if len(issues)+len(persons) == 0 {
+			if !take {
+				return nil
+			}
 			_, err := gitRun(ctx, b.Dir, "update-ref", resetRef, theirs, "")
 			return err
 		}

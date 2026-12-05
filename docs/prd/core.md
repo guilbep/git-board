@@ -88,6 +88,13 @@ The spec (M1) holds the details; these are the choices it starts from.
   never their own fields (guilbep, 2026-10-24): nobody uses GitHub's issue
   types or priority, and the PMs' fields live in GitHub Projects, which
   git-board's Project sync handles.
+  Note, 2026-12-05: since 2026-11-01 each field has a home on each forge,
+  `[forges.<name>.fields.<field>] to`. The forge sync writes labels,
+  scoped labels and native assignees only. The Project's fields go to its
+  columns through the bridge. A field with another home stays in
+  git-board alone on that forge. This also changes "They stay
+  labels on every forge" in "Out, until asked" below. Read
+  [ADR 0008](../adr/0008-sync-state-in-the-data-model.md), section 5.
 - **One exception: assignees.** `assignee:<name>` labels become the forge's
   own assignees, always, with no switch: everyone uses them, and a forge
   notifies only its own assignees. GitLab's free edition takes one per

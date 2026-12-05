@@ -62,6 +62,9 @@ git-board itself posted to one.`,
 			}
 			rep, err := b.ResetHard(cmd.Context(), remote)
 			if err != nil {
+				if rep.Backup != "" { // written before the failure: say where
+					fmt.Fprintf(cmd.ErrOrStderr(), "the refs are backed up in %s\n  git fetch %s 'refs/*:refs/*' brings them back\n", rep.Backup, rep.Backup)
+				}
 				return err
 			}
 			out := cmd.OutOrStdout()
