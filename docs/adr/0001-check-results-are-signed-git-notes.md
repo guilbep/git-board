@@ -64,6 +64,8 @@ it again from the commit and the base branch's `.git-board.toml`.
 - The environment holds only the variables that the check declares, and
   the tool caches.
 - A run in the live worktree is feedback only, and is never recorded.
+  Not built (note of 2026-12-05): no command runs a check in the live
+  worktree.
 
 ### 5. Each line is signed with SSH
 
