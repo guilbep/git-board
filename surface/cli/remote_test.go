@@ -50,6 +50,7 @@ func TestRemoteCommands(t *testing.T) {
 // A reset or a push --prune that fails after its bundle is written still
 // names it. They chdir (-C), so they run serially.
 func TestFailedResetNamesItsBundle(t *testing.T) {
+	t.Chdir(t.TempDir()) // and back after: -C leaves the process there
 	src, _ := newBoard(t)
 	root := t.TempDir()
 	origin := filepath.Join(root, "origin.git")
