@@ -813,7 +813,7 @@ In the web page, Settings › Release has a button, **Discover from the reposito
 
 The page lists what it found, and what the files do not tell.
 
-A Go program with no deploy targets lists `binaries` instead: the main packages to build per platform and publish as archives on the forge's release. The Releases page writes these for you: **Enable binary release** infers them from the repo.
+A Go program with no deploy targets lists `binaries` instead: the main packages to build per platform and publish as archives on the forge's release. Settings › Release shows them under **Binaries**, the `build` command included, and **Discover from the repository** finds the main packages.
 
 | key | meaning |
 |---|---|

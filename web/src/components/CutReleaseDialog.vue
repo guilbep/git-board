@@ -101,7 +101,7 @@
     </form>
 
     <footer class="gb-dialog-foot">
-      <span class="gb-note gb-grow">If your laptop closes halfway, the next git-board to open, yours or anyone's, finishes it.</span>
+      <span class="gb-note gb-grow">If the cut stops after its tag, the Releases page shows what the release lacks and offers Finish.</span>
       <button type="button" class="epfl-btn epfl-btn-secondary" :disabled="sending" @click="emit('close')">Cancel</button>
       <button type="button" class="epfl-btn epfl-btn-primary" :disabled="!ready" @click="cut">{{ draft && tag ? cutLabel({ ...draft, tag }, deploy, toEnv?.name ?? '') : 'Cut' }}</button>
     </footer>

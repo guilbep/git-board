@@ -50,6 +50,7 @@ test('Cycle turned off can be saved', async ({ page }) => {
 test('Release keeps platforms, build and an explicit follow = ""', async ({ page }) => {
   const errs = errors(page);
   await page.goto('/#/settings/release');
+  await expect(page.getByRole('textbox', { name: 'The build command' })).toHaveValue('make dist'); // shown, what runs after the tag
   await page.getByRole('textbox', { name: 'The checks command' }).fill('make ci');
   await save(page);
   const file = boardFile();

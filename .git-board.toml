@@ -60,8 +60,8 @@ columns = ["links", "title", "assignee", "due", "est", "kind", "risk"]
 
 # git-board's own binary release (docs/guide/configuration.md, Release): a cut
 # runs the build in a clean checkout of the tag and publishes the archives
-# as the GitHub release. Enable binary release wrote build = "make dist";
-# a clean checkout has no web/node_modules, so the build installs them.
+# as the GitHub release. A clean checkout has no web/node_modules, so the
+# build installs them.
 [release]
 binaries = ["./cmd/git-board"]
 platforms = ["linux/amd64", "linux/arm64", "darwin/amd64", "darwin/arm64", "windows/amd64"]
