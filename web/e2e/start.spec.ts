@@ -32,8 +32,10 @@ test('a new board offers the Start page, and its steps move the board on', async
 
   // the file: none yet, written on demand
   await expect(page.getByLabel('Start from')).toHaveValue('');
+  await expect(page.getByTestId('template-hint')).toContainText('Six statuses');
   await page.getByLabel('Start from').selectOption('enac');
   await expect(page.getByRole('button', { name: 'Write the file now' })).toBeVisible();
+  await expect(page.getByTestId('template-hint')).toContainText('EPFL-ENAC labels');
   await page.getByLabel('Start from').selectOption('');
   await page.getByRole('button', { name: 'Write the default file now' }).click();
   await expect(page.getByRole('button', { name: 'Write the default file now' })).toHaveCount(0);

@@ -34,7 +34,7 @@ var starters embed.FS
 func starter(name string) (string, error) {
 	b, err := starters.ReadFile("starter/" + name + ".git-board.toml")
 	if err != nil || strings.ContainsAny(name, "/.") || name == "default" {
-		return "", fmt.Errorf("no built-in template %q (there is enac)", name)
+		return "", &Error{Class: Usage, Err: fmt.Errorf("no built-in template %q (there is enac)", name)}
 	}
 	return string(b), nil
 }

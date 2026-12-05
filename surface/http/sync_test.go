@@ -217,6 +217,37 @@ func TestConfigInit(t *testing.T) {
 	want[apiError](t, a.do("POST", "/api/config/init", map[string]any{}), 409)
 }
 
+// Route 56's template: none is the default, a built-in name is that
+// template, an unknown name is refused and writes nothing.
+func TestConfigInitTemplate(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir()) // no global file names a template
+	dir, _ := newBoard(t)
+	path := filepath.Join(dir, ".git-board.toml")
+	a := newAPI(t, dir)
+	for _, c := range []struct{ template, has, lacks string }{
+		{"", "[fields.status]", "[template]"},
+		{"enac", `name = "enac"`, ""},
+	} {
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+		want[initRes](t, a.do("POST", "/api/config/init", map[string]any{"template": c.template}), 201)
+		text := read(t, path)
+		if !strings.Contains(text, c.has) || c.lacks != "" && strings.Contains(text, c.lacks) {
+			t.Errorf("template %q wrote:\n%s", c.template, text)
+		}
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if e := want[apiError](t, a.do("POST", "/api/config/init", map[string]any{"template": "nope"}), 400); !strings.Contains(e.Message, `no built-in template "nope"`) {
+		t.Errorf("an unknown template = %+v", e)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("an unknown template wrote the file: %v", err)
+	}
+}
+
 // Route 57: a git remote added from the Sync page; a name there already,
 // or a URL with a space, refused.
 func TestAddRemote(t *testing.T) {

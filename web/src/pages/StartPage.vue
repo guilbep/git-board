@@ -61,14 +61,13 @@
         <div v-if="st.file.state === 'none'" class="gb-start-row" data-testid="template">
           <label class="gb-hint" for="start-template">Start from</label>
           <select id="start-template" v-model="template" class="epfl-input gb-start-input" :disabled="busy">
-            <option value="">the default</option>
-            <option value="enac">ENAC's template (its labels and GitHub Project)</option>
-            <option value="other">a URL or a path</option>
+            <option v-for="t in templates" :key="t.id" :value="t.id">{{ t.name }}</option>
           </select>
           <input v-if="template === 'other'" v-model="templateAt" class="epfl-input gb-start-input" placeholder="https://… or a file path" aria-label="The template's URL or path" spellcheck="false" :disabled="busy" />
           <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy || (template === 'other' && !templateAt.trim())" @click="writeFile">
             {{ template === '' ? 'Write the default file now' : 'Write the file now' }}
           </button>
+          <p class="gb-hint gb-start-wide" data-testid="template-hint">{{ templates.find((t) => t.id === template)?.hint }}</p>
         </div>
       </li>
 
@@ -192,9 +191,15 @@ async function act(fn: () => Promise<unknown>) {
   }
 }
 const setWay = (name: string, way: ForgeWay) => act(() => setForgeWay(name, way));
-// ponytail: the built-in templates (app/starter) are listed here; a route
-// that lists them waits for a third one
-const template = ref<'' | 'enac' | 'other'>('');
+// ponytail: the built-in templates (app/starter) are listed here, with
+// what each gives; a route that lists them waits for a third one
+type Template = '' | 'enac' | 'other';
+const templates: { id: Template; name: string; hint: string }[] = [
+  { id: '', name: 'the default', hint: 'Six statuses from backlog to validated, priorities p0 to p3, MoSCoW, estimates, and ten kinds as labels (bug, feat, docs…), each with a description.' },
+  { id: 'enac', name: 'ENAC’s template', hint: 'The same fields, with the names, colors and descriptions of the EPFL-ENAC labels and the ENAC-IT4R GitHub Project, and a sprint and a parent field.' },
+  { id: 'other', name: 'a URL or a path', hint: 'A template file on this machine, or at an http(s) URL.' },
+];
+const template = ref<Template>('');
 const templateAt = ref('');
 const writeFile = () => act(() => initConfig(template.value === 'other' ? templateAt.value.trim() : template.value));
 
@@ -246,6 +251,7 @@ onBeforeUnmount(() => {
 .gb-start-row { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin: 0; }
 .gb-start-file { margin-top: var(--space-2); }
 .gb-start-input { width: auto; min-width: 12rem; }
+.gb-start-wide { flex-basis: 100%; margin: 0; }
 .gb-start-report { margin: 0; }
 .gb-start-end { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; }
 .gb-linkbtn { padding: 0; border: 0; background: none; color: var(--fg); text-decoration: underline; cursor: pointer; font: inherit; }
