@@ -11,14 +11,18 @@ export const syncStatus = ref<SyncStatus | null>(null);
 
 export async function loadSync(): Promise<void> {
   try {
-    syncStatus.value = await getSync();
+    const was = syncStatus.value?.run;
+    const run = (syncStatus.value = await getSync()).run;
+    // a whole sync ended since the last look, here or elsewhere: what
+    // waited on origin is stale until the next fetch
+    if (was && run && run.state !== 'running' && (run.id !== was.id || was.state === 'running') && run.scope === 'all' && !run.dry_run) waiting.value = null;
   } catch {
     syncStatus.value = null;
   }
 }
 
 // what waits on origin (GB-42): the fetch on open's answer, then each
-// Fetch a person presses; null when unknown, or once a pull, a push or a
+// Fetch a person presses. Null when unknown, or once a pull, a push or a
 // sync made it stale
 export const waiting = ref<RemoteResult | null>(null);
 

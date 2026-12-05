@@ -441,7 +441,7 @@ func remote(ctx context.Context, r remoteReq) (remoteRes, error) {
 	default:
 		return res, invalid("action", fmt.Errorf("%q: fetch, pull or push", r.Action))
 	}
-	if b.PRs != nil && r.Action != "push" && !r.Quiet {
+	if b.PRs != nil && r.Action != "push" && !(r.Quiet && r.Action == "fetch") {
 		b.PRs.Stale() // the branches moved: each PR is read again
 	}
 	return res, err

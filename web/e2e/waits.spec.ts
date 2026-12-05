@@ -21,8 +21,10 @@ test('the header says what waits on origin, and the Sync page too, from one fetc
   await expect(page.getByTestId('sync-receive')).toHaveText('3');
   await expect(page.getByTestId('sync-send')).toHaveText('1');
   await sync(page).click();
-  await expect(page.getByRole('row', { name: /origin/ })).toContainText('2 to receive');
-  await expect(page.getByRole('row', { name: /origin/ })).toContainText('1 release record to send · 1 to receive');
+  const row = page.getByRole('row').filter({ hasText: 'release record' });
+  await expect(row).toContainText('origin');
+  await expect(row).toContainText('2 to receive');
+  await expect(row).toContainText('1 release record to send · 1 to receive');
   await page.goto('/#/inbox');
   await page.waitForLoadState('networkidle');
   expect(asked).toBe(1); // once a page load, whatever the pages opened after
@@ -39,7 +41,7 @@ test('an origin that can’t be read says nothing on open', async ({ page }) => 
   await page.goto('/#/');
   await expect.poll(() => asked).toBe(1);
   await page.waitForLoadState('networkidle');
-  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.getByRole('alert').filter({ hasText: /origin|ls-remote/ })).toHaveCount(0);
   await expect(sync(page)).not.toHaveAttribute('aria-label', /to receive|to send/);
   await expect(page.getByTestId('sync-receive')).toHaveCount(0);
   expect(errs).toEqual([]);

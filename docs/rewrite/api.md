@@ -425,8 +425,8 @@ or `warning: <reason>`, its ids and quoted values masked, with its first
 5 steps as `examples`. `report` counts what the forges' run did,
 `{created, updated, unchanged, posted, pushed}`.
 
-**Remotes (32)** run at once. A fetch answers what a pull would
-receive and a push would send, of `issues`, `people` and `releases`
+**Remotes (32)** run at once. A fetch answers what a pull receives
+and a push sends, of `issues`, `people` and `releases`
 (the release records), each `{receive, send}`; a pull and a push answer
 their `note` (the numbers handed out). A fetch with `quiet=1` is the
 page's fetch on open: a look at the remote first (`git ls-remote`, no

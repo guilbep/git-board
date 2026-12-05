@@ -75,10 +75,10 @@ type Waiting struct {
 }
 
 // Fetch brings the remote's board to its copies here, and says what a
-// pull would receive and a push would send, of issues, people and
-// release records. Nothing of this clone's board changes. Between two
-// boards that started over apart it refuses as Pull does: its counts
-// mean nothing then.
+// pull receives and a push sends, of issues, people and release
+// records. Nothing of this clone's board changes. Between two boards
+// that started over apart it refuses as Pull does: its counts mean
+// nothing then.
 func (b *Board) Fetch(ctx context.Context, remote string) (w Waiting, err error) {
 	g, err := b.remoteOf(ctx, "fetching the board from a remote", remote)
 	if err != nil {
@@ -104,8 +104,9 @@ func (b *Board) Fetch(ctx context.Context, remote string) (w Waiting, err error)
 // FetchQuiet is Fetch for the page's open (GB-42): a look at the remote
 // first, bounded and with no prompt (remoteHasBoard), so a remote that
 // does not answer, or asks for a password, fails at once.
-// ponytail: the fetch itself runs as Fetch's, unbounded; the look proved
-// the remote answers without a prompt, which covers the common cases
+// ponytail: the fetch itself runs as Fetch's, unbounded. The look proved
+// the remote answers without a prompt, which covers the common cases.
+// Bound the fetch too if a remote answers the look and then stalls.
 func (b *Board) FetchQuiet(ctx context.Context, remote string) (Waiting, error) {
 	if _, err := b.remoteOf(ctx, "fetching the board from a remote", remote); err != nil {
 		return Waiting{}, err

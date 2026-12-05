@@ -4,7 +4,9 @@ import (
 	"errors"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/guilbep/git-board/domain/issues"
 	"github.com/guilbep/git-board/domain/issues/issuesync"
@@ -129,7 +131,7 @@ func TestNumbersRefuseAStartOver(t *testing.T) {
 		return string(out)
 	}
 	before := seq()
-	if _, _, err := b.Fetch(t.Context(), "origin"); !errors.Is(err, ErrStartedOver) {
+	if _, err := b.Fetch(t.Context(), "origin"); !errors.Is(err, ErrStartedOver) {
 		t.Fatalf("fetch: %v", err)
 	}
 	if err := b.SyncWhole(t.Context(), Whole{Remote: "origin", DryRun: true, NoProject: true}); !errors.Is(err, ErrStartedOver) {
@@ -137,7 +139,7 @@ func TestNumbersRefuseAStartOver(t *testing.T) {
 	}
 	// a new clone, empty, fetches and takes no mark: its pull does
 	c := open()
-	if _, _, err := c.Fetch(t.Context(), "origin"); err != nil {
+	if _, err := c.Fetch(t.Context(), "origin"); err != nil {
 		t.Fatalf("an empty clone's fetch: %v", err)
 	}
 	if h, err := c.ref(t.Context(), resetRef); err != nil || h != "" {
@@ -151,5 +153,36 @@ func TestNumbersRefuseAStartOver(t *testing.T) {
 	}
 	if err := b.Book().Push(t.Context(), "origin"); !errors.Is(err, ErrStartedOver) {
 		t.Fatalf("releases' push: %v", err)
+	}
+}
+
+// The page's fetch on open (GB-42): a remote that does not answer fails
+// within ProbeTimeout, never waited on. Not parallel: it sets ProbeTimeout.
+func TestFetchQuietDoesNotWait(t *testing.T) {
+	origin := filepath.Join(t.TempDir(), "origin.git")
+	dir := filepath.Join(t.TempDir(), "clone")
+	for _, args := range [][]string{{"init", "-q", "--bare", origin}, {"clone", "-q", origin, dir}} {
+		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	b, err := Open(t.Context(), dir, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { b.Close() })
+	// origin answers after 30 s: a host that hangs
+	if out, err := exec.Command("git", "-C", dir, "config", "remote.origin.uploadpack", "sleep 30; git-upload-pack").CombinedOutput(); err != nil {
+		t.Fatalf("git config: %v\n%s", err, out)
+	}
+	was := ProbeTimeout
+	ProbeTimeout = 300 * time.Millisecond
+	t.Cleanup(func() { ProbeTimeout = was })
+	start := time.Now()
+	if _, err := b.FetchQuiet(t.Context(), "origin"); err == nil || !strings.Contains(err.Error(), "no answer") {
+		t.Fatalf("a quiet fetch of a remote that hangs = %v", err)
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Fatalf("a quiet fetch waited %s", d)
 	}
 }

@@ -46,7 +46,7 @@ const MAX_KB = 200;
 
 // page, its API requests at most. Each row is one more since GB-42: the
 // header's fetch of origin on open (POST /api/remotes/origin/fetch?quiet=1),
-// once a page load, after the page painted; the e2e board's origin can't
+// once a page load, after the page painted. The e2e board's origin can't
 // be read, so it fails at once, and still counts
 const budgets: [string, number][] = [
   ['/#/', 14], // 9 every page asks (board, config, fields, me, people, state, sync, inbox, origin's fetch), the board kept (the snapshot: a 304 once kept, ADR 0023), the list's ids, the filters' 2 label counts, the closed count

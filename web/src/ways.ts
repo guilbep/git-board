@@ -22,8 +22,8 @@ export function remoteWords(r: RemoteResult): string {
 }
 
 // what waits on a remote, every kind summed (issues, people, release
-// records): the header's count and its words, "2 to receive · 1 to send";
-// '' when nothing waits
+// records): the header's count and its words, "2 to receive · 1 to send",
+// or '' when nothing waits
 export function waitTotal(r: RemoteResult | null): Ahead {
   const all = [r?.issues, r?.people, r?.releases];
   return { receive: all.reduce((s, a) => s + (a?.receive ?? 0), 0), send: all.reduce((s, a) => s + (a?.send ?? 0), 0) };

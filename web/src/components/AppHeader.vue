@@ -118,13 +118,6 @@ const waits = computed(() => waitTotal(waiting.value));
 // teal when theirs wait to be received
 watch(() => (run.value?.state === 'failed' ? 'send' : waits.value.receive ? 'get' : waits.value.send ? 'send' : null), setFavicon, { immediate: true });
 const syncWords = computed(() => [runWords(run.value), waitWords(waiting.value)].filter(Boolean).join(' · '));
-// a whole sync ended: what waited is stale until the next fetch
-watch(
-  () => run.value?.state,
-  (s, was) => {
-    if (was === 'running' && s !== 'running' && run.value?.scope === 'all' && !run.value.dry_run) waiting.value = null;
-  },
-);
 const firstPull = computed(() => board.value?.first_pull);
 const firstPullHidden = ref(false);
 // Releases, or one release's page
