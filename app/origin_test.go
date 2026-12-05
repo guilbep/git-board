@@ -83,7 +83,7 @@ func TestNumbersThroughOrigin(t *testing.T) {
 
 // Numbering and the releases' push push to origin, so they refuse as a
 // push does once origin started over: origin's counter stays where it is.
-// A fetch and a check refuse too: their counts would mean nothing.
+// A fetch and a check refuse too: their counts mean nothing then.
 func TestNumbersRefuseAStartOver(t *testing.T) {
 	t.Parallel()
 	origin := filepath.Join(t.TempDir(), "origin.git")

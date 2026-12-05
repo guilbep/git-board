@@ -70,7 +70,7 @@ type Ahead struct {
 // Fetch brings the remote's board to its copies here, and says what a
 // pull would receive and a push would send, of issues and of people.
 // Nothing of this clone's board changes. Between two boards that started
-// over apart it refuses as Pull does: its counts would mean nothing.
+// over apart it refuses as Pull does: its counts mean nothing then.
 func (b *Board) Fetch(ctx context.Context, remote string) (issues, people Ahead, err error) {
 	g, err := b.remoteOf(ctx, "fetching the board from a remote", remote)
 	if err != nil {

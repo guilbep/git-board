@@ -436,7 +436,11 @@ func (e SyncEvent) Text(dry bool, name string) string {
 	case "left":
 		return "left out of the run: " + e.Line
 	case "kept":
-		return fmt.Sprintf("%d issues keep something off this project: it came from a project that isn't public. publish-private under [forges] in the configuration sends it", e.Ops)
+		n := fmt.Sprintf("%d issues keep", e.Ops)
+		if e.Ops == 1 {
+			n = "1 issue keeps"
+		}
+		return n + " something off this project: it came from a project that isn't public. publish-private under [forges] in the configuration sends it"
 	case "release":
 		l = map[string]string{"created": "publish the release ", "edited": "update the release ", "attached": "attach a file to the release "}[e.Line] + e.Issue
 	case "held":
