@@ -227,6 +227,31 @@ func TestCycleIntent(t *testing.T) {
 	}
 }
 
+// A direct approve-plan the step doesn't offer is refused: a low-risk
+// issue at ready waits for its assignee to start, and the approval moves
+// the status as the start does.
+func TestApprovePlanNotOffered(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	dir, b, _ := cycleBoard(t)
+	is, err := b.Issues.New(ctx, issues.NewReq{Title: "Low", Body: "## Done when\n- one\n", Assign: []string{"status=ready", "risk=low", "assignee=alice"}, Force: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	commitFile(t, dir, "docs/src/implementation-plans/low.md", "---\nissue: "+is.ID[:7]+"\nstatus: draft\n---\n# Plan\n")
+	gitT(t, dir, "push", "-q", "origin", "dev")
+	v, err := b.Cycle(ctx, is.ID, "bob")
+	if err != nil || v.Step != 3 || v.Evidence.Plan == nil || len(v.Actions) != 0 {
+		t.Fatalf("waits for alice: %+v, plan %v, %v", v.Cycle, v.Evidence.Plan, err)
+	}
+	if _, err := b.Act(ctx, CycleAct{Name: is.ID, Me: "bob", Action: "start"}); err == nil || Code(err) != "forbidden" {
+		t.Fatalf("start by bob: %v", err)
+	}
+	if v, err = b.Act(ctx, CycleAct{Name: is.ID, Me: "bob", Action: "approve-plan"}); err == nil || Code(err) != "forbidden" {
+		t.Fatalf("approve-plan by bob: status %q, %v", v.Evidence.Status, err)
+	}
+}
+
 // Off, every action refuses as experimental.
 func TestCycleActOff(t *testing.T) {
 	t.Parallel()
