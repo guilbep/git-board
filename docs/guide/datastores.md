@@ -37,7 +37,10 @@ and what that datastore can do.
 2. **Copy the board from git** copies every issue, person and record this
    clone has in git into it. Every id is kept, so the links and markers
    sync left on the forges stay true. A second copy writes only what is
-   new; the git refs aren't touched.
+   new; the git refs aren't touched. The copy goes from where the board
+   is kept now: choose **Git** on a board kept in Markdown, and the button
+   is **Copy the board from the Markdown folder**. The page says what
+   goes and what stays before you click.
 3. **Keep the board here** copies first when it can, then switches: the
    clone reads the board from there at once, with no restart. A value no
    datastore can open is refused, and the board stays where it was.

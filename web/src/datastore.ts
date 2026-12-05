@@ -72,6 +72,33 @@ export const kinds: { kind: StoreKind; label: string; gives: string; givesUp: st
   },
 ];
 
+// canCopy says the page copies the board kept in from into to, before it
+// keeps it there: into another kind, git included, but never into the
+// forges alone, whose copy the sync fills (ADR 0002, 4).
+export function canCopy(from: StoreKind, to: StoreKind): boolean {
+  return from !== to && to !== 'forge';
+}
+
+const copyNames: Record<StoreKind, string> = { git: 'git', postgres: 'PostgreSQL', markdown: 'the Markdown folder', forge: 'the copy of the forges' };
+
+// copyFrom is what the copy button says.
+export function copyFrom(from: StoreKind): string {
+  return `Copy the board from ${copyNames[from]}`;
+}
+
+// copyNotes are what the page says before a copy from from into to:
+// what goes, what stays, and, from Markdown, the hand edit a write has
+// not read in (only a write reads the files in: mdfiles' Writing).
+export function copyNotes(from: StoreKind, to: StoreKind): string[] {
+  const src = copyNames[from];
+  const notes = [
+    `Every issue with its comments, every person and every sync record goes from ${src} into ${copyNames[to]}, with the same ids. What is there already is left alone.`,
+    `${src.charAt(0).toUpperCase()}${src.slice(1)} is left as it is.`,
+  ];
+  if (from === 'markdown') notes.push('A hand edit in a .md file that no write has read in yet stays behind. Make one change on the board first, any change: it reads every edited file in.');
+  return notes;
+}
+
 // What a board kept elsewhere than git can't do (ADR 0002, 3: the UI
 // doesn't offer what can't work): pull, push, a remote's fetch and
 // ahead/behind, start over. The server refuses them with 409 missing and

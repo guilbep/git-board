@@ -7,7 +7,8 @@ export function getDatastore(): Promise<Datastore> {
   return get('/api/datastore');
 }
 
-// from and to are board.datastore values: '' is git
+// from and to are board.datastore values: '' is git, and from 'kept'
+// the datastore the clone keeps its board in
 export function copyDatastore(from: string, to: string): Promise<Copied> {
   return send('POST', '/api/datastore/copy', { body: { from, to } });
 }

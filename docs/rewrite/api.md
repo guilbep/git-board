@@ -347,7 +347,9 @@ refused and the clone's board still opens; the board then opens again
 and the pages hear a `config` event. `dry_run` (open it and say what it
 holds, v1's `/api/datastore/test`) comes later. A copy
 (`from` and `to` are `board.datastore` values: `""` is git, and the
-datastore the clone names) and `PUT` answer only on loopback (ADR 0013).
+datastore the clone names. `from` `kept` is the datastore the clone
+keeps its board in: the page copies a board back to git with it, and
+never needs a URL it does not show) and `PUT` answer only on loopback (ADR 0013).
 The export (61) is a copy that the board does not read back. The Datastore
 page and the Start page download it.
 

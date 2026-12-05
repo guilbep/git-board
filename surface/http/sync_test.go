@@ -166,6 +166,30 @@ func TestDatastoreChoose(t *testing.T) {
 	}
 }
 
+// Route 29 from the page: an issue written only in Markdown comes back
+// to git with a copy from "kept", the datastore the clone names, before
+// it chooses git again. From git, "kept" into git is refused.
+func TestDatastoreCopyBack(t *testing.T) {
+	t.Parallel()
+	dir, _ := newBoard(t)
+	a := newAPI(t, dir)
+	if e := want[apiError](t, a.do("POST", "/api/datastore/copy", map[string]any{"from": "kept", "to": "git"}), 400); e.Field != "to" {
+		t.Fatalf("kept in git, copied into git = %+v", e)
+	}
+	folder := filepath.Join(t.TempDir(), "board")
+	want[copiedRes](t, a.do("POST", "/api/datastore/copy", map[string]any{"to": "markdown:" + folder}), 200)
+	want[keptRes](t, a.do("PUT", "/api/datastore", map[string]any{"value": "markdown:" + folder}), 200)
+	made := want[threadBody](t, a.do("POST", "/api/issues", map[string]any{"title": "Written in Markdown"}), 201)
+	c := want[copiedRes](t, a.do("POST", "/api/datastore/copy", map[string]any{"from": "kept", "to": "git"}), 200)
+	if c.Entities != 1 { // the new issue alone: git has the rest
+		t.Fatalf("copy back = %+v", c)
+	}
+	want[keptRes](t, a.do("PUT", "/api/datastore", map[string]any{"value": "git"}), 200)
+	if got := want[threadBody](t, a.do("GET", "/api/issues/"+made.ID, nil), 200); got.Title != "Written in Markdown" {
+		t.Fatalf("in git: %+v", got)
+	}
+}
+
 // Route 56: the default file, written once; never over one that is there.
 func TestConfigInit(t *testing.T) {
 	t.Parallel()
