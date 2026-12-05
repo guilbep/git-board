@@ -85,7 +85,7 @@ test('empty this clone’s board: the word typed first, then the report and what
   await section.getByText('Start over', { exact: true }).click();
   await section.getByRole('button', { name: "Empty this clone's board" }).click();
   const dialog = page.getByRole('dialog', { name: /Empty this clone's board\?/ });
-  await expect(dialog).toContainText("Every issue, person, sync link and release record of this clone's board goes. A bundle keeps them. origin is not touched.");
+  await expect(dialog).toContainText("Every issue, person, sync link and release record of this clone's board goes. A bundle keeps them. Nothing on origin changes.");
   await expect(dialog).toContainText("give origin this board to start over for every clone, or take origin's board to undo");
   const go = dialog.getByRole('button', { name: "Empty this clone's board" });
   await expect(go).toBeDisabled();

@@ -155,7 +155,7 @@
     <details id="start-over" class="sy-startover" :open="startOverOpen">
       <summary><h3 class="h5">Start over</h3></summary>
       <p class="gb-note">
-        When this clone or {{ remote }} started its board over, a pull, a push and a check refuse until both hold the same board. Settle it here, on the git side alone: no forge and no GitHub Project is touched.
+        When this clone or {{ remote }} started its board over, a pull, a push and a check refuse until both hold the same board. Settle it here, or start this clone's board over, on the git side alone: no forge and no GitHub Project is touched.
         Each action first keeps the board it replaces in a bundle in the git directory.
       </p>
       <div class="sy-startover-acts">
@@ -443,7 +443,7 @@ const startOverActs = [
   {
     way: 'empty', label: "Empty this clone's board", typed: 'empty',
     when: `This clone's board starts over empty, to refill it from the forges. Then give ${remote} this board.`,
-    replaces: `Every issue, person, sync link and release record of this clone's board goes. A bundle keeps them. ${remote} is not touched. Next, give ${remote} this board to start over for every clone, or take ${remote}'s board to undo.`,
+    replaces: `Every issue, person, sync link and release record of this clone's board goes. A bundle keeps them. Nothing on ${remote} changes. Next, give ${remote} this board to start over for every clone, or take ${remote}'s board to undo.`,
   },
 ] as const;
 const typedWord = ref('');
