@@ -306,7 +306,7 @@
                     <button type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="!!migrateBusy" @click="runMigration(m.field)">{{ migrateBusy === m.field ? 'Migrating…' : 'Run the migration' }}</button>
                   </li>
                 </ul>
-                <p class="fs-muted">Nothing on the forges changes until you run it. Same as <code>git board sync --migrate &lt;field&gt;</code>. <button type="button" class="gb-linkbtn" @click="migrating = []">Not now</button></p>
+                <p class="fs-muted">Nothing on the forges changes until you run it. <button type="button" class="gb-linkbtn" @click="migrating = []">Not now</button></p>
               </section>
             </div>
             <p v-else class="fs-muted">No field — add one below the list.</p>

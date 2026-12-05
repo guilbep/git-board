@@ -22,3 +22,17 @@ test('stale is a 412', () => {
   assert.equal(isStale(new ApiError('gone', 404, 'not-found')), false);
   assert.equal(isStale(new Error('x')), false);
 });
+
+test('a server error that ends on a command says the page\'s way instead (GB-59)', async () => {
+  const { forPage, message } = await import('./error.ts');
+  const said: [string, string][] = [
+    ["origin has changes this repository doesn't have: git board pull first", "origin has changes this repository doesn't have: pull first, in Sync"],
+    ['@me is the person you write as: choose one (git board me --new, Settings › You), or pass --me / set GIT_BOARD_ME', '@me is the person you write as: choose one in Settings › You'],
+    ['cannot undo: your last change here created the issue; git board delete 1a2b3c4d deletes it', 'cannot undo: your last change here created the issue; Delete, in its menu, deletes it'],
+    ['v1.0.0, cut offline, isn\'t pushed yet: a deploy, or git-board release cut, pushes it first', "v1.0.0, cut offline, isn't pushed yet: a deploy pushes it first"],
+    ['Ann <a@x> is already a person, as 1a2b3c4d: git board me 1a2b3c4d', 'Ann <a@x> is already a person, as 1a2b3c4d'],
+    ['nothing of a command here', 'nothing of a command here'],
+  ];
+  for (const [server, page] of said) assert.equal(forPage(server), page);
+  assert.equal(message(new Error('x: git board pull first')), 'x: pull first, in Sync');
+});

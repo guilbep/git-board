@@ -20,7 +20,7 @@ export function takeUnique<T extends string>(want: T, taken: string[]): T {
 export const fieldPresets: Preset<{ name: string; field: ConfigField }>[] = [
   {
     label: 'status',
-    why: 'the workflow, in order: the board columns, git board move --next; the last closes',
+    why: 'the workflow, in order: the board columns, and the next step of a card; the last closes',
     value: { name: 'status', field: { single: true, options: ['backlog', 'ready', 'in-progress', 'in-review', 'ready-for-validation', 'validated'] } },
   },
   {

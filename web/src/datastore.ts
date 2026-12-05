@@ -62,7 +62,7 @@ export const kinds: { kind: StoreKind; label: string; gives: string; givesUp: st
     kind: 'markdown',
     label: 'Markdown files',
     gives: 'A folder in the checkout: one file per issue to read and edit, committed and reviewed with the code; the packs beside them in .board.',
-    givesUp: 'No project numbers but the forges’; a hand edit goes in with the next write or git board import; branches merge their boards with git.',
+    givesUp: 'No project numbers but the forges’; a hand edit goes in with the next write; branches merge their boards with git.',
   },
   {
     kind: 'forge',

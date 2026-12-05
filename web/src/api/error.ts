@@ -26,8 +26,23 @@ export class ApiError extends Error {
 export const isStale = (e: unknown): e is ApiError => e instanceof ApiError && e.code === 'stale';
 export const isNotFound = (e: unknown): e is ApiError => e instanceof ApiError && e.code === 'not-found';
 
+// The server's errors are the CLI's too, and some end on the command that
+// helps. A page never tells a person to type a command (GB-59): each such
+// ending becomes the page's own way, or goes.
+const pageWords: [RegExp, string][] = [
+  [/: git board pull first$/, ': pull first, in Sync'],
+  [/; git board reset --hard first$/, '; start over first, in Settings › Sync'],
+  [/: run git board project sync to see the conflicts$/, ': sync the project, in Settings › Sync, to see the conflicts'],
+  [/choose one \(git board me --new, Settings › You\), or pass --me \/ set GIT_BOARD_ME$/, 'choose one in Settings › You'],
+  [/; git board delete \S+ deletes it$/, '; Delete, in its menu, deletes it'],
+  [/: post it again with git board comment \S+$/, ': post it again'],
+  [/: a deploy, or git-board release cut, pushes it first$/, ': a deploy pushes it first'],
+  [/: git board me \S+$/, ''],
+];
+export const forPage = (text: string): string => pageWords.reduce((t, [re, to]) => t.replace(re, to), text);
+
 // message is what to show a person for an error.
-export const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+export const message = (e: unknown): string => forPage(e instanceof Error ? e.message : String(e));
 
 // errorOf reads the error shape; a body that isn't it (a proxy's page) is
 // the message as it is.
