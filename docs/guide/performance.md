@@ -156,6 +156,15 @@ writes `perf-results/report.md`. It takes about seven minutes.
 | `surface/http` | `ListOpen`, `ListColumn`, `ListAll`, `Facets`, `Thread`, `EventsFanOut` (a comment told to 50 pages), `WorkTeam`, `WorkTeamPage`, `WorkTeamFirst` |
 | `web` (`make perf-web`) | `BoardLCP`, `BoardFCP`, `BoardTBT`, `IssueLCP`, `IssueFCP`, `IssueTBT`: Lighthouse's mobile run on the 5k board's page and an issue's, `PERF_WEB_RUNS` (3) each |
 
+The web timings slow the CPU down to act as a low-end phone. A CI runner
+is about 2.5 times slower than a laptop before any slowdown, so the same
+slowdown gives a much slower phone there. `web/perf/speed.mjs` times a
+fixed piece of page work first, and the slowdown is scaled by the result.
+A budget then means the same phone on every machine. The measured speed is
+in the report as `MachineSpeed` (88 ms on the laptop of the budgets).
+`PERF_CPU` sets the slowdown by hand, and `PERF_SPEED_REF=0` turns the
+scaling off.
+
 The `perf` workflow runs it nightly and on a pull request labelled
 `perf`, and keeps `perf-results/` as an artifact; not on every push,
 where a shared runner's noise would read as a regression. What a page
