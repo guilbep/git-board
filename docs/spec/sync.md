@@ -555,7 +555,10 @@ Deletions are never propagated, either way.
   took from a forge's release (its `named` line, and its notes when they
   are that release's text) carry an `origin`, whose `event` is
   `release:<tag>`, and count as an issue's do. A board with release
-  records and no sync entity is checked too. People aren't checked: a
+  records and no sync entity is checked too. The releases' own push,
+  which a cut and a release's notes make, sends the records and the
+  people only. It is refused by the records' `origin` alone: the issues
+  stay here, so they don't count. People aren't checked: a
   person carries no `origin`, though a person a pull made holds a forge
   account's login and id.
 

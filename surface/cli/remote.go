@@ -104,6 +104,9 @@ has already. Every other clone then runs git board reset --hard origin.`,
 					return err
 				}
 				fmt.Fprintf(out, "pushed to %s, and deleted there %d refs this clone doesn't have\n", remote, rep.Deleted)
+				if rep.Warn != "" {
+					fmt.Fprintln(out, rep.Warn)
+				}
 				if rep.Backup != "" {
 					fmt.Fprintf(out, "  %s's board as it was: %s; git fetch %s 'refs/board-pruned/*:refs/board/*' brings it here\n", remote, rep.Backup, rep.Backup)
 				}

@@ -169,6 +169,7 @@ func TestPushGuard(t *testing.T) {
 		}
 		_, err = b.Push(t.Context(), "pub")
 		refused(t, err)
+		refused(t, b.Book().Push(t.Context(), "pub")) // GB-62: the releases' own push too
 	})
 	t.Run("local push URL, forge fetch URL: pushed, no forge call", func(t *testing.T) {
 		open(forge.Public, false)
@@ -238,6 +239,14 @@ func TestPushGuard(t *testing.T) {
 		b := pushBoard(t, ghURL, "")
 		if _, err := b.Push(t.Context(), "pub"); err != nil || calls != 0 {
 			t.Fatalf("err %v, %d forge calls", err, calls)
+		}
+	})
+	// GB-62: the releases' push sends records only, and checks them only
+	t.Run("releases' push, a private project's issues only: pushed", func(t *testing.T) {
+		open(forge.Public, false)
+		b := pushBoard(t, ghURL, secret)
+		if err := b.Book().Push(t.Context(), "pub"); err != nil {
+			t.Fatal(err)
 		}
 	})
 	t.Run("push --prune: refused", func(t *testing.T) {
