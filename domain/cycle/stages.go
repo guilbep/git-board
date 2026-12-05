@@ -20,17 +20,19 @@ func (c Config) SignersFile() string {
 // Stages is the [cycle] table with every default filled: what the server
 // computes the step with, and what it shows as guessed.
 type Stages struct {
-	Before     []string          `json:"before"` // statuses in no other stage
-	Ready      string            `json:"ready"`
-	InProgress []string          `json:"in_progress"`
-	InReview   []string          `json:"in_review"`
-	Validation []string          `json:"validation"`
-	Closing    string            `json:"closing"` // the last status option, "" without options
-	Plans      string            `json:"plans"`
-	PlansInPR  bool              `json:"plans_in_pr"`
-	TestFiles  []string          `json:"test_files"`
-	Criteria   []string          `json:"criteria"`
-	Kinds      map[string]string `json:"kinds"`
+	Before     []string `json:"before"` // statuses in no other stage
+	Ready      string   `json:"ready"`
+	InProgress []string `json:"in_progress"`
+	InReview   []string `json:"in_review"`
+	Validation []string `json:"validation"`
+	Closing    string   `json:"closing"` // the last status option, "" without options
+	Plans      string   `json:"plans"`
+	PlansInPR  bool     `json:"plans_in_pr"`
+	TestFiles  []string `json:"test_files"`
+	// StructuralFiles are [cycle] structural-files, [] without the key.
+	StructuralFiles []string          `json:"structural_files"`
+	Criteria        []string          `json:"criteria"`
+	Kinds           map[string]string `json:"kinds"`
 	// Guessed: a stage came from the status names, not the file.
 	Guessed bool `json:"guessed"`
 	// Roles is the role holding each gate, keyed as the evidence's people
@@ -186,6 +188,10 @@ func (k Config) Stages(options []string) Stages {
 	s.TestFiles = k.TestFiles
 	if s.TestFiles == nil {
 		s.TestFiles = defaultTests
+	}
+	s.StructuralFiles = k.StructuralFiles
+	if s.StructuralFiles == nil {
+		s.StructuralFiles = []string{}
 	}
 	s.Criteria = k.Criteria
 	if s.Criteria == nil {

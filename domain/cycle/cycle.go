@@ -96,11 +96,14 @@ type Input struct {
 	PlanApproval *Approval  `json:"plan_approval,omitempty"` // by the plan gate's person
 	PlanPR       *forge.PR  `json:"plan_pr,omitempty"`       // the plan branch's PR, structural
 	Tests        []TestFile `json:"tests,omitempty"`
-	PR           *forge.PR  `json:"pr,omitempty"`
-	PRAt         time.Time  `json:"-"`
-	Signoffs     []Signoff  `json:"signoffs,omitempty"`
-	Runs         []Run      `json:"runs,omitempty"`
-	Checks       []Check    `json:"checks,omitempty"`
+	// Structural are the changed files of the issue's branches that
+	// match [cycle] structural-files
+	Structural []string  `json:"structural,omitempty"`
+	PR         *forge.PR `json:"pr,omitempty"`
+	PRAt       time.Time `json:"-"`
+	Signoffs   []Signoff `json:"signoffs,omitempty"`
+	Runs       []Run     `json:"runs,omitempty"`
+	Checks     []Check   `json:"checks,omitempty"`
 	// Lanes are the issue's branches, branched out: each its own Tests,
 	// Code and Review between the issue's Plan and Verify (PickLane)
 	Lanes []Lane `json:"lanes,omitempty"`
@@ -223,6 +226,20 @@ func behind(in Input, step int) string {
 		return ""
 	}
 	return fmt.Sprintf("%s is at %s: the issue moves on when each of its %d open branches does", slow.Branch, Steps[slow.Step], open)
+}
+
+// structuralNote says the diff touches structural-files under a class
+// below structural, with its first three paths: a flag, never a gate.
+func structuralNote(in Input) string {
+	if (in.Risk != "low" && in.Risk != "normal") || len(in.Structural) == 0 {
+		return ""
+	}
+	paths := in.Structural
+	more := ""
+	if len(paths) > 3 {
+		paths, more = paths[:3], fmt.Sprintf(" and %d more", len(paths)-3)
+	}
+	return "declared " + in.Risk + ", but the diff touches structural files: " + strings.Join(paths, ", ") + more
 }
 
 // Waits is whose turn it is, and to do what.
@@ -471,6 +488,9 @@ func Compute(in Input) Cycle {
 	}
 	if c.Note == "" {
 		c.Note = behind(in, c.Step)
+	}
+	if why := structuralNote(in); why != "" {
+		c.Note = strings.TrimPrefix(c.Note+"; "+why, "; ")
 	}
 	c.Name, c.Gate, c.At = Steps[c.Step], gate(c.Step, in.Risk, rule), at(steps, c, in)
 	if i := c.Position(); i > 0 {

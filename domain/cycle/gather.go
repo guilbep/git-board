@@ -208,6 +208,9 @@ func gatherCode(src Sources, is issues.Issue, in *Input) error {
 			if slices.ContainsFunc(in.Stages.TestFiles, func(p string) bool { return matchTest(p, f) }) {
 				l.Files = append(l.Files, TestFile{Path: f, Commit: r.FirstCommitAdding(in.Base, l.Ref, f)})
 			}
+			if !slices.Contains(in.Structural, f) && slices.ContainsFunc(in.Stages.StructuralFiles, func(p string) bool { return matchTest(p, f) }) {
+				in.Structural = append(in.Structural, f)
+			}
 		}
 	}
 

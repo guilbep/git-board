@@ -552,6 +552,7 @@ Every key has a default, so a project writes only what the guess got wrong, and 
 | `plans` | `"docs/src/implementation-plans"` | Where plan files live: Markdown whose front matter's `issue:` names the issue (`2518`, `"#2518"`, `CO2-2518`, or its id's first 7 characters), and whose `status:` (`accepted`, `in-progress` or `delivered`) approves the plan. |
 | `plans-in-pr` | `true` | The agent started at step 3 commits its plan and opens a draft PR holding it; Review opens once that PR is marked ready. `false` keeps plans out of PRs: the plan is committed on the branch and the PR opens at step 5. |
 | `test-files` | `*_test.go`, `*.test.ts`, `*.spec.ts`, `test_*.py`, `tests/**` | Which changed files are tests, by path or base name; `dir/**` is everything under `dir`. Before M4 this key was `tests`, which now names the suites (Tests and checks, below): a list there is refused. |
+| `structural-files` | none | Paths that make a change structural, in the same forms as `test-files`, for example `structural-files = ["db/migrations/**", "auth/**", ".github/workflows/*"]`. When an issue's risk class is `low` or `normal` and its branches change a file that matches, the step's note says so: `declared low, but the diff touches structural files: db/migrations/0042.sql`, with the first three paths and how many more. It is a flag. It blocks no button and approves nothing. A pattern that is not a glob is refused when the file is read. Without the key, nothing changes. |
 | `spec` | none | The role (`[roles]`) that gives the description's verdict: its *Approve v*N moves the status to `ready`. Unset, the author moves it, and anyone but the author may approve. |
 | `risk` | none | The role (`[roles]`) that sets the risk class. |
 | `plan` | none | The role that approves the plan. |
@@ -582,6 +583,7 @@ The step reads:
 - **The risk class:** the `risk` field, `low`, `normal` or `structural`. Low skips step 3.
 - **The plan file**, read from the evidence branch, then the `plan/` branch, then the base.
 - **The tests:** the files the evidence branch changed (`git diff base...branch`) that match `test-files`. The evidence branch is the newest branch naming the issue that isn't a `plan/` branch.
+- **The structural files:** the files the issue's branches changed that match `structural-files`, for the note above.
 - **The PR,** read from GitHub only when the issue is at in-review or later (or structural, for the plan branch's PR), at most every 5 minutes per branch. When GitHub can't be reached, the step still computes, with the last PR it read.
 - **The kind**, for step 4's rule.
 - **The comments with metadata** that the step writes. Each carries its step's id as `cycle:step` (`intent`, `review`, `qa`), never its number, as does a comment posted on a step's discussion; `1` to `7`, written before the list, read as the default list's ids (`6` is `review`). A comment without it, or with an id the list doesn't have, sits in the segment running when it was written.
