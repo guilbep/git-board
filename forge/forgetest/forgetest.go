@@ -603,7 +603,12 @@ func theGuard(e *env) {
 	fb.SetVisibility(forge.Public)
 	fa.Add(forge.Issue{Author: ann, Title: "secret", Comments: []forge.Comment{{Author: bob, Body: "hush"}}})
 	open := e.create("open", "")
-	e.sync(issuesync.Options{}, a, b)
+	kept := map[string]int{}
+	keep := issuesync.Options{Kept: func(key string, n int) { kept[key] = n }}
+	e.sync(keep, a, b)
+	if want := map[string]int{b.Key(): 1}; !reflect.DeepEqual(kept, want) {
+		e.t.Fatalf("kept %v, want %v: secret", kept, want)
+	}
 	if got := titles(fb); !reflect.DeepEqual(got, []string{"open"}) {
 		e.t.Fatalf("public = %v, want only open", got)
 	}
@@ -615,7 +620,10 @@ func theGuard(e *env) {
 		is.Comments = append(is.Comments, forge.Comment{Author: bob, Body: "private words"})
 		is.Labels = []string{"internal"}
 	})
-	e.sync(issuesync.Options{}, a, b)
+	e.sync(keep, a, b)
+	if want := map[string]int{b.Key(): 2}; !reflect.DeepEqual(kept, want) {
+		e.t.Fatalf("kept %v, want %v: secret, and open's comment and label", kept, want)
+	}
 	if got := e.load(open.ID); len(got.Comments) != 1 || !reflect.DeepEqual(got.Labels, []string{"internal"}) {
 		e.t.Fatalf("not pulled: %+v", got)
 	}

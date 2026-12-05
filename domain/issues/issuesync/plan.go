@@ -189,7 +189,7 @@ func (r *run) plan(p *project, is *Issue, fi forge.Issue, who map[string]string,
 				pl.sops = append(pl.sops, seenOp(is.Author, now, is.ID, t.name, t.f))
 			}
 		case pushIt:
-			if !push || r.blocked(p, append(t.guard, t.ch.Origin)...) || refused(t.name, t.g) {
+			if !push || r.blocked(p, is.ID, append(t.guard, t.ch.Origin)...) || refused(t.name, t.g) {
 				return
 			}
 			*bucket = append(*bucket, func(x *pushing) error {
@@ -335,7 +335,7 @@ func (r *run) plan(p *project, is *Issue, fi forge.Issue, who map[string]string,
 				continue
 			}
 			cch := ch["comment:"+c.ID]
-			if r.blocked(p, c.Origin, cch.Origin) {
+			if r.blocked(p, is.ID, c.Origin, cch.Origin) {
 				continue
 			}
 			_, direct := r.writer(p, c.Author)
@@ -541,7 +541,7 @@ func (r *run) planLabels(pl *plan, p *project, is *Issue, fi forge.Issue, pull, 
 	var last Change
 	for _, l := range pushed {
 		it := items[l]
-		if r.blocked(p, it.ch.Origin) || p.st.refused[[3]string{is.ID, "labels", sign(it.g) + l}] {
+		if r.blocked(p, is.ID, it.ch.Origin) || p.st.refused[[3]string{is.ID, "labels", sign(it.g) + l}] {
 			continue
 		}
 		if it.g {
@@ -684,7 +684,7 @@ func (r *run) planAssignees(pl *plan, p *project, is *Issue, fi forge.Issue, pul
 	for _, id := range pushed {
 		it := items[id]
 		v := value(id)
-		if r.blocked(p, it.ch.Origin) || p.st.refused[[3]string{is.ID, "assignees", v}] {
+		if r.blocked(p, is.ID, it.ch.Origin) || p.st.refused[[3]string{is.ID, "assignees", v}] {
 			continue
 		}
 		want = slices.DeleteFunc(want, func(x string) bool { return x == id })

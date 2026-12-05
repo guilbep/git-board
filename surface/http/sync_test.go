@@ -219,8 +219,9 @@ func TestRunTallies(t *testing.T) {
 		s.step(t.Context(), run, Step{Forge: "gitlab", What: "warning", Line: fmt.Sprintf(`gitlab.example.org/1 refused assignees "+user%d" of issue %s: no account there`, i, id)})
 	}
 	s.step(t.Context(), run, Step{Forge: "gitlab", Way: "push", What: "held", Line: "the first sync with this forge"})
-	if len(run.Steps) != 1 {
-		t.Errorf("%d steps kept, want the hold alone", len(run.Steps))
+	s.step(t.Context(), run, Step{Forge: "gitlab", Way: "push", What: "kept", Line: "3 issues keep something off this project"})
+	if len(run.Steps) != 2 {
+		t.Errorf("%d steps kept, want the hold and the issues kept off", len(run.Steps))
 	}
 	if len(run.Tallies) != 2 {
 		t.Fatalf("tallies %+v, want the comments and one warning", run.Tallies)
