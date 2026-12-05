@@ -603,7 +603,7 @@ action reads. It answers the read (49) after it, and its `ETag`.
 | `spec-verdict` | `{verdict: approve or request-changes, on: "body@v<n>", body}` | the spec role's verdict on the description's version (`changed` on another); an approval moves the status to `ready`. The author doesn't approve their own |
 | `set-risk` | `{risk: low, normal or structural}` | the `risk` field, by the risk role when one holds it |
 | `move-ready`, `start`, `to-validation` | | the status to `ready`, the first in-progress, the first validation status, when `actions` has it |
-| `approve-plan` | | `plan:approve` at the head; at `ready`, the status to in-progress. A structural plan is approved on the forge |
+| `approve-plan` | | `plan:approve` at the head; at `ready`, the status to in-progress. Refused with no plan file. A structural plan is approved on the forge |
 | `ready-for-review` | | the status to in-review, when the signed check results at the head prove it (ADR 0001; `invalid` with the reason when not) |
 | `review` | `{state: APPROVE, REQUEST_CHANGES or COMMENT, body}`, or a line comment `{path, line, side: old or new, body}`, or a reply `{reply_to, body}`; `commit` (the head by default; none without a branch) | a comment with `review:*` metadata, `review:pr` the PR's, which the sync mirrors |
 | `resolve` | `{comment, resolved}` | `review:resolved` on a thread's first line comment |
