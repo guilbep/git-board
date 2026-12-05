@@ -6,7 +6,7 @@ waits for visibility-matrix's test repository. First of four (then
 board-template, visibility-matrix, datastores).
 
 Note, 2026-12-05: acceptance 2 was built in v1, and v3 does not have it
-yet. The page shows "2 to receive" only after a person presses Fetch.
+yet. Until a person presses Fetch, the page shows no "2 to receive".
 GB-42 builds the fetch on open.
 
 ## Why

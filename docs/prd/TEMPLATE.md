@@ -51,5 +51,5 @@ looked.
 
 ## Constraints
 
-The rules the work keeps: no new dependency, the speed budgets in
-`docs/guide/performance.md`, a test before each fix, and the like.
+The rules the work keeps. For example: the repositories that stay local
+and read-only, and the scratch forges that live tests use.
