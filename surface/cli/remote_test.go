@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -43,5 +44,40 @@ func TestRemoteCommands(t *testing.T) {
 		if code != c.code || !strings.Contains(out, c.has) {
 			t.Errorf("%q: exit %d, want %d; stdout %q, want %q; stderr %q", c.args, code, c.code, out, c.has, errs)
 		}
+	}
+}
+
+// A reset or a push --prune that fails after its bundle is written still
+// names it. They chdir (-C), so they run serially.
+func TestFailedResetNamesItsBundle(t *testing.T) {
+	src, _ := newBoard(t)
+	root := t.TempDir()
+	origin := filepath.Join(root, "origin.git")
+	for _, args := range [][]string{
+		{"init", "-q", "--bare", origin},
+		{"-C", src, "remote", "add", "origin", origin},
+		{"-C", src, "remote", "add", "gone", filepath.Join(root, "gone.git")},
+	} {
+		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("git %q: %v: %s", args, err, out)
+		}
+	}
+	if _, errs, code := run(t, "-C", src, "push"); code != 0 {
+		t.Fatalf("push: %s", errs)
+	}
+	_, errs, code := run(t, "-C", src, "reset", "--hard", "gone")
+	if code == 0 || !strings.Contains(errs, "board-backup-") || !strings.Contains(errs, "brings them back") {
+		t.Errorf("reset --hard gone: exit %d, stderr %q", code, errs)
+	}
+	if _, errs, code := run(t, "-C", src, "reset", "--hard"); code != 0 {
+		t.Fatalf("reset --hard: %s", errs)
+	}
+	hook := filepath.Join(origin, "hooks", "pre-receive")
+	if err := os.WriteFile(hook, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_, errs, code = run(t, "-C", src, "push", "--prune")
+	if code == 0 || !strings.Contains(errs, "origin-board-backup-") || !strings.Contains(errs, "brings it here") {
+		t.Errorf("push --prune: exit %d, stderr %q", code, errs)
 	}
 }
