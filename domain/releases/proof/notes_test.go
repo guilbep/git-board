@@ -2,9 +2,13 @@ package proof
 
 import (
 	"fmt"
+	"os"
+	"os/exec"
 	"regexp"
+	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // The ADR's lost-line case: twenty writes to one address, each a separate
@@ -78,5 +82,37 @@ func TestWriterName(t *testing.T) {
 	}
 	if again, _ := WriterName(ctx(t), dir); again != w {
 		t.Errorf("second call %q, first %q", again, w)
+	}
+}
+
+// A crash leaves a tmp ref behind: the next write prunes it, by the time
+// in its name. A fresh one survives even when it points at an old commit:
+// a live write copies the writer's ref, as old as it is.
+func TestAppendPrunesTmp(t *testing.T) {
+	t.Parallel()
+	dir := repo(t)
+	addr := run(t, dir, "hash-object", "-w", "--stdin")
+	tree := run(t, dir, "hash-object", "-t", "tree", "-w", "/dev/null")
+	cmd := exec.Command("git", "-C", dir, "commit-tree", "-m", "old", tree)
+	cmd.Env = append(os.Environ(), "GIT_COMMITTER_DATE=2001-01-01T00:00:00Z", "GIT_AUTHOR_DATE=2001-01-01T00:00:00Z")
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := strings.TrimSpace(string(out))
+	now := time.Now().Unix()
+	fresh := fmt.Sprintf("refs/notes/ci-tmp/bob-b-0002-cccccccccccc.t%d", now)
+	for _, ref := range []string{
+		fmt.Sprintf("refs/notes/ci-tmp/alice-a-0001-aaaaaaaaaaaa.t%d", now-2*3600),
+		"refs/notes/ci-tmp/alice-a-0001-bbbbbbbbbbbb", // made before the time was in the name
+		fresh,
+	} {
+		run(t, dir, "update-ref", ref, old)
+	}
+	if err := Append(ctx(t), dir, "alice-a-0001", addr, "line"); err != nil {
+		t.Fatal(err)
+	}
+	if left := run(t, dir, "for-each-ref", "--format=%(refname)", "refs/notes/ci-tmp/"); left != fresh {
+		t.Errorf("tmp refs left: %q, want %q", left, fresh)
 	}
 }
