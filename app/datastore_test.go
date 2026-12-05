@@ -18,15 +18,16 @@ import (
 
 // TestCopyBackFromMarkdown: a board copied from git into a Markdown
 // folder, written there, then copied back into git, reads the same:
-// back onto the clone's own git, and into a fresh repository. Compared:
-// every entity of every kind, by id; each entity's operations in order,
-// each with its id, clock, kind, author, time and data; the counter's
-// bytes; and what the board shows: every issue with its fields, each
-// thread (comments, edits, deleted comments, events), the people and
-// the release records. Not compared: versions and git's commits, which
-// each datastore makes its own. A hand edit of a file that no write has
-// read in yet is not copied: it is in the file, not in the packs
-// (places.md).
+// back onto the clone's own git, and into a fresh repository. It
+// compares every entity of every kind, by id. It compares each entity's
+// operations in order, each with its id, clock, kind, author, time and
+// data. It compares the counter's bytes, a number handed out in the
+// folder included. It compares what the board shows: every issue with
+// its fields, each thread (comments, edits, deleted comments, events),
+// the people and the release records. Versions are not compared: each
+// datastore makes its own. The clone's git keeps its commits under the
+// new ones. A hand edit of a file that no write has read in yet is not
+// copied: it is in the file, not in the packs (places.md).
 func TestCopyBackFromMarkdown(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
@@ -124,6 +125,11 @@ func TestCopyBackFromMarkdown(t *testing.T) {
 	must(err)
 	_, err = m.Issues.ChangeLabels(ctx, two.ID, []string{"md"}, nil)
 	must(err)
+	_, err = m.Issues.New(ctx, issues.NewReq{Title: "made in the folder", Body: "numbered there"})
+	must(err)
+	if n, err := m.Issues.Number(ctx); err != nil || n != 1 {
+		t.Fatalf("numbered in the folder: %d, %v", n, err)
+	}
 	from := "markdown:" + filepath.Join(dir, "issues")
 	g0, err := git.Open(ctx, dir)
 	must(err)
@@ -132,8 +138,6 @@ func TestCopyBackFromMarkdown(t *testing.T) {
 	must(err)
 	defer src.Close()
 
-	// back: onto the clone's git, which holds the first part, and into
-	// a fresh repository
 	// a hand edit no write has read in yet: in the file, not in the packs
 	files, err := filepath.Glob(filepath.Join(dir, "issues", "*-second.md"))
 	if err != nil || len(files) != 1 {
@@ -143,7 +147,10 @@ func TestCopyBackFromMarkdown(t *testing.T) {
 	text, err := os.ReadFile(file)
 	must(err)
 	must(os.WriteFile(file, []byte(strings.Replace(string(text), "title: second\n", "title: second, by hand\n", 1)), 0o644))
+	// back: onto the clone's git, which holds the first part, and into
+	// a fresh repository
 	must(m.SetDatastore(ctx, "git"))
+	before := gitT(t, dir, "for-each-ref", "--format=%(refname) %(objectname)", "refs/board")
 	fresh := repo()
 	for _, to := range []string{dir, fresh} {
 		c, err := CopyDatastore(ctx, to, from, "git")
@@ -155,6 +162,14 @@ func TestCopyBackFromMarkdown(t *testing.T) {
 		sameStores(t, src, g)
 		g.Close()
 		sameBoards(t, m, open(to))
+	}
+	// the clone's git keeps its commits: each old head is under the new
+	for _, line := range strings.Split(strings.TrimSpace(before), "\n") {
+		ref, old, _ := strings.Cut(line, " ")
+		if strings.HasSuffix(ref, "/seq") {
+			continue
+		}
+		gitT(t, dir, "merge-base", "--is-ancestor", old, ref)
 	}
 	// what the board holds is there: a vacuous pass reads nothing
 	th, err := open(fresh).Issues.Show(ctx, one.ID)
