@@ -29,8 +29,8 @@
     <div ref="tipSlot" class="app-tip"><TipLine v-if="tipWhere === 'header'" /></div>
     <div class="app-right">
       <!-- a new board: the steps left (GET /api/state), to the Start page -->
-      <router-link v-if="setupLeft && route.path !== '/start'" to="/start" class="app-setup" data-testid="setup-chip" :title="setupTitle">
-        Set up · {{ setupLeft }} {{ setupLeft === 1 ? 'step' : 'steps' }} left
+      <router-link v-if="setupLeft && route.path !== '/start'" to="/start" class="app-setup" data-testid="setup-chip" :title="setupTitle" :aria-label="`Set up: ${setupLeft} ${setupLeft === 1 ? 'step' : 'steps'} left`">
+        <span class="app-setup-lead">Set up · </span>{{ setupLeft }}<span class="app-setup-more">{{ setupLeft === 1 ? ' step' : ' steps' }} left</span>
       </router-link>
       <!-- Sync, drawn as an issue's forge button (ForgeIcons): a badge
            while a run goes on, a red one when the last one failed, else
@@ -310,6 +310,33 @@ onMounted(() => {
   font-size: var(--fs-h5);
   line-height: var(--lh-tight);
   white-space: nowrap;
+}
+
+/* Between a phone and a wide window the row has no room for the search
+   field's words (GB-37: the links ran under it from 800 to 1000 px): the
+   field folds to its icon and its ? key. */
+@media (min-width: 48rem) and (max-width: 79.99rem) {
+  .gb-search { width: auto; }
+  .gb-search-go { padding: 0 .5rem 0 .75rem; }
+  .gb-search-label, .gb-search-go .gb-search-key { display: none; }
+}
+
+/* Narrower still, down to where the nav takes its own row: the chip keeps
+   its count and drops its words (its title says them). */
+@media (max-width: 63.99rem) {
+  .app-setup-more { display: none; }
+}
+
+/* Under 960 px the repository's name leaves the row: the browser's tab
+   says it. */
+@media (max-width: 59.99rem) {
+  .app-name { display: none; }
+}
+
+/* The last 64 px before the nav's own row: the chip is its count alone,
+   and the ? key goes, as on a phone (the ? key of the keyboard still works). */
+@media (max-width: 51.99rem) {
+  .app-setup-lead, .gb-search-help { display: none; }
 }
 
 @media (max-width: 47.99rem) {
