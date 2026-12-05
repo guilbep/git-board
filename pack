@@ -1,1 +1,1 @@
-{"clock":6,"ops":[{"kind":"change-labels","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796480563,"data":{"add":["status:done"],"remove":["status:backlog"]}}]}
+{"clock":7,"ops":[{"kind":"set-status","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796480563,"data":{"status":"closed"}}]}
