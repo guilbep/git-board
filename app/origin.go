@@ -107,30 +107,57 @@ func (b *Board) pullNumbers(ctx context.Context, remote string) (string, error) 
 	return "", b.fetchNumbers(ctx, remote)
 }
 
-// pullCheck is Pull's check: a fetch, which merges nothing, and what it
-// would do with the numbers.
+// pullCheck is Pull's check: a fetch, which merges nothing, what waits
+// to be received and sent, and what it would do with the numbers.
 func (b *Board) pullCheck(ctx context.Context, remote string) (string, error) {
-	if _, err := b.Fetch(ctx, remote); err != nil {
+	w, err := b.Fetch(ctx, remote)
+	if err != nil {
 		return "", err
 	}
 	if err := b.switched(ctx); err != nil {
 		return "", err
 	}
+	note := w.Words()
 	if remote != NumbersRemote {
-		return "", nil
+		return note, nil
 	}
 	theirs, err := b.remoteSeq(ctx, remote)
 	if err != nil || theirs == "" {
-		return "", err
+		return note, err
 	}
 	ours, err := b.ref(ctx, seqRef)
 	if err != nil {
 		return "", err
 	}
 	if ours != "" && ours != theirs && b.behind(ctx, theirs, ours) {
-		return "would send refs/board/seq: numbers " + remote + " hasn't", nil
+		return note + "; would send refs/board/seq: numbers " + remote + " hasn't", nil
 	}
-	return "", nil
+	return note, nil
+}
+
+// Words is what waits, in the words the page gives a fetch
+// (web/src/ways.ts, remoteWords): "2 issues to send · 1 to receive;
+// 1 release record to send · 0 to receive". A kind with nothing waiting
+// is left out. Nothing waiting at all is "up to date".
+func (w Waiting) Words() string {
+	var parts []string
+	for _, k := range []struct {
+		a         Ahead
+		one, many string
+	}{{w.Issues, "issue", "issues"}, {w.People, "person", "people"}, {w.Releases, "release record", "release records"}} {
+		if k.a == (Ahead{}) {
+			continue
+		}
+		name := k.many
+		if k.a.Send == 1 {
+			name = k.one
+		}
+		parts = append(parts, fmt.Sprintf("%d %s to send · %d to receive", k.a.Send, name, k.a.Receive))
+	}
+	if len(parts) == 0 {
+		return "up to date"
+	}
+	return strings.Join(parts, "; ")
 }
 
 // counterAt is this clone's counter and where it is; ok false for none.

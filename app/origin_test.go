@@ -186,3 +186,82 @@ func TestFetchQuietDoesNotWait(t *testing.T) {
 		t.Fatalf("a quiet fetch waited %s", d)
 	}
 }
+
+// A check's git step says what waits on the remote, in the page's words
+// for a fetch: issues and release records to receive and to send (a
+// release left behind went unsaid, 2026-12-04).
+func TestCheckSaysWhatWaits(t *testing.T) {
+	t.Parallel()
+	origin := filepath.Join(t.TempDir(), "origin.git")
+	if out, err := exec.Command("git", "init", "-q", "--bare", origin).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v\n%s", err, out)
+	}
+	open := func() *Board {
+		dir := filepath.Join(t.TempDir(), "clone")
+		if out, err := exec.Command("git", "clone", "-q", origin, dir).CombinedOutput(); err != nil {
+			t.Fatalf("git clone: %v\n%s", err, out)
+		}
+		b, err := Open(t.Context(), dir, Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { b.Close() })
+		return b
+	}
+	git := func(dir string, args ...string) string {
+		t.Helper()
+		out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	// a release record, written as a raw ref
+	record := func(dir, id string) {
+		tree := git(dir, "hash-object", "-t", "tree", "-w", "/dev/null")
+		git(dir, "update-ref", "refs/board/release/"+strings.Repeat(id, 40), git(dir, "commit-tree", tree, "-m", "record"))
+	}
+	a, b := open(), open()
+	for _, title := range []string{"One", "Two"} {
+		if _, err := issuesync.CreateIssue(t.Context(), a.Kernel, issuesync.NewCreate("a", title, "")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := a.Push(t.Context(), "origin"); err != nil {
+		t.Fatal(err)
+	}
+	record(origin, "a")
+	if _, err := issuesync.CreateIssue(t.Context(), b.Kernel, issuesync.NewCreate("b", "Three", "")); err != nil {
+		t.Fatal(err)
+	}
+	record(b.Dir, "b")
+	var pull string
+	err := b.SyncWhole(t.Context(), Whole{Remote: "origin", DryRun: true, NoProject: true, Step: func(name, state, note string) {
+		if name == StepPull && state == "done" {
+			pull = note
+		}
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "1 issue to send · 2 to receive; 1 release record to send · 1 to receive"; !strings.HasPrefix(pull, want) {
+		t.Fatalf("the check's git step = %q, want %q first", pull, want)
+	}
+	if _, err := b.Pull(t.Context(), "origin"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Push(t.Context(), "origin"); err != nil {
+		t.Fatal(err)
+	}
+	pull = ""
+	if err := b.SyncWhole(t.Context(), Whole{Remote: "origin", DryRun: true, NoProject: true, Step: func(name, state, note string) {
+		if name == StepPull && state == "done" {
+			pull = note
+		}
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	if pull != "up to date" {
+		t.Fatalf("the check's git step once pulled and pushed = %q", pull)
+	}
+}
