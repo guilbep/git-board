@@ -215,4 +215,9 @@ func TestPromptNoCycle(t *testing.T) {
 	if !strings.HasPrefix(p, "# CO2-9\n\n") || strings.Contains(p, "step 0") {
 		t.Fatalf("prompt:\n%s", p)
 	}
+	// before the project's first step (Of 2, Step 0): no "step 0 of 2"
+	p = wtx.Prompt(wtx.PromptInput{Issue: "CO2-9", Title: "x", Of: 2, Name: "Plan"})
+	if !strings.HasPrefix(p, "# CO2-9\n\n") || strings.Contains(p, "step 0") {
+		t.Fatalf("before the first step:\n%s", p)
+	}
 }

@@ -33,7 +33,7 @@ type PromptInput struct {
 // write an issue on the forge writes them.
 func Prompt(in PromptInput) string {
 	var b strings.Builder
-	if in.Of > 0 {
+	if in.Of > 0 && in.Step > 0 {
 		fmt.Fprintf(&b, "# %s, step %d of %d: %s\n\n", in.Issue, in.Step, in.Of, in.Name)
 	} else {
 		fmt.Fprintf(&b, "# %s\n\n", in.Issue)
