@@ -12,6 +12,13 @@ test('the cells: before the step done, low risk’s Plan skipped, after it ahead
   assert.ok(cells(cycle({ done: true, at: 'verify' })).every((x) => x.state === 'done'));
 });
 
+test('sign-off cells are done by their status, not their place in the list', () => {
+  const st = { ...stages, validation: ['qa', 'uat'], steps: [{ id: 'code', kind: 'code', name: 'Code' }, { id: 'review', kind: 'review', name: 'Review' }, { id: 'uat', kind: 'signoff', name: 'uat', status: 'uat' }, { id: 'qa', kind: 'signoff', name: 'qa', status: 'qa' }] };
+  const at = (id: string) => cells(cycle({ step: 7, at: id, of: 4, stages: st })).map((x) => `${x.id}:${x.state}`);
+  assert.deepEqual(at('qa'), ['code:done', 'review:done', 'uat:ahead', 'qa:current']);
+  assert.deepEqual(at('uat'), ['code:done', 'review:done', 'uat:current', 'qa:done']);
+});
+
 test('the controls follow the actions the server offers', () => {
   assert.deepEqual(controls(cycle({ actions: ['set-risk'] })), [{ kind: 'risk' }]);
   assert.deepEqual(controls(cycle({ actions: ['start'] })), [{ kind: 'press', action: 'start', label: 'Start: move to in-progress' }]);

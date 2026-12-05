@@ -14,12 +14,16 @@ export interface Cell {
 }
 
 // cells are the project's steps: those before the issue's done (or
-// skipped, low risk's Plan), its own current, the rest ahead.
+// skipped, low risk's Plan), its own current, the rest ahead. A sign-off
+// ranks by its status's place in validation (flow.ts's reach), not by its
+// place in the list. ponytail: verify ranks before every sign-off, so with
+// verify holding a status after a listed sign-off's, it shows done there.
 export function cells(c: Cycle): Cell[] {
   const list = listOf(c.stages);
   const at = list.findIndex((s) => s.id === c.at);
+  const rank = (s: (typeof list)[number]) => kindOf(s) * 100 + (s.kind === 'signoff' && s.id !== 'verify' ? c.stages.validation.indexOf(s.status ?? '') + 1 : 0);
   return list.map((s, i) => {
-    let state: Cell['state'] = i < at || c.done ? 'done' : i === at ? 'current' : 'ahead';
+    let state: Cell['state'] = c.done || (at >= 0 && i !== at && rank(s) < rank(list[at]!)) ? 'done' : i === at ? 'current' : 'ahead';
     if (state !== 'current' && c.skipped?.includes(kindOf(s))) state = 'skipped';
     return { id: s.id, name: s.name, n: i + 1, state };
   });
