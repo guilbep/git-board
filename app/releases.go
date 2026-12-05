@@ -40,10 +40,14 @@ func (k *Book) Push(ctx context.Context, remote string) error {
 		return nil
 	}
 	g, err := k.b.remoteOf(ctx, "pushing the releases", remote)
-	if err == nil {
-		err = g.Push(ctx, remote, "person", releases.Kind.Name())
-	}
 	if err != nil {
+		return fmt.Errorf("pushing the releases to %s: %w", remote, err)
+	}
+	// a record taken in from a private forge carries its text (GB-62)
+	if _, err := k.b.publishGuard(ctx, remote, false); err != nil {
+		return err
+	}
+	if err := g.Push(ctx, remote, "person", releases.Kind.Name()); err != nil {
 		return fmt.Errorf("pushing the releases to %s: %w", remote, err)
 	}
 	return nil

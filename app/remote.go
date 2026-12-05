@@ -119,7 +119,7 @@ func (b *Board) Push(ctx context.Context, remote string) (string, error) {
 	if err := b.resetGuard(ctx, remote); err != nil {
 		return "", err
 	}
-	warn, err := b.publishGuard(ctx, remote)
+	warn, err := b.publishGuard(ctx, remote, true)
 	if err != nil {
 		return "", err
 	}
@@ -156,8 +156,9 @@ func (b *Board) Push(ctx context.Context, remote string) (string, error) {
 // publish-private lifts it. A board with no sync
 // entity holds nothing of a forge: no check. A local path is allowed; a
 // host that names no forge too, warn saying so; a forge whose visibility
-// can't be read is refused.
-func (b *Board) publishGuard(ctx context.Context, remote string) (warn string, err error) {
+// can't be read is refused. issues false is the releases' push
+// (Book.Push): the records alone are sent, so they alone are checked.
+func (b *Board) publishGuard(ctx context.Context, remote string, issues bool) (warn string, err error) {
 	if b.Config.Forges.PublishPrivate {
 		return "", nil
 	}
@@ -166,7 +167,7 @@ func (b *Board) publishGuard(ctx context.Context, remote string) (warn string, e
 		return "", err
 	}
 	recorded, err := b.Kernel.Store().Heads(ctx, releases.Kind.Name())
-	if err != nil || len(synced) == 0 && len(recorded) == 0 {
+	if err != nil || (!issues || len(synced) == 0) && len(recorded) == 0 {
 		return "", err
 	}
 	read := func(args ...string) []string {
@@ -201,7 +202,7 @@ func (b *Board) publishGuard(ctx context.Context, remote string) (warn string, e
 			continue
 		}
 		if origins == nil {
-			if origins, err = b.originForges(ctx); err != nil {
+			if origins, err = b.originForges(ctx, issues); err != nil {
 				return "", err
 			}
 			public = b.publicForges(ctx)
@@ -218,9 +219,9 @@ func (b *Board) publishGuard(ctx context.Context, remote string) (warn string, e
 	return warn, nil
 }
 
-// originForges are the forges the board's issues' and releases'
-// operations came from.
-func (b *Board) originForges(ctx context.Context) (map[string]bool, error) {
+// originForges are the forges the board's releases' operations came
+// from, and with withIssues its issues' too.
+func (b *Board) originForges(ctx context.Context, withIssues bool) (map[string]bool, error) {
 	var mu gosync.Mutex
 	keys := map[string]bool{}
 	var errs []error
@@ -237,7 +238,10 @@ func (b *Board) originForges(ctx context.Context) (map[string]bool, error) {
 			}
 		}
 	}
-	err := issues.Kind.Logs(ctx, b.Kernel, read)
+	var err error
+	if withIssues {
+		err = issues.Kind.Logs(ctx, b.Kernel, read)
+	}
 	rerr := releases.Kind.Logs(ctx, b.Kernel, read)
 	return keys, errors.Join(append(errs, err, rerr)...)
 }
