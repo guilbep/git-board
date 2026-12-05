@@ -1,1 +1,1 @@
-{"clock":2,"ops":[{"kind":"change-labels","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796414150,"data":{"add":["prio:p1"],"remove":null}}]}
+{"clock":3,"ops":[{"kind":"comment","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796480563,"data":{"body":"The first item is on main with pull request #141: the server refuses an edit of a review comment (domain/issues/write.go, with a test). The second item is open: the live check on guilbep/git-board-test needs a second account to approve a pull request."}}]}
