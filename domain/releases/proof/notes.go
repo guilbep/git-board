@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
+	"time"
 )
 
 // Ref is a writer's notes ref, the only one its clone writes.
@@ -41,10 +43,10 @@ func WriterName(ctx context.Context, dir string) (string, error) {
 // compare-and-swap (ADR 0001, section 8): the ref copied to a private ref,
 // the line appended there, then `git update-ref <ref> <new> <old>`; a
 // write that lost the race starts again. `git notes append` alone loses
-// lines under parallel writers. It retries until ctx ends.
-// ponytail: a crash leaves a refs/notes/ci-tmp/ ref behind; harmless, a
-// prune when one shows up.
+// lines under parallel writers. It retries until ctx ends. It first
+// prunes the private refs a crash left behind (pruneTmp).
 func Append(ctx context.Context, dir, writer, addr, line string) error {
+	pruneTmp(ctx, dir)
 	ref := Ref(writer)
 	for {
 		if err := ctx.Err(); err != nil {
@@ -54,7 +56,7 @@ func Append(ctx context.Context, dir, writer, addr, line string) error {
 		old := strings.TrimSpace(string(out))
 		b := make([]byte, 6)
 		_, _ = rand.Read(b)
-		tmp := "refs/notes/ci-tmp/" + writer + "-" + hex.EncodeToString(b)
+		tmp := fmt.Sprintf("%s%s-%s.t%d", tmpRefs, writer, hex.EncodeToString(b), time.Now().Unix())
 		if old != "" {
 			if _, err := git(ctx, dir, nil, append(private, "update-ref", tmp, old)...); err != nil {
 				return err
@@ -82,6 +84,30 @@ func Append(ctx context.Context, dir, writer, addr, line string) error {
 // packed-refs, which the other deletes hold in turn: git's 1s wait for it
 // runs out under load.
 var private = []string{"-c", "core.logAllRefUpdates=false", "-c", "core.packedRefsTimeout=30000"}
+
+const tmpRefs = "refs/notes/ci-tmp/"
+
+// staleTmp is the age past which a private ref is a crash's leftover. One
+// pass of Append's loop lives seconds, its longest wait the 30s packed-refs
+// lock. Nothing else tells a live ref from a dead one: no lock, no process
+// id. The commit date does not either: a live ref first points at the
+// writer's ref, as old as it is, and deleting it then loses that history.
+const staleTmp = time.Hour
+
+// pruneTmp deletes the private refs older than staleTmp, by the time in
+// their name. A name with no time was made before the time was written
+// there, by an older git-board, and is pruned too.
+func pruneTmp(ctx context.Context, dir string) {
+	out, _ := git(ctx, dir, nil, "for-each-ref", "--format=%(refname)", tmpRefs)
+	for _, ref := range strings.Fields(string(out)) {
+		if i := strings.LastIndex(ref, ".t"); i >= 0 {
+			if at, err := strconv.ParseInt(ref[i+2:], 10, 64); err == nil && time.Since(time.Unix(at, 0)) < staleTmp {
+				continue
+			}
+		}
+		drop(dir, ref)
+	}
+}
 
 func drop(dir, tmp string) {
 	_, _ = git(context.Background(), dir, nil, append(private, "update-ref", "-d", tmp)...)

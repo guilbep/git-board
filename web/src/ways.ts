@@ -14,11 +14,23 @@ export function aheadWords(a: Ahead, one: string, many?: string): string {
 // its note
 export function remoteWords(r: RemoteResult): string {
   if (r.action === 'fetch') {
-    const parts = [r.issues && aheadWords(r.issues, 'issue'), r.people && aheadWords(r.people, 'person', 'people')].filter(Boolean);
+    const parts = [r.issues && aheadWords(r.issues, 'issue'), r.people && aheadWords(r.people, 'person', 'people'), r.releases && aheadWords(r.releases, 'release record')].filter(Boolean);
     return parts.length ? parts.join('; ') : 'Up to date';
   }
   const done = r.action === 'pull' ? 'Pulled' : 'Pushed';
   return r.note ? `${done}: ${r.note}` : done;
+}
+
+// what waits on a remote, every kind summed (issues, people, release
+// records): the header's count and its words, "2 to receive · 1 to send",
+// or '' when nothing waits
+export function waitTotal(r: RemoteResult | null): Ahead {
+  const all = [r?.issues, r?.people, r?.releases];
+  return { receive: all.reduce((s, a) => s + (a?.receive ?? 0), 0), send: all.reduce((s, a) => s + (a?.send ?? 0), 0) };
+}
+export function waitWords(r: RemoteResult | null): string {
+  const t = waitTotal(r);
+  return [t.receive && `${n(t.receive)} to receive`, t.send && `${n(t.send)} to send`].filter(Boolean).join(' · ');
 }
 
 const stepNames: Record<string, string> = { pull: 'git pull', forges: 'the forges', project: 'the GitHub Project', push: 'git push' };

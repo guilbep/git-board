@@ -98,6 +98,8 @@ its line of the signers file names that namespace. The payload is in
   ref under `refs/notes/ci-tmp/`, appends there, and runs
   `git update-ref refs/notes/ci/<writer> <new> <old>`. On a failure, it
   starts again.
+- The private ref's name ends in `.t<unix time>`. A crash leaves one
+  behind. The next write deletes each private ref older than one hour.
 - `notes.rewriteRef` is never set for these refs.
 
 ## A proof read by hand

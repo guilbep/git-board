@@ -47,7 +47,7 @@
             <td class="sy-wrap"><span>{{ forgeOf(r) }}</span></td>
             <td>{{ kept ? '—' : 'On' }}</td>
             <td v-if="kept" class="sy-off" aria-disabled="true" :title="noGit('comparing the board with a remote')">Not compared: {{ kept }}</td>
-            <td v-else>{{ remoteLine[r] ?? 'Not checked from here yet' }}</td>
+            <td v-else>{{ remoteLine[r] ?? (r === remote && waiting ? remoteWords(waiting) : 'Not checked from here yet') }}</td>
             <td class="sy-acts">
               <button v-for="a in remoteActs" :key="a.action" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :title="noGit(a.needs) || a.hint" :disabled="!!rowBusy || running || !!noGit(a.needs)" @click="remoteDo(r, a.action)">
                 {{ rowBusy === `${r} ${a.action}` ? `${a.label}…` : a.label }}
@@ -187,7 +187,7 @@ import { placesSummary } from '@/fieldplaces';
 import { datastore, loadDatastore } from '@/kept';
 import { onLive } from '@/live';
 import { setForgeWay, addRemote, stopSync, type ForgeWay } from '@/api/sync';
-import { loadSync, syncStatus } from '@/sync';
+import { loadSync, noteRemote, syncStatus, waiting } from '@/sync';
 import { onlyOf, reportWords, remoteWords, stepWords, syncParts, tallyGroups, tallyWords } from '@/ways';
 import { boardState } from '@/me';
 import AddForgeDialog from '@/components/AddForgeDialog.vue';
@@ -296,7 +296,9 @@ async function reload() {
 async function remoteDo(name: string, action: 'fetch' | 'pull' | 'push') {
   rowBusy.value = `${name} ${action}`;
   try {
-    remoteLine.value = { ...remoteLine.value, [name]: remoteWords(await remoteAction(name, action)) };
+    const r = await remoteAction(name, action);
+    noteRemote(r); // the header's count too
+    remoteLine.value = { ...remoteLine.value, [name]: remoteWords(r) };
   } catch (e) {
     remoteLine.value = { ...remoteLine.value, [name]: `${action} failed: ${message(e)}` };
   } finally {

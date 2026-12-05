@@ -157,6 +157,7 @@ import { configModel, loadConfigModel } from '@/configmodel';
 import { message } from '@/issue';
 import { debounced, onLive } from '@/live';
 import { safeHref } from '@/links';
+import { noteRemote } from '@/sync';
 import { behindText, byVersion, deploymentText, envMark, groupReleases, markClass, newest, promotion, releasePath, releaseSource, repoNames, runs, sha7, splitParts, tagPattern } from '@/releases';
 import { on, when } from '@/when';
 
@@ -256,6 +257,9 @@ async function reload(local = false) {
     else actionError.value = ''; // a refusal while a job ran is stale once none runs
     data.value = r;
     error.value = '';
+    // the fetched list pulled the board from its remote (Runner.fetch):
+    // what waited there is stale (GB-42)
+    if (!local && r.enabled) noteRemote({ remote: r.remote, action: 'pull' });
     if (!local && r.argocd) void loadDeployments(); // after the overlays are fetched
   } catch (e) {
     if (!local) error.value = message(e); // the fetch says what's wrong, if it is

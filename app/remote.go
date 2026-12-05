@@ -67,26 +67,54 @@ type Ahead struct {
 	Send    int `json:"send"`
 }
 
+// Waiting is what waits between this clone and a remote, by kind.
+type Waiting struct {
+	Issues   Ahead `json:"issues"`
+	People   Ahead `json:"people"`
+	Releases Ahead `json:"releases"`
+}
+
 // Fetch brings the remote's board to its copies here, and says what a
-// pull would receive and a push would send, of issues and of people.
-// Nothing of this clone's board changes. Between two boards that started
-// over apart it refuses as Pull does: its counts mean nothing then.
-func (b *Board) Fetch(ctx context.Context, remote string) (issues, people Ahead, err error) {
+// pull receives and a push sends, of issues, people and release
+// records. Nothing of this clone's board changes. Between two boards
+// that started over apart it refuses as Pull does: its counts mean
+// nothing then.
+func (b *Board) Fetch(ctx context.Context, remote string) (w Waiting, err error) {
 	g, err := b.remoteOf(ctx, "fetching the board from a remote", remote)
 	if err != nil {
-		return issues, people, err
+		return w, err
 	}
 	if err := b.resetGuard(ctx, remote, false); err != nil {
-		return issues, people, err
+		return w, err
 	}
 	if _, err := g.Fetch(ctx, remote, Kinds...); err != nil {
-		return issues, people, err
+		return w, err
 	}
-	if issues.Receive, issues.Send, err = g.Ahead(ctx, remote, "issue"); err != nil {
-		return issues, people, err
+	for _, k := range []struct {
+		a    *Ahead
+		kind string
+	}{{&w.Issues, "issue"}, {&w.People, "person"}, {&w.Releases, releases.Kind.Name()}} {
+		if k.a.Receive, k.a.Send, err = g.Ahead(ctx, remote, k.kind); err != nil {
+			return w, err
+		}
 	}
-	people.Receive, people.Send, err = g.Ahead(ctx, remote, "person")
-	return issues, people, err
+	return w, nil
+}
+
+// FetchQuiet is Fetch for the page's open (GB-42): a look at the remote
+// first, bounded and with no prompt (remoteHasBoard), so a remote that
+// does not answer, or asks for a password, fails at once.
+// ponytail: the fetch itself runs as Fetch's, unbounded. The look proved
+// the remote answers without a prompt, which covers the common cases.
+// Bound the fetch too if a remote answers the look and then stalls.
+func (b *Board) FetchQuiet(ctx context.Context, remote string) (Waiting, error) {
+	if _, err := b.remoteOf(ctx, "fetching the board from a remote", remote); err != nil {
+		return Waiting{}, err
+	}
+	if _, err := remoteHasBoard(ctx, b.Dir, remote); err != nil {
+		return Waiting{}, err
+	}
+	return b.Fetch(ctx, remote)
 }
 
 // Pull fetches the remote's board, then merges it into this clone's,

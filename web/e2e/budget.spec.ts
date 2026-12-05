@@ -44,14 +44,17 @@ async function open(browser: Browser, baseURL: string, url: string): Promise<Ope
 // 185 KB raw, under 60 sent
 const MAX_KB = 200;
 
-// page, its API requests at most
+// page, its API requests at most. Each row is one more since GB-42: the
+// header's fetch of origin on open (POST /api/remotes/origin/fetch?quiet=1),
+// once a page load, after the page painted. The e2e board's origin can't
+// be read, so it fails at once, and still counts
 const budgets: [string, number][] = [
-  ['/#/', 13], // 8 every page asks (board, config, fields, me, people, state, sync, inbox), the board kept (the snapshot: a 304 once kept, ADR 0023), the list's ids, the filters' 2 label counts, the closed count
-  ['/#/issues/{id}', 13], // the issue, its cycle, follow, the uploads' settings
-  ['/#/inbox', 8],
-  ['/#/work?who=team', 9],
-  ['/#/settings', 16], // its sections' sources: datastore, forges, project, the guide (one Markdown), 2 dry runs of the file
-  ['/#/releases', 9], // local first, then fetched: 2
+  ['/#/', 14], // 9 every page asks (board, config, fields, me, people, state, sync, inbox, origin's fetch), the board kept (the snapshot: a 304 once kept, ADR 0023), the list's ids, the filters' 2 label counts, the closed count
+  ['/#/issues/{id}', 14], // the issue, its cycle, follow, the uploads' settings
+  ['/#/inbox', 9],
+  ['/#/work?who=team', 10],
+  ['/#/settings', 17], // its sections' sources: datastore, forges, project, the guide (one Markdown), 2 dry runs of the file
+  ['/#/releases', 10], // local first, then fetched: 2
 ];
 
 test('each page asks for no more than its budget, nothing twice, its files compressed', async ({ browser, request, baseURL }) => {

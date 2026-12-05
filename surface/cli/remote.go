@@ -19,7 +19,7 @@ func newFetch() *cobra.Command {
 	return &cobra.Command{
 		Use:   "fetch [remote]",
 		Short: "Fetch the remote's board and say what waits, changing nothing here",
-		Long: `Fetch the remote's issues and people (origin by default) into their
+		Long: `Fetch the remote's issues, people and release records (origin by default) into their
 copies here, refs/board-remotes/<remote>/, and say what a pull would
 receive and a push would send. Nothing of this clone's board changes:
 git board pull merges them.`,
@@ -31,12 +31,12 @@ git board pull merges them.`,
 			}
 			defer b.Close()
 			remote := remoteArg(args)
-			is, ps, err := b.Fetch(cmd.Context(), remote)
+			w, err := b.Fetch(cmd.Context(), remote)
 			if err != nil {
 				return err
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "%s: issues %d to receive, %d to send; people %d to receive, %d to send\n",
-				remote, is.Receive, is.Send, ps.Receive, ps.Send)
+			fmt.Fprintf(cmd.OutOrStdout(), "%s: issues %d to receive, %d to send; people %d to receive, %d to send; releases %d to receive, %d to send\n",
+				remote, w.Issues.Receive, w.Issues.Send, w.People.Receive, w.People.Send, w.Releases.Receive, w.Releases.Send)
 			return nil
 		},
 	}

@@ -1,7 +1,7 @@
 // Run with: node --test src/ways.test.ts
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { aheadWords, remoteWords, reportWords, runWords, stepWords, tallyGroups, tallyWords } from './ways.ts';
+import { aheadWords, remoteWords, reportWords, runWords, stepWords, tallyGroups, tallyWords, waitTotal, waitWords } from './ways.ts';
 
 test('what a fetch found waiting, and what a pull or a push did', () => {
   assert.equal(aheadWords({ send: 3, receive: 0 }, 'issue'), '3 issues to send · 0 to receive');
@@ -9,6 +9,15 @@ test('what a fetch found waiting, and what a pull or a push did', () => {
   assert.equal(remoteWords({ remote: 'origin', action: 'fetch' }), 'Up to date');
   assert.equal(remoteWords({ remote: 'origin', action: 'push', note: 'numbered CO2-12' }), 'Pushed: numbered CO2-12');
   assert.equal(remoteWords({ remote: 'origin', action: 'pull' }), 'Pulled');
+});
+
+test('what waits on a remote, release records counted', () => {
+  const r = { remote: 'origin', action: 'fetch' as const, issues: { send: 1, receive: 2 }, people: { send: 0, receive: 0 }, releases: { send: 0, receive: 1 } };
+  assert.deepEqual(waitTotal(r), { receive: 3, send: 1 });
+  assert.equal(waitWords(r), '3 to receive · 1 to send');
+  assert.equal(waitWords({ ...r, issues: { send: 0, receive: 0 }, releases: { send: 2, receive: 0 } }), '2 to send');
+  assert.equal(waitWords(null), '');
+  assert.equal(remoteWords(r), '1 issue to send · 2 to receive; 0 people to send · 0 to receive; 0 release records to send · 1 to receive');
 });
 
 test('a run’s steps and counts', () => {

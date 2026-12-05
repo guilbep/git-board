@@ -25,15 +25,17 @@ var ErrUnknownSigner = errors.New("unknown signer")
 
 // SigningKey is the key that signs this clone's results: git's
 // user.signingkey, a path to an SSH key, private or public (ssh-keygen
-// then finds the private one beside it, or in the agent).
+// then finds the private one beside it, or in the agent), or a public key
+// written in the config, `key::ssh-ed25519 AAAA…` (SignAs then asks the
+// agent, as git does).
 func SigningKey(ctx context.Context, dir string) (string, error) {
 	out, _ := git(ctx, dir, nil, "config", "--get", "user.signingkey")
 	key := strings.TrimSpace(string(out))
 	switch {
 	case key == "":
 		return "", errors.New("set git's user.signingkey to the SSH key that signs your commits")
-	case strings.HasPrefix(key, "key::"), strings.HasPrefix(key, "ssh-"):
-		return "", errors.New("user.signingkey holds a key, not a path to one: git-board signs with a key file")
+	case literal(key) != "":
+		return key, nil
 	}
 	if rest, ok := strings.CutPrefix(key, "~/"); ok {
 		home, err := os.UserHomeDir()
@@ -51,12 +53,27 @@ func Sign(ctx context.Context, keyFile string, payload []byte) (string, error) {
 	return SignAs(ctx, Namespace, keyFile, payload)
 }
 
-// SignAs is Sign in another namespace.
+// SignAs is Sign in another namespace. keyFile is a path, or a literal
+// public key as SigningKey gives it: git's way, the key written to a
+// temporary file and `-U`, so ssh-keygen signs with the agent's private key.
 func SignAs(ctx context.Context, namespace, keyFile string, payload []byte) (string, error) {
 	// a key with a passphrase and no agent would wait on the terminal
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	out, err := sshKeygen(ctx, payload, "-Y", "sign", "-n", namespace, "-f", keyFile)
+	args := []string{"-Y", "sign", "-n", namespace, "-f", keyFile}
+	if pub := literal(keyFile); pub != "" {
+		tmp, err := os.MkdirTemp("", "git-board-sign-")
+		if err != nil {
+			return "", err
+		}
+		defer os.RemoveAll(tmp)
+		f := filepath.Join(tmp, "key.pub")
+		if err := os.WriteFile(f, []byte(pub+"\n"), 0o600); err != nil {
+			return "", err
+		}
+		args = []string{"-Y", "sign", "-n", namespace, "-f", f, "-U"}
+	}
+	out, err := sshKeygen(ctx, payload, args...)
 	if err != nil {
 		return "", err
 	}
@@ -104,6 +121,18 @@ func VerifyAs(ctx context.Context, namespace string, signers, payload []byte, si
 		return "", fmt.Errorf("bad signature by %s: %w", principal, err)
 	}
 	return principal, nil
+}
+
+// literal is the public key a user.signingkey value holds in itself,
+// `key::ssh-…` or a bare `ssh-…` as git reads it, or "" for a path.
+func literal(key string) string {
+	if rest, ok := strings.CutPrefix(key, "key::"); ok {
+		return rest
+	}
+	if strings.HasPrefix(key, "ssh-") {
+		return key
+	}
+	return ""
 }
 
 func sshKeygen(ctx context.Context, stdin []byte, args ...string) ([]byte, error) {

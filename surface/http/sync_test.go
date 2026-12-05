@@ -34,7 +34,7 @@ func TestSyncAndRemotes(t *testing.T) {
 		t.Fatalf("push = %+v", r)
 	}
 	r = want[remoteRes](t, a.do("POST", "/api/remotes/origin/fetch", nil), 200)
-	if r.Issues == nil || r.Issues.Receive != 0 || r.Issues.Send != 0 {
+	if r.Waiting == nil || r.Issues.Receive != 0 || r.Issues.Send != 0 {
 		t.Fatalf("fetch after a push = %+v", r)
 	}
 	if e := want[apiError](t, a.do("POST", "/api/remotes/nope/pull", nil), 500); e.Message == "" {
@@ -78,6 +78,32 @@ func TestSyncAndRemotes(t *testing.T) {
 	page := want[issuePage](t, a.do("GET", "/api/issues?filter=T-1", nil), 200)
 	if page.Total != 1 {
 		t.Fatalf("T-1 = %+v", page)
+	}
+}
+
+// The page's fetch on open (GB-42): ?quiet=1 says what waits on origin,
+// release records too, and a remote that can't be read fails at once.
+func TestQuietFetch(t *testing.T) {
+	t.Parallel()
+	dir, _ := newBoard(t)
+	origin := filepath.Join(t.TempDir(), "origin.git")
+	gitRun(t, "", "init", "-q", "--bare", origin)
+	gitRun(t, dir, "remote", "add", "origin", origin)
+	gitRun(t, dir, "remote", "add", "gone", filepath.Join(t.TempDir(), "nothing-here.git"))
+	a := newAPI(t, dir)
+	want[remoteRes](t, a.do("POST", "/api/remotes/origin/push", nil), 200)
+	// another clone's issue and release record, on origin alone
+	empty := strings.TrimSpace(gitRun(t, origin, "hash-object", "-t", "tree", "--stdin"))
+	c := strings.TrimSpace(gitRun(t, origin, "commit-tree", empty, "-m", "elsewhere"))
+	gitRun(t, origin, "update-ref", "refs/board/issue/"+strings.Repeat("a", 40), c)
+	gitRun(t, origin, "update-ref", "refs/board/release/"+strings.Repeat("b", 40), c)
+
+	r := want[remoteRes](t, a.do("POST", "/api/remotes/origin/fetch?quiet=1", nil), 200)
+	if r.Waiting == nil || r.Issues.Receive != 1 || r.Releases.Receive != 1 || r.Issues.Send != 0 || r.Releases.Send != 0 {
+		t.Fatalf("a quiet fetch = %+v", r.Waiting)
+	}
+	if e := want[apiError](t, a.do("POST", "/api/remotes/gone/fetch?quiet=1", nil), 500); e.Message == "" {
+		t.Fatalf("a remote that can't be read = %+v", e)
 	}
 }
 
