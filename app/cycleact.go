@@ -197,6 +197,9 @@ func (b *Board) gateAct(ctx context.Context, cur CycleView, a CycleAct) error {
 		if ev.Risk == "structural" {
 			return usagef("the plan's gate is approved on the forge")
 		}
+		if ev.Plan == nil {
+			return usagef("no plan file names this issue: write the plan first")
+		}
 		body, meta["plan:approve"], meta["cycle:step"] = "Plan approved", "1", "plan"
 		if c := cmp.Or(ev.Head, ev.PlanHead); c != "" {
 			meta["plan:commit"] = c
@@ -252,6 +255,10 @@ func (b *Board) gateAct(ctx context.Context, cur CycleView, a CycleAct) error {
 		if err := b.signoffProof(ctx, ev, a.Why); err != nil {
 			return err
 		}
+		// every criterion checked, or a reason: as a run is asked for
+		if n := unchecked(ev); n > 0 && strings.TrimSpace(a.Why) == "" {
+			return errUnproven("%d of %d acceptance criteria not checked; sign off with a reason to override", n, len(ev.Criteria))
+		}
 		body, meta["signoff:status"] = "Signed off "+ev.Status+at(ev.Head), ev.Status
 		if ev.Head != "" {
 			meta["signoff:commit"] = ev.Head
@@ -294,6 +301,17 @@ func (b *Board) gateAct(ctx context.Context, cur CycleView, a CycleAct) error {
 		}
 	}
 	return nil
+}
+
+// unchecked counts the acceptance criteria no check names.
+func unchecked(ev cycle.Input) int {
+	n := 0
+	for i := range ev.Criteria {
+		if !slices.ContainsFunc(ev.Checks, func(c cycle.Check) bool { return c.Index == i }) {
+			n++
+		}
+	}
+	return n
 }
 
 // signoffProof refuses a sign-off nothing proves, unless why says why:
