@@ -69,6 +69,7 @@ test('a board kept in Markdown copies back into git before it keeps git, saying 
   await expect(notes).toContainText('from the Markdown folder into git, with the same ids');
   await expect(notes).toContainText('The Markdown folder is left as it is.');
   await expect(notes).toContainText('A hand edit in a .md file that no write has read in yet stays behind.');
+  await expect(notes).toContainText('Change any issue on the board first');
   await expect(page.getByRole('button', { name: 'Copy the board from the Markdown folder' })).toBeVisible();
   await page.getByRole('button', { name: 'Keep the board here' }).click();
   await expect(page.getByText('The board is kept in git from now on.')).toBeVisible();

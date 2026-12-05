@@ -168,7 +168,8 @@ func TestDatastoreChoose(t *testing.T) {
 
 // Route 29 from the page: an issue written only in Markdown comes back
 // to git with a copy from "kept", the datastore the clone names, before
-// it chooses git again. From git, "kept" into git is refused.
+// it chooses git again, and from the forges' copy too. From git, "kept"
+// into git is refused.
 func TestDatastoreCopyBack(t *testing.T) {
 	t.Parallel()
 	dir, _ := newBoard(t)
@@ -188,6 +189,9 @@ func TestDatastoreCopyBack(t *testing.T) {
 	if got := want[threadBody](t, a.do("GET", "/api/issues/"+made.ID, nil), 200); got.Title != "Written in Markdown" {
 		t.Fatalf("in git: %+v", got)
 	}
+	// the forges' copy is a source too: the page offers it
+	want[keptRes](t, a.do("PUT", "/api/datastore", map[string]any{"value": "forge"}), 200)
+	want[copiedRes](t, a.do("POST", "/api/datastore/copy", map[string]any{"from": "kept", "to": "git"}), 200)
 }
 
 // Route 56: the default file, written once; never over one that is there.

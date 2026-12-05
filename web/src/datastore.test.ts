@@ -58,6 +58,7 @@ test('the copy goes from where the board is kept into the one chosen, never into
   assert.equal(canCopy('git', 'forge'), false);
   assert.equal(copyFrom('markdown'), 'Copy the board from the Markdown folder');
   assert.equal(copyFrom('git'), 'Copy the board from git');
+  assert.equal(copyFrom('forge'), 'Copy the board from the forges’ copy');
 });
 
 test('the notes say what goes and what stays, and from Markdown the hand edit not read in yet', () => {

@@ -79,7 +79,7 @@ export function canCopy(from: StoreKind, to: StoreKind): boolean {
   return from !== to && to !== 'forge';
 }
 
-const copyNames: Record<StoreKind, string> = { git: 'git', postgres: 'PostgreSQL', markdown: 'the Markdown folder', forge: 'the copy of the forges' };
+const copyNames: Record<StoreKind, string> = { git: 'git', postgres: 'PostgreSQL', markdown: 'the Markdown folder', forge: 'the forges’ copy' };
 
 // copyFrom is what the copy button says.
 export function copyFrom(from: StoreKind): string {
@@ -88,14 +88,15 @@ export function copyFrom(from: StoreKind): string {
 
 // copyNotes are what the page says before a copy from from into to:
 // what goes, what stays, and, from Markdown, the hand edit a write has
-// not read in (only a write reads the files in: mdfiles' Writing).
+// not read in (only an issue write or a sync reads the files in:
+// mdfiles' Writing; opening the board reads none).
 export function copyNotes(from: StoreKind, to: StoreKind): string[] {
   const src = copyNames[from];
   const notes = [
-    `Every issue with its comments, every person and every sync record goes from ${src} into ${copyNames[to]}, with the same ids. What is there already is left alone.`,
+    `Every issue with its comments, every person and every record goes from ${src} into ${copyNames[to]}, with the same ids. What is there already is left alone.`,
     `${src.charAt(0).toUpperCase()}${src.slice(1)} is left as it is.`,
   ];
-  if (from === 'markdown') notes.push('A hand edit in a .md file that no write has read in yet stays behind. Make one change on the board first, any change: it reads every edited file in.');
+  if (from === 'markdown') notes.push('A hand edit in a .md file that no write has read in yet stays behind. Change any issue on the board first: that write reads every edited file in.');
   return notes;
 }
 
