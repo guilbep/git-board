@@ -41,7 +41,14 @@ git-bug](docs/guide/forges.md#leaving-git-bug)).
 
 ## Install
 
-git-board embeds its web app, so it is installed from a clone:
+On Linux or macOS, install the latest release's binary, its checksum checked
+([Install](docs/manual/install.md#with-the-install-script)):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/guilbep/git-board/main/install.sh | sh
+```
+
+Or install it from a clone:
 
 ```bash
 git clone https://github.com/guilbep/git-board.git

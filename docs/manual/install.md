@@ -4,6 +4,30 @@ git-board is one binary: the command line, a terminal UI, a web server and
 its web app inside. Installed as `git-board` on your `PATH`, git also runs
 it as `git board`.
 
+## With the install script
+
+On Linux or macOS, run:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/guilbep/git-board/main/install.sh | sh
+```
+
+The script needs `curl` or `wget`, and `sha256sum` or `shasum`. It finds
+your system and your architecture. It downloads the latest release's
+archive and its `checksums.txt` from GitHub. It checks the archive's
+SHA-256 sum, then puts `git-board` in `~/.local/bin`. If that directory is
+not on your `PATH`, the script says so and gives the line to add.
+
+To pick the version or the directory, give options after `sh -s --`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/guilbep/git-board/main/install.sh | sh -s -- -v v0.14.2 -d ~/bin
+```
+
+If the download fails or the sum is wrong, the script stops and installs
+nothing. On Windows, download the `.zip` from the
+[releases page](https://github.com/guilbep/git-board/releases).
+
 ## From a clone
 
 ```sh

@@ -308,3 +308,30 @@ func mustGet(t *testing.T, s *issues.Service, id string) kernel.Entity[issues.St
 	}
 	return e
 }
+
+// A review comment is the pull request's: the sync sends it once and never
+// its edits, so the server refuses an edit (d5ab20ce). A plain comment
+// next to it is edited.
+func TestEditTextRefusesAReviewComment(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s, _ := undoBoard(t)
+	is, err := s.New(ctx, issues.NewReq{Title: "First", Body: "body"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rc, _, err := s.CommentMeta(ctx, is.ID, "Reads well", map[string]string{"review:state": "APPROVE"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.EditText(ctx, is.ID, rc, "Reads badly", ""); !errors.Is(err, issues.ErrUsage) {
+		t.Fatalf("an edit of a review comment: %v, want a refusal", err)
+	}
+	c, _, err := s.Comment(ctx, is.ID, "plain")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.EditText(ctx, is.ID, c, "plain, edited", ""); err != nil {
+		t.Fatal(err)
+	}
+}

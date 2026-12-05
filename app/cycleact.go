@@ -200,6 +200,10 @@ func (b *Board) gateAct(ctx context.Context, cur CycleView, a CycleAct) error {
 		if ev.Plan == nil {
 			return usagef("no plan file names this issue: write the plan first")
 		}
+		// low risk or approved already: the step waits for the start
+		if err := may(cur.Cycle, a.Action); err != nil {
+			return err
+		}
 		body, meta["plan:approve"], meta["cycle:step"] = "Plan approved", "1", "plan"
 		if c := cmp.Or(ev.Head, ev.PlanHead); c != "" {
 			meta["plan:commit"] = c
