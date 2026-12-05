@@ -27,6 +27,11 @@ expect to delete an issue or a comment.
 An entity's state is what its operations add up to, applied in one
 order. Nothing else is stored: no snapshot and no cache.
 
+This model comes from [git-bug](https://github.com/git-bug/git-bug):
+entities as logs of operations, written in packs that a Lamport clock
+orders. git-board keeps the model in a core of its own
+([ADR 0003](0003-own-core-instead-of-git-bug.md)).
+
 - There are four kinds: `issue`, `person`, `sync` and `release`.
 - An operation is `{kind, author, time, origin?, data}`. Its `time` is for
   people, and never orders.

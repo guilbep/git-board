@@ -11,6 +11,10 @@ holds one pack of operations and a clock. This page gives the exact format,
 the order of the operations, and how heads merge, refs move, and clones
 fetch and push.
 
+The model comes from [git-bug](https://github.com/git-bug/git-bug):
+entities as logs of operations, in packs that a Lamport clock orders.
+This page is in git-board's own words, and git-bug cannot read these refs.
+
 The core works only in SHA-1 repositories, as go-git v5, which it reads git
 with, has no other object format. Every hash here is 40 lowercase hex
 digits.
