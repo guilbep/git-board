@@ -45,7 +45,11 @@ the [PRD][prd] where it was decided.
 - An operation pulled from a forge says where it came from, as a field.
   ([PRD][model])
 - Every field is a label, `ns:value`, assignees included. The forges get
-  labels, never their own fields. ([PRD][model])
+  labels, never their own fields. ([PRD][model]) Since 2026-11-01 each
+  field has a home on each forge, `[forges.<name>.fields.<field>] to`.
+  The sync writes labels, scoped labels, assignees and Project columns
+  only. A field with another home stays in git-board alone on that forge
+  ([ADR 0008](../adr/0008-sync-state-in-the-data-model.md), section 5).
 - One exception: `assignee:` labels become the forge's own assignees,
   always. ([PRD][model])
 - Acceptance criteria stay text, a task list in the description. The core
