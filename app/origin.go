@@ -130,7 +130,11 @@ func (b *Board) pullCheck(ctx context.Context, remote string) (string, error) {
 		return "", err
 	}
 	if ours != "" && ours != theirs && b.behind(ctx, theirs, ours) {
-		return note + "; would send refs/board/seq: numbers " + remote + " hasn't", nil
+		seq := "would send refs/board/seq: numbers " + remote + " hasn't"
+		if note == "" {
+			return seq, nil
+		}
+		return note + "; " + seq, nil
 	}
 	return note, nil
 }
@@ -138,7 +142,8 @@ func (b *Board) pullCheck(ctx context.Context, remote string) (string, error) {
 // Words is what waits, in the words the page gives a fetch
 // (web/src/ways.ts, remoteWords): "2 issues to send · 1 to receive;
 // 1 release record to send · 0 to receive". A kind with nothing waiting
-// is left out. Nothing waiting at all is "up to date".
+// is left out. Nothing waiting at all is no words, as a check said
+// before (the recordings of sync --check).
 func (w Waiting) Words() string {
 	var parts []string
 	for _, k := range []struct {
@@ -153,9 +158,6 @@ func (w Waiting) Words() string {
 			name = k.one
 		}
 		parts = append(parts, fmt.Sprintf("%d %s to send · %d to receive", k.a.Send, name, k.a.Receive))
-	}
-	if len(parts) == 0 {
-		return "up to date"
 	}
 	return strings.Join(parts, "; ")
 }

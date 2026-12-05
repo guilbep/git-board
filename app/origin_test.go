@@ -261,7 +261,7 @@ func TestCheckSaysWhatWaits(t *testing.T) {
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	if pull != "up to date" {
+	if pull != "" {
 		t.Fatalf("the check's git step once pulled and pushed = %q", pull)
 	}
 }
