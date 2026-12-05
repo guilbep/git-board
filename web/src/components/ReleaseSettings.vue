@@ -104,7 +104,7 @@
             overlay there gets the image tags and the version. Images built, every target needs a registry for them.
           </p>
 
-          <details class="rls-more" :open="binaries.length > 0">
+          <details class="rls-more" :open="binaries.length > 0 || !!draft.value.value.build">
             <summary>Binaries <span class="rls-count">{{ binaries.length }}</span></summary>
             <ConfigRows :rows="binaries" add-label="Add a main package" @update="set('binaries', $event)" @add="set('binaries', [...binaries, './cmd/…'])">
               <template #row="{ row, set }">
@@ -115,6 +115,11 @@
               Main packages built per platform and published as archives on the forge's release. A table with binaries and no
               environments is enabled: finals only, deployed nowhere.
             </p>
+            <label class="rls-field">
+              <span>Build the archives with</span>
+              <input :value="draft.value.value.build" class="rls-input" placeholder="empty: the Go builds. e.g. make dist" spellcheck="false" aria-label="The build command" @input="set('build', inputValue($event))" />
+              <small class="rls-note">Run with sh in a clean checkout of the tag, after the tag is pushed. Nothing is installed there: the command installs what it needs, such as <code>(cd web &amp;&amp; npm ci) &amp;&amp; make dist</code>. It leaves the archives in <code>dist/</code>.</small>
+            </label>
           </details>
 
           <ConfigSaveBar
@@ -166,6 +171,7 @@ type Release = {
   chartRegistry: string;
   deploy: DeployRow[];
   binaries: string[];
+  build: string;
 };
 
 const modelError = configModelError;
@@ -183,11 +189,12 @@ const draft = new SectionDraft<Release>(
     chartRegistry: m.release.chart?.registry ?? '',
     deploy: (m.release.deploy ?? []).map((t) => ({ ...t })),
     binaries: [...(m.release.binaries ?? [])],
+    build: m.release.build ?? '',
   }),
   (a, b) => JSON.stringify(a) !== JSON.stringify(b),
   (value) => {
     // the keys this form doesn't show (version_values, builder,
-    // platforms, build) go back as the file has them: the writer drops a
+    // platforms) go back as the file has them: the writer drops a
     // key left out
     const r: ConfigRelease = {
       ...configModel.value?.release,
@@ -200,6 +207,7 @@ const draft = new SectionDraft<Release>(
       images: value.images.filter((i) => i.name.trim()),
       deploy: value.deploy.filter((t) => t.repo.trim()),
       binaries: value.binaries.filter((b) => b.trim()),
+      build: value.build.trim() || undefined,
     };
     if (value.chartPath.trim() || value.chartRegistry.trim()) {
       r.chart = { path: value.chartPath.trim(), registry: value.chartRegistry.trim() };

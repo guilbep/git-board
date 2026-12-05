@@ -223,6 +223,37 @@ func TestBinariesDraftHasNoChecks(t *testing.T) {
 	}
 }
 
+// A build that fails after the tag is pushed fails the cut with the tag
+// returned and nothing published: the release lacks everything, and
+// Finish, once the build is fixed, publishes and records it.
+func TestFailedBuildAfterTagThenFinish(t *testing.T) {
+	r, tools, fx, c := binariesApp(t)
+	r.Cfg.Build = "echo no node_modules >&2; exit 1"
+	tg, err := r.Cut(ctx, ship.Cut{Version: releases.Version{Major: 1}, Final: true})
+	if err == nil || !strings.Contains(err.Error(), "no node_modules") || tg.Name != "v1.0.0" || len(tools.Published) != 0 {
+		t.Fatalf("cut = %+v, %v, published %v", tg, err, tools.Published)
+	}
+	if tags, _ := ship.ReleaseTags(ctx, fx.App); len(tags) != 1 || tags[0].Name != "v1.0.0" {
+		t.Fatalf("tags %+v: the tag is pushed before the build", tags)
+	}
+	if st, err := r.Status(ctx); err != nil || len(st.Releases) != 1 || len(st.Releases[0].Missing) == 0 {
+		t.Fatalf("status %+v, %v: the release lacks what the build makes", st.Releases, err)
+	}
+	r.Cfg.Build = `mkdir -p dist && echo "$VERSION" > dist/app.txt`
+	if _, err := r.Finish(ctx, "v1.0.0"); err != nil {
+		t.Fatal(err)
+	}
+	if len(tools.Published) != 1 || !slices.Equal(base(tools.Published[0].Files), []string{"app.txt", "checksums.txt"}) {
+		t.Errorf("published %+v", tools.Published)
+	}
+	if st, err := r.Status(ctx); err != nil || len(st.Releases) != 1 || len(st.Releases[0].Missing) != 0 {
+		t.Errorf("status %+v, %v: nothing missing once finished", st.Releases, err)
+	}
+	if rec, ok, _ := r.B.For(ctx, c); !ok || len(rec.Published) != 1 || rec.Published[0].Name != "app.txt" {
+		t.Errorf("record %+v", rec)
+	}
+}
+
 // A cut that stopped after its tag left no record: the release says what
 // it lacks, so the page offers Finish. A tag from before git-board with no
 // record says nothing.

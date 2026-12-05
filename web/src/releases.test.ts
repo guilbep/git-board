@@ -230,7 +230,7 @@ test('releaseSource says how a tag came to exist', () => {
   assert.deepEqual(releaseSource(at(rec([{ tag: 'v1.0.0-rc.1', source: 'cut' }]))), { source: '', text: 'Alice' });
   // what the project expects and the record lacks is said, with the fix
   assert.equal(releaseSource({ ...at(rec([forge])), missing: ['the archives'] }).warn,
-    'Made on the forge: this project expects the archives, and the record has none. Finish, or git-board release cut v1.0.0, makes them.');
+    'Made on the forge: this project expects the archives, and the record has none. Finish makes them.');
   assert.match(releaseSource({ ...row('v1.0.0'), missing: ['the chart'] }).warn ?? '', /^Incomplete: this project expects the chart/);
   assert.equal(releaseSource({ ...at(rec([forge])), missing: [] }).warn, undefined);
 });

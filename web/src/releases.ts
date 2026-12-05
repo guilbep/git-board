@@ -272,7 +272,7 @@ export function releaseSource(r: ReleaseRow): ReleaseSource {
   const s = source(r);
   const missing = r.missing ?? [];
   if (missing.length) {
-    s.warn = `${s.source === 'forge' ? 'Made on the forge' : 'Incomplete'}: this project expects ${missing.join(', ')}, and the record has none. Finish, or git-board release cut ${r.tag.name}, makes them.`;
+    s.warn = `${s.source === 'forge' ? 'Made on the forge' : 'Incomplete'}: this project expects ${missing.join(', ')}, and the record has none. Finish makes them.`;
   }
   return s;
 }
