@@ -311,6 +311,18 @@ export interface RemoteResult {
   releases?: Ahead; // release records
 }
 
+// a board started over between this clone and a remote (route 75): take,
+// this clone takes the remote's board; give, the remote takes this
+// clone's. The old board is kept in the bundle at backup.
+export interface StartOverReport {
+  remote: string;
+  way: 'take' | 'give';
+  deleted: number; // refs deleted, or moved to the remote's
+  backup?: string;
+  me: boolean; // board.me was unset: its person is gone
+  warn?: string; // the publish guard's warning of a give
+}
+
 export interface Numbered {
   where?: string;
   numbered: number;

@@ -356,3 +356,126 @@ func TestSyncStop(t *testing.T) {
 	want[Run](t, a.do("POST", "/api/sync", map[string]any{"scope": "forges", "dry_run": true}), 202)
 	want[none](t, a.do("DELETE", "/api/sync", nil), 202)
 }
+
+// Starting over from the page (route 75): take makes this clone's board
+// origin's, give makes origin's board this clone's, each with the old
+// board in a bundle, and each refused where the CLI refuses.
+func TestStartOver(t *testing.T) {
+	t.Parallel()
+	open := func(dir string) *app.Board {
+		b, err := app.Open(ctx, dir, app.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	refs := func(dir, prefix string) string {
+		return strings.TrimSpace(gitRun(t, dir, "for-each-ref", "--format=%(refname)", prefix))
+	}
+	bundled := func(path string) {
+		t.Helper()
+		if _, err := os.Stat(path); path == "" || err != nil {
+			t.Fatalf("the bundle %q: %v", path, err)
+		}
+	}
+
+	// take: another clone started over and gave origin its empty board
+	dir, _ := newBoard(t)
+	origin := filepath.Join(t.TempDir(), "origin.git")
+	gitRun(t, "", "init", "-q", "--bare", origin)
+	gitRun(t, dir, "remote", "add", "origin", origin)
+	a := newAPI(t, dir)
+	want[remoteRes](t, a.do("POST", "/api/remotes/origin/push", nil), 200)
+	other := filepath.Join(t.TempDir(), "other")
+	gitRun(t, "", "clone", "-q", origin, other)
+	ob := open(other)
+	if _, err := ob.Pull(ctx, "origin"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ob.ResetHard(ctx, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ob.PushPrune(ctx, "origin"); err != nil {
+		t.Fatal(err)
+	}
+	ob.Close()
+	if e := want[apiError](t, a.do("POST", "/api/remotes/origin/fetch", nil), 500); !strings.Contains(e.Message, "origin's board was started over") {
+		t.Fatalf("a fetch after origin started over = %+v", e)
+	}
+	if e := want[apiError](t, a.do("POST", "/api/remotes/origin/start-over", map[string]any{"way": "both"}), 400); e.Field != "way" {
+		t.Fatalf("a way that isn't = %+v", e)
+	}
+	if e := want[apiError](t, a.do("POST", "/api/remotes/nope/start-over", map[string]any{"way": "take"}), 500); !strings.Contains(e.Message, `no remote "nope"`) {
+		t.Fatalf("a remote that isn't = %+v", e)
+	}
+	before := want[snapshotRes](t, a.do("GET", "/api/snapshot", nil), 200)
+	if len(before.Issues) == 0 {
+		t.Fatal("no issue in the snapshot before take")
+	}
+	a.s.runMu.Lock()
+	a.s.run = &Run{ID: "1", State: "running"}
+	a.s.runMu.Unlock()
+	if e := want[apiError](t, a.do("POST", "/api/remotes/origin/start-over", map[string]any{"way": "take"}), 409); e.Code != "busy" {
+		t.Fatalf("while a sync runs = %+v", e)
+	}
+	a.s.runMu.Lock()
+	a.s.run.State = "done"
+	a.s.runMu.Unlock()
+	r := want[startOverRes](t, a.do("POST", "/api/remotes/origin/start-over", map[string]any{"way": "take"}), 200)
+	if r.Deleted == 0 || !r.Me || r.Warn != "" {
+		t.Fatalf("take = %+v", r)
+	}
+	bundled(r.Backup)
+	if got := refs(dir, "refs/board/issue/"); got != "" {
+		t.Fatalf("the issues after take: %s", got)
+	}
+	if page := want[issuePage](t, a.do("GET", "/api/issues?filter=is:open", nil), 200); page.Total != 0 {
+		t.Fatalf("the board served after take = %+v", page)
+	}
+	// the page's board: the snapshot it takes again on the config event
+	if after := want[snapshotRes](t, a.do("GET", "/api/snapshot", nil), 200); len(after.Issues) != 0 || after.Stamp == before.Stamp {
+		t.Fatalf("the snapshot after take = %d issues, stamp %q (before %q)", len(after.Issues), after.Stamp, before.Stamp)
+	}
+	if m := want[meRes](t, a.do("GET", "/api/me", nil), 200); m.Me != nil {
+		t.Fatalf("me after take = %+v", m.Me)
+	}
+	want[remoteRes](t, a.do("POST", "/api/remotes/origin/fetch", nil), 200)
+	// origin has this clone's start-over already: nothing to give
+	if e := want[apiError](t, a.do("POST", "/api/remotes/origin/start-over", map[string]any{"way": "give"}), 500); !strings.Contains(e.Message, "origin has this clone's start-over already") {
+		t.Fatalf("give with origin's mark = %+v", e)
+	}
+
+	// give: this clone started over, origin still holds the old board
+	dir2, _ := newBoard(t)
+	origin2 := filepath.Join(t.TempDir(), "origin.git")
+	gitRun(t, "", "init", "-q", "--bare", origin2)
+	gitRun(t, dir2, "remote", "add", "origin", origin2)
+	a2 := newAPI(t, dir2)
+	want[remoteRes](t, a2.do("POST", "/api/remotes/origin/push", nil), 200)
+	if e := want[apiError](t, a2.do("POST", "/api/remotes/origin/start-over", map[string]any{"way": "give"}), 500); !strings.Contains(e.Message, "this clone's board didn't start over") {
+		t.Fatalf("give on a clone that didn't start over = %+v", e)
+	}
+	if refs(origin2, "refs/board/issue/") == "" {
+		t.Fatal("a refused give changed origin")
+	}
+	b2 := open(dir2)
+	if _, err := b2.ResetHard(ctx, ""); err != nil {
+		t.Fatal(err)
+	}
+	b2.Close()
+	if e := want[apiError](t, a2.do("POST", "/api/remotes/origin/pull", nil), 500); !strings.Contains(e.Message, "this clone's board was started over") {
+		t.Fatalf("a pull before the give = %+v", e)
+	}
+	r = want[startOverRes](t, a2.do("POST", "/api/remotes/origin/start-over", map[string]any{"way": "give"}), 200)
+	if r.Deleted == 0 || r.Way != "give" || r.Me {
+		t.Fatalf("give = %+v", r)
+	}
+	bundled(r.Backup)
+	if got := refs(origin2, "refs/board/issue/") + refs(origin2, "refs/board/person/"); got != "" {
+		t.Fatalf("origin's board after give: %s", got)
+	}
+	if refs(origin2, "refs/board/reset") == "" {
+		t.Fatal("origin has no reset's mark after give")
+	}
+	want[remoteRes](t, a2.do("POST", "/api/remotes/origin/pull", nil), 200)
+}

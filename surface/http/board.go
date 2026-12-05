@@ -86,6 +86,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	Route(mux, "POST /api/sync", s.startSync)
 	Route(mux, "DELETE /api/sync", s.stopSync)
 	Route(mux, "POST /api/remotes/{name}/{action}", remote)
+	Route(mux, "POST /api/remotes/{name}/start-over", s.startOver)
 	Route(mux, "POST /api/numbers", numbers)
 	Route(mux, "PATCH /api/forges/{name}", s.patchForge)
 	Route(mux, "DELETE /api/forges/{name}", s.removeForge)

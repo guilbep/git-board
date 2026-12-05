@@ -447,6 +447,68 @@ func remote(ctx context.Context, r remoteReq) (remoteRes, error) {
 	return res, err
 }
 
+// startOverReq is route 75: a board started over between this clone and
+// a remote, settled from the page. take makes this clone's board the
+// remote's (git board reset --hard <remote>). give makes the remote's
+// board this clone's (git board push --prune).
+type startOverReq struct {
+	Name string `path:"name"`
+	Way  string `json:"way"`
+}
+
+// startOverRes is app.ResetReport: the refs deleted or moved, the bundle
+// that keeps the old board, board.me unset, the publish guard's warning.
+type startOverRes struct {
+	Remote  string `json:"remote"`
+	Way     string `json:"way"`
+	Deleted int    `json:"deleted"`
+	Backup  string `json:"backup,omitempty"`
+	Me      bool   `json:"me"`
+	Warn    string `json:"warn,omitempty"`
+}
+
+// startOver refuses while a sync runs, as a run does. The board then
+// opens again on the refs as they are now, and the pages hear a config
+// event.
+// ponytail: a sync started between the look and the reset still meets
+// ResetHard's own refusal (sync.Forget takes the sync's lock), not
+// PushPrune's. Take the sync's lock here if a give races a run.
+func (s *Server) startOver(ctx context.Context, r startOverReq) (startOverRes, error) {
+	res := startOverRes{Remote: r.Name, Way: r.Way}
+	if r.Way != "take" && r.Way != "give" {
+		return res, invalid("way", fmt.Errorf("way %q: take (this clone takes the remote's board) or give (the remote takes this clone's)", r.Way))
+	}
+	b := board(ctx)
+	s.runMu.Lock()
+	running := s.run != nil && s.run.State == "running"
+	s.runMu.Unlock()
+	if running || b.Syncing() {
+		return res, &app.Error{Class: app.Busy, Err: errors.New("a sync runs: try again once it ends")}
+	}
+	start := b.ResetHard
+	if r.Way == "give" {
+		start = b.PushPrune
+	}
+	rep, err := start(ctx, r.Name)
+	res.Deleted, res.Backup, res.Me, res.Warn = rep.Deleted, rep.Backup, rep.Me, rep.Warn
+	if rep.Backup != "" || err == nil { // the refs moved: the board opens again on them
+		if rerr := s.boards.reopen(ctx); rerr != nil {
+			return res, cmpErr(err, rerr)
+		}
+		s.pulls.Stale()
+		s.publish(ctx, Event{Kind: "config", By: clientOf(ctx)})
+	}
+	if err == nil { // the first open's refusal, if any, is settled
+		s.firstMu.Lock()
+		s.first = nil
+		s.firstMu.Unlock()
+	}
+	if err != nil && rep.Backup != "" { // written before the failure: say where
+		err = fmt.Errorf("%w (the old board is kept in %s)", err, rep.Backup)
+	}
+	return res, err
+}
+
 // addRemoteReq adds a git remote, from the Sync page: a name in the
 // path, its URL in the body.
 type addRemoteReq struct {

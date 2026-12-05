@@ -1,7 +1,7 @@
 // Where the board is kept, and its sync (docs/rewrite/api.md, routes 27 to
-// 38).
+// 38, and 75).
 import { call, enc, get, send } from './http.ts';
-import type { Copied, Datastore, Numbered, RemoteResult, SyncPart, SyncRun, SyncStatus } from './types.ts';
+import type { Copied, Datastore, Numbered, RemoteResult, StartOverReport, SyncPart, SyncRun, SyncStatus } from './types.ts';
 
 export function getDatastore(): Promise<Datastore> {
   return get('/api/datastore');
@@ -46,6 +46,13 @@ export function remoteAction(name: string, action: 'fetch' | 'pull' | 'push'): P
 // in the background, no act waiting on it
 export function quietFetch(name: string): Promise<RemoteResult> {
   return send('POST', `/api/remotes/${enc(name)}/fetch`, { query: { quiet: 1 }, background: true });
+}
+
+// a board started over, settled with a remote: take makes this clone's
+// board the remote's (git board reset --hard <remote>), give makes the
+// remote's board this clone's (git board push --prune)
+export function startOver(name: string, way: 'take' | 'give'): Promise<StartOverReport> {
+  return send('POST', `/api/remotes/${enc(name)}/start-over`, { body: { way } });
 }
 
 // a git remote, added from the page: the name (origin most of the time)

@@ -31,7 +31,14 @@ export const isNotFound = (e: unknown): e is ApiError => e instanceof ApiError &
 // ending becomes the page's own way, or goes.
 const pageWords: [RegExp, string][] = [
   [/: git board pull first$/, ': pull first, in Sync'],
-  [/; git board reset --hard first$/, ''], // no page starts a board over yet
+  // the reset guard (app/reset.go, ErrStartedOver): not always at the end,
+  // a check joins it with the steps after it
+  [/: git board reset --hard (\S+) takes it/g, ": Take $1's board, in Settings › Sync › Start over, takes it"],
+  [/: git board push --prune makes (\S+) match, git board reset --hard \S+ goes back to it/g,
+    ": Give $1 this board, in Settings › Sync › Start over, makes $1 match. Take $1's board goes back to it"],
+  // a give on a clone that didn't start over: the page empties no board,
+  // so the reason alone stays
+  [/; git board reset --hard first$/, ''],
   [/: run git board project sync to see the conflicts$/, ': sync the project, in Settings › Sync, to see the conflicts'],
   [/choose one \(git board me --new, Settings › You\), or pass --me \/ set GIT_BOARD_ME$/, 'choose one in Settings › You'],
   [/; git board delete \S+ deletes it$/, '; Delete, in its menu, deletes it'],

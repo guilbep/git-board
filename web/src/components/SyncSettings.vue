@@ -9,7 +9,10 @@
      it counts each part, and the person picks the parts Sync runs
      (docs/prd/config-fit.md, Part 2). Sync is confirmed first, with "allow
      creating" for creations a forge holds. #/settings/sync?add=1 opens
-     "Add a forge", for one no remote names. -->
+     "Add a forge", for one no remote names. Start over settles a board
+     started over on one side with origin (POST
+     /api/remotes/origin/start-over): take origin's, or give it this
+     clone's, each confirmed first. It asks nothing on open. -->
 <template>
   <div class="set-panel sy">
     <div class="sy-head">
@@ -113,7 +116,7 @@
         <span class="gb-hint">{{ run.dry_run ? 'A check: nothing was written.' : running ? 'Changes you make meanwhile are saved as you make them. It goes on if you leave this page.' : '' }}</span>
       </div>
       <SyncProgress v-if="running" :run="run" />
-      <p v-if="run.state === 'failed'" class="epfl-alert epfl-alert-danger" role="alert"><b>{{ run.dry_run ? 'The check' : 'The sync' }} stopped.</b> {{ run.error }}</p>
+      <p v-if="run.state === 'failed'" class="epfl-alert epfl-alert-danger" role="alert"><b>{{ run.dry_run ? 'The check' : 'The sync' }} stopped.</b> {{ forPage(run.error ?? '') }}</p>
       <p v-else-if="run.state === 'stopped'" class="gb-hint" role="status">{{ run.dry_run ? 'Stopped. Nothing was written.' : 'Stopped. What it wrote stays; the next sync goes on from there.' }}</p>
       <p v-else-if="run.report" class="gb-hint">{{ reportWords(run.report) }}</p>
       <SyncParts v-if="wholeCheck" v-model="parts" :run="run" :disabled="starting" />
@@ -145,6 +148,49 @@
     </section>
 
     <ProjectPanel />
+
+    <!-- a board started over on one side: a pull, a push and a check refuse
+         until both sides hold the same board (app/reset.go, the reset guard) -->
+    <details id="start-over" class="sy-startover" :open="startOverOpen">
+      <summary><h3 class="h5">Start over</h3></summary>
+      <p class="gb-note">
+        When this clone or {{ remote }} started its board over, a pull, a push and a check refuse until both hold the same board. Settle it here, on the git side alone: no forge and no GitHub Project is touched.
+        Each action first keeps the board it replaces in a bundle in the git directory.
+      </p>
+      <div class="sy-startover-acts">
+        <div v-for="a in startOverActs" :key="a.way" class="sy-startover-act">
+          <button type="button" class="epfl-btn epfl-btn-secondary" :disabled="!!startOverOff || running || !!startingOver" :title="startOverOff" @click="confirmStart = a.way">
+            {{ startingOver === a.way ? `${a.label}…` : a.label }}
+          </button>
+          <span class="gb-note">{{ a.when }}</span>
+        </div>
+      </div>
+      <p v-if="startOverError" class="epfl-alert epfl-alert-danger" role="alert"><b>Refused.</b> {{ startOverError }}</p>
+      <div v-if="startOverDone" class="sy-startover-report" role="status">
+        <p>{{ startOverWords(startOverDone) }}</p>
+        <p v-if="startOverDone.backup">The old board is kept in <code>{{ startOverDone.backup }}</code>.</p>
+        <p v-if="startOverDone.warn" class="epfl-alert epfl-alert-warning">{{ startOverDone.warn }}</p>
+        <p v-if="startOverDone.me">You were a person of the old board, so this clone has no person for you now. Choose who you are again in <router-link to="/settings/you">Settings › You</router-link>.</p>
+      </div>
+    </details>
+
+    <GbDialog v-model="confirmingStart">
+      <section class="gb-dialog" role="dialog" aria-modal="true" aria-labelledby="sy-start-title">
+        <header class="gb-dialog-head">
+          <h2 id="sy-start-title" class="h5">{{ startAct?.label }}?</h2>
+          <button type="button" class="gb-icon-btn" aria-label="Cancel" @click="confirmStart = null"><GbIcon name="close" /></button>
+        </header>
+        <div class="gb-dialog-body">
+          <p>{{ startAct?.replaces }}</p>
+          <p class="gb-hint">A bundle in the git directory keeps the old board first, and the report names it. No forge and no GitHub Project is touched.</p>
+        </div>
+        <footer class="gb-dialog-foot">
+          <span class="gb-grow" />
+          <button type="button" class="epfl-btn epfl-btn-secondary" @click="confirmStart = null">Cancel</button>
+          <button type="button" class="epfl-btn epfl-btn-primary" @click="runStartOver">{{ startAct?.label }}</button>
+        </footer>
+      </section>
+    </GbDialog>
 
     <GbDialog v-model="confirming">
       <section class="gb-dialog" role="dialog" aria-modal="true" aria-labelledby="sy-confirm-title">
@@ -180,16 +226,16 @@
 import GbDialog from '@/components/GbDialog.vue';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { message, patchConfig, remoteAction, startSync, type SyncPart, type SyncRequest, type SyncStatus } from '@/api';
+import { forPage, message, patchConfig, remoteAction, startSync, type StartOverReport, type SyncPart, type SyncRequest, type SyncStatus } from '@/api';
 import { configModel, loadConfigModel, takeFile } from '@/configmodel';
 import { keptIn, needsGit } from '@/datastore';
 import { placesSummary } from '@/fieldplaces';
 import { datastore, loadDatastore } from '@/kept';
 import { onLive } from '@/live';
-import { setForgeWay, addRemote, stopSync, type ForgeWay } from '@/api/sync';
+import { setForgeWay, addRemote, startOver, stopSync, type ForgeWay } from '@/api/sync';
 import { loadSync, noteRemote, syncStatus, waiting } from '@/sync';
-import { onlyOf, reportWords, remoteWords, stepWords, syncParts, tallyGroups, tallyWords } from '@/ways';
-import { boardState } from '@/me';
+import { onlyOf, reportWords, remoteWords, startOverWords, stepWords, syncParts, tallyGroups, tallyWords } from '@/ways';
+import { boardState, loadMe } from '@/me';
 import AddForgeDialog from '@/components/AddForgeDialog.vue';
 import ForgeTokens from '@/components/ForgeTokens.vue';
 import ForgesGuide from '@/components/ForgesGuide.vue';
@@ -376,6 +422,52 @@ async function runReal() {
   await start({ scope: 'all', remote, allow_create: allowCreate.value, ...(only.value ? { only: only.value } : {}) });
 }
 
+// Start over: take origin's board, or give it this clone's, confirmed
+// first. Nothing is asked before a button is pressed.
+const startOverActs = [
+  {
+    way: 'take', label: `Take ${remote}'s board`,
+    when: `This clone's board becomes ${remote}'s. Use it on each clone after another clone started over and gave ${remote} its board.`,
+    replaces: `This clone's board is replaced by ${remote}'s. What only this clone holds goes: issues, people, sync links and release records ${remote} lacks.`,
+  },
+  {
+    way: 'give', label: `Give ${remote} this board`,
+    when: `${remote}'s board becomes this clone's, for every clone. It works only on a clone that started over. Each other clone then takes ${remote}'s board.`,
+    replaces: `${remote}'s board is replaced by this clone's, for every clone. What ${remote} holds and this clone lacks is deleted there.`,
+  },
+] as const;
+type StartWay = (typeof startOverActs)[number]['way'];
+const confirmStart = ref<StartWay | null>(null);
+const confirmingStart = computed({ get: () => !!confirmStart.value, set: (on) => { if (!on) confirmStart.value = null; } });
+const startAct = computed(() => startOverActs.find((a) => a.way === confirmStart.value));
+const startingOver = ref<StartWay | ''>('');
+const startOverError = ref('');
+const startOverDone = ref<StartOverReport | null>(null);
+// why the actions are off: no origin, or a board kept elsewhere than git
+const startOverOff = computed(() => noGit('starting a board over') || (st.value && !st.value.remotes.includes(remote) ? `This clone has no ${remote} remote` : ''));
+// open when a refusal of the reset guard shows, or an action's report
+const startOverOpen = computed(() => !!startingOver.value || !!startOverDone.value || !!startOverError.value
+  || [run.value?.error, startError.value, ...Object.values(remoteLine.value)].some((t) => t?.includes('started over')));
+
+async function runStartOver() {
+  const way = confirmStart.value;
+  if (!way) return;
+  confirmStart.value = null;
+  startingOver.value = way;
+  startOverError.value = '';
+  startOverDone.value = null;
+  try {
+    startOverDone.value = await startOver(remote, way);
+    waiting.value = null; // what waited was the old board's
+    remoteLine.value = {};
+    await Promise.all([loadSync(), loadMe()]);
+  } catch (e) {
+    startOverError.value = message(e);
+  } finally {
+    startingOver.value = '';
+  }
+}
+
 // a run started or ended, here or elsewhere: the status again
 const off = onLive((e) => {
   if (e.kind === 'sync' || e.kind === 'config') void loadSync();
@@ -422,5 +514,12 @@ onMounted(reload);
 .sy-check input { accent-color: var(--primary-hover); }
 .gb-linkbtn { padding: 0; border: 0; background: none; color: var(--fg); text-decoration: underline; cursor: pointer; font: inherit; }
 .sy-acts { white-space: nowrap; }
+.sy-startover { display: grid; gap: .75rem; }
+.sy-startover summary { cursor: pointer; }
+.sy-startover summary h3 { display: inline; }
+.sy-startover-acts { display: grid; gap: .75rem; }
+.sy-startover-act { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+.sy-startover-report { display: grid; gap: .375rem; }
+.sy-startover code { overflow-wrap: anywhere; }
 .sy-acts .epfl-btn + .epfl-btn { margin-left: .25rem; }
 </style>

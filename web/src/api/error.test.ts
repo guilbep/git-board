@@ -32,6 +32,12 @@ test('a server error that ends on a command says the page\'s way instead (GB-59)
     ['v1.0.0, cut offline, isn\'t pushed yet: a deploy, or git-board release cut, pushes it first', "v1.0.0, cut offline, isn't pushed yet: a deploy pushes it first"],
     ['Ann <a@x> is already a person, as 1a2b3c4d: git board me 1a2b3c4d', 'Ann <a@x> is already a person, as 1a2b3c4d'],
     ['nothing of a command here', 'nothing of a command here'],
+    // the reset guard, alone and in a check's joined steps
+    ["origin's board was started over on 2026-12-05 15:04: git board reset --hard origin takes it",
+      "origin's board was started over on 2026-12-05 15:04: Take origin's board, in Settings › Sync › Start over, takes it"],
+    ["pull: this clone's board was started over on 2026-12-05 15:04, origin's wasn't: git board push --prune makes origin match, git board reset --hard origin goes back to it\nforges: no token",
+      "pull: this clone's board was started over on 2026-12-05 15:04, origin's wasn't: Give origin this board, in Settings › Sync › Start over, makes origin match. Take origin's board goes back to it\nforges: no token"],
+    ["no start-over here to push: this clone's board didn't start over; git board reset --hard first", "no start-over here to push: this clone's board didn't start over"],
   ];
   for (const [server, page] of said) assert.equal(forPage(server), page);
   assert.equal(message(new Error('x: git board pull first')), 'x: pull first, in Sync');
