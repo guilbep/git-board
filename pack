@@ -1,1 +1,1 @@
-{"clock":6,"ops":[{"kind":"change-labels","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796482000,"data":{"add":["prio:p3"],"remove":["prio:p1"]}}]}
+{"clock":7,"ops":[{"kind":"comment","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796483602,"data":{"body":"Pull request #145: Check's git step now says what waits, by kind, release records included. With nothing waiting it says nothing, as before. Known limit: the line sits under the check report's Notes, which are collapsed."}}]}
