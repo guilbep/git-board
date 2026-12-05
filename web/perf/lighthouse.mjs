@@ -12,6 +12,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from '@playwright/test';
+import { rate, speedMs } from './speed.mjs';
 
 const [bin, dir, runs = '3'] = process.argv.slice(2);
 if (!bin || !dir) {
@@ -38,11 +39,15 @@ try {
   const pages = { Board: '/', Issue: `/#/issues/${first.id}` };
   const out = mkdtempSync(join(tmpdir(), 'perf-web-'));
   console.log(`pkg: github.com/guilbep/git-board/web`);
+  // Lighthouse's 4x, scaled by this machine's speed (speed.mjs)
+  const cpu = rate(4, await speedMs());
   for (const [name, path] of Object.entries(pages)) {
     for (let r = 0; r < Number(runs); r++) {
       const file = join(out, `${name}-${r}.json`);
-      execFileSync('npx', ['-y', 'lighthouse@12.6.1', base + path, '--only-categories=performance', '--output=json', `--output-path=${file}`, '--chrome-flags=--headless=new --no-sandbox', '--quiet'], { env, stdio: ['ignore', 'ignore', 'inherit'] });
-      const a = JSON.parse(readFileSync(file, 'utf8')).audits;
+      execFileSync('npx', ['-y', 'lighthouse@12.6.1', base + path, '--only-categories=performance', `--throttling.cpuSlowdownMultiplier=${cpu}`, '--output=json', `--output-path=${file}`, '--chrome-flags=--headless=new --no-sandbox', '--quiet'], { env, stdio: ['ignore', 'ignore', 'inherit'] });
+      const report = JSON.parse(readFileSync(file, 'utf8'));
+      const a = report.audits;
+      if (r === 0) console.error(`lighthouse: slowdown ${cpu}, benchmarkIndex ${report.environment?.benchmarkIndex}`);
       const ms = { LCP: a['largest-contentful-paint'], FCP: a['first-contentful-paint'], TBT: a['total-blocking-time'] };
       for (const [m, audit] of Object.entries(ms)) console.log(`Benchmark${name}${m}\t1\t${Math.round(audit.numericValue * 1e6)} ns/op`);
     }

@@ -16,6 +16,7 @@
 import { test, type BrowserContext, type Page } from '@playwright/test';
 import { appendFileSync } from 'node:fs';
 import { interactions, type Given } from '../e2e/interactions';
+import { rate, speedMs } from './speed.mjs';
 
 const out = process.env.PERF_OUT ?? '/dev/stdout';
 const runs = Number(process.env.PERF_RUNS ?? '5');
@@ -74,6 +75,11 @@ async function took(page: Page, shownOnly: boolean): Promise<number> {
 }
 
 test('each interaction, timed', async ({ browser, baseURL }) => {
+  // Worst's slowdown, scaled by this machine's speed (speed.mjs)
+  const ms = await speedMs();
+  const worst = setups.find((x) => x.name === 'Worst')!;
+  worst.cpu = rate(worst.cpu, ms);
+  appendFileSync(out, `BenchmarkMachineSpeed\t1\t${Math.round(ms * 1e6)} ns/op\nBenchmarkWorstSlowdownTimes100\t1\t${Math.round(worst.cpu * 100)} ns/op\n`);
   const one = async (): Promise<Given> => {
     const [first] = (await (await fetch(`${baseURL}/api/issues?limit=1&sort=created+desc`)).json()).items;
     return { issue: { id: first.id, title: first.title } };
