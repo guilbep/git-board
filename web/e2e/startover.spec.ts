@@ -1,5 +1,6 @@
-// Settings › Sync › Start over (route 75): take origin's board, or give
-// origin this one, each confirmed first, then the report: the refs, the
+// Settings › Sync › Start over (route 75): take origin's board, give
+// origin this one, or empty this clone's (a typed word first), each
+// confirmed first, then the report: the refs, the
 // bundle, the person to choose again. A refusal of the reset guard points
 // to the section. Each test answers the routes itself and never lets one
 // through: the e2e board's origin can't be read, and a start-over through
@@ -65,8 +66,43 @@ test('give origin this board, refused: the server’s reason, no command', async
   await dialog.getByRole('button', { name: 'Give origin this board' }).click();
   const alert = section.getByRole('alert');
   await expect(alert).toContainText("this clone's board didn't start over");
+  await expect(alert).toContainText("Empty this clone's board, in Settings › Sync › Start over, first");
   await expect(alert).not.toContainText('git board');
   expect(asked).toBe(1);
+  expect(errs).toEqual([]);
+});
+
+test('empty this clone’s board: the word typed first, then the report and what comes next', async ({ page }) => {
+  const errs = errors(page);
+  await syncWithOrigin(page);
+  const asked: unknown[] = [];
+  await page.route(startURL, (r) => {
+    asked.push(r.request().postDataJSON());
+    return r.fulfill({ json: { remote: 'origin', way: 'empty', deleted: 9, backup: '/repo/.git/board-backup-20261205-160000.000.bundle', me: false } });
+  });
+  await page.goto('/#/settings/sync');
+  const section = page.locator('#start-over');
+  await section.getByText('Start over', { exact: true }).click();
+  await section.getByRole('button', { name: "Empty this clone's board" }).click();
+  const dialog = page.getByRole('dialog', { name: /Empty this clone's board\?/ });
+  await expect(dialog).toContainText("Every issue, person, sync link and release record of this clone's board goes. A bundle keeps them. origin is not touched.");
+  await expect(dialog).toContainText("give origin this board to start over for every clone, or take origin's board to undo");
+  const go = dialog.getByRole('button', { name: "Empty this clone's board" });
+  await expect(go).toBeDisabled();
+  const word = dialog.getByRole('textbox', { name: /Type empty to confirm/ });
+  await word.fill('empt');
+  await expect(go).toBeDisabled();
+  await word.fill('empty');
+  await expect(go).toBeEnabled();
+  expect(asked).toEqual([]); // nothing before the confirmation
+  await go.click();
+  const report = section.getByRole('status');
+  await expect(report).toContainText("Emptied this clone's board: 9 refs deleted here. Give origin this board next, or take origin's board to undo.");
+  await expect(report).toContainText('board-backup-20261205-160000.000.bundle');
+  expect(asked).toEqual([{ way: 'empty' }]);
+  // opened again, the word is asked again
+  await section.getByRole('button', { name: "Empty this clone's board" }).click();
+  await expect(dialog.getByRole('button', { name: "Empty this clone's board" })).toBeDisabled();
   expect(errs).toEqual([]);
 });
 

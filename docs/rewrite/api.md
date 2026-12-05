@@ -364,7 +364,7 @@ page and the Start page download it.
 | 67 | `DELETE /api/sync` | | 202; 409 `busy` when no run of this server's runs |
 | 32 | `POST /api/remotes/{name}/{action}?quiet=` | `action`: `fetch`, `pull`, `push` | `{remote, action, note, issues, people, releases}` |
 | 57 | `POST /api/remotes/{name}` | `{url}`; loopback only | 204 |
-| 75 | `POST /api/remotes/{name}/start-over` | `{way}`: `take`, `give` | `{remote, way, deleted, backup, me, warn}` |
+| 75 | `POST /api/remotes/{name}/start-over` | `{way}`: `take`, `give`, `empty` | `{remote, way, deleted, backup, me, warn}` |
 | 33 | `POST /api/forges` | `{kind, url, name, login, token, sync, way}`; loopback only | 201, `{name}` |
 | 34 | `PATCH /api/forges/{name}` | `{sync, way}` | `{name, sync, way}` |
 | 35 | `DELETE /api/forges/{name}` | | 204 |
@@ -444,6 +444,9 @@ as the routes that add a remote do. `take` makes this clone's board the
 remote's (`git board reset --hard <remote>`). `give` makes the remote's
 board this clone's (`git board push --prune`), and refuses on a clone
 that didn't start over, or whose start-over the remote has already.
+`empty` is the start-over's first step, before a give: it empties this
+clone's board (`git board reset --hard`). The remote in the path must
+exist, but nothing is sent to it or read from it.
 Each first writes the board it replaces to a bundle in the git
 directory: `backup` is its path. `deleted` counts the refs deleted or
 moved, `me` says `board.me` was unset with its person, and `warn` is the
@@ -827,7 +830,7 @@ tokens (55, 59), init (56), a git remote (57), and the Project named
 | `PUT /api/github-project` | the same route, 58: `{owner, number}` |
 | `DELETE /api/github-project` | `PATCH /api/config` with `null` |
 | `GET /api/start-over` | dropped: nothing to read before the act |
-| `POST /api/start-over` | `POST /api/remotes/{name}/start-over`, 75. Emptying this clone's board alone stays the CLI's (`git board reset --hard`) |
+| `POST /api/start-over` | `POST /api/remotes/{name}/start-over`, 75. Its `empty` way empties this clone's board (`git board reset --hard`) |
 | `GET /api/sync/all` | `GET /api/sync` |
 | `POST /api/sync/all` | `POST /api/sync` with `scope: all` |
 | `GET /api/releases` | `GET /api/releases` (*M6*) |
@@ -858,9 +861,8 @@ What the table drops, in short:
 - **Status pages** (`/settings`, `/forges`, `/remotes`, `/sync/all`):
   one `GET /api/sync`.
 - **Agents and `wtx`**: their own binary, a client of this API.
-- **Start over**: route 75 takes the remote's board or gives it this
-  clone's. Emptying a clone's board (`git board reset --hard`) and the
-  field migration stay the CLI's.
+- **Start over**: route 75 takes the remote's board, gives it this
+  clone's, or empties this clone's. The field migration stays the CLI's.
 
 ## Serving
 

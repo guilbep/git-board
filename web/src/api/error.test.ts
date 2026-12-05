@@ -37,7 +37,8 @@ test('a server error that ends on a command says the page\'s way instead (GB-59)
       "origin's board was started over on 2026-12-05 15:04: Take origin's board, in Settings › Sync › Start over, takes it"],
     ["pull: this clone's board was started over on 2026-12-05 15:04, origin's wasn't: git board push --prune makes origin match, git board reset --hard origin goes back to it\nforges: no token",
       "pull: this clone's board was started over on 2026-12-05 15:04, origin's wasn't: Give origin this board, in Settings › Sync › Start over, makes origin match. Take origin's board goes back to it\nforges: no token"],
-    ["no start-over here to push: this clone's board didn't start over; git board reset --hard first", "no start-over here to push: this clone's board didn't start over"],
+    ["no start-over here to push: this clone's board didn't start over; git board reset --hard first",
+      "no start-over here to push: this clone's board didn't start over: Empty this clone's board, in Settings › Sync › Start over, first"],
   ];
   for (const [server, page] of said) assert.equal(forPage(server), page);
   assert.equal(message(new Error('x: git board pull first')), 'x: pull first, in Sync');

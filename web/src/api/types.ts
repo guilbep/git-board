@@ -316,7 +316,7 @@ export interface RemoteResult {
 // clone's. The old board is kept in the bundle at backup.
 export interface StartOverReport {
   remote: string;
-  way: 'take' | 'give';
+  way: 'take' | 'give' | 'empty';
   deleted: number; // refs deleted, or moved to the remote's
   backup?: string;
   me: boolean; // board.me was unset: its person is gone

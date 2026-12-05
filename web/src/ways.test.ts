@@ -58,6 +58,8 @@ test('tallies: in words, by forge and way, warnings apart', () => {
 test('what a start-over did, and a refusal of the reset guard in a check', () => {
   assert.equal(startOverWords({ remote: 'origin', way: 'take', deleted: 12, me: true }), "Took origin's board: 12 refs changed here.");
   assert.equal(startOverWords({ remote: 'origin', way: 'give', deleted: 1, me: false }), "Gave origin this clone's board: 1 ref deleted there.");
+  assert.equal(startOverWords({ remote: 'origin', way: 'empty', deleted: 9, me: false }),
+    "Emptied this clone's board: 9 refs deleted here. Give origin this board next, or take origin's board to undo.");
   const line = "origin's board was started over on 2026-12-05 15:04: git board reset --hard origin takes it";
   assert.equal(stepWords({ name: 'pull', state: 'failed', line }), "git pull: failed (origin's board was started over on 2026-12-05 15:04: Take origin's board, in Settings › Sync › Start over, takes it)");
   assert.match(runWords({ state: 'failed', error: `pull: ${line}` } as never), /Take origin's board, in Settings › Sync › Start over/);
