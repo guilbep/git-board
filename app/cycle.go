@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"github.com/guilbep/git-board/domain/releases/proof"
 	"time"
 
 	"github.com/guilbep/git-board/domain/cycle"
@@ -104,8 +105,28 @@ func (b *Board) cycleRead(ctx context.Context, name, me string, force bool) (Cyc
 		return CycleView{}, err
 	}
 	v := CycleView{Cycle: cycle.Compute(in), ID: string(th.ID), Version: string(th.Version), BodyVersion: BodyVersion(th), PRCheckedAt: in.PRAt}
+	// steps 5 and 6: a status moved by hand skips ready for review's gate,
+	// so the step says when the base's checks are not proven at the head
+	if (v.Step == 5 || v.Step == 6) && !v.Done && in.Head != "" {
+		if g, err := b.gate(ctx, in.Base, in.Head); err == nil {
+			v.Note = unprovenNote(v.Note, g, in.Head)
+		}
+	}
 	v.Environments, err = b.issueEnvs(ctx, in)
 	return v, err
+}
+
+// unprovenNote adds to a step's note that the checks the base declares
+// are not proven at head; note as it is when they are, or none is declared.
+func unprovenNote(note string, g proof.GateResult, head string) string {
+	if g.Proven || len(g.Checks) == 0 {
+		return note
+	}
+	why := "checks not proven" + at(head) + ": " + g.Reason
+	if note == "" {
+		return why
+	}
+	return note + "; " + why
 }
 
 // issueEnvs are the release environments, each with whether it runs one
