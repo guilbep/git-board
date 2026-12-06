@@ -1,1 +1,1 @@
-{"clock":4,"ops":[{"kind":"comment","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796578851,"data":{"body":"Closed with pull request #151 for the close reason: it goes to GitHub as state_reason and comes back. GitLab keeps the label. Dependencies and sub-issues moved to ac0d9c7d, because neither is written to a forge today."}}]}
+{"clock":5,"ops":[{"kind":"change-labels","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796578851,"data":{"add":["status:done"],"remove":["status:backlog"]}}]}
