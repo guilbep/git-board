@@ -1052,7 +1052,12 @@ func (r *run) pushTo(p *project) error {
 			r.progress(p.key, "push", done, total, p.st.link[id].Number, is.Title)
 		}
 		l, ok := p.st.link[id]
-		if is, here := r.issues[id]; !ok || !here || is.Deleted {
+		if is, here := r.issues[id]; !ok || !here {
+			continue
+		} else if is.Deleted {
+			if err := r.closeDeleted(p, is, l); err != nil {
+				return err
+			}
 			continue
 		}
 		fi, listed := p.listed[l.ForgeID]
@@ -1089,6 +1094,56 @@ func (r *run) pushTo(p *project) error {
 		}
 	}
 	return nil
+}
+
+// DeletedNote is the comment sync posts on a forge copy of an issue
+// deleted in git-board, when it closes it.
+const DeletedNote = "Deleted in git-board. This issue no longer syncs."
+
+// closeDeleted closes p's copy of an issue deleted here, one time, with
+// one note (sync.md, "Deletions"). The outcome is recorded as seen
+// "deleted": closed, or gone when the copy is no more. A refusal is
+// recorded too. None of them is asked again.
+func (r *run) closeDeleted(p *project, is *Issue, l bsync.LinkData) error {
+	if p.st.seen[is.ID]["deleted"] != "" || p.st.refused[[3]string{is.ID, "deleted", ""}] {
+		return nil
+	}
+	record := func(v string) error {
+		return p.st.write(r.ctx, r.s, p.key, []kernel.Op{seenOp(is.Author, time.Now().Unix(), is.ID, "deleted", v)})
+	}
+	// the pull skips a deleted issue, so its seen status is old: the copy
+	// is read as the forge has it now
+	fi, listed := p.listed[l.ForgeID]
+	if !listed {
+		got, err := p.f.Issue(r.ctx, forge.Ref{ID: l.ForgeID, Number: l.Number})
+		if errors.Is(err, forge.ErrNotFound) || errors.Is(err, forge.ErrConfidential) {
+			return record("gone")
+		}
+		if err != nil {
+			return err
+		}
+		fi = got
+	}
+	var err error
+	if fi.Status != "closed" {
+		err = p.f.SetStatus(r.ctx, fi.Ref(), "closed")
+	}
+	if err == nil {
+		// ponytail: a crash between the note and the record posts the note
+		// again on the next run; a posted op first if it ever shows
+		_, err = p.f.CreateComment(r.ctx, fi.Ref(), DeletedNote)
+	}
+	switch {
+	case errors.Is(err, forge.ErrNotFound):
+		return record("gone")
+	case errors.Is(err, forge.ErrRefused):
+		return r.refuse(p, is, "deleted", "", err)
+	case err != nil:
+		return err
+	}
+	r.report.Pushed++
+	r.did(p.key, "pushed", is.ID, 0)
+	return record("closed")
 }
 
 // virtual is the forge issue as last seen: what the forge shows when it

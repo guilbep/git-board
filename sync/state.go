@@ -162,9 +162,11 @@ func (st *State) Apply(e kernel.Entry) error {
 	return nil
 }
 
+// knownField says whether a seen field is one sync reads: an issue's, a
+// comment's, or "deleted", the outcome of an issue deleted here.
 func knownField(f string) bool {
 	switch f {
-	case "title", "body", "status", "labels", "assignees":
+	case "title", "body", "status", "labels", "assignees", "deleted":
 		return true
 	}
 	return strings.HasPrefix(f, "comment:")
