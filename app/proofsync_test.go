@@ -57,6 +57,9 @@ func TestProofsSync(t *testing.T) {
 	if n := syncOf(t, a); n != "" {
 		t.Errorf("A's sync said %q", n)
 	}
+	if got := gitT(t, dirA, "for-each-ref", "refs/notes/remotes/"); got != "" {
+		t.Errorf("A fetched proofs from a remote that had none: %q", got)
+	}
 	if n := syncOf(t, b); n != "" {
 		t.Errorf("B's sync said %q", n)
 	}
@@ -95,9 +98,8 @@ func TestProofsSync(t *testing.T) {
 	tree := gitT(t, bare, "rev-parse", proof.Ref(writer)+"^{tree}")
 	other := gitT(t, bare, "commit-tree", "-m", "rewritten", tree)
 	gitT(t, bare, "update-ref", proof.Ref(writer), other)
-	note, err := a.Push(ctx, "origin")
-	if err != nil || !strings.Contains(note, "proofs not pushed") || !strings.Contains(note, "never forced") {
-		t.Errorf("A's push: %q %v", note, err)
+	if n := syncOf(t, a); !strings.Contains(n, "push: proofs not pushed") || !strings.Contains(n, "never forced") {
+		t.Errorf("A's sync past the rewrite said %q", n)
 	}
 	if got := gitT(t, bare, "rev-parse", proof.Ref(writer)); got != other {
 		t.Errorf("the remote's ref was forced: %s", got)
@@ -105,6 +107,7 @@ func TestProofsSync(t *testing.T) {
 }
 
 // A sync with no proof anywhere makes no notes ref and says nothing.
+// With the cycle off, a proof written here stays here.
 func TestProofsSyncSilent(t *testing.T) {
 	t.Parallel()
 	dir, b := checksRepo(t, "[cycle.checks.good]\nrun = [\"true\"]\n")
@@ -118,5 +121,21 @@ func TestProofsSyncSilent(t *testing.T) {
 		if got := gitT(t, d, "for-each-ref", "refs/notes/"); got != "" {
 			t.Errorf("%s has notes refs: %q", d, got)
 		}
+	}
+	gitT(t, dir, "config", "git-board.writer", "alice-a-0001")
+	if err := proof.Append(t.Context(), dir, "alice-a-0001", gitT(t, dir, "rev-parse", "HEAD"), "x"); err != nil {
+		t.Fatal(err)
+	}
+	gitT(t, dir, "config", "--unset", "board.experimental")
+	off, err := Open(t.Context(), dir, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { off.Close() })
+	if n := syncOf(t, off); n != "" {
+		t.Errorf("sync with the cycle off said %q", n)
+	}
+	if got := gitT(t, bare, "for-each-ref", "refs/notes/"); got != "" {
+		t.Errorf("the cycle off pushed %q", got)
 	}
 }
