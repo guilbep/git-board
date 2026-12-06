@@ -187,3 +187,89 @@ func TestMigrateLinks(t *testing.T) {
 		}
 	}
 }
+
+// The board's link resolver: a value names an issue by #N, its project
+// number or its id. It goes to the forge only when that issue has a copy
+// on the exact repository, and a number there reads back as the value the
+// child stores. A parent posted in the same run is found (the order).
+func TestLinkRefs(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	dir := t.TempDir()
+	if out, err := exec.Command("git", "-C", dir, "init", "-q").CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v\n%s", err, out)
+	}
+	toml := "[fields.parent]\ntype = \"issue\"\n\n[forges.gh]\nkind = \"github\"\nproject = \"o/r\"\nhost = \"example.com\"\nsync = true\n\n[forges.gh.fields.parent]\nto = \"sub-issues\"\n"
+	if err := os.WriteFile(filepath.Join(dir, ".git-board.toml"), []byte(toml), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	b, err := Open(ctx, dir, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	me, err := issuesync.CreatePerson(ctx, b.Kernel, issuesync.NewPerson("", "me", ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Issues.Me = kernel.ID(me.ID)
+	mk := func(title string) string {
+		is, err := issuesync.CreateIssue(ctx, b.Kernel, issuesync.NewCreate(me.ID, title, "body"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return is.ID
+	}
+	parent, child := mk("Parent"), mk("Child")
+	short := parent[:8]
+	if _, err := b.Issues.ChangeLabels(ctx, child, []string{"parent:" + short}, nil); err != nil {
+		t.Fatal(err)
+	}
+	const key = "example.com/o/r"
+	if n := b.LinkOut(ctx, key, short); n != "" {
+		t.Fatalf("before any copy: %q", n)
+	}
+	f := fake.New(key)
+	if _, err := b.SyncForges(ctx, WaySync, ForgeRun{Forges: []NamedForge{{Name: "gh", Forge: f}}, AllowCreate: true}); err != nil {
+		t.Fatal(err)
+	}
+	number := func(id string) string {
+		is, err := b.Issues.Get(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return copyOn(is, key)
+	}
+	pn, cn := number(parent), number(child)
+	if pn == "" || cn == "" {
+		t.Fatalf("copies %q %q", pn, cn)
+	}
+	// the parent, posted in the same run, was found: the value went
+	if got, _ := f.Get(cn); !slices.Contains(got.Labels, "parent:"+short) {
+		t.Fatalf("child's forge labels %v, the parent's value held", got.Labels)
+	}
+	lone := mk("No copy")
+	b.linkStale()
+	for v, want := range map[string]string{short: pn, "#" + pn: pn, lone[:8]: "", "#999": ""} {
+		if got := b.LinkOut(ctx, key, v); got != want {
+			t.Errorf("LinkOut(%s) = %q, want %q", v, got, want)
+		}
+	}
+	if got := b.LinkOut(ctx, "example.com/o/other", short); got != "" {
+		t.Errorf("another repository: %q", got)
+	}
+	// a write then a read gives the child's own value
+	if got := b.LinkIn(ctx, key, "parent", cn, pn); got != short {
+		t.Errorf("LinkIn = %q, want the stored %q", got, short)
+	}
+	// set on GitHub, with no value here: the parent's short id
+	if got := b.LinkIn(ctx, key, "parent", pn, cn); got != child[:8] {
+		t.Errorf("LinkIn = %q, want %q", got, child[:8])
+	}
+	if held, ok := b.heldLink(ctx, key, "parent:"+lone[:8]); !ok || !held {
+		t.Error("a value with no copy goes to GitHub")
+	}
+	if held, ok := b.heldLink(ctx, key, "parent:"+short); !ok || held {
+		t.Error("a value with a copy is held")
+	}
+}

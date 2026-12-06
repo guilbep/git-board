@@ -57,7 +57,7 @@ Where a value is follows from three decisions, and from nothing else.
   put back to the board's value at the next run, and counted.
 - **Where a field lives.** On a forge, a field's home is its mapping's
   `to`, else its type's default: a label, the due date on GitLab, the
-  assignees, sub-issues on GitHub, the milestone. On GitHub with a
+  assignees, none for an issue field on GitHub, the milestone. On GitHub with a
   Project, the fields `[github-project] fields` names live in the
   Project's columns, not in labels. `project configure` and the Project
   page write that list with the Project. A table without it holds the

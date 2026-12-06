@@ -61,8 +61,8 @@ export function defaultTarget(kind: string, field: string, fieldType: string): s
     return 'label';
   }
   if (field === 'assignee' && fieldType === 'person') return 'assignees';
-  if (fieldType === 'issue') return 'sub-issues';
-  if (fieldType === 'text') return 'none';
+  // an issue field's links go to GitHub only by a written sub-issues or dependencies
+  if (fieldType === 'issue' || fieldType === 'text') return 'none';
   return 'label';
 }
 
@@ -95,7 +95,7 @@ export function targetsFor(kind: string, fieldType: string, field: string): { id
       return all;
     }
     default: {
-      if (fieldType === 'issue') return [entry('sub-issues'), entry('dependencies', 'the issues that block it'), entry('label'), entry('none')];
+      if (fieldType === 'issue') return [entry('none'), entry('sub-issues', 'the parent'), entry('dependencies', 'the issues that block it'), entry('label')];
       if (fieldType === 'person') return field === 'assignee' ? [entry('assignees'), entry('label'), entry('none')] : [entry('label'), entry('assignees'), entry('none')];
       if (fieldType === 'text') return [entry('none'), entry('project', 'a Project text field'), entry('label')];
       const all = [entry('label'), entry('project', 'a Project field'), entry('none')];

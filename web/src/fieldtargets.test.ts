@@ -16,10 +16,10 @@ const fields = {
 const gh: ForgeModel = { name: 'gh', kind: 'github', project: 'o/r', host: 'github.com', sync: true };
 const gl: ForgeModel = { name: 'gl', kind: 'gitlab', project: '7', host: 'gitlab.epfl.ch', sync: true };
 
-test('the type default: a person in the assignees, an issue in sub-issues, everything else a label', () => {
+test('the type default: a person in the assignees, an issue not synced, everything else a label', () => {
   assert.equal(defaultTarget('github', 'assignee', 'person'), 'assignees');
   assert.equal(defaultTarget('github', 'reviewer', 'person'), 'label'); // one slot per forge
-  assert.equal(defaultTarget('github', 'parent', 'issue'), 'sub-issues');
+  assert.equal(defaultTarget('github', 'parent', 'issue'), 'none');
   assert.equal(defaultTarget('github', 'est', 'number'), 'label');
   assert.equal(defaultTarget('gitlab', 'sprint', 'iteration'), 'milestone');
   assert.equal(defaultTarget('gitlab', 'due', 'date'), 'due-date');
@@ -51,5 +51,5 @@ test('targetsFor offers what the forge has, the default first, the paid tier mar
   assert.match(targetsFor('gitlab', 'select', 'status')[1]?.label ?? '', /paid tier/);
   assert.deepEqual(targetsFor('github', 'person', 'reviewer').map((t) => t.id), ['label', 'assignees', 'none']);
   assert.deepEqual(targetsFor('gitlab', 'issue', 'parent').map((t) => t.id), ['label', 'none']);
-  assert.deepEqual(targetsFor('github', 'issue', 'blocked-by').map((t) => t.id), ['sub-issues', 'dependencies', 'label', 'none']);
+  assert.deepEqual(targetsFor('github', 'issue', 'blocked-by').map((t) => t.id), ['none', 'sub-issues', 'dependencies', 'label']);
 });

@@ -13,25 +13,27 @@ import (
 
 // GitHub's own links between two issues of the repository: a field whose
 // home is sub-issues names the parent, one whose home is dependencies
-// names the blockers (Options.Links). The value is #N, the other issue's
-// number here. The sync holds any other value (forge.Forges.Held).
+// names the blockers (Options.Links). The value is what the field stores
+// here. Options.LinkOut turns it into the other issue's number on this
+// repository, and LinkIn turns a number back. The sync holds a value that
+// names no issue with a copy here.
 
-// linkOf is the target of a label's field in Options.Links, and the number
-// its value names. ok is false for a label of another field, or a value
-// that is not #N.
-func (f *Forge) linkOf(l string) (target, n string, ok bool) {
+// linkOf is the target of a label's field in Options.Links, "" for
+// another field, and the number on this repository of the issue its value
+// names, "" for none.
+func (f *Forge) linkOf(ctx context.Context, l string) (target, n string) {
 	field, v, _ := strings.Cut(l, ":")
 	target = f.s.links[strings.ToLower(field)]
-	if target == "" || !forge.IsNumberRef(v) {
-		return "", "", false
+	if target == "" {
+		return "", ""
 	}
-	return target, v[1:], true
+	return target, f.s.linkOut(ctx, v)
 }
 
 // changeLinks writes the links that the added and removed labels stand for,
 // removals first (a parent's swap), and is add and remove without them.
-// A link GitHub refuses, or whose other issue it does not know, is in
-// refused: the sync warns for that issue and goes on.
+// A link GitHub refuses, or whose other issue it does not know or has no
+// copy here, is in refused: the sync warns for that issue and goes on.
 func (f *Forge) changeLinks(ctx context.Context, issue forge.Ref, n string, add, remove []string) (restAdd, restRemove, refused []string, err error) {
 	if len(f.s.links) == 0 {
 		return add, remove, nil, nil
@@ -43,9 +45,14 @@ func (f *Forge) changeLinks(ctx context.Context, issue forge.Ref, n string, add,
 		return f.dbID(ctx, n)
 	}
 	write := func(l string, adding bool) error {
-		target, other, _ := f.linkOf(l)
+		target, other := f.linkOf(ctx, l)
 		var err error
 		switch {
+		case other == "": // the sync holds it: a value read before its issue went
+			err = forge.ErrNotFound
+			if !adding {
+				err = forge.ErrRefused
+			}
 		case target == forge.TargetSubIssues:
 			var me int64
 			if me, err = self(); err != nil {
@@ -76,7 +83,10 @@ func (f *Forge) changeLinks(ctx context.Context, issue forge.Ref, n string, add,
 		}
 		return nil
 	}
-	ours := func(l string) bool { _, _, ok := f.linkOf(l); return ok }
+	ours := func(l string) bool {
+		field, _, _ := strings.Cut(l, ":")
+		return f.s.links[strings.ToLower(field)] != ""
+	}
 	for _, l := range remove {
 		if ours(l) {
 			if err := write(l, false); err != nil {
@@ -126,7 +136,7 @@ func (f *Forge) readLinks(ctx context.Context, gi ghIssue, is *forge.Issue) erro
 		switch target {
 		case forge.TargetSubIssues:
 			if n, ok := f.numberHere(gi.ParentURL); ok {
-				is.Labels = append(is.Labels, field+":#"+n)
+				is.Labels = append(is.Labels, field+":"+f.s.linkIn(ctx, field, strconv.Itoa(gi.Number), n))
 			}
 		case forge.TargetDependencies:
 			if gi.Deps == nil || gi.Deps.BlockedBy == 0 {
@@ -138,7 +148,7 @@ func (f *Forge) readLinks(ctx context.Context, gi ghIssue, is *forge.Issue) erro
 			}
 			for _, b := range bs {
 				if f.inRepo(b.APIURL) { // a blocker elsewhere has no #N here
-					is.Labels = append(is.Labels, field+":#"+strconv.Itoa(b.Number))
+					is.Labels = append(is.Labels, field+":"+f.s.linkIn(ctx, field, strconv.Itoa(gi.Number), strconv.Itoa(b.Number)))
 				}
 			}
 		}
@@ -150,7 +160,7 @@ func (f *Forge) readLinks(ctx context.Context, gi ghIssue, is *forge.Issue) erro
 // this repository: a parent elsewhere has no #N here.
 func (f *Forge) numberHere(u string) (string, bool) {
 	base, n, ok := strings.Cut(u, "/issues/")
-	if !ok || !forge.IsNumberRef("#"+n) || !f.inRepo(base+"/issues/") {
+	if !ok || n == "" || strings.Trim(n, "0123456789") != "" || !f.inRepo(base+"/issues/") {
 		return "", false
 	}
 	return n, true

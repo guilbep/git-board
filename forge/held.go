@@ -55,9 +55,7 @@ func DefaultTarget(kind, field, fieldType string) string {
 		}
 	default: // github, and the shape any other adapter would take
 		switch fieldType {
-		case typeIssue:
-			return TargetSubIssues
-		case typeText:
+		case typeIssue, typeText: // an issue field's links go by a written sub-issues or dependencies home
 			return TargetNone
 		}
 	}
@@ -66,8 +64,7 @@ func DefaultTarget(kind, field, fieldType string) string {
 
 // Links are the fields written as GitHub's own links on f, by field: an
 // explicit to = "sub-issues" (the field names the parent) or "dependencies"
-// (the field names the blockers). The default sub-issues target writes
-// nothing: it holds the label. nil off GitHub.
+// (the field names the blockers). nil off GitHub.
 func (f Table) Links() map[string]string {
 	if f.Kind != "github" {
 		return nil
@@ -95,13 +92,6 @@ func (fs Forges) LinksOf(key string) map[string]string {
 	return nil
 }
 
-// IsNumberRef says whether v names an issue by its number on the same
-// repository: #12.
-func IsNumberRef(v string) bool {
-	n, ok := strings.CutPrefix(v, "#")
-	return ok && n != "" && strings.Trim(n, "0123456789") == ""
-}
-
 // typeText is a text field's type, as the issue domain spells it.
 const typeText = "text"
 
@@ -109,19 +99,16 @@ const typeText = "text"
 // field's home there (Target) is not a label. The milestone is the
 // forge's own, never ours. A label without a namespace is never held. The
 // issue type is not held: the GitHub adapter turns its label into the type.
-// A value #N of a field in Links is not held either: the adapter writes it
-// as a sub-issue or a dependency. Another value of it stays here.
+// A field in Links is held here too: the app's sync decides per value
+// whether the issue it names has a copy on the forge.
 func (fs Forges) Held(fields Fields, inProject func(field string) bool, key, label string) bool {
-	field, value, ok := strings.Cut(label, ":")
+	field, _, ok := strings.Cut(label, ":")
 	if !ok {
 		return false
 	}
 	field = strings.ToLower(field) // GitHub's label names ignore case
 	if field == "milestone" {
 		return true
-	}
-	if _, ok := fs.LinksOf(key)[field]; ok {
-		return !IsNumberRef(value)
 	}
 	switch Target(fields, inProject, fs.ForgeOf(key), field) {
 	case TargetLabel, TargetScopedLabel, TargetIssueType:

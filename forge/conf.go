@@ -5,6 +5,7 @@ package forge
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"maps"
 	"regexp"
@@ -41,6 +42,11 @@ type Table struct {
 	// whose home is the issue type (bug: Bug). The app fills them when it
 	// opens the forge.
 	Types map[string]string `toml:"-" json:"-"`
+	// LinkOut and LinkIn turn a field's value into this project's issue
+	// number and back, for the fields in Links (github.Options). The app
+	// fills them when it opens the forge.
+	LinkOut func(ctx context.Context, value string) string                `toml:"-" json:"-"`
+	LinkIn  func(ctx context.Context, field, child, number string) string `toml:"-" json:"-"`
 }
 
 // FieldMapping is one [forges.<name>.fields.<field>].

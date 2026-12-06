@@ -1,6 +1,7 @@
 package github
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"slices"
@@ -88,9 +89,9 @@ func TestLinks(t *testing.T) {
 		t.Fatalf("read %v, want %v", got, want)
 	}
 	// An unknown number: refused, and the others still go.
-	err := a.ChangeLabels(ctx, other.Ref(), []string{"parent:#999", "blocked-by:#998", "x"}, nil)
+	err := a.ChangeLabels(ctx, other.Ref(), []string{"parent:#999", "blocked-by:#998", "blocked-by:a1b2c3d4", "x"}, nil)
 	var some *forge.Refused
-	if !errors.As(err, &some) || !slices.Equal(some.Values, []string{"parent:#999", "blocked-by:#998"}) {
+	if !errors.As(err, &some) || !slices.Equal(some.Values, []string{"parent:#999", "blocked-by:#998", "blocked-by:a1b2c3d4"}) {
 		t.Fatalf("err = %v, want both links refused", err)
 	}
 	if onGitHub, _ := f.Get(other.Number); !slices.Equal(onGitHub.Labels, []string{"x"}) {
@@ -127,6 +128,18 @@ func TestLinksAbsent(t *testing.T) {
 		}
 	}
 }
+
+// linkOut and linkIn are the app's resolver as the tests have it: #N is
+// issue N here, and a number reads back as #N. An id names no copy here.
+func linkOut(_ context.Context, v string) string {
+	n, _ := strings.CutPrefix(v, "#")
+	if _, err := strconv.Atoi(n); err != nil {
+		return ""
+	}
+	return n
+}
+
+func linkIn(_ context.Context, _, _, n string) string { return "#" + n }
 
 // apiURL is an issue's API URL, as GitHub's parent_issue_url spells it.
 func (h *hub) apiURL(n string) string {

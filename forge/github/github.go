@@ -66,6 +66,11 @@ type Options struct {
 	// sub-issues (the field names the parent) or dependencies (the
 	// blockers). Empty: the adapter never reads or writes a link.
 	Links map[string]string
+	// LinkOut is the number here of the issue a field's value names, ""
+	// for none. LinkIn is the value the field of issue child stores for
+	// issue number. Both nil: no link is read or written.
+	LinkOut func(ctx context.Context, value string) string
+	LinkIn  func(ctx context.Context, field, child, number string) string
 }
 
 // Forge is a GitHub project, through one account's token.
@@ -97,9 +102,11 @@ type shared struct {
 	typed           map[string]string
 	// links are Options.Links by field in lower case. ids are each issue's
 	// database id as last read, by number, which a link takes.
-	links  map[string]string
-	ids    map[string]int64
-	writes []time.Time // the last hour's writes, for pacing
+	links   map[string]string
+	ids     map[string]int64
+	linkOut func(ctx context.Context, value string) string
+	linkIn  func(ctx context.Context, field, child, number string) string
+	writes  []time.Time // the last hour's writes, for pacing
 
 	tagged taggedAnswers // GETs' answers by ETag (do)
 
@@ -164,8 +171,11 @@ func open(ctx context.Context, o Options) (*Forge, error) {
 		typeOf: map[string]string{}, labelOf: map[string]string{}, typed: map[string]string{},
 		links: map[string]string{}, ids: map[string]int64{},
 	}
-	for field, to := range o.Links {
-		s.links[strings.ToLower(field)] = to
+	if o.LinkOut != nil && o.LinkIn != nil {
+		s.linkOut, s.linkIn = o.LinkOut, o.LinkIn
+		for field, to := range o.Links {
+			s.links[strings.ToLower(field)] = to
+		}
 	}
 	for _, l := range slices.Sorted(maps.Keys(o.Types)) { // sorted: one label per type, always the same
 		s.typeOf[strings.ToLower(l)] = o.Types[l]

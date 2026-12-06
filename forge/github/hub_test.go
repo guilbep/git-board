@@ -112,7 +112,7 @@ func newHub(t *testing.T, f *fake.Forge) *hub {
 func (h *hub) adapter(t *testing.T) *Forge {
 	t.Helper()
 	host, rest, _ := strings.Cut(h.f.Key(), "/")
-	a, err := New(t.Context(), Options{Host: host, Project: "o/" + rest, API: h.url, Types: h.types, Links: h.links,
+	a, err := New(t.Context(), Options{Host: host, Project: "o/" + rest, API: h.url, Types: h.types, Links: h.links, LinkOut: linkOut, LinkIn: linkIn,
 		Token: func(_ context.Context, a forge.Account) (string, error) {
 			if a.ID == "" {
 				a = forge.Account{ID: "1", Login: "board"} // the fake's posting account

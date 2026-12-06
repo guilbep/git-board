@@ -50,6 +50,7 @@ type Board struct {
 	// forges keeps the remotes and the forges found in them (forges.go)
 	forges forgeCache
 	code   codeKept // the code's reads an issue's cycle makes (evidence.go)
+	links  linkRefs // the issues a link's value names (links.go)
 }
 
 // Options say how to open a board.

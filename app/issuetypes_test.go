@@ -57,8 +57,8 @@ values = { feat = "Feature" }
 	}
 }
 
-// A parent written as GitHub's sub-issue: a #N value goes to the adapter,
-// which makes no repository label for it. Another value stays here.
+// A parent written as GitHub's sub-issue: lint makes no repository label
+// for its values.
 func TestLinksConfig(t *testing.T) {
 	t.Parallel()
 	const text = `
@@ -84,10 +84,8 @@ to = "sub-issues"
 	if got := gh.Links(); !maps.Equal(got, map[string]string{"parent": "sub-issues"}) {
 		t.Errorf("Links %v", got)
 	}
-	if cfg.Held(key, "parent:#3") || !cfg.NoRepoLabel(key, "parent:#3") {
-		t.Error("parent:#3 is held, or lint makes a repository label for it")
-	}
-	if !cfg.Held(key, "parent:a1b2c3d4") {
-		t.Error("an id value goes to GitHub")
+	// the config holds it, the sync asks the board (TestLinkRefs)
+	if !cfg.Held(key, "parent:#3") || !cfg.NoRepoLabel(key, "parent:#3") {
+		t.Error("parent:#3 is not held, or lint makes a repository label for it")
 	}
 }
