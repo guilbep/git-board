@@ -1,1 +1,1 @@
-{"clock":5,"ops":[{"kind":"comment","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796592428,"data":{"body":"Closed with pull request #153: step 5 lists the branch's commits with the lines added and removed. The four other parts are dropped, with the reasons in the comment above."}}]}
+{"clock":6,"ops":[{"kind":"change-labels","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796592428,"data":{"add":["status:done"],"remove":["status:backlog"]}}]}
