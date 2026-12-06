@@ -1,1 +1,1 @@
-{"clock":5,"ops":[{"kind":"change-labels","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796567013,"data":{"add":["prio:p1"],"remove":["prio:p2"]}}]}
+{"clock":6,"ops":[{"kind":"comment","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796567013,"data":{"body":"Raised to p1 on 2026-12-06: it is what holds back the real-forge checks of GB-42, of d5ab20ce, of the publish step of a cut with no binaries, and of Start over. It waits for the bot accounts and the GB_MATRIX_* tokens."}}]}
