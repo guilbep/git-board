@@ -155,3 +155,35 @@ func TestMigrateTwoGitLabProjectsOneHost(t *testing.T) {
 		t.Fatalf("project 11's #%s kept its label: %q", n, got.Labels)
 	}
 }
+
+// A written sub-issues home: migrate opens no forge and takes no label off,
+// as a label's removal there is the link's.
+func TestMigrateLinks(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	if out, err := exec.Command("git", "-C", dir, "init", "-q").CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v\n%s", err, out)
+	}
+	toml := "[fields.parent]\ntype = \"issue\"\n\n[forges.gh]\nkind = \"github\"\nproject = \"o/r\"\nhost = \"example.com\"\nsync = true\n\n[forges.gh.fields.parent]\nto = \"sub-issues\"\n"
+	if err := os.WriteFile(filepath.Join(dir, ".git-board.toml"), []byte(toml), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	b, err := Open(t.Context(), dir, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	open := func(context.Context, forge.Table) (forge.Forge, error) {
+		t.Error("migrate opened the forge")
+		return nil, os.ErrInvalid
+	}
+	for _, dry := range []bool{true, false} {
+		plans, err := b.MigrateField(t.Context(), MigrateReq{Field: "parent", DryRun: dry, Open: open})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(plans) != 1 || plans[0].Note != "a sync run writes the links as the values change; nothing to migrate" {
+			t.Fatalf("dry %v: %+v", dry, plans)
+		}
+	}
+}

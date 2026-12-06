@@ -114,8 +114,9 @@ func (f *Forge) dbID(ctx context.Context, n string) (int64, error) {
 }
 
 // readLinks puts the issue's links in its labels, in place of any real
-// label of those fields: the parent from parent_issue_url, no request; the
-// blockers through one listing, only when the summary counts some.
+// label of those fields. The parent comes from parent_issue_url, with no
+// request. The blockers come through one listing, only when the summary
+// counts some.
 func (f *Forge) readLinks(ctx context.Context, gi ghIssue, is *forge.Issue) error {
 	is.Labels = slices.DeleteFunc(is.Labels, func(l string) bool {
 		field, _, _ := strings.Cut(l, ":")

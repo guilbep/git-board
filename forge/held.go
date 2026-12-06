@@ -84,6 +84,17 @@ func (f Table) Links() map[string]string {
 	return out
 }
 
+// LinksOf are the Links of the table whose key is key exactly: another
+// table on the same host keeps its own.
+func (fs Forges) LinksOf(key string) map[string]string {
+	for _, f := range fs.List {
+		if strings.EqualFold(f.Host+"/"+strings.Trim(f.Project, "/"), key) {
+			return f.Links()
+		}
+	}
+	return nil
+}
+
 // IsNumberRef says whether v names an issue by its number on the same
 // repository: #12.
 func IsNumberRef(v string) bool {
@@ -109,11 +120,10 @@ func (fs Forges) Held(fields Fields, inProject func(field string) bool, key, lab
 	if field == "milestone" {
 		return true
 	}
-	f := fs.ForgeOf(key)
-	if _, ok := f.Links()[field]; ok {
+	if _, ok := fs.LinksOf(key)[field]; ok {
 		return !IsNumberRef(value)
 	}
-	switch Target(fields, inProject, f, field) {
+	switch Target(fields, inProject, fs.ForgeOf(key), field) {
 	case TargetLabel, TargetScopedLabel, TargetIssueType:
 		return false
 	}

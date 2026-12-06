@@ -57,12 +57,17 @@ func TestHeldIssueType(t *testing.T) {
 func TestHeldLinks(t *testing.T) {
 	t.Parallel()
 	types := fieldTypes{"parent": "issue", "blocked-by": "issue"}
-	written := Forges{List: []Table{{Kind: "github", Host: "github.com", Fields: map[string]FieldMapping{
+	written := Forges{List: []Table{{Kind: "github", Host: "github.com", Project: "o/r", Fields: map[string]FieldMapping{
 		"parent": {To: TargetSubIssues}, "blocked-by": {To: TargetDependencies}}}}}
 	for label, want := range map[string]bool{"parent:#12": false, "blocked-by:#3": false, "parent:a1b2c3d4": true, "blocked-by:#x": true} {
 		if got := written.Held(types, nil, "github.com/o/r", label); got != want {
 			t.Errorf("written: Held(%s) = %v, want %v", label, got, want)
 		}
+	}
+	// a second table on the same host, with no mapping, keeps today's hold
+	written.List = append(written.List, Table{Kind: "github", Host: "github.com", Project: "o/other"})
+	if !written.Held(types, nil, "github.com/o/other", "parent:#12") {
+		t.Error("parent:#12 goes to the table with no mapping")
 	}
 	byDefault := Forges{List: []Table{{Kind: "github", Host: "github.com"}}}
 	if !byDefault.Held(types, nil, "github.com/o/r", "parent:#12") {

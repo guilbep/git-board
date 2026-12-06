@@ -321,7 +321,7 @@ func (c *Config) NoRepoLabel(key, label string) bool {
 		return true
 	}
 	field, _, _ := strings.Cut(label, ":")
-	if _, ok := c.Forges.ForgeOf(key).Links()[strings.ToLower(field)]; ok {
+	if _, ok := c.Forges.LinksOf(key)[strings.ToLower(field)]; ok {
 		return true
 	}
 	for _, f := range c.Forges.List {
