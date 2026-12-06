@@ -29,7 +29,7 @@ type hub struct {
 	mu     sync.Mutex
 	labels map[string]bool          // labels made through the API, in lower case
 	reason map[string]string        // each issue's state_reason, by number
-	kinds  []string                 // the organization's issue types; nil: a user owns the repository
+	kinds  []string                 // the organization's issue types, nil when a user owns the repository
 	typeOf map[string]string        // each issue's type, by number
 	users  map[string]forge.Account // the tokens' accounts, by login
 	repeat bool                     // a listing's later pages start with the last item of the page before

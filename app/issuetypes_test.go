@@ -7,8 +7,8 @@ import (
 	"github.com/guilbep/git-board/conf"
 )
 
-// IssueTypes maps each kind's stored label to its GitHub type: flat kinds
-// are plain labels, [fields.kind] options namespaced; values names a type,
+// IssueTypes maps each kind's stored label to its GitHub type. Flat kinds
+// are plain labels, [fields.kind] options namespaced. values names a type,
 // else the kind takes a capital. No issue-type target: none.
 func TestIssueTypes(t *testing.T) {
 	t.Parallel()

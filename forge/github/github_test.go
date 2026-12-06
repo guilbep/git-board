@@ -810,7 +810,9 @@ func TestIssueTypeAbsent(t *testing.T) {
 		if c == "refused" {
 			h.fault("GET /orgs/o/issue-types", answer(403, nil, "Resource not accessible by personal access token"))
 		}
+		h.mu.Lock()
 		h.typeOf[is.Number] = "Bug"
+		h.mu.Unlock()
 		a := h.adapter(t)
 		var warned []string
 		ctx := WithWarn(t.Context(), func(m string) { warned = append(warned, m) })
@@ -819,17 +821,21 @@ func TestIssueTypeAbsent(t *testing.T) {
 				t.Errorf("%s: the type read as a label", c)
 			}
 		}
+		h.mu.Lock()
 		h.typeOf = map[string]string{}
+		h.mu.Unlock()
 		for range 2 {
 			if err := a.ChangeLabels(ctx, is.Ref(), []string{"bug"}, nil); err != nil {
 				t.Fatalf("%s: %v", c, err)
 			}
 		}
-		if got, _ := f.Get(is.Number); !slices.Equal(got.Labels, []string{"bug"}) || len(h.typeOf) > 0 {
-			t.Errorf("%s: GitHub labels %v, types %v, want the label bug alone", c, got.Labels, h.typeOf)
+		h.mu.Lock()
+		types, n := len(h.typeOf), h.hits["GET /orgs/o/issue-types"]
+		h.mu.Unlock()
+		if got, _ := f.Get(is.Number); !slices.Equal(got.Labels, []string{"bug"}) || types > 0 {
+			t.Errorf("%s: GitHub labels %v, %d types, want the label bug alone", c, got.Labels, types)
 		}
-		orgs := map[string]int{"no map": 0, "user": 1, "refused": 1}[c]
-		if n := h.hits["GET /orgs/o/issue-types"]; n != orgs {
+		if orgs := map[string]int{"no map": 0, "user": 1, "refused": 1}[c]; n != orgs {
 			t.Errorf("%s: types read %d times, want %d", c, n, orgs)
 		}
 		if want := map[string]int{"refused": 1}[c]; len(warned) != want {

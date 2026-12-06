@@ -777,7 +777,7 @@ func (f *Forge) read(ctx context.Context, gis []ghIssue) ([]forge.Issue, error) 
 		}
 		is := gi.issue(t)
 		is.Partial = gi.Comments > 0
-		// the type reads as its label; a type with no label here is left out
+		// the type reads as its label, and a type with no label here is left out
 		if l := f.s.labelOf[strings.ToLower(gi.typeName())]; l != "" && !slices.ContainsFunc(is.Labels, func(x string) bool { return strings.EqualFold(x, l) }) {
 			is.Labels = append(is.Labels, l)
 		}
