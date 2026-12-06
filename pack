@@ -1,1 +1,1 @@
-{"clock":4,"ops":[{"kind":"comment","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796577596,"data":{"body":"Closed with pull request #149, as decisions and docs. docs/spec/places.md has the table of what still ties a project to GitHub. ADR 0024 says a release records its packages and does not publish them. Nothing builds while offline."}}]}
+{"clock":5,"ops":[{"kind":"change-labels","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796577596,"data":{"add":["status:done"],"remove":["status:backlog"]}}]}
