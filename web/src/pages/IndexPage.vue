@@ -142,7 +142,7 @@
             :names="names"
             :fields="fields"
             :group="groupField"
-            :ranked="sort?.key === RANK && !sort.desc"
+            :ranked="sort?.key === RANK && !sort.desc && fields[RANK]?.type === 'number'"
             @open="openIssue"
             @move="onMove"
             @move-many="onMoveMany"

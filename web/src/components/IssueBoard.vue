@@ -43,7 +43,6 @@
         <li
           v-for="(issue, i) in bucket.issues"
           :key="issue.id"
-          :data-at="i"
           :class="{ 'drop-before': place?.group === bucket.group && place.at === i, 'drop-after': place?.group === bucket.group && place.at === bucket.issues.length && i === bucket.issues.length - 1 }"
         >
           <input
@@ -184,15 +183,17 @@ function onOver(group: string, e: DragEvent) {
   e.preventDefault(); // a drop target
   if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
   over.value = group;
-  if (props.ranked) place.value = { group, at: placeAt(group, e) };
+  if (props.ranked) place.value = { group, at: placeAt(e) };
 }
-// the card under the pointer, before it or after it by the pointer's
-// height; under the last card, the lane's end
-function placeAt(group: string, e: DragEvent): number {
-  const li = (e.target as Element | null)?.closest?.('li[data-at]');
-  if (!li) return props.buckets.find((b) => b.group === group)?.issues.length ?? 0;
-  const r = li.getBoundingClientRect();
-  return Number((li as HTMLElement).dataset.at) + (e.clientY > r.top + r.height / 2 ? 1 : 0);
+// the place under the pointer: before the first card whose middle is
+// below it, else the lane's end. The gaps and the title count too.
+function placeAt(e: DragEvent): number {
+  const lis = [...(e.currentTarget as HTMLElement).querySelectorAll('.cards > li:not(.cards-more)')];
+  const i = lis.findIndex((li) => {
+    const r = li.getBoundingClientRect();
+    return e.clientY < r.top + r.height / 2;
+  });
+  return i < 0 ? lis.length : i;
 }
 function onLeave(group: string, e: DragEvent) {
   const to = e.relatedTarget as Node | null;
