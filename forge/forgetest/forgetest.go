@@ -51,6 +51,7 @@ func Run(t *testing.T, newForge NewForge) {
 		{"ATokenOwnerActsDirectly", tokenOwnerActsDirectly},
 		{"RefsNeverMirrored", refsNeverMirrored},
 		{"DeletionsNotPropagated", deletionsNotPropagated},
+		{"ADeleteClosesTheCopy", deleteClosesTheCopy},
 		{"OneIssueSyncedAlone", oneIssueAlone},
 		{"TheGuard", theGuard},
 		{"ConfidentialIssues", confidentialIssues},
@@ -570,6 +571,25 @@ func deletionsNotPropagated(e *env) {
 	}
 	if got := e.load(fi.ID); got.Title != "F2" || len(e.load(li.ID).Comments) != 1 {
 		e.t.Fatal("git-board lost something")
+	}
+	e.stable(map[*fake.Forge]forge.Forge{f: a})
+}
+
+// An issue deleted in git-board closes its forge copy, with one note, and
+// the run after writes nothing.
+func deleteClosesTheCopy(e *env) {
+	f, a, _, li := mirrored(e)
+	e.do(li.ID, kernel.Op{Kind: "delete", Author: e.me, Time: time.Now().Unix(), Data: []byte(`{"target":"` + li.BodyOp + `"}`)})
+	e.sync(issuesync.Options{}, a)
+	l := onForge(e.t, f, "L")
+	if l.Status != "closed" {
+		e.t.Fatalf("status = %q, want closed", l.Status)
+	}
+	if n := len(l.Comments); n == 0 || l.Comments[n-1].Body != issuesync.DeletedNote {
+		e.t.Fatalf("comments = %+v, want the note last", l.Comments)
+	}
+	if !e.load(li.ID).Deleted {
+		e.t.Fatal("the issue came back")
 	}
 	e.stable(map[*fake.Forge]forge.Forge{f: a})
 }

@@ -88,8 +88,33 @@ query for the times REST doesn't give.
 - **Status and labels come from the issue,** not from its timeline. Some
   issues GitHub closes leave no closed event in the timeline
   ([git-bug#609][609]). And a timeline read page by page can miss items
-  ([git-bug#1638][1638]). The status is `state`, whatever its
-  `state_reason`: an issue closed as not planned is closed.
+  ([git-bug#1638][1638]). The status is `state`: an issue closed as not
+  planned is closed.
+- **The close reason is `state_reason`.** A closed issue's `not_planned`
+  or `duplicate` reads as the label `closed-as:not-planned` or
+  `closed-as:duplicate`. `completed` reads as no label. A `closed-as:`
+  label added on the board writes its reason. One removed writes
+  `completed`. The write sends `state: "closed"` with the reason, because
+  GitHub ignores a reason alone. It goes only when the issue is closed as
+  the adapter last read or set it. So a refused close is not made by the
+  reason write. On an open issue an added reason is refused. A removed
+  `closed-as:` label also goes as a label, for an issue that carries a
+  real label of that name. GitLab has no close reason: there `closed-as:`
+  stays a plain label.
+- **A kind can be the issue type.** This needs the field's home `issue-type`
+  ([Where a field goes on a forge](../guide/configuration.md#where-a-field-goes-on-a-forge)).
+  Without it the adapter reads and writes no type and asks nothing more.
+  With it, an issue's `type` reads as its kind's label. A type with no
+  kind here, as Task, reads as nothing. An added kind label writes
+  `"type": "<name>"` in one `PATCH`, and no label. A removed one writes
+  `"type": null` when the issue has that type. It also goes as a label,
+  so an old real label of that name leaves at the next change of the
+  kind. A swap is one write. The adapter reads the organization's types
+  (`GET /orgs/{owner}/issue-types`) once per run, at the first kind it
+  writes. A kind whose type the organization lacks stays a label. A
+  repository of a user has no types, so there every kind stays a label.
+  A token refused the list (a 403) gives one warning, and the kinds stay
+  labels. A type write GitHub refuses (a 422) is refused for that label.
 - **When a field last changed,** for [the later change](sync.md#the-four-cases),
   comes from one GraphQL query per page of issues: the body's
   `lastEditedAt`, the last rename and the last reopening. A closed issue's

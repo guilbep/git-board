@@ -458,8 +458,9 @@ any other, the label `closed-as:not-planned`, so `ls
 `duplicate-of` to the other issue (its forge number `#2518` when both
 are on that forge, else its id), and comments `Duplicate of #2518`,
 which GitHub reads as well. `reopen` takes `closed-as` away and leaves
-`duplicate-of`. The forges get `closed-as` as a label, not as their own
-close reason.
+`duplicate-of`. GitHub gets `closed-as` as its own close reason, and a
+reason set on GitHub comes back as the label. GitLab has no close reason:
+it gets `closed-as` as a label.
 
 `move <id> <status>` is `set <id> status=<status>`, checked the
 same way. `move --next` and `--prev` step the status through its

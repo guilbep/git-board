@@ -41,7 +41,9 @@ test('fieldTarget takes the mapping, then the old homes, then the default', () =
 });
 
 test('targetsFor offers what the forge has, the default first, the paid tier marked', () => {
-  assert.deepEqual(targetsFor('github', 'select', 'status').map((t) => t.id), ['label', 'project', 'none']);
+  assert.deepEqual(targetsFor('github', 'select', 'status').map((t) => t.id), ['label', 'project', 'issue-type', 'none']);
+  assert.match(targetsFor('github', 'select', 'kind')[2]?.label ?? '', /organization/);
+  assert.deepEqual(targetsFor('github', 'number', 'est').map((t) => t.id), ['label', 'project', 'none']);
   // the native slots for their own type alone, as config.checkTarget has it
   assert.deepEqual(targetsFor('gitlab', 'select', 'status').map((t) => t.id), ['label', 'scoped-label', 'none']);
   assert.deepEqual(targetsFor('gitlab', 'iteration', 'sprint').map((t) => t.id), ['label', 'iteration', 'milestone', 'none']);

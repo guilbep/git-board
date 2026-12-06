@@ -37,6 +37,10 @@ type Table struct {
 	// Project is its path until the run reads its id; Path keeps the path.
 	Discovered bool   `toml:"-"`
 	Path       string `toml:"-"`
+	// Types are the GitHub issue type of each stored label of the field
+	// whose home is the issue type (bug: Bug). The app fills them when it
+	// opens the forge.
+	Types map[string]string `toml:"-" json:"-"`
 }
 
 // FieldMapping is one [forges.<name>.fields.<field>].
@@ -58,6 +62,7 @@ const (
 	TargetWeight      = "weight"
 	TargetDueDate     = "due-date"
 	TargetSubIssues   = "sub-issues"
+	TargetIssueType   = "issue-type"
 	TargetNone        = "none"
 )
 
@@ -200,6 +205,7 @@ func checkForge(f *Table) error {
 // carry, naming its table.
 func checkMappings(forges []Table, fields Fields) error {
 	assignees := map[string]string{} // forge → the field in its one slot
+	types := map[string]string{}     // forge → the field in its issue type
 	for _, f := range forges {
 		for _, name := range slices.Sorted(maps.Keys(f.Fields)) {
 			m := f.Fields[name]
@@ -216,6 +222,12 @@ func checkMappings(forges []Table, fields Fields) error {
 					return fmt.Errorf("%s to: %s has the assignees on this forge already — one slot per forge", where, prev)
 				}
 				assignees[f.Name] = name
+			}
+			if m.To == TargetIssueType {
+				if prev, ok := types[f.Name]; ok {
+					return fmt.Errorf("%s to: %s has the issue type on this forge already. An issue has one type", where, prev)
+				}
+				types[f.Name] = name
 			}
 			if m.As != "" {
 				return fmt.Errorf("%s as: not applied yet — labels keep the namespaced spelling (status:ready); leave as out until the sync writes it", where)
@@ -235,7 +247,7 @@ func checkMappings(forges []Table, fields Fields) error {
 			if m.Field == "" && m.To == TargetProject {
 				return fmt.Errorf("%s field: which Project field, not the default (the git-board name)", where)
 			}
-			if len(m.Values) > 0 && m.To != TargetProject && m.To != TargetScopedLabel {
+			if len(m.Values) > 0 && m.To != TargetProject && m.To != TargetScopedLabel && m.To != TargetIssueType {
 				return fmt.Errorf("%s values: renames on a %s, not a %s's", where, m.To, TargetLabel)
 			}
 			for _, v := range slices.Sorted(maps.Keys(m.Values)) {
@@ -244,6 +256,16 @@ func checkMappings(forges []Table, fields Fields) error {
 				}
 				if strings.TrimSpace(m.Values[v]) == "" {
 					return fmt.Errorf("%s values: %q's name is empty", where, v)
+				}
+			}
+			if m.To == TargetIssueType {
+				named := map[string]string{} // a type's name in lower case → the value
+				for _, v := range slices.Sorted(maps.Keys(m.Values)) {
+					n := strings.ToLower(strings.TrimSpace(m.Values[v]))
+					if prev, ok := named[n]; ok {
+						return fmt.Errorf("%s values: %q and %q name the same type %q", where, prev, v, m.Values[v])
+					}
+					named[n] = v
 				}
 			}
 		}
@@ -307,6 +329,13 @@ func checkTarget(where, to, fieldType, kind string) error {
 		if fieldType != typeDate {
 			return fmt.Errorf("%s to: a due date holds a date, not a %s", where, fieldType)
 		}
+	case TargetIssueType:
+		if kind != "github" {
+			return fmt.Errorf("%s to: issue-type is GitHub's, not a %s's", where, kind)
+		}
+		if fieldType != typeSelect {
+			return fmt.Errorf("%s to: an issue type holds one option, not a %s", where, fieldType)
+		}
 	case TargetSubIssues:
 		if kind != "github" {
 			return fmt.Errorf("%s to: sub-issues are GitHub's, not a %s's", where, kind)
@@ -315,7 +344,7 @@ func checkTarget(where, to, fieldType, kind string) error {
 			return fmt.Errorf("%s to: sub-issues hold an issue reference, not a %s", where, fieldType)
 		}
 	default:
-		return fmt.Errorf("%s to: label, scoped-label, project, assignees, milestone, iteration, weight, due-date, sub-issues or none, not %q", where, to)
+		return fmt.Errorf("%s to: label, scoped-label, project, assignees, milestone, iteration, weight, due-date, sub-issues, issue-type or none, not %q", where, to)
 	}
 	return nil
 }

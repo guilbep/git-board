@@ -2,7 +2,8 @@
      order. Columns scroll sideways inside the board, never the page.
      Grouped by a field, a card dragged to another column takes that
      column's value (the browser's drag and drop; the panel's field is the
-     keyboard way). -->
+     keyboard way). Sorted by rank, a card dropped between two cards takes
+     a rank between theirs (rank.ts). -->
 <template>
   <p v-if="picked.length" class="board-picked" role="status">
     <b>{{ picked.length }} card{{ picked.length === 1 ? '' : 's' }} picked</b>
@@ -39,7 +40,11 @@
         </select>
       </h2>
       <ul class="cards">
-        <li v-for="issue in bucket.issues" :key="issue.id">
+        <li
+          v-for="(issue, i) in bucket.issues"
+          :key="issue.id"
+          :class="{ 'drop-before': place?.group === bucket.group && place.at === i, 'drop-after': place?.group === bucket.group && place.at === bucket.issues.length && i === bucket.issues.length - 1 }"
+        >
           <input
             v-if="group"
             type="checkbox"
@@ -53,7 +58,7 @@
             type="button"
             class="issue-card"
             :class="{ 'is-dragging': dragging === issue.id || (dragging && picked.includes(dragging) && picked.includes(issue.id)), 'is-picked': picked.includes(issue.id) }"
-            :draggable="!!group"
+            :draggable="!!group || ranked"
             @dragstart="onStart(issue, bucket.group, $event)"
             @dragend="onEnd"
             @click="onCard(issue, bucket, $event)"
@@ -90,14 +95,23 @@ import ValueMark from '@/components/ValueMark.vue';
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { idLabel } from '@/idlabel';
 import { limitState, pickCards } from '@/lanes';
+import { ranksFor } from '@/rank';
 import type { Issue } from '@/api';
 import type { Bucket } from '@/bucket';
 import { colorClass } from '@/colors';
 import { vNear } from '@/near';
 import { displayName, fieldValues, formatValue, otherLabels, type Fields } from '@/fields';
 
-const props = defineProps<{ buckets: Bucket[]; names: string[]; fields: Fields; group: string; changed?: Set<string>; limits?: Record<string, number> | undefined }>();
-const emit = defineEmits<{ open: [issue: Issue]; move: [issue: Issue, from: string, to: string]; moveMany: [moves: { issue: Issue; from: string }[], to: string]; more: [bucket: Bucket] }>();
+// ranked: the board is sorted by rank, ascending, so a drop between two cards
+// is a place in the lane
+const props = defineProps<{ buckets: Bucket[]; names: string[]; fields: Fields; group: string; changed?: Set<string>; limits?: Record<string, number> | undefined; ranked?: boolean }>();
+const emit = defineEmits<{
+  open: [issue: Issue];
+  move: [issue: Issue, from: string, to: string];
+  moveMany: [moves: { issue: Issue; from: string }[], to: string];
+  rank: [writes: { issue: Issue; rank: number }[], issue: Issue, from: string, to: string];
+  more: [bucket: Bucket];
+}>();
 // a lane holds its first page: its count is the list's
 const sizeOf = (b: Bucket) => b.total ?? b.issues.length;
 
@@ -153,6 +167,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 const dragging = ref(''); // the card's issue id
 const dragFrom = ref('');
 const over = ref('');
+// where a ranked drop goes: an index in the lane, the line shows it
+const place = ref<{ group: string; at: number } | null>(null);
 let dragged: Issue | null = null;
 
 function onStart(issue: Issue, from: string, e: DragEvent) {
@@ -167,10 +183,24 @@ function onOver(group: string, e: DragEvent) {
   e.preventDefault(); // a drop target
   if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
   over.value = group;
+  if (props.ranked) place.value = { group, at: placeAt(e) };
+}
+// the place under the pointer: before the first card whose middle is
+// below it, else the lane's end. The gaps and the title count too.
+function placeAt(e: DragEvent): number {
+  const lis = [...(e.currentTarget as HTMLElement).querySelectorAll('.cards > li:not(.cards-more)')];
+  const i = lis.findIndex((li) => {
+    const r = li.getBoundingClientRect();
+    return e.clientY < r.top + r.height / 2;
+  });
+  return i < 0 ? lis.length : i;
 }
 function onLeave(group: string, e: DragEvent) {
   const to = e.relatedTarget as Node | null;
-  if (over.value === group && !(e.currentTarget as HTMLElement).contains(to)) over.value = '';
+  if (over.value === group && !(e.currentTarget as HTMLElement).contains(to)) {
+    over.value = '';
+    place.value = null;
+  }
 }
 function onDrop(group: string, e: DragEvent) {
   e.preventDefault();
@@ -178,6 +208,12 @@ function onDrop(group: string, e: DragEvent) {
     const moves = pickedMoves().filter((m) => m.from !== group);
     if (moves.length) emit('moveMany', moves, group);
     picked.value = [];
+  } else if (dragged && props.ranked && place.value?.group === group) {
+    const lane = props.buckets.find((b) => b.group === group)?.issues ?? [];
+    const at = place.value.at;
+    const was = lane.findIndex((i) => i.id === dragged!.id);
+    // dropped where it was: nothing to write
+    if (was < 0 || (at !== was && at !== was + 1)) emit('rank', ranksFor(lane, dragged, at), dragged, dragFrom.value, group);
   } else if (dragged && group !== dragFrom.value) emit('move', dragged, dragFrom.value, group);
   onEnd();
 }
@@ -186,6 +222,7 @@ function onEnd() {
   dragging.value = '';
   dragFrom.value = '';
   over.value = '';
+  place.value = null;
 }
 
 function groupLabel(value: string): string {
@@ -299,6 +336,9 @@ onBeforeUnmount(unhover);
 .issue-card:hover { border-color: var(--fg); }
 .issue-card[draggable="true"] { cursor: grab; }
 .issue-card.is-dragging { opacity: .4; }
+.cards li.drop-before::before, .cards li.drop-after::after { content: ''; position: absolute; left: 0; right: 0; height: 3px; background: var(--fg); pointer-events: none; }
+.cards li.drop-before::before { top: calc(-1 * var(--space-2) / 2 - 1.5px); }
+.cards li.drop-after::after { bottom: calc(-1 * var(--space-2) / 2 - 1.5px); }
 .board-column.is-over { background: var(--bg); outline: 2px dashed var(--fg); outline-offset: -2px; }
 .cards { min-height: 3rem; }
 .issue-card:focus-visible { outline: var(--focus-w) solid var(--primary-hover); outline-offset: 0.125rem; }

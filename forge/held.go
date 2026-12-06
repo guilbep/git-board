@@ -36,10 +36,14 @@ func Target(fields Fields, inProject func(field string) bool, f Table, field str
 // DefaultTarget is the target a field of that type uses on a forge of
 // that kind when nothing is written: each a free feature. The assignees
 // slot is the field named assignee's; another person field lives in the
-// labels.
+// labels. A number field named rank is the board's own order, set by a
+// drag: it stays off the forge, or each drag makes a label there.
 func DefaultTarget(kind, field, fieldType string) string {
 	if field == "assignee" && fieldType == typePerson {
 		return TargetAssignees
+	}
+	if field == "rank" && fieldType == typeNumber {
+		return TargetNone
 	}
 	switch kind {
 	case "gitlab":
@@ -65,7 +69,8 @@ const typeText = "text"
 
 // Held says whether the sync keeps a label off the forge of key: when its
 // field's home there (Target) is not a label. The milestone is the
-// forge's own, never ours. A label without a namespace is never held.
+// forge's own, never ours. A label without a namespace is never held. The
+// issue type is not held: the GitHub adapter turns its label into the type.
 func (fs Forges) Held(fields Fields, inProject func(field string) bool, key, label string) bool {
 	field, _, ok := strings.Cut(label, ":")
 	if !ok {
@@ -76,7 +81,7 @@ func (fs Forges) Held(fields Fields, inProject func(field string) bool, key, lab
 		return true
 	}
 	switch Target(fields, inProject, fs.ForgeOf(key), field) {
-	case TargetLabel, TargetScopedLabel:
+	case TargetLabel, TargetScopedLabel, TargetIssueType:
 		return false
 	}
 	return true

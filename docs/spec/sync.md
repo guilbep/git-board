@@ -344,7 +344,16 @@ it again.
   or comment that sync's accounts posted with a marker is the git-board
   issue or comment the marker names. Sync links or records it,
   and never pulls it as new. While that issue or comment isn't present
-  locally, sync skips it.
+  locally, sync skips it, and says once per forge how many issues it
+  skipped.
+- **After a start-over, an old marker is adopted.** `Options.AdoptBefore`
+  is the time of the board's reset mark, set on a board that syncs one
+  forge. A marked forge issue created before it, or a marked comment
+  posted before it, whose id isn't here, is pulled as new, as a forge-only
+  copy pulls it. The reset guard refuses any board that holds the old ids,
+  so they never arrive. One created at the mark's second or later waits.
+  With two forges it stays 0: the issue adopted from one has no link on
+  the other, and the push posts it there again.
 - **A marker counts only from sync's accounts.** In anyone else's text it
   is just text, so no stranger can tie a forge issue to a git-board one.
 - **A write is never retried blindly:** one the forge made without
@@ -489,7 +498,8 @@ value and why.
 
 ## Deletions
 
-Deletions are never propagated, either way.
+Sync deletes nothing on a forge, and takes no delete from one. An issue
+deleted in git-board closes its forge copies.
 
 - **An issue or a comment deleted on a forge** stays in git-board. A linked
   issue gone from the forge stays linked. Sync writes nothing to it, and
@@ -498,15 +508,25 @@ Deletions are never propagated, either way.
   `posted` record stays.
 - **An issue deleted in git-board** (a `delete` of its `create`, see
   [Data model](data-model.md#delete)) stays linked to its forge issues. A
-  pull finds the link and skips it: nothing is pulled into it, nothing
-  pushed from it, and no new issue is made from the forge's. An issue
-  deleted before any push is never created on a forge.
+  pull finds the link and skips it. Nothing is pulled into it, and no new
+  issue is made from the forge's. An issue deleted before any push is
+  never created on a forge.
+- **The push closes each forge copy of a deleted issue, one time.** On a
+  forge that it writes to (a `way` other than `"pull"`), it reads the
+  copy. An open copy is closed. Then it posts one note: "Deleted in
+  git-board. This issue no longer syncs." It records the outcome as the
+  seen field `deleted`: `closed`, or `gone` when the copy is not found. A
+  refusal is recorded as any refusal is. A copy with an outcome is not
+  asked again, even when someone opens it again on the forge. A check
+  (`--check`) counts the close and the note, and makes neither. An issue
+  deleted before this rule, still linked and open, is closed on the first
+  run.
 - **A comment deleted in git-board** isn't pulled again: one pulled from
   the project is known by its origin, one sync posted by its `posted`
   record or its marker. Its forge copy isn't edited.
 - **git-board deletes nothing on a forge.** A `delete` hides the issue or
-  the comment in git-board alone; the forge keeps its copy
-  ([ADR 0019](../adr/0019-deleting-is-a-tombstone.md)).
+  the comment in git-board. The forge keeps its copy, closed for an issue
+  ([ADR 0004](../adr/0004-entities-are-operation-logs.md), section 6).
 - **"Not found" is checked twice.** Sync takes a forge issue as deleted only
   when the posting account's token gets "not found" too. A forge gives
   the same answer when a token lacks access to a private project. When

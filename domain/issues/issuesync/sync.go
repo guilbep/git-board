@@ -26,6 +26,12 @@ type Options struct {
 	// isn't here is pulled as new, as anyone's text is, since that id has
 	// nowhere to arrive from.
 	ForgeOnly bool
+	// AdoptBefore is a Unix time, 0 for none: a forge issue or comment
+	// created before it whose marker, from sync's accounts, names an id that
+	// isn't here is pulled as new, as ForgeOnly does. It is the board's reset
+	// mark: the reset guard refuses any board that holds the old ids, so
+	// they never arrive.
+	AdoptBefore int64
 	// PublishPrivate lets what was pulled from a project that isn't public
 	// go to one that is.
 	PublishPrivate bool
@@ -209,6 +215,7 @@ type project struct {
 	tokens     map[string]forge.Forge   // account id -> its view, nil when it has no token
 	acc        map[string]forge.Account // person id -> their account on this server
 	kept       map[string]bool          // issue id -> something of it held back (blocked)
+	waits      map[string]bool          // forge id -> skipped: its marker names an id not here
 }
 
 func start(ctx context.Context, s *kernel.Board, opt Options, forges []forge.Forge, pull, push bool) (_ Report, err error) {
@@ -625,6 +632,12 @@ func (r *run) pullFrom(p *project) error {
 	}
 	if r.opt.Issue == "" {
 		r.j.Finished(p.key) // walked to its end: not cut, though some issues weren't reached
+		switch n := len(p.waits); {
+		case n == 1:
+			r.warn(p.key + " has 1 issue that carries git-board's marker for an issue this board does not have")
+		case n > 1:
+			r.warn(fmt.Sprintf("%s has %d issues that carry git-board's marker for an issue this board does not have", p.key, n))
+		}
 	}
 	return nil
 }
@@ -859,10 +872,17 @@ func (r *run) byMarker(p *project, fi forge.Issue) (id string, ok bool, err erro
 		return "", false, nil
 	}
 	is, here := r.issues[w.ID]
-	if !here && r.opt.ForgeOnly {
+	if !here && (r.opt.ForgeOnly || fi.Created < r.opt.AdoptBefore) {
 		return "", false, nil // its id never arrives: pulled as new (ADR 0002)
 	}
-	if !here || p.st.anyLink[w.ID] {
+	if !here {
+		if p.waits == nil {
+			p.waits = map[string]bool{}
+		}
+		p.waits[fi.ID] = true
+		return "", true, nil
+	}
+	if p.st.anyLink[w.ID] {
 		return "", true, nil
 	}
 	title, body, err := r.sentBefore(p, is, fi)
@@ -1052,7 +1072,12 @@ func (r *run) pushTo(p *project) error {
 			r.progress(p.key, "push", done, total, p.st.link[id].Number, is.Title)
 		}
 		l, ok := p.st.link[id]
-		if is, here := r.issues[id]; !ok || !here || is.Deleted {
+		if is, here := r.issues[id]; !ok || !here {
+			continue
+		} else if is.Deleted {
+			if err := r.closeDeleted(p, is, l); err != nil {
+				return err
+			}
 			continue
 		}
 		fi, listed := p.listed[l.ForgeID]
@@ -1089,6 +1114,56 @@ func (r *run) pushTo(p *project) error {
 		}
 	}
 	return nil
+}
+
+// DeletedNote is the comment sync posts on a forge copy of an issue
+// deleted in git-board, when it closes it.
+const DeletedNote = "Deleted in git-board. This issue no longer syncs."
+
+// closeDeleted closes p's copy of an issue deleted here, one time, with
+// one note (sync.md, "Deletions"). The outcome is recorded as seen
+// "deleted": closed, or gone when the copy is no more. A refusal is
+// recorded too. None of them is asked again.
+func (r *run) closeDeleted(p *project, is *Issue, l bsync.LinkData) error {
+	if p.st.seen[is.ID]["deleted"] != "" || p.st.refused[[3]string{is.ID, "deleted", ""}] {
+		return nil
+	}
+	record := func(v string) error {
+		return p.st.write(r.ctx, r.s, p.key, []kernel.Op{seenOp(is.Author, time.Now().Unix(), is.ID, "deleted", v)})
+	}
+	// the pull skips a deleted issue, so its seen status is old: the copy
+	// is read as the forge has it now
+	fi, listed := p.listed[l.ForgeID]
+	if !listed {
+		got, err := p.f.Issue(r.ctx, forge.Ref{ID: l.ForgeID, Number: l.Number})
+		if errors.Is(err, forge.ErrNotFound) || errors.Is(err, forge.ErrConfidential) {
+			return record("gone")
+		}
+		if err != nil {
+			return err
+		}
+		fi = got
+	}
+	var err error
+	if fi.Status != "closed" {
+		err = p.f.SetStatus(r.ctx, fi.Ref(), "closed")
+	}
+	if err == nil {
+		// ponytail: a crash between the note and the record posts the note
+		// again on the next run; a posted op first if it ever shows
+		_, err = p.f.CreateComment(r.ctx, fi.Ref(), DeletedNote)
+	}
+	switch {
+	case errors.Is(err, forge.ErrNotFound):
+		return record("gone")
+	case errors.Is(err, forge.ErrRefused):
+		return r.refuse(p, is, "deleted", "", err)
+	case err != nil:
+		return err
+	}
+	r.report.Pushed++
+	r.did(p.key, "pushed", is.ID, 0)
+	return record("closed")
 }
 
 // virtual is the forge issue as last seen: what the forge shows when it

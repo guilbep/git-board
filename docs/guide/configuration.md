@@ -113,6 +113,8 @@ type = "issue"
 
 An issue field names the other issue by its forge number, `#12`, or by its id, at least its first 7 characters.
 
+A number field named `rank` is the order you set by hand. Declare it with `type = "number"` and `single = true`, and sort a view by it (`sort = "rank"`). On that board, drag a card between two cards: it takes a rank between theirs, a label such as `rank:1536`. Each clone shows the same order. The field stays in git-board: no forge gets a `rank:` label, unless a `[forges.<name>.fields.rank]` mapping says otherwise.
+
 On hold is a field beside the status, never a status: the default's `hold` (`blocked`, `paused`) leaves a blocked issue at its place in the workflow. An issue without one isn't missing a value.
 
 ## Colors
@@ -407,7 +409,7 @@ In the board, every field is a label. On a forge, a field goes where its mapping
 to = "label"
 ```
 
-`to` is one of `label`, `scoped-label`, `project`, `assignees`, `milestone`, `iteration`, `weight`, `due-date`, `sub-issues` or `none`. A field with no mapping takes its type's default:
+`to` is one of `label`, `scoped-label`, `project`, `assignees`, `milestone`, `iteration`, `weight`, `due-date`, `sub-issues`, `issue-type` or `none`. A field with no mapping takes its type's default:
 
 | Type | GitHub | GitLab |
 | --- | --- | --- |
@@ -420,7 +422,17 @@ to = "label"
 
 On GitHub with `[github-project]`, the fields that its `fields` key names go to the Project's columns.
 
-The sync writes labels and native assignees only. A label is held on a forge unless its field goes to a label or a scoped label there: the sync never sends it, never pulls it and never removes it. A `milestone:` label is always held. The assignees go to the forge's own assignees, and the Project's fields go to its columns. A field with any other home stays in git-board alone on that forge. Settings › Fields shows where each field goes on each forge.
+`issue-type` is GitHub's issue type, for one select field on each forge, as the kind. Each value goes to the type of its name with a capital (`bug` is Bug). `values` names another type:
+
+```toml
+[forges.epfl.fields.kind]
+to = "issue-type"
+values = { feat = "Feature" }
+```
+
+A type set on GitHub comes back as the kind. A type with no kind here is left out. A kind whose type the organization lacks stays a label. A repository of a user has no types: every kind stays a label there.
+
+The sync writes labels, native assignees and GitHub's issue type only. A label is held on a forge unless its field goes to a label, a scoped label or the issue type there: the sync never sends it, never pulls it and never removes it. A `milestone:` label is always held. The assignees go to the forge's own assignees, and the Project's fields go to its columns. A field with any other home stays in git-board alone on that forge. Settings › Fields shows where each field goes on each forge.
 
 ## Attachments
 

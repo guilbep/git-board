@@ -35,6 +35,7 @@ export const targetLabels: Record<string, string> = {
   weight: 'Weight',
   'due-date': 'Due date',
   'sub-issues': 'Sub-issues',
+  'issue-type': 'Issue type',
   none: 'Not synced',
 };
 
@@ -96,7 +97,10 @@ export function targetsFor(kind: string, fieldType: string, field: string): { id
       if (fieldType === 'issue') return [entry('sub-issues'), entry('label'), entry('none')];
       if (fieldType === 'person') return field === 'assignee' ? [entry('assignees'), entry('label'), entry('none')] : [entry('label'), entry('assignees'), entry('none')];
       if (fieldType === 'text') return [entry('none'), entry('project', 'a Project text field'), entry('label')];
-      return [entry('label'), entry('project', 'a Project field'), entry('none')];
+      const all = [entry('label'), entry('project', 'a Project field'), entry('none')];
+      // GitHub's issue type holds one option: an organization's repository alone
+      if (fieldType === 'select') all.splice(2, 0, entry('issue-type', 'an organization repository'));
+      return all;
     }
   }
 }

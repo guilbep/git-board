@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -57,6 +58,10 @@ type Options struct {
 	// set; else what git's credential helper holds for the host and the
 	// account's login.
 	Token func(ctx context.Context, a forge.Account) (string, error)
+	// Types are the issue type of each label that stands for one (bug:
+	// Bug), the field whose home is the issue type. Empty: the adapter
+	// never reads or writes a type.
+	Types map[string]string
 }
 
 // Forge is a GitHub project, through one account's token.
@@ -80,9 +85,18 @@ type shared struct {
 
 	mu     sync.Mutex
 	labels map[string]bool // the project's labels known to exist, in lower case
-	writes []time.Time     // the last hour's writes, for pacing
+	closed map[string]bool // each issue's state as last read or set, by number: closed or not
+	// typeOf and labelOf are Options.Types both ways, in lower case: a
+	// label's type, a type's label as Options spells it. typed is each
+	// issue's type as last read or set, by number, "" for none.
+	typeOf, labelOf map[string]string
+	typed           map[string]string
+	writes          []time.Time // the last hour's writes, for pacing
 
 	tagged taggedAnswers // GETs' answers by ETag (do)
+
+	orgMu sync.Mutex
+	org   map[string]string // the organization's issue types by name in lower case, read once (orgTypes)
 }
 
 // New is the project through the posting account's token.
@@ -138,7 +152,14 @@ func open(ctx context.Context, o Options) (*Forge, error) {
 		client: &http.Client{Timeout: time.Minute, Transport: obs.Transport(nil), CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse // a moved issue is gone; and Go would turn a PATCH into a GET
 		}},
-		now: time.Now, sleep: sleep, labels: map[string]bool{},
+		now: time.Now, sleep: sleep, labels: map[string]bool{}, closed: map[string]bool{},
+		typeOf: map[string]string{}, labelOf: map[string]string{}, typed: map[string]string{},
+	}
+	for _, l := range slices.Sorted(maps.Keys(o.Types)) { // sorted: one label per type, always the same
+		s.typeOf[strings.ToLower(l)] = o.Types[l]
+		if _, ok := s.labelOf[strings.ToLower(o.Types[l])]; !ok {
+			s.labelOf[strings.ToLower(o.Types[l])] = l
+		}
 	}
 	return &Forge{s: s, token: token}, nil
 }
@@ -360,19 +381,86 @@ func (f *Forge) SetBody(ctx context.Context, issue forge.Ref, body string) error
 }
 
 func (f *Forge) SetStatus(ctx context.Context, issue forge.Ref, status string) error {
-	return f.patch(ctx, issue, map[string]any{"state": status}, nil)
+	if err := f.patch(ctx, issue, map[string]any{"state": status}, nil); err != nil {
+		return err
+	}
+	f.s.mu.Lock()
+	f.s.closed[issue.Number] = status == "closed"
+	f.s.mu.Unlock()
+	return nil
+}
+
+// closedAs is the label prefix of git-board's close reason.
+const closedAs = "closed-as:"
+
+// reasons are GitHub's state_reason values by git-board's closed-as label
+// value. completed has no label.
+var reasons = map[string]string{"not-planned": "not_planned", "duplicate": "duplicate"}
+
+// reason is GitHub's state_reason a closed-as label names.
+func reason(l string) (string, bool) {
+	v, ok := strings.CutPrefix(strings.ToLower(l), closedAs)
+	r, known := reasons[v]
+	return r, ok && known
 }
 
 // ChangeLabels makes each added label the project lacks, adds them in one
 // write, then removes the others one by one. An added label GitHub leaves
 // out, as it does without push access, is refused.
+//
+// A closed-as label is GitHub's close reason, not a label: adding one
+// writes its reason, removing one writes completed. The write sends the
+// state with the reason, as GitHub ignores a reason alone. So it goes only
+// when the issue is closed as last read or set through this adapter: a
+// refused close is not made by a reason. On an open issue an added reason
+// is refused and a removed one has nothing to write. A removed one also
+// goes as a label, for an issue that carries a real label of that name.
 func (f *Forge) ChangeLabels(ctx context.Context, issue forge.Ref, add, remove []string) error {
 	n, err := number(issue)
 	if err != nil {
 		return err
 	}
-	path := f.s.repo + "/issues/" + n + "/labels"
+	var why []string
 	var refused []string // left out by GitHub: the others still go
+	var write string     // the reason to write, "" for none
+	var asked []string   // the closed-as labels it stands for
+	for _, l := range remove {
+		if _, ok := reason(l); ok {
+			write, asked = "completed", append(asked, l)
+		}
+	}
+	add = slices.DeleteFunc(slices.Clone(add), func(l string) bool {
+		r, ok := reason(l)
+		if ok {
+			write, asked = r, append(asked, l)
+		}
+		return ok
+	})
+	if write != "" {
+		f.s.mu.Lock()
+		closed := f.s.closed[n]
+		f.s.mu.Unlock()
+		switch {
+		case closed:
+			err := f.patch(ctx, issue, map[string]any{"state": "closed", "state_reason": write}, nil)
+			if errors.Is(err, forge.ErrRefused) {
+				refused, why = append(refused, asked...), append(why, "github: #"+n+" refused the close reason")
+			} else if err != nil {
+				return err
+			}
+		case write != "completed": // an open issue has no reason: a reopen cleared it
+			refused, why = append(refused, asked...), append(why, "github: #"+n+" is open, a close reason needs it closed")
+		}
+	}
+	add, typeRefused, err := f.changeType(ctx, issue, n, add, remove)
+	if err != nil {
+		return err
+	}
+	if len(typeRefused) > 0 {
+		refused, why = append(refused, typeRefused...), append(why, "github: #"+n+" refused the issue type")
+	}
+	path := f.s.repo + "/issues/" + n + "/labels"
+	left := false // a label left out, apart from the reason
 	if len(add) > 0 {
 		for _, l := range add {
 			if err := f.label(ctx, l); err != nil {
@@ -385,22 +473,134 @@ func (f *Forge) ChangeLabels(ctx context.Context, issue forge.Ref, add, remove [
 		}
 		for _, l := range add {
 			if !slices.ContainsFunc(got, func(g label) bool { return strings.EqualFold(g.Name, l) }) {
-				refused = append(refused, l)
+				refused, left = append(refused, l), true
 			}
 		}
 	}
 	for _, l := range remove {
 		// not found: the issue doesn't have it, already removed
 		if err := f.call(ctx, http.MethodDelete, path+"/"+url.PathEscape(l), nil, nil); errors.Is(err, forge.ErrRefused) {
-			refused = append(refused, l)
+			if !slices.Contains(refused, l) {
+				refused, left = append(refused, l), true
+			}
 		} else if err != nil && !errors.Is(err, forge.ErrNotFound) {
 			return err
 		}
 	}
+	if left {
+		why = append(why, "github: #"+n+" left them out")
+	}
 	if len(refused) > 0 {
-		return &forge.Refused{Values: refused, Why: "github: #" + n + " left them out"}
+		return &forge.Refused{Values: refused, Why: strings.Join(why, ", ")}
 	}
 	return nil
+}
+
+// changeType writes the issue type that an added label stands for, and is
+// add without the labels it wrote as the type. A removed one clears the
+// type when the issue has that type. It still goes as a label, for an old
+// real label of that name. A label whose type the organization lacks
+// stays a label. refused are the labels of a refused type write.
+func (f *Forge) changeType(ctx context.Context, issue forge.Ref, n string, add, remove []string) (rest, refused []string, err error) {
+	typeOf := func(l string) string { return f.s.typeOf[strings.ToLower(l)] }
+	if !slices.ContainsFunc(slices.Concat(add, remove), func(l string) bool { return typeOf(l) != "" }) {
+		return add, nil, nil
+	}
+	org, err := f.orgTypes(ctx)
+	if err != nil {
+		return add, nil, err
+	}
+	cur, err := f.issueType(ctx, n)
+	if err != nil {
+		return add, nil, err
+	}
+	var write any // the type's name, nil to clear it
+	set := false
+	var asked []string
+	for _, l := range remove {
+		if t := typeOf(l); t != "" && strings.EqualFold(t, cur) {
+			set, asked = true, append(asked, l)
+		}
+	}
+	rest = slices.DeleteFunc(slices.Clone(add), func(l string) bool {
+		name, ok := org[strings.ToLower(typeOf(l))]
+		if ok {
+			write, set, asked = name, true, append(asked, l)
+		}
+		return ok
+	})
+	if name, _ := write.(string); !set || strings.EqualFold(name, cur) && cur != "" {
+		return rest, nil, nil
+	}
+	err = f.patch(ctx, issue, map[string]any{"type": write}, nil)
+	if errors.Is(err, forge.ErrRefused) {
+		return rest, asked, nil
+	}
+	if err != nil {
+		return rest, nil, err
+	}
+	name, _ := write.(string)
+	f.s.mu.Lock()
+	f.s.typed[n] = name
+	f.s.mu.Unlock()
+	return rest, nil, nil
+}
+
+// issueType is the issue's type as last read or set, else read now.
+func (f *Forge) issueType(ctx context.Context, n string) (string, error) {
+	f.s.mu.Lock()
+	t, ok := f.s.typed[n]
+	f.s.mu.Unlock()
+	if ok {
+		return t, nil
+	}
+	var gi ghIssue
+	if err := f.call(ctx, http.MethodGet, f.s.repo+"/issues/"+n, nil, &gi); err != nil {
+		return "", err
+	}
+	return gi.typeName(), nil
+}
+
+// orgTypes are the organization's issue types by name in lower case, read
+// once. A repository of a user has none. A token refused them is told
+// once (WithWarn), and the kinds stay labels.
+func (f *Forge) orgTypes(ctx context.Context) (map[string]string, error) {
+	f.s.orgMu.Lock()
+	defer f.s.orgMu.Unlock()
+	if f.s.org != nil {
+		return f.s.org, nil
+	}
+	owner, _, _ := strings.Cut(f.s.project, "/")
+	var ts []struct {
+		Name string `json:"name"`
+	}
+	err := f.call(ctx, http.MethodGet, f.s.api+"/orgs/"+url.PathEscape(owner)+"/issue-types", nil, &ts)
+	switch {
+	case errors.Is(err, forge.ErrNotFound): // a user's repository
+	case errors.Is(err, forge.ErrRefused):
+		warn(ctx, f.Key()+" cannot read the organization's issue types, so each kind stays a label: "+err.Error())
+	case err != nil:
+		return nil, err
+	}
+	f.s.org = map[string]string{}
+	for _, t := range ts {
+		f.s.org[strings.ToLower(t.Name)] = t.Name
+	}
+	return f.s.org, nil
+}
+
+type warnKey struct{}
+
+// WithWarn is ctx, through which the adapter tells warn what a run goes
+// on without, once: a token refused the organization's issue types.
+func WithWarn(ctx context.Context, warn func(string)) context.Context {
+	return context.WithValue(ctx, warnKey{}, warn)
+}
+
+func warn(ctx context.Context, msg string) {
+	if w, ok := ctx.Value(warnKey{}).(func(string)); ok && w != nil {
+		w(msg)
+	}
 }
 
 // SetAssignees sends the logins, as GitHub takes, and reads back what it
@@ -562,6 +762,14 @@ func (f *Forge) read(ctx context.Context, gis []ghIssue) ([]forge.Issue, error) 
 		}
 	}
 	out := make([]forge.Issue, 0, len(gis))
+	f.s.mu.Lock()
+	for _, gi := range gis {
+		f.s.closed[strconv.Itoa(gi.Number)] = gi.State == "closed"
+		if len(f.s.typeOf) > 0 {
+			f.s.typed[strconv.Itoa(gi.Number)] = gi.typeName()
+		}
+	}
+	f.s.mu.Unlock()
 	for _, gi := range gis {
 		t, ok := times[gi.NodeID]
 		if !ok {
@@ -569,6 +777,10 @@ func (f *Forge) read(ctx context.Context, gis []ghIssue) ([]forge.Issue, error) 
 		}
 		is := gi.issue(t)
 		is.Partial = gi.Comments > 0
+		// the type reads as its label, and a type with no label here is left out
+		if l := f.s.labelOf[strings.ToLower(gi.typeName())]; l != "" && !slices.ContainsFunc(is.Labels, func(x string) bool { return strings.EqualFold(x, l) }) {
+			is.Labels = append(is.Labels, l)
+		}
 		out = append(out, is)
 	}
 	return out, nil
@@ -898,6 +1110,7 @@ type ghIssue struct {
 	Title       string     `json:"title"`
 	Body        string     `json:"body"`
 	State       string     `json:"state"`
+	StateReason string     `json:"state_reason"`
 	User        user       `json:"user"`
 	Labels      []label    `json:"labels"`
 	Assignees   []user     `json:"assignees"`
@@ -906,6 +1119,14 @@ type ghIssue struct {
 	Updated     time.Time  `json:"updated_at"`
 	Closed      *time.Time `json:"closed_at"`
 	PullRequest *struct{}  `json:"pull_request"`
+	Type        *label     `json:"type"` // the issue type: its name, nil for none
+}
+
+func (gi ghIssue) typeName() string {
+	if gi.Type == nil {
+		return ""
+	}
+	return gi.Type.Name
 }
 
 type ghComment struct {
@@ -929,8 +1150,10 @@ type events struct {
 	} `json:"nodes"`
 }
 
-// issue is the forge's issue. Its status is GitHub's state, whatever its
-// state_reason: one closed as not planned is closed. Its title, body and
+// issue is the forge's issue. Its status is GitHub's state: one closed as
+// not planned is closed. A closed issue's state_reason not_planned or
+// duplicate is the label closed-as:not-planned or closed-as:duplicate,
+// completed none. Its title, body and
 // status changed when GitHub last renamed it, edited its body, and closed
 // or reopened it, else at its creation.
 func (gi ghIssue) issue(t ghTimes) forge.Issue {
@@ -942,6 +1165,12 @@ func (gi ghIssue) issue(t ghTimes) forge.Issue {
 	}
 	for _, l := range gi.Labels {
 		is.Labels = append(is.Labels, l.Name)
+	}
+	for v, r := range reasons {
+		l := closedAs + v
+		if gi.State == "closed" && gi.StateReason == r && !slices.ContainsFunc(is.Labels, func(x string) bool { return strings.EqualFold(x, l) }) {
+			is.Labels = append(is.Labels, l)
+		}
 	}
 	for _, u := range gi.Assignees {
 		is.Assignees = append(is.Assignees, u.account())

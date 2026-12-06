@@ -268,9 +268,10 @@ func (r *run) plan(p *project, is *Issue, fi forge.Issue, who map[string]string,
 		} else if w := bsync.Unwrap(fc.Body); who != nil && w.Kind == "comment" && r.isSync(p, fc.Author) {
 			// posted, then stopped before its record
 			switch c = comment(w.ID); {
-			case c == nil && r.opt.ForgeOnly:
+			case c == nil && (r.opt.ForgeOnly || fc.Time < r.opt.AdoptBefore):
 				// its id never arrives: a forge-only copy has nowhere to
-				// fetch it from, so the text is pulled as new (ADR 0002)
+				// fetch it from, nor a board that started over after it
+				// was posted, so the text is pulled as new (ADR 0002)
 			case c == nil || matched[c.ID] || p.st.posted[[2]string{is.ID, c.ID}] != "":
 				continue
 			default:

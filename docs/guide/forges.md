@@ -58,6 +58,8 @@ A forge's table states its `way`, the direction the sync takes with it:
 - `way = "push"`, a backup: the issues go there, and nothing comes back. An edit made on the backup never reaches the board: the next run puts the board's value back there, and says so (*put back on a backup*). A comment someone adds on the backup stays there. The backup's own row in Settings › Sync says *push only, a backup*, and a `git board forge pull` says nothing was pulled from it.
 - `way = "pull"`, read-only: the sync reads its issues, and writes nothing there.
 
+**Deleting an issue.** Delete is in the issue's menu (**More**), and `git board delete <id>` does the same. The dialog names each forge copy. The next sync closes each copy, one time, with the note "Deleted in git-board. This issue no longer syncs." It deletes nothing on the forge, so a person there can open the issue again. A forge with `way = "pull"` keeps its copy open. See [Deletions](../spec/sync.md#deletions).
+
 Settings › Sync sets it per row; `git board forge backup <url>` writes it in one step — the easy path to a backup:
 
 ```
@@ -140,7 +142,9 @@ A board can start over from what the forges hold, on the git side alone: no forg
 
 Each writes what it deletes to a bundle in the git directory and names it, with the `git fetch` that brings it back.
 
-**What a forge pull brings back.** Every issue and comment that came from a forge. Not yet what git-board itself posted to a forge: that text carries git-board's marker, which names an issue the empty board no longer has, and the pull leaves it. A repository where git-board never posted to a forge misses nothing.
+**What a forge pull brings back.** Every issue that came from a forge, with all its comments, the comments git-board posted too. The issues that git-board itself created on a forge carry git-board's marker, which names an issue the empty board no longer has. On a board that syncs one forge, the pull takes such an issue in as new when the forge created it before the start-over. The issue keeps the forge's text as it is, with git-board's header and hidden marker, and shows the posting account as its author. With two forges, the pull leaves these issues. A sync then says how many it left: "github.com/acme/app has 3 issues that carry git-board's marker for an issue this board does not have". A forge issue created after the start-over still waits for its issue to arrive.
+
+The first sync after a start-over reads every forge issue. A later sync reads only the forge issues changed since the sync before. So a board that synced after its start-over with a git-board older than this rule takes in only the marked issues that change later.
 
 **The guard.** A reset writes a mark, and a fetch, a pull or a push between two boards whose marks differ refuses, and so do the check, numbering and the releases' push: merged, the old board and the new one would hold every issue twice, both linked to the same forge issue. It says which side started over and how to settle it:
 
