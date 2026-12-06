@@ -312,6 +312,24 @@ func (c *Config) Held(key, label string) bool {
 	return c.Forges.Held(c.Schema, inProject, key, label)
 }
 
+// NoRepoLabel says whether the forge at key needs no repository label
+// named label: the forge holds it (Held), or the label's home there is
+// GitHub's issue type. lint --create-labels makes neither.
+func (c *Config) NoRepoLabel(key, label string) bool {
+	if c.Held(key, label) {
+		return true
+	}
+	for _, f := range c.Forges.List {
+		if tableKey(f) != key {
+			continue
+		}
+		if _, ok := c.IssueTypes(f)[label]; ok {
+			return true
+		}
+	}
+	return false
+}
+
 // ConfigText is the .git-board.toml of dir's repository, nil when there
 // is none, and its version: a hash of its text, which a write expects.
 func ConfigText(dir string) ([]byte, string, error) {

@@ -37,6 +37,17 @@ values = { feat = "Feature" }
 		if err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}
+		// lint --create-labels makes no repository label for a kind whose
+		// home is the type, and still makes the others
+		key := tableKey(cfg.Forges.List[0])
+		for label := range c.want {
+			if !cfg.NoRepoLabel(key, label) {
+				t.Errorf("%s: NoRepoLabel(%s) = false, the type replaces the label", c.name, label)
+			}
+		}
+		if cfg.NoRepoLabel(key, "docs") || (c.want == nil && cfg.NoRepoLabel(key, "kind:bug")) {
+			t.Errorf("%s: NoRepoLabel is true for a label with no type", c.name)
+		}
 		if got := cfg.IssueTypes(cfg.Forges.List[0]); !maps.Equal(got, c.want) {
 			t.Errorf("%s: %v, want %v", c.name, got, c.want)
 		}

@@ -100,6 +100,8 @@ func (b *Board) MigrateField(ctx context.Context, r MigrateReq) ([]MigratePlan, 
 			switch target {
 			case forge.TargetLabel, forge.TargetScopedLabel:
 				p.Note = "still a label there — nothing to migrate"
+			case forge.TargetIssueType:
+				p.Note = "a sync run writes the issue type as the kind changes; nothing to migrate"
 			case forge.TargetProject:
 				p.Note = "a sync run writes the Project column; migration takes the old labels off the forge"
 			case forge.TargetAssignees:
@@ -113,6 +115,12 @@ func (b *Board) MigrateField(ctx context.Context, r MigrateReq) ([]MigratePlan, 
 		switch target {
 		case forge.TargetLabel, forge.TargetScopedLabel:
 			p.Note = "still a label there — nothing to migrate"
+			plans = append(plans, p)
+			continue
+		case forge.TargetIssueType:
+			// the adapter reads a label's removal as the type's: taking the
+			// labels off here would clear a type set on GitHub
+			p.Note = "a sync run writes the issue type as the kind changes; nothing to migrate"
 			plans = append(plans, p)
 			continue
 		}

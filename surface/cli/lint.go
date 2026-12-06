@@ -146,7 +146,7 @@ func runCreateLabels(cmd *cobra.Command, b *board, apply bool) error {
 			continue
 		}
 		have[strings.ToLower(t.Key)] = existing
-		changes := app.PlanLabels(t.Key, desired, existing, b.Config.Held)
+		changes := app.PlanLabels(t.Key, desired, existing, b.Config.NoRepoLabel)
 		if len(changes) == 0 {
 			fmt.Fprintf(out, "%s: all labels present\n", t.Repo)
 			continue
