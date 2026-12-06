@@ -372,6 +372,109 @@ func TestLabels(t *testing.T) {
 	}
 }
 
+// TestCloseReason: a closed-as label is GitHub's state_reason both ways,
+// written only on an issue closed as read or set, and a real label of that
+// name goes when it is removed.
+func TestCloseReason(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	f := fake.New("example.com/p")
+	is := f.Add(forge.Issue{Author: ann, Title: "T"})
+	h := newHub(t, f)
+	a := h.adapter(t)
+	reasonOf := func() string {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		return h.reason[is.Number]
+	}
+	labels := func() []string {
+		t.Helper()
+		got, err := a.Issue(ctx, is.Ref())
+		if err != nil {
+			t.Fatal(err)
+		}
+		slices.Sort(got.Labels)
+		return got.Labels
+	}
+
+	// Closed as not planned here: the status, then the label, as sync pushes.
+	if err := a.SetStatus(ctx, is.Ref(), "closed"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.ChangeLabels(ctx, is.Ref(), []string{"closed-as:not-planned", "ui"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if r := reasonOf(); r != "not_planned" {
+		t.Fatalf("state_reason %q, want not_planned", r)
+	}
+	if got, _ := f.Get(is.Number); !slices.Equal(got.Labels, []string{"ui"}) {
+		t.Fatalf("GitHub labels %v, want ui alone", got.Labels)
+	}
+	// Read back as the label: the next sync sees what it wrote.
+	if got := labels(); !slices.Equal(got, []string{"closed-as:not-planned", "ui"}) {
+		t.Fatalf("labels %v", got)
+	}
+
+	// Changed to duplicate, then back to completed.
+	if err := a.ChangeLabels(ctx, is.Ref(), []string{"closed-as:duplicate"}, []string{"closed-as:not-planned"}); err != nil || reasonOf() != "duplicate" {
+		t.Fatalf("duplicate: %v, state_reason %q", err, reasonOf())
+	}
+	if err := a.ChangeLabels(ctx, is.Ref(), nil, []string{"closed-as:duplicate"}); err != nil || reasonOf() != "completed" {
+		t.Fatalf("completed: %v, state_reason %q", err, reasonOf())
+	}
+	if got := labels(); !slices.Equal(got, []string{"ui"}) {
+		t.Fatalf("labels %v, want ui", got)
+	}
+
+	// Set on GitHub: it comes back as the label.
+	h.mu.Lock()
+	h.reason[is.Number] = "duplicate"
+	h.mu.Unlock()
+	if got := labels(); !slices.Equal(got, []string{"closed-as:duplicate", "ui"}) {
+		t.Fatalf("labels %v", got)
+	}
+
+	// A reopen clears it, and a removed reason on an open issue writes no state.
+	if err := a.SetStatus(ctx, is.Ref(), "open"); err != nil {
+		t.Fatal(err)
+	}
+	if got := labels(); !slices.Equal(got, []string{"ui"}) {
+		t.Fatalf("labels after reopen %v", got)
+	}
+	if err := a.ChangeLabels(ctx, is.Ref(), nil, []string{"closed-as:duplicate"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := f.Get(is.Number); got.Status != "open" {
+		t.Fatalf("status %s, want open", got.Status)
+	}
+
+	// A refused close: the reason write doesn't close the issue.
+	h.fault("PATCH /repos/o/p/issues/"+is.Number, answer(403, nil, "Must have admin rights to Repository."))
+	if err := a.SetStatus(ctx, is.Ref(), "closed"); !errors.Is(err, forge.ErrRefused) {
+		t.Fatalf("close: %v, want refused", err)
+	}
+	err := a.ChangeLabels(ctx, is.Ref(), []string{"closed-as:not-planned"}, nil)
+	var some *forge.Refused
+	if !errors.As(err, &some) || !slices.Equal(some.Values, []string{"closed-as:not-planned"}) {
+		t.Fatalf("err = %v, want the reason refused", err)
+	}
+	if got, _ := f.Get(is.Number); got.Status != "open" || slices.Contains(got.Labels, "closed-as:not-planned") {
+		t.Fatalf("status %s, labels %v: the reason closed it", got.Status, got.Labels)
+	}
+
+	// A real label of that name: read once, and deleted with the reason.
+	old := f.Add(forge.Issue{Author: ann, Title: "O", Status: "closed", Labels: []string{"closed-as:duplicate"}})
+	if got, err := a.Issue(ctx, old.Ref()); err != nil || !slices.Equal(got.Labels, []string{"closed-as:duplicate"}) {
+		t.Fatalf("labels %v, %v", got.Labels, err)
+	}
+	if err := a.ChangeLabels(ctx, old.Ref(), nil, []string{"closed-as:duplicate"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := f.Get(old.Number); len(got.Labels) != 0 || got.Status != "closed" {
+		t.Fatalf("status %s, labels %v, want closed and none", got.Status, got.Labels)
+	}
+}
+
 // TestPace spaces writes a second apart, and keeps under 500 an hour.
 func TestPace(t *testing.T) {
 	t.Parallel()

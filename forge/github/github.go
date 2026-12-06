@@ -80,6 +80,7 @@ type shared struct {
 
 	mu     sync.Mutex
 	labels map[string]bool // the project's labels known to exist, in lower case
+	closed map[string]bool // each issue's state as last read or set, by number: closed or not
 	writes []time.Time     // the last hour's writes, for pacing
 
 	tagged taggedAnswers // GETs' answers by ETag (do)
@@ -138,7 +139,7 @@ func open(ctx context.Context, o Options) (*Forge, error) {
 		client: &http.Client{Timeout: time.Minute, Transport: obs.Transport(nil), CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse // a moved issue is gone; and Go would turn a PATCH into a GET
 		}},
-		now: time.Now, sleep: sleep, labels: map[string]bool{},
+		now: time.Now, sleep: sleep, labels: map[string]bool{}, closed: map[string]bool{},
 	}
 	return &Forge{s: s, token: token}, nil
 }
@@ -360,19 +361,79 @@ func (f *Forge) SetBody(ctx context.Context, issue forge.Ref, body string) error
 }
 
 func (f *Forge) SetStatus(ctx context.Context, issue forge.Ref, status string) error {
-	return f.patch(ctx, issue, map[string]any{"state": status}, nil)
+	if err := f.patch(ctx, issue, map[string]any{"state": status}, nil); err != nil {
+		return err
+	}
+	f.s.mu.Lock()
+	f.s.closed[issue.Number] = status == "closed"
+	f.s.mu.Unlock()
+	return nil
+}
+
+// closedAs is the label prefix of git-board's close reason.
+const closedAs = "closed-as:"
+
+// reasons are GitHub's state_reason values by git-board's closed-as label
+// value. completed has no label.
+var reasons = map[string]string{"not-planned": "not_planned", "duplicate": "duplicate"}
+
+// reason is GitHub's state_reason a closed-as label names.
+func reason(l string) (string, bool) {
+	v, ok := strings.CutPrefix(strings.ToLower(l), closedAs)
+	r, known := reasons[v]
+	return r, ok && known
 }
 
 // ChangeLabels makes each added label the project lacks, adds them in one
 // write, then removes the others one by one. An added label GitHub leaves
 // out, as it does without push access, is refused.
+//
+// A closed-as label is GitHub's close reason, not a label: adding one
+// writes its reason, removing one writes completed. The write sends the
+// state with the reason, as GitHub ignores a reason alone. So it goes only
+// when the issue is closed as last read or set through this adapter: a
+// refused close is not made by a reason. On an open issue an added reason
+// is refused and a removed one has nothing to write. A removed one also
+// goes as a label, for an issue that carries a real label of that name.
 func (f *Forge) ChangeLabels(ctx context.Context, issue forge.Ref, add, remove []string) error {
 	n, err := number(issue)
 	if err != nil {
 		return err
 	}
-	path := f.s.repo + "/issues/" + n + "/labels"
+	var why []string
 	var refused []string // left out by GitHub: the others still go
+	var write string     // the reason to write, "" for none
+	var asked []string   // the closed-as labels it stands for
+	for _, l := range remove {
+		if _, ok := reason(l); ok {
+			write, asked = "completed", append(asked, l)
+		}
+	}
+	add = slices.DeleteFunc(slices.Clone(add), func(l string) bool {
+		r, ok := reason(l)
+		if ok {
+			write, asked = r, append(asked, l)
+		}
+		return ok
+	})
+	if write != "" {
+		f.s.mu.Lock()
+		closed := f.s.closed[n]
+		f.s.mu.Unlock()
+		switch {
+		case closed:
+			err := f.patch(ctx, issue, map[string]any{"state": "closed", "state_reason": write}, nil)
+			if errors.Is(err, forge.ErrRefused) {
+				refused, why = append(refused, asked...), append(why, "github: #"+n+" refused the close reason")
+			} else if err != nil {
+				return err
+			}
+		case write != "completed": // an open issue has no reason: a reopen cleared it
+			refused, why = append(refused, asked...), append(why, "github: #"+n+" is open, a close reason needs it closed")
+		}
+	}
+	path := f.s.repo + "/issues/" + n + "/labels"
+	left := false // a label left out, apart from the reason
 	if len(add) > 0 {
 		for _, l := range add {
 			if err := f.label(ctx, l); err != nil {
@@ -385,20 +446,25 @@ func (f *Forge) ChangeLabels(ctx context.Context, issue forge.Ref, add, remove [
 		}
 		for _, l := range add {
 			if !slices.ContainsFunc(got, func(g label) bool { return strings.EqualFold(g.Name, l) }) {
-				refused = append(refused, l)
+				refused, left = append(refused, l), true
 			}
 		}
 	}
 	for _, l := range remove {
 		// not found: the issue doesn't have it, already removed
 		if err := f.call(ctx, http.MethodDelete, path+"/"+url.PathEscape(l), nil, nil); errors.Is(err, forge.ErrRefused) {
-			refused = append(refused, l)
+			if !slices.Contains(refused, l) {
+				refused, left = append(refused, l), true
+			}
 		} else if err != nil && !errors.Is(err, forge.ErrNotFound) {
 			return err
 		}
 	}
+	if left {
+		why = append(why, "github: #"+n+" left them out")
+	}
 	if len(refused) > 0 {
-		return &forge.Refused{Values: refused, Why: "github: #" + n + " left them out"}
+		return &forge.Refused{Values: refused, Why: strings.Join(why, ", ")}
 	}
 	return nil
 }
@@ -562,6 +628,11 @@ func (f *Forge) read(ctx context.Context, gis []ghIssue) ([]forge.Issue, error) 
 		}
 	}
 	out := make([]forge.Issue, 0, len(gis))
+	f.s.mu.Lock()
+	for _, gi := range gis {
+		f.s.closed[strconv.Itoa(gi.Number)] = gi.State == "closed"
+	}
+	f.s.mu.Unlock()
 	for _, gi := range gis {
 		t, ok := times[gi.NodeID]
 		if !ok {
@@ -898,6 +969,7 @@ type ghIssue struct {
 	Title       string     `json:"title"`
 	Body        string     `json:"body"`
 	State       string     `json:"state"`
+	StateReason string     `json:"state_reason"`
 	User        user       `json:"user"`
 	Labels      []label    `json:"labels"`
 	Assignees   []user     `json:"assignees"`
@@ -929,8 +1001,10 @@ type events struct {
 	} `json:"nodes"`
 }
 
-// issue is the forge's issue. Its status is GitHub's state, whatever its
-// state_reason: one closed as not planned is closed. Its title, body and
+// issue is the forge's issue. Its status is GitHub's state: one closed as
+// not planned is closed. A closed issue's state_reason not_planned or
+// duplicate is the label closed-as:not-planned or closed-as:duplicate,
+// completed none. Its title, body and
 // status changed when GitHub last renamed it, edited its body, and closed
 // or reopened it, else at its creation.
 func (gi ghIssue) issue(t ghTimes) forge.Issue {
@@ -942,6 +1016,12 @@ func (gi ghIssue) issue(t ghTimes) forge.Issue {
 	}
 	for _, l := range gi.Labels {
 		is.Labels = append(is.Labels, l.Name)
+	}
+	for v, r := range reasons {
+		l := closedAs + v
+		if gi.State == "closed" && gi.StateReason == r && !slices.ContainsFunc(is.Labels, func(x string) bool { return strings.EqualFold(x, l) }) {
+			is.Labels = append(is.Labels, l)
+		}
 	}
 	for _, u := range gi.Assignees {
 		is.Assignees = append(is.Assignees, u.account())

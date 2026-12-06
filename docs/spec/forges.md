@@ -88,8 +88,19 @@ query for the times REST doesn't give.
 - **Status and labels come from the issue,** not from its timeline. Some
   issues GitHub closes leave no closed event in the timeline
   ([git-bug#609][609]). And a timeline read page by page can miss items
-  ([git-bug#1638][1638]). The status is `state`, whatever its
-  `state_reason`: an issue closed as not planned is closed.
+  ([git-bug#1638][1638]). The status is `state`: an issue closed as not
+  planned is closed.
+- **The close reason is `state_reason`.** A closed issue's `not_planned`
+  or `duplicate` reads as the label `closed-as:not-planned` or
+  `closed-as:duplicate`. `completed` reads as no label. A `closed-as:`
+  label added on the board writes its reason. One removed writes
+  `completed`. The write sends `state: "closed"` with the reason, because
+  GitHub ignores a reason alone. It goes only when the issue is closed as
+  the adapter last read or set it. So a refused close is not made by the
+  reason write. On an open issue an added reason is refused. A removed
+  `closed-as:` label also goes as a label, for an issue that carries a
+  real label of that name. GitLab has no close reason: there `closed-as:`
+  stays a plain label.
 - **When a field last changed,** for [the later change](sync.md#the-four-cases),
   comes from one GraphQL query per page of issues: the body's
   `lastEditedAt`, the last rename and the last reopening. A closed issue's
