@@ -119,15 +119,16 @@ test('a -sync.8 tag made by hand is listed as a pre-release', async ({ page, req
   expect(set.ok(), await set.text()).toBeTruthy();
   // on a commit of its own: a release's record is its commit's, and the
   // first spec yanked the release of HEAD
-  const commit = git('commit-tree', 'HEAD^{tree}', '-p', 'HEAD', '-m', 'a commit for the sync tag').trim();
-  git('tag', tag, commit);
   try {
+    // git's own identity for the commit: a CI runner has none
+    const commit = git('-c', 'user.name=e2e', '-c', 'user.email=e2e@example.invalid', 'commit-tree', 'HEAD^{tree}', '-p', 'HEAD', '-m', 'a commit for the sync tag').trim();
+    git('tag', tag, commit);
     await page.goto('/#/releases');
     await page.locator('a.gb-rel-name', { hasText: tag }).click();
     await expect(page.locator('h1')).toHaveText(tag);
     await expect(page.locator('.epfl-badge', { hasText: 'Pre-release' })).toBeVisible();
   } finally {
-    git('tag', '-d', tag);
+    try { git('tag', '-d', tag); } catch { /* the tag was not made */ }
     const now = await config(request);
     const back = await request.put('/api/config', { data: { text: before.text }, headers: { ...own(baseURL), 'If-Match': `"${now.version}"` } });
     expect(back.ok(), await back.text()).toBeTruthy();
