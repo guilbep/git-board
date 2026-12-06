@@ -630,7 +630,20 @@ func newDelete() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err := confirm(cmd, yes, fmt.Sprintf("delete %s %q?", shortID(is.ID), is.Headline())); err != nil {
+			// each forge copy closes at the next sync, with a note (sync.md, "Deletions")
+			var copies []string
+			for _, f := range is.Forges {
+				c := f.Name
+				if f.Number != "" {
+					c += " #" + f.Number
+				}
+				copies = append(copies, c)
+			}
+			closes := ""
+			if len(copies) > 0 {
+				closes = ", and close it on " + strings.Join(copies, " and ") + " at the next sync"
+			}
+			if err := confirm(cmd, yes, fmt.Sprintf("delete %s %q%s?", shortID(is.ID), is.Headline(), closes)); err != nil {
 				return err
 			}
 			if _, err := b.issues.Delete(cmd.Context(), is.ID); err != nil {
