@@ -20,6 +20,9 @@ import (
 // gzipped, compressed on its first request and kept. A .br itself is no
 // page of the app: asked by its name, it isn't found.
 func static(fsys fs.FS) http.Handler {
+	// the web app manifest (web/public), which Go's table doesn't know:
+	// sniffed, it goes as text/plain
+	mime.AddExtensionType(".webmanifest", "application/manifest+json")
 	files := http.FileServerFS(fsys)
 	var gz sync.Map // name -> []byte, or nil: not worth it
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

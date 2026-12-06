@@ -117,3 +117,24 @@ func TestJSONGzipped(t *testing.T) {
 		}
 	}
 }
+
+// The app's install files: the manifest goes with its own type, and the
+// service worker is asked again each time, so an upgrade reaches it.
+func TestStaticInstallable(t *testing.T) {
+	t.Parallel()
+	h := static(fstest.MapFS{
+		"manifest.webmanifest": {Data: []byte(`{"name":"git-board"}`)},
+		"sw.js":                {Data: []byte("self.addEventListener('fetch', () => {});")},
+	})
+	get := func(path string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		return w
+	}
+	if w := get("/manifest.webmanifest"); w.Code != 200 || w.Header().Get("Content-Type") != "application/manifest+json" {
+		t.Errorf("manifest: %d %v", w.Code, w.Header())
+	}
+	if w := get("/sw.js"); w.Code != 200 || w.Header().Get("Cache-Control") != "no-cache" || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/javascript") {
+		t.Errorf("service worker: %d %v", w.Code, w.Header())
+	}
+}
