@@ -10,6 +10,7 @@ export interface ReleaseVersion {
   minor: number;
   patch: number;
   rc: number; // 0: a final
+  pre?: string; // a label other than rc, sync in v1.4.20-sync.8: listed, never cut
 }
 
 export interface ReleaseTag {

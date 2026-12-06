@@ -6,7 +6,8 @@
 // Pure, no "@/" imports: node runs releases.test.ts on it.
 import type { Deployment, Draft, EnvState, ReleaseCheck, ReleasePublished, ReleaseScan, ReleaseJob, ReleaseRow, ReleaseStep, ReleaseVersion, TargetState } from './api/releases.ts';
 
-// a release tag: v1.4.20, v1.4.20-rc.2 (release.ParseTag)
+// a tag the cut and promote flows know: v1.4.20, v1.4.20-rc.2. ParseTag
+// also lists another label, v1.4.20-sync.8 (ReleaseVersion.pre)
 export const tagPattern = /^v(\d+)\.(\d+)\.(\d+)(?:-rc\.(\d+))?$/;
 
 // prod black, stage canard, dev outlined; off: not there
@@ -164,7 +165,7 @@ export function nextTag(version: string, final: boolean, rows: ReleaseRow[]): st
   const m = /^v?(\d+\.\d+\.\d+)$/.exec(version.trim());
   if (!m) return '';
   if (final) return `v${m[1]}`;
-  const rc = rows.reduce((n, r) => (finalOf(r.tag.version) === m[1] ? Math.max(n, r.tag.version.rc) : n), 0);
+  const rc = rows.reduce((n, r) => (finalOf(r.tag.version) === m[1] && !r.tag.version.pre ? Math.max(n, r.tag.version.rc) : n), 0);
   return `v${m[1]}-rc.${rc + 1}`;
 }
 
@@ -178,7 +179,7 @@ export function takenOf(version: string, final: boolean, rows: ReleaseRow[]): st
   const v = version.trim().replace(/^v/, '');
   const of = rows.filter((r) => finalOf(r.tag.version) === v);
   if (final) return of.filter((r) => !r.tag.version.rc).map((r) => r.tag.name);
-  return of.filter((r) => r.tag.version.rc).map((r) => `rc.${r.tag.version.rc}`).reverse();
+  return of.filter((r) => r.tag.version.rc && !r.tag.version.pre).map((r) => `rc.${r.tag.version.rc}`).reverse();
 }
 
 const list = new Intl.ListFormat('en', { type: 'conjunction' });
@@ -204,13 +205,15 @@ export function cutHint(d: Draft, tag: string, taken: string[], final: boolean):
 }
 
 // older: v before w, as SemVer has it: a final after its candidates, equal
-// versions not older
+// versions not older. Two labels go by byte order (rc before sync), then by number.
 export function older(v: ReleaseVersion, w: ReleaseVersion): boolean {
-  const rank = (x: ReleaseVersion) => [x.major, x.minor, x.patch, x.rc ? 0 : 1, x.rc];
+  const rank = (x: ReleaseVersion) => [x.major, x.minor, x.patch, x.rc ? 0 : 1];
   const a = rank(v);
   const b = rank(w);
   const i = a.findIndex((x, j) => x !== b[j]);
-  return i >= 0 && a[i]! < b[i]!;
+  if (i >= 0) return a[i]! < b[i]!;
+  const l = (x: ReleaseVersion) => x.pre || 'rc';
+  return l(v) !== l(w) ? l(v) < l(w) : v.rc < w.rc;
 }
 
 // olderFinals: what env can roll back to: the finals before what it runs
@@ -237,10 +240,12 @@ export const registryName = (r: string): string => (r.split('/')[0] ?? r).replac
 // git@github.com:EPFL-ENAC/enack8s-app-config.git → enack8s-app-config
 export const repoName = (url: string): string => url.replace(/(\.git)?\/*$/, '').split(/[/:]/).at(-1) ?? '';
 
-// releaseBadge: "Candidate · in stage", "Release · in prod", "Yanked"
+// releaseBadge: "Candidate · in stage", "Release · in prod", "Yanked".
+// "Pre-release" is for a tag with another label than rc, which no cut made.
 export function releaseBadge(r: ReleaseRow): { text: string; cls: string } {
   if (r.record?.yanked) return { text: 'Yanked', cls: 'gb-rel-badge-yanked' };
   const where = r.runsIn.length ? ` · in ${list.format(r.runsIn)}` : '';
+  if (r.tag.version.pre) return { text: `Pre-release${where}`, cls: 'epfl-badge-tertiary' };
   return r.tag.version.rc ? { text: `Candidate${where}`, cls: 'epfl-badge-tertiary' } : { text: `Release${where}`, cls: 'epfl-badge-dark' };
 }
 

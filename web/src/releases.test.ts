@@ -4,9 +4,10 @@ import type { Draft, EnvState, ReleaseJob, ReleaseRow, ReleaseStep, TargetState 
 import { errorParts, behindText, bump, checkIcon, cutHint, cutLabel, groupReleases, jobTitle, markClass, nextTag, older, olderFinals, plural, promotion, registryName, releaseBadge, releaseSource, artifactLines, proofText, checkText, scanText, deploymentText, installSteps, releasePath, repoName, repoNames, sha7, splitParts, splitText, stepLabel, stepState, takenOf } from './releases.ts';
 
 function row(name: string): ReleaseRow {
-  const [, major, minor, patch, rc] = /^v(\d+)\.(\d+)\.(\d+)(?:-rc\.(\d+))?$/.exec(name)!.map(Number);
+  const [, major, minor, patch, label, rc] = /^v(\d+)\.(\d+)\.(\d+)(?:-([a-z][a-z0-9]*)\.(\d+))?$/.exec(name)!;
+  const version = { major: +major!, minor: +minor!, patch: +patch!, rc: +(rc ?? 0), ...(label && label !== 'rc' ? { pre: label } : {}) };
   return {
-    tag: { name, commit: 'c-' + name, message: '', date: '2026-10-01T10:00:00Z', version: { major: major!, minor: minor!, patch: patch!, rc: rc || 0 } },
+    tag: { name, commit: 'c-' + name, message: '', date: '2026-10-01T10:00:00Z', version },
     names: [name],
     record: null,
     runsIn: [],
@@ -122,6 +123,8 @@ test('nextTag: the final, or the next candidate past the taken ones', () => {
   assert.equal(nextTag('1.5.0', false, rows), 'v1.5.0-rc.1');
   assert.equal(nextTag('1.4', false, rows), '');
   assert.equal(nextTag('1.4.20-rc.1', false, rows), '');
+  // another label is listed, never counted as an rc
+  assert.equal(nextTag('1.4.20', false, [...rows, row('v1.4.20-sync.8')]), 'v1.4.20-rc.3');
 });
 
 test('takenOf: what of a version is cut already', () => {
@@ -131,6 +134,15 @@ test('takenOf: what of a version is cut already', () => {
   // a final taken is the final itself
   assert.deepEqual(takenOf('1.4.19', true, rows), ['v1.4.19']);
   assert.deepEqual(takenOf('v1.4.20', true, rows), []);
+  assert.deepEqual(takenOf('1.4.20', false, [row('v1.4.20-sync.8'), ...rows]), ['rc.1', 'rc.2']);
+});
+
+test('older: a final after its pre-releases, labels by byte order', () => {
+  const order = ['v1.4.19', 'v1.4.20-beta.3', 'v1.4.20-rc.1', 'v1.4.20-rc.2', 'v1.4.20-sync.1', 'v1.4.20-sync.8', 'v1.4.20'].map((n) => row(n).tag.version);
+  for (let i = 0; i + 1 < order.length; i++) {
+    assert.ok(older(order[i]!, order[i + 1]!), `${i} older than ${i + 1}`);
+    assert.ok(!older(order[i + 1]!, order[i]!), `${i + 1} not older than ${i}`);
+  }
 });
 
 test('cutHint: the proposal, then the tag and what is taken', () => {
@@ -155,6 +167,7 @@ test('releaseBadge says what it is and where it runs', () => {
   assert.deepEqual(releaseBadge(r('v1.4.20', ['stage', 'prod'])), { text: 'Release · in stage and prod', cls: 'epfl-badge-dark' });
   assert.deepEqual(releaseBadge(r('v1.4.20-rc.1', [])), { text: 'Candidate', cls: 'epfl-badge-tertiary' });
   assert.deepEqual(releaseBadge(r('v1.4.20-rc.1', ['stage'], 'broken')), { text: 'Yanked', cls: 'gb-rel-badge-yanked' });
+  assert.deepEqual(releaseBadge(r('v1.4.20-sync.8', ['dev'])), { text: 'Pre-release · in dev', cls: 'epfl-badge-tertiary' });
 });
 
 test('the small helpers', () => {

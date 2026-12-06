@@ -81,7 +81,7 @@
               Taken in from the release on {{ forgeHost }}. The notes live here now: edit them here, and the next sync writes them over the text on {{ forgeHost }}.
             </p>
             <p v-if="record?.notes && !editing && !row.beforeGitBoard" class="gb-note gb-rel-after">
-              Drafted by git-board from the issues merged since {{ record.previous || 'the start' }}.<template v-if="!finalCut && row.tag.version.rc"> They become {{ finalTag }}'s notes when it is promoted.</template>
+              Drafted by git-board from the issues merged since {{ record.previous || 'the start' }}.<template v-if="!finalCut && row.tag.version.rc && !row.tag.version.pre"> They become {{ finalTag }}'s notes when it is promoted.</template>
             </p>
           </section>
 
@@ -178,7 +178,7 @@
             </div>
             <p v-if="images.length" class="gb-note gb-rel-after">
               <template v-if="row.beforeGitBoard">Read from the registries by its tag, when it was recorded.</template>
-              <template v-else><template v-if="!finalCut && row.tag.version.rc && last">The same digests go to {{ last.name }}. </template>Built once, for commit {{ sha7(row.tag.commit) }}.</template>
+              <template v-else><template v-if="!finalCut && row.tag.version.rc && !row.tag.version.pre && last">The same digests go to {{ last.name }}. </template>Built once, for commit {{ sha7(row.tag.commit) }}.</template>
             </p>
           </section>
 
@@ -263,7 +263,7 @@ import { message } from '@/issue';
 import { debounced, onLive } from '@/live';
 import { initials } from '@/me';
 import { safeHref } from '@/links';
-import { artifactLines, checkText, installSteps, proofText, scanText, releaseSource, bump, envMark, finalOf, markClass, newest, plural, promotion, registryName, releaseBadge, releasePath, repoNames, runs, sha7, tagPattern } from '@/releases';
+import { artifactLines, checkText, installSteps, proofText, scanText, releaseSource, bump, envMark, finalOf, markClass, newest, older, plural, promotion, registryName, releaseBadge, releasePath, repoNames, runs, sha7, tagPattern } from '@/releases';
 import { on, when } from '@/when';
 
 const route = useRoute();
@@ -331,7 +331,7 @@ const kind = computed(() => {
 const candidates = computed(() => {
   const d = detail.value;
   if (!d?.candidates.length) return [];
-  return [...d.candidates, ...(d.row.tag.version.rc ? [d.row] : [])].sort((a, b) => a.tag.version.rc - b.tag.version.rc);
+  return [...d.candidates, ...(d.row.tag.version.rc ? [d.row] : [])].sort((a, b) => (older(a.tag.version, b.tag.version) ? -1 : 1));
 });
 
 // each environment, where it runs first, then the last environment down:

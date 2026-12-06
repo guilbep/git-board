@@ -314,6 +314,14 @@ Rules:
   pseudo-versions. SemVer ranks it below every rc: `1.0.1-dev.12.gabc1234
   < 1.0.1-rc.1 < 1.0.1`. It uses no `+`, because Docker tags can't contain
   one.
+- **A pre-release with another label is listed, never cut.** A tag of the
+  form `vX.Y.Z-label.N`, like `v1.0.1-sync.8`, made by hand or by another
+  tool, shows on the Releases page as a pre-release. A sync records it like
+  an rc. A cut makes only `rc.N` and finals, and the next `rc` number counts
+  only `rc` tags. Such a tag is not promoted, and it does not count as a
+  candidate that ran. Labels sort by byte order, then by number:
+  `1.0.1-beta.3 < 1.0.1-rc.1 < 1.0.1-sync.8 < 1.0.1`. A tag with no
+  number (`v1.0.1-beta`) is not listed.
 - **The tag is pushed first**, to the authority remote, before anything else
   is written. It acts as the compare-and-swap on the version name: of two
   clones cutting `rc.2`, one push is refused and that clone takes `rc.3`.

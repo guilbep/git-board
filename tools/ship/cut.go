@@ -109,6 +109,9 @@ func (r *Runner) Promote(ctx context.Context, rcTag string) (releases.Tag, error
 	if rc.Version.RC == 0 {
 		return releases.Tag{}, fmt.Errorf("%s isn't a candidate", rcTag)
 	}
+	if rc.Version.Pre != "" {
+		return releases.Tag{}, fmt.Errorf("%s is a %s pre-release, not an rc: only an rc candidate is promoted", rcTag, rc.Version.Pre)
+	}
 	return r.cut(ctx, Cut{Final: true, Commit: rc.Commit, Version: rc.Version.Final(), Deploy: true}, true)
 }
 
@@ -497,7 +500,7 @@ func (r *Runner) refuse(ctx context.Context, st Status, repos map[string]*Config
 	env := cands[len(cands)-1]
 	var names []string
 	for _, at := range releases.TagsAt(tags, t.Commit) {
-		if at.Version.RC > 0 {
+		if at.Version.RC > 0 && at.Version.Pre == "" { // an rc ran, not another label
 			names = append(names, at.Name)
 		}
 	}

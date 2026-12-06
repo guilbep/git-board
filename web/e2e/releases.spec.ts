@@ -99,3 +99,20 @@ test('Releases without [release] says how to set it up', async ({ page, request,
   }
   expect(errs).toEqual([]);
 });
+
+// a tag with another label than rc, made by hand, is listed as a
+// pre-release. The spec deletes the tag after.
+test('a -sync.8 tag made by hand is listed as a pre-release', async ({ page }) => {
+  const errs = errors(page);
+  const tag = 'v9.9.9-sync.8';
+  git('tag', tag);
+  try {
+    await page.goto('/#/releases');
+    await page.locator('a.gb-rel-name', { hasText: tag }).click();
+    await expect(page.locator('h1')).toHaveText(tag);
+    await expect(page.locator('.epfl-badge', { hasText: 'Pre-release' })).toBeVisible();
+  } finally {
+    git('tag', '-d', tag);
+  }
+  expect(errs).toEqual([]);
+});
