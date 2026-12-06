@@ -993,6 +993,12 @@ git board -C first delete 6bb3691 --yes
 An export names each file by the issue's number, else by the first 7
 digits of its id, then the title's slug.
 
+An export also copies each file that an issue links from the board's
+uploads to `attachments/` in the folder. The link in the Markdown file
+points to that copy. Import changes the link back to the file's address
+on the CDN, so the recipe works without the `attachments` folder. If an
+export cannot copy a file, it prints a warning and keeps the link.
+
 The second board makes a new issue with the title, description, fields,
 labels, comments, author and times of the file. The issue gets a new id,
 and import writes it back into the file. The issue loses its number and
