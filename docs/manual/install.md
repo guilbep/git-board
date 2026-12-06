@@ -60,6 +60,21 @@ Some features need more, and only those features:
 | The experimental cycle | see [Configuration › Experimental features](../guide/configuration.md#experimental-features) |
 | Coding agents, each in its worktree | `git-board-agents` and [wtx](https://github.com/EPFL-ENAC/wtx): see [Configuration › Worktrees](../guide/configuration.md#worktrees) |
 
+## The web UI as an app
+
+The browser can install the web UI as an app, with its own window and
+icon. In Chrome or Edge, use **Install git-board** in the address bar.
+In Safari on a Mac, use **File › Add to Dock**.
+
+Without the server, the page still shows the last board it read. This
+works from the second time you open the page. Without the server, you
+can read but not change the board. A list that only the server can
+answer (free text, a date, a sort by a field) says that it needs the
+server.
+
+A phone cannot reach the server yet. The server answers on this
+computer only.
+
 ## Shell completion
 
 ```sh

@@ -8,7 +8,7 @@
 // also counts the filters panel (facets.ts facetsOf). A newer load aborts
 // the older one's requests.
 import { ref, shallowRef, watch, type Ref } from 'vue';
-import { batchIssues, getLabels, issueIDs, type Issue, type LabelCount } from '@/api';
+import { ApiError, batchIssues, getLabels, issueIDs, type Issue, type LabelCount } from '@/api';
 import { current, get, issues as kept, pull } from '@/local/store';
 import { localIDs } from '@/local/query';
 import type { Bucket } from '@/bucket';
@@ -68,6 +68,7 @@ export function useBoardLists(fields: Ref<Fields>) {
     loading.value = true;
     error.value = '';
     let listed = () => {};
+    let serverOnly = false; // a list the board kept here can't answer
     try {
       await current(); // the board kept here, caught up with the events heard
       // the filters panel's counts and labels go beside the list, not after
@@ -82,6 +83,7 @@ export function useBoardLists(fields: Ref<Fields>) {
       // board's lanes page very unevenly
       const limit = keep ? Math.max(pageSize(), ...(buckets.value ?? []).map((b) => b.ids?.length ?? b.issues.length)) : pageSize();
       const local = answeredHere(p, limit);
+      serverOnly = !local;
       if (local) {
         // answered from the board kept here, at once; the server's word in
         // the background, which wins where they differ
@@ -117,7 +119,10 @@ export function useBoardLists(fields: Ref<Fields>) {
     } catch (e) {
       listed();
       if (signal.aborted) return;
-      error.value = e instanceof Error ? e.message : String(e);
+      // no server, and a list the board kept here can't answer (a sort by
+      // a field, free text, a date): said so, not a bare failure
+      const offline = serverOnly && e instanceof ApiError && e.code === 'unreachable';
+      error.value = offline ? 'This list needs the server, and the server is not reachable. A simple filter on fields and labels works without it.' : e instanceof Error ? e.message : String(e);
       buckets.value = null;
       loading.value = false;
     }
