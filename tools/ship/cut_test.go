@@ -809,3 +809,23 @@ func TestCutScansEachImage(t *testing.T) {
 		t.Errorf("scans %+v, step %q", rec.Scans, said)
 	}
 }
+
+// A tag with another label than rc is listed, never a candidate: a promote
+// refuses it, and its run in stage doesn't let a final through.
+func TestOtherLabelIsNoCandidate(t *testing.T) {
+	r, tools, fx := shiptest.NewRunner(t)
+	m := shipped(t, r, fx)
+	fx.Tag(t, m, "v1.0.1-sync.1")
+	both(t, fx, "stage", releases.Deployed{Commit: m, Version: "v1.0.1-sync.1"})
+	want := "v1.0.1-sync.1 is a sync pre-release, not an rc: only an rc candidate is promoted"
+	if _, err := r.Promote(ctx, "v1.0.1-sync.1"); err == nil || err.Error() != want {
+		t.Errorf("promote: err = %v, want %q", err, want)
+	}
+	want = "no candidate of " + m[:7] + " ran in stage: cut one and deploy it there first"
+	if _, err := r.Cut(ctx, ship.Cut{Final: true}); err == nil || err.Error() != want {
+		t.Errorf("final: err = %v, want %q", err, want)
+	}
+	if got := shiptest.Git(t, fx.AppBare, "tag", "-l"); got != "v1.0.0\nv1.0.1-sync.1" || len(tools.Tagged) != 0 {
+		t.Errorf("tags %q, tagged %q after a refusal", got, tools.Tagged)
+	}
+}

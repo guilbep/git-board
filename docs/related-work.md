@@ -422,19 +422,21 @@ GitHub Projects.
 
 ### Actions
 
-Each is small enough to be an issue.
+Each is small enough to be an issue. Five have their own issue. The
+seven others waited in GB-56, which closed on 2026-12-06 with the verdicts
+below. Each of the seven gets its own issue when it is next.
 
-| # | Action | Why |
-|---|---|---|
-| 1 | A Forgejo/Gitea adapter passing `forge/forgetest` | "Any forge" needs a forge a team can host |
-| 2 | Sync GitHub Project item position as a rank field | It is how PMs keep priority |
-| 3 | A rank field on the web board: drag sets it, views sort by it | Rank without a Project, for teams that left GitHub |
-| 4 | Release archives and an install script that needs neither `gh` nor a clone | Adoption starts with one command |
-| 5 | Sign entity commits with the person's SSH key; mark unsigned authors | Owned data should say who wrote it, provably |
-| 6 | A public "new issue" form on `git board serve`, off by default | An intake without a forge |
-| 7 | Attachments kept in the datastore, as an option; export copies files | The export should hold the whole issue |
-| 8 | `git board import --git-issue <dir>` | git-issue's users are the closest to ours |
-| 9 | Map GitLab time tracking (`time_estimate`, `total_time_spent`) to fields | Data GitLab users already keep |
-| 10 | Credit git-bug in ADR 0004 and [Storage](spec/storage.md) | Honest lineage |
-| 11 | A "Prior art" section in the PRD template | Makes the first process lesson a habit |
-| 12 | Fix the drift ADR 0003, 0004 and 0007 list under "Left open" | The spec is the contract |
+| # | Action | Why | Verdict, 2026-12-06 |
+|---|---|---|---|
+| 1 | A Forgejo/Gitea adapter passing `forge/forgetest` | "Any forge" needs a forge a team can host | Worth doing when a team asks for it. It fits "no forge needed" best (ADR 0003). Size L. |
+| 2 | Sync GitHub Project item position as a rank field | It is how PMs keep priority | Not before the rank of GB-69 is in use. A Project position is "after this item", not a value. Size L. |
+| 3 | A rank field on the web board: drag sets it, views sort by it | Rank without a Project, for teams that left GitHub | Its own issue: GB-69. |
+| 4 | Release archives and an install script that needs neither `gh` nor a clone | Adoption starts with one command | Its own issue: GB-68. |
+| 5 | Sign entity commits with the person's SSH key; mark unsigned authors | Owned data should say who wrote it, provably | Not now. Everyone who can push is already trusted. Size L, with an ADR. |
+| 6 | A public "new issue" form on `git board serve`, off by default | An intake without a forge | No. The server is local with no login (ADR 0010). A public form needs a hosted server first. |
+| 7 | Attachments kept in the datastore, as an option; export copies files | The export should hold the whole issue | Next: the export copies the linked files (size M). Files kept in the store: no, every clone grows. |
+| 8 | `git board import --git-issue <dir>` | git-issue's users are the closest to ours | Wait for a git-issue user to ask. That user can already write the files that `import --md` reads. |
+| 9 | Map GitLab time tracking (`time_estimate`, `total_time_spent`) to fields | Data GitLab users already keep | No. No GitLab user asked. If native fields come, weight and due date come first. Size L. |
+| 10 | Credit git-bug in ADR 0004 and [Storage](spec/storage.md) | Honest lineage | Its own issue: GB-67. |
+| 11 | A "Prior art" section in the PRD template | Makes the first process lesson a habit | Its own issue: GB-67. |
+| 12 | Fix the drift ADR 0003, 0004 and 0007 list under "Left open" | The spec is the contract | Its own issue: GB-67. |

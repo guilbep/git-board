@@ -127,3 +127,32 @@ is the issue's `git-board:<owner>/<number>:<field>` metadata.
 | 5. A GitHub Project into a PostgreSQL board | `board.datastore = postgres://…`, `[github-project]` set | works: the bridge does not depend on the datastore |
 | 6. Code on GitHub, issues on GitLab | `origin` on GitHub, a `[forges.gl]` table naming the GitLab project | works; the table also stops `origin` being found as a forge. `way = "pull"` makes GitLab read-only |
 | 7. Issues in PostgreSQL or S3, not in git | `board.datastore = postgres://…` | PostgreSQL works. S3 is **not built**: a store would implement the `Datastore` interface (heads, load, add, versions) |
+
+## What still ties a project to GitHub
+
+Each row names a part of the work that GitHub does for a project. It says
+where git-board stands, what is missing, and where the decision is
+written. The rows say what the code does on 2026-12-06.
+
+| Part | Where git-board stands | What is missing | Written in |
+|---|---|---|---|
+| Issues | The board is the truth, in git, PostgreSQL or Markdown files. GitHub and GitLab are mirrors. | A forge that a team can host, such as Forgejo or Gitea (related work, action 1). | ADR 0022, this page |
+| Projects | Every field is a label of the board. Views and the web board do the work of a Project. A GitHub Project is one more mirror. | A Project's item order as the rank (action 2). It waits for GB-69. | ADR 0007, GB-69 |
+| Releases | The record is in git. A forge's release is a place and a mirror. `[release] deliver` puts the archives at any other place. | A package on npm, PyPI or crates.io. See the decisions below. | ADR 0024, sections 5 and 6 |
+| CI/CD | git-board runs no CI. Check results can live in git as signed notes. This repository's four workflows run on GitHub Actions, the docs go to GitHub Pages, and `.github/scripts/nightly-issue.sh` opens a GitHub issue with `gh`. | A runner off GitHub for this repository. | ADR 0001, `.github/workflows/` |
+| Code review, and review by a bot | The cycle's gate reads the review from the forge: `latestOpinionatedReviews` on GitHub (`forge/github/pulls.go`), the merge request and its head pipeline on GitLab (`forge/gitlab/pulls.go`). | No review lives in git. Not planned. | ADR 0001 |
+| Community: pull requests, merge requests, forks | They live on the forge. git-board reads them and hosts none. | An intake for outsiders with no forge. The public form (action 6) is refused until a hosted server exists. | [Related work](../related-work.md), section 5 |
+| Rights and permissions | The server has no login and answers on localhost. A person who can push the repository can write the board. The forge's rights apply to its copy. | Permissions in the board. Not planned: a board kept in git has none. | ADR 0010 |
+
+Decisions of 2026-12-06 on releases:
+
+- **git-board records a package, it does not publish one.** Publishing
+  needs registry tokens on a laptop, and git-board does not compete with
+  CI. The design: `cut <tag>` and the Finish button read the registry and
+  write a `published` line. npm and PyPI answer a public GET with no
+  token. This is not built: the first project that needs it opens an
+  issue. A team that publishes from a cut today uses `[release] deliver`.
+- **No build is made offline.** An offline cut keeps its tag pending,
+  and the next online command pushes it, then builds. A Go archive built
+  later is the same bytes. An image needs the registry to push and the
+  base images to pull.

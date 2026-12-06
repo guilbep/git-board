@@ -297,3 +297,25 @@ func TestPushTagSigningKeyNeverAnswers(t *testing.T) {
 		t.Errorf("a tag was left: %q", got)
 	}
 }
+
+func TestReleaseTagsListsOtherLabels(t *testing.T) {
+	identity(t)
+	work, _ := shiptest.NewRemote(t)
+	for _, n := range []string{"v1.0.0", "v1.1.0-rc.1", "v1.1.0-sync.8", "v1.1.0-beta", "v1.1.0"} {
+		shiptest.Git(t, work, "tag", "-a", n, "-m", "m "+n)
+	}
+	tags, err := ship.ReleaseTags(ctx, work)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, x := range tags {
+		names = append(names, x.Name)
+	}
+	if got := strings.Join(names, " "); got != "v1.1.0 v1.1.0-sync.8 v1.1.0-rc.1 v1.0.0" {
+		t.Errorf("tags = %s", got)
+	}
+	if v := tags[1].Version; v.Pre != "sync" || v.RC != 8 {
+		t.Errorf("v1.1.0-sync.8 = %+v", v)
+	}
+}

@@ -99,3 +99,38 @@ test('Releases without [release] says how to set it up', async ({ page, request,
   }
   expect(errs).toEqual([]);
 });
+
+// a tag with another label than rc, made by hand, is listed as a
+// pre-release. The spec deletes the tag after.
+test('a -sync.8 tag made by hand is listed as a pre-release', async ({ page, request, baseURL }) => {
+  const errs = errors(page);
+  await identity(request);
+  const tag = 'v9.9.9-sync.8';
+  // the list shows with [release] set: its own remote, as the first spec's
+  const bare = join(work, 'rel.git');
+  if (!existsSync(bare)) {
+    execFileSync('git', ['init', '-q', '--bare', '-b', 'dev', bare]);
+    git('remote', 'add', 'rel', bare);
+  }
+  git('push', '-q', 'rel', 'HEAD:refs/heads/dev');
+  git('fetch', '-q', 'rel');
+  const before = await config(request);
+  const set = await request.patch('/api/config', { data: { set: { release: { environments: ['dev', 'prod'], remote: 'rel' } } }, headers: { ...own(baseURL), 'If-Match': `"${before.version}"` } });
+  expect(set.ok(), await set.text()).toBeTruthy();
+  // on a commit of its own: a release's record is its commit's, and the
+  // first spec yanked the release of HEAD
+  const commit = git('commit-tree', 'HEAD^{tree}', '-p', 'HEAD', '-m', 'a commit for the sync tag').trim();
+  git('tag', tag, commit);
+  try {
+    await page.goto('/#/releases');
+    await page.locator('a.gb-rel-name', { hasText: tag }).click();
+    await expect(page.locator('h1')).toHaveText(tag);
+    await expect(page.locator('.epfl-badge', { hasText: 'Pre-release' })).toBeVisible();
+  } finally {
+    git('tag', '-d', tag);
+    const now = await config(request);
+    const back = await request.put('/api/config', { data: { text: before.text }, headers: { ...own(baseURL), 'If-Match': `"${now.version}"` } });
+    expect(back.ok(), await back.text()).toBeTruthy();
+  }
+  expect(errs).toEqual([]);
+});

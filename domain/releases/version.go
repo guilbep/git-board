@@ -9,25 +9,32 @@ import (
 	"time"
 )
 
-// Version is a SemVer version. RC 0 means a final release.
+// Version is a SemVer version. RC 0 means a final release. Pre is the
+// label of a pre-release that isn't an rc, "sync" in 1.4.20-sync.8: such a
+// tag is listed, never cut, and RC holds its number.
 type Version struct {
-	Major int `json:"major"`
-	Minor int `json:"minor"`
-	Patch int `json:"patch"`
-	RC    int `json:"rc"`
+	Major int    `json:"major"`
+	Minor int    `json:"minor"`
+	Patch int    `json:"patch"`
+	RC    int    `json:"rc"`
+	Pre   string `json:"pre,omitempty"`
 }
 
-var tagPattern = regexp.MustCompile(`^v(\d+)\.(\d+)\.(\d+)(?:-rc\.([1-9]\d*))?$`)
+var tagPattern = regexp.MustCompile(`^v(\d+)\.(\d+)\.(\d+)(?:-([a-z][a-z0-9]*)\.([1-9]\d*))?$`)
 
-// ParseTag reads "v1.4.20" or "v1.4.20-rc.2". Anything else reports false.
+// ParseTag reads "v1.4.20", "v1.4.20-rc.2" or another label with a
+// number, "v1.4.20-sync.8". Anything else reports false.
 func ParseTag(tag string) (Version, bool) {
 	m := tagPattern.FindStringSubmatch(tag)
 	if m == nil {
 		return Version{}, false
 	}
 	var v Version
+	if m[4] != "rc" {
+		v.Pre = m[4]
+	}
 	nums := []*int{&v.Major, &v.Minor, &v.Patch, &v.RC}
-	for i, s := range m[1:] {
+	for i, s := range append(m[1:4], m[5]) {
 		if s == "" {
 			continue
 		}
@@ -47,18 +54,27 @@ func (v Version) Tag() string { return "v" + v.String() }
 func (v Version) String() string {
 	s := fmt.Sprintf("%d.%d.%d", v.Major, v.Minor, v.Patch)
 	if v.RC > 0 {
-		s += fmt.Sprintf("-rc.%d", v.RC)
+		s += fmt.Sprintf("-%s.%d", v.label(), v.RC)
 	}
 	return s
 }
 
+// label is the pre-release's label: Pre, else "rc".
+func (v Version) label() string {
+	if v.Pre == "" {
+		return "rc"
+	}
+	return v.Pre
+}
+
 // Final returns the final release of this version (RC 0).
 func (v Version) Final() Version {
-	v.RC = 0
+	v.RC, v.Pre = 0, ""
 	return v
 }
 
-// Less reports SemVer precedence: 1.4.20-rc.2 < 1.4.20 < 1.4.21-rc.1.
+// Less reports SemVer precedence: 1.4.20-rc.2 < 1.4.20-sync.1 < 1.4.20 <
+// 1.4.21-rc.1. Two labels compare by byte order, then by number.
 func (v Version) Less(w Version) bool {
 	if v.Major != w.Major {
 		return v.Major < w.Major
@@ -72,6 +88,9 @@ func (v Version) Less(w Version) bool {
 	// A final sorts after any candidate of the same numbers.
 	if v.RC == 0 || w.RC == 0 {
 		return v.RC != 0 && w.RC == 0
+	}
+	if v.label() != w.label() {
+		return v.label() < w.label()
 	}
 	return v.RC < w.RC
 }
@@ -92,12 +111,13 @@ func Bump(last Version, kinds []string, breaking bool) Version {
 }
 
 // NextRC returns the next candidate of final: one more than the highest RC
-// already taken for the same Major.Minor.Patch, or 1.
+// already taken for the same Major.Minor.Patch, or 1. A tag with another
+// label (Pre) isn't an rc and doesn't count.
 func NextRC(final Version, taken []Version) Version {
 	base := final.Final()
 	next := Version{Major: base.Major, Minor: base.Minor, Patch: base.Patch, RC: 1}
 	for _, t := range taken {
-		if t.Major == base.Major && t.Minor == base.Minor && t.Patch == base.Patch && t.RC >= next.RC {
+		if t.Major == base.Major && t.Minor == base.Minor && t.Patch == base.Patch && t.Pre == "" && t.RC >= next.RC {
 			next.RC = t.RC + 1
 		}
 	}

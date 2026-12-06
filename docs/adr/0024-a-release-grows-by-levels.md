@@ -133,6 +133,13 @@ CI runner are runners. git-board owns the record and the rules. The
 Releases page reads the CI files of the trunk. If one of them builds on
 a tag, the page says so.
 
+Packages, decided on 2026-12-06: git-board records a package on npm,
+PyPI or crates.io, and does not publish one. The design is that
+`cut <tag>` and the Finish button read the registry and write the
+`published` line. It is not built yet. The first project that needs it
+opens an issue. See
+[What still ties a project to GitHub](../spec/places.md#what-still-ties-a-project-to-github).
+
 ### 6. A forge is a place and a mirror, never the owner
 
 The sync takes in a release that a person made on a forge. The word is
@@ -284,8 +291,6 @@ answered it yet.
 - A `make dist` of git-board that gives the same bytes twice. Its tar
   and zip keep the times and the owners of the files today.
 - A runner that builds what another machine cannot, such as a macOS app.
-- git-board publishing npm or Python packages itself. Recording what CI
-  published needs only a `published` line.
 - A tag that names one component of a repository, such as
   `ccore-v0.1.0`.
 - The key that signs for a CI run.
