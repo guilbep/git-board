@@ -43,3 +43,25 @@ test('a server error that ends on a command says the page\'s way instead (GB-59)
   for (const [server, page] of said) assert.equal(forPage(server), page);
   assert.equal(message(new Error('x: git board pull first')), 'x: pull first, in Sync');
 });
+
+test('a refusal or a note that names publish-private points to the page\'s box', async () => {
+  const { forPage } = await import('./error.ts');
+  const box = '“Publish what came from a project that isn\'t public”, in Settings › Sync';
+  assert.equal(
+    forPage('1 issue keeps something off this project: it came from a project that isn\'t public. publish-private under [forges] in the configuration sends it'),
+    `1 issue keeps something off this project: it came from a project that isn't public. Tick ${box}, to send it`,
+  );
+  assert.equal(
+    forPage('pushing the board to origin: github.com/o/r is public, and the board holds what gitlab, which isn\'t public, synced; nothing private is published: set publish-private under [forges] in .git-board.toml to push it anyway'),
+    `pushing the board to origin: github.com/o/r is public, and the board holds what gitlab, which isn't public, synced; nothing private is published: tick ${box}, to push it anyway`,
+  );
+  assert.equal(
+    forPage("pushing the board to origin: github.com/o/r's visibility can't be read (403), and the board holds what forges synced: set publish-private under [forges] in .git-board.toml to push it anyway"),
+    `pushing the board to origin: github.com/o/r's visibility can't be read (403), and the board holds what forges synced: tick ${box}, to push it anyway`,
+  );
+  // a whole sync joins its steps' errors: the refusal is not always last
+  assert.equal(
+    forPage('push: x is public, and the board holds what y synced: set publish-private under [forges] in .git-board.toml to push it anyway\nforges: no token'),
+    `push: x is public, and the board holds what y synced: tick ${box}, to push it anyway\nforges: no token`,
+  );
+});

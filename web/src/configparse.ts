@@ -78,6 +78,7 @@ export interface ConfigModel {
   error?: string; // the file doesn't parse: the forms show it, Advanced fixes it
   fields: Record<string, ConfigField>;
   forges: ForgeModel[]; // the [forges.<name>] tables, mappings with them
+  publish_private: boolean; // [forges] publish-private: what came from a project that isn't public goes to a public one
   github_project?: { owner: string; number: number; write?: boolean };
   labels: ConfigLabels;
   views: Record<string, ViewConfig>;
@@ -163,7 +164,8 @@ function viewOf(v: unknown): ViewConfig {
 // remotes (discovered), each with its field mappings
 function forgesOf(raw: Table, found: { name: string; kind: string; project: string; host: string; sync: boolean; discovered?: boolean }[]): ForgeModel[] {
   const tables = table(raw.forges);
-  const out: ForgeModel[] = Object.entries(tables).map(([name, v]) => {
+  // [forges] holds keys too (publish-private, discover): a forge is a table
+  const out: ForgeModel[] = Object.entries(tables).filter(([, v]) => table(v) === v).map(([name, v]) => {
     const t = table(v);
     const seen = found.find((f) => f.name === name);
     const fields = table(t.fields);
@@ -222,6 +224,7 @@ export function modelOf(i: ModelInputs): ConfigModel {
     experimental: { features: strings(table(raw.experimental).features), local: null, on: i.on ?? [], known },
     fields: Object.fromEntries(fieldOrder.map((n) => [n, fieldOf(fields[n])])),
     forges: forgesOf(raw, i.forges ?? []),
+    publish_private: table(raw.forges)['publish-private'] === true,
     labels: { list: strings(labels.list), colors: record(labels.colors), descriptions: record(labels.descriptions) },
     views: Object.fromEntries(viewOrder.map((n) => [n, viewOf(views[n])])),
     view_order: viewOrder,

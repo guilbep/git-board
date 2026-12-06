@@ -2,7 +2,8 @@
      git remote and each forge (GET /api/sync), then the GitHub Project. A
      remote's row fetches, pulls or pushes at once (POST
      /api/remotes/<name>/<action>); a forge's row switches its sync on or
-     off, or removes its table (PATCH /api/config). Then Check, Sync and
+     off, or removes its table (PATCH /api/config). A box under the table
+     sets [forges] publish-private the same way. Then Check, Sync and
      Stop: a run in the background (POST /api/sync), its steps as they come
      (progress events). Check is the whole sync's dry run, the forges and
      the Project in one report, with what the file lacks for the Project;
@@ -100,6 +101,13 @@
       </table>
     </div>
     <p v-else-if="!error" class="sy-note">Loading…</p>
+    <div class="sy-private">
+      <label class="sy-check">
+        <input type="checkbox" :checked="configModel?.publish_private ?? false" :disabled="!configModel || busy === publishKey || running" @change="setPublishPrivate(($event.target as HTMLInputElement).checked)" />
+        {{ publishLabel }}
+      </label>
+      <p class="sy-note">Off, what came from a project that isn't public stays off the public ones, and a push of the board to a public remote is refused while the board holds it. On, it goes, and anyone who can read the public project reads it.</p>
+    </div>
 
     <div class="sy-run">
       <button type="button" class="epfl-btn epfl-btn-secondary" :disabled="!st || starting || running" @click="start({ scope: 'all', dry_run: true, remote, allow_create: allowCreate })">{{ running && run?.dry_run ? 'Checking…' : 'Check' }}</button>
@@ -230,7 +238,7 @@
 import GbDialog from '@/components/GbDialog.vue';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { forPage, message, patchConfig, remoteAction, startSync, type StartOverReport, type SyncPart, type SyncRequest, type SyncStatus } from '@/api';
+import { forPage, message, patchConfig, publishLabel, remoteAction, startSync, type StartOverReport, type SyncPart, type SyncRequest, type SyncStatus } from '@/api';
 import { configModel, loadConfigModel, takeFile } from '@/configmodel';
 import { keptIn, needsGit } from '@/datastore';
 import { placesSummary } from '@/fieldplaces';
@@ -372,6 +380,22 @@ async function writeForge(name: string, value: unknown) {
   }
 }
 const toggle = (name: string, on: boolean) => writeForge(name, on);
+
+// [forges] publish-private, written as a forge's table is: from the
+// version the file was read at
+const publishKey = 'forges.publish-private';
+async function setPublishPrivate(on: boolean) {
+  busy.value = publishKey;
+  error.value = '';
+  try {
+    await loadConfigModel();
+    takeFile(await patchConfig({ [publishKey]: on }, configModel.value?.hash ?? ''));
+  } catch (e) {
+    error.value = message(e);
+  } finally {
+    busy.value = '';
+  }
+}
 const remove = (name: string) => writeForge(name, null);
 
 // the way of a mirror, in words, and set: push only sends, read only takes
@@ -523,6 +547,8 @@ onMounted(reload);
 .sy-warnings ul { margin-top: .25rem; font-size: .875rem; overflow-wrap: anywhere; }
 .sy-check { display: flex; gap: .5rem; align-items: center; margin-top: .5rem; }
 .sy-check input { accent-color: var(--primary-hover); }
+.sy-private { display: grid; gap: .25rem; }
+.sy-private .sy-check { margin-top: 0; }
 .gb-linkbtn { padding: 0; border: 0; background: none; color: var(--fg); text-decoration: underline; cursor: pointer; font: inherit; }
 .sy-acts { white-space: nowrap; }
 .sy-startover { display: grid; gap: .75rem; }
