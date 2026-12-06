@@ -595,6 +595,8 @@ the way (GB-17):
   writes `refs/git-board/cuts/<tag>`, and the next online command pushes,
   builds and records it (see Tags). The Releases page refuses a cut while
   one waits (409 "pending"), since it would push the waiting one instead.
+  Nothing builds while offline. A Go archive built later is the same
+  bytes, and an image needs the registry (decided 2026-12-06).
 - **A single-environment app tags what it runs**, a final, and deploys
   nowhere.
 - **Tags keep the ` (git-board)` suffix** in their message.
