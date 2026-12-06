@@ -94,6 +94,31 @@ func TestDeletedIssueClosesItsCopy(t *testing.T) {
 			t.Fatalf("writes = %q", ops(w))
 		}
 	})
+	t.Run("refused", func(t *testing.T) {
+		t.Parallel()
+		s, f := newStore(t), fake.New(key)
+		f.Add(open())
+		pull(t, s, f)
+		deleted(t, s)
+		tries := 0
+		f.Before(func(w fake.Write) error {
+			if w.Op == "set-status" {
+				tries++
+				return forge.ErrRefused
+			}
+			return nil
+		})
+		var warned []string
+		o := Options{Warn: func(w string) { warned = append(warned, w) }}
+		for range 2 {
+			if _, err := Sync(t.Context(), s, o, f); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if tries != 1 || len(warned) != 1 || len(f.Writes()) != 0 {
+			t.Fatalf("tries %d, warnings %q, writes %q", tries, warned, ops(f.Writes()))
+		}
+	})
 	t.Run("gone", func(t *testing.T) {
 		t.Parallel()
 		s, f := newStore(t), fake.New(key)
