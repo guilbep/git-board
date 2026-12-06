@@ -1,1 +1,1 @@
-{"clock":8,"ops":[{"kind":"comment","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796589715,"data":{"body":"Closed on the owner's word of 2026-12-06. The header is fixed (#145). A land by pull request with gh's own login worked for 17 pull requests. If wtx land fails on the narrow token again, run it with env -u GH_TOKEN."}}]}
+{"clock":9,"ops":[{"kind":"change-labels","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796589715,"data":{"add":["status:done"],"remove":["status:ready"]}}]}
