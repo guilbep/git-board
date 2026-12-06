@@ -104,7 +104,10 @@ orders. git-board keeps the model in a core of its own
   every clone. `git board delete` and `comment --delete` say so. A secret
   pasted into an issue is leaked: revoke it.
 - The sync never brings a deleted issue or comment back, and never sends
-  a delete to a forge.
+  a delete to a forge. It closes each forge copy of a deleted issue one
+  time, with one note, on each forge it writes to (GB-63). A close can be
+  undone. A forge delete cannot. An open forge issue linked to nothing is
+  the defect that the close removes.
 - Anyone who writes to the board can delete, as for any other operation.
 
 ## Consequences

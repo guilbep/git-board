@@ -58,6 +58,8 @@ A forge's table states its `way`, the direction the sync takes with it:
 - `way = "push"`, a backup: the issues go there, and nothing comes back. An edit made on the backup never reaches the board: the next run puts the board's value back there, and says so (*put back on a backup*). A comment someone adds on the backup stays there. The backup's own row in Settings › Sync says *push only, a backup*, and a `git board forge pull` says nothing was pulled from it.
 - `way = "pull"`, read-only: the sync reads its issues, and writes nothing there.
 
+**Deleting an issue.** Delete is in the issue's menu (**More**), and `git board delete <id>` does the same. The dialog names each forge copy. The next sync closes each copy, one time, with the note "Deleted in git-board. This issue no longer syncs." It deletes nothing on the forge, so a person there can open the issue again. A forge with `way = "pull"` keeps its copy open. See [Deletions](../spec/sync.md#deletions).
+
 Settings › Sync sets it per row; `git board forge backup <url>` writes it in one step — the easy path to a backup:
 
 ```

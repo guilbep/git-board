@@ -489,7 +489,8 @@ value and why.
 
 ## Deletions
 
-Deletions are never propagated, either way.
+Sync deletes nothing on a forge, and takes no delete from one. An issue
+deleted in git-board closes its forge copies.
 
 - **An issue or a comment deleted on a forge** stays in git-board. A linked
   issue gone from the forge stays linked. Sync writes nothing to it, and
@@ -498,15 +499,25 @@ Deletions are never propagated, either way.
   `posted` record stays.
 - **An issue deleted in git-board** (a `delete` of its `create`, see
   [Data model](data-model.md#delete)) stays linked to its forge issues. A
-  pull finds the link and skips it: nothing is pulled into it, nothing
-  pushed from it, and no new issue is made from the forge's. An issue
-  deleted before any push is never created on a forge.
+  pull finds the link and skips it. Nothing is pulled into it, and no new
+  issue is made from the forge's. An issue deleted before any push is
+  never created on a forge.
+- **The push closes each forge copy of a deleted issue, one time.** On a
+  forge that it writes to (a `way` other than `"pull"`), it reads the
+  copy. An open copy is closed. Then it posts one note: "Deleted in
+  git-board. This issue no longer syncs." It records the outcome as the
+  seen field `deleted`: `closed`, or `gone` when the copy is not found. A
+  refusal is recorded as any refusal is. A copy with an outcome is not
+  asked again, even when someone opens it again on the forge. A check
+  (`--check`) counts the close and the note, and makes neither. An issue
+  deleted before this rule, still linked and open, is closed on the first
+  run.
 - **A comment deleted in git-board** isn't pulled again: one pulled from
   the project is known by its origin, one sync posted by its `posted`
   record or its marker. Its forge copy isn't edited.
 - **git-board deletes nothing on a forge.** A `delete` hides the issue or
-  the comment in git-board alone; the forge keeps its copy
-  ([ADR 0019](../adr/0019-deleting-is-a-tombstone.md)).
+  the comment in git-board. The forge keeps its copy, closed for an issue
+  ([ADR 0004](../adr/0004-entities-are-operation-logs.md), section 6).
 - **"Not found" is checked twice.** Sync takes a forge issue as deleted only
   when the posting account's token gets "not found" too. A forge gives
   the same answer when a token lacks access to a private project. When
