@@ -229,6 +229,13 @@ func (r Repo) ChangedFiles(ctx context.Context, base, branch string) ([]string, 
 	return lines(out), err
 }
 
+// CommitLog is the commits of base..branch, newest first, each a record
+// separator, its hash, a unit separator, its subject, then its --numstat
+// lines: one git for the list and its numbers (cycle.Commits reads it).
+func (r Repo) CommitLog(ctx context.Context, base, branch string) ([]byte, error) {
+	return r.git(ctx, "log", "--format=%x1e%H%x1f%s", "--numstat", "--end-of-options", base+".."+branch, "--")
+}
+
 // FirstCommitAdding is the first commit of base..branch that added path,
 // "" when none did.
 func (r Repo) FirstCommitAdding(ctx context.Context, base, branch, path string) string {

@@ -449,3 +449,15 @@ func TestBehindNote(t *testing.T) {
 		t.Errorf("one branch, note %q", one.Note)
 	}
 }
+
+func TestCommits(t *testing.T) {
+	t.Parallel()
+	log := "\x1eaaa\x1fadd a\n\n2\t1\ta.txt\n-\t-\timg.png\n\x1ebbb\x1fempty\n"
+	want := []Commit{{SHA: "aaa", Subject: "add a", Added: 2, Removed: 1}, {SHA: "bbb", Subject: "empty"}}
+	if got := Commits(log); !slices.Equal(got, want) {
+		t.Errorf("Commits = %+v", got)
+	}
+	if got := Commits(""); got != nil {
+		t.Errorf("no log: %+v", got)
+	}
+}

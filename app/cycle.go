@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/guilbep/git-board/domain/releases/proof"
+	"slices"
 	"time"
 
 	"github.com/guilbep/git-board/domain/cycle"
@@ -106,6 +107,12 @@ func (b *Board) cycleRead(ctx context.Context, name, me string, force bool) (Cyc
 	in, err := b.Evidence(ctx, th, m.Login, pulls, renderOf(ctx))
 	if err != nil {
 		return CycleView{}, err
+	}
+	// step 5's commits, on this read alone: the Work page's rows skip them
+	if i := slices.IndexFunc(in.Lanes, func(l cycle.Lane) bool { return l.Branch == in.Branch }); i >= 0 && in.Base != "" {
+		if out, err := b.Code().CommitLog(ctx, in.Base, in.Lanes[i].Ref); err == nil {
+			in.Commits = cycle.Commits(string(out))
+		}
 	}
 	v := CycleView{Cycle: cycle.Compute(in), ID: string(th.ID), Version: string(th.Version), BodyVersion: BodyVersion(th), PRCheckedAt: in.PRAt}
 	// steps 5 and 6: a status moved by hand skips ready for review's gate,

@@ -34,6 +34,13 @@
       <li v-for="l in lanes" :key="l.branch"><code>{{ l.branch }}</code> at {{ stepName(l.step) }}<template v-if="l.done">, merged</template><template v-else-if="l.closed">, closed</template></li>
     </ul>
 
+    <ul v-if="cycle.step === 5 && commits.length" class="gb-cyc-commits" aria-label="The branch's commits">
+      <li v-for="k in commits" :key="k.sha">
+        <code>{{ short(k.sha) }}</code> {{ k.subject }}
+        <span class="gb-cyc-lines"><span aria-hidden="true">+{{ k.added }} −{{ k.removed }}</span><span class="visually-hidden">{{ linesLabel(k.added, k.removed) }}</span></span>
+      </li>
+    </ul>
+
     <!-- the pull request (the forge's gate), or the button opening one -->
     <div v-if="pr" class="gb-cyc-pr" role="group" aria-label="Pull request">
       <a :href="safeHref(pr.url)" target="_blank" rel="noopener noreferrer">{{ prLine(pr) }}</a> {{ pr.title }}
@@ -121,7 +128,7 @@ import { checksEvent, proofChecks, unproven } from '@/checksrun';
 import { onLive } from '@/live';
 import type { Cycle, CycleActBody } from '@/api/cycletypes';
 import { cells, controls, criteria, prLine, ranAtHead, short } from '@/cycleact';
-import { STEPS } from '@/cycle';
+import { STEPS, linesLabel } from '@/cycle';
 import { safeHref } from '@/links';
 import GbIcon from '@/components/GbIcon.vue';
 
@@ -134,6 +141,7 @@ const shown = computed(() => controls(props.cycle));
 const checks = computed(() => criteria(props.cycle));
 const risk = computed(() => props.cycle.risk ?? ev.value.risk);
 const lanes = computed(() => ev.value.lanes ?? []);
+const commits = computed(() => ev.value.commits ?? []);
 const pr = computed(() => ev.value.pr ?? null);
 const envs = computed(() => props.cycle.environments ?? []);
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -235,6 +243,9 @@ function startEdit() {
 .gb-cyc-n { font-variant-numeric: tabular-nums; }
 .gb-cyc-gate { color: var(--fg-muted); }
 .gb-cyc-lanes, .gb-cyc-checks, .gb-cyc-criteria { margin: 0; padding-left: 1.25rem; }
+.gb-cyc-commits { margin: 0; padding-left: 1.25rem; }
+.gb-cyc-lines { margin-left: .25rem; color: var(--fg-muted); font-variant-numeric: tabular-nums; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .gb-cyc-checks .is-failure { color: var(--danger, #b51f1f); }
 .gb-cyc-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .gb-cyc-form { display: grid; gap: var(--space-2); justify-items: start; }
