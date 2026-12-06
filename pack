@@ -1,1 +1,1 @@
-{"clock":7,"ops":[{"kind":"comment","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796577596,"data":{"body":"Closed with pull request #149. docs/related-work.md section 5 has a dated verdict for each action. One action became an issue: 2a810e3f, the export that copies attachments."}}]}
+{"clock":8,"ops":[{"kind":"change-labels","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796577596,"data":{"add":["status:done"],"remove":null}}]}
