@@ -1,1 +1,1 @@
-{"clock":7,"ops":[{"kind":"change-labels","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796481029,"data":{"add":["prio:p2"],"remove":["prio:p1"]}}]}
+{"clock":8,"ops":[{"kind":"comment","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796567650,"data":{"body":"Pull request #147: Settings › Sync has a box for publish-private, under the table of forges and remotes. The kept line of a sync and the two push refusals name the box in the page. With #145 and #146 the Start over gap is closed too. Left: marker adoption, which has its own plan below."}}]}
