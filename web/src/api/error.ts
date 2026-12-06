@@ -29,6 +29,9 @@ export const isNotFound = (e: unknown): e is ApiError => e instanceof ApiError &
 // The server's errors are the CLI's too, and some end on the command that
 // helps. A page never tells a person to type a command (GB-59): each such
 // ending becomes the page's own way, or goes.
+// the box of Settings › Sync that sets [forges] publish-private
+export const publishLabel = "Publish what came from a project that isn't public";
+const publishBox = `“${publishLabel}”`;
 const pageWords: [RegExp, string][] = [
   [/: git board pull first$/, ': pull first, in Sync'],
   // the reset guard (app/reset.go, ErrStartedOver): not always at the end,
@@ -44,6 +47,10 @@ const pageWords: [RegExp, string][] = [
   [/: post it again with git board comment \S+$/, ': post it again'],
   [/: a deploy, or git-board release cut, pushes it first$/, ': a deploy pushes it first'],
   [/: git board me \S+$/, ''],
+  // [forges] publish-private (app/forges.go's kept note, app/remote.go's
+  // push refusals): the page has a box for it
+  [/\. publish-private under \[forges\] in the configuration sends it/g, `. Tick ${publishBox}, in Settings › Sync, to send it`],
+  [/: set publish-private under \[forges\] in \.git-board\.toml to push it anyway/g, `: tick ${publishBox}, in Settings › Sync, to push it anyway`],
 ];
 export const forPage = (text: string): string => pageWords.reduce((t, [re, to]) => t.replace(re, to), text);
 

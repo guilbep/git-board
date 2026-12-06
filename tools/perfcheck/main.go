@@ -11,6 +11,7 @@ import (
 	"bufio"
 	"flag"
 	"fmt"
+	"math"
 	"os"
 	"path"
 	"slices"
@@ -44,7 +45,7 @@ func main() {
 		}
 	}
 	var out strings.Builder
-	out.WriteString("| benchmark | median | runs | budget | |\n|---|---|---|---|---|\n")
+	out.WriteString("| benchmark | median | mean ± sd | runs | budget | |\n|---|---|---|---|---|---|\n")
 	failed := 0
 	names := slices.Sorted(func(yield func(string) bool) {
 		for n := range runs {
@@ -55,7 +56,7 @@ func main() {
 	})
 	for _, n := range order {
 		if _, ok := runs[n]; !ok {
-			fmt.Fprintf(&out, "| %s | | 0 | %v | FAIL: didn't run |\n", n, bs[n].max)
+			fmt.Fprintf(&out, "| %s | | | 0 | %v | FAIL: didn't run |\n", n, bs[n].max)
 			failed++
 		}
 	}
@@ -75,7 +76,8 @@ func main() {
 		if ok {
 			limit = b.max.String()
 		}
-		fmt.Fprintf(&out, "| %s | %v | %d | %s | %s |\n", n, round(m), len(runs[n]), limit, verdict)
+		mean, sd := spread(runs[n])
+		fmt.Fprintf(&out, "| %s | %v | %v ± %v | %d | %s | %s |\n", n, round(m), round(mean), round(sd), len(runs[n]), limit, verdict)
 	}
 	fmt.Print(out.String())
 	if *report != "" {
@@ -163,6 +165,24 @@ func median(ds []time.Duration) time.Duration {
 		return s[len(s)/2]
 	}
 	return (s[len(s)/2-1] + s[len(s)/2]) / 2
+}
+
+// spread is the runs' mean and sample standard deviation, shown beside
+// the median: the verdict stays the median's, which one slow run can't
+// move, and a wide sd says the measure was noisy.
+func spread(ds []time.Duration) (mean, sd time.Duration) {
+	var sum, sq float64
+	for _, d := range ds {
+		sum += float64(d)
+	}
+	m := sum / float64(len(ds))
+	for _, d := range ds {
+		sq += (float64(d) - m) * (float64(d) - m)
+	}
+	if len(ds) > 1 {
+		sd = time.Duration(math.Sqrt(sq / float64(len(ds)-1)))
+	}
+	return time.Duration(m), sd
 }
 
 func round(d time.Duration) time.Duration {

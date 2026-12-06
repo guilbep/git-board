@@ -32,6 +32,12 @@ func TestReadBenchMedian(t *testing.T) {
 	if m := median(runs["20k/cli/Ls"]); m != 100*time.Millisecond {
 		t.Fatalf("20k/cli/Ls median = %v, runs %v", m, runs)
 	}
+	if mean, sd := spread(runs["20k/cli/Ls"]); mean != 100*time.Millisecond || sd != 10*time.Millisecond {
+		t.Fatalf("mean ± sd = %v ± %v", mean, sd)
+	}
+	if _, sd := spread(runs["20k/http/ListAll"]); sd != 0 {
+		t.Fatalf("one run: sd = %v", sd)
+	}
 	if len(runs["20k/http/ListAll"]) != 1 {
 		t.Fatalf("runs = %v", runs)
 	}

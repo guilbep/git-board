@@ -24,6 +24,9 @@ test('a run’s steps and counts', () => {
   assert.equal(stepWords({ name: 'pull', state: 'done' }), 'git pull: done');
   assert.equal(stepWords({ forge: 'github', way: 'push', what: 'created', issue: '#12' }), 'github push: created #12');
   assert.equal(stepWords({ forge: 'github', way: 'pull', line: 'reading', done: 2, total: 40 }), 'github pull: reading 2 of 40');
+  // a forge's note in the page's words: the kept line names the box, not the key
+  assert.match(stepWords({ forge: 'github', way: 'push', what: 'kept', line: '1 issue keeps something off this project: it came from a project that isn\'t public. publish-private under [forges] in the configuration sends it' }),
+    /^github push: .*Tick “Publish what came from a project that isn't public”, in Settings › Sync, to send it$/);
   assert.equal(reportWords({ created: 2, updated: 0, unchanged: 5, posted: 1, pushed: 0 }), '2 created, 1 posted');
   assert.equal(reportWords({ created: 0, updated: 0, unchanged: 5, posted: 0, pushed: 0 }), 'nothing to change');
   assert.equal(reportWords({ created: 0, updated: 0, unchanged: 0, posted: 0, pushed: 1, restored: 2 }), '1 pushed, 2 put back on a backup');

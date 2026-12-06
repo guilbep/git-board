@@ -14,7 +14,7 @@ export const clientId = Math.random().toString(36).slice(2) + Date.now().toStrin
 import { ApiError, errorOf } from './error.ts';
 import { active, begin, finished, onSlow, routeName, started, traceparent } from '../interaction.ts';
 
-export { ApiError, errorOf, forPage, isNotFound, isStale, message, type ErrorCode } from './error.ts';
+export { ApiError, errorOf, forPage, isNotFound, isStale, message, publishLabel, type ErrorCode } from './error.ts';
 
 export interface Call {
   query?: Record<string, string | number | boolean | string[] | undefined> | undefined; // an array: the key once a value

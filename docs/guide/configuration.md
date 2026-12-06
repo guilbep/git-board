@@ -387,7 +387,7 @@ way = "push"
 
 | Key | Type | Default | What it does |
 | --- | --- | --- | --- |
-| `publish-private` | true / false | false | Lets what came from a project that isn't public go to one that is. An internal project (GitLab's, or a GitHub Enterprise's) counts as public when it receives, and as not public when it sends. |
+| `publish-private` | true / false | false | Lets what came from a project that isn't public go to one that is. An internal project (GitLab's, or a GitHub Enterprise's) counts as public when it receives, and as not public when it sends. Settings › Sync sets it with the box “Publish what came from a project that isn't public”. |
 | `discover` | true / false | true | With no `[forges.<name>]` table, finds the forges in `origin`'s URLs. A table turns it off whatever it says. |
 | `kind` | `github` or `gitlab` | none | The forge. |
 | `project` | string | none | GitHub: `owner/repo`. GitLab: the project's numeric id, on its page under its name, which a renamed group doesn't change. |

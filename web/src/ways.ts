@@ -51,7 +51,7 @@ export function stepWords(s: SyncStep): string {
   if (s.name) return `${stepNames[s.name] ?? s.name}: ${s.state ?? ''}${s.line ? ` (${forPage(s.line)})` : ''}`;
   const where = [s.forge, s.way].filter(Boolean).join(' ');
   const count = s.total ? ` ${n(s.done ?? 0)} of ${n(s.total)}` : '';
-  return `${where ? `${where}: ` : ''}${s.line || [s.what, s.issue].filter(Boolean).join(' ')}${count}`;
+  return `${where ? `${where}: ` : ''}${s.line ? forPage(s.line) : [s.what, s.issue].filter(Boolean).join(' ')}${count}`;
 }
 
 const reportNames = { created: 'created', updated: 'updated', posted: 'posted', pushed: 'pushed', restored: 'put back on a backup' } as const;
