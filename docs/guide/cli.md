@@ -946,6 +946,40 @@ Errors go to stderr, prefixed `error:`.
 | `gh project item-edit …` | `glab issue board …` | `git board move N in-progress`, `move N --next`, `git board project` |
 | `gh completion -s zsh` | `glab completion -s zsh` | `git board completion zsh` |
 
-`N` is any [name of an issue](#naming-an-issue). Not there yet: pinning,
-locking (no permissions in a board kept in git), `transfer` between
-boards.
+`N` is any [name of an issue](#naming-an-issue). Not there yet: locking
+(no permissions in a board kept in git).
+
+**Pin an issue.** There is no `pin` command. Give the issue a label, and
+add a view that shows it. Every clone sees the label.
+
+```bash
+git board set N label=+pinned
+git board ls "label:pinned"
+```
+
+```toml
+[views.pinned]
+layout = "table"
+filter = "label:pinned"
+```
+
+**Move an issue to another board.** There is no `transfer` command.
+Export the first board, copy the issue's file to an empty folder, import
+that folder in the second board, then delete the issue in the first board.
+
+```bash
+git board -C first export --md /tmp/out
+mkdir /tmp/move && cp /tmp/out/6bb3691-*.md /tmp/move/
+git board -C second import --md /tmp/move
+git board -C first delete 6bb3691 --yes
+```
+
+An export names each file by the issue's number, else by the first 7
+digits of its id, then the title's slug.
+
+The second board makes a new issue with the title, description, fields,
+labels, comments, author and times of the file. The issue gets a new id,
+and import writes it back into the file. The issue loses its number and
+its forge link. The delete does not touch the forge: the old forge issue
+stays open there. The next forge sync of the second board opens a new
+forge issue.
