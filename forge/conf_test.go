@@ -58,3 +58,30 @@ func (f anyValue) Field(name string) (string, func(string) bool, bool) {
 	t, ok := f[name]
 	return t, func(string) bool { return true }, ok
 }
+
+// dependencies is GitHub's, for an issue field, and one field per forge
+// holds the parent (sub-issues) or the blockers (dependencies).
+func TestCheckLinks(t *testing.T) {
+	t.Parallel()
+	fields := anyValue{"parent": "issue", "blocked-by": "issue", "epic": "issue", "kind": "select"}
+	check := func(kind string, m map[string]FieldMapping) error {
+		return checkMappings([]Table{{Name: "f", Kind: kind, Fields: m}}, fields)
+	}
+	if err := check("github", map[string]FieldMapping{"parent": {To: TargetSubIssues}, "blocked-by": {To: TargetDependencies}}); err != nil {
+		t.Errorf("parent to sub-issues, blocked-by to dependencies: %v", err)
+	}
+	for name, m := range map[string]map[string]FieldMapping{
+		"gitlab":   {"blocked-by": {To: TargetDependencies}},
+		"select":   {"kind": {To: TargetDependencies}},
+		"two deps": {"blocked-by": {To: TargetDependencies}, "epic": {To: TargetDependencies}},
+		"two subs": {"parent": {To: TargetSubIssues}, "epic": {To: TargetSubIssues}},
+	} {
+		kind := "github"
+		if name == "gitlab" {
+			kind = "gitlab"
+		}
+		if err := check(kind, m); err == nil {
+			t.Errorf("%s: no error", name)
+		}
+	}
+}

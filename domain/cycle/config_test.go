@@ -98,3 +98,19 @@ func TestStructuralFilesConfig(t *testing.T) {
 		t.Errorf("no list: %#v", s.StructuralFiles)
 	}
 }
+
+func TestSignoffWarnings(t *testing.T) {
+	t.Parallel()
+	options := []string{"ready", "in-review", "qa", "done"}
+	if w := (Config{Signoffs: map[string]string{"qa": "qa-team"}}).Warnings(options); len(w) != 0 {
+		t.Errorf("a key a status names: %q", w)
+	}
+	w := (Config{Signoffs: map[string]string{"qa": "qa-team", "legal": "lawyers"}}).Warnings(options)
+	want := `sign-off "legal" is named by no status: it counts as verify, and anyone can sign it off`
+	if len(w) != 1 || w[0] != want {
+		t.Errorf("a stray key: %q", w)
+	}
+	if w := (Config{}).Warnings(options); len(w) != 0 {
+		t.Errorf("no sign-offs: %q", w)
+	}
+}

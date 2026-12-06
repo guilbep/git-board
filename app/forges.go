@@ -295,6 +295,11 @@ func (b *Board) OpenForges(ctx context.Context, tables []forge.Table) ([]NamedFo
 			continue
 		}
 		f.Types = b.Config.IssueTypes(f)
+		if len(f.Links()) > 0 {
+			key := tableKey(f)
+			f.LinkOut = func(ctx context.Context, v string) string { return b.LinkOut(ctx, key, v) }
+			f.LinkIn = func(ctx context.Context, field, child, n string) string { return b.LinkIn(ctx, key, field, child, n) }
+		}
 		x, err := OpenForge(ctx, f)
 		if err != nil {
 			return nil, fmt.Errorf("forge %s: %w", f.Name, err)
@@ -317,7 +322,7 @@ var OpenForge = func(ctx context.Context, f forge.Table) (forge.Forge, error) {
 		if f.Host == "github.com" {
 			api = GitHubAPI
 		}
-		return github.New(ctx, github.Options{Project: f.Project, Host: f.Host, Login: f.Login, API: api, Types: f.Types})
+		return github.New(ctx, github.Options{Project: f.Project, Host: f.Host, Login: f.Login, API: api, Types: f.Types, Links: f.Links(), LinkOut: f.LinkOut, LinkIn: f.LinkIn})
 	case "gitlab":
 		return gitlab.New(ctx, baseURL(f), f.Project, f.Login)
 	}
@@ -605,7 +610,12 @@ func (b *Board) SyncForges(ctx context.Context, way Way, run ForgeRun) (issuesyn
 			}
 			return false
 		},
-		Held:      cfg.Held,
+		Held: func(key, label string) bool {
+			if held, ok := b.heldLink(ctx, key, label); ok {
+				return held
+			}
+			return cfg.Held(key, label)
+		},
 		Assignees: cfg.SyncsAssignees,
 		Carry:     issuesync.Carry,
 		Restore:   issuesync.Restore,
@@ -628,6 +638,7 @@ func (b *Board) SyncForges(ctx context.Context, way Way, run ForgeRun) (issuesyn
 			part := issuesync.PartOf(what)
 			if what == "posted" {
 				posted[[2]string{key, id}] = true
+				b.linkStale() // a link's value may name it now
 			}
 			if what == "pushed" && posted[[2]string{key, id}] {
 				part = ""

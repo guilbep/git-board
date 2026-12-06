@@ -26,5 +26,24 @@ export function checkOf(text: string, refused: string): ConfigCheck {
   }
   if (refused) return { ok: false, message: refused, warnings: [], summary: empty };
   const sprints = (doc.sprints as { list?: unknown[] } | undefined)?.list;
-  return { ok: true, warnings: [], summary: { fields: keys(doc.fields), views: keys(doc.views), sprints: Array.isArray(sprints) ? sprints.length : 0 } };
+  return { ok: true, warnings: signoffWarnings(doc), summary: { fields: keys(doc.fields), views: keys(doc.views), sprints: Array.isArray(sprints) ? sprints.length : 0 } };
+}
+
+// the validation statuses: [cycle] validation, else those the status
+// options' words name, the last option aside (domain/cycle's validation)
+const validationWords = ['validation', 'qa', 'uat', 'acceptance', 'test', 'tests', 'metier', 'verify', 'staging'];
+function validationOf(cycle: Record<string, unknown>, options: string[]): string[] {
+  if (Array.isArray(cycle.validation)) return cycle.validation.map(String);
+  return options.slice(0, -1).filter((o) => o.toLowerCase().split(/[-_ ]/).some((w) => validationWords.includes(w)));
+}
+
+// signoffWarnings: a [cycle.signoffs] key no validation status names
+// counts as verify (domain/cycle Config.Warnings, the same words)
+function signoffWarnings(doc: Record<string, unknown>): string[] {
+  const cycle = doc.cycle as Record<string, unknown> | undefined;
+  const keys = Object.keys((cycle?.signoffs as Record<string, unknown> | undefined) ?? {}).sort();
+  if (!cycle || !keys.length) return [];
+  const status = (doc.fields as Record<string, { options?: unknown }> | undefined)?.status;
+  const v = validationOf(cycle, Array.isArray(status?.options) ? status.options.map(String) : []);
+  return keys.filter((k) => !v.includes(k)).map((k) => `sign-off "${k}" is named by no status: it counts as verify, and anyone can sign it off`);
 }

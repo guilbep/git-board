@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/guilbep/git-board/domain/cycle"
 	"github.com/guilbep/git-board/domain/issues"
 	"github.com/guilbep/git-board/forge"
 	"github.com/guilbep/git-board/forge/fake"
@@ -258,5 +259,31 @@ func TestCycleActOff(t *testing.T) {
 	_, b := co2Board(t)
 	if _, err := b.Act(t.Context(), CycleAct{Name: "x", Action: "start"}); !errors.Is(err, ErrCycleOff) {
 		t.Fatalf("off: %v", err)
+	}
+}
+
+// The issue's read lists its branch's commits with the lines each adds
+// and removes, from one git log (8fc4c81e).
+func TestCycleCommits(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	dir, b, _ := cycleBoard(t)
+	is, err := b.Issues.New(ctx, issues.NewReq{Title: "Lines", Body: "## Done when\n- one\n", Assign: []string{"status=in-progress"}, Force: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	commitFile(t, dir, "a.txt", "one\ntwo\n")
+	gitT(t, dir, "push", "-q", "origin", "dev")
+	branch := "feat/" + is.ID[:7] + "-lines"
+	gitT(t, dir, "switch", "-q", "-c", branch)
+	head := commitFile(t, dir, "a.txt", "one\nthree\nfour\n")
+	gitT(t, dir, "switch", "-q", "dev")
+	v, err := b.Cycle(ctx, is.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []cycle.Commit{{SHA: head, Subject: "add a.txt", Added: 2, Removed: 1}}
+	if !slices.Equal(v.Evidence.Commits, want) {
+		t.Errorf("commits %+v, want %+v", v.Evidence.Commits, want)
 	}
 }

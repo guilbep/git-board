@@ -22,6 +22,7 @@ import (
 
 func newVerify() *cobra.Command {
 	var base string
+	var run bool
 	cmd := &cobra.Command{
 		Use:   "verify [commit]",
 		Short: "Tell whether a commit's checks are proven, as Mark ready for review does",
@@ -29,10 +30,13 @@ func newVerify() *cobra.Command {
 .git-board.toml, then each check's signed results in refs/notes/ci/*
 (docs/adr/0001), and prints its verdict at the commit (default HEAD).
 Exits 1 when the commit isn't proven: the server's gate, without a server.
+--run first runs each check not proven at the commit, in a clean checkout,
+and signs its result with git's user.signingkey.
 The development cycle's: experimental, on with [experimental] features =
 ["cycle"] in .git-board.toml.`,
 		Example: `  git board verify
-  git board verify fix/2518-retry --base origin/main`,
+  git board verify fix/2518-retry --base origin/main
+  git board verify --run`,
 		Args:   cobra.MaximumNArgs(1),
 		Hidden: true, // the cycle is experimental
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -44,6 +48,23 @@ The development cycle's: experimental, on with [experimental] features =
 			commit := ""
 			if len(args) == 1 {
 				commit = args[0]
+			}
+			if run {
+				r, err := b.PrepareChecks(cmd.Context(), base, commit, nil)
+				if err != nil {
+					return err
+				}
+				// progress on stderr: stdout is the verdict, as without --run;
+				// a check that can't start is told, and the verdict says not run
+				if _, err := r.Run(cmd.Context(), func(name string, res app.CheckResult, err error) {
+					if err != nil {
+						fmt.Fprintf(cmd.ErrOrStderr(), "%s: %v\n", name, err)
+						return
+					}
+					fmt.Fprintf(cmd.ErrOrStderr(), "ran %s: %s in %s\n", name, res.Verdict, res.Dur)
+				}); cmd.Context().Err() != nil {
+					return err
+				}
 			}
 			sha, base, g, err := b.Verify(cmd.Context(), base, commit)
 			if err != nil {
@@ -66,6 +87,7 @@ The development cycle's: experimental, on with [experimental] features =
 		},
 	}
 	cmd.Flags().StringVar(&base, "base", "", "the branch whose .git-board.toml and signers file rule (default: [branches] base, else origin's default branch, else main; origin/<name> when it exists)")
+	cmd.Flags().BoolVar(&run, "run", false, "first run the checks not proven at the commit, and sign their results")
 	return cmd
 }
 

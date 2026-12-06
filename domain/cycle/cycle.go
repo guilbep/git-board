@@ -11,11 +11,15 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/guilbep/git-board/forge"
 )
+
+// NotStarted names a cycle that did not reach its list's first step.
+const NotStarted = "Not started"
 
 // Steps names the seven steps, 1 to 7.
 var Steps = [...]string{"", "Intent", "Risk", "Plan", "Tests", "Code", "Review", "Verify"}
@@ -104,9 +108,43 @@ type Input struct {
 	Signoffs   []Signoff `json:"signoffs,omitempty"`
 	Runs       []Run     `json:"runs,omitempty"`
 	Checks     []Check   `json:"checks,omitempty"`
+	// Commits are the evidence branch's commits since the base, newest
+	// first, with the lines each adds and removes (step 5's list); only
+	// the issue's own read fills them
+	Commits []Commit `json:"commits,omitempty"`
 	// Lanes are the issue's branches, branched out: each its own Tests,
 	// Code and Review between the issue's Plan and Verify (PickLane)
 	Lanes []Lane `json:"lanes,omitempty"`
+}
+
+// Commit is one commit of the evidence branch: the lines it adds and
+// removes, a binary file's counting as 0.
+type Commit struct {
+	SHA     string `json:"sha"`
+	Subject string `json:"subject"`
+	Added   int    `json:"added"`
+	Removed int    `json:"removed"`
+}
+
+// Commits reads code.Repo's CommitLog: per commit a record separator, the
+// hash, a unit separator, the subject, then "added<TAB>removed<TAB>path"
+// lines, "-" for a binary file.
+func Commits(log string) []Commit {
+	var out []Commit
+	for _, rec := range strings.Split(log, "\x1e")[1:] {
+		head, stats, _ := strings.Cut(rec, "\n")
+		sha, subject, _ := strings.Cut(head, "\x1f")
+		c := Commit{SHA: sha, Subject: subject}
+		for _, l := range strings.Split(stats, "\n") {
+			if f := strings.SplitN(l, "\t", 3); len(f) == 3 {
+				a, _ := strconv.Atoi(f[0]) // "-": binary, 0
+				d, _ := strconv.Atoi(f[1])
+				c.Added, c.Removed = c.Added+a, c.Removed+d
+			}
+		}
+		out = append(out, c)
+	}
+	return out
 }
 
 // Lane is one branch of the issue in the cycle (docs/design/issue-head,
@@ -495,6 +533,8 @@ func Compute(in Input) Cycle {
 	c.Name, c.Gate, c.At = Steps[c.Step], gate(c.Step, in.Risk, rule), at(steps, c, in)
 	if i := c.Position(); i > 0 {
 		c.Name = steps[i-1].Name
+	} else {
+		c.Name = NotStarted
 	}
 	w.Anyone = w.Login == ""
 	c.Waits = w

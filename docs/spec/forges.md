@@ -115,6 +115,30 @@ query for the times REST doesn't give.
   repository of a user has no types, so there every kind stays a label.
   A token refused the list (a 403) gives one warning, and the kinds stay
   labels. A type write GitHub refuses (a 422) is refused for that label.
+- **A parent and blockers can be GitHub's links.** This needs the field's
+  home `sub-issues` or `dependencies`. The default home of an issue field
+  is `none`. Without a written home the adapter asks nothing more. The
+  app resolves a value (`#N`, a project number, an id) to the issue it
+  names, and that issue's copy on the exact repository of the table
+  (`Board.LinkOut`). A value with no copy there is held, so it stays in
+  git-board. The board's issues are read again after the sync posts an
+  issue, so a parent posted earlier in the same run is found. A number
+  read from GitHub comes back as the value the child stores for that
+  issue (`Board.LinkIn`), else as the issue's project number, else its
+  short id, else `#N` for an issue not on the board yet. A parent added writes
+  `POST /issues/{parent}/sub_issues` with the child's database id. One
+  removed writes `DELETE /issues/{parent}/sub_issue`. A blocker added
+  writes `POST /issues/{n}/dependencies/blocked_by` with the blocker's
+  database id. One removed writes
+  `DELETE /issues/{n}/dependencies/blocked_by/{id}`. Removals go first,
+  so a swap of the parent is one removal and one add. No link goes as a
+  label. A read takes the parent from `parent_issue_url`, with no more
+  requests. It lists the blockers only when `issue_dependencies_summary`
+  counts some. A parent or a blocker in another repository reads as
+  nothing. A real label of the field on GitHub is not read. A link that
+  GitHub refuses (a 403, a 404 or a 422) is refused for that label, and
+  the sync warns for that issue. A removal GitHub does not find is already
+  done.
 - **When a field last changed,** for [the later change](sync.md#the-four-cases),
   comes from one GraphQL query per page of issues: the body's
   `lastEditedAt`, the last rename and the last reopening. A closed issue's

@@ -23,6 +23,12 @@ import (
 // another name, after a title change, is removed, and a deleted issue's;
 // any other file is left.
 func Export(ctx context.Context, svc *issues.Service, dir string, flat func(label string) bool) ([]string, error) {
+	return ExportWith(ctx, svc, dir, flat, nil)
+}
+
+// ExportWith is Export with edit, when not nil, changing each file's bytes
+// before they are compared and written: export --md's attachments.
+func ExportWith(ctx context.Context, svc *issues.Service, dir string, flat func(label string) bool, edit func([]byte) []byte) ([]string, error) {
 	ctx = svc.Board.Snapshot(ctx)
 	heads, _, err := svc.Heads(ctx)
 	if err != nil {
@@ -76,6 +82,9 @@ func Export(ctx context.Context, svc *issues.Service, dir string, flat func(labe
 		if err != nil {
 			return nil, err
 		}
+		if edit != nil {
+			data = edit(data)
+		}
 		p := filepath.Join(dir, name)
 		if cur, err := os.ReadFile(p); err == nil && bytes.Equal(cur, data) {
 			continue
@@ -100,6 +109,12 @@ type Report struct {
 // file. A Markdown file that isn't an issue's is skipped. On a Markdown
 // folder board, use the Folder's Import.
 func Import(ctx context.Context, svc *issues.Service, dir string) (Report, error) {
+	return ImportWith(ctx, svc, dir, nil)
+}
+
+// ImportWith is Import with edit, when not nil, changing each file's bytes
+// before they are read: export --md's attachments back to their address.
+func ImportWith(ctx context.Context, svc *issues.Service, dir string, edit func([]byte) []byte) (Report, error) {
 	rep := Report{Created: []string{}, Updated: []string{}, Conflicts: []string{}, Skipped: []string{}}
 	paths, err := filepath.Glob(filepath.Join(dir, "*.md"))
 	if err != nil {
@@ -112,6 +127,9 @@ func Import(ctx context.Context, svc *issues.Service, dir string) (Report, error
 		data, err := os.ReadFile(p)
 		if err != nil {
 			return rep, err
+		}
+		if edit != nil {
+			data = edit(data)
 		}
 		f, err := parse(data)
 		if err != nil {

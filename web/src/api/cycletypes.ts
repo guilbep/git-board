@@ -57,6 +57,7 @@ export interface CycleEvidence {
   signoffs?: CycleSignoff[];
   runs?: { by: string; commit?: string; at: string }[];
   checks?: { index: number; by: string; commit?: string; at: string }[];
+  commits?: { sha: string; subject: string; added: number; removed: number }[]; // the evidence branch's, newest first
   lanes?: CycleLane[]; // the issue's branches, branched out (domain/cycle, PickLane)
 }
 

@@ -77,6 +77,9 @@ is in the template.`,
 			if reads := app.LintReads(b.Config); len(reads) > 0 {
 				fmt.Fprintf(cmd.OutOrStdout(), "read:\n  %s\n", strings.Join(reads, "\n  "))
 			}
+			if warns := app.LintWarnings(b.Config); len(warns) > 0 {
+				fmt.Fprintf(cmd.OutOrStdout(), "warnings:\n  %s\n", strings.Join(warns, "\n  "))
+			}
 			findings := app.Lint(all, b.Config)
 			printLint(cmd.OutOrStdout(), findings)
 			if strict && len(findings) > 0 {

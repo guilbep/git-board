@@ -56,3 +56,36 @@ values = { feat = "Feature" }
 		t.Error("a nil Config has types")
 	}
 }
+
+// A parent written as GitHub's sub-issue: lint makes no repository label
+// for its values.
+func TestLinksConfig(t *testing.T) {
+	t.Parallel()
+	const text = `
+[fields.parent]
+type = "issue"
+[forges.gh]
+kind = "github"
+project = "o/r"
+sync = true
+[forges.gh.fields.parent]
+to = "sub-issues"
+`
+	f, err := conf.Parse(conf.FileName, []byte(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := ReadConfig(f, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gh := cfg.Forges.List[0]
+	key := tableKey(gh)
+	if got := gh.Links(); !maps.Equal(got, map[string]string{"parent": "sub-issues"}) {
+		t.Errorf("Links %v", got)
+	}
+	// the config holds it, the sync asks the board (TestLinkRefs)
+	if !cfg.Held(key, "parent:#3") || !cfg.NoRepoLabel(key, "parent:#3") {
+		t.Error("parent:#3 is not held, or lint makes a repository label for it")
+	}
+}

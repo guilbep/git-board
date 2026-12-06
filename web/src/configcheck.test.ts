@@ -19,3 +19,12 @@ test('a good file: what it holds', () => {
   const c = checkOf('[fields.a]\n[fields.b]\n[views.x]\nfilter = ""\n[[sprints.list]]\nslug = "s"\n', '');
   assert.deepEqual(c.summary, { fields: ['a', 'b'], views: ['x'], sprints: 1 });
 });
+
+test('a sign-off key no validation status names: a warning, still valid', () => {
+  const statuses = '[fields.status]\noptions = ["ready", "in-review", "qa", "done"]\n';
+  const c = checkOf(`${statuses}[cycle.signoffs]\nqa = "qa-team"\nlegal = "lawyers"\n`, '');
+  assert.equal(c.ok, true);
+  assert.deepEqual(c.warnings, ['sign-off "legal" is named by no status: it counts as verify, and anyone can sign it off']);
+  assert.deepEqual(checkOf(`${statuses}[cycle.signoffs]\nqa = "qa-team"\n`, '').warnings, []);
+  assert.deepEqual(checkOf(`${statuses}[cycle]\nvalidation = ["legal"]\n[cycle.signoffs]\nlegal = "lawyers"\n`, '').warnings, []);
+});

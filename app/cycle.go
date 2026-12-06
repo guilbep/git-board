@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/guilbep/git-board/domain/releases/proof"
+	"slices"
 	"time"
 
 	"github.com/guilbep/git-board/domain/cycle"
@@ -50,6 +51,9 @@ type CycleView struct {
 	BodyVersion  int        `json:"body_version"` // the description's: spec-verdict's on
 	PRCheckedAt  time.Time  `json:"pr_checked_at,omitzero"`
 	Environments []IssueEnv `json:"environments"`
+	// Proof is the base's checks' verdicts at the head, at steps 5 and 6
+	// when the base declares checks: what Run the checks runs.
+	Proof *proof.GateResult `json:"proof,omitempty"`
 }
 
 // IssueEnv is a release environment ([release] environments), the
@@ -104,12 +108,21 @@ func (b *Board) cycleRead(ctx context.Context, name, me string, force bool) (Cyc
 	if err != nil {
 		return CycleView{}, err
 	}
+	// step 5's commits, on this read alone: the Work page's rows skip them
+	if i := slices.IndexFunc(in.Lanes, func(l cycle.Lane) bool { return l.Branch == in.Branch }); i >= 0 && in.Base != "" {
+		if out, err := b.Code().CommitLog(ctx, in.Base, in.Lanes[i].Ref); err == nil {
+			in.Commits = cycle.Commits(string(out))
+		}
+	}
 	v := CycleView{Cycle: cycle.Compute(in), ID: string(th.ID), Version: string(th.Version), BodyVersion: BodyVersion(th), PRCheckedAt: in.PRAt}
 	// steps 5 and 6: a status moved by hand skips ready for review's gate,
 	// so the step says when the base's checks are not proven at the head
 	if (v.Step == 5 || v.Step == 6) && !v.Done && in.Head != "" {
 		if g, err := b.gate(ctx, in.Base, in.Head); err == nil {
 			v.Note = unprovenNote(v.Note, g, in.Head)
+			if len(g.Checks) > 0 {
+				v.Proof = &g
+			}
 		}
 	}
 	v.Environments, err = b.issueEnvs(ctx, in)

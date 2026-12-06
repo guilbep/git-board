@@ -14,3 +14,6 @@ export const listOf = (s: CycleStages | undefined): StageStep[] =>
 // kindOf is an entry's kind as the step's number, 1 to 7: what its gate,
 // evidence and workspace are read by
 export const kindOf = (s: StageStep): number => (s.kind === 'signoff' ? 7 : DEFAULT_IDS.indexOf(s.kind));
+
+// linesLabel says a commit's +N −M in words, for a screen reader
+export const linesLabel = (added: number, removed: number): string => `${added} line${added === 1 ? '' : 's'} added, ${removed} removed`;

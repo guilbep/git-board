@@ -16,6 +16,17 @@ import (
 // Ref is a writer's notes ref, the only one its clone writes.
 func Ref(writer string) string { return "refs/notes/ci/" + writer }
 
+// PushSpec pushes the writer's own ref and nothing else. It has no "+":
+// the ref only fast-forwards (ADR 0001, section 2).
+func PushSpec(writer string) string { return Ref(writer) + ":" + Ref(writer) }
+
+// FetchSpec fetches every writer's ref on remote into
+// refs/notes/remotes/<remote>/ci/*, the copies Lines reads. It never
+// writes this clone's own refs/notes/ci/*.
+func FetchSpec(remote string) string {
+	return "+refs/notes/ci/*:refs/notes/remotes/" + remote + "/ci/*"
+}
+
 var notWriter = regexp.MustCompile(`[^a-z0-9-]+`)
 
 // WriterName is this clone's writer: git config git-board.writer, set on
@@ -126,6 +137,11 @@ func Lines(ctx context.Context, dir, addr string) (map[string][]string, error) {
 	for _, ref := range strings.Fields(string(out)) {
 		i := strings.LastIndex(ref, "/ci/")
 		if i < 0 {
+			continue
+		}
+		// for-each-ref lists refs/notes/ci/ before refs/notes/remotes/:
+		// a copy never replaces the writer's own ref
+		if _, own := res[ref[i+len("/ci/"):]]; own {
 			continue
 		}
 		note, err := git(ctx, dir, nil, "notes", "--ref="+ref, "show", addr)

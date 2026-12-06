@@ -45,6 +45,9 @@ type Server struct {
 
 	device deviceLogin // the device flow (forges.go)
 
+	checksMu sync.Mutex
+	checksOn string // the issue whose checks run (checks.go), "" for none
+
 	firstMu sync.Mutex
 	first   *app.FirstPull // what the first open of a fresh clone pulled (firstpull.go)
 }

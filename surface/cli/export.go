@@ -25,6 +25,11 @@ then each comment with its author and date. A file is written only when it
 changed, so a second run with no change writes nothing. A file whose issue
 got a new title is removed; any other file in dir is left alone.
 
+A file that an issue links from the board's uploads ([uploads]) is copied
+to dir/attachments/<its key>, and the link in the Markdown points there.
+A file that cannot be copied prints a warning, and its link stays. Import
+puts such links back to their address on the CDN.
+
 --html writes a read-only web site instead: dir/index.html lists the
 issues, open first, and dir/NNN.html shows each one with its comments,
 the text cleaned as the web app shows it. No page writes, and no script
@@ -49,7 +54,7 @@ site (default: the repository's folder name).`,
 			if site != "" {
 				written, err = httpapi.WriteSite(cmd.Context(), b.Board, site, cmp.Or(title, filepath.Base(b.Dir)+" issues"))
 			} else {
-				written, err = b.ExportMarkdown(cmd.Context(), md)
+				written, err = b.ExportMarkdownFiles(cmd.Context(), md, func(s string) { fmt.Fprintln(cmd.ErrOrStderr(), s) })
 			}
 			if err != nil {
 				return err

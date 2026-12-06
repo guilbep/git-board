@@ -13,14 +13,32 @@
     </ol>
 
     <p class="gb-cyc-head">
-      <b>Step {{ cycle.step }} · {{ cycle.name }}</b><template v-if="risk"> · {{ risk }} risk</template>
+      <b><template v-if="cycle.at">Step {{ cycle.step }} · </template>{{ cycle.name }}</b><template v-if="risk"> · {{ risk }} risk</template>
       <span v-if="cycle.gate" class="gb-cyc-gate"> — {{ cycle.gate }}</span>
     </p>
     <p v-if="cycle.note" class="gb-note">{{ cycle.note }}</p>
     <p v-if="!cycle.done" class="gb-note" data-testid="cycle-waits">{{ waits }}</p>
 
+    <!-- the base's checks at the head (ADR 0001), and the run of those not proven -->
+    <div v-if="proof.length" class="gb-cyc-proof" role="group" aria-label="Checks at the head">
+      <ul class="gb-cyc-checks">
+        <li v-for="k in proof" :key="k.name" :class="k.verdict === 'FAILED' ? 'is-failure' : ''">{{ k.name }}: {{ k.verdict ?? 'not run' }}<template v-if="k.signer">, signed by {{ k.signer }}</template></li>
+      </ul>
+      <div v-if="unprovenNames.length || running" class="gb-cyc-actions">
+        <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="running" data-testid="run-checks" @click="runChecks">{{ running ? 'Running…' : 'Run the checks' }}</button>
+        <span v-if="!running" class="gb-hint">{{ unprovenNames.join(', ') }} at {{ short(ev.head ?? '') }}, on this machine</span>
+      </div>
+    </div>
+
     <ul v-if="lanes.length > 1" class="gb-cyc-lanes" aria-label="The issue's branches">
       <li v-for="l in lanes" :key="l.branch"><code>{{ l.branch }}</code> at {{ stepName(l.step) }}<template v-if="l.done">, merged</template><template v-else-if="l.closed">, closed</template></li>
+    </ul>
+
+    <ul v-if="cycle.step === 5 && commits.length" class="gb-cyc-commits" aria-label="The branch's commits">
+      <li v-for="k in commits" :key="k.sha">
+        <code>{{ short(k.sha) }}</code> {{ k.subject }}
+        <span class="gb-cyc-lines"><span aria-hidden="true">+{{ k.added }} −{{ k.removed }}</span><span class="visually-hidden">{{ linesLabel(k.added, k.removed) }}</span></span>
+      </li>
     </ul>
 
     <!-- the pull request (the forge's gate), or the button opening one -->
@@ -104,11 +122,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue';
-import { cycleAct, isStale, message } from '@/api';
+import { computed, onUnmounted, ref } from 'vue';
+import { cycleAct, enc, getCycle, isStale, message, send } from '@/api';
+import { checksEvent, proofChecks, unproven } from '@/checksrun';
+import { onLive } from '@/live';
 import type { Cycle, CycleActBody } from '@/api/cycletypes';
 import { cells, controls, criteria, prLine, ranAtHead, short } from '@/cycleact';
-import { STEPS } from '@/cycle';
+import { STEPS, linesLabel } from '@/cycle';
 import { safeHref } from '@/links';
 import GbIcon from '@/components/GbIcon.vue';
 
@@ -121,6 +141,7 @@ const shown = computed(() => controls(props.cycle));
 const checks = computed(() => criteria(props.cycle));
 const risk = computed(() => props.cycle.risk ?? ev.value.risk);
 const lanes = computed(() => ev.value.lanes ?? []);
+const commits = computed(() => ev.value.commits ?? []);
 const pr = computed(() => ev.value.pr ?? null);
 const envs = computed(() => props.cycle.environments ?? []);
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -167,6 +188,43 @@ async function act(action: string, body: CycleActBody = {}): Promise<boolean> {
 const verdict = (v: 'approve' | 'request-changes') => act('spec-verdict', { verdict: v, on: `body@v${props.cycle.body_version ?? 1}`, body: text.value.trim() });
 const review = () => act('review', { state: reviewState.value, body: text.value.trim() });
 const run = () => act('verify', { output: output.value });
+
+// the checks' run: started on the server, which answers at once; each
+// check's end comes as a live event, and the cycle is read again (a proof
+// note moves no issue version). Listened to from the click to the run's end.
+const proof = computed(() => proofChecks(props.cycle));
+const unprovenNames = computed(() => unproven(props.cycle));
+const running = ref(false);
+let stopListening: (() => void) | null = null;
+function endRun() {
+  stopListening?.();
+  stopListening = null;
+  running.value = false;
+}
+onUnmounted(endRun);
+async function runChecks() {
+  running.value = true;
+  error.value = '';
+  stopListening = onLive(
+    (e) => {
+      const k = checksEvent(e, props.id);
+      if (!k) return;
+      void getCycle(props.id).then((c) => emit('changed', c), () => {});
+      if (k === 'done') {
+        endRun();
+        const why = (e as { error?: string }).error;
+        if (why) error.value = why;
+      }
+    },
+    { own: true },
+  );
+  try {
+    await send('POST', `/api/issues/${enc(props.id)}/tests/run`, { body: {} });
+  } catch (e) {
+    endRun();
+    error.value = message(e);
+  }
+}
 function startEdit() {
   editing.value = !editing.value;
   prTitle.value = pr.value?.title ?? '';
@@ -185,11 +243,14 @@ function startEdit() {
 .gb-cyc-n { font-variant-numeric: tabular-nums; }
 .gb-cyc-gate { color: var(--fg-muted); }
 .gb-cyc-lanes, .gb-cyc-checks, .gb-cyc-criteria { margin: 0; padding-left: 1.25rem; }
+.gb-cyc-commits { margin: 0; padding-left: 1.25rem; }
+.gb-cyc-lines { margin-left: .25rem; color: var(--fg-muted); font-variant-numeric: tabular-nums; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .gb-cyc-checks .is-failure { color: var(--danger, #b51f1f); }
 .gb-cyc-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .gb-cyc-form { display: grid; gap: var(--space-2); justify-items: start; }
 .gb-cyc-form textarea, .gb-cyc-form input { width: 100%; }
 .gb-cyc-select { width: auto; }
 .gb-cyc-envs { display: flex; flex-wrap: wrap; gap: var(--space-1); }
-.gb-cyc-verify { display: grid; gap: var(--space-2); }
+.gb-cyc-verify, .gb-cyc-proof { display: grid; gap: var(--space-2); }
 </style>

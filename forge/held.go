@@ -55,13 +55,41 @@ func DefaultTarget(kind, field, fieldType string) string {
 		}
 	default: // github, and the shape any other adapter would take
 		switch fieldType {
-		case typeIssue:
-			return TargetSubIssues
-		case typeText:
+		case typeIssue, typeText: // an issue field's links go by a written sub-issues or dependencies home
 			return TargetNone
 		}
 	}
 	return TargetLabel
+}
+
+// Links are the fields written as GitHub's own links on f, by field: an
+// explicit to = "sub-issues" (the field names the parent) or "dependencies"
+// (the field names the blockers). nil off GitHub.
+func (f Table) Links() map[string]string {
+	if f.Kind != "github" {
+		return nil
+	}
+	var out map[string]string
+	for name, m := range f.Fields {
+		if m.To == TargetSubIssues || m.To == TargetDependencies {
+			if out == nil {
+				out = map[string]string{}
+			}
+			out[name] = m.To
+		}
+	}
+	return out
+}
+
+// LinksOf are the Links of the table whose key is key exactly: another
+// table on the same host keeps its own.
+func (fs Forges) LinksOf(key string) map[string]string {
+	for _, f := range fs.List {
+		if strings.EqualFold(f.Host+"/"+strings.Trim(f.Project, "/"), key) {
+			return f.Links()
+		}
+	}
+	return nil
 }
 
 // typeText is a text field's type, as the issue domain spells it.
@@ -71,6 +99,8 @@ const typeText = "text"
 // field's home there (Target) is not a label. The milestone is the
 // forge's own, never ours. A label without a namespace is never held. The
 // issue type is not held: the GitHub adapter turns its label into the type.
+// A field in Links is held here too: the app's sync decides per value
+// whether the issue it names has a copy on the forge.
 func (fs Forges) Held(fields Fields, inProject func(field string) bool, key, label string) bool {
 	field, _, ok := strings.Cut(label, ":")
 	if !ok {

@@ -1,0 +1,34 @@
+// The checks' run from the cycle panel (POST /api/issues/{id}/tests/run,
+// on loopback alone): the base's checks the head lacks a proof of, and
+// what a "checks" live event means for the issue shown.
+
+export interface ProofCheck {
+  name: string;
+  proven: boolean;
+  verdict?: string; // PASSED or FAILED, none when not run
+  signer?: string;
+}
+
+// the cycle's proof: the gate at the head, at steps 5 and 6 when the
+// base declares checks (app.CycleView's Proof)
+export const proofChecks = (c: object): ProofCheck[] =>
+  (c as { proof?: { checks: ProofCheck[] } }).proof?.checks ?? [];
+
+export const unproven = (c: object): string[] =>
+  proofChecks(c)
+    .filter((k) => !k.proven)
+    .map((k) => k.name);
+
+// checksEvent says what a live event tells the issue id: a check ended
+// (step), the run ended (done), or nothing of its run (null)
+export function checksEvent(
+  e: {
+    kind: string;
+    id?: string | undefined;
+    step?: { state?: string | undefined } | undefined;
+  },
+  id: string,
+): "step" | "done" | null {
+  if (e.kind !== "checks" || e.id !== id) return null;
+  return e.step?.state === "done" ? "done" : "step";
+}

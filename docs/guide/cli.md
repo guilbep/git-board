@@ -480,6 +480,21 @@ command creating it from the base, and creates nothing. `--create` runs
 that command. A second `--create` makes the issue's next branch,
 `2518/2-…`.
 
+## `verify`: the checks' proof at a commit
+
+```bash
+git board verify                        # the verdict at HEAD
+git board verify fix/2518-retry --base origin/main
+git board verify --run                  # run what is not proven, then the verdict
+```
+
+`verify` prints the verdict of each `[cycle.checks.*]` of the base branch
+at the commit, and exits 1 when the commit is not proven. `--run` first
+runs each check not proven there, in a clean checkout, and signs each
+result with git's `user.signingkey`. It prints a line for each run on
+stderr. The development cycle must be on. See
+[Tests and checks](configuration.md#tests-and-checks).
+
 ## `log`: everything that happened to an issue
 
 ```bash
@@ -977,6 +992,12 @@ git board -C first delete 6bb3691 --yes
 
 An export names each file by the issue's number, else by the first 7
 digits of its id, then the title's slug.
+
+An export also copies each file that an issue links from the board's
+uploads to `attachments/` in the folder. The link in the Markdown file
+points to that copy. Import changes the link back to the file's address
+on the CDN, so the recipe works without the `attachments` folder. If an
+export cannot copy a file, it prints a warning and keeps the link.
 
 The second board makes a new issue with the title, description, fields,
 labels, comments, author and times of the file. The issue gets a new id,

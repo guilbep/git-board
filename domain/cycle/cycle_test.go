@@ -356,7 +356,7 @@ func TestComputeOfAndName(t *testing.T) {
 		t.Errorf("of %d, name %q, position %d, step %d", c.Of, c.Name, c.Position(), c.Step)
 	}
 	c = Compute(input("ready", func(in *Input) { listed("code", "review")(in); in.Risk = "low" }))
-	if c.Of != 2 || c.At != "" || c.Position() != 0 || c.Name != "Plan" {
+	if c.Of != 2 || c.At != "" || c.Position() != 0 || c.Name != "Not started" {
 		t.Errorf("before the list: of %d, at %q, position %d, name %q", c.Of, c.At, c.Position(), c.Name)
 	}
 	if c := Compute(input("in-review", nil)); c.Of != 7 || c.Position() != 6 || c.Name != "Review" {
@@ -447,5 +447,17 @@ func TestBehindNote(t *testing.T) {
 	})))
 	if one.Note != "" {
 		t.Errorf("one branch, note %q", one.Note)
+	}
+}
+
+func TestCommits(t *testing.T) {
+	t.Parallel()
+	log := "\x1eaaa\x1fadd a\n\n2\t1\ta.txt\n-\t-\timg.png\n\x1ebbb\x1fempty\n"
+	want := []Commit{{SHA: "aaa", Subject: "add a", Added: 2, Removed: 1}, {SHA: "bbb", Subject: "empty"}}
+	if got := Commits(log); !slices.Equal(got, want) {
+		t.Errorf("Commits = %+v", got)
+	}
+	if got := Commits(""); got != nil {
+		t.Errorf("no log: %+v", got)
 	}
 }
