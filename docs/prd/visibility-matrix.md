@@ -52,11 +52,13 @@ account and no network.
 - A cell alone also pushes the board to its git remote, a local path, and
   checks that a fresh clone's first open pulls both issues.
 - One cell runs alone: `go test ./app -run 'TestMatrix/gl-internal-to-gh-public$'`.
-  The report prints with `-v`. `TestMatrixReplays` runs some cells twice
+  The report prints with `-v`. `TestMatrixReplays` runs two cells twice
   and compares the two reports.
 
 ## What waits
 
+- The one command of "How": there is no `scripts/` today. The fake mode
+  runs with `go test`, the real run waits.
 - The real run on GitHub and GitLab: the bot accounts and their tokens,
   the projects the run makes and deletes, the Markdown report and the
   checklist for a person in the browser. The branch

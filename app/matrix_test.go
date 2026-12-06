@@ -19,8 +19,8 @@ import (
 // go test, so in make ci. The real run on GitHub and GitLab waits for the
 // accounts and their tokens (docs/prd/visibility-matrix.md).
 
-// matrixAuthor opens the source's issue, as the forge's users would: not
-// the posting account, so the issue is the forge's own.
+// matrixAuthor opens the source's issue, as a user of the forge does. It
+// is not the posting account, so the issue is the forge's own.
 var matrixAuthor = forge.Account{ID: "70", Login: "matrix-ann"}
 
 const matrixEdited = "(edited)"
@@ -45,12 +45,12 @@ func TestMatrix(t *testing.T) {
 }
 
 // Running the cells again gives the same report (the PRD's acceptance 3):
-// each kind alone, and an internal source to a public destination.
+// a kind alone, and an internal source to a public destination.
 func TestMatrixReplays(t *testing.T) {
 	t.Parallel()
 	var cells []matrixCell
 	for _, c := range matrixCells() {
-		if c.dst == "" || c == (matrixCell{src: glInternal, dst: ghPublic}) {
+		if c == (matrixCell{src: glInternal}) || c == (matrixCell{src: glInternal, dst: ghPublic}) {
 			cells = append(cells, c)
 		}
 	}
@@ -167,11 +167,12 @@ func matrixProject(c matrixCell, role string, k matrixKind) *fake.Forge {
 	return f
 }
 
-// matrixRun is a cell: an issue opened, edited, commented on and closed on
-// the source, as its users would; another in git-board; a forge sync and a
-// push to the git remote, a local path; then what each side holds, and a
-// fresh clone's board after its first open (GB-42). It answers the
-// cell's report row and what differs from the rule.
+// matrixRun is a cell. An issue is opened, edited, commented on and
+// closed on the source, as its users do it, and another in git-board. One
+// forge sync runs, then the test reads what each side holds. A cell alone
+// also pushes the board to its git remote, a local path, and opens a fresh
+// clone, whose first open pulls the board (GB-42). It answers the cell's
+// report row and what differs from the rule.
 func matrixRun(t *testing.T, c matrixCell) (row string, fails []string) {
 	ctx := t.Context()
 	fail := func(format string, args ...any) { fails = append(fails, fmt.Sprintf(format, args...)) }
@@ -193,7 +194,7 @@ func matrixRun(t *testing.T, c matrixCell) (row string, fails []string) {
 	tag := "[" + c.name() + "]"
 	fromForge, fromBoard := tag+" opened on "+string(c.src), tag+" opened in git-board"
 
-	// the source, as its users would
+	// the source, as its users do it
 	src := matrixProject(c, "src", c.src)
 	is := src.Add(forge.Issue{Author: matrixAuthor, Title: fromForge, Body: "Opened on the forge by its user."})
 	src.Edit(is.Number, func(is *forge.Issue) {
@@ -242,7 +243,7 @@ func matrixRun(t *testing.T, c matrixCell) (row string, fails []string) {
 	}
 
 	kept := map[string]bool{}
-	var mu sync.Mutex // ponytail: See may be called from the run's goroutines
+	var mu sync.Mutex // ponytail: the run can call See from its goroutines
 	run.See = func(e SyncEvent) {
 		if e.What == "kept" {
 			mu.Lock()

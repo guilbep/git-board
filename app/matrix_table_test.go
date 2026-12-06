@@ -82,8 +82,8 @@ func (c matrixCell) name() string {
 	return n
 }
 
-// crosses is the rule for the cell: whether the issue opened on the
-// source may reach the destination.
+// crosses is the rule for the cell: true when the issue opened on the
+// source reaches the destination.
 func (c matrixCell) crosses() bool { return c.pp || matrixCrosses[c.src][c.dst] }
 
 // matrixCells are every source and destination pair, a kind with itself
