@@ -409,7 +409,7 @@ In the board, every field is a label. On a forge, a field goes where its mapping
 to = "label"
 ```
 
-`to` is one of `label`, `scoped-label`, `project`, `assignees`, `milestone`, `iteration`, `weight`, `due-date`, `sub-issues`, `issue-type` or `none`. A field with no mapping takes its type's default:
+`to` is one of `label`, `scoped-label`, `project`, `assignees`, `milestone`, `iteration`, `weight`, `due-date`, `sub-issues`, `dependencies`, `issue-type` or `none`. A field with no mapping takes its type's default:
 
 | Type | GitHub | GitLab |
 | --- | --- | --- |
@@ -432,7 +432,19 @@ values = { feat = "Feature" }
 
 A type set on GitHub comes back as the kind. A type with no kind here is left out. A kind whose type the organization lacks stays a label. A repository of a user has no types: every kind stays a label there.
 
-The sync writes labels, native assignees and GitHub's issue type only. A label is held on a forge unless its field goes to a label, a scoped label or the issue type there: the sync never sends it, never pulls it and never removes it. A `milestone:` label is always held. The assignees go to the forge's own assignees, and the Project's fields go to its columns. A field with any other home stays in git-board alone on that forge. Settings › Fields shows where each field goes on each forge.
+`sub-issues` and `dependencies` are GitHub's own links between two issues, each for one issue field on each forge. The sync writes them only when the mapping is in the file. The default `sub-issues` of an issue field writes nothing:
+
+```toml
+[forges.epfl.fields.parent]
+to = "sub-issues"     # the value is the parent: the issue is its sub-issue
+
+[forges.epfl.fields.blocked-by]
+to = "dependencies"   # each value blocks the issue
+```
+
+A value `#12` names issue 12 on that repository. The sync writes it as a link, and a link set on GitHub comes back as the value. Any other value, as an issue id, stays in git-board. A link that GitHub refuses, as to an issue it does not know, gives a warning for that issue.
+
+The sync writes labels, native assignees, GitHub's issue type and the links of a written `sub-issues` or `dependencies` mapping. A label is held on a forge unless its field goes to a label, a scoped label, the issue type or a written link there: the sync never sends it, never pulls it and never removes it. A `milestone:` label is always held. The assignees go to the forge's own assignees, and the Project's fields go to its columns. A field with any other home stays in git-board alone on that forge. Settings › Fields shows where each field goes on each forge.
 
 ## Attachments
 

@@ -51,4 +51,5 @@ test('targetsFor offers what the forge has, the default first, the paid tier mar
   assert.match(targetsFor('gitlab', 'select', 'status')[1]?.label ?? '', /paid tier/);
   assert.deepEqual(targetsFor('github', 'person', 'reviewer').map((t) => t.id), ['label', 'assignees', 'none']);
   assert.deepEqual(targetsFor('gitlab', 'issue', 'parent').map((t) => t.id), ['label', 'none']);
+  assert.deepEqual(targetsFor('github', 'issue', 'blocked-by').map((t) => t.id), ['sub-issues', 'dependencies', 'label', 'none']);
 });

@@ -314,9 +314,14 @@ func (c *Config) Held(key, label string) bool {
 
 // NoRepoLabel says whether the forge at key needs no repository label
 // named label: the forge holds it (Held), or the label's home there is
-// GitHub's issue type. lint --create-labels makes neither.
+// GitHub's issue type, a sub-issue or a dependency. lint --create-labels
+// makes none of them.
 func (c *Config) NoRepoLabel(key, label string) bool {
 	if c.Held(key, label) {
+		return true
+	}
+	field, _, _ := strings.Cut(label, ":")
+	if _, ok := c.Forges.ForgeOf(key).Links()[strings.ToLower(field)]; ok {
 		return true
 	}
 	for _, f := range c.Forges.List {

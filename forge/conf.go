@@ -63,7 +63,10 @@ const (
 	TargetDueDate     = "due-date"
 	TargetSubIssues   = "sub-issues"
 	TargetIssueType   = "issue-type"
-	TargetNone        = "none"
+	// TargetDependencies is GitHub's issue dependencies: the issues that
+	// block this one.
+	TargetDependencies = "dependencies"
+	TargetNone         = "none"
 )
 
 // Forges is the [forges] table read.
@@ -206,6 +209,7 @@ func checkForge(f *Table) error {
 func checkMappings(forges []Table, fields Fields) error {
 	assignees := map[string]string{} // forge → the field in its one slot
 	types := map[string]string{}     // forge → the field in its issue type
+	links := map[[2]string]string{}  // forge and target → the field written as GitHub's links
 	for _, f := range forges {
 		for _, name := range slices.Sorted(maps.Keys(f.Fields)) {
 			m := f.Fields[name]
@@ -228,6 +232,12 @@ func checkMappings(forges []Table, fields Fields) error {
 					return fmt.Errorf("%s to: %s has the issue type on this forge already. An issue has one type", where, prev)
 				}
 				types[f.Name] = name
+			}
+			if m.To == TargetSubIssues || m.To == TargetDependencies {
+				if prev, ok := links[[2]string{f.Name, m.To}]; ok {
+					return fmt.Errorf("%s to: %s has %s on this forge already. One field holds them", where, prev, m.To)
+				}
+				links[[2]string{f.Name, m.To}] = name
 			}
 			if m.As != "" {
 				return fmt.Errorf("%s as: not applied yet — labels keep the namespaced spelling (status:ready); leave as out until the sync writes it", where)
@@ -343,8 +353,15 @@ func checkTarget(where, to, fieldType, kind string) error {
 		if fieldType != typeIssue {
 			return fmt.Errorf("%s to: sub-issues hold an issue reference, not a %s", where, fieldType)
 		}
+	case TargetDependencies:
+		if kind != "github" {
+			return fmt.Errorf("%s to: dependencies are GitHub's, not a %s's", where, kind)
+		}
+		if fieldType != typeIssue {
+			return fmt.Errorf("%s to: dependencies hold an issue reference, not a %s", where, fieldType)
+		}
 	default:
-		return fmt.Errorf("%s to: label, scoped-label, project, assignees, milestone, iteration, weight, due-date, sub-issues, issue-type or none, not %q", where, to)
+		return fmt.Errorf("%s to: label, scoped-label, project, assignees, milestone, iteration, weight, due-date, sub-issues, dependencies, issue-type or none, not %q", where, to)
 	}
 	return nil
 }

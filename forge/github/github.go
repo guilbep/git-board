@@ -62,6 +62,10 @@ type Options struct {
 	// Bug), the field whose home is the issue type. Empty: the adapter
 	// never reads or writes a type.
 	Types map[string]string
+	// Links are the fields written as GitHub's own links, by field:
+	// sub-issues (the field names the parent) or dependencies (the
+	// blockers). Empty: the adapter never reads or writes a link.
+	Links map[string]string
 }
 
 // Forge is a GitHub project, through one account's token.
@@ -91,7 +95,11 @@ type shared struct {
 	// issue's type as last read or set, by number, "" for none.
 	typeOf, labelOf map[string]string
 	typed           map[string]string
-	writes          []time.Time // the last hour's writes, for pacing
+	// links are Options.Links by field in lower case. ids are each issue's
+	// database id as last read, by number, which a link takes.
+	links  map[string]string
+	ids    map[string]int64
+	writes []time.Time // the last hour's writes, for pacing
 
 	tagged taggedAnswers // GETs' answers by ETag (do)
 
@@ -154,6 +162,10 @@ func open(ctx context.Context, o Options) (*Forge, error) {
 		}},
 		now: time.Now, sleep: sleep, labels: map[string]bool{}, closed: map[string]bool{},
 		typeOf: map[string]string{}, labelOf: map[string]string{}, typed: map[string]string{},
+		links: map[string]string{}, ids: map[string]int64{},
+	}
+	for field, to := range o.Links {
+		s.links[strings.ToLower(field)] = to
 	}
 	for _, l := range slices.Sorted(maps.Keys(o.Types)) { // sorted: one label per type, always the same
 		s.typeOf[strings.ToLower(l)] = o.Types[l]
@@ -458,6 +470,13 @@ func (f *Forge) ChangeLabels(ctx context.Context, issue forge.Ref, add, remove [
 	}
 	if len(typeRefused) > 0 {
 		refused, why = append(refused, typeRefused...), append(why, "github: #"+n+" refused the issue type")
+	}
+	add, remove, linkRefused, err := f.changeLinks(ctx, issue, n, add, remove)
+	if err != nil {
+		return err
+	}
+	if len(linkRefused) > 0 {
+		refused, why = append(refused, linkRefused...), append(why, "github: #"+n+" refused the link")
 	}
 	path := f.s.repo + "/issues/" + n + "/labels"
 	left := false // a label left out, apart from the reason
@@ -768,6 +787,9 @@ func (f *Forge) read(ctx context.Context, gis []ghIssue) ([]forge.Issue, error) 
 		if len(f.s.typeOf) > 0 {
 			f.s.typed[strconv.Itoa(gi.Number)] = gi.typeName()
 		}
+		if len(f.s.links) > 0 {
+			f.s.ids[strconv.Itoa(gi.Number)] = gi.ID
+		}
 	}
 	f.s.mu.Unlock()
 	for _, gi := range gis {
@@ -780,6 +802,11 @@ func (f *Forge) read(ctx context.Context, gis []ghIssue) ([]forge.Issue, error) 
 		// the type reads as its label, and a type with no label here is left out
 		if l := f.s.labelOf[strings.ToLower(gi.typeName())]; l != "" && !slices.ContainsFunc(is.Labels, func(x string) bool { return strings.EqualFold(x, l) }) {
 			is.Labels = append(is.Labels, l)
+		}
+		if len(f.s.links) > 0 {
+			if err := f.readLinks(ctx, gi, &is); err != nil {
+				return nil, err
+			}
 		}
 		out = append(out, is)
 	}
@@ -1120,6 +1147,11 @@ type ghIssue struct {
 	Closed      *time.Time `json:"closed_at"`
 	PullRequest *struct{}  `json:"pull_request"`
 	Type        *label     `json:"type"` // the issue type: its name, nil for none
+	APIURL      string     `json:"url"`
+	ParentURL   string     `json:"parent_issue_url"`
+	Deps        *struct {
+		BlockedBy int `json:"blocked_by"`
+	} `json:"issue_dependencies_summary"`
 }
 
 func (gi ghIssue) typeName() string {

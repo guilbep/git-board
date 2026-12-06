@@ -317,7 +317,7 @@ var OpenForge = func(ctx context.Context, f forge.Table) (forge.Forge, error) {
 		if f.Host == "github.com" {
 			api = GitHubAPI
 		}
-		return github.New(ctx, github.Options{Project: f.Project, Host: f.Host, Login: f.Login, API: api, Types: f.Types})
+		return github.New(ctx, github.Options{Project: f.Project, Host: f.Host, Login: f.Login, API: api, Types: f.Types, Links: f.Links()})
 	case "gitlab":
 		return gitlab.New(ctx, baseURL(f), f.Project, f.Login)
 	}

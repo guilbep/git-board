@@ -115,6 +115,25 @@ query for the times REST doesn't give.
   repository of a user has no types, so there every kind stays a label.
   A token refused the list (a 403) gives one warning, and the kinds stay
   labels. A type write GitHub refuses (a 422) is refused for that label.
+- **A parent and blockers can be GitHub's links.** This needs the field's
+  home `sub-issues` or `dependencies` written in the forge's table. The
+  default `sub-issues` of an issue field holds the label and writes
+  nothing. Without a written home the adapter asks nothing more. A value
+  `#N` is issue N on the same repository. Any other value is held
+  (`Forges.Held`), so it stays in git-board. A parent added writes
+  `POST /issues/{parent}/sub_issues` with the child's database id. One
+  removed writes `DELETE /issues/{parent}/sub_issue`. A blocker added
+  writes `POST /issues/{n}/dependencies/blocked_by` with the blocker's
+  database id. One removed writes
+  `DELETE /issues/{n}/dependencies/blocked_by/{id}`. Removals go first,
+  so a swap of the parent is one removal and one add. No link goes as a
+  label. A read takes the parent from `parent_issue_url`, with no more
+  requests. It lists the blockers only when `issue_dependencies_summary`
+  counts some. A parent or a blocker in another repository reads as
+  nothing. A real label of the field on GitHub is not read. A link that
+  GitHub refuses (a 403, a 404 or a 422) is refused for that label, and
+  the sync warns for that issue. A removal GitHub does not find is already
+  done.
 - **When a field last changed,** for [the later change](sync.md#the-four-cases),
   comes from one GraphQL query per page of issues: the body's
   `lastEditedAt`, the last rename and the last reopening. A closed issue's

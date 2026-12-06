@@ -64,6 +64,33 @@ func DefaultTarget(kind, field, fieldType string) string {
 	return TargetLabel
 }
 
+// Links are the fields written as GitHub's own links on f, by field: an
+// explicit to = "sub-issues" (the field names the parent) or "dependencies"
+// (the field names the blockers). The default sub-issues target writes
+// nothing: it holds the label. nil off GitHub.
+func (f Table) Links() map[string]string {
+	if f.Kind != "github" {
+		return nil
+	}
+	var out map[string]string
+	for name, m := range f.Fields {
+		if m.To == TargetSubIssues || m.To == TargetDependencies {
+			if out == nil {
+				out = map[string]string{}
+			}
+			out[name] = m.To
+		}
+	}
+	return out
+}
+
+// IsNumberRef says whether v names an issue by its number on the same
+// repository: #12.
+func IsNumberRef(v string) bool {
+	n, ok := strings.CutPrefix(v, "#")
+	return ok && n != "" && strings.Trim(n, "0123456789") == ""
+}
+
 // typeText is a text field's type, as the issue domain spells it.
 const typeText = "text"
 
@@ -71,8 +98,10 @@ const typeText = "text"
 // field's home there (Target) is not a label. The milestone is the
 // forge's own, never ours. A label without a namespace is never held. The
 // issue type is not held: the GitHub adapter turns its label into the type.
+// A value #N of a field in Links is not held either: the adapter writes it
+// as a sub-issue or a dependency. Another value of it stays here.
 func (fs Forges) Held(fields Fields, inProject func(field string) bool, key, label string) bool {
-	field, _, ok := strings.Cut(label, ":")
+	field, value, ok := strings.Cut(label, ":")
 	if !ok {
 		return false
 	}
@@ -80,7 +109,11 @@ func (fs Forges) Held(fields Fields, inProject func(field string) bool, key, lab
 	if field == "milestone" {
 		return true
 	}
-	switch Target(fields, inProject, fs.ForgeOf(key), field) {
+	f := fs.ForgeOf(key)
+	if _, ok := f.Links()[field]; ok {
+		return !IsNumberRef(value)
+	}
+	switch Target(fields, inProject, f, field) {
 	case TargetLabel, TargetScopedLabel, TargetIssueType:
 		return false
 	}

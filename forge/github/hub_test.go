@@ -36,37 +36,47 @@ type hub struct {
 	faults map[string][]http.HandlerFunc
 	hits   map[string]int    // requests, by "METHOD path"
 	types  map[string]string // the adapter's Options.Types
+	// parent is each sub-issue's parent, blockedBy each issue's blockers,
+	// by number. links is the adapter's Options.Links.
+	parent    map[string]string
+	blockedBy map[string][]string
+	links     map[string]string
 }
 
 func newHub(t *testing.T, f *fake.Forge) *hub {
-	h := &hub{f: f, labels: map[string]bool{}, reason: map[string]string{}, typeOf: map[string]string{}, users: map[string]forge.Account{},
+	h := &hub{f: f, labels: map[string]bool{}, reason: map[string]string{}, typeOf: map[string]string{}, parent: map[string]string{}, blockedBy: map[string][]string{}, users: map[string]forge.Account{},
 		faults: map[string][]http.HandlerFunc{}, hits: map[string]int{}}
 	mux := http.NewServeMux()
 	for pattern, fn := range map[string]func(http.ResponseWriter, *http.Request, forge.Forge){
-		"GET /user":                                      h.user,
-		"GET /users/{login}":                             h.userByLogin,
-		"GET /repos/{o}/{r}":                             h.repo,
-		"GET /repos/{o}/{r}/issues":                      h.list,
-		"POST /repos/{o}/{r}/issues":                     h.create,
-		"GET /repos/{o}/{r}/issues/{n}":                  h.get,
-		"PATCH /repos/{o}/{r}/issues/{n}":                h.patch,
-		"GET /repos/{o}/{r}/issues/{n}/comments":         h.comments,
-		"POST /repos/{o}/{r}/issues/{n}/comments":        h.comment,
-		"PATCH /repos/{o}/{r}/issues/comments/{id}":      h.editComment,
-		"GET /repos/{o}/{r}/labels":                      h.listLabels,
-		"GET /repos/{o}/{r}/labels/{name}":               h.getLabel,
-		"POST /repos/{o}/{r}/labels":                     h.makeLabel,
-		"PATCH /repos/{o}/{r}/labels/{name}":             h.editLabel,
-		"POST /repos/{o}/{r}/issues/{n}/labels":          h.addLabels,
-		"DELETE /repos/{o}/{r}/issues/{n}/labels/{name}": h.removeLabel,
-		"POST /graphql":                                  h.graphql,
-		"GET /orgs/{o}/issue-types":                      h.issueTypes,
-		"GET /repos/{o}/{r}/releases":                    h.releases,
-		"POST /repos/{o}/{r}/releases":                   h.createRelease,
-		"GET /repos/{o}/{r}/releases/{id}":               h.release,
-		"GET /repos/{o}/{r}/releases/assets/{id}":        h.asset,
-		"PATCH /repos/{o}/{r}/releases/{id}":             h.editRelease,
-		"POST /upload/{id}":                              h.attach,
+		"GET /user":                                                     h.user,
+		"GET /users/{login}":                                            h.userByLogin,
+		"GET /repos/{o}/{r}":                                            h.repo,
+		"GET /repos/{o}/{r}/issues":                                     h.list,
+		"POST /repos/{o}/{r}/issues":                                    h.create,
+		"GET /repos/{o}/{r}/issues/{n}":                                 h.get,
+		"PATCH /repos/{o}/{r}/issues/{n}":                               h.patch,
+		"GET /repos/{o}/{r}/issues/{n}/comments":                        h.comments,
+		"POST /repos/{o}/{r}/issues/{n}/comments":                       h.comment,
+		"PATCH /repos/{o}/{r}/issues/comments/{id}":                     h.editComment,
+		"GET /repos/{o}/{r}/labels":                                     h.listLabels,
+		"GET /repos/{o}/{r}/labels/{name}":                              h.getLabel,
+		"POST /repos/{o}/{r}/labels":                                    h.makeLabel,
+		"PATCH /repos/{o}/{r}/labels/{name}":                            h.editLabel,
+		"POST /repos/{o}/{r}/issues/{n}/labels":                         h.addLabels,
+		"DELETE /repos/{o}/{r}/issues/{n}/labels/{name}":                h.removeLabel,
+		"POST /graphql":                                                 h.graphql,
+		"GET /orgs/{o}/issue-types":                                     h.issueTypes,
+		"POST /repos/{o}/{r}/issues/{n}/sub_issues":                     h.addSubIssue,
+		"DELETE /repos/{o}/{r}/issues/{n}/sub_issue":                    h.removeSubIssue,
+		"GET /repos/{o}/{r}/issues/{n}/dependencies/blocked_by":         h.blockers,
+		"POST /repos/{o}/{r}/issues/{n}/dependencies/blocked_by":        h.addBlocker,
+		"DELETE /repos/{o}/{r}/issues/{n}/dependencies/blocked_by/{id}": h.removeBlocker,
+		"GET /repos/{o}/{r}/releases":                                   h.releases,
+		"POST /repos/{o}/{r}/releases":                                  h.createRelease,
+		"GET /repos/{o}/{r}/releases/{id}":                              h.release,
+		"GET /repos/{o}/{r}/releases/assets/{id}":                       h.asset,
+		"PATCH /repos/{o}/{r}/releases/{id}":                            h.editRelease,
+		"POST /upload/{id}":                                             h.attach,
 	} {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 			ff, ok := h.auth(r)
@@ -102,7 +112,7 @@ func newHub(t *testing.T, f *fake.Forge) *hub {
 func (h *hub) adapter(t *testing.T) *Forge {
 	t.Helper()
 	host, rest, _ := strings.Cut(h.f.Key(), "/")
-	a, err := New(t.Context(), Options{Host: host, Project: "o/" + rest, API: h.url, Types: h.types,
+	a, err := New(t.Context(), Options{Host: host, Project: "o/" + rest, API: h.url, Types: h.types, Links: h.links,
 		Token: func(_ context.Context, a forge.Account) (string, error) {
 			if a.ID == "" {
 				a = forge.Account{ID: "1", Login: "board"} // the fake's posting account
@@ -508,6 +518,11 @@ func (h *hub) issueJSON(ctx context.Context, is forge.Issue) map[string]any {
 	if t, ok := h.typeOf[is.Number]; ok {
 		m["type"] = map[string]string{"name": t}
 	}
+	m["url"] = h.apiURL(is.Number)
+	if p, ok := h.parent[is.Number]; ok {
+		m["parent_issue_url"] = h.apiURL(p)
+	}
+	m["issue_dependencies_summary"] = map[string]int{"blocked_by": len(h.blockedBy[is.Number])}
 	h.mu.Unlock()
 	if is.Status == "closed" {
 		m["closed_at"] = ts(cmp.Or(is.Changed["status"], is.Created))

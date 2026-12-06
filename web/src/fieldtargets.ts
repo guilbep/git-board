@@ -36,6 +36,7 @@ export const targetLabels: Record<string, string> = {
   'due-date': 'Due date',
   'sub-issues': 'Sub-issues',
   'issue-type': 'Issue type',
+  dependencies: 'Dependencies',
   none: 'Not synced',
 };
 
@@ -94,7 +95,7 @@ export function targetsFor(kind: string, fieldType: string, field: string): { id
       return all;
     }
     default: {
-      if (fieldType === 'issue') return [entry('sub-issues'), entry('label'), entry('none')];
+      if (fieldType === 'issue') return [entry('sub-issues'), entry('dependencies', 'the issues that block it'), entry('label'), entry('none')];
       if (fieldType === 'person') return field === 'assignee' ? [entry('assignees'), entry('label'), entry('none')] : [entry('label'), entry('assignees'), entry('none')];
       if (fieldType === 'text') return [entry('none'), entry('project', 'a Project text field'), entry('label')];
       const all = [entry('label'), entry('project', 'a Project field'), entry('none')];

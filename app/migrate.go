@@ -102,6 +102,11 @@ func (b *Board) MigrateField(ctx context.Context, r MigrateReq) ([]MigratePlan, 
 				p.Note = "still a label there — nothing to migrate"
 			case forge.TargetIssueType:
 				p.Note = "a sync run writes the issue type as the kind changes; nothing to migrate"
+			case forge.TargetSubIssues, forge.TargetDependencies:
+				p.Note = "a sync run writes the new home; migration takes the old labels off the forge"
+				if _, ok := f.Links()[field]; ok {
+					p.Note = "a sync run writes the links as the values change; nothing to migrate"
+				}
 			case forge.TargetProject:
 				p.Note = "a sync run writes the Project column; migration takes the old labels off the forge"
 			case forge.TargetAssignees:
@@ -117,6 +122,14 @@ func (b *Board) MigrateField(ctx context.Context, r MigrateReq) ([]MigratePlan, 
 			p.Note = "still a label there — nothing to migrate"
 			plans = append(plans, p)
 			continue
+		case forge.TargetSubIssues, forge.TargetDependencies:
+			if _, ok := f.Links()[field]; ok {
+				// the adapter reads a label's removal as the link's: taking
+				// the labels off here would remove the links set on GitHub
+				p.Note = "a sync run writes the links as the values change; nothing to migrate"
+				plans = append(plans, p)
+				continue
+			}
 		case forge.TargetIssueType:
 			// the adapter reads a label's removal as the type's: taking the
 			// labels off here would clear a type set on GitHub

@@ -50,3 +50,22 @@ func TestHeldIssueType(t *testing.T) {
 		t.Error("kind:bug is held off GitHub")
 	}
 }
+
+// A field written as GitHub's links keeps a #N value off the hold: the
+// adapter writes it as a sub-issue or a dependency. Another value stays
+// here. The default sub-issues target still holds every value.
+func TestHeldLinks(t *testing.T) {
+	t.Parallel()
+	types := fieldTypes{"parent": "issue", "blocked-by": "issue"}
+	written := Forges{List: []Table{{Kind: "github", Host: "github.com", Fields: map[string]FieldMapping{
+		"parent": {To: TargetSubIssues}, "blocked-by": {To: TargetDependencies}}}}}
+	for label, want := range map[string]bool{"parent:#12": false, "blocked-by:#3": false, "parent:a1b2c3d4": true, "blocked-by:#x": true} {
+		if got := written.Held(types, nil, "github.com/o/r", label); got != want {
+			t.Errorf("written: Held(%s) = %v, want %v", label, got, want)
+		}
+	}
+	byDefault := Forges{List: []Table{{Kind: "github", Host: "github.com"}}}
+	if !byDefault.Held(types, nil, "github.com/o/r", "parent:#12") {
+		t.Error("the default sub-issues target writes parent:#12")
+	}
+}
