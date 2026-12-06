@@ -14,6 +14,8 @@ test('a card dragged above the first stays there after a reload', async ({ page,
     // a label of this run's own: the board is the whole run's
     const label = `e2erank${Date.now().toString(36)}`;
     for (const [t, r] of [['A', 1024], ['B', 2048], ['C', 3072]] as const) await issue(request, `E2E rank ${t}`, ['status=ready'], [label, `rank:${r}`]);
+    // tall enough for the three cards: a drag that scrolls the lane lands on the wrong card
+    await page.setViewportSize({ width: 1280, height: 1400 });
     await page.goto(`/#/?filter=${encodeURIComponent(`label:${label}`)}&sort=rank`);
     await page.getByRole('group', { name: 'Layout' }).getByRole('button', { name: 'Board' }).click();
     const lane = page.getByRole('region', { name: /^ready, / });
