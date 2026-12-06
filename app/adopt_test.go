@@ -4,6 +4,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"github.com/guilbep/git-board/forge"
 )
 
 // A board adopts the forge issues marked for ids it no longer has only
@@ -20,7 +22,10 @@ func TestAdoptBeforeIsTheResetMark(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { b.Close() })
-	if got := b.adoptBefore(t.Context(), 1); got != 0 {
+	b.Config.Forges.Discover = false
+	one := []forge.Table{{Name: "gh", Sync: true}, {Name: "off"}}
+	b.Config.Forges.List = one
+	if got := b.adoptBefore(t.Context()); got != 0 {
 		t.Fatalf("no mark: %d, want 0", got)
 	}
 	if err := b.writeResetMark(t.Context()); err != nil {
@@ -31,12 +36,13 @@ func TestAdoptBeforeIsTheResetMark(t *testing.T) {
 		t.Fatalf("mark %q: %v", h, err)
 	}
 	want := b.markTime(t.Context(), h).Unix()
-	if got := b.adoptBefore(t.Context(), 1); got != want || got <= 0 {
+	if got := b.adoptBefore(t.Context()); got != want || got <= 0 {
 		t.Fatalf("one forge: %d, want the mark's time %d", got, want)
 	}
-	for _, n := range []int{0, 2} {
-		if got := b.adoptBefore(t.Context(), n); got != 0 {
-			t.Fatalf("%d forges: %d, want 0", n, got)
+	for _, list := range [][]forge.Table{nil, {{Name: "gh", Sync: true}, {Name: "gl", Sync: true}}} {
+		b.Config.Forges.List = list
+		if got := b.adoptBefore(t.Context()); got != 0 {
+			t.Fatalf("forges %v: %d, want 0", list, got)
 		}
 	}
 }
