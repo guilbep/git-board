@@ -38,6 +38,7 @@ async function past(page: Page, n: number) {
   const total = await remaining(page) + (await page.locator(ROWS).count());
   for (let i = 0; i < 30 && (await remaining(page)) && total - (await remaining(page)) <= n; i++) {
     const left = await remaining(page);
+    if (!left) break; // the table loaded the last page between the two reads: nothing is less than 0
     // the table may have loaded this page already: then no button is left to click
     await page.locator('.row-more button').last().click({ timeout: 2000 }).catch(() => {});
     await expect.poll(() => remaining(page)).toBeLessThan(left);
