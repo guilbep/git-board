@@ -450,7 +450,9 @@ func remote(ctx context.Context, r remoteReq) (remoteRes, error) {
 // startOverReq is route 75: a board started over between this clone and
 // a remote, settled from the page. take makes this clone's board the
 // remote's (git board reset --hard <remote>). give makes the remote's
-// board this clone's (git board push --prune).
+// board this clone's (git board push --prune). empty is the start-over's
+// first step, before a give: it empties this clone's board (git board
+// reset --hard). The remote must exist, and nothing is sent to it.
 type startOverReq struct {
 	Name string `path:"name"`
 	Way  string `json:"way"`
@@ -475,8 +477,8 @@ type startOverRes struct {
 // PushPrune's. Take the sync's lock here if a give races a run.
 func (s *Server) startOver(ctx context.Context, r startOverReq) (startOverRes, error) {
 	res := startOverRes{Remote: r.Name, Way: r.Way}
-	if r.Way != "take" && r.Way != "give" {
-		return res, invalid("way", fmt.Errorf("way %q: take (this clone takes the remote's board) or give (the remote takes this clone's)", r.Way))
+	if r.Way != "take" && r.Way != "give" && r.Way != "empty" {
+		return res, invalid("way", fmt.Errorf("way %q: take (this clone takes the remote's board), give (the remote takes this clone's) or empty (this clone's board goes)", r.Way))
 	}
 	b := board(ctx)
 	s.runMu.Lock()
@@ -485,11 +487,21 @@ func (s *Server) startOver(ctx context.Context, r startOverReq) (startOverRes, e
 	if running || b.Syncing() {
 		return res, &app.Error{Class: app.Busy, Err: errors.New("a sync runs: try again once it ends")}
 	}
-	start := b.ResetHard
-	if r.Way == "give" {
+	start, remote := b.ResetHard, r.Name
+	switch r.Way {
+	case "give":
 		start = b.PushPrune
+	case "empty":
+		names, err := b.Remotes(ctx)
+		if err != nil {
+			return res, err
+		}
+		if !slices.Contains(names, r.Name) {
+			return res, fmt.Errorf("no remote %q", r.Name)
+		}
+		remote = ""
 	}
-	rep, err := start(ctx, r.Name)
+	rep, err := start(ctx, remote)
 	res.Deleted, res.Backup, res.Me, res.Warn = rep.Deleted, rep.Backup, rep.Me, rep.Warn
 	if rep.Backup != "" || err == nil { // the refs moved: the board opens again on them
 		if rerr := s.boards.reopen(ctx); rerr != nil {

@@ -25,9 +25,9 @@ export function remoteWords(r: RemoteResult): string {
 // what a start-over did, its bundle aside: "Took origin's board: 12
 // refs changed here."
 export function startOverWords(r: StartOverReport): string {
-  return r.way === 'take'
-    ? `Took ${r.remote}'s board: ${plural(r.deleted, 'ref')} changed here.`
-    : `Gave ${r.remote} this clone's board: ${plural(r.deleted, 'ref')} deleted there.`;
+  if (r.way === 'take') return `Took ${r.remote}'s board: ${plural(r.deleted, 'ref')} changed here.`;
+  if (r.way === 'give') return `Gave ${r.remote} this clone's board: ${plural(r.deleted, 'ref')} deleted there.`;
+  return `Emptied this clone's board: ${plural(r.deleted, 'ref')} deleted here. Give ${r.remote} this board next, or take ${r.remote}'s board to undo.`;
 }
 
 // what waits on a remote, every kind summed (issues, people, release

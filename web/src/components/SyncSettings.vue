@@ -11,8 +11,9 @@
      creating" for creations a forge holds. #/settings/sync?add=1 opens
      "Add a forge", for one no remote names. Start over settles a board
      started over on one side with origin (POST
-     /api/remotes/origin/start-over): take origin's, or give it this
-     clone's, each confirmed first. It asks nothing on open. -->
+     /api/remotes/origin/start-over): take origin's, give it this
+     clone's, or empty this clone's, each confirmed first, the empty by a
+     typed word. It asks nothing on open. -->
 <template>
   <div class="set-panel sy">
     <div class="sy-head">
@@ -154,12 +155,12 @@
     <details id="start-over" class="sy-startover" :open="startOverOpen">
       <summary><h3 class="h5">Start over</h3></summary>
       <p class="gb-note">
-        When this clone or {{ remote }} started its board over, a pull, a push and a check refuse until both hold the same board. Settle it here, on the git side alone: no forge and no GitHub Project is touched.
+        When this clone or {{ remote }} started its board over, a pull, a push and a check refuse until both hold the same board. Settle it here, or start this clone's board over, on the git side alone: no forge and no GitHub Project is touched.
         Each action first keeps the board it replaces in a bundle in the git directory.
       </p>
       <div class="sy-startover-acts">
         <div v-for="a in startOverActs" :key="a.way" class="sy-startover-act">
-          <button type="button" class="epfl-btn epfl-btn-secondary" :disabled="!!startOverOff || running || !!startingOver" :title="startOverOff" @click="confirmStart = a.way">
+          <button type="button" class="epfl-btn epfl-btn-secondary" :disabled="!!startOverOff || running || !!startingOver" :title="startOverOff" @click="typedWord = ''; confirmStart = a.way">
             {{ startingOver === a.way ? `${a.label}…` : a.label }}
           </button>
           <span class="gb-note">{{ a.when }}</span>
@@ -183,11 +184,14 @@
         <div class="gb-dialog-body">
           <p>{{ startAct?.replaces }}</p>
           <p class="gb-hint">A bundle in the git directory keeps the old board first, and the report names it. No forge and no GitHub Project is touched.</p>
+          <label v-if="startAct?.typed" class="sy-typed">Type <b>{{ startAct.typed }}</b> to confirm.
+            <input v-model="typedWord" class="epfl-input" autocomplete="off" spellcheck="false" />
+          </label>
         </div>
         <footer class="gb-dialog-foot">
           <span class="gb-grow" />
           <button type="button" class="epfl-btn epfl-btn-secondary" @click="confirmStart = null">Cancel</button>
-          <button type="button" class="epfl-btn epfl-btn-primary" @click="runStartOver">{{ startAct?.label }}</button>
+          <button type="button" class="epfl-btn epfl-btn-primary" :disabled="!!startAct?.typed && typedWord.trim() !== startAct.typed" @click="runStartOver">{{ startAct?.label }}</button>
         </footer>
       </section>
     </GbDialog>
@@ -422,20 +426,27 @@ async function runReal() {
   await start({ scope: 'all', remote, allow_create: allowCreate.value, ...(only.value ? { only: only.value } : {}) });
 }
 
-// Start over: take origin's board, or give it this clone's, confirmed
-// first. Nothing is asked before a button is pressed.
+// Start over: take origin's board, give it this clone's, or empty this
+// clone's, confirmed first. The empty, the most destructive, also wants
+// its word typed. Nothing is asked before a button is pressed.
 const startOverActs = [
   {
-    way: 'take', label: `Take ${remote}'s board`,
+    way: 'take', label: `Take ${remote}'s board`, typed: '',
     when: `This clone's board becomes ${remote}'s. Use it on each clone after another clone started over and gave ${remote} its board.`,
     replaces: `This clone's board is replaced by ${remote}'s. What only this clone holds goes: issues, people, sync links and release records ${remote} lacks.`,
   },
   {
-    way: 'give', label: `Give ${remote} this board`,
+    way: 'give', label: `Give ${remote} this board`, typed: '',
     when: `${remote}'s board becomes this clone's, for every clone. It works only on a clone that started over. Each other clone then takes ${remote}'s board.`,
     replaces: `${remote}'s board is replaced by this clone's, for every clone. What ${remote} holds and this clone lacks is deleted there.`,
   },
+  {
+    way: 'empty', label: "Empty this clone's board", typed: 'empty',
+    when: `This clone's board starts over empty, to refill it from the forges. Then give ${remote} this board.`,
+    replaces: `Every issue, person, sync link and release record of this clone's board goes. A bundle keeps them. Nothing on ${remote} changes. Next, give ${remote} this board to start over for every clone, or take ${remote}'s board to undo.`,
+  },
 ] as const;
+const typedWord = ref('');
 type StartWay = (typeof startOverActs)[number]['way'];
 const confirmStart = ref<StartWay | null>(null);
 const confirmingStart = computed({ get: () => !!confirmStart.value, set: (on) => { if (!on) confirmStart.value = null; } });
@@ -521,5 +532,7 @@ onMounted(reload);
 .sy-startover-act { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
 .sy-startover-report { display: grid; gap: .375rem; }
 .sy-startover code { overflow-wrap: anywhere; }
+.sy-typed { display: grid; gap: .375rem; margin-top: .75rem; }
+.sy-typed .epfl-input { max-width: 16rem; }
 .sy-acts .epfl-btn + .epfl-btn { margin-left: .25rem; }
 </style>

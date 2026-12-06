@@ -34,8 +34,11 @@ type Config struct {
 	Plans      string   `toml:"plans"`
 	PlansInPR  *bool    `toml:"plans-in-pr"`
 	TestFiles  []string `toml:"test-files"`
-	Criteria   []string `toml:"criteria"`
-	Steps      []string `toml:"steps"`
+	// StructuralFiles flag a diff that touches them under a class
+	// below structural: a note, never a gate.
+	StructuralFiles []string `toml:"structural-files"`
+	Criteria        []string `toml:"criteria"`
+	Steps           []string `toml:"steps"`
 	// Kinds are step 4's rule by kind: [cycle.kinds], a string or a
 	// table's tests.
 	Kinds    map[string]string `toml:"-"`
@@ -131,6 +134,11 @@ func check(c Config) error {
 	for _, h := range c.Criteria {
 		if strings.TrimSpace(h) == "" {
 			return fmt.Errorf("[cycle] criteria: a heading, not %q", h)
+		}
+	}
+	for _, p := range c.StructuralFiles {
+		if _, err := path.Match(strings.TrimSuffix(p, "/**"), ""); err != nil || strings.TrimSpace(p) == "" {
+			return fmt.Errorf("[cycle] structural-files: a glob, not %q", p)
 		}
 	}
 	for _, kind := range slices.Sorted(maps.Keys(c.Kinds)) {

@@ -96,8 +96,7 @@ until `GET /api/docs` answers.
 
 Dropped, as [ADR 0021](../adr/0021-git-board-v2-same-data-new-code.md)
 and [api.md](api.md#v1s-routes-and-where-they-went) say: agents and
-worktrees (their own binary), the HTML export, Start over (the CLI's
-`git board reset`), the classic
+worktrees (their own binary), the HTML export, the classic
 and cycle pages as a choice (one page), v1's per-issue sync (until the
 sync engine takes one issue), Labels' comparison with GitHub and lint
 (a tool).
@@ -146,4 +145,5 @@ settings form (a table of the file) and the experimental switch stay.
   drop in a comment) are new. `clone.spec.ts` (a fresh clone's
   first open pulls origin's board, and the header says so) is v1's, on a
   clone board of its own. Dropped with their features: the ENAC template's labels, Labels' lint, a field's GitHub
-  Project column, Start over.
+  Project column. Start over came back in Settings › Sync, with
+  `startover.spec.ts`.

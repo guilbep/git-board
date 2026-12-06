@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/guilbep/git-board/conf"
 )
 
 func TestGuessStages(t *testing.T) {
@@ -72,5 +74,27 @@ func TestStageOf(t *testing.T) {
 	}
 	if got := (Stages{}).StageOf(""); got != "" {
 		t.Errorf("no statuses: StageOf(\"\") = %q", got)
+	}
+}
+
+// structural-files is read from the file, and a pattern path.Match
+// refuses is refused with the key's name.
+func TestStructuralFilesConfig(t *testing.T) {
+	read := func(text string) (Config, error) {
+		f, err := conf.Parse(conf.FileName, []byte(text))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return Declare(f).Get(nil)
+	}
+	c, err := read("[cycle]\nstructural-files = [\"migrations/**\", \"auth/*.go\"]\n")
+	if err != nil || !reflect.DeepEqual(c.Stages(nil).StructuralFiles, []string{"migrations/**", "auth/*.go"}) {
+		t.Errorf("read: %+v, %v", c.StructuralFiles, err)
+	}
+	if _, err := read("[cycle]\nstructural-files = [\"auth/[x\"]\n"); err == nil || !strings.Contains(err.Error(), "[cycle] structural-files") {
+		t.Errorf("a bad pattern: %v", err)
+	}
+	if s := (Config{}).Stages(nil); s.StructuralFiles == nil || len(s.StructuralFiles) != 0 {
+		t.Errorf("no list: %#v", s.StructuralFiles)
 	}
 }

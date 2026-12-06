@@ -149,7 +149,7 @@ Each writes what it deletes to a bundle in the git directory and names it, with 
 
 A new clone, with no board yet, takes origin's mark as it pulls.
 
-Settings › Sync, Start over, settles the guard's refusal from the page, with origin: "Take origin's board" runs `git board reset --hard origin`, and "Give origin this board" runs `git board push --prune`. Each asks first, and then names the bundle. Emptying this clone's board stays on the command line, where the resets refuse while `git board serve` runs on the repository.
+Settings › Sync, Start over, does the same from the page, with origin: "Empty this clone's board" runs `git board reset --hard`, "Give origin this board" runs `git board push --prune`, and "Take origin's board" runs `git board reset --hard origin`. Each asks first, and then names the bundle. The empty also asks you to type the word `empty`. On the command line, the resets refuse while `git board serve` runs on the repository.
 
 ## Long syncs
 

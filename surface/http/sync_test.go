@@ -458,11 +458,47 @@ func TestStartOver(t *testing.T) {
 	if refs(origin2, "refs/board/issue/") == "" {
 		t.Fatal("a refused give changed origin")
 	}
-	b2 := open(dir2)
-	if _, err := b2.ResetHard(ctx, ""); err != nil {
-		t.Fatal(err)
+	// empty: this clone's board goes to a bundle, origin keeps its own
+	originRefs := refs(origin2, "refs/")
+	oldIssues := refs(dir2, "refs/board/issue/")
+	if e := want[apiError](t, a2.do("POST", "/api/remotes/nope/start-over", map[string]any{"way": "empty"}), 500); !strings.Contains(e.Message, `no remote "nope"`) {
+		t.Fatalf("empty with a remote that isn't = %+v", e)
 	}
-	b2.Close()
+	a2.s.runMu.Lock()
+	a2.s.run = &Run{ID: "1", State: "running"}
+	a2.s.runMu.Unlock()
+	if e := want[apiError](t, a2.do("POST", "/api/remotes/origin/start-over", map[string]any{"way": "empty"}), 409); e.Code != "busy" {
+		t.Fatalf("empty while a sync runs = %+v", e)
+	}
+	a2.s.runMu.Lock()
+	a2.s.run.State = "done"
+	a2.s.runMu.Unlock()
+	if refs(dir2, "refs/board/issue/") != oldIssues {
+		t.Fatal("a refused empty changed the board")
+	}
+	r = want[startOverRes](t, a2.do("POST", "/api/remotes/origin/start-over", map[string]any{"way": "empty"}), 200)
+	if r.Deleted == 0 || r.Way != "empty" || r.Remote != "origin" {
+		t.Fatalf("empty = %+v", r)
+	}
+	bundled(r.Backup)
+	heads := gitRun(t, dir2, "bundle", "list-heads", r.Backup)
+	for _, name := range strings.Fields(oldIssues) {
+		if !strings.Contains(heads, name) {
+			t.Fatalf("the bundle lacks %s: %s", name, heads)
+		}
+	}
+	if got := refs(dir2, "refs/board/issue/") + refs(dir2, "refs/board/person/"); got != "" {
+		t.Fatalf("the board after empty: %s", got)
+	}
+	if refs(dir2, "refs/board/reset") == "" {
+		t.Fatal("no reset's mark after empty")
+	}
+	if page := want[issuePage](t, a2.do("GET", "/api/issues?filter=is:open", nil), 200); page.Total != 0 {
+		t.Fatalf("the board served after empty = %+v", page)
+	}
+	if got := refs(origin2, "refs/"); got != originRefs {
+		t.Fatalf("origin after empty: %s, before: %s", got, originRefs)
+	}
 	if e := want[apiError](t, a2.do("POST", "/api/remotes/origin/pull", nil), 500); !strings.Contains(e.Message, "this clone's board was started over") {
 		t.Fatalf("a pull before the give = %+v", e)
 	}
