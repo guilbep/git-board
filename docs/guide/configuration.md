@@ -498,7 +498,7 @@ features = ["cycle"]
 
 | Feature | What it turns on |
 |---|---|
-| `cycle` | The development cycle: the cycle on the issue page, its steps and gates, step 4's tests and checks, the Work page, Settings › Cycle, and `git board verify`. |
+| `cycle` | The development cycle: the cycle on the issue page, its steps and gates, the checks and their run, the Work page, Settings › Cycle, and `git board verify`. |
 | `agents`, `worktrees` | Nothing, since v0.12: they were v0.11's coding agents and Settings › Worktrees. git-board knows the names, so a file that lists them gets no warning; the agents are `git-board-agents` now, which needs no switch ([Worktrees](#worktrees)). |
 
 The file's list is the team's. One person trying a feature alone sets it in their clone's git config, a comma list that replaces the file's list in that clone (empty turns them all off there):
@@ -629,9 +629,9 @@ A comment is the viewer's when git-board's identity wrote it, since the server w
 
 ### Tests and checks
 
-Step 4 runs the project's own commands, and keeps each result as proof in git: a signed line in a git note, which any clone can read and check without git-board's server or the forge (docs/adr/0001-check-results-are-signed-git-notes.md). Two tables, with the same keys:
+The cycle runs the project's own commands, and keeps each result as proof in git: a signed line in a git note, which any clone can read and check without git-board's server or the forge (docs/adr/0001-check-results-are-signed-git-notes.md). Two tables, with the same keys:
 
-- **`[cycle.tests.<suite>]`** is a test suite. Step 4 lists the suites, ticks the ones the diff touches, and runs the ones you pick. Tests never gate a move.
+- **`[cycle.tests.<suite>]`** is a test suite. Tests never gate a move. A run starts a suite only when the request names it (A run, below).
 - **`[cycle.checks.<check>]`** is a fast check: lint, vet, a type-check. Mark ready for review waits until every check is proven at the branch's last commit.
 
 ```toml
@@ -669,16 +669,15 @@ env = { CGO_ENABLED = "0" }
 
 A suite's name is letters, digits, `_`, `.` and `-`. The table `[cycle.tests.<suite>]` used to be the key `tests` under `[cycle]`, the test-file patterns, which is now `test-files`. A list under `tests` is refused.
 
-**The base branch's file rules.** Step 4 and the gate read `.git-board.toml` and the signers file from the base branch. The base is `origin/main`, or whatever Branches works out, never the issue's branch. This means a branch can't add a command that then runs on its reviewer's machine, and it can't add its own signer. A change to these tables counts once it is committed on the base. Settings › Advanced still shows the working tree's file.
+**The base branch's file rules.** A run and the gate read `.git-board.toml` and the signers file from the base branch. The base is `origin/main`, or whatever Branches works out, never the issue's branch. This means a branch can't add a command that then runs on its reviewer's machine, and it can't add its own signer. A change to these tables counts once it is committed on the base. Settings › Advanced still shows the working tree's file.
 
-**A run.** Run the selected answers at once, and the run goes on in the background. A server runs one run at a time; a second one gets `busy`. Each picked name runs like this:
+**A run.** Two things run the checks: **Run the checks** in the cycle box on the issue's page, and `git board verify --run` in a terminal. Both run each `[cycle.checks.*]` that is not proven at the commit and has no `where = "ci"`. A check already proven there is skipped. The button shows at Code and Review, under the list of the checks at the head, when one of them is not proven. It runs at the head of the issue's branch. The command runs at the commit it names, `HEAD` by default. Each check runs like this:
 
-1. `git worktree add --detach` checks out the commit into a temporary directory, so nothing uncommitted leaks in.
+1. `git worktree add --detach` checks out the commit into a temporary directory, so nothing uncommitted leaks in. The directory is removed when the check ends, also when it fails or is stopped.
 2. The `tools` run, then `run` runs from `dir`, with the environment cleared, for 20 minutes at most.
 3. Exit 0 is PASSED. Any other exit, or the timeout, is FAILED. A command that can't start at all, such as a missing binary, records nothing and says why: neither the agent nor a missing tool decides a verdict.
-4. When the run ends, a `cycle` live event reloads the page.
 
-Run the selected runs at the head. For a bug, a second button, Run at <sha>, before the fix, runs at the commit that added the first test file.
+The button calls `POST /api/issues/{id}/tests/run`. The server answers `202` at once with the checks it runs and the commit, and the run goes on in the background. A body `{"names": ["go"]}` runs the named checks or `[cycle.tests.*]` suites instead, proven or not. A server runs one run at a time: a second one gets `409 busy`. After each check, and when the run ends, a `checks` live event names the issue, and the page reads the cycle again to show the new verdicts.
 
 **The line.** A result is one line, appended to a note:
 
@@ -717,32 +716,13 @@ Never run `git notes prune` on these refs: no object stands behind a content key
 
 With no checks declared, the gate is open, and so it is for an issue with no branch. Tests never gate. The gate belongs to the card: dragging the card on the board, or editing the status field, still moves the status.
 
-**The rules.** For a bug (`failing-test`), step 4 shows two runs of the touched suites:
+**The log.** A run's output is kept in the clone that ran it, at `<git common dir>/git-board/ci/<sha256>`; the line carries its hash. No page shows it yet: read the file there.
 
-- **Before the fix,** at the commit that added the first test file. It should be red: Red first: done. A suite that passes there "doesn't show the bug".
-- **At the head,** which should be green, after the fix in step 5.
+**Writing the checks.** Write the `[cycle.checks.<name>]` tables in `.git-board.toml`, then commit the file on the base for the checks to gate. No page proposes them.
 
-For a feature (`per-criterion`), the rule is the touched suites green at the head, with each criterion naming its test. The page shows both rules, and only the checks gate.
+**Only from this machine.** A run executes the branch's code and signs its proof with your key. So `POST /api/issues/{id}/tests/run` answers only a request from a loopback address, as starting the board over does. From another address it answers `403`.
 
-**The log.** A run's output is kept in the clone that ran it, at `<git common dir>/git-board/ci/<sha256>`; the line carries its hash. Click a result to read it. A run from another clone has no log here, and the page says so.
-
-**Proposing checks.** With no `[cycle.checks]` on the base, step 4 offers Propose from the project. It reads the first source it finds:
-
-1. **lefthook's `pre-commit` commands,** from `lefthook.yml`, `.lefthook.yml` or `lefthook.yaml`. A command's `root:` becomes `dir`, with `files = ["<root>/**"]`. Other hooks are left out, since the gate does their job.
-2. **The Makefile's targets** `lint`, `vet`, `typecheck` or `type-check`, as `make <target>`.
-3. **The scripts** `lint`, `vet`, `typecheck` or `type-check` in `package.json`, or in a `*/package.json` one directory down, as `npm run <script>` from that directory.
-
-Only a command that runs the same in a clean checkout is proposed. Each of these is skipped, with the reason:
-
-- a lefthook command that works on `{staged_files}` or another placeholder;
-- a shell line (`$`, `|`, `&&`, quotes, a glob);
-- a `sh`, `bash` or `zsh` script.
-
-Write to .git-board.toml adds the `[cycle.checks.<name>]` tables to the working tree's file, through `GET` and `POST /api/checks/setup`. Trim `files` there, then commit the file on the base for the checks to gate.
-
-**Only from this machine.** A test run executes the branch's code and signs its proof with your key, so `POST /api/issues/{id}/tests/run` and `POST /api/checks/setup` answer 403, as making a branch does, unless the server listens on localhost alone (`exposed` otherwise) and the request comes from the board's own page (`origin` otherwise).
-
-**Verifying without the server.** `git board verify [commit]` applies the same gate in any clone, with no server. The commit defaults to `HEAD`. It prints each check's verdict at the commit, and exits 1 when the commit isn't proven. The base defaults as on the server: `[branches] base`, else origin's default branch, else `main`, and `origin/<name>` when that exists. `--base` names another.
+**Verifying without the server.** `git board verify [commit]` applies the same gate in any clone, with no server. The commit defaults to `HEAD`. It prints each check's verdict at the commit, and exits 1 when the commit isn't proven. `--run` first runs the checks not proven at the commit, as the button does, and prints a line for each on stderr. The verdict on stdout keeps its form. The base defaults as on the server: `[branches] base`, else origin's default branch, else `main`, and `origin/<name>` when that exists. `--base` names another.
 
 ```console
 $ git board verify fix/2518-retry

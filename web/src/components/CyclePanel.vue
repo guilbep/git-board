@@ -19,6 +19,17 @@
     <p v-if="cycle.note" class="gb-note">{{ cycle.note }}</p>
     <p v-if="!cycle.done" class="gb-note" data-testid="cycle-waits">{{ waits }}</p>
 
+    <!-- the base's checks at the head (ADR 0001), and the run of those not proven -->
+    <div v-if="proof.length" class="gb-cyc-proof" role="group" aria-label="Checks at the head">
+      <ul class="gb-cyc-checks">
+        <li v-for="k in proof" :key="k.name" :class="k.verdict === 'FAILED' ? 'is-failure' : ''">{{ k.name }}: {{ k.verdict ?? 'not run' }}<template v-if="k.signer">, signed by {{ k.signer }}</template></li>
+      </ul>
+      <div v-if="unprovenNames.length || running" class="gb-cyc-actions">
+        <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="running" data-testid="run-checks" @click="runChecks">{{ running ? 'Running…' : 'Run the checks' }}</button>
+        <span v-if="!running" class="gb-hint">{{ unprovenNames.join(', ') }} at {{ short(ev.head ?? '') }}, on this machine</span>
+      </div>
+    </div>
+
     <ul v-if="lanes.length > 1" class="gb-cyc-lanes" aria-label="The issue's branches">
       <li v-for="l in lanes" :key="l.branch"><code>{{ l.branch }}</code> at {{ stepName(l.step) }}<template v-if="l.done">, merged</template><template v-else-if="l.closed">, closed</template></li>
     </ul>
@@ -104,8 +115,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue';
-import { cycleAct, isStale, message } from '@/api';
+import { computed, onUnmounted, ref } from 'vue';
+import { cycleAct, enc, getCycle, isStale, message, send } from '@/api';
+import { checksEvent, proofChecks, unproven } from '@/checksrun';
+import { onLive } from '@/live';
 import type { Cycle, CycleActBody } from '@/api/cycletypes';
 import { cells, controls, criteria, prLine, ranAtHead, short } from '@/cycleact';
 import { STEPS } from '@/cycle';
@@ -167,6 +180,43 @@ async function act(action: string, body: CycleActBody = {}): Promise<boolean> {
 const verdict = (v: 'approve' | 'request-changes') => act('spec-verdict', { verdict: v, on: `body@v${props.cycle.body_version ?? 1}`, body: text.value.trim() });
 const review = () => act('review', { state: reviewState.value, body: text.value.trim() });
 const run = () => act('verify', { output: output.value });
+
+// the checks' run: started on the server, which answers at once; each
+// check's end comes as a live event, and the cycle is read again (a proof
+// note moves no issue version). Listened to from the click to the run's end.
+const proof = computed(() => proofChecks(props.cycle));
+const unprovenNames = computed(() => unproven(props.cycle));
+const running = ref(false);
+let stopListening: (() => void) | null = null;
+function endRun() {
+  stopListening?.();
+  stopListening = null;
+  running.value = false;
+}
+onUnmounted(endRun);
+async function runChecks() {
+  running.value = true;
+  error.value = '';
+  stopListening = onLive(
+    (e) => {
+      const k = checksEvent(e, props.id);
+      if (!k) return;
+      void getCycle(props.id).then((c) => emit('changed', c), () => {});
+      if (k === 'done') {
+        endRun();
+        const why = (e as { error?: string }).error;
+        if (why) error.value = why;
+      }
+    },
+    { own: true },
+  );
+  try {
+    await send('POST', `/api/issues/${enc(props.id)}/tests/run`, { body: {} });
+  } catch (e) {
+    endRun();
+    error.value = message(e);
+  }
+}
 function startEdit() {
   editing.value = !editing.value;
   prTitle.value = pr.value?.title ?? '';
@@ -191,5 +241,5 @@ function startEdit() {
 .gb-cyc-form textarea, .gb-cyc-form input { width: 100%; }
 .gb-cyc-select { width: auto; }
 .gb-cyc-envs { display: flex; flex-wrap: wrap; gap: var(--space-1); }
-.gb-cyc-verify { display: grid; gap: var(--space-2); }
+.gb-cyc-verify, .gb-cyc-proof { display: grid; gap: var(--space-2); }
 </style>

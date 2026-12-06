@@ -480,6 +480,21 @@ command creating it from the base, and creates nothing. `--create` runs
 that command. A second `--create` makes the issue's next branch,
 `2518/2-…`.
 
+## `verify`: the checks' proof at a commit
+
+```bash
+git board verify                        # the verdict at HEAD
+git board verify fix/2518-retry --base origin/main
+git board verify --run                  # run what is not proven, then the verdict
+```
+
+`verify` prints the verdict of each `[cycle.checks.*]` of the base branch
+at the commit, and exits 1 when the commit is not proven. `--run` first
+runs each check not proven there, in a clean checkout, and signs each
+result with git's `user.signingkey`. It prints a line for each run on
+stderr. The development cycle must be on. See
+[Tests and checks](configuration.md#tests-and-checks).
+
 ## `log`: everything that happened to an issue
 
 ```bash

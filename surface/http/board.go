@@ -79,6 +79,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	Route(local, "GET /api/forges/auth/device", s.deviceStatus)
 	Route(local, "POST /api/remotes/{name}", s.addRemote)
 	Route(local, "POST /api/remotes/{name}/start-over", s.startOver)
+	Route(local, "POST /api/issues/{id}/tests/run", s.runChecks)
 	for _, p := range localRoutes {
 		mux.Handle(p, loopbackOnly(local))
 	}
