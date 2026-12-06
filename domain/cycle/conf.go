@@ -231,6 +231,19 @@ func checkSteps(c Config, validation []string) error {
 	return nil
 }
 
+// Warnings are what the table holds that loads but misleads: a sign-off
+// key no validation status names counts as verify (at, the rank).
+func (c Config) Warnings(options []string) []string {
+	v := validation(c, options)
+	var out []string
+	for _, key := range slices.Sorted(maps.Keys(c.Signoffs)) {
+		if !slices.Contains(v, key) {
+			out = append(out, fmt.Sprintf("sign-off %q is named by no status: it counts as verify, and anyone can sign it off", key))
+		}
+	}
+	return out
+}
+
 // validation is the validation statuses: the table's, else those the
 // status options' words name (v1's guessStages), the last option aside.
 func validation(c Config, options []string) []string {
