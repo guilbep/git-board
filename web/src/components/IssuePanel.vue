@@ -52,6 +52,7 @@
               <router-link v-if="!page" role="menuitem" class="gb-pop-item gb-narrow-only" :to="`/issues/${id}`"><GbIcon name="external" small /> Open as a page of its own</router-link>
               <button type="button" role="menuitemcheckbox" class="gb-pop-item gb-mid-only" :aria-checked="fill" @click="close(), setWidth(fill ? 'fit' : 'fill')"><GbIcon name="maximize" small /> Fill the panel<GbIcon v-if="fill" name="check" small class="gb-pop-check" /></button>
               <button type="button" role="menuitemcheckbox" class="gb-pop-item gb-mid-only" :aria-checked="compact" @click="close(), setDensity(compact ? 'comfortable' : 'compact')"><GbIcon name="align-justify" small /> Compact spacing<GbIcon v-if="compact" name="check" small class="gb-pop-check" /></button>
+              <button type="button" role="menuitem" class="gb-pop-item" @click="close(), openDelete()"><GbIcon name="close" small /> Delete this issue…</button>
             </div>
           </template>
         </GbPopover>
@@ -159,6 +160,31 @@
         </div>
       </div>
     </template>
+    <!-- Delete: a tombstone here, and each forge copy closed at the next
+         sync, with a note (docs/spec/sync.md, "Deletions") -->
+    <GbDialog v-model="deleting" no-route-dismiss>
+      <section v-if="thread" class="gb-dialog" role="dialog" aria-modal="true" :aria-labelledby="`del-${uid}`">
+        <header class="gb-dialog-head">
+          <h2 :id="`del-${uid}`">Delete this issue?</h2>
+          <button type="button" class="gb-icon-btn" aria-label="Close" :disabled="deleteBusy" @click="deleting = false"><GbIcon name="close" /></button>
+        </header>
+        <div class="gb-dialog-body">
+          <p>“{{ thread.shown_title }}” leaves the board. Its text stays in the board's history.</p>
+          <template v-if="thread.forges?.length">
+            <p>The next sync closes each copy on a forge, with the note “Deleted in git-board. This issue no longer syncs.” A forge that the board only reads from keeps its copy open.</p>
+            <ul>
+              <li v-for="f in thread.forges" :key="f.url">{{ f.name }}<template v-if="f.number"> #{{ f.number }}</template>: closes there</li>
+            </ul>
+          </template>
+          <p v-else>It is on no forge, so no forge changes.</p>
+          <p v-if="deleteError" class="epfl-alert epfl-alert-danger" role="alert"><b>Not deleted.</b> {{ deleteError }}</p>
+        </div>
+        <footer class="gb-dialog-foot">
+          <button type="button" class="epfl-btn epfl-btn-secondary" :disabled="deleteBusy" @click="deleting = false">Cancel</button>
+          <button type="button" class="epfl-btn epfl-btn-primary" :disabled="deleteBusy" @click="removeIssue">Delete</button>
+        </footer>
+      </section>
+    </GbDialog>
   </component>
 </template>
 
@@ -183,6 +209,9 @@ import HistoryView from '@/components/HistoryView.vue';
 import { loadReading, roleOf, saveReading } from '@/flow';
 import { steps } from '@/replay';
 import GbIcon from '@/components/GbIcon.vue';
+import GbDialog from '@/components/GbDialog.vue';
+import { deleteIssue, message } from '@/api';
+import { useRouter } from 'vue-router';
 import IssueComposer from '@/components/IssueComposer.vue';
 import ForgeIcons from '@/components/ForgeIcons.vue';
 import GbPopover from '@/components/GbPopover.vue';
@@ -317,6 +346,30 @@ async function copyId() {
 async function fieldsChanged() {
   await load();
   if (thread.value) emit('changed', thread.value);
+}
+
+// Delete, from the menu: asked first, in a dialog that names each forge copy
+const router = useRouter();
+const deleting = ref(false);
+const deleteBusy = ref(false);
+const deleteError = ref('');
+function openDelete() {
+  deleteError.value = '';
+  deleting.value = true;
+}
+async function removeIssue() {
+  if (!thread.value) return;
+  deleteBusy.value = true;
+  try {
+    await deleteIssue(thread.value.id, thread.value.version);
+    deleting.value = false;
+    if (props.page) void router.push('/');
+    else emit('close');
+  } catch (e) {
+    deleteError.value = message(e);
+  } finally {
+    deleteBusy.value = false;
+  }
 }
 
 const copied = ref(false);
