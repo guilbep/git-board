@@ -130,14 +130,13 @@ three.**
   any of its worktrees, since they share `refs/board`. The web page's
   resets run inside the server instead.
 - **What a forge pull brings back after a reset.** It brings every issue
-  and comment that came from a forge. Not yet what git-board itself
-  posted to a forge: that text carries git-board's marker, which names an
-  id the empty board no longer has, and the pull skips it
-  (`core/syncer/sync.go`, `byMarker`; `plan.go`, comments). In a
-  repository where git-board never posted, nothing is missing; this
-  repository is one (none of its 38 GitHub issues or 32 comments carries
-  the marker). Adopting those ids is a follow-up, below. The help and
-  the guide say so.
+  that came from a forge, with all its comments, git-board's too. An
+  issue git-board itself created on a forge carries git-board's marker,
+  which names an id the empty board no longer has. On a board that syncs
+  one forge, the pull adopts it as new when the forge created it before
+  the reset mark (GB-40, `byMarker` and `plan.go` in
+  `domain/issues/issuesync`). With two forges the pull still skips it.
+  The guide says so.
 
 ### The forges
 
@@ -205,9 +204,10 @@ One branch, `make ci` once at the end.
 
 ## Not in this PRD
 
-- **A forge pull that adopts git-board's markers**, so that a reset gives
-  back what git-board posted, and a second forge's copies join again. It
-  changes the core of sync and gets its own design.
+- **A second forge's copies, joined again** after a reset. A board that
+  syncs one forge adopts git-board's markers (GB-40). With two, the issue
+  adopted from one forge needs a join with its copy on the other, and
+  the pull skips both until that join is built.
 - **Release records from GitHub's releases**, for the records a reset
   loses (10 of this repository's 17 have a GitHub release).
 - **Rewriting git-board's old commits in place**, for a repository that

@@ -344,7 +344,16 @@ it again.
   or comment that sync's accounts posted with a marker is the git-board
   issue or comment the marker names. Sync links or records it,
   and never pulls it as new. While that issue or comment isn't present
-  locally, sync skips it.
+  locally, sync skips it, and says once per forge how many issues it
+  skipped.
+- **After a start-over, an old marker is adopted.** `Options.AdoptBefore`
+  is the time of the board's reset mark, set on a board that syncs one
+  forge. A marked forge issue created before it, or a marked comment
+  posted before it, whose id isn't here, is pulled as new, as a forge-only
+  copy pulls it. The reset guard refuses any board that holds the old ids,
+  so they never arrive. One created at the mark's second or later waits.
+  With two forges it stays 0: the issue adopted from one has no link on
+  the other, and the push posts it there again.
 - **A marker counts only from sync's accounts.** In anyone else's text it
   is just text, so no stranger can tie a forge issue to a git-board one.
 - **A write is never retried blindly:** one the forge made without

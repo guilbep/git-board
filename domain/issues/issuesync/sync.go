@@ -26,6 +26,12 @@ type Options struct {
 	// isn't here is pulled as new, as anyone's text is, since that id has
 	// nowhere to arrive from.
 	ForgeOnly bool
+	// AdoptBefore is a Unix time, 0 for none: a forge issue or comment
+	// created before it whose marker, from sync's accounts, names an id that
+	// isn't here is pulled as new, as ForgeOnly does. It is the board's reset
+	// mark: the reset guard refuses any board that holds the old ids, so
+	// they never arrive.
+	AdoptBefore int64
 	// PublishPrivate lets what was pulled from a project that isn't public
 	// go to one that is.
 	PublishPrivate bool
@@ -209,6 +215,7 @@ type project struct {
 	tokens     map[string]forge.Forge   // account id -> its view, nil when it has no token
 	acc        map[string]forge.Account // person id -> their account on this server
 	kept       map[string]bool          // issue id -> something of it held back (blocked)
+	waits      map[string]bool          // forge id -> skipped: its marker names an id not here
 }
 
 func start(ctx context.Context, s *kernel.Board, opt Options, forges []forge.Forge, pull, push bool) (_ Report, err error) {
@@ -625,6 +632,12 @@ func (r *run) pullFrom(p *project) error {
 	}
 	if r.opt.Issue == "" {
 		r.j.Finished(p.key) // walked to its end: not cut, though some issues weren't reached
+		switch n := len(p.waits); {
+		case n == 1:
+			r.warn(p.key + " has 1 issue that carries git-board's marker for an issue this board does not have")
+		case n > 1:
+			r.warn(fmt.Sprintf("%s has %d issues that carry git-board's marker for an issue this board does not have", p.key, n))
+		}
 	}
 	return nil
 }
@@ -859,10 +872,17 @@ func (r *run) byMarker(p *project, fi forge.Issue) (id string, ok bool, err erro
 		return "", false, nil
 	}
 	is, here := r.issues[w.ID]
-	if !here && r.opt.ForgeOnly {
+	if !here && (r.opt.ForgeOnly || fi.Created < r.opt.AdoptBefore) {
 		return "", false, nil // its id never arrives: pulled as new (ADR 0002)
 	}
-	if !here || p.st.anyLink[w.ID] {
+	if !here {
+		if p.waits == nil {
+			p.waits = map[string]bool{}
+		}
+		p.waits[fi.ID] = true
+		return "", true, nil
+	}
+	if p.st.anyLink[w.ID] {
 		return "", true, nil
 	}
 	title, body, err := r.sentBefore(p, is, fi)

@@ -142,7 +142,9 @@ A board can start over from what the forges hold, on the git side alone: no forg
 
 Each writes what it deletes to a bundle in the git directory and names it, with the `git fetch` that brings it back.
 
-**What a forge pull brings back.** Every issue and comment that came from a forge. Not yet what git-board itself posted to a forge: that text carries git-board's marker, which names an issue the empty board no longer has, and the pull leaves it. A repository where git-board never posted to a forge misses nothing.
+**What a forge pull brings back.** Every issue that came from a forge, with all its comments, the comments git-board posted too. The issues that git-board itself created on a forge carry git-board's marker, which names an issue the empty board no longer has. On a board that syncs one forge, the pull takes such an issue in as new when the forge created it before the start-over. The issue keeps the forge's text as it is, with git-board's header and hidden marker, and shows the posting account as its author. With two forges, the pull leaves these issues. A sync then says how many it left: "github.com/acme/app has 3 issues that carry git-board's marker for an issue this board does not have". A forge issue created after the start-over still waits for its issue to arrive.
+
+The first sync after a start-over reads every forge issue. A later sync reads only the forge issues changed since the sync before. So a board that synced after its start-over with a git-board older than this rule takes in only the marked issues that change later.
 
 **The guard.** A reset writes a mark, and a fetch, a pull or a push between two boards whose marks differ refuses, and so do the check, numbering and the releases' push: merged, the old board and the new one would hold every issue twice, both linked to the same forge issue. It says which side started over and how to settle it:
 

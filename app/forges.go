@@ -510,6 +510,24 @@ func (b *Board) switched(ctx context.Context) error {
 	return ErrNotSwitched
 }
 
+// adoptBefore is issuesync's AdoptBefore: the time of this board's reset
+// mark, on a board that syncs n == 1 forge. With two, the issue adopted
+// from one has no link on the other, and would be posted there again.
+// ponytail: one forge only; a join of the second forge's copy lifts it.
+func (b *Board) adoptBefore(ctx context.Context, n int) int64 {
+	if n != 1 || !b.inGit() {
+		return 0
+	}
+	h, err := b.ref(ctx, resetRef)
+	if err != nil {
+		return 0
+	}
+	if t := b.markTime(ctx, h); !t.IsZero() {
+		return t.Unix()
+	}
+	return 0
+}
+
 // SyncForges runs one way of the forges' sync.
 func (b *Board) SyncForges(ctx context.Context, way Way, run ForgeRun) (issuesync.Report, error) {
 	if err := b.switched(ctx); err != nil {
@@ -566,6 +584,7 @@ func (b *Board) SyncForges(ctx context.Context, way Way, run ForgeRun) (issuesyn
 		Ways:           ways,
 		Check:          run.DryRun,
 		ForgeOnly:      forgeOnly,
+		AdoptBefore:    b.adoptBefore(ctx, len(run.Forges)),
 		PublishPrivate: cfg.Forges.PublishPrivate,
 		Local: func(meta map[string]string) bool {
 			for k := range meta {
