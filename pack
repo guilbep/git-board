@@ -1,1 +1,1 @@
-{"clock":2,"ops":[{"kind":"comment","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796592428,"data":{"body":"Closed with pull request #153. export --md downloads each linked upload into attachments/ and points the link at the copy. An import maps the links back. Left: the Markdown download of the web page keeps the remote links."}}]}
+{"clock":3,"ops":[{"kind":"change-labels","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796592428,"data":{"add":["status:done"],"remove":["status:backlog"]}}]}
