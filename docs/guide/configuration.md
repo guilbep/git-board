@@ -113,6 +113,8 @@ type = "issue"
 
 An issue field names the other issue by its forge number, `#12`, or by its id, at least its first 7 characters.
 
+A number field named `rank` is the order you set by hand. Declare it with `type = "number"` and `single = true`, and sort a view by it (`sort = "rank"`). On that board, drag a card between two cards: it takes a rank between theirs, a label such as `rank:1536`. Each clone shows the same order. The field stays in git-board: no forge gets a `rank:` label, unless a `[forges.<name>.fields.rank]` mapping says otherwise.
+
 On hold is a field beside the status, never a status: the default's `hold` (`blocked`, `paused`) leaves a blocked issue at its place in the workflow. An issue without one isn't missing a value.
 
 ## Colors

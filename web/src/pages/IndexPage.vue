@@ -142,9 +142,11 @@
             :names="names"
             :fields="fields"
             :group="groupField"
+            :ranked="sort?.key === RANK && !sort.desc"
             @open="openIssue"
             @move="onMove"
             @move-many="onMoveMany"
+            @rank="onRank"
             @more="lists.more"
           />
         </div>
@@ -238,6 +240,7 @@ import { displayName, orderBuckets, viewLabel } from '@/fields';
 import AppHeader from '@/components/AppHeader.vue';
 import FilterSidebar from '@/components/FilterSidebar.vue';
 import IssueBoard from '@/components/IssueBoard.vue';
+import { RANK, rankLabels } from '@/rank';
 import LaneChooser from '@/components/LaneChooser.vue';
 import { boardLanes, noneFirst } from '@/lanes';
 import IssueTable from '@/components/IssueTable.vue';
@@ -432,6 +435,29 @@ async function onMove(issue: Issue, from: string, to: string) {
     await patchIssue(issue.id, issue.version, { labels: labelsFor(from, to) });
   } catch (e: unknown) {
     moveError.value = moveWhy(e);
+  }
+  void load();
+}
+
+// Sorted by rank, a card dropped between two cards takes a rank between
+// theirs (rank.ts): one change a card written, the lane's label too when
+// the lane changed. The first refusal stops and says which.
+async function onRank(writes: { issue: Issue; rank: number }[], dragged: Issue, from: string, to: string) {
+  moveError.value = '';
+  if (from !== to) lists.moved(dragged, from, to);
+  for (const [n, { issue, rank }] of writes.entries()) {
+    const labels = rankLabels(issue, rank);
+    if (issue.id === dragged.id && from !== to) {
+      const lane = labelsFor(from, to);
+      labels.add.push(...lane.add);
+      labels.remove.push(...lane.remove);
+    }
+    try {
+      await patchIssue(issue.id, issue.version, { labels });
+    } catch (e: unknown) {
+      moveError.value = `“${issue.shown_title}”: ${moveWhy(e)} ${n} of ${writes.length} ranked before it, the rest not tried.`;
+      break;
+    }
   }
   void load();
 }
