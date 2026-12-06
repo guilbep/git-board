@@ -669,7 +669,7 @@ env = { CGO_ENABLED = "0" }
 
 A suite's name is letters, digits, `_`, `.` and `-`. The table `[cycle.tests.<suite>]` used to be the key `tests` under `[cycle]`, the test-file patterns, which is now `test-files`. A list under `tests` is refused.
 
-**The base branch's file rules.** A run and the gate read `.git-board.toml` and the signers file from the base branch. The base is `origin/main`, or whatever Branches works out, never the issue's branch. This means a branch can't add a command that then runs on its reviewer's machine, and it can't add its own signer. A change to these tables counts once it is committed on the base. Settings › Advanced still shows the working tree's file.
+**The base branch's file rules.** A run and the gate read `.git-board.toml` and the signers file from the base branch. The base is `origin/main`, or whatever Branches works out, never the issue's branch. So a branch cannot add a command that then runs on its reviewer's machine, and it cannot add its own signer. A change to these tables counts once it is committed on the base. Settings › Advanced still shows the working tree's file.
 
 **A run.** Two things run the checks: **Run the checks** in the cycle box on the issue's page, and `git board verify --run` in a terminal. Both run each `[cycle.checks.*]` that is not proven at the commit and has no `where = "ci"`. A check already proven there is skipped. The button shows at Code and Review, under the list of the checks at the head, when one of them is not proven. It runs at the head of the issue's branch. The command runs at the commit it names, `HEAD` by default. Each check runs like this:
 
@@ -716,13 +716,13 @@ Never run `git notes prune` on these refs: no object stands behind a content key
 
 With no checks declared, the gate is open, and so it is for an issue with no branch. Tests never gate. The gate belongs to the card: dragging the card on the board, or editing the status field, still moves the status.
 
-**The log.** A run's output is kept in the clone that ran it, at `<git common dir>/git-board/ci/<sha256>`; the line carries its hash. No page shows it yet: read the file there.
+**The log.** A run's output is kept in the clone that ran it, at `<git common dir>/git-board/ci/<sha256>`. The line carries its hash. No page shows it yet: read the file there.
 
 **Writing the checks.** Write the `[cycle.checks.<name>]` tables in `.git-board.toml`, then commit the file on the base for the checks to gate. No page proposes them.
 
 **Only from this machine.** A run executes the branch's code and signs its proof with your key. So `POST /api/issues/{id}/tests/run` answers only a request from a loopback address, as starting the board over does. From another address it answers `403`.
 
-**Verifying without the server.** `git board verify [commit]` applies the same gate in any clone, with no server. The commit defaults to `HEAD`. It prints each check's verdict at the commit, and exits 1 when the commit isn't proven. `--run` first runs the checks not proven at the commit, as the button does, and prints a line for each on stderr. The verdict on stdout keeps its form. The base defaults as on the server: `[branches] base`, else origin's default branch, else `main`, and `origin/<name>` when that exists. `--base` names another.
+**Verifying without the server.** `git board verify [commit]` applies the same gate in any clone, with no server. The commit defaults to `HEAD`. It prints each check's verdict at the commit, and exits 1 when the commit is not proven. `--run` first runs the checks not proven at the commit, as the button does, and prints a line for each on stderr. The verdict on stdout keeps its form. The base defaults as on the server: `[branches] base`, else origin's default branch, else `main`, and `origin/<name>` when that exists. `--base` names another.
 
 ```console
 $ git board verify fix/2518-retry

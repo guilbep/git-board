@@ -126,7 +126,8 @@ func (b *Board) PrepareIssueChecks(ctx context.Context, id string, names []strin
 	if err != nil {
 		return nil, err
 	}
-	in, err := b.Evidence(ctx, th, "", nil, nil)
+	// the cached PRs, as the cycle's read picks the lane: the same head
+	in, err := b.Evidence(ctx, th, "", b.cachedPRs(), nil)
 	if err != nil {
 		return nil, err
 	}

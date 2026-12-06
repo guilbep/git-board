@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -80,6 +81,13 @@ func TestRunChecks(t *testing.T) {
 			t.Errorf("%s: %+v, want %s", c.Name, c.Status, want)
 		}
 	}
+	// the page reads these keys (web/src/checksrun.ts)
+	data, _ := json.Marshal(CycleView{Proof: &g})
+	for _, k := range []string{`"proof":{"proven":false`, `"name":"good","key":`, `"verdict":"PASSED","proven":true`, `"signer":"alice"`} {
+		if !strings.Contains(string(data), k) {
+			t.Errorf("proof JSON has no %s: %s", k, data)
+		}
+	}
 	r, err := b.PrepareChecks(ctx, "", "", nil)
 	if err != nil || strings.Join(r.Names, ",") != "bad" {
 		t.Errorf("again: %+v %v", r, err)
@@ -96,15 +104,26 @@ func TestRunChecks(t *testing.T) {
 // worktree prune to clean.
 func TestRunChecksCancelled(t *testing.T) {
 	t.Parallel()
-	dir, b := checksRepo(t, "[cycle.checks.slow]\nrun = [\"sleep\", \"30\"]\n")
-	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	// cut once the check runs, not by the clock: the checkout is made
+	marker := filepath.Join(t.TempDir(), "started")
+	dir, b := checksRepo(t, "[cycle.checks.slow]\nrun = [\"sh\", \"-c\", \"touch "+marker+"; exec sleep 30\"]\n")
+	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
+	go func() {
+		for ctx.Err() == nil {
+			if _, err := os.Stat(marker); err == nil {
+				cancel()
+				return
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}()
 	start := time.Now()
 	if _, err := b.RunChecks(ctx, "", "", nil, nil); err == nil {
 		t.Fatal("a cancelled run is no error")
 	}
-	if time.Since(start) > 20*time.Second {
-		t.Error("the run outlived its context")
+	if _, err := os.Stat(marker); err != nil || time.Since(start) > 20*time.Second {
+		t.Errorf("the check never started (%v), or outlived its context", err)
 	}
 	if left := gitT(t, dir, "worktree", "list", "--porcelain"); strings.Count(left, "worktree ") != 1 {
 		t.Errorf("checkout left behind:\n%s", left)
