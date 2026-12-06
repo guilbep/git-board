@@ -356,7 +356,7 @@ func TestComputeOfAndName(t *testing.T) {
 		t.Errorf("of %d, name %q, position %d, step %d", c.Of, c.Name, c.Position(), c.Step)
 	}
 	c = Compute(input("ready", func(in *Input) { listed("code", "review")(in); in.Risk = "low" }))
-	if c.Of != 2 || c.At != "" || c.Position() != 0 || c.Name != "Plan" {
+	if c.Of != 2 || c.At != "" || c.Position() != 0 || c.Name != "Not started" {
 		t.Errorf("before the list: of %d, at %q, position %d, name %q", c.Of, c.At, c.Position(), c.Name)
 	}
 	if c := Compute(input("in-review", nil)); c.Of != 7 || c.Position() != 6 || c.Name != "Review" {

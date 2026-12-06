@@ -13,7 +13,7 @@
     </ol>
 
     <p class="gb-cyc-head">
-      <b>Step {{ cycle.step }} · {{ cycle.name }}</b><template v-if="risk"> · {{ risk }} risk</template>
+      <b><template v-if="cycle.at">Step {{ cycle.step }} · </template>{{ cycle.name }}</b><template v-if="risk"> · {{ risk }} risk</template>
       <span v-if="cycle.gate" class="gb-cyc-gate"> — {{ cycle.gate }}</span>
     </p>
     <p v-if="cycle.note" class="gb-note">{{ cycle.note }}</p>

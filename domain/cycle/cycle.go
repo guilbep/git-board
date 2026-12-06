@@ -17,6 +17,9 @@ import (
 	"github.com/guilbep/git-board/forge"
 )
 
+// NotStarted names a cycle that did not reach its list's first step.
+const NotStarted = "Not started"
+
 // Steps names the seven steps, 1 to 7.
 var Steps = [...]string{"", "Intent", "Risk", "Plan", "Tests", "Code", "Review", "Verify"}
 
@@ -495,6 +498,8 @@ func Compute(in Input) Cycle {
 	c.Name, c.Gate, c.At = Steps[c.Step], gate(c.Step, in.Risk, rule), at(steps, c, in)
 	if i := c.Position(); i > 0 {
 		c.Name = steps[i-1].Name
+	} else {
+		c.Name = NotStarted
 	}
 	w.Anyone = w.Login == ""
 	c.Waits = w
