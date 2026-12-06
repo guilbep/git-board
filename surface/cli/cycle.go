@@ -13,7 +13,6 @@ import (
 
 	"github.com/guilbep/git-board/app"
 	"github.com/guilbep/git-board/domain/issues"
-	"github.com/guilbep/git-board/domain/releases/proof"
 	"github.com/guilbep/git-board/tools/branches"
 )
 
@@ -57,7 +56,7 @@ The development cycle's: experimental, on with [experimental] features =
 				}
 				// progress on stderr: stdout is the verdict, as without --run;
 				// a check that can't start is told, and the verdict says not run
-				if _, err := r.Run(cmd.Context(), func(name string, res proof.Result, err error) {
+				if _, err := r.Run(cmd.Context(), func(name string, res app.CheckResult, err error) {
 					if err != nil {
 						fmt.Fprintf(cmd.ErrOrStderr(), "%s: %v\n", name, err)
 						return

@@ -10,7 +10,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/guilbep/git-board/app"
-	"github.com/guilbep/git-board/domain/cycle"
 	"github.com/guilbep/git-board/domain/issues"
 	"github.com/guilbep/git-board/forge"
 )
@@ -78,14 +77,8 @@ is in the template.`,
 			if reads := app.LintReads(b.Config); len(reads) > 0 {
 				fmt.Fprintf(cmd.OutOrStdout(), "read:\n  %s\n", strings.Join(reads, "\n  "))
 			}
-			if b.Config.On(cycle.Feature) {
-				var options []string
-				if b.Config.Schema != nil {
-					options = b.Config.Schema.Fields["status"].Options
-				}
-				if warns := b.Config.Cycle.Warnings(options); len(warns) > 0 {
-					fmt.Fprintf(cmd.OutOrStdout(), "warnings:\n  %s\n", strings.Join(warns, "\n  "))
-				}
+			if warns := app.LintWarnings(b.Config); len(warns) > 0 {
+				fmt.Fprintf(cmd.OutOrStdout(), "warnings:\n  %s\n", strings.Join(warns, "\n  "))
 			}
 			findings := app.Lint(all, b.Config)
 			printLint(cmd.OutOrStdout(), findings)

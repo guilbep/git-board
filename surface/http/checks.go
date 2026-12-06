@@ -6,7 +6,6 @@ import (
 	"net/http"
 
 	"github.com/guilbep/git-board/app"
-	"github.com/guilbep/git-board/domain/releases/proof"
 )
 
 // The checks' run (ADR 0001; docs/guide/configuration.md, Tests and
@@ -44,7 +43,7 @@ func (s *Server) runChecks(ctx context.Context, r checksReq) (Reply, error) {
 	go func() {
 		// the server's context, not the request's (it answered)
 		ctx := context.WithValue(s.base, logKey{}, s.log)
-		_, err := run.Run(ctx, func(name string, res proof.Result, err error) {
+		_, err := run.Run(ctx, func(name string, res app.CheckResult, err error) {
 			st := Step{Name: name, State: res.Verdict}
 			if err != nil {
 				st.State, st.Line = "failed", err.Error()

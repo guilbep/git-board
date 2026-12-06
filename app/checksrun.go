@@ -28,6 +28,9 @@ type ChecksRun struct {
 // [cycle.checks.*] not proven there, or names, checks or [cycle.tests.*]
 // (v1's tests run), proven or not. A where = "ci" one never runs here. The
 // cycle's: off, it refuses. No signing key, it refuses before anything runs.
+// CheckResult is one check's recorded result: proof's.
+type CheckResult = proof.Result
+
 func (b *Board) PrepareChecks(ctx context.Context, base, commit string, names []string) (*ChecksRun, error) {
 	if err := b.Config.Experimental(cycle.Feature); err != nil {
 		return nil, err

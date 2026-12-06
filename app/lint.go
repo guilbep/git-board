@@ -530,3 +530,17 @@ func LintReads(cfg *Config) []string {
 	}
 	return out
 }
+
+// LintWarnings are what lint says about the configuration and never
+// counts as a finding: with the cycle on, a sign-off key that no
+// validation status names.
+func LintWarnings(cfg *Config) []string {
+	if !cfg.On(cycle.Feature) {
+		return nil
+	}
+	var options []string
+	if cfg.Schema != nil {
+		options = cfg.Schema.Fields["status"].Options
+	}
+	return cfg.Cycle.Warnings(options)
+}
