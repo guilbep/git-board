@@ -69,7 +69,8 @@ const typeText = "text"
 
 // Held says whether the sync keeps a label off the forge of key: when its
 // field's home there (Target) is not a label. The milestone is the
-// forge's own, never ours. A label without a namespace is never held.
+// forge's own, never ours. A label without a namespace is never held. The
+// issue type is not held: the GitHub adapter turns its label into the type.
 func (fs Forges) Held(fields Fields, inProject func(field string) bool, key, label string) bool {
 	field, _, ok := strings.Cut(label, ":")
 	if !ok {
@@ -80,7 +81,7 @@ func (fs Forges) Held(fields Fields, inProject func(field string) bool, key, lab
 		return true
 	}
 	switch Target(fields, inProject, fs.ForgeOf(key), field) {
-	case TargetLabel, TargetScopedLabel:
+	case TargetLabel, TargetScopedLabel, TargetIssueType:
 		return false
 	}
 	return true

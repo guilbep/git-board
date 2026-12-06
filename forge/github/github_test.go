@@ -674,3 +674,166 @@ func TestUser(t *testing.T) {
 		t.Fatal("PublicUser asked a host that isn't GitHub's")
 	}
 }
+
+// TestIssueType: a label that stands for an issue type is the type both
+// ways. A swap is one write, and the read after it gives back what was
+// written. A type with no label here, or a label whose type the
+// organization lacks, stays out of the translation. The organization's
+// types are read once.
+func TestIssueType(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	f := fake.New("example.com/p")
+	is := f.Add(forge.Issue{Author: ann, Title: "T"})
+	h := newHub(t, f)
+	h.kinds = []string{"Task", "Bug", "Feature"}
+	h.types = map[string]string{"bug": "Bug", "feat": "Feature", "polish": "Polish"}
+	a := h.adapter(t)
+	patch := "PATCH /repos/o/p/issues/" + is.Number
+	hits := func(key string) int {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		return h.hits[key]
+	}
+	typeOf := func() string {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		return h.typeOf[is.Number]
+	}
+	labels := func() []string {
+		t.Helper()
+		got, err := a.Issue(ctx, is.Ref())
+		if err != nil {
+			t.Fatal(err)
+		}
+		slices.Sort(got.Labels)
+		return got.Labels
+	}
+	change := func(add, remove []string, want []string) {
+		t.Helper()
+		if err := a.ChangeLabels(ctx, is.Ref(), add, remove); err != nil {
+			t.Fatal(err)
+		}
+		if got := labels(); !slices.Equal(got, want) {
+			t.Fatalf("labels %v, want %v", got, want)
+		}
+	}
+
+	// A kind sets the type, and no label.
+	change([]string{"bug", "ui"}, nil, []string{"bug", "ui"})
+	if got, _ := f.Get(is.Number); typeOf() != "Bug" || !slices.Equal(got.Labels, []string{"ui"}) {
+		t.Fatalf("type %q, GitHub labels %v", typeOf(), got.Labels)
+	}
+	// A swap is one type write.
+	before := hits(patch)
+	change([]string{"feat"}, []string{"bug"}, []string{"feat", "ui"})
+	if n := hits(patch) - before; n != 1 || typeOf() != "Feature" {
+		t.Fatalf("%d type writes, type %q, want one and Feature", n, typeOf())
+	}
+	// Set on GitHub, it comes back as the kind. Task has no kind here.
+	h.mu.Lock()
+	h.typeOf[is.Number] = "Bug"
+	h.mu.Unlock()
+	if got := labels(); !slices.Equal(got, []string{"bug", "ui"}) {
+		t.Fatalf("labels %v", got)
+	}
+	h.mu.Lock()
+	h.typeOf[is.Number] = "Task"
+	h.mu.Unlock()
+	if got := labels(); !slices.Equal(got, []string{"ui"}) {
+		t.Fatalf("labels with Task %v", got)
+	}
+	// A kind whose type the organization lacks stays a label, and the
+	// type stays.
+	change([]string{"polish"}, nil, []string{"polish", "ui"})
+	if typeOf() != "Task" {
+		t.Fatalf("type %q, want Task kept", typeOf())
+	}
+	change(nil, []string{"polish"}, []string{"ui"})
+	// A remove alone clears the type.
+	change([]string{"bug"}, nil, []string{"bug", "ui"})
+	change(nil, []string{"bug"}, []string{"ui"})
+	if typeOf() != "" {
+		t.Fatalf("type %q, want none", typeOf())
+	}
+	// An old real label: it goes when the kind changes, the type comes.
+	old := f.Add(forge.Issue{Author: ann, Title: "O", Labels: []string{"bug"}})
+	if err := a.ChangeLabels(ctx, old.Ref(), []string{"feat"}, []string{"bug"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := f.Get(old.Number); len(got.Labels) != 0 {
+		t.Fatalf("GitHub labels %v, want none", got.Labels)
+	}
+	// An unknown name is refused, as GitHub does.
+	h.mu.Lock()
+	h.kinds = []string{"Task"} // removed on GitHub after the run read them
+	h.mu.Unlock()
+	err := a.ChangeLabels(ctx, is.Ref(), []string{"bug"}, nil)
+	var some *forge.Refused
+	if !errors.As(err, &some) || !slices.Equal(some.Values, []string{"bug"}) {
+		t.Fatalf("err = %v, want bug refused", err)
+	}
+	if n := hits("GET /orgs/o/issue-types"); n != 1 {
+		t.Fatalf("the organization's types read %d times, want once", n)
+	}
+
+	// The stored label may be namespaced.
+	h2 := newHub(t, f)
+	h2.kinds = []string{"Bug"}
+	h2.types = map[string]string{"kind:bug": "Bug"}
+	b := h2.adapter(t)
+	if err := b.ChangeLabels(ctx, old.Ref(), []string{"kind:bug"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	onGitHub, _ := f.Get(old.Number)
+	if got, err := b.Issue(ctx, old.Ref()); err != nil || !slices.Contains(got.Labels, "kind:bug") || slices.Contains(onGitHub.Labels, "kind:bug") {
+		t.Fatalf("labels %v, GitHub labels %v, %v", got.Labels, onGitHub.Labels, err)
+	}
+}
+
+// TestIssueTypeAbsent: with no type map nothing changes and nothing more
+// is asked. A user's repository, or a token refused the types, keeps each
+// kind a label, the refusal told once.
+func TestIssueTypeAbsent(t *testing.T) {
+	t.Parallel()
+	for _, c := range []string{"no map", "user", "refused"} {
+		f := fake.New("example.com/p")
+		is := f.Add(forge.Issue{Author: ann, Title: "T"})
+		h := newHub(t, f)
+		h.kinds = []string{"Bug"}
+		if c != "no map" {
+			h.types = map[string]string{"bug": "Bug"}
+		}
+		if c == "user" {
+			h.kinds = nil
+		}
+		if c == "refused" {
+			h.fault("GET /orgs/o/issue-types", answer(403, nil, "Resource not accessible by personal access token"))
+		}
+		h.typeOf[is.Number] = "Bug"
+		a := h.adapter(t)
+		var warned []string
+		ctx := WithWarn(t.Context(), func(m string) { warned = append(warned, m) })
+		if c == "no map" {
+			if got, _ := a.Issue(ctx, is.Ref()); slices.Contains(got.Labels, "bug") {
+				t.Errorf("%s: the type read as a label", c)
+			}
+		}
+		h.typeOf = map[string]string{}
+		for range 2 {
+			if err := a.ChangeLabels(ctx, is.Ref(), []string{"bug"}, nil); err != nil {
+				t.Fatalf("%s: %v", c, err)
+			}
+		}
+		if got, _ := f.Get(is.Number); !slices.Equal(got.Labels, []string{"bug"}) || len(h.typeOf) > 0 {
+			t.Errorf("%s: GitHub labels %v, types %v, want the label bug alone", c, got.Labels, h.typeOf)
+		}
+		orgs := map[string]int{"no map": 0, "user": 1, "refused": 1}[c]
+		if n := h.hits["GET /orgs/o/issue-types"]; n != orgs {
+			t.Errorf("%s: types read %d times, want %d", c, n, orgs)
+		}
+		if want := map[string]int{"refused": 1}[c]; len(warned) != want {
+			t.Errorf("%s: warned %q, want %d", c, warned, want)
+		}
+	}
+}

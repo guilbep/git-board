@@ -29,14 +29,17 @@ type hub struct {
 	mu     sync.Mutex
 	labels map[string]bool          // labels made through the API, in lower case
 	reason map[string]string        // each issue's state_reason, by number
+	kinds  []string                 // the organization's issue types; nil: a user owns the repository
+	typeOf map[string]string        // each issue's type, by number
 	users  map[string]forge.Account // the tokens' accounts, by login
 	repeat bool                     // a listing's later pages start with the last item of the page before
 	faults map[string][]http.HandlerFunc
-	hits   map[string]int // requests, by "METHOD path"
+	hits   map[string]int    // requests, by "METHOD path"
+	types  map[string]string // the adapter's Options.Types
 }
 
 func newHub(t *testing.T, f *fake.Forge) *hub {
-	h := &hub{f: f, labels: map[string]bool{}, reason: map[string]string{}, users: map[string]forge.Account{},
+	h := &hub{f: f, labels: map[string]bool{}, reason: map[string]string{}, typeOf: map[string]string{}, users: map[string]forge.Account{},
 		faults: map[string][]http.HandlerFunc{}, hits: map[string]int{}}
 	mux := http.NewServeMux()
 	for pattern, fn := range map[string]func(http.ResponseWriter, *http.Request, forge.Forge){
@@ -57,6 +60,7 @@ func newHub(t *testing.T, f *fake.Forge) *hub {
 		"POST /repos/{o}/{r}/issues/{n}/labels":          h.addLabels,
 		"DELETE /repos/{o}/{r}/issues/{n}/labels/{name}": h.removeLabel,
 		"POST /graphql":                                  h.graphql,
+		"GET /orgs/{o}/issue-types":                      h.issueTypes,
 		"GET /repos/{o}/{r}/releases":                    h.releases,
 		"POST /repos/{o}/{r}/releases":                   h.createRelease,
 		"GET /repos/{o}/{r}/releases/{id}":               h.release,
@@ -98,7 +102,7 @@ func newHub(t *testing.T, f *fake.Forge) *hub {
 func (h *hub) adapter(t *testing.T) *Forge {
 	t.Helper()
 	host, rest, _ := strings.Cut(h.f.Key(), "/")
-	a, err := New(t.Context(), Options{Host: host, Project: "o/" + rest, API: h.url,
+	a, err := New(t.Context(), Options{Host: host, Project: "o/" + rest, API: h.url, Types: h.types,
 		Token: func(_ context.Context, a forge.Account) (string, error) {
 			if a.ID == "" {
 				a = forge.Account{ID: "1", Login: "board"} // the fake's posting account
@@ -209,6 +213,24 @@ func (h *hub) patch(w http.ResponseWriter, r *http.Request, ff forge.Forge) {
 	var state, reason string
 	_ = json.Unmarshal(in["state"], &state)
 	_ = json.Unmarshal(in["state_reason"], &reason)
+	if v, ok := in["type"]; ok {
+		var name *string
+		_ = json.Unmarshal(v, &name)
+		h.mu.Lock()
+		known := name == nil || slices.Contains(h.kinds, *name)
+		switch {
+		case !known:
+		case name == nil:
+			delete(h.typeOf, is.Number)
+		default:
+			h.typeOf[is.Number] = *name
+		}
+		h.mu.Unlock()
+		if !known {
+			write(w, http.StatusUnprocessableEntity, map[string]any{"message": "Validation Failed", "errors": []any{map[string]string{"field": "type", "code": "invalid"}}})
+			return
+		}
+	}
 	for k, v := range in {
 		var s string
 		var logins []string
@@ -482,6 +504,10 @@ func (h *hub) issueJSON(ctx context.Context, is forge.Issue) map[string]any {
 	if r, ok := h.reason[is.Number]; ok {
 		m["state_reason"] = r
 	}
+	m["type"] = nil
+	if t, ok := h.typeOf[is.Number]; ok {
+		m["type"] = map[string]string{"name": t}
+	}
 	h.mu.Unlock()
 	if is.Status == "closed" {
 		m["closed_at"] = ts(cmp.Or(is.Changed["status"], is.Created))
@@ -595,4 +621,21 @@ func TestVisibility(t *testing.T) {
 			t.Errorf("%s: %s, %v", v, got, err)
 		}
 	}
+}
+
+// issueTypes lists the organization's issue types. A user's repository
+// has no organization: not found.
+func (h *hub) issueTypes(w http.ResponseWriter, _ *http.Request, _ forge.Forge) {
+	h.mu.Lock()
+	kinds := h.kinds
+	h.mu.Unlock()
+	if kinds == nil {
+		write(w, http.StatusNotFound, map[string]string{"message": "Not Found"})
+		return
+	}
+	items := []any{}
+	for i, k := range kinds {
+		items = append(items, map[string]any{"id": i + 1, "name": k})
+	}
+	write(w, http.StatusOK, items)
 }

@@ -1,0 +1,47 @@
+package app
+
+import (
+	"maps"
+	"testing"
+
+	"github.com/guilbep/git-board/conf"
+)
+
+// IssueTypes maps each kind's stored label to its GitHub type: flat kinds
+// are plain labels, [fields.kind] options namespaced; values names a type,
+// else the kind takes a capital. No issue-type target: none.
+func TestIssueTypes(t *testing.T) {
+	t.Parallel()
+	const forges = `
+[forges.gh]
+kind = "github"
+project = "o/r"
+sync = true
+[forges.gh.fields.kind]
+to = "issue-type"
+values = { feat = "Feature" }
+`
+	for _, c := range []struct {
+		name, text string
+		want       map[string]string
+	}{
+		{"flat", "[branches]\nkinds = { bug = \"bug\", feat = \"feat\" }\n" + forges, map[string]string{"bug": "Bug", "feat": "Feature"}},
+		{"options", "[fields.kind]\noptions = [\"bug\", \"feat\"]\n" + forges, map[string]string{"kind:bug": "Bug", "kind:feat": "Feature"}},
+		{"none", "[fields.kind]\noptions = [\"bug\"]\n[forges.gh]\nkind = \"github\"\nproject = \"o/r\"\n", nil},
+	} {
+		f, err := conf.Parse(conf.FileName, []byte(c.text))
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := ReadConfig(f, nil)
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if got := cfg.IssueTypes(cfg.Forges.List[0]); !maps.Equal(got, c.want) {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
+	if (*Config)(nil).IssueTypes(Config{}.Forges.ForgeOf("github.com/o/r")) != nil {
+		t.Error("a nil Config has types")
+	}
+}

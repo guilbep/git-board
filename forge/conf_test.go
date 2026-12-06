@@ -23,3 +23,38 @@ func TestCheckForgeWay(t *testing.T) {
 		}
 	}
 }
+
+// issue-type is GitHub's, for a select field, one field per forge, with
+// values that name each value's type, two values never the same type.
+func TestCheckIssueType(t *testing.T) {
+	t.Parallel()
+	fields := anyValue{"kind": "select", "prio": "select", "due": "date"}
+	check := func(kind string, m map[string]FieldMapping) error {
+		return checkMappings([]Table{{Name: "f", Kind: kind, Fields: m}}, fields)
+	}
+	if err := check("github", map[string]FieldMapping{"kind": {To: TargetIssueType, Values: map[string]string{"feat": "Feature"}}}); err != nil {
+		t.Errorf("kind to issue-type with values: %v", err)
+	}
+	for name, m := range map[string]map[string]FieldMapping{
+		"gitlab": {"kind": {To: TargetIssueType}},
+		"date":   {"due": {To: TargetIssueType}},
+		"two":    {"kind": {To: TargetIssueType}, "prio": {To: TargetIssueType}},
+		"same":   {"kind": {To: TargetIssueType, Values: map[string]string{"bug": "Bug", "fix": "bug"}}},
+	} {
+		kind := "github"
+		if name == "gitlab" {
+			kind = "gitlab"
+		}
+		if err := check(kind, m); err == nil {
+			t.Errorf("%s: no error", name)
+		}
+	}
+}
+
+// anyValue is a Fields that knows a field's type, and takes any value.
+type anyValue map[string]string
+
+func (f anyValue) Field(name string) (string, func(string) bool, bool) {
+	t, ok := f[name]
+	return t, func(string) bool { return true }, ok
+}

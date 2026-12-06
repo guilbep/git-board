@@ -294,6 +294,7 @@ func (b *Board) OpenForges(ctx context.Context, tables []forge.Table) ([]NamedFo
 		if !f.Sync {
 			continue
 		}
+		f.Types = b.Config.IssueTypes(f)
 		x, err := OpenForge(ctx, f)
 		if err != nil {
 			return nil, fmt.Errorf("forge %s: %w", f.Name, err)
@@ -316,11 +317,35 @@ var OpenForge = func(ctx context.Context, f forge.Table) (forge.Forge, error) {
 		if f.Host == "github.com" {
 			api = GitHubAPI
 		}
-		return github.New(ctx, github.Options{Project: f.Project, Host: f.Host, Login: f.Login, API: api})
+		return github.New(ctx, github.Options{Project: f.Project, Host: f.Host, Login: f.Login, API: api, Types: f.Types})
 	case "gitlab":
 		return gitlab.New(ctx, baseURL(f), f.Project, f.Login)
 	}
 	return nil, fmt.Errorf("kind %q: github or gitlab", f.Kind)
+}
+
+// IssueTypes are the GitHub issue type of each stored label of the field
+// whose home on f is the issue type (forge.TargetIssueType): bug, or
+// kind:bug, to the type that values names, else the value with a capital.
+// nil when no field lives there.
+func (c *Config) IssueTypes(f forge.Table) map[string]string {
+	if c == nil || c.Schema == nil || f.Kind != "github" {
+		return nil
+	}
+	for name, m := range f.Fields {
+		if m.To != forge.TargetIssueType {
+			continue
+		}
+		out := map[string]string{}
+		for _, v := range c.Schema.Fields[name].Options {
+			if v == "" {
+				continue
+			}
+			out[c.Schema.Label(name, v)] = cmp.Or(m.Values[v], strings.ToUpper(v[:1])+v[1:])
+		}
+		return out
+	}
+	return nil
 }
 
 // SyncsAssignees says whether the assignees live natively on the forge of
@@ -602,6 +627,7 @@ func (b *Board) SyncForges(ctx context.Context, way Way, run ForgeRun) (issuesyn
 			return false // a check holds them as a sync would: it says what Sync does
 		},
 	}
+	ctx = github.WithWarn(ctx, opt.Warn)
 	ctx = forge.WithWaits(ctx, func(w forge.Wait) {
 		see(SyncEvent{Forge: names[w.Forge], What: "waiting", Line: waitWords(w.Why, w.For)})
 	})

@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -57,6 +58,10 @@ type Options struct {
 	// set; else what git's credential helper holds for the host and the
 	// account's login.
 	Token func(ctx context.Context, a forge.Account) (string, error)
+	// Types are the issue type of each label that stands for one (bug:
+	// Bug), the field whose home is the issue type. Empty: the adapter
+	// never reads or writes a type.
+	Types map[string]string
 }
 
 // Forge is a GitHub project, through one account's token.
@@ -81,9 +86,17 @@ type shared struct {
 	mu     sync.Mutex
 	labels map[string]bool // the project's labels known to exist, in lower case
 	closed map[string]bool // each issue's state as last read or set, by number: closed or not
-	writes []time.Time     // the last hour's writes, for pacing
+	// typeOf and labelOf are Options.Types both ways, in lower case: a
+	// label's type, a type's label as Options spells it. typed is each
+	// issue's type as last read or set, by number, "" for none.
+	typeOf, labelOf map[string]string
+	typed           map[string]string
+	writes          []time.Time // the last hour's writes, for pacing
 
 	tagged taggedAnswers // GETs' answers by ETag (do)
+
+	orgMu sync.Mutex
+	org   map[string]string // the organization's issue types by name in lower case, read once (orgTypes)
 }
 
 // New is the project through the posting account's token.
@@ -140,6 +153,13 @@ func open(ctx context.Context, o Options) (*Forge, error) {
 			return http.ErrUseLastResponse // a moved issue is gone; and Go would turn a PATCH into a GET
 		}},
 		now: time.Now, sleep: sleep, labels: map[string]bool{}, closed: map[string]bool{},
+		typeOf: map[string]string{}, labelOf: map[string]string{}, typed: map[string]string{},
+	}
+	for _, l := range slices.Sorted(maps.Keys(o.Types)) { // sorted: one label per type, always the same
+		s.typeOf[strings.ToLower(l)] = o.Types[l]
+		if _, ok := s.labelOf[strings.ToLower(o.Types[l])]; !ok {
+			s.labelOf[strings.ToLower(o.Types[l])] = l
+		}
 	}
 	return &Forge{s: s, token: token}, nil
 }
@@ -432,6 +452,13 @@ func (f *Forge) ChangeLabels(ctx context.Context, issue forge.Ref, add, remove [
 			refused, why = append(refused, asked...), append(why, "github: #"+n+" is open, a close reason needs it closed")
 		}
 	}
+	add, typeRefused, err := f.changeType(ctx, issue, n, add, remove)
+	if err != nil {
+		return err
+	}
+	if len(typeRefused) > 0 {
+		refused, why = append(refused, typeRefused...), append(why, "github: #"+n+" refused the issue type")
+	}
 	path := f.s.repo + "/issues/" + n + "/labels"
 	left := false // a label left out, apart from the reason
 	if len(add) > 0 {
@@ -467,6 +494,113 @@ func (f *Forge) ChangeLabels(ctx context.Context, issue forge.Ref, add, remove [
 		return &forge.Refused{Values: refused, Why: strings.Join(why, ", ")}
 	}
 	return nil
+}
+
+// changeType writes the issue type that an added label stands for, and is
+// add without the labels it wrote as the type. A removed one clears the
+// type when the issue has that type. It still goes as a label, for an old
+// real label of that name. A label whose type the organization lacks
+// stays a label. refused are the labels of a refused type write.
+func (f *Forge) changeType(ctx context.Context, issue forge.Ref, n string, add, remove []string) (rest, refused []string, err error) {
+	typeOf := func(l string) string { return f.s.typeOf[strings.ToLower(l)] }
+	if !slices.ContainsFunc(slices.Concat(add, remove), func(l string) bool { return typeOf(l) != "" }) {
+		return add, nil, nil
+	}
+	org, err := f.orgTypes(ctx)
+	if err != nil {
+		return add, nil, err
+	}
+	cur, err := f.issueType(ctx, n)
+	if err != nil {
+		return add, nil, err
+	}
+	var write any // the type's name, nil to clear it
+	set := false
+	var asked []string
+	for _, l := range remove {
+		if t := typeOf(l); t != "" && strings.EqualFold(t, cur) {
+			set, asked = true, append(asked, l)
+		}
+	}
+	rest = slices.DeleteFunc(slices.Clone(add), func(l string) bool {
+		name, ok := org[strings.ToLower(typeOf(l))]
+		if ok {
+			write, set, asked = name, true, append(asked, l)
+		}
+		return ok
+	})
+	if name, _ := write.(string); !set || strings.EqualFold(name, cur) && cur != "" {
+		return rest, nil, nil
+	}
+	err = f.patch(ctx, issue, map[string]any{"type": write}, nil)
+	if errors.Is(err, forge.ErrRefused) {
+		return rest, asked, nil
+	}
+	if err != nil {
+		return rest, nil, err
+	}
+	name, _ := write.(string)
+	f.s.mu.Lock()
+	f.s.typed[n] = name
+	f.s.mu.Unlock()
+	return rest, nil, nil
+}
+
+// issueType is the issue's type as last read or set, else read now.
+func (f *Forge) issueType(ctx context.Context, n string) (string, error) {
+	f.s.mu.Lock()
+	t, ok := f.s.typed[n]
+	f.s.mu.Unlock()
+	if ok {
+		return t, nil
+	}
+	var gi ghIssue
+	if err := f.call(ctx, http.MethodGet, f.s.repo+"/issues/"+n, nil, &gi); err != nil {
+		return "", err
+	}
+	return gi.typeName(), nil
+}
+
+// orgTypes are the organization's issue types by name in lower case, read
+// once. A repository of a user has none. A token refused them is told
+// once (WithWarn), and the kinds stay labels.
+func (f *Forge) orgTypes(ctx context.Context) (map[string]string, error) {
+	f.s.orgMu.Lock()
+	defer f.s.orgMu.Unlock()
+	if f.s.org != nil {
+		return f.s.org, nil
+	}
+	owner, _, _ := strings.Cut(f.s.project, "/")
+	var ts []struct {
+		Name string `json:"name"`
+	}
+	err := f.call(ctx, http.MethodGet, f.s.api+"/orgs/"+url.PathEscape(owner)+"/issue-types", nil, &ts)
+	switch {
+	case errors.Is(err, forge.ErrNotFound): // a user's repository
+	case errors.Is(err, forge.ErrRefused):
+		warn(ctx, f.Key()+" cannot read the organization's issue types, so each kind stays a label: "+err.Error())
+	case err != nil:
+		return nil, err
+	}
+	f.s.org = map[string]string{}
+	for _, t := range ts {
+		f.s.org[strings.ToLower(t.Name)] = t.Name
+	}
+	return f.s.org, nil
+}
+
+type warnKey struct{}
+
+// WithWarn is ctx, through which the adapter tells warn what a run goes
+// on without, once: a token refused the organization's issue types.
+func WithWarn(ctx context.Context, warn func(string)) context.Context {
+	return context.WithValue(ctx, warnKey{}, warn)
+}
+
+func warn(ctx context.Context, msg string) {
+	if w, ok := ctx.Value(warnKey{}).(func(string)); ok && w != nil {
+		w(msg)
+	}
 }
 
 // SetAssignees sends the logins, as GitHub takes, and reads back what it
@@ -631,6 +765,9 @@ func (f *Forge) read(ctx context.Context, gis []ghIssue) ([]forge.Issue, error) 
 	f.s.mu.Lock()
 	for _, gi := range gis {
 		f.s.closed[strconv.Itoa(gi.Number)] = gi.State == "closed"
+		if len(f.s.typeOf) > 0 {
+			f.s.typed[strconv.Itoa(gi.Number)] = gi.typeName()
+		}
 	}
 	f.s.mu.Unlock()
 	for _, gi := range gis {
@@ -640,6 +777,10 @@ func (f *Forge) read(ctx context.Context, gis []ghIssue) ([]forge.Issue, error) 
 		}
 		is := gi.issue(t)
 		is.Partial = gi.Comments > 0
+		// the type reads as its label; a type with no label here is left out
+		if l := f.s.labelOf[strings.ToLower(gi.typeName())]; l != "" && !slices.ContainsFunc(is.Labels, func(x string) bool { return strings.EqualFold(x, l) }) {
+			is.Labels = append(is.Labels, l)
+		}
 		out = append(out, is)
 	}
 	return out, nil
@@ -978,6 +1119,14 @@ type ghIssue struct {
 	Updated     time.Time  `json:"updated_at"`
 	Closed      *time.Time `json:"closed_at"`
 	PullRequest *struct{}  `json:"pull_request"`
+	Type        *label     `json:"type"` // the issue type: its name, nil for none
+}
+
+func (gi ghIssue) typeName() string {
+	if gi.Type == nil {
+		return ""
+	}
+	return gi.Type.Name
 }
 
 type ghComment struct {

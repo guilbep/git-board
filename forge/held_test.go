@@ -40,3 +40,13 @@ func TestHeldRank(t *testing.T) {
 		t.Error("a written mapping to label does not win")
 	}
 }
+
+// A field whose home is the issue type keeps its label: the GitHub adapter
+// turns it into the type.
+func TestHeldIssueType(t *testing.T) {
+	t.Parallel()
+	fs := Forges{List: []Table{{Kind: "github", Host: "github.com", Fields: map[string]FieldMapping{"kind": {To: TargetIssueType}}}}}
+	if fs.Held(fieldTypes{"kind": "select"}, nil, "github.com/o/r", "kind:bug") {
+		t.Error("kind:bug is held off GitHub")
+	}
+}

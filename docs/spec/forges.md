@@ -101,6 +101,20 @@ query for the times REST doesn't give.
   `closed-as:` label also goes as a label, for an issue that carries a
   real label of that name. GitLab has no close reason: there `closed-as:`
   stays a plain label.
+- **A kind can be the issue type.** This needs the field's home `issue-type`
+  ([Where a field goes on a forge](../guide/configuration.md#where-a-field-goes-on-a-forge)).
+  Without it the adapter reads and writes no type and asks nothing more.
+  With it, an issue's `type` reads as its kind's label. A type with no
+  kind here, as Task, reads as nothing. An added kind label writes
+  `"type": "<name>"` in one `PATCH`, and no label. A removed one writes
+  `"type": null` when the issue has that type. It also goes as a label,
+  so an old real label of that name leaves at the next change of the
+  kind. A swap is one write. The adapter reads the organization's types
+  (`GET /orgs/{owner}/issue-types`) once per run, at the first kind it
+  writes. A kind whose type the organization lacks stays a label. A
+  repository of a user has no types, so there every kind stays a label.
+  A token refused the list (a 403) gives one warning, and the kinds stay
+  labels. A type write GitHub refuses (a 422) is refused for that label.
 - **When a field last changed,** for [the later change](sync.md#the-four-cases),
   comes from one GraphQL query per page of issues: the body's
   `lastEditedAt`, the last rename and the last reopening. A closed issue's

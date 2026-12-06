@@ -137,7 +137,7 @@ The spec (M1) holds the details; these are the choices it starts from.
 - Gitea;
 - mirroring git-board's review comments to GitHub pull requests (they stay
   in git-board);
-- the forges' own fields besides assignees: GitHub's issue types and
+- the forges' own fields besides assignees and GitHub's issue type:
   priority, GitLab's milestones, and the mode switches. They stay labels on
   every forge;
 - `link`, `unlink` and `take`;
