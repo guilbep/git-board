@@ -1,1 +1,1 @@
-{"clock":9,"ops":[{"kind":"comment","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796592428,"data":{"body":"Closed with pull request #153. Not started is the name before the first step, and a stray sign-off key gets a warning in lint and in Settings › The file. The empty spec gate stays as it is. Left: the warning does not show in the Cycle tab."}}]}
+{"clock":10,"ops":[{"kind":"change-labels","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796592428,"data":{"add":["status:done"],"remove":["status:backlog"]}}]}
