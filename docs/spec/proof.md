@@ -93,7 +93,12 @@ its line of the signers file names that namespace. The payload is in
   `<user.name>-<host>-<4 hex>`.
 - A clone fetches the other writers' refs into
   `refs/notes/remotes/<remote>/ci/*`, never with a `+` into its own
-  namespace.
+  namespace. The pull step of `git board sync` (and `git board pull`)
+  fetches them with `+refs/notes/ci/*:refs/notes/remotes/<remote>/ci/*`.
+- The push step of `git board sync` (and `git board push`) pushes only
+  `refs/notes/ci/<writer>`, with no `+`. A push that does not fast-forward
+  is a note of the run, never forced, and the sync does not fail.
+- A reader takes this clone's own ref before a fetched copy of it.
 - A write is a compare-and-swap. git-board copies the ref to a private
   ref under `refs/notes/ci-tmp/`, appends there, and runs
   `git update-ref refs/notes/ci/<writer> <new> <old>`. On a failure, it
@@ -112,6 +117,25 @@ its line of the signers file names that namespace. The payload is in
 4. Verify each line's signature against the base branch's signers file.
    Ignore a line that fails.
 5. Apply the rule of ADR 0001, section 6.
+
+With git and `ssh-keygen`, for one key and one writer:
+
+```sh
+git fetch origin '+refs/notes/ci/*:refs/notes/remotes/origin/ci/*'
+git for-each-ref --format='%(refname)' refs/notes/remotes/origin/ci/
+git notes --ref=refs/notes/remotes/origin/ci/<writer> show <key>
+line='v1 go-tests PASSED key=… sig=U1NI…'  # one line of that note
+git show origin/main:.allowed_signers > signers
+{ echo '-----BEGIN SSH SIGNATURE-----'
+  printf '%s\n' "${line##* sig=}" | fold -w 70
+  echo '-----END SSH SIGNATURE-----'; } > line.sig
+who=$(ssh-keygen -Y find-principals -s line.sig -f signers)
+printf 'git-board-ci/v1\n%s' "${line% sig=*}" |
+  ssh-keygen -Y verify -f signers -I "$who" -n git-board-ci -s line.sig
+```
+
+The last command prints `Good "git-board-ci" signature for <signer>` and
+exits 0 when the line holds. The payload has no newline at its end.
 
 `git board verify [commit]` runs the same steps.
 

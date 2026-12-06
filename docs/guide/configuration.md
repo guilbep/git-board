@@ -697,12 +697,17 @@ alice namespaces="git-board-ci" ssh-ed25519 AAAAC3Nza… alice@laptop
 
 `ssh-keygen -y -f ~/.ssh/id_ed25519` prints the key part. A line counts only when its signature verifies against this file, as read at the base branch. A signature made with another namespace (git's own commit signatures use `git`), a changed line, or a key the file doesn't list is dropped. Without the file nothing verifies, so nothing is proven.
 
-**The writer.** Each clone writes to its own ref, `refs/notes/ci/<writer>`. The writer name is `git config git-board.writer`, set on the first run to `<user.name>-<host>-<4 hex>`, so two clones of one person never share a ref; worktrees of one clone share it. A write is a compare-and-swap (`git update-ref <ref> <new> <old>`, retried), because `git notes append` alone loses lines when two worktrees write at once. A reader takes the union of `refs/notes/ci/*` and, for fetched results, `refs/notes/remotes/*/ci/*`. git-board doesn't push or fetch the notes yet. By hand:
+**The writer.** Each clone writes to its own ref, `refs/notes/ci/<writer>`. The writer name is `git config git-board.writer`, set on the first run to `<user.name>-<host>-<4 hex>`, so two clones of one person never share a ref; worktrees of one clone share it. A write is a compare-and-swap (`git update-ref <ref> <new> <old>`, retried), because `git notes append` alone loses lines when two worktrees write at once. A reader takes the union of `refs/notes/ci/*` and, for fetched results, `refs/notes/remotes/*/ci/*`.
+
+**The sync moves the notes.** With the cycle on, `git board sync`, `pull` and `push` move the proofs with the board. The pull step fetches every writer's ref into `refs/notes/remotes/<remote>/ci/*`. The push step pushes this clone's own `refs/notes/ci/<writer>`, through the same guards as the board's push. That push only fast-forwards. If the remote's copy has lines that this clone doesn't have, the sync tells you and goes on: git-board never forces it. With no proof on either side, the sync makes no ref and says nothing.
+
+A reviewer without git-board fetches the notes with one refspec:
 
 ```sh
-git push origin "refs/notes/ci/$(git config git-board.writer)"
-git fetch origin 'refs/notes/ci/*:refs/notes/remotes/origin/ci/*'
+git fetch origin '+refs/notes/ci/*:refs/notes/remotes/origin/ci/*'
 ```
+
+Then the reviewer verifies a line with git and `ssh-keygen` alone, as [Proof notes › A proof read by hand](../spec/proof.md#a-proof-read-by-hand) shows.
 
 Never run `git notes prune` on these refs: no object stands behind a content key, so prune would delete every result. And don't set `notes.rewriteRef` for them: a rebase must not copy a proof onto content it didn't prove (the key already carries a proof across a rebase that leaves the files alone).
 

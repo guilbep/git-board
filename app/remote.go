@@ -11,6 +11,7 @@ import (
 	"github.com/guilbep/git-board/domain/issues"
 	"github.com/guilbep/git-board/domain/issues/issuesync"
 	"github.com/guilbep/git-board/domain/releases"
+	"github.com/guilbep/git-board/domain/releases/proof"
 	"github.com/guilbep/git-board/forge"
 	"github.com/guilbep/git-board/kernel"
 	"github.com/guilbep/git-board/store/git"
@@ -131,6 +132,9 @@ func (b *Board) Pull(ctx context.Context, remote string) (string, error) {
 	if _, err := g.Fetch(ctx, remote, Kinds...); err != nil {
 		return "", err
 	}
+	if err := b.fetchProofs(ctx, remote); err != nil {
+		return "", err
+	}
 	if _, err := g.Merge(ctx, remote, Kinds...); err != nil {
 		return "", err
 	}
@@ -161,6 +165,9 @@ func (b *Board) Push(ctx context.Context, remote string) (string, error) {
 		}
 		return "", err
 	}
+	if note := b.pushProofs(ctx, remote); note != "" {
+		warn = strings.TrimPrefix(warn+"; "+note, "; ")
+	}
 	if remote != NumbersRemote {
 		return warn, nil
 	}
@@ -178,6 +185,44 @@ func (b *Board) Push(ctx context.Context, remote string) (string, error) {
 		return warn + "; " + note, nil
 	}
 	return warn + note, nil
+}
+
+// fetchProofs fetches every writer's proofs on remote into
+// refs/notes/remotes/<remote>/ci/* (ADR 0001, section 2). Nothing with
+// the cycle off. A remote with none fetches none, and says nothing.
+func (b *Board) fetchProofs(ctx context.Context, remote string) error {
+	if !b.CycleOn() {
+		return nil
+	}
+	if _, err := gitRun(ctx, b.Dir, "fetch", "--quiet", "--no-tags", remote, proof.FetchSpec(remote)); err != nil {
+		return fmt.Errorf("fetching the proofs from %s: %w", remote, err)
+	}
+	return nil
+}
+
+// pushProofs pushes this clone's own proofs, refs/notes/ci/<writer>, to
+// remote, never forced. Push calls it past its guards, the reset mark's
+// and the publish guard. A push that doesn't fast-forward, or fails, is
+// its note: the board was pushed, and the proofs go with the next sync.
+// Nothing with the cycle off or no proof written here.
+func (b *Board) pushProofs(ctx context.Context, remote string) (note string) {
+	if !b.CycleOn() {
+		return ""
+	}
+	writer := b.GitConfig(ctx, "git-board.writer")
+	if writer == "" {
+		return ""
+	}
+	if _, err := gitRun(ctx, b.Dir, "rev-parse", "--verify", "--quiet", proof.Ref(writer)); err != nil {
+		return ""
+	}
+	if _, err := gitRun(ctx, b.Dir, "push", "--quiet", remote, proof.PushSpec(writer)); err != nil {
+		if strings.Contains(err.Error(), "rejected") {
+			return fmt.Sprintf("proofs not pushed: %s's %s has lines this clone doesn't have, and it is never forced", remote, proof.Ref(writer))
+		}
+		return "proofs not pushed: " + NoCredentials(err.Error())
+	}
+	return ""
 }
 
 // publishGuard refuses a push of the board to remote that would publish
