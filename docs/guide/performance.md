@@ -150,6 +150,13 @@ why. It fails when a median is over its budget by more than
 `PERF_TOLERANCE` (15%), or when a budgeted benchmark didn't run, and
 writes `perf-results/report.md`. It takes about seven minutes.
 
+The report shows the mean and the standard deviation beside each median.
+The verdict is the median's, because one slow run does not move it. A
+standard deviation over 10% of the mean says that the measure was noisy:
+run it again before you believe a failure. To compare two builds, run
+them in turn on one machine, ten times each, and compare the means with
+their deviations. Times measured hours apart do not compare.
+
 | Benchmarks | |
 |---|---|
 | `surface/cli` | `Ls`, `LsFields`, `LsText`, `LsFirst` (no view), `LsTextFirst` (no index), `Show`, `Comment`, `Set`, `New` |
