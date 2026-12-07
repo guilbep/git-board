@@ -265,7 +265,8 @@ async function act(action: string, body: CycleActBody = {}): Promise<boolean> {
     stale.value = isStale(e);
     error.value = stale.value ? 'This issue changed meanwhile: nothing was written.' : message(e);
     // a refusal says the page is behind: read the cycle again, so the panel and the message agree
-    void getCycle(props.id).then((c) => emit('changed', c), () => {});
+    const id = props.id;
+    void getCycle(id).then((c) => id === props.id && emit('changed', c), () => {});
     return false;
   } finally {
     busy.value = false;
