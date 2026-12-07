@@ -94,7 +94,14 @@ files = ["web/**"]
 run = ["make", "compat"]
 files = ["**/*.go", "go.mod", "go.sum", "golden/**", "testdata/**"]
 
-# Slow suites: they run by name at the tests step.
-[cycle.tests.go]
-run = ["make", "race"]
-files = ["**/*.go", "go.mod", "go.sum"]
+# Slow suites: they run by name at the tests step. Each runs exactly the
+# command of a GitHub job (.github/workflows/ci.yml), and reads every
+# tracked file: any change makes its proof stale, as a run on GitHub would
+# see it. A pull request proven for a suite skips that job's run.
+[cycle.tests.ci]
+run = ["make", "ci"]
+files = ["**"]
+
+[cycle.tests.e2e]
+run = ["make", "web-e2e"]
+files = ["**"]

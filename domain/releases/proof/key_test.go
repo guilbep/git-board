@@ -70,3 +70,21 @@ func TestTouched(t *testing.T) {
 		t.Errorf("touched web: %v, want none", got)
 	}
 }
+
+// files = ["**"] is every tracked file, dotfiles and deep paths: a change
+// to a generated docs page makes the key another one.
+func TestKeyEverything(t *testing.T) {
+	t.Parallel()
+	dir := repo(t)
+	c1 := commit(t, dir, map[string]string{".allowed_signers": "s", "docs/spec/data-flow.html": "<p>1</p>", "a.go": "package a"})
+	all := Suite{Run: []string{"make", "ci"}, Files: []string{"**"}}
+	got, err := Files(ctx(t), dir, c1, all.Files)
+	if every, _ := Files(ctx(t), dir, c1, nil); err != nil || len(got) != 3 || len(every) != len(got) {
+		t.Fatalf("**: %v %v, want the 3 files", got, err)
+	}
+	k1, _ := Key(ctx(t), dir, c1, "ci", all)
+	c2 := commit(t, dir, map[string]string{"docs/spec/data-flow.html": "<p>2</p>"})
+	if k2, _ := Key(ctx(t), dir, c2, "ci", all); k2 == k1 || k1 == "" {
+		t.Errorf("a docs page changed, the key stayed %s", k1)
+	}
+}
