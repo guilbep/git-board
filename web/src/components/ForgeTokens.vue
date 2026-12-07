@@ -42,6 +42,12 @@
                 <button v-if="i === 0 && f.device" type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm ft-login" :disabled="busy || dev?.state === 'waiting'" @click="loginInBrowser(f.name)">
                   Log in with GitHub
                 </button>
+                <!-- the helper holds a token GitHub refuses, gh's login works:
+                     gh becomes the helper, so the stale entry stops mattering -->
+                <template v-if="t.source === ghOverHelper">
+                  <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm ft-login" :disabled="busy" data-testid="use-gh" @click="useGh(f.name)">Let git use gh's login</button>
+                  <div class="ft-note">It runs <code>gh auth setup-git</code>, which changes <code>~/.gitconfig</code> for {{ f.host }}: git then asks gh for the token.</div>
+                </template>
                 <!-- the same login, its token also able to write packages: docker is logged in to ghcr.io with it -->
                 <button v-if="i === 0 && f.device" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm ft-login" :disabled="busy || dev?.state === 'waiting'" title="For a release that pushes images to ghcr.io. It asks GitHub for the right to write packages, and replaces the login Docker has for ghcr.io." @click="loginInBrowser(f.name, true)">
                   Log in, and log Docker in to ghcr.io
@@ -96,7 +102,7 @@
 <script setup lang="ts">
 import GbDialog from '@/components/GbDialog.vue';
 import { onMounted, ref, watch } from 'vue';
-import { getForgeAuth, message, storeForgeToken, type ForgeAuth, type ForgeToken } from '@/api';
+import { getForgeAuth, message, storeForgeToken, useGhLogin, type ForgeAuth, type ForgeToken } from '@/api';
 import DeviceCode from '@/components/DeviceCode.vue';
 import { useDeviceLogin } from '@/devicelogin';
 import ForgesGuide from '@/components/ForgesGuide.vue';
@@ -155,6 +161,23 @@ async function store() {
     draft.value.token = ''; // not kept in the page
     adding.value = false;
     await load();
+    emit('changed');
+  } catch (e) {
+    error.value = message(e);
+  } finally {
+    busy.value = false;
+  }
+}
+
+// the row's source when git's credential helper holds a refused token
+// (forge/github FromGhOverA)
+const ghOverHelper = "git's credential helper holds a refused token, gh's login is used";
+async function useGh(forge: string) {
+  busy.value = true;
+  error.value = '';
+  try {
+    await useGhLogin(forge);
+    await load(true); // the row reads as the helper's token, checked
     emit('changed');
   } catch (e) {
     error.value = message(e);

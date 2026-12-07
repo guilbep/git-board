@@ -122,11 +122,7 @@ func ghToken(ctx context.Context, host string) string {
 	run, cancel := context.WithTimeout(ctx, forge.CredentialTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(run, gh, "auth", "token", "--hostname", host)
-	cmd.Env = slices.DeleteFunc(os.Environ(), func(kv string) bool {
-		k, _, _ := strings.Cut(kv, "=")
-		return k == "GH_TOKEN" || k == "GITHUB_TOKEN" || k == "GH_ENTERPRISE_TOKEN" || k == "GITHUB_ENTERPRISE_TOKEN"
-	})
-	cmd.Env = append(cmd.Env, "GH_PROMPT_DISABLED=1", "GH_NO_UPDATE_NOTIFIER=1")
+	cmd.Env = ghEnv()
 	cmd.WaitDelay = time.Second
 	out, err := cmd.Output()
 	t := ""
@@ -137,6 +133,43 @@ func ghToken(ctx context.Context, host string) string {
 		ghAnswers[key] = ghAnswer{token: t, at: time.Now()}
 	}
 	return t
+}
+
+// ghEnv is gh's environment: none of the token variables, so gh answers
+// its stored login, and no prompt.
+func ghEnv() []string {
+	env := slices.DeleteFunc(os.Environ(), func(kv string) bool {
+		k, _, _ := strings.Cut(kv, "=")
+		return k == "GH_TOKEN" || k == "GITHUB_TOKEN" || k == "GH_ENTERPRISE_TOKEN" || k == "GITHUB_ENTERPRISE_TOKEN"
+	})
+	return append(env, "GH_PROMPT_DISABLED=1", "GH_NO_UPDATE_NOTIFIER=1")
+}
+
+// SetupGit runs gh auth setup-git for host: git's credential helper for
+// host becomes gh, in ~/.gitconfig, so the helper's token is gh's login
+// from now on, also after the next gh auth login. Only a person's click
+// runs it (Settings › Sync › Tokens). 10 s at most. gh's answer from
+// before is forgotten.
+func SetupGit(ctx context.Context, host string) error {
+	gh, err := exec.LookPath("gh")
+	if err != nil {
+		return errors.New("gh is not on PATH")
+	}
+	if host == "" || strings.HasPrefix(host, "-") || strings.ContainsAny(host, "/\r\n\x00 ") {
+		return fmt.Errorf("bad host %q", host)
+	}
+	run, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(run, gh, "auth", "setup-git", "--hostname", host)
+	cmd.Env = ghEnv()
+	cmd.WaitDelay = time.Second
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("gh auth setup-git: %w: %s", err, strings.TrimSpace(string(out)))
+	}
+	ghMu.Lock()
+	clear(ghAnswers)
+	ghMu.Unlock()
+	return nil
 }
 
 // refused says whether GitHub answers 401 to token on api's /user, asked

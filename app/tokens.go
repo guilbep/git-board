@@ -191,6 +191,31 @@ func (b *Board) forgeNamed(ctx context.Context, name string) (forge.Table, error
 	return forges[i], nil
 }
 
+// SetupGit is gh auth setup-git for a host (github.SetupGit), which tests
+// replace.
+var SetupGit = github.SetupGit
+
+// UseGhLogin makes gh git's credential helper for forge name's host (gh
+// auth setup-git, in ~/.gitconfig): for a helper that holds a token GitHub
+// refuses while gh's login works. Only a person's click runs it.
+func (b *Board) UseGhLogin(ctx context.Context, name string) (forge.Table, error) {
+	f, err := b.forgeNamed(ctx, name)
+	if err != nil {
+		return f, err
+	}
+	if f.Kind != "github" {
+		return f, &Error{Class: Usage, Code: "invalid", Err: fmt.Errorf("forge %s is not on GitHub: gh's login is GitHub's", name)}
+	}
+	if err := SetupGit(ctx, f.Host); err != nil {
+		return f, err
+	}
+	tokensStored.Add(1) // the helper answers otherwise now
+	b.forges.mu.Lock()
+	clear(b.forges.tokens)
+	b.forges.mu.Unlock()
+	return f, nil
+}
+
 // StoreToken keeps login's token for f's host in git's credential helper
 // (git credential approve, the token on its input only).
 func StoreToken(ctx context.Context, f forge.Table, login, token string) error {

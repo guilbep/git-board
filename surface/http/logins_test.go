@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -79,5 +81,31 @@ func TestBadLogins(t *testing.T) {
 	})
 	if len(got) != 1 || got[0].Forge != "a" || got[0].State != "refused" || got[0].Source != "gh's login" {
 		t.Fatalf("badLogins = %+v", got)
+	}
+}
+
+// Use gh's login (7226651, step 8): a click runs gh auth setup-git for the
+// forge's host, with none of the token variables, and the page sends no
+// token. A forge that doesn't exist runs no gh.
+func TestUseGh(t *testing.T) {
+	bin := t.TempDir()
+	rec := filepath.Join(bin, "args")
+	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte("#!/bin/sh\necho \"$* GH_TOKEN=$GH_TOKEN GITHUB_TOKEN=$GITHUB_TOKEN\" >> "+rec+"\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("GH_TOKEN", "leak")
+	t.Setenv("GITHUB_TOKEN", "leak")
+	dir, _ := newBoard(t)
+	a := newAPI(t, dir)
+	want[forgeNameRes](t, a.do("POST", "/api/forges", map[string]any{"kind": "github", "url": "https://github.example.org/o/r", "name": "gh", "login": "bot", "sync": false}), http.StatusCreated)
+
+	got := want[tokenStored](t, a.do("POST", "/api/forges/gh/use-gh", nil), http.StatusOK)
+	if got.Host != "github.example.org" {
+		t.Fatalf("use-gh = %+v", got)
+	}
+	want[apiError](t, a.do("POST", "/api/forges/none/use-gh", nil), http.StatusNotFound)
+	if line := read(t, rec); line != "auth setup-git --hostname github.example.org GH_TOKEN= GITHUB_TOKEN=\n" {
+		t.Fatalf("gh ran with %q", line)
 	}
 }

@@ -138,6 +138,20 @@ func (s *Server) storeToken(ctx context.Context, r newToken) (Reply, error) {
 	return Reply{Status: http.StatusCreated, Body: tokenStored{Forge: r.Forge, Host: f.Host, Login: who}}, nil
 }
 
+// useGh is POST /api/forges/{name}/use-gh: gh becomes git's credential
+// helper for the forge's host (gh auth setup-git, which changes
+// ~/.gitconfig), on a click in the Tokens table. The page sends nothing
+// and sees no token. The server looks at the logins again after it.
+func (s *Server) useGh(ctx context.Context, r forgeReq) (Reply, error) {
+	f, err := board(ctx).UseGhLogin(ctx, r.Name)
+	if err != nil {
+		return Reply{}, on("forge", err)
+	}
+	s.log.Info("gh is git's credential helper now", "forge", r.Name, "host", f.Host)
+	go s.checkLogins(s.base, true)
+	return Reply{Status: http.StatusOK, Body: tokenStored{Forge: r.Name, Host: f.Host}}, nil
+}
+
 var errNoSync = errors.New("sync: true or false")
 
 // deviceLogin is the server's device flow (routes 62, 63): one at a

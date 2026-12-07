@@ -148,6 +148,12 @@ export function getDeviceLogin(): Promise<DeviceLogin> {
   return get('/api/forges/auth/device');
 }
 
+// gh becomes git's credential helper for the forge's host (gh auth
+// setup-git, which changes ~/.gitconfig): nothing sent, no token seen
+export function useGhLogin(forge: string): Promise<{ forge: string; host: string }> {
+  return send('POST', `/api/forges/${enc(forge)}/use-gh`);
+}
+
 // the server looks at the logins again, at most once a minute: the
 // answer comes as a sync event (GET /api/sync's logins)
 export function recheckLogins(): Promise<void> {
