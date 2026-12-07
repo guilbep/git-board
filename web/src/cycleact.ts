@@ -242,3 +242,11 @@ export function criteriaHow(c: Cycle): string {
 // criteriaHint is criteriaHow beside the description's editor, for an
 // issue the cycle finds no criteria in. '' otherwise.
 export const criteriaHint = (c: Cycle | null): string => (c && !c.evidence.criteria?.length && !c.evidence.no_criteria ? criteriaHow(c) : '');
+
+// reviewLine is the last review in one sentence: who, when (as the page
+// writes the time), at which commit, and the commits after it.
+export function reviewLine(r: LastReview, when: string): string {
+  const at = r.commit ? ` at ${short(r.commit)}` : '';
+  const after = r.after ? ` ${r.after} commit${r.after === 1 ? '' : 's'} came after.` : '';
+  return `${verdictWords(r.state)} by ${r.by} on ${when}${at}.${after}`;
+}

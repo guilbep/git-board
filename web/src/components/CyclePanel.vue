@@ -86,7 +86,7 @@
       </ul>
       <!-- the last verdict on the whole change, and what moved since -->
       <template v-if="kind === 6 && lastRev">
-        <p data-testid="cycle-last-review">{{ verdictWords(lastRev.state) }} by {{ lastRev.by }} on {{ day(lastRev.at) }}<template v-if="lastRev.commit"> at <code>{{ short(lastRev.commit) }}</code></template>.<template v-if="lastRev.after"> {{ lastRev.after }} commit{{ lastRev.after === 1 ? '' : 's' }} came after.</template></p>
+        <p data-testid="cycle-last-review">{{ reviewLine(lastRev, day(lastRev.at)) }}</p>
         <blockquote v-if="lastRev.body" class="gb-cyc-quote">{{ lastRev.body }}</blockquote>
         <p v-if="acting && lastRev.state === 'APPROVE' && lastRev.after === 0 && pr?.state === 'OPEN' && pr.can_merge && mergeMain" data-testid="cycle-next">Next: merge #{{ pr.number }}. Verify comes after the merge.</p>
       </template>
@@ -106,7 +106,7 @@
         <li v-for="k in suites" :key="k.name" :class="k.verdict === 'FAILED' ? 'is-failure' : ''">
           {{ k.name }}: {{ k.verdict ?? 'not run' }}<template v-if="k.signer">, signed by {{ k.signer }}</template>
           <template v-if="k.ci">, run on the forge</template>
-          <button v-if="acting && !k.proven && !k.ci" type="button" class="gb-linkbtn" :disabled="running" @click="runChecks([k.name])">{{ running ? 'A run is busy' : `Run ${k.name}` }}</button>
+          <button v-if="acting && !k.proven && !k.ci" type="button" class="gb-linkbtn gb-cyc-run" :disabled="running" @click="runChecks([k.name])">{{ running ? 'A run is busy' : `Run ${k.name}` }}</button>
         </li>
       </ul>
       <p v-if="runNote" class="gb-note" data-testid="run-note">{{ runNote }}</p>
@@ -230,7 +230,7 @@ import { checksEvent, proofChecks, suiteChecks, unproven } from '@/checksrun';
 import { onLive } from '@/live';
 import type { Cycle, CycleActBody } from '@/api/cycletypes';
 import type { IssueEvent } from '@/api/types';
-import { cells, controls, criteria, criteriaHow as criteriaHowOf, failed, forgeName, held, kindAt, lastReview, verdictWords, needsUpdate, noteStep, prLine, ranAtHead, reason, returnMoved, riskBy, short, testRule } from '@/cycleact';
+import { cells, controls, criteria, criteriaHow as criteriaHowOf, failed, forgeName, held, kindAt, lastReview, reviewLine, needsUpdate, noteStep, prLine, ranAtHead, reason, returnMoved, riskBy, short, testRule } from '@/cycleact';
 import { STEPS, linesLabel, listOf } from '@/cycle';
 import { safeHref } from '@/links';
 import GbIcon from '@/components/GbIcon.vue';
@@ -402,6 +402,7 @@ function startEdit() {
 .gb-cyc-form { display: grid; gap: var(--space-2); justify-items: start; }
 .gb-cyc-form textarea, .gb-cyc-form input { width: 100%; }
 .gb-cyc-select { width: auto; }
+.gb-cyc-run { margin-left: var(--space-2); }
 .gb-cyc-envs { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .gb-cyc-verify, .gb-cyc-proof, .gb-cyc-update { display: grid; gap: var(--space-2); }
 </style>

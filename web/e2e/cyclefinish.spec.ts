@@ -47,6 +47,7 @@ test('the base moved: the panel offers Update the branch, and says why it did no
   await expect(panel.getByRole('alert')).toContainText('not fetched from origin');
   await expect(panel.getByRole('group', { name: 'The files in conflict' })).toHaveCount(0);
   expect(errs).toEqual([]);
+  await page.unrouteAll({ behavior: 'ignoreErrors' }); // a read still in flight ends with the test
 });
 
 test('commits here that origin lacks: the panel counts them and offers Push the branch', async ({ page, request }) => {
@@ -66,6 +67,7 @@ test('commits here that origin lacks: the panel counts them and offers Push the 
   // origin is out of reach here: git's reason is said
   await expect(panel.getByRole('alert')).toContainText('not pushed to origin');
   expect(errs).toEqual([]);
+  await page.unrouteAll({ behavior: 'ignoreErrors' }); // a read still in flight ends with the test
 });
 
 // the e2e GitHub reports no checks: the cycle's read is given a pull
@@ -98,6 +100,7 @@ test('a failed check of the pull request: said in words, its run, Run it again, 
   await expect(merge).toBeEnabled();
   await expect(merge).toHaveClass(/epfl-btn-secondary/);
   expect(errs).toEqual([]);
+  await page.unrouteAll({ behavior: 'ignoreErrors' }); // a read still in flight ends with the test
 });
 
 test('the Review record: the last verdict, who, at which commit, and the commits after it', async ({ page, request }) => {
@@ -121,6 +124,7 @@ test('the Review record: the last verdict, who, at which commit, and the commits
   await expect(record.getByTestId('cycle-last-review')).toContainText('Approved by ');
   await expect(record.getByText('One test, one change: reads well.')).toBeVisible();
   expect(errs).toEqual([]);
+  await page.unrouteAll({ behavior: 'ignoreErrors' }); // a read still in flight ends with the test
 });
 
 test('the suites under the checks: each with its verdict, and Run <name> for one not proven', async ({ page, request }) => {
@@ -153,4 +157,5 @@ test('the suites under the checks: each with its verdict, and Run <name> for one
   await expect(page.getByRole('region', { name: 'The cycle' }).getByRole('alert')).toContainText('try again once they end');
   expect(asked).toEqual({ names: ['e2e'] });
   expect(errs).toEqual([]);
+  await page.unrouteAll({ behavior: 'ignoreErrors' }); // a read still in flight ends with the test
 });

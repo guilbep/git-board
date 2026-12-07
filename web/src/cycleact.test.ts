@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cells, controls, criteria, criteriaHint, failed, forgeName, held, kindAt, lastReview, needsUpdate, noteStep, prLine, ranAtHead, reason, returnMoved, riskBy, testRule } from './cycleact.ts';
+import { cells, controls, criteria, criteriaHint, failed, reviewLine, forgeName, held, kindAt, lastReview, needsUpdate, noteStep, prLine, ranAtHead, reason, returnMoved, riskBy, testRule } from './cycleact.ts';
 import type { Cycle, GatePR } from './api/cycletypes.ts';
 
 const stages = { ready: 'ready', in_progress: ['in-progress'], in_review: ['in-review'], validation: ['qa'], closing: 'done', criteria: ['Done when'], kinds: {}, guessed: false };
@@ -149,4 +149,11 @@ test('the headings hint: the configuration\'s names, only while the description 
   assert.equal(criteriaHint(cycle({ evidence: { criteria: ['it works'] } })), '');
   assert.equal(criteriaHint(cycle({ evidence: { no_criteria: true } })), '');
   assert.equal(criteriaHint(null), '');
+});
+
+test('the last review in one sentence, a space before the commits after it', () => {
+  const r = { by: 'ann', at: '', state: 'APPROVE' as const, commit: 'f3ad3a2aaaa', body: '', after: 1 };
+  assert.equal(reviewLine(r, 'today'), 'Approved by ann on today at f3ad3a2. 1 commit came after.');
+  assert.equal(reviewLine({ ...r, after: 2, state: 'REQUEST_CHANGES' }, 'today'), 'Changes requested by ann on today at f3ad3a2. 2 commits came after.');
+  assert.equal(reviewLine({ ...r, after: 0, commit: undefined } as never, 'today'), 'Approved by ann on today.');
 });
