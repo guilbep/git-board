@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cells, controls, criteria, held, kindAt, needsUpdate, noteStep, prLine, ranAtHead, reason, returnMoved, riskBy, testRule } from './cycleact.ts';
+import { cells, controls, criteria, failed, forgeName, held, kindAt, needsUpdate, noteStep, prLine, ranAtHead, reason, returnMoved, riskBy, testRule } from './cycleact.ts';
 import type { Cycle, GatePR } from './api/cycletypes.ts';
 
 const stages = { ready: 'ready', in_progress: ['in-progress'], in_review: ['in-review'], validation: ['qa'], closing: 'done', criteria: ['Done when'], kinds: {}, guessed: false };
@@ -122,4 +122,13 @@ test('Update the branch: the pull request conflicts or is behind, or the base ha
   assert.equal(at(null, 2), true);
   assert.equal(at({ state: 'MERGED' }, 2), false);
   assert.equal(needsUpdate(cycle({ behind: 2, evidence: {} })), false);
+});
+
+test('a failed check of the pull request: said with its forge, none once merged', () => {
+  const pr = { number: 7, url: 'https://github.com/o/r/pull/7', state: 'OPEN', checks: [{ name: 'e2e', state: 'failure', required: false, url: 'https://github.com/o/r/actions/runs/1' }, { name: 'lint', state: 'success', required: true }] } as GatePR;
+  assert.deepEqual(failed(pr).map((k) => k.name), ['e2e']);
+  assert.deepEqual(failed({ ...pr, state: 'MERGED' }), []);
+  assert.equal(forgeName(pr.url), 'GitHub');
+  assert.equal(forgeName('https://gitlab.example.org/o/r/-/merge_requests/3'), 'GitLab');
+  assert.equal(forgeName('https://git.example.org/o/r/pulls/3'), 'the forge');
 });

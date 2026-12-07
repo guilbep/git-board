@@ -13,7 +13,10 @@ import (
 // sees. A PR's Head is its head branch's name here, and Gate is set on
 // each read.
 
-var _ forge.Puller = (*Forge)(nil)
+var (
+	_ forge.Puller   = (*Forge)(nil)
+	_ forge.Rerunner = (*Forge)(nil)
+)
 
 // AddPR adds a pull request whose head branch is branch, and answers its
 // number. pr.Head is its head commit.
@@ -120,5 +123,21 @@ func (f *Forge) MergePR(_ context.Context, number int, sha string) error {
 		}
 		pr.State, pr.MergeCommit = "MERGED", sha
 		return nil
+	})
+}
+
+// RerunCheck runs a failed check again: the check whose URL is url turns
+// pending. No check has it: not found.
+func (f *Forge) RerunCheck(_ context.Context, url string) error {
+	return f.write(Write{Op: "rerun-check", Args: []string{url}}, func(p *project, _ int64) error {
+		for _, pr := range p.pulls {
+			for i, c := range pr.Checks {
+				if c.URL == url && url != "" {
+					pr.Checks[i].State = "pending"
+					return nil
+				}
+			}
+		}
+		return forge.ErrNotFound
 	})
 }

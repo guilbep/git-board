@@ -3,7 +3,7 @@
 // viewer (api.md route 50), the criteria to check at Verify, the PR's
 // line. v1's IssueStep and its Cycle* panels, lean. Pure: node runs
 // cycleact.test.ts.
-import type { Cycle, GatePR } from './api/cycletypes.ts';
+import type { Cycle, GateCheck, GatePR } from './api/cycletypes.ts';
 import { proofChecks } from './checksrun.ts';
 import { kindOf, listOf } from './cycle.ts';
 
@@ -197,3 +197,13 @@ export function needsUpdate(c: Cycle): boolean {
   if (!c.evidence.branch || pr?.state === 'MERGED' || pr?.state === 'CLOSED') return false;
   return pr?.mergeable === 'CONFLICTING' || pr?.merge_state === 'BEHIND' || (c.behind ?? 0) > 0;
 }
+
+// forgeName is the forge a pull request's URL is on, as a sentence names it.
+export function forgeName(url: string): string {
+  const host = /^https?:\/\/([^/]+)/.exec(url)?.[1] ?? '';
+  return host === 'github.com' ? 'GitHub' : host.includes('gitlab') ? 'GitLab' : 'the forge';
+}
+
+// failed are the pull request's checks that failed: each said in words
+// above Merge, with its run.
+export const failed = (pr: GatePR | null | undefined): GateCheck[] => (pr?.state === 'OPEN' ? pr.checks.filter((k) => k.state === 'failure') : []);

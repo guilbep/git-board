@@ -117,6 +117,7 @@ export interface CycleActBody {
   number?: number;
   title?: string;
   sha?: string;
+  check?: string; // rerun-check: the failed check's name
 }
 
 export interface CycleStages {

@@ -123,9 +123,15 @@
     <div v-if="pr && (acting || kind >= 5)" class="gb-cyc-pr" role="group" aria-label="Pull request">
       <a :href="safeHref(pr.url)" target="_blank" rel="noopener noreferrer">{{ prLine(pr) }}</a> {{ pr.title }}
       <ul v-if="pr.checks.length" class="gb-cyc-checks">
-        <li v-for="ch in pr.checks" :key="ch.name" :class="`is-${ch.state}`">{{ ch.name }}: {{ ch.state }}<template v-if="ch.required"> (required)</template></li>
+        <li v-for="ch in pr.checks" :key="ch.name" :class="`is-${ch.state}`"><a v-if="ch.url" :href="safeHref(ch.url)" target="_blank" rel="noopener noreferrer">{{ ch.name }}</a><template v-else>{{ ch.name }}</template>: {{ ch.state }}<template v-if="ch.required"> (required)</template></li>
       </ul>
       <p v-if="pr.waits.length" class="gb-note">Waits for {{ pr.waits.join(', ') }}.</p>
+      <!-- a failed check, in words above Merge: its run, and the run again -->
+      <div v-for="ch in acting ? redChecks : []" :key="'red' + ch.name" class="gb-cyc-actions" role="group" :aria-label="`The check ${ch.name} failed`">
+        <span data-testid="cycle-red">The check {{ ch.name }} failed on {{ forgeName(pr.url) }}.<template v-if="pr.can_merge"> The forge allows the merge all the same.</template></span>
+        <a v-if="ch.url" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :href="safeHref(ch.url)" target="_blank" rel="noopener noreferrer">Open the run</a>
+        <button v-if="ch.url" type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy" @click="act('rerun-check', { number: pr.number, check: ch.name })">Run it again</button>
+      </div>
       <div v-if="acting" class="gb-cyc-actions">
         <button v-if="pr.state === 'OPEN'" type="button" class="epfl-btn epfl-btn-sm" :class="mergeMain ? 'epfl-btn-primary' : 'epfl-btn-secondary'" :disabled="busy || !pr.can_merge" @click="act('merge', { number: pr.number, sha: pr.head })">Merge #{{ pr.number }}</button>
         <button v-if="pr.state === 'OPEN'" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :aria-expanded="editing" :disabled="busy" @click="startEdit">Edit</button>
@@ -208,7 +214,7 @@ import { checksEvent, proofChecks, unproven } from '@/checksrun';
 import { onLive } from '@/live';
 import type { Cycle, CycleActBody } from '@/api/cycletypes';
 import type { IssueEvent } from '@/api/types';
-import { cells, controls, criteria, held, kindAt, needsUpdate, noteStep, prLine, ranAtHead, reason, returnMoved, riskBy, short, testRule } from '@/cycleact';
+import { cells, controls, criteria, failed, forgeName, held, kindAt, needsUpdate, noteStep, prLine, ranAtHead, reason, returnMoved, riskBy, short, testRule } from '@/cycleact';
 import { STEPS, linesLabel, listOf } from '@/cycle';
 import { safeHref } from '@/links';
 import GbIcon from '@/components/GbIcon.vue';
@@ -269,7 +275,8 @@ const prTitle = ref('');
 const prBody = ref('');
 // the base moved past the branch: Update the branch is the main action, Merge is not
 const updatable = computed(() => needsUpdate(props.cycle));
-const mergeMain = computed(() => !updatable.value);
+const redChecks = computed(() => failed(pr.value));
+const mergeMain = computed(() => !updatable.value && !redChecks.value.length);
 // the files git could not merge alone, from the last Update the branch
 const conflicts = ref<string[]>([]);
 

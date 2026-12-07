@@ -67,3 +67,35 @@ test('commits here that origin lacks: the panel counts them and offers Push the 
   await expect(panel.getByRole('alert')).toContainText('not pushed to origin');
   expect(errs).toEqual([]);
 });
+
+// the e2e GitHub reports no checks: the cycle's read is given a pull
+// request with a failed one, as GitHub answers it
+const redPR = (head: string) => ({
+  number: 41, url: 'https://github.com/o/r/pull/41', state: 'OPEN', draft: false, title: 'E2E finish red', base: 'main', head, author: 'e2e',
+  decision: '', mergeable: 'MERGEABLE', merge_state: 'UNSTABLE', reviews: [], requested: [], can_merge: true, checking: false, waits: [],
+  checks: [{ name: 'e2e', state: 'failure', required: false, url: 'https://github.com/o/r/actions/runs/7/job/8' }, { name: 'lint', state: 'success', required: false }],
+});
+
+test('a failed check of the pull request: said in words, its run, Run it again, and Merge not the main action', async ({ page, request }) => {
+  const errs = errors(page);
+  await identity(request);
+  const made = await issue(request, 'E2E finish red', ['status=in-progress']);
+  const head = branchAt(`feat/${made.id.slice(0, 7)}-red`);
+  await page.route(`**/api/issues/${made.id}/cycle`, async (route) => {
+    const res = await route.fetch();
+    const c = await res.json();
+    c.evidence.pr = redPR(head);
+    await route.fulfill({ response: res, json: c });
+  });
+  await page.goto(`/#/issues/${made.id}`);
+  const pr = page.getByRole('region', { name: 'The cycle' }).getByRole('group', { name: 'Pull request' });
+  await expect(pr.getByRole('link', { name: 'e2e' })).toHaveAttribute('href', 'https://github.com/o/r/actions/runs/7/job/8');
+  const red = pr.getByRole('group', { name: 'The check e2e failed' });
+  await expect(red.getByTestId('cycle-red')).toHaveText('The check e2e failed on GitHub. The forge allows the merge all the same.');
+  await expect(red.getByRole('link', { name: 'Open the run' })).toHaveAttribute('href', 'https://github.com/o/r/actions/runs/7/job/8');
+  await expect(red.getByRole('button', { name: 'Run it again' })).toBeEnabled();
+  const merge = pr.getByRole('button', { name: 'Merge #41' });
+  await expect(merge).toBeEnabled();
+  await expect(merge).toHaveClass(/epfl-btn-secondary/);
+  expect(errs).toEqual([]);
+});

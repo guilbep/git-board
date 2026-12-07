@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -8,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/guilbep/git-board/domain/issues"
+	"github.com/guilbep/git-board/forge"
+	"github.com/guilbep/git-board/forge/fake"
 )
 
 // updateCase is a board whose issue's branch is on origin and behind its
@@ -162,5 +165,27 @@ func TestPushBranch(t *testing.T) {
 	}
 	if remote := gitT(t, dir, "ls-remote", "origin", "refs/heads/"+branch); !strings.HasPrefix(remote, head) {
 		t.Errorf("origin moved: %q", remote)
+	}
+}
+
+// Run it again: a failed check of the pull request runs again on the
+// forge, found by its name on the PR the forge answers.
+func TestRerunCheck(t *testing.T) {
+	t.Parallel()
+	dir, branch, id, b := updateCase(t, false)
+	f := fake.New("github.com/o/r")
+	b.PRs.Open = func(context.Context, *Board) (forge.Puller, error) { return f, nil }
+	run := "https://github.com/o/r/actions/runs/1/job/2"
+	n := f.AddPR(branch, forge.PR{Head: gitT(t, dir, "rev-parse", branch), Base: "dev", Mergeable: "MERGEABLE", MergeState: "UNSTABLE",
+		Checks: []forge.Check{{Name: "e2e", State: "failure", URL: run}, {Name: "lint", State: "success"}}})
+	if _, err := b.Act(t.Context(), CycleAct{Name: id, Action: "rerun-check", Number: n, Check: "lint"}); err == nil {
+		t.Error("a check that passed runs again")
+	}
+	v, err := b.Act(t.Context(), CycleAct{Name: id, Action: "rerun-check", Number: n, Check: "e2e"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pr := v.Evidence.PR; pr == nil || pr.Checks[0].State != "pending" || pr.Checks[0].URL != run {
+		t.Errorf("after the rerun: %+v", pr)
 	}
 }

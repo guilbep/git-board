@@ -30,7 +30,7 @@ import (
 var CycleActions = []string{
 	"no-criteria", "spec-verdict", "set-risk", "move-ready", "approve-plan", "return-plan", "start",
 	"ready-for-review", "review", "resolve", "to-validation", "verify", "check", "signoff",
-	"open-pull", "edit-pull", "merge", "refresh", "update-branch", "push-branch",
+	"open-pull", "edit-pull", "merge", "refresh", "update-branch", "push-branch", "rerun-check",
 }
 
 // CycleAct is one action on an issue's cycle; each action reads the
@@ -59,6 +59,7 @@ type CycleAct struct {
 	Number   int    // edit-pull, merge: the PR
 	Title    string // edit-pull: its title
 	SHA      string // merge: the head the page showed
+	Check    string // rerun-check: the failed check's name, on the PR Number
 }
 
 // ErrNotYours is an action whose step waits for someone else.
@@ -97,7 +98,7 @@ func (b *Board) Act(ctx context.Context, a CycleAct) (CycleView, error) {
 			return CycleView{}, err
 		}
 		return b.cycleRead(ctx, id, a.Me, true) // the branch moved on origin: its PR asked again
-	case "open-pull", "edit-pull", "merge":
+	case "open-pull", "edit-pull", "merge", "rerun-check":
 		err = b.pullAct(ctx, cur, a)
 	case "review", "resolve":
 		err = b.review(ctx, cur, a)
@@ -530,6 +531,22 @@ func (b *Board) pullAct(ctx context.Context, cur CycleView, a CycleAct) error {
 				return usagef("a merge needs the head commit shown (sha)")
 			}
 			if err := f.MergePR(ctx, a.Number, a.SHA); err != nil {
+				return forgeErr(err)
+			}
+			if pr, err = f.FindPR(ctx, l.Branch); err != nil {
+				return forgeErr(err)
+			}
+		case "rerun-check":
+			// the run's URL is the forge's, never the request's
+			i := slices.IndexFunc(pr.Checks, func(c forge.Check) bool { return c.Name == a.Check })
+			if i < 0 || pr.Checks[i].State != "failure" {
+				return usagef("#%d has no failed check %q", a.Number, a.Check)
+			}
+			r, ok := f.(forge.Rerunner)
+			if !ok {
+				return usagef("this forge does not run a check again from git-board: open the run")
+			}
+			if err := r.RerunCheck(ctx, pr.Checks[i].URL); err != nil {
 				return forgeErr(err)
 			}
 			if pr, err = f.FindPR(ctx, l.Branch); err != nil {
