@@ -38,7 +38,7 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           BASE: ${{ github.base_ref }}
-        run: git fetch --no-tags --depth=1 origin "+refs/heads/$BASE:refs/remotes/origin/$BASE" "+refs/notes/ci/*:refs/notes/remotes/origin/ci/*" || echo "no proofs fetched"
+        run: git fetch --no-tags --depth=1 origin "+refs/heads/${BASE}:refs/remotes/origin/${BASE}" "+refs/notes/ci/*:refs/notes/remotes/origin/ci/*" || echo "no proofs fetched"
 
       # proven=true ends the job. Anything else (not proven, no notes, no
       # signers file, verify failing) runs it whole.
@@ -88,7 +88,7 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           BASE: ${{ github.base_ref }}
-        run: git fetch --no-tags --depth=1 origin "+refs/heads/$BASE:refs/remotes/origin/$BASE" "+refs/notes/ci/*:refs/notes/remotes/origin/ci/*" || echo "no proofs fetched"
+        run: git fetch --no-tags --depth=1 origin "+refs/heads/${BASE}:refs/remotes/origin/${BASE}" "+refs/notes/ci/*:refs/notes/remotes/origin/ci/*" || echo "no proofs fetched"
 
       # proven=true ends the job. Anything else (not proven, no notes, no
       # signers file, verify failing) runs it whole.
