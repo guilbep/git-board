@@ -363,6 +363,9 @@ func (s *Service) SetStatus(ctx context.Context, name string, status Status) err
 // kind is written as its plain label, an assignee in any case once. It
 // answers the labels after.
 func (s *Service) ChangeLabels(ctx context.Context, name string, added, removed []string) ([]string, error) {
+	if err := s.gate(ctx, name, added); err != nil {
+		return nil, err
+	}
 	ctx, done, werr := s.writing(ctx)
 	if werr != nil {
 		return nil, werr
@@ -813,8 +816,10 @@ func (s *Service) Close(ctx context.Context, r CloseReq) (string, error) {
 }
 
 // apply sets an issue's status, its labels now labels, in a change of
-// its own (v1's fields.Apply), and answers the label it set.
+// its own (v1's fields.Apply), and answers the label it set. A close or
+// a reopen: no status gate holds it.
 func (s *Service) apply(ctx context.Context, id string, labels []string, status string) (string, error) {
+	ctx = Ungated(ctx)
 	r, err := s.Schema.Change(labels, Assignment{Field: "status", Value: status})
 	if err != nil {
 		return "", err
@@ -991,7 +996,7 @@ func (s *Service) RenameLabel(ctx context.Context, old, new string) (int, error)
 		if !slices.Contains(is.Labels, old) {
 			continue
 		}
-		if _, err := s.ChangeLabels(ctx, is.ID, []string{new}, []string{old}); err != nil {
+		if _, err := s.ChangeLabels(Ungated(ctx), is.ID, []string{new}, []string{old}); err != nil {
 			return n, fmt.Errorf("%s: %w (%d renamed before it)", is.ID[:7], err, n)
 		}
 		n++
@@ -1007,4 +1012,41 @@ func plurals(n int) string {
 		return ""
 	}
 	return "s"
+}
+
+type ungatedKey struct{}
+
+// Ungated is ctx with no status gate (Service.StatusGate): a write the
+// gate's owner makes itself, or one that moves no status on purpose.
+func Ungated(ctx context.Context) context.Context { return context.WithValue(ctx, ungatedKey{}, true) }
+
+// gate asks StatusGate about a status label among added, from the
+// issue's status now.
+func (s *Service) gate(ctx context.Context, name string, added []string) error {
+	if s.StatusGate == nil || ctx.Value(ungatedKey{}) != nil {
+		return nil
+	}
+	to := ""
+	for _, l := range added {
+		if v, ok := strings.CutPrefix(l, "status:"); ok {
+			to = v
+		}
+	}
+	if to == "" {
+		return nil
+	}
+	is, err := s.current(ctx, name)
+	if err != nil {
+		return err
+	}
+	from := ""
+	for _, l := range is.Labels {
+		if v, ok := strings.CutPrefix(l, "status:"); ok {
+			from = v
+		}
+	}
+	if from == to {
+		return nil
+	}
+	return s.StatusGate(ctx, is, from, to)
 }

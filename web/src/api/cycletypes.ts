@@ -50,7 +50,8 @@ export interface CycleEvidence {
   plan_branch?: string;
   plan_head?: string;
   plan?: CyclePlan;
-  plan_approval?: { by: string; commit?: string; at: string };
+  plan_approval?: { by: string; commit?: string; at: string; solo?: boolean }; // solo: a structural plan approved in a project of one person
+  plan_return?: { by: string; commit?: string; at: string; body: string }; // the plan's last send-back, plan:commit its head then
   plan_pr?: GatePR | null;
   tests?: { path: string; commit?: string }[];
   pr?: GatePR | null;
@@ -83,6 +84,7 @@ export interface Cycle {
   version?: string; // the issue's version: an action's If-Match (v2)
   body_version?: number; // the description's version: spec-verdict's on (v2)
   environments?: IssueEnv[]; // [release]'s, and whether each runs the issue's merged work (v2)
+  pushed?: boolean; // origin has the evidence branch: Open a pull request needs it
 }
 
 export interface IssueEnv {

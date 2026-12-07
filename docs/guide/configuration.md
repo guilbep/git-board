@@ -495,7 +495,7 @@ kinds = { bug = "bug", feat = "feat", perf = "perf", chore = "chore" }
 
 `[BUG](Equipment) Other equipment shows the wrong example (#2518)`, labeled `bug`, gives `bug/2518/1-other-equipment-shows-the-wrong-example`, and its second branch `bug/2518/2-…`. What git doesn't take in a branch name becomes `-`. The issue's head makes the branch from its plus (*Create*: `git branch --no-track` from the base, then `git push -u origin`, the server's checkout untouched, on a server listening on localhost only), or gives the commands to run yourself.
 
-A branch names an issue when its first number is the issue's number, with or without the project's prefix (`fix/vm-62-…`, `fix/62-…`, `2518-…`: its project number once the project numbers its issues, else a forge's), or when a word in it starts the issue's id (7 characters or more). Local branches and the remotes' (as last fetched) are listed.
+A branch names an issue when its first number is the issue's number, with or without the project's prefix (`fix/vm-62-…`, `fix/62-…`, `2518-…`: its project number once the project numbers its issues, else a forge's), or when its first id-like word starts the issue's id (7 characters or more, `abc1234/1-…`). Only that leading part counts. A number or an id later in the name names no issue: `dc39549/1-…-issue-7226651` is the branch of `dc39549`, not of `7226651`. Local branches and the remotes' (as last fetched) are listed.
 
 ## Experimental features
 
@@ -534,6 +534,18 @@ A name the list doesn't know is a warning, and ignored.
 **On or off.** The cycle is experimental: with `"cycle"` in [`[experimental] features`](#experimental-features), a board with a `[cycle]` table walks the cycle. Any of its keys, or a subtable such as `[cycle.signoffs]` alone, is enough, even an empty `[cycle]`. Turning the cycle off loses nothing: the cycle's comments, verdicts and sign-offs stay comments, and come back as the cycle's when it is on again.
 
 With the cycle on, an issue's page shows its **step** in the development cycle (docs/prd/cycle-protocol.md) above the description, in one box: the project's steps, a cell each, numbered in order (by default the seven, Intent, Risk, Plan, Tests, Code, Review and Verify: `steps`, below), the current step with its gate and whose turn it is, the issue's branches, the pull request with its checks (Open, Edit, Merge, Check again), the environments, and the controls the server offers the viewer now: Accept without criteria, the description's verdict, the risk class, the status moves, Approve the plan, Mark ready for review, the review, and at Verify the criteria's checks, a pasted run and the sign-off ([the web app](../rewrite/web.md)). The step is never stored: the server computes it on every read from the status and the evidence. The status is the floor (its stage gives the first step it can be at), and the evidence moves the step within that stage, never below it. Evidence that disagrees with the status shows after the line ("plan not approved"), it never makes another step.
+
+Each cell of the steps is a button. A click shows the record of that step below the bar:
+
+- **Intent:** the criteria with their checks, and the problems in the description.
+- **Risk:** the class, and who set it.
+- **Plan:** the plan file, its branch, its status and its text (**Read the plan**).
+- **Tests:** the test files, and the rule of step 4 for the kind of the issue.
+- **Code:** the commits with their lines, and the checks at the head.
+- **Review:** the pull request and its reviews.
+- **A sign-off step:** the runs and the sign-offs.
+
+A step not reached yet shows what exists for it. For example, the plan shows at Risk. The record of another step is read only. The current step keeps its controls. **Back to the current step** shows it again. A skipped or passed step says why, for example "Skipped: low risk" or "4 test files on the branch". A click on the note shows the step that it is about. When the description has no criteria, step 1 tells how to write them: a task list, or a list under one of the `criteria` headings. **Accept without criteria** is then a secondary button.
 
 ```toml
 [fields]
@@ -594,12 +606,19 @@ Each step's button moves the status, through the same edit as the status field:
 | Move to ready | the author, once the description lists a criterion | `ready` |
 | Approve v*N* (the verdict bar) | the `spec` role, once the description lists a criterion; set, it replaces Move to ready | `ready` |
 | Approve the plan | the `plan` role | the first `in-progress` |
+| Send back with a comment | the `plan` role, beside Approve the plan | no move: the comment goes on the issue, and the Plan record shows it, with whether the branch moved since |
 | Start work | the assignee, at low risk or once the plan is approved | the first `in-progress` |
 | Mark ready for review | the assignee, with a test, or at once when step 4 is skipped, once every check is proven at the branch's head (Tests and checks, below) | the first `in-review` |
 | Start verification | the assignee, once the PR is merged | the first `validation` |
 | Sign off | the status's role | the next `validation`, then the closing status |
 
-A card dragged on the board still moves the status: the step follows it, with a note when the evidence disagrees.
+A move of the status outside these buttons (the status control on the issue's page, a card dragged on the board, `git board set <id> status=…`) goes through the same gates. When the move goes forward over a gate that is not passed, nothing moves, and the answer gives the reason of the cycle, for example `the cycle holds the move to in-progress: the plan is not approved`. The gates are these:
+
+- **To in-progress:** the risk class is set, and the plan is approved (or the risk is low).
+- **To in-review:** the checks are proven at the head of the branch.
+- **Out of a validation status:** that status is signed off. With no validation status, in-review is signed off before the closing status.
+
+A move backward, or between two statuses of one stage, is free. Close and Reopen, and a status pulled from a GitHub Project, are not held. With the cycle off, nothing is held.
 
 The step reads:
 - **The status** (the `status` field).
@@ -632,7 +651,7 @@ Intent warns, naming the line, where the description reads differently from how 
 
 The card writes:
 - **Set the risk:** a field edit.
-- **Approve the plan:** a `plan:approve` comment. A structural plan is approved on its PR on GitHub instead.
+- **Approve the plan:** a `plan:approve` comment. A structural plan is approved on its PR on GitHub instead. When the board has one person, a structural plan is approved in the panel. The comment then says that nobody else reviewed it (`plan:solo`).
 - **Go on without criteria:** an `intent:criteria=none` comment, for an issue from before git-board that has none. Step 1 counts as done and Verify asks for the sign-off alone; criteria written later take over. With `[cycle] spec` set, only that role's holder presses it; without it, anyone.
 - **Post the run, and tick a criterion:** `verify:run` and `verify:criterion` comments, with the commit they were made at. A criterion's `[ ]` box in the description is ticked too: a tick, not a new version. An item with no box keeps the comment alone, since adding the box would be an edit.
 - **Sign off:** a `signoff:status` comment, then the next status. A sign-off needs a run at the branch's head, or a reason, written as `signoff:why`.

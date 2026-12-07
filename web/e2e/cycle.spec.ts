@@ -4,6 +4,7 @@
 // page's Review and Sign off land on working controls.
 import { expect, test } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { errors, identity, issue } from './board';
 
@@ -24,6 +25,75 @@ function pushedBranch(name: string) {
   return commit;
 }
 
+// a branch on origin holding a file at path, made with plumbing alone
+function pushedFile(name: string, path: string, text: string) {
+  const blob = execFileSync('git', ['hash-object', '-w', '--stdin'], { cwd: repo(), input: text }).toString().trim();
+  const env = { ...process.env, GIT_INDEX_FILE: join(tmpdir(), `e2e-index-${name.replace(/\W/g, '-')}`) };
+  const run = (...args: string[]) => execFileSync('git', args, { cwd: repo(), env }).toString().trim();
+  run('read-tree', 'HEAD');
+  run('update-index', '--add', '--cacheinfo', `100644,${blob},${path}`);
+  const commit = git('commit-tree', run('write-tree'), '-p', 'HEAD', '-m', 'a plan');
+  git('update-ref', `refs/heads/${name}`, commit);
+  git('update-ref', `refs/remotes/origin/${name}`, commit);
+}
+
+test('the step bar shows each step’s record: the plan before its step, a past step read only', async ({ page, request }) => {
+  const errs = errors(page);
+  await identity(request);
+  const made = await issue(request, 'E2E cycle records', ['status=ready']);
+  expect((await request.patch(`/api/issues/${made.id}`, { data: { body: '- [ ] it reads\n' } })).ok()).toBeTruthy();
+  const cyc = (await (await request.get(`/api/issues/${made.id}/cycle`)).json()) as { version: string; evidence: { stages?: { plans?: string } } };
+  const th = (await (await request.get(`/api/issues/${made.id}`)).json()) as { number?: string };
+  const plans = cyc.evidence.stages?.plans || 'docs/src/implementation-plans';
+  pushedFile(`feat/${made.id.slice(0, 7)}-records`, `${plans}/e2e-records-${made.id.slice(0, 7)}.md`, `---\nissue: ${th.number ?? made.id.slice(0, 7)}\nstatus: draft\n---\n\nRead every step.\n`);
+
+  await page.goto(`/#/issues/${made.id}`);
+  const panel = page.getByRole('region', { name: 'The cycle' });
+  await expect(panel.getByText('Step 2 · Risk')).toBeVisible();
+  await expect(panel.getByRole('button', { name: /^2 Risk$/ })).toHaveAttribute('aria-current', 'step');
+  // the plan's text, readable at Risk. Another step offers no action.
+  await panel.getByRole('button', { name: /^3 Plan$/ }).click();
+  const plan = panel.getByRole('group', { name: 'Plan: the record' });
+  await expect(plan.getByText('Read every step.')).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Low' })).toHaveCount(0);
+  await plan.getByRole('button', { name: 'Back to the current step' }).click();
+  await expect(panel.getByRole('button', { name: 'Low' })).toBeVisible();
+  // a past step: its record, read only. A click on the current step gives the actions back.
+  await panel.getByRole('button', { name: /^1 Intent$/ }).click();
+  await expect(panel.getByRole('group', { name: 'Intent: the record' }).getByText('it reads')).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Low' })).toHaveCount(0);
+  await panel.getByRole('button', { name: /^2 Risk$/ }).click();
+  await expect(panel.getByRole('button', { name: 'Low' })).toBeVisible();
+  expect(errs).toEqual([]);
+});
+
+test('the plan sent back with a comment, then approved', async ({ page, request }) => {
+  const errs = errors(page);
+  await identity(request);
+  const made = await issue(request, 'E2E cycle send back', ['status=ready']);
+  expect((await request.patch(`/api/issues/${made.id}`, { data: { body: '- [ ] it reads\n' } })).ok()).toBeTruthy();
+  const cyc = (await (await request.get(`/api/issues/${made.id}/cycle`)).json()) as { version: string; evidence: { stages?: { plans?: string } } };
+  const th = (await (await request.get(`/api/issues/${made.id}`)).json()) as { number?: string };
+  const plans = cyc.evidence.stages?.plans || 'docs/src/implementation-plans';
+  pushedFile(`feat/${made.id.slice(0, 7)}-back`, `${plans}/e2e-back-${made.id.slice(0, 7)}.md`, `---\nissue: ${th.number ?? made.id.slice(0, 7)}\nstatus: draft\n---\n\nOne line to change.\n`);
+  // the risk through the cycle's own action: the e2e board has no risk field of its own
+  const risk = await request.post(`/api/issues/${made.id}/cycle/set-risk`, { data: { risk: 'normal' }, headers: { 'If-Match': `"${cyc.version}"` } });
+  expect(risk.ok(), await risk.text()).toBeTruthy();
+
+  await page.goto(`/#/issues/${made.id}`);
+  const panel = page.getByRole('region', { name: 'The cycle' });
+  await expect(panel.getByText(/Step 3 · Plan/)).toBeVisible();
+  await panel.getByRole('button', { name: 'Send back with a comment' }).click();
+  await panel.getByLabel('What to change in the plan').fill('Say which line.');
+  await panel.getByRole('button', { name: 'Send back', exact: true }).click();
+  await expect(panel.getByTestId('plan-return')).toContainText('Sent back by');
+  await expect(panel.getByText('Say which line.')).toBeVisible();
+  await expect(panel.getByText(/Step 3 · Plan/)).toBeVisible();
+  await panel.getByRole('button', { name: 'Approve the plan' }).click();
+  await expect(panel.getByText(/Step 4 · Tests/)).toBeVisible();
+  expect(errs).toEqual([]);
+});
+
 test('the issue page walks the cycle: no criteria, the risk, the start', async ({ page, request }) => {
   const errs = errors(page);
   await identity(request);
@@ -31,6 +101,7 @@ test('the issue page walks the cycle: no criteria, the risk, the start', async (
   await page.goto(`/#/issues/${made.id}`);
   const panel = page.getByRole('region', { name: 'The cycle' });
   await expect(panel.getByText(/Step 1 · Intent/)).toBeVisible();
+  await expect(panel.getByText(/^Write the criteria in the description/)).toBeVisible();
   await panel.getByRole('button', { name: 'Accept without criteria' }).click();
   await expect(panel.getByText('Step 2 · Risk')).toBeVisible();
   await expect(page.getByText('Accepted without acceptance criteria')).toBeVisible();

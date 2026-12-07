@@ -120,7 +120,11 @@ func Gather(th issues.Thread, src Sources) (Input, error) {
 		case e.Kind != "comment" || m == nil:
 		case m["plan:approve"] != "":
 			if p := in.People["plan"]; p == "" || strings.EqualFold(p, by) {
-				in.PlanApproval = &Approval{By: by, Commit: m["plan:commit"], At: at}
+				in.PlanApproval = &Approval{By: by, Commit: m["plan:commit"], At: at, Solo: m["plan:solo"] != ""}
+			}
+		case m["plan:return"] != "":
+			if p := in.People["plan"]; p == "" || strings.EqualFold(p, by) {
+				in.PlanReturn = &Return{By: by, Commit: m["plan:commit"], At: at, Body: e.Body}
 			}
 		case m["signoff:status"] != "":
 			in.Signoffs = append(in.Signoffs, Signoff{Status: m["signoff:status"], By: by, Commit: m["signoff:commit"], Why: m["signoff:why"], At: at})
@@ -214,9 +218,11 @@ func gatherCode(src Sources, is issues.Issue, in *Input) error {
 		}
 	}
 
-	re := `^issue: *["']?([A-Za-z0-9]+-|#)?` + regexp.QuoteMeta(is.BareNumber()) + `["']? *$`
-	if is.BareNumber() == "" {
-		re = `^issue: *["']?` + PlanIssue(is)
+	// the id's first 7 characters, or longer, always: a plan named by the
+	// id stays found once a sync numbers the issue
+	re := `^issue: *["']?` + regexp.QuoteMeta(is.ID[:7])
+	if n := is.BareNumber(); n != "" {
+		re = `^issue: *["']?(([A-Za-z0-9]+-|#)?` + regexp.QuoteMeta(n) + `["']? *$|` + regexp.QuoteMeta(is.ID[:7]) + `)`
 	}
 	refs := make([]string, 0, len(in.Lanes)+2)
 	for _, l := range in.Lanes {

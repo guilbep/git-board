@@ -20,6 +20,12 @@ import (
 // writing, with origin's PRs on a fake forge.
 func cycleBoard(t *testing.T) (dir string, b *Board, f *fake.Forge) {
 	t.Helper()
+	return cycleBoardWith(t, "")
+}
+
+// cycleBoardWith is cycleBoard with more of the board file after its own.
+func cycleBoardWith(t *testing.T, more string) (dir string, b *Board, f *fake.Forge) {
+	t.Helper()
 	dir = t.TempDir()
 	origin := filepath.Join(t.TempDir(), "origin.git")
 	gitT(t, dir, "init", "-q", "-b", "dev")
@@ -34,7 +40,7 @@ base = "dev"
 
 [experimental]
 features = ["cycle"]
-`
+` + more
 	if err := os.WriteFile(filepath.Join(dir, ".git-board.toml"), []byte(toml), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -285,5 +291,93 @@ func TestCycleCommits(t *testing.T) {
 	want := []cycle.Commit{{SHA: head, Subject: "add a.txt", Added: 2, Removed: 1}}
 	if !slices.Equal(v.Evidence.Commits, want) {
 		t.Errorf("commits %+v, want %+v", v.Evidence.Commits, want)
+	}
+	// Open a pull request needs the branch on origin: the page says so
+	if v.Evidence.Branch != branch || v.Pushed {
+		t.Errorf("a local branch: branch %q, pushed %v", v.Evidence.Branch, v.Pushed)
+	}
+	gitT(t, dir, "push", "-q", "origin", branch)
+	gitT(t, dir, "fetch", "-q", "origin")
+	if v, err = b.Cycle(ctx, is.ID, ""); err != nil || !v.Pushed {
+		t.Errorf("pushed: %v, %v", v.Pushed, err)
+	}
+}
+
+// The plan sent back with a comment (dc39549): by who may approve it, the
+// status and the step stay, the Plan record reads the last return, and an
+// approval after it works as before.
+func TestReturnPlan(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	dir, b, _ := cycleBoardWith(t, "\n[roles]\nlead = \"bob\"\n\n[cycle]\nplan = \"lead\"\n")
+	is, err := b.Issues.New(ctx, issues.NewReq{Title: "Sent back", Body: "## Done when\n- one\n", Assign: []string{"status=ready", "risk=normal"}, Force: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gitT(t, dir, "switch", "-q", "-c", "feat/"+is.ID[:7]+"-back")
+	head := commitFile(t, dir, "docs/src/implementation-plans/back.md", "---\nissue: "+is.ID[:7]+"\nstatus: draft\n---\n# Plan\n")
+	gitT(t, dir, "switch", "-q", "dev")
+	if _, err := b.Act(ctx, CycleAct{Name: is.ID, Me: "carol", Action: "return-plan", Body: "Change line 2"}); Code(err) != "forbidden" {
+		t.Fatalf("return-plan by carol: %v", err)
+	}
+	if _, err := b.Act(ctx, CycleAct{Name: is.ID, Me: "bob", Action: "return-plan", Body: "  "}); Code(err) != "invalid" {
+		t.Fatalf("return-plan with no comment: %v", err)
+	}
+	v, err := b.Act(ctx, CycleAct{Name: is.ID, Me: "bob", Action: "return-plan", Body: "Change line 2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := v.Evidence.PlanReturn
+	if v.Step != 3 || v.Evidence.Status != "ready" || r == nil || r.By != "bob" || r.Body != "Change line 2" || r.Commit != head {
+		t.Fatalf("sent back: step %d status %q return %+v", v.Step, v.Evidence.Status, r)
+	}
+	if v, err = b.Act(ctx, CycleAct{Name: is.ID, Me: "bob", Action: "approve-plan"}); err != nil || v.Step != 4 || v.Evidence.PlanApproval == nil {
+		t.Fatalf("approved after: step %d, %+v, %v", v.Step, v.Evidence.PlanApproval, err)
+	}
+}
+
+// A structural plan in a project of one person is approved in the panel,
+// and says that nobody else reviewed it; with two people, the forge's
+// approval stays the gate (dc39549).
+func TestStructuralPlanSolo(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	dir, b, _ := cycleBoard(t)
+	is, err := b.Issues.New(ctx, issues.NewReq{Title: "Structural", Body: "## Done when\n- one\n", Assign: []string{"status=ready", "risk=structural"}, Force: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	commitFile(t, dir, "docs/src/implementation-plans/s.md", "---\nissue: "+is.ID[:7]+"\nstatus: draft\n---\n# Plan\n")
+	gitT(t, dir, "push", "-q", "origin", "dev")
+	v, err := b.Cycle(ctx, is.ID, "")
+	if err != nil || !v.Evidence.Solo || v.Waits.What != "approve the plan" || !slices.Equal(v.Actions, []string{"approve-plan"}) {
+		t.Fatalf("one person: %+v, %v", v.Cycle, err)
+	}
+	v, err = b.Act(ctx, CycleAct{Name: is.ID, Action: "approve-plan"})
+	if err != nil || v.Evidence.PlanApproval == nil || !v.Evidence.PlanApproval.Solo || v.Step != 4 {
+		t.Fatalf("approved alone: %+v, %v", v.Evidence.PlanApproval, err)
+	}
+	th, err := b.Issues.Show(ctx, is.ID)
+	if err != nil || !slices.ContainsFunc(th.Events, func(e issues.Event) bool {
+		return e.Body == "Plan approved. Nobody else reviewed it: the project has one person." && e.Meta["plan:solo"] == "1"
+	}) {
+		t.Errorf("the comment: %v", err)
+	}
+
+	// a second person: the forge's approval again
+	if _, err := b.People.New(ctx, "Ann", "ann@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	two, err := b.Issues.New(ctx, issues.NewReq{Title: "Structural two", Body: "## Done when\n- one\n", Assign: []string{"status=ready", "risk=structural"}, Force: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	commitFile(t, dir, "docs/src/implementation-plans/t.md", "---\nissue: "+two.ID[:7]+"\nstatus: draft\n---\n# Plan\n")
+	gitT(t, dir, "push", "-q", "origin", "dev")
+	if v, err = b.Cycle(ctx, two.ID, ""); err != nil || v.Evidence.Solo || v.Waits.What != "approve the plan’s gate on GitHub" || len(v.Actions) != 0 {
+		t.Fatalf("two people: %+v, %v", v.Cycle, err)
+	}
+	if _, err := b.Act(ctx, CycleAct{Name: two.ID, Action: "approve-plan"}); Code(err) != "invalid" || !strings.Contains(err.Error(), "on the forge") {
+		t.Fatalf("approve-plan with two people: %v", err)
 	}
 }

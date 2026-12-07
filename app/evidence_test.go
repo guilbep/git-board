@@ -198,3 +198,27 @@ func TestEvidenceKept(t *testing.T) {
 		t.Errorf("a packed branch deleted: branch %q", in.Branch)
 	}
 }
+
+// A plan found by the issue's id stays found once the issue has a number
+// (dc39549): a sync numbering the issue lost the plan mid-approval.
+func TestPlanByIDOnceNumbered(t *testing.T) {
+	t.Parallel()
+	dir, b := co2Board(t)
+	id := forgeIssue(t, b, 2520, "Numbered later (#2520)")
+	th, err := b.Issues.Show(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{id[:7], id[:12]} {
+		commitFile(t, dir, "docs/src/implementation-plans/by-id.md", "---\nissue: "+name+"\nstatus: draft\n---\n# Plan\n")
+		in, err := b.Evidence(t.Context(), th, "", nil, nil)
+		if err != nil || in.Plan == nil || in.Plan.Issue != name {
+			t.Errorf("issue: %s: plan %+v, %v", name, in.Plan, err)
+		}
+	}
+	// the number's forms still find it
+	commitFile(t, dir, "docs/src/implementation-plans/by-id.md", "---\nissue: CO2-2520\nstatus: draft\n---\n# Plan\n")
+	if in, err := b.Evidence(t.Context(), th, "", nil, nil); err != nil || in.Plan == nil {
+		t.Errorf("CO2-2520: plan %+v, %v", in.Plan, err)
+	}
+}

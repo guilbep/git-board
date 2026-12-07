@@ -133,6 +133,7 @@ func Open(ctx context.Context, dir string, o Options) (*Board, error) {
 		Issues: &issues.Service{Board: kb, Schema: schema, Avatars: people.Forge, Notice: o.Notice, Kept: &issues.KeptList{}, Records: &issues.KeptRecords{}, RecordRows: rows, Long: o.Server, Folder: ds.Folder(), Views: views, Held: cfg.Held,
 			GitHub: cfg.gitHubRepo()},
 		People: &people.Service{Board: kb, Avatars: people.Forge, SetMe: c.setMe}}
+	b.Issues.StatusGate = b.statusGate // the cycle's gates, when it is on
 	if o.Who {
 		b.Issues.Me, b.Issues.Avatars = kernel.ID(set.me), people.ParseAvatars(set.avatars)
 		b.People.Me, b.People.Avatars = b.Issues.Me, b.Issues.Avatars

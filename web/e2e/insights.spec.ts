@@ -8,7 +8,11 @@ test('Insights replays the history: the flow, the tiles, another field, the spri
   const errs = errors(page);
   await identity(request);
   const a = await issue(request, 'E2E insights started', ['status=ready', 'sprint=s1']);
-  expect((await request.patch(`/api/issues/${a.id}`, { data: { set: ['status=in-progress'] } })).ok()).toBeTruthy();
+  // the cycle holds a start with no risk class: a low one, through the cycle's own action
+  const risk = await request.post(`/api/issues/${a.id}/cycle/set-risk`, { data: { risk: 'low' }, headers: { 'If-Match': `"${a.version}"` } });
+  expect(risk.ok(), await risk.text()).toBeTruthy();
+  const started = await request.patch(`/api/issues/${a.id}`, { data: { set: ['status=in-progress'] } });
+  expect(started.ok(), await started.text()).toBeTruthy();
   expect((await request.patch(`/api/issues/${a.id}`, { data: { status: 'closed' } })).ok()).toBeTruthy();
   await issue(request, 'E2E insights waiting', ['status=backlog', 'prio=p1', 'sprint=s1']);
 

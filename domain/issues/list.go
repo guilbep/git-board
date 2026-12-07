@@ -36,6 +36,10 @@ type Service struct {
 	Folder string
 	// Views are .git-board.toml's, which an inbox follows by name.
 	Views map[string]View
+	// StatusGate, when set, may refuse a move of an issue's status from
+	// one value to another (the development cycle's gates). A context
+	// from Ungated skips it: the cycle's own actions, a close, a rename.
+	StatusGate func(ctx context.Context, is Issue, from, to string) error
 	// Writing, when set, brackets each write (a Markdown folder's).
 	Writing Writing
 	// GitHub is the board's github.com repository, owner/repo, from its
