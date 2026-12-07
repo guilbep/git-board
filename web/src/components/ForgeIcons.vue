@@ -2,10 +2,12 @@
      and 18): GitHub's or GitLab's icon each; nothing waiting, the bare
      icon; changes to send, a count with an up arrow; a sync running, a
      small badge. Each opens the forges: their links, their state in words,
-     the waiting changes. They go out at the next Sync (v1's one-issue sync
-     waits for v2's: docs/rewrite/api.md, POST /api/sync with issue). -->
+     the waiting changes, and this issue's own run (POST /api/sync with
+     issue): Send now when changes wait, Refresh for the forges' side. An
+     issue on no forge yet, with a forge that takes issues: one icon to
+     put it there. Waiting changes also go out at the next Sync. -->
 <template>
-  <span v-if="forges?.length" class="gb-hforges">
+  <span v-if="forges?.length || unplaced" class="gb-hforges">
     <GbPopover v-for="f in states" :key="f.forge.url" :label="f.state.label" title="On the forges" button-class="gb-icon-btn gb-forge-btn" align="right">
       <template #button>
         <GbIcon :name="f.state.kind === 'other' ? 'external' : f.state.kind" />
@@ -25,22 +27,45 @@
           {{ showWaiting ? 'Hide' : 'See' }} the {{ waiting.length }} waiting change{{ waiting.length === 1 ? '' : 's' }}
         </button>
         <WaitingChanges v-if="showWaiting" :changes="waiting" :forges="forges ?? []" @reveal="(id) => emit('reveal', id)" />
-        <p class="gb-pop-note">Waiting changes go out at the next <router-link to="/settings/sync">Sync</router-link>.</p>
       </template>
+      <div class="gb-pop-run">
+        <button v-if="waiting.length" type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="!!busy" @click="go('push')">
+          <GbIcon name="sync" small /> {{ busy === 'push' ? 'Sending…' : 'Send now' }}
+        </button>
+        <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="!!busy" @click="go('pull')">
+          <GbIcon name="sync" small /> {{ busy === 'pull' ? 'Refreshing…' : 'Refresh' }}
+        </button>
+      </div>
+      <p v-if="result" class="gb-pop-result" :class="{ 'is-err': result.err }" role="status">{{ result.text }}</p>
+      <LoginFix v-if="badLogin" :login="badLogin" class="epfl-btn epfl-btn-secondary epfl-btn-sm" @done="loadSync">Log in again</LoginFix>
+      <p v-if="waiting.length" class="gb-pop-note">Waiting changes go out at the next <router-link to="/settings/sync">Sync</router-link>.</p>
       <p v-else class="gb-pop-note">Nothing waits to go out. What changed on the forges comes in at the next <router-link to="/settings/sync">Sync</router-link>.</p>
+    </GbPopover>
+    <GbPopover v-if="!forges?.length && unplaced" label="Not on the forges yet" title="On the forges" button-class="gb-icon-btn gb-forge-btn" align="right">
+      <template #button><GbIcon name="upload" /></template>
+      <div class="gb-pop-run">
+        <button type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="!!busy" @click="go('push')">
+          <GbIcon name="upload" small /> {{ busy ? 'Putting it there…' : 'Put it on the forges' }}
+        </button>
+      </div>
+      <p v-if="result" class="gb-pop-result" :class="{ 'is-err': result.err }" role="status">{{ result.text }}</p>
+      <LoginFix v-if="badLogin" :login="badLogin" class="epfl-btn epfl-btn-secondary epfl-btn-sm" @done="loadSync">Log in again</LoginFix>
+      <p class="gb-pop-note">Not on the forges yet. The next <router-link to="/settings/sync">Sync</router-link> puts it there too.</p>
     </GbPopover>
   </span>
 </template>
 
 <script setup lang="ts">
 import { safeHref } from '@/links';
-import { computed, ref } from 'vue';
-import type { Forge, IssueEvent } from '@/api';
-import { forgeState } from '@/forgestate';
+import { computed, ref, watch } from 'vue';
+import { ApiError, message, startSync, type BadLogin, type Forge, type IssueEvent } from '@/api';
+import { forgeState, oneRunWords } from '@/forgestate';
 import { waitingChanges } from '@/history';
-import { syncStatus } from '@/sync';
+import { blockingLogin } from '@/logins';
+import { loadSync, syncStatus } from '@/sync';
 import GbIcon from '@/components/GbIcon.vue';
 import GbPopover from '@/components/GbPopover.vue';
+import LoginFix from '@/components/LoginFix.vue';
 import WaitingChanges from '@/components/WaitingChanges.vue';
 
 const props = defineProps<{ id: string; forges?: Forge[] | null | undefined; events: IssueEvent[] }>();
@@ -52,8 +77,52 @@ const running = computed(() => syncStatus.value?.run?.state === 'running');
 const states = computed(() => (props.forges ?? []).map((forge) => ({ forge, state: forgeState(forge, waitingFor(forge.name), { running: running.value }) })));
 const waiting = computed(() => waitingChanges(props.events));
 const showWaiting = ref(false);
+// a forge whose sync is on and that takes issues: GET /api/sync, which
+// the header reads already
+const unplaced = computed(() => !!syncStatus.value?.forges.some((f) => f.sync && f.way !== 'pull'));
+
+// this issue's run: the button that started it, the run's id once the
+// server answered, and how it ended, in words
+const busy = ref<'push' | 'pull' | ''>('');
+const mine = ref('');
+const sent = ref(0); // the changes that waited when it started
+const result = ref<{ text: string; err: boolean } | null>(null);
+const badLogin = ref<BadLogin | null>(null);
+
+async function go(way: 'push' | 'pull') {
+  busy.value = way;
+  result.value = null;
+  badLogin.value = null;
+  sent.value = waiting.value.length;
+  try {
+    mine.value = (await startSync({ scope: 'forges', way, issue: props.id })).id;
+    // a short run can end before this answer: its end is in the status
+    await loadSync();
+  } catch (e) {
+    busy.value = '';
+    result.value = { text: `Not synced: ${message(e)}`, err: true };
+    if (e instanceof ApiError && e.code === 'login') {
+      await loadSync();
+      badLogin.value = blockingLogin(syncStatus.value?.logins);
+    }
+  }
+}
+
+// the run's end: the header reads GET /api/sync again on each sync event
+watch(
+  () => syncStatus.value?.run,
+  (run) => {
+    if (!busy.value || !run || run.id !== mine.value || run.issue !== props.id || run.state === 'running') return;
+    busy.value = '';
+    result.value = { text: oneRunWords(run, sent.value), err: run.state === 'failed' || run.steps.some((s) => s.what === 'left' || s.what === 'held' || s.what === 'kept') };
+    emit('changed'); // the issue again: its count, its forges
+  },
+);
 </script>
 
 <style scoped>
 .gb-fnum { margin-left: .25rem; font-size: .8125rem; font-weight: 700; }
+.gb-pop-run { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem; }
+.gb-pop-result { margin: .5rem 0 0; font-size: .875rem; }
+.gb-pop-result.is-err { color: var(--danger-fg); }
 </style>

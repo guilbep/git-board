@@ -287,6 +287,7 @@ export interface SyncRun {
   current?: SyncStep; // the page's own: the last count heard
   report?: { created: number; updated: number; unchanged: number; posted: number; pushed: number; restored?: number };
   only?: SyncPart[]; // the parts it writes, empty for every one
+  issue?: string; // the one issue it syncs, its full id
   parts?: Partial<Record<SyncPart, SyncStep[]>>; // each part's issues, every one: GET /api/sync's alone
   error?: string;
 }

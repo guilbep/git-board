@@ -90,9 +90,13 @@ Off (`sync = false`), the forge is kept but stays out of it, until you switch it
 
 ## One issue
 
-In an issue's panel, On the forges lists each forge it is on, and its timeline marks what hasn't reached each forge yet:
+In the header of an issue, the icon of each forge opens a box. The box lists each forge the issue is on, and the changes that did not reach a forge yet. You can sync this one issue from there:
 
-- **Send now** sends its waiting changes, **Refresh from forges** gets the forges' own. Both check first, and ask before writing to a forge; the run then syncs only the forges that check read.
+- **Send now** sends the waiting changes of this issue. When changes wait, the button shows.
+- **Refresh** gets the changes that were made to this issue on the forges.
+- **Put it on the forges** creates the issue on the forges that sync. When the issue is on no forge yet, the upload icon shows this button.
+
+The run touches this issue alone, on every forge whose sync is on. Nothing of another issue moves. The guards of a whole sync apply: a login that a forge refused stops the run, a held field stays here, and nothing private goes to a public project. A forge that git-board never synced with gets no new issue without consent: a Sync in Settings › Sync asks for it. While the run goes, the button says so. When it ends, the box says what was sent or why not. The waiting changes also go out at the next Sync.
 
 An issue is linked to a forge issue once, by the sync, and stays so: linking by hand, unlinking and taking a forge's version are out of git-board's first version.
 

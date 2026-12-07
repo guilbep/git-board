@@ -1,7 +1,7 @@
 // Run with: node --test src/forgestate.test.ts
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { forgeKind, forgeState } from './forgestate.ts';
+import { forgeKind, forgeState, oneRunWords } from './forgestate.ts';
 
 const gitlab = { name: 'GitLab', url: 'https://gitlab.example.org/team/app/-/issues/1', number: '1' };
 const github = { name: 'GitHub', url: 'https://github.com/team/app/issues/2771', number: '2771' };
@@ -48,4 +48,23 @@ test('new there since the last sync: on its own, and beside a count', () => {
   assert.deepEqual(forgeState(gitlab, 0, { incoming: 3 }), { kind: 'gitlab', badge: 'count', n: 0, incoming: 3, label: 'GitLab #1: 3 new there since the last sync' });
   assert.equal(forgeState(gitlab, 6, { incoming: 1 }).label, 'GitLab #1: 6 changes wait to be sent, 1 new there since the last sync');
   assert.equal(forgeState(gitlab, 6, { incoming: 1, running: true }).badge, 'syncing');
+});
+
+const ended = (o: Partial<Parameters<typeof oneRunWords>[0]>) => oneRunWords({ state: 'done', way: 'push', steps: [], tallies: [], ...o }, 3);
+
+test("one issue's run, said: sent with the count, put on, refreshed, nothing", () => {
+  assert.equal(ended({ report: { created: 0, updated: 0, unchanged: 0, posted: 0, pushed: 1 } }), 'Sent: 3 changes.');
+  assert.equal(ended({ report: { created: 0, updated: 0, unchanged: 0, posted: 2, pushed: 0 } }), 'Put on 2 forges.');
+  assert.equal(ended({ way: 'pull', report: { created: 0, updated: 1, unchanged: 0, posted: 0, pushed: 0 } }), 'Refreshed: the forges’ changes came in.');
+  assert.equal(ended({ way: 'pull' }), 'Refreshed: nothing new on the forges.');
+  assert.equal(ended({}), 'Nothing to send: the forges have it all.');
+});
+
+test("one issue's run, refused: failed, left out, held, a field refused", () => {
+  assert.equal(ended({ state: 'failed', error: 'no token' }), 'Not synced: no token.');
+  assert.equal(ended({ steps: [{ forge: 'gh', what: 'left', line: 'posting account: 401' }] }), 'gh was left out: posting account: 401.');
+  assert.match(ended({ steps: [{ forge: 'gh', what: 'held', line: 'x' }] }), /^Not put on gh: .*needs consent/);
+  assert.match(ended({ steps: [{ forge: 'gh', what: 'kept', line: 'x' }] }), /^Kept off gh: .*not public/);
+  const refused = { what: 'warning: x', n: 1, examples: [{ what: 'warning', line: 'github.com/o/r refused labels "secret"' }] };
+  assert.equal(ended({ report: { created: 0, updated: 0, unchanged: 0, posted: 0, pushed: 1 }, tallies: [refused] }), 'Sent: 3 changes. Refused: github.com/o/r refused labels "secret".');
 });
