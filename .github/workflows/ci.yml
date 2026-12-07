@@ -126,14 +126,16 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
 
-      # the browser when the cache hasn't it, its system libraries always
-      # (they are not in the cache)
+      # the browser when the cache does not have it, with its system libraries.
+      # On a cache hit the libraries are not in the cache: the cached
+      # headless shell (what playwright.config.ts launches) is launched
+      # first, and apt installs them only when that launch fails.
       - if: steps.proof.outputs.proven != 'true' && steps.pw-cache.outputs.cache-hit != 'true'
         working-directory: web
         run: npx playwright install --with-deps --only-shell chromium
       - if: steps.proof.outputs.proven != 'true' && steps.pw-cache.outputs.cache-hit == 'true'
         working-directory: web
-        run: npx playwright install-deps chromium
+        run: node -e "require('@playwright/test').chromium.launch().then(b => b.close())" || npx playwright install-deps chromium
 
       - if: steps.proof.outputs.proven != 'true'
         run: make web-e2e
