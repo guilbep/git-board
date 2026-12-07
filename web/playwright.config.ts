@@ -20,8 +20,10 @@ process.env.E2E_PORT = String(port);
 process.env.E2E_DIR = join(tmpdir(), `git-board-e2e-${port}`); // serve.mjs's dirOf
 
 // the specs that run alone, after the others, one at a time: they count
-// the requests a page asks, and a busy machine changed the count (a change
-// event landing mid-load reloads a part)
+// the requests a page asks. budget.spec.ts asked GET /api/config twice on
+// /#/settings under a parallel load (a change event landing mid-load),
+// interactions.spec.ts missed its card in 5 s on a busy CI runner. To run
+// one of them by itself: npx playwright test budget.spec.ts --no-deps
 const alone = ['budget.spec.ts', 'interactions.spec.ts'];
 
 export default defineConfig({
