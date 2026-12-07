@@ -26,9 +26,9 @@ export default defineConfig({
   workers,
   use: { baseURL: `http://127.0.0.1:${port}`, browserName: 'chromium' },
   projects: [
-    // the longest file first, so it doesn't start last
-    { name: 'long', testMatch: 'storm.spec.ts' },
-    { name: 'parallel', testIgnore: ['storm.spec.ts', ...alone] },
+    // the longest files first, so they don't start last
+    { name: 'long', testMatch: ['storm.spec.ts', 'stormlive.spec.ts'] },
+    { name: 'parallel', testIgnore: ['storm.spec.ts', 'stormlive.spec.ts', ...alone] },
     ...(alone.length ? [{ name: 'alone', testMatch: alone, dependencies: ['long', 'parallel'], workers: 1 }] : []),
   ],
   webServer: {
