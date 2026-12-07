@@ -25,20 +25,20 @@ Each step is one or more commits on the branch of the issue. Each step names its
 5. **One pill in the header.** A refused or missing token shows a pill beside the Sync link. A click opens the login. A good login shows no pill. Test: a Playwright spec with a server that has a refused token.
 6. **The sync looks before it runs.** With a bad token, Sync and Check do not start. The box has the login button. After the login, the run starts by itself. Test: the same spec.
 7. **A token that goes bad later.** A 401 from a forge marks the token as bad at once. The page looks again each time the window gets the focus, so it sees a login made in a terminal. Test: a Go test for the mark, a web unit test for the focus.
-8. **Replace the stale entry.** The Tokens table offers "Replace it with gh's login" on a row whose helper token is refused. The button writes the token of `gh` into the credential helper. Test: a Go test with a fake helper.
+8. **Let git use the login of `gh`.** The Tokens table offers the button "Let git use gh's login" on a row whose helper token is refused. The button runs `gh auth setup-git` for the host. Its text says that the command changes `~/.gitconfig`. git-board runs the command only on that click. A copied token goes stale again at the next `gh auth login`, and this command removes the cause. Test: a Go test with a fake `gh` that records its arguments.
 9. **The command help names three sources.** `surface/cli/forgeauth.go` and `surface/cli/lint.go`. Test: `make compat`.
 
 ## What the plan leaves out
 
 - GitLab and `glab`. Issue 191c0b4c holds that work.
-- A call to `gh auth setup-git`. It changes the global file `~/.gitconfig`. No issue: git-board will not do that.
+- A silent call to `gh auth setup-git`. git-board runs it only from the button of step 8.
 - The ADR files. Issue 3bcf161e holds the rewrite.
 
 ## Risks
 
 - The login button uses the device flow of GitHub. The build has its OAuth App id (`forge/github/device.go`), so the button works on github.com. A GitHub Enterprise host has no device flow, and its one click is "Use gh's login" or "Add a token".
 - The check at startup costs one request for each account of each forge. Step 4 measures it against the page budgets.
-- Step 8 writes to the keychain of the user. It runs only on a click.
+- Step 8 changes the file `~/.gitconfig` of the user. It runs only on a click, and the button says so.
 
 ## Done
 
