@@ -461,3 +461,20 @@ func TestCommits(t *testing.T) {
 		t.Errorf("no log: %+v", got)
 	}
 }
+
+// A task list with no heading reads as the criteria: the issue's page
+// shows ten boxes, and Intent must not say there are none.
+func TestCriteriaFromATaskList(t *testing.T) {
+	desc := "Why.\n\n- [ ] one\n- [x] two\n\nAfter."
+	items, problems := Criteria(desc, defaultCriteria)
+	if len(items) != 2 || items[0] != "one" || items[1] != "two" || len(problems) != 0 {
+		t.Fatalf("items = %q, problems = %q", items, problems)
+	}
+	if got, ok := TickCriterion(desc, defaultCriteria, 0); !ok || !strings.Contains(got, "- [x] one") {
+		t.Fatalf("tick = %q, %v", got, ok)
+	}
+	// a plain list with no boxes stays a warning, not criteria
+	if items, problems := Criteria("Why.\n\n- one\n- two", defaultCriteria); len(items) != 0 || len(problems) != 1 {
+		t.Fatalf("plain list: items = %q, problems = %q", items, problems)
+	}
+}
