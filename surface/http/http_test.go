@@ -11,6 +11,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"sync"
 	"testing"
 
 	"github.com/guilbep/git-board/domain/issues"
@@ -36,10 +38,38 @@ func op(kind string, time int64, author kernel.ID, data string) kernel.Op {
 }
 
 // newBoard is a repository with a board: Ada, who writes, and three
-// issues, the first closed with a comment, the last deleted.
+// issues, the first closed with a comment, the last deleted. Each test
+// gets its own copy of one board made once per run: a copy costs a tenth
+// of the board's making.
 func newBoard(t testing.TB) (dir string, ids []kernel.ID) {
 	t.Helper()
+	boardTemplate.once.Do(func() {
+		boardTemplate.dir, boardTemplate.err = os.MkdirTemp("", "httpapi-board-")
+		if boardTemplate.err == nil {
+			boardTemplate.ids, boardTemplate.err = makeBoard(t, boardTemplate.dir)
+		}
+	})
+	if boardTemplate.err != nil {
+		t.Fatalf("the template board: %v", boardTemplate.err)
+	}
 	dir = t.TempDir()
+	if err := os.CopyFS(dir, os.DirFS(boardTemplate.dir)); err != nil {
+		t.Fatal(err)
+	}
+	return dir, slices.Clone(boardTemplate.ids)
+}
+
+// boardTemplate is newBoard's board, made once; TestMain removes it.
+var boardTemplate struct {
+	once sync.Once
+	dir  string
+	ids  []kernel.ID
+	err  error
+}
+
+// makeBoard makes newBoard's board in dir.
+func makeBoard(t testing.TB, dir string) (ids []kernel.ID, err error) {
+	t.Helper()
 	gitRun(t, "", "init", "-q", dir)
 	b := openKernel(t, dir)
 	defer b.Close()
@@ -68,10 +98,7 @@ func newBoard(t testing.TB) (dir string, ids []kernel.ID) {
 		t.Fatal(err)
 	}
 	gitRun(t, dir, "config", "board.me", string(a))
-	if err := os.WriteFile(filepath.Join(dir, ".git-board.toml"), []byte(boardToml), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	return dir, ids
+	return ids, os.WriteFile(filepath.Join(dir, ".git-board.toml"), []byte(boardToml), 0o644)
 }
 
 // openKernel opens the board at dir as another process would: its own
