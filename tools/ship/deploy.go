@@ -38,6 +38,7 @@ type Target struct {
 // t.Rollback, or t.Hotfix and env isn't the last). A target already running
 // t is left alone, so a Deploy that stopped half way is finished by the next.
 func (r *Runner) Deploy(ctx context.Context, env string, t Target) error {
+	ctx = withRun(ctx)
 	if err := r.Reconcile(ctx); err != nil {
 		return err
 	}
@@ -47,6 +48,7 @@ func (r *Runner) Deploy(ctx context.Context, env string, t Target) error {
 // DeployFollowed deploys the trunk's head to the followed environment, at
 // its dev version.
 func (r *Runner) DeployFollowed(ctx context.Context) error {
+	ctx = withRun(ctx)
 	env := r.Cfg.Followed()
 	if env == "" {
 		return errors.New("no environment follows the trunk")

@@ -59,6 +59,7 @@ type Status struct {
 // fetches the authority remote (branches, tags, release records) and each
 // config repo, once. It writes nothing.
 func (r *Runner) Status(ctx context.Context) (Status, error) {
+	ctx = withRun(ctx)
 	if err := r.fetch(ctx); err != nil {
 		return Status{}, err
 	}
@@ -144,11 +145,20 @@ func rows(ctx context.Context, dir string, b Book, envs []EnvState) ([]ReleaseRo
 }
 
 // configRepos opens each deploy target's config repo once, keyed by its URL,
-// and fetches it unless Offline.
+// and fetches it unless Offline: once per command's run (withRun).
 func (r *Runner) configRepos(ctx context.Context) (map[string]*ConfigRepo, error) {
+	rn := runOf(ctx)
+	if rn != nil {
+		rn.mu.Lock()
+		defer rn.mu.Unlock()
+	}
 	repos := map[string]*ConfigRepo{}
 	for _, t := range r.Cfg.Deploy {
 		if repos[t.Repo] != nil {
+			continue
+		}
+		if rn != nil && rn.repos[t.Repo] != nil {
+			repos[t.Repo] = rn.repos[t.Repo]
 			continue
 		}
 		c, err := OpenConfigRepo(ctx, r.CacheDir, t.Repo)
@@ -161,6 +171,9 @@ func (r *Runner) configRepos(ctx context.Context) (map[string]*ConfigRepo, error
 			}
 		}
 		repos[t.Repo] = c
+		if rn != nil {
+			rn.repos[t.Repo] = c
+		}
 	}
 	return repos, nil
 }

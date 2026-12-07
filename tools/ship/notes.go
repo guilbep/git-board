@@ -15,6 +15,7 @@ var ErrNoRecord = errors.New("has no release record")
 // record's notes; a yanked one says so. A tag without a record is left
 // out. It fetches unless Offline.
 func (r *Runner) Notes(ctx context.Context, all bool) (string, error) {
+	ctx = withRun(ctx)
 	st, err := r.Status(ctx)
 	if err != nil {
 		return "", err
@@ -36,16 +37,19 @@ func (r *Runner) Notes(ctx context.Context, all bool) (string, error) {
 // Yank marks tag's release as not to be used, with the reason, and pushes
 // the record. It fetches the records first; offline it refuses.
 func (r *Runner) Yank(ctx context.Context, tag, reason string) error {
+	ctx = withRun(ctx)
 	return r.editRecord(ctx, "a yank", tag, func(id string) error { return r.B.Yank(ctx, id, reason) })
 }
 
 // SetNotes replaces tag's release notes, as Yank does.
 func (r *Runner) SetNotes(ctx context.Context, tag, notes string) error {
+	ctx = withRun(ctx)
 	return r.editRecord(ctx, "a notes edit", tag, func(id string) error { return r.B.SetNotes(ctx, id, notes) })
 }
 
 // Comment adds message to tag's release conversation, as Yank does.
 func (r *Runner) Comment(ctx context.Context, tag, message string) error {
+	ctx = withRun(ctx)
 	return r.editRecord(ctx, "a comment", tag, func(id string) error { return r.B.Comment(ctx, id, message) })
 }
 
