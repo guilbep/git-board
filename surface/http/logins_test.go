@@ -96,6 +96,10 @@ func TestUseGh(t *testing.T) {
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("GH_TOKEN", "leak")
 	t.Setenv("GITHUB_TOKEN", "leak")
+	find, owner := app.FindToken, app.ForgeOwner // the look after it runs no gh
+	t.Cleanup(func() { app.FindToken, app.ForgeOwner = find, owner })
+	app.FindToken = func(context.Context, forge.Table, string) (string, error) { return "t", nil }
+	app.ForgeOwner = func(context.Context, forge.Table, string) (string, error) { return "bot", nil }
 	dir, _ := newBoard(t)
 	a := newAPI(t, dir)
 	want[forgeNameRes](t, a.do("POST", "/api/forges", map[string]any{"kind": "github", "url": "https://github.example.org/o/r", "name": "gh", "login": "bot", "sync": false}), http.StatusCreated)

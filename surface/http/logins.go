@@ -14,8 +14,8 @@ import (
 // The logins (7226651): what the server knows of each syncing forge's
 // posting token, from Check's own look (ForgeStatuses with check) at
 // startup, after a login, and on a page's focus, and from any 401 a forge
-// answers meanwhile. Only a bad login is kept: a good one and one the
-// server could not ask (no network) say nothing. GET /api/sync carries
+// answers meanwhile. Only a bad login is kept. A good one, and one the
+// server can't ask (no network), say nothing. GET /api/sync carries
 // them, and a change is a sync event, so a page asks nothing more.
 
 // Login is a forge's posting token that the forge refused, or that is
@@ -84,8 +84,14 @@ func (s *Server) lookAtLogins(ctx context.Context) {
 	h := s.boards.get()
 	list, err := h.b.ForgeStatuses(ctx, true)
 	s.boards.release(h)
-	if err != nil || ctx.Err() != nil {
+	if err != nil {
 		return // unknown: nothing is said
+	}
+	if ctx.Err() != nil { // timed out: unknown, but a later 401 finds its forge
+		s.logins.mu.Lock()
+		s.logins.forges = list
+		s.logins.mu.Unlock()
+		return
 	}
 	s.setLogins(ctx, list, badLogins(list))
 }
@@ -205,7 +211,7 @@ func (s *Server) loginBlocks(ctx context.Context, named []string) error {
 
 // recheckLogins is POST /api/logins/check: a page got the focus back, a
 // minute or more after it opened. The server looks again, in the
-// background, at most once a minute; the answer comes as a sync event.
+// background, at most once a minute. The answer comes as a sync event.
 func (s *Server) recheckLogins(ctx context.Context, _ none) (Reply, error) {
 	go s.checkLogins(context.WithoutCancel(ctx), false)
 	return Reply{Status: http.StatusAccepted}, nil

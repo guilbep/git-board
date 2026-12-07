@@ -161,6 +161,12 @@ func (s *Server) syncStatus(ctx context.Context, _ none) (syncRes, error) {
 	if err != nil {
 		return res, err
 	}
+	res.Logins = slices.DeleteFunc(res.Logins, func(l Login) bool { // a forge removed or switched off since the look
+		return !slices.ContainsFunc(tables, func(t forge.Table) bool { return t.Name == l.Forge && t.Sync })
+	})
+	if len(res.Logins) == 0 {
+		res.Logins = nil
+	}
 	for _, t := range tables {
 		res.Forges = append(res.Forges, forgeRes{Name: t.Name, Kind: t.Kind, Project: t.Project, Host: t.Host, Login: t.Login, Sync: t.Sync, Way: t.Direction(), Discovered: t.Discovered})
 	}
@@ -253,7 +259,7 @@ func (s *Server) startSync(ctx context.Context, r syncReq) (Reply, error) {
 	if err != nil {
 		return Reply{}, invalid("only", err)
 	}
-	if err := s.loginBlocks(ctx, r.Forges); err != nil { // a token known bad: the run would stop on it
+	if err := s.loginBlocks(ctx, r.Forges); err != nil { // a token known bad: the run stops on it
 		return Reply{}, err
 	}
 	if board(ctx).Syncing() { // this server's run, the CLI's, or another server's

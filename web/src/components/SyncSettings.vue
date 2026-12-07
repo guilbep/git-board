@@ -120,7 +120,7 @@
     <!-- a token the server knows bad (7226651): the run does not start;
          after the login, it starts by itself, once -->
     <p v-if="blocked" class="epfl-alert epfl-alert-danger" role="alert" data-testid="login-block">
-      <b>{{ blockWords(blocked.login) }}.</b> The {{ blocked.req.dry_run ? 'check' : 'sync' }} did not start: it would stop on forge {{ blocked.login.forge }}. It starts by itself once you are logged in.
+      <b>{{ blockWords(blocked.login) }}.</b> The {{ blocked.req.dry_run ? 'check' : 'sync' }} did not start, as it stops on forge {{ blocked.login.forge }}. It starts by itself once you are logged in.
       <LoginFix :login="blocked.login" class="epfl-btn epfl-btn-primary epfl-btn-sm" @done="loggedIn">{{ blocked.login.device ? `Log in with ${blocked.login.kind === 'github' ? 'GitHub' : blocked.login.kind}` : 'Add a token' }}</LoginFix>
     </p>
 
@@ -423,22 +423,17 @@ async function setWay(name: string, way: ForgeWay) {
   }
 }
 
-// a run held back by a bad login (GET /api/sync's logins), and whether a
-// login since asks it to start once the server sees the new token
+// a run held back by a bad login (GET /api/sync's logins): it starts
+// once the server sees a good login, from any login path
 const blocked = ref<{ login: BadLogin; req: SyncRequest } | null>(null);
-let retry = false;
-function loggedIn() {
-  retry = true;
-  void loadSync();
-}
+const loggedIn = () => void loadSync();
 watch(
   () => st.value?.logins,
   (logins) => {
     const b = blocked.value;
     if (!b || blockingLogin(logins, b.req.forges)) return;
     blocked.value = null;
-    if (retry) void start(b.req);
-    retry = false;
+    void start(b.req);
   },
 );
 

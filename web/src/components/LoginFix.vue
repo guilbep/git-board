@@ -1,6 +1,6 @@
 <!-- The one click for a bad login (7226651), in the header's pill and the
      Sync page's box: on a forge that logs in in the browser, the device
-     flow in a dialog; else Settings › Sync, at the Tokens table. -->
+     flow in a dialog. Elsewhere, Settings › Sync, at the Tokens table. -->
 <template>
   <button type="button" v-bind="$attrs" :title="title" @click="go"><slot /></button>
   <GbDialog v-if="login.device" v-model="open">

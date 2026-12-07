@@ -40,9 +40,8 @@ test('a refused token shows one pill, and its click logs in', async ({ page }) =
   const pill = page.getByTestId('login-pill');
   await expect(pill).toHaveText('GitHub: log in');
   await pill.click();
-  await expect(page.getByTestId('device').last()).toContainText('Logged in', { timeout: 15000 });
-  await page.keyboard.press('Escape');
-  await expect(pill).toHaveCount(0);
+  await expect(page.getByTestId('device').last()).toContainText('WXYZ-0001');
+  await expect(pill).toHaveCount(0, { timeout: 15000 }); // done: the server's good login takes the pill, and its dialog, away
   expect(s.runs).toEqual([]);
   expect(errs).toEqual([]);
 });
