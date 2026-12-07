@@ -1,1 +1,1 @@
-{"clock":16,"ops":[{"kind":"change-labels","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796676569,"data":{"add":["status:in-review"],"remove":["status:in-progress"]}}]}
+{"clock":17,"ops":[{"kind":"comment","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796676769,"data":{"body":"lgtm","meta":{"cycle:step":"review","review:commit":"70c4faa42315e7a4c7c80e5564ea7cef31cff879","review:pr":"github.com/guilbep/git-board#179","review:state":"APPROVE"}}}]}
