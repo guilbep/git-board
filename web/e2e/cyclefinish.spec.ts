@@ -99,3 +99,26 @@ test('a failed check of the pull request: said in words, its run, Run it again, 
   await expect(merge).toHaveClass(/epfl-btn-secondary/);
   expect(errs).toEqual([]);
 });
+
+test('the Review record: the last verdict, who, at which commit, and the commits after it', async ({ page, request }) => {
+  const errs = errors(page);
+  await identity(request);
+  const made = await issue(request, 'E2E finish review', ['status=in-progress']);
+  const branch = `feat/${made.id.slice(0, 7)}-review`;
+  const head = branchAt(branch);
+  const cyc = (await (await request.get(`/api/issues/${made.id}/cycle`)).json()) as { version: string };
+  const rev = await request.post(`/api/issues/${made.id}/cycle/review`, { data: { state: 'APPROVE', body: 'One test, one change: reads well.' }, headers: { 'If-Match': `"${cyc.version}"` } });
+  expect(rev.ok(), await rev.text()).toBeTruthy();
+  // the branch moves on after the review
+  const next = git('commit-tree', `${head}^{tree}`, '-p', head, '-m', 'after the review');
+  git('update-ref', `refs/heads/${branch}`, next, head);
+  git('update-ref', `refs/remotes/origin/${branch}`, next, head);
+  await page.goto(`/#/issues/${made.id}`);
+  const panel = page.getByRole('region', { name: 'The cycle' });
+  await panel.getByRole('button', { name: /^6 Review$/ }).click();
+  const record = panel.getByRole('group', { name: 'Review: the record' });
+  await expect(record.getByTestId('cycle-last-review')).toContainText(`at ${head.slice(0, 7)}. 1 commit came after.`);
+  await expect(record.getByTestId('cycle-last-review')).toContainText('Approved by ');
+  await expect(record.getByText('One test, one change: reads well.')).toBeVisible();
+  expect(errs).toEqual([]);
+});

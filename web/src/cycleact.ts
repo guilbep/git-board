@@ -207,3 +207,27 @@ export function forgeName(url: string): string {
 // failed are the pull request's checks that failed: each said in words
 // above Merge, with its run.
 export const failed = (pr: GatePR | null | undefined): GateCheck[] => (pr?.state === 'OPEN' ? pr.checks.filter((k) => k.state === 'failure') : []);
+
+export interface LastReview {
+  by: string;
+  at: string;
+  state: 'APPROVE' | 'REQUEST_CHANGES' | 'COMMENT';
+  commit?: string;
+  body: string;
+  after: number | null; // the branch's commits since, null when the commit is not on it
+}
+
+// lastReview is the last verdict on the whole change (a comment with
+// review:state), with the commits the branch has after the one it was
+// made at. null when no review was submitted.
+export function lastReview(c: Cycle, events: { kind: string; author: { name: string; login?: string }; at: string; body?: string; review?: { state?: string; commit?: string; path?: string } }[] | undefined): LastReview | null {
+  const e = (events ?? []).findLast((x) => x.kind === 'comment' && !!x.review?.state && !x.review.path);
+  if (!e?.review?.state) return null;
+  const commit = e.review.commit;
+  const i = commit ? (c.evidence.commits ?? []).findIndex((k) => k.sha === commit) : -1;
+  const after = commit && commit === c.evidence.head ? 0 : i >= 0 ? i : null;
+  return { by: e.author.login || e.author.name, at: e.at, state: e.review.state as LastReview['state'], ...(commit ? { commit } : {}), body: e.body ?? '', after };
+}
+
+// verdictWords is a review's state as a sentence says it.
+export const verdictWords = (s: string): string => ({ APPROVE: 'Approved', REQUEST_CHANGES: 'Changes requested', COMMENT: 'Commented' })[s] ?? s;

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cells, controls, criteria, failed, forgeName, held, kindAt, needsUpdate, noteStep, prLine, ranAtHead, reason, returnMoved, riskBy, testRule } from './cycleact.ts';
+import { cells, controls, criteria, failed, forgeName, held, kindAt, lastReview, needsUpdate, noteStep, prLine, ranAtHead, reason, returnMoved, riskBy, testRule } from './cycleact.ts';
 import type { Cycle, GatePR } from './api/cycletypes.ts';
 
 const stages = { ready: 'ready', in_progress: ['in-progress'], in_review: ['in-review'], validation: ['qa'], closing: 'done', criteria: ['Done when'], kinds: {}, guessed: false };
@@ -131,4 +131,15 @@ test('a failed check of the pull request: said with its forge, none once merged'
   assert.equal(forgeName(pr.url), 'GitHub');
   assert.equal(forgeName('https://gitlab.example.org/o/r/-/merge_requests/3'), 'GitLab');
   assert.equal(forgeName('https://git.example.org/o/r/pulls/3'), 'the forge');
+});
+
+test('the last review: who, when, at which commit, and the commits after it', () => {
+  const ev = { head: 'c3', commits: [{ sha: 'c3', subject: '', added: 0, removed: 0 }, { sha: 'c2', subject: '', added: 0, removed: 0 }, { sha: 'c1', subject: '', added: 0, removed: 0 }] };
+  const by = { name: 'Ann', login: 'ann' };
+  const rev = (state: string, commit: string, at = '2026-12-07T10:00:00Z') => ({ kind: 'comment', author: by, at, body: 'Reads well', review: { state, commit } });
+  const line = { kind: 'comment', author: by, at: '2026-12-07T12:00:00Z', body: 'here', review: { path: 'a.go', commit: 'c3' } };
+  assert.equal(lastReview(cycle({ evidence: ev }), []), null);
+  assert.deepEqual(lastReview(cycle({ evidence: ev }), [rev('REQUEST_CHANGES', 'c1'), rev('APPROVE', 'c2', '2026-12-07T11:00:00Z'), line]), { by: 'ann', at: '2026-12-07T11:00:00Z', state: 'APPROVE', commit: 'c2', body: 'Reads well', after: 1 });
+  assert.equal(lastReview(cycle({ evidence: ev }), [rev('APPROVE', 'c3')])?.after, 0);
+  assert.equal(lastReview(cycle({ evidence: ev }), [rev('APPROVE', 'gone')])?.after, null);
 });

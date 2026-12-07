@@ -40,7 +40,7 @@
         <button type="button" class="gb-linkbtn" @click="view(cycle.at)">Back to the current step</button>
       </p>
       <p v-if="passed" data-testid="cycle-reason">{{ passed }}</p>
-      <p v-else-if="!acting && !held(cycle, kind)">Nothing yet.</p>
+      <p v-else-if="!acting && !held(cycle, kind) && !(kind === 6 && lastRev)">Nothing yet.</p>
 
       <template v-if="kind === 1">
         <ul v-if="checks.length" class="gb-cyc-criteria" aria-label="The acceptance criteria">
@@ -84,6 +84,12 @@
         <li v-for="r in ev.runs ?? []" :key="'run' + r.at">Run by {{ r.by }}<template v-if="r.commit"> at <code>{{ short(r.commit) }}</code></template> on {{ day(r.at) }}</li>
         <li v-for="o in signoffs" :key="'so' + o.at">{{ o.status }} signed off by {{ o.by }} on {{ day(o.at) }}<template v-if="o.why">: {{ o.why }}</template></li>
       </ul>
+      <!-- the last verdict on the whole change, and what moved since -->
+      <template v-if="kind === 6 && lastRev">
+        <p data-testid="cycle-last-review">{{ verdictWords(lastRev.state) }} by {{ lastRev.by }} on {{ day(lastRev.at) }}<template v-if="lastRev.commit"> at <code>{{ short(lastRev.commit) }}</code></template>.<template v-if="lastRev.after"> {{ lastRev.after }} commit{{ lastRev.after === 1 ? '' : 's' }} came after.</template></p>
+        <blockquote v-if="lastRev.body" class="gb-cyc-quote">{{ lastRev.body }}</blockquote>
+        <p v-if="acting && lastRev.state === 'APPROVE' && !lastRev.after && pr?.state === 'OPEN' && pr.can_merge && mergeMain" data-testid="cycle-next">Next: merge #{{ pr.number }}. Verify comes after the merge.</p>
+      </template>
     </div>
 
     <!-- the base's checks at the head (ADR 0001), and the run of those not proven -->
@@ -171,6 +177,7 @@
         </div>
       </form>
       <form v-else-if="c.kind === 'review'" class="gb-cyc-form" aria-label="Review" @submit.prevent="review">
+        <p v-if="lastRev">Review again: your verdict replaces the last one.</p>
         <textarea v-model="text" class="epfl-input" rows="2" aria-label="Your review" placeholder="Explain the change in one line to approve it, or say what to change" />
         <div class="gb-cyc-actions">
           <select v-model="reviewState" class="epfl-input gb-cyc-select" aria-label="Your verdict">
@@ -178,7 +185,7 @@
             <option value="REQUEST_CHANGES">Request changes</option>
             <option value="COMMENT">Comment</option>
           </select>
-          <button type="submit" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy || !text.trim()">Submit the review</button>
+          <button type="submit" class="epfl-btn epfl-btn-sm" :class="approvedNext ? 'epfl-btn-secondary' : 'epfl-btn-primary'" :disabled="busy || !text.trim()">{{ lastRev ? 'Submit a new review' : 'Submit the review' }}</button>
         </div>
       </form>
       <div v-else-if="c.kind === 'verify'" class="gb-cyc-verify">
@@ -214,7 +221,7 @@ import { checksEvent, proofChecks, unproven } from '@/checksrun';
 import { onLive } from '@/live';
 import type { Cycle, CycleActBody } from '@/api/cycletypes';
 import type { IssueEvent } from '@/api/types';
-import { cells, controls, criteria, failed, forgeName, held, kindAt, needsUpdate, noteStep, prLine, ranAtHead, reason, returnMoved, riskBy, short, testRule } from '@/cycleact';
+import { cells, controls, criteria, failed, forgeName, held, kindAt, lastReview, verdictWords, needsUpdate, noteStep, prLine, ranAtHead, reason, returnMoved, riskBy, short, testRule } from '@/cycleact';
 import { STEPS, linesLabel, listOf } from '@/cycle';
 import { safeHref } from '@/links';
 import GbIcon from '@/components/GbIcon.vue';
@@ -277,6 +284,9 @@ const prBody = ref('');
 const updatable = computed(() => needsUpdate(props.cycle));
 const redChecks = computed(() => failed(pr.value));
 const mergeMain = computed(() => !updatable.value && !redChecks.value.length);
+// the last verdict on the whole change; after an approval at the head, Merge is next
+const lastRev = computed(() => lastReview(props.cycle, props.events));
+const approvedNext = computed(() => lastRev.value?.state === 'APPROVE' && !lastRev.value.after && !!pr.value?.can_merge && mergeMain.value);
 // the files git could not merge alone, from the last Update the branch
 const conflicts = ref<string[]>([]);
 
