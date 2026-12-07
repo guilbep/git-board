@@ -1,0 +1,164 @@
+package app
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+// The branch's own git writes from the cycle panel: Update the branch
+// merges the base into the issue's branch, Push the branch sends it to
+// origin. Neither rebases nor forces: a person with no terminal finishes
+// from the page, and nothing on origin is rewritten.
+
+// branchAct checks that the action names the issue's own branch, never
+// the base, and answers the branch and its base.
+func branchAct(cur CycleView) (branch, base string, err error) {
+	ev := cur.Evidence
+	switch {
+	case ev.Branch == "":
+		return "", "", usagef("no branch names this issue yet")
+	case ev.Base == "" || ev.Branch == ev.Base || "origin/"+ev.Branch == ev.Base:
+		return "", "", usagef("%s is the base branch: git-board does not change it", ev.Branch)
+	}
+	return ev.Branch, ev.Base, nil
+}
+
+// updateBranch fetches the base from origin and merges it into the
+// issue's branch: in the worktree that has the branch checked out, else
+// in a temporary one, the branch then moved with a compare-and-swap. On
+// a conflict the merge is aborted and the error names the files. Then it
+// pushes the branch, never forced.
+func (b *Board) updateBranch(ctx context.Context, cur CycleView) error {
+	branch, base, err := branchAct(cur)
+	if err != nil {
+		return err
+	}
+	base = strings.TrimPrefix(base, NumbersRemote+"/")
+	if _, err := gitNet(ctx, b.Dir, "fetch", NumbersRemote, "+refs/heads/"+base+":refs/remotes/"+NumbersRemote+"/"+base); err != nil {
+		return &Error{Class: Usage, Err: fmt.Errorf("%s not fetched from %s: %w", base, NumbersRemote, err)}
+	}
+	from := "refs/remotes/" + NumbersRemote + "/" + base
+	ref := "refs/heads/" + branch
+	old, err := gitRunIn(ctx, b.Dir, "", "rev-parse", "--verify", "-q", ref)
+	if err != nil { // only on origin: the branch starts here from origin's
+		if old, err = gitRunIn(ctx, b.Dir, "", "rev-parse", "--verify", "-q", "refs/remotes/"+NumbersRemote+"/"+branch); err != nil {
+			return usagef("no branch %s here or on %s", branch, NumbersRemote)
+		}
+		if _, err := gitRunIn(ctx, b.Dir, "", "update-ref", ref, old, ""); err != nil {
+			return err
+		}
+	}
+	if _, err := gitRunIn(ctx, b.Dir, "", "merge-base", "--is-ancestor", from, ref); err == nil {
+		return b.pushBranch(ctx, branch) // nothing to merge: origin may still lack it
+	}
+	wt, err := worktreeOf(ctx, b.Dir, ref)
+	if err != nil {
+		return err
+	}
+	if wt != "" {
+		if st, err := gitRunIn(ctx, wt, "", "status", "--porcelain", "--untracked-files=no"); err != nil {
+			return err
+		} else if st != "" {
+			return usagef("the worktree at %s has uncommitted changes: commit them, then update the branch", wt)
+		}
+		if err := merge(ctx, wt, from, base, branch, wt); err != nil {
+			return err
+		}
+		return b.pushBranch(ctx, branch)
+	}
+	// checked out nowhere: a temporary worktree, removed on every way out
+	tmp, err := os.MkdirTemp("", "git-board-update-")
+	if err != nil {
+		return err
+	}
+	tmp = filepath.Join(tmp, "wt")
+	defer func() {
+		_, _ = gitRunIn(context.WithoutCancel(ctx), b.Dir, "", "worktree", "remove", "--force", tmp)
+		_ = os.RemoveAll(filepath.Dir(tmp))
+	}()
+	if _, err := gitRunIn(ctx, b.Dir, "", "worktree", "add", "-q", "--detach", tmp, old); err != nil {
+		return err
+	}
+	if err := merge(ctx, tmp, from, base, branch, b.Dir); err != nil {
+		return err
+	}
+	head, err := gitRunIn(ctx, tmp, "", "rev-parse", "HEAD")
+	if err != nil {
+		return err
+	}
+	if _, err := gitRunIn(ctx, b.Dir, "", "update-ref", ref, head, old); err != nil {
+		return &Error{Class: Changed, Code: "changed", Err: fmt.Errorf("%s moved during the update: nothing was changed: %w", branch, err)}
+	}
+	return b.pushBranch(ctx, branch)
+}
+
+// merge merges from into the branch checked out in dir. On a conflict it
+// aborts, so nothing is left half done, and names the files; where is
+// the folder a person resolves them in.
+func merge(ctx context.Context, dir, from, base, branch, where string) error {
+	_, err := gitRunIn(ctx, dir, "", "merge", "--no-edit", "--no-ff", from)
+	if err == nil {
+		return nil
+	}
+	files, _ := gitRunIn(ctx, dir, "", "diff", "--name-only", "--diff-filter=U")
+	if _, merging := gitRunIn(ctx, dir, "", "rev-parse", "-q", "--verify", "MERGE_HEAD"); merging == nil {
+		_, _ = gitRunIn(context.WithoutCancel(ctx), dir, "", "merge", "--abort")
+	}
+	if files == "" {
+		return &Error{Class: Usage, Err: fmt.Errorf("git did not merge %s into %s: %w", base, branch, err)}
+	}
+	return &Error{Class: Usage, Code: "conflict", Err: fmt.Errorf("git cannot merge %s into %s alone. These files conflict and need a person's hands, in the worktree at %s:\n%s", base, branch, where, files)}
+}
+
+// worktreeOf is the worktree that has ref checked out, "" for none.
+func worktreeOf(ctx context.Context, dir, ref string) (string, error) {
+	out, err := gitRunIn(ctx, dir, "", "worktree", "list", "--porcelain")
+	if err != nil {
+		return "", err
+	}
+	path := ""
+	for line := range strings.SplitSeq(out, "\n") {
+		if p, ok := strings.CutPrefix(line, "worktree "); ok {
+			path = p
+		} else if line == "branch "+ref {
+			return path, nil
+		}
+	}
+	return "", nil
+}
+
+// pushBranch pushes the issue's branch to origin, never forced: a push
+// that is not a fast-forward is refused with git's reason.
+func (b *Board) pushBranch(ctx context.Context, branch string) error {
+	ref := "refs/heads/" + branch
+	if _, err := gitNet(ctx, b.Dir, "push", "--porcelain", NumbersRemote, ref+":"+ref); err != nil {
+		return &Error{Class: Usage, Err: fmt.Errorf("%s not pushed to %s: %w", branch, NumbersRemote, err)}
+	}
+	return nil
+}
+
+// gitNet runs git against a remote: a minute at most, and no prompt for
+// credentials (the server has no terminal).
+func gitNet(ctx context.Context, dir string, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
+	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	var out, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &stderr
+	if err := cmd.Run(); err != nil {
+		why := strings.TrimSpace(stderr.String() + "\n" + out.String())
+		if why == "" {
+			why = err.Error()
+		}
+		return "", errors.New(why)
+	}
+	return strings.TrimSpace(out.String()), nil
+}

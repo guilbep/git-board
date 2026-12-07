@@ -180,6 +180,7 @@ type Lane struct {
 	PR     *forge.PR  `json:"-"`
 	PRAt   time.Time  `json:"-"`
 	Ref    string     `json:"-"` // where git reads it: origin/<name> or <name>
+	Behind int        `json:"-"` // the base's commits it lacks
 }
 
 // LanePR is a lane's gate, as its chip says it.

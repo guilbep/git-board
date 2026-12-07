@@ -55,6 +55,9 @@ type CycleView struct {
 	// Pushed says origin has the evidence branch: Open a pull request
 	// needs it.
 	Pushed bool `json:"pushed"`
+	// Behind counts the base's commits the evidence branch lacks: Update
+	// the branch merges them in.
+	Behind int `json:"behind,omitempty"`
 	// Proof is the base's checks' verdicts at the head, at steps 5 and 6
 	// when the base declares checks: what Run the checks runs.
 	Proof *proof.GateResult `json:"proof,omitempty"`
@@ -118,7 +121,11 @@ func (b *Board) cycleRead(ctx context.Context, name, me string, force bool) (Cyc
 			in.Commits = cycle.Commits(string(out))
 		}
 	}
-	v := CycleView{Cycle: cycle.Compute(in), ID: string(th.ID), Version: string(th.Version), BodyVersion: BodyVersion(th), PRCheckedAt: in.PRAt}
+	behind := 0
+	if i := slices.IndexFunc(in.Lanes, func(l cycle.Lane) bool { return l.Branch == in.Branch }); i >= 0 {
+		behind = in.Lanes[i].Behind
+	}
+	v := CycleView{Behind: behind, Cycle: cycle.Compute(in), ID: string(th.ID), Version: string(th.Version), BodyVersion: BodyVersion(th), PRCheckedAt: in.PRAt}
 	v.Pushed = in.Branch != "" && b.onOrigin(ctx, in.Lanes, in.Branch)
 	// steps 5 and 6: a status moved by hand skips ready for review's gate,
 	// so the step says when the base's checks are not proven at the head

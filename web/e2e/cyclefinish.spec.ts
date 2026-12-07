@@ -1,0 +1,50 @@
+// The cycle's end from the page (3c197ac): a person with no agent and no
+// terminal finishes the issue. Update the branch when the base moved,
+// Push the branch when origin lacks commits, a failed check of the pull
+// request said in words with its run, the Review record, the suites.
+// The e2e origin (git@github.com:o/r.git) is never reached: a fetch or a
+// push refuses, and the page says why.
+import { expect, test } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
+import { join } from 'node:path';
+import { errors, identity, issue } from './board';
+
+const repo = () => join(process.env.E2E_DIR ?? '', 'repo');
+const git = (...args: string[]) =>
+  execFileSync('git', args, { cwd: repo(), env: { ...process.env, GIT_AUTHOR_NAME: 'E2E', GIT_AUTHOR_EMAIL: 'e2e@example.com', GIT_COMMITTER_NAME: 'E2E', GIT_COMMITTER_EMAIL: 'e2e@example.com' } })
+    .toString()
+    .trim();
+
+// a branch with a test file, made with plumbing alone (cycle.spec.ts's
+// pushedBranch): on origin as git knows it when pushed, else here alone
+function branchAt(name: string, pushed = true) {
+  const blob = execFileSync('git', ['hash-object', '-w', '--stdin'], { cwd: repo(), input: 'package x\n' }).toString().trim();
+  const tree = execFileSync('git', ['mktree'], { cwd: repo(), input: `${git('ls-tree', 'HEAD')}\n100644 blob ${blob}\tx_test.go\n` }).toString().trim();
+  const commit = git('commit-tree', tree, '-p', 'HEAD', '-m', 'a test');
+  git('update-ref', `refs/heads/${name}`, commit);
+  if (pushed) git('update-ref', `refs/remotes/origin/${name}`, commit);
+  return commit;
+}
+
+test('the base moved: the panel offers Update the branch, and says why it did not', async ({ page, request }) => {
+  const errs = errors(page);
+  await identity(request);
+  const made = await issue(request, 'E2E finish update', ['status=in-progress']);
+  branchAt(`feat/${made.id.slice(0, 7)}-update`);
+  // the base moves by one commit with the same tree: the working tree stays clean
+  const base = git('rev-parse', 'HEAD');
+  const moved = git('commit-tree', 'HEAD^{tree}', '-p', 'HEAD', '-m', 'the base moved');
+  git('update-ref', 'HEAD', moved, base);
+  try {
+    await page.goto(`/#/issues/${made.id}`);
+    const panel = page.getByRole('region', { name: 'The cycle' });
+    const update = panel.getByRole('group', { name: 'Update the branch' });
+    await expect(update.getByTestId('cycle-update')).toContainText('Update the branch merges');
+    await update.getByRole('button', { name: 'Update the branch' }).click();
+    // origin is out of reach here: the fetch refuses, and the page says so
+    await expect(panel.getByRole('alert')).toContainText('not fetched from origin');
+  } finally {
+    git('update-ref', 'HEAD', base, moved);
+  }
+  expect(errs).toEqual([]);
+});

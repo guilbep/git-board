@@ -644,6 +644,7 @@ action reads. It answers the read (49) after it, and its `ETag`.
 | `check` | `{index}` | one criterion checked (`verify:criterion`), its box ticked in the description |
 | `signoff` | `{why}` | the sign-off of the validation status (`signoff:status`), then the next one or the closing status, which closes the issue. Refused (`invalid`) without a run at the head, or once merged on a base declaring checks, without their proof at the merge, unless `why` overrides |
 | `refresh` | | nothing: the PRs asked of the forge now |
+| `update-branch` | | fetches the base from origin and merges it into the issue's branch, never a rebase: in the worktree that has the branch checked out (refused when it has uncommitted changes), else in a temporary one, the branch then moved with a compare-and-swap. Then a plain push. On a conflict the merge is aborted and `invalid` names the reason, then the files one a line. Never the base branch |
 
 A step that waits for someone else is `forbidden`, naming them; a step
 the issue isn't at, or a wrong value, `invalid`; an unknown action

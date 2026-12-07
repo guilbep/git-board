@@ -181,7 +181,7 @@ func gatherCode(src Sources, is issues.Issue, in *Input) error {
 		work[br.Name] = work[br.Name] || br.Ahead > 0
 		// in the base: merged and the base moved on, or squashed in (a
 		// branch still at the base's commit is a new one, not merged work)
-		l := Lane{Branch: br.Name, Head: br.Head, At: br.At, Ref: ref(br), InBase: br.Merged && br.Behind > 0 || br.InBase && !br.Merged}
+		l := Lane{Branch: br.Name, Head: br.Head, At: br.At, Ref: ref(br), Behind: br.Behind, InBase: br.Merged && br.Behind > 0 || br.InBase && !br.Merged}
 		if i, ok := seen[br.Name]; ok {
 			if l.At.After(in.Lanes[i].At) {
 				in.Lanes[i] = l

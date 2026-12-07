@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cells, controls, criteria, held, kindAt, noteStep, prLine, ranAtHead, reason, returnMoved, riskBy, testRule } from './cycleact.ts';
+import { cells, controls, criteria, held, kindAt, needsUpdate, noteStep, prLine, ranAtHead, reason, returnMoved, riskBy, testRule } from './cycleact.ts';
 import type { Cycle, GatePR } from './api/cycletypes.ts';
 
 const stages = { ready: 'ready', in_progress: ['in-progress'], in_review: ['in-review'], validation: ['qa'], closing: 'done', criteria: ['Done when'], kinds: {}, guessed: false };
@@ -111,4 +111,15 @@ test('a sent-back plan: did the branch move since', () => {
   assert.equal(returnMoved(cycle({ evidence: { plan_return: ret, plan_head: 'def' } })), true);
   assert.equal(returnMoved(cycle({ evidence: { plan_return: { by: 'bob', at: '', body: 'x' }, head: 'abc' } })), null);
   assert.equal(returnMoved(cycle({ evidence: {} })), null);
+});
+
+test('Update the branch: the pull request conflicts or is behind, or the base has commits the branch lacks', () => {
+  const pr = { number: 7, state: 'OPEN', mergeable: 'MERGEABLE', merge_state: 'CLEAN' } as GatePR;
+  const at = (p: Partial<GatePR> | null, behind = 0) => needsUpdate(cycle({ behind, evidence: { branch: 'feat/x', pr: p ? { ...pr, ...p } : null } }));
+  assert.equal(at({}), false);
+  assert.equal(at({ mergeable: 'CONFLICTING' }), true);
+  assert.equal(at({ merge_state: 'BEHIND' }), true);
+  assert.equal(at(null, 2), true);
+  assert.equal(at({ state: 'MERGED' }, 2), false);
+  assert.equal(needsUpdate(cycle({ behind: 2, evidence: {} })), false);
 });

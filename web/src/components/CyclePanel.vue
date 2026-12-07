@@ -101,6 +101,19 @@
       When the work is done, mark it ready for review: the status moves to {{ cycle.stages.in_review?.[0] ?? 'in-review' }} once the checks pass at the branch's head. A pull request is optional until then. Review merges the branch through it.
     </p>
 
+    <!-- the base moved: Update the branch merges it in, a person resolves what git cannot -->
+    <div v-if="acting && updatable" class="gb-cyc-update" role="group" aria-label="Update the branch">
+      <p data-testid="cycle-update">{{ ev.base }} moved since {{ ev.branch }} started from it. Update the branch merges {{ ev.base }} into it on this machine, then pushes it. The checks then run again at the new head.</p>
+      <div class="gb-cyc-actions">
+        <button type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy" @click="act('update-branch')">{{ busy ? 'Updating…' : 'Update the branch' }}</button>
+      </div>
+    </div>
+    <div v-if="conflicts.length" class="gb-note" role="group" aria-label="The files in conflict">
+      <ul class="gb-cyc-criteria">
+        <li v-for="f in conflicts" :key="f"><code>{{ f }}</code></li>
+      </ul>
+    </div>
+
     <!-- the pull request (the forge's gate), or the button opening one -->
     <div v-if="pr && (acting || kind >= 5)" class="gb-cyc-pr" role="group" aria-label="Pull request">
       <a :href="safeHref(pr.url)" target="_blank" rel="noopener noreferrer">{{ prLine(pr) }}</a> {{ pr.title }}
@@ -109,7 +122,7 @@
       </ul>
       <p v-if="pr.waits.length" class="gb-note">Waits for {{ pr.waits.join(', ') }}.</p>
       <div v-if="acting" class="gb-cyc-actions">
-        <button v-if="pr.state === 'OPEN'" type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy || !pr.can_merge" @click="act('merge', { number: pr.number, sha: pr.head })">Merge #{{ pr.number }}</button>
+        <button v-if="pr.state === 'OPEN'" type="button" class="epfl-btn epfl-btn-sm" :class="mergeMain ? 'epfl-btn-primary' : 'epfl-btn-secondary'" :disabled="busy || !pr.can_merge" @click="act('merge', { number: pr.number, sha: pr.head })">Merge #{{ pr.number }}</button>
         <button v-if="pr.state === 'OPEN'" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :aria-expanded="editing" :disabled="busy" @click="startEdit">Edit</button>
         <button type="button" class="gb-linkbtn" :disabled="busy" @click="act('refresh')">Check again</button>
         <span v-if="cycle.pr_checked_at" class="gb-hint">read {{ new Date(cycle.pr_checked_at).toLocaleTimeString() }}</span>
@@ -190,7 +203,7 @@ import { checksEvent, proofChecks, unproven } from '@/checksrun';
 import { onLive } from '@/live';
 import type { Cycle, CycleActBody } from '@/api/cycletypes';
 import type { IssueEvent } from '@/api/types';
-import { cells, controls, criteria, held, kindAt, noteStep, prLine, ranAtHead, reason, returnMoved, riskBy, short, testRule } from '@/cycleact';
+import { cells, controls, criteria, held, kindAt, needsUpdate, noteStep, prLine, ranAtHead, reason, returnMoved, riskBy, short, testRule } from '@/cycleact';
 import { STEPS, linesLabel, listOf } from '@/cycle';
 import { safeHref } from '@/links';
 import GbIcon from '@/components/GbIcon.vue';
@@ -249,6 +262,11 @@ const editing = ref(false);
 const returning = ref(false);
 const prTitle = ref('');
 const prBody = ref('');
+// the base moved past the branch: Update the branch is the main action, Merge is not
+const updatable = computed(() => needsUpdate(props.cycle));
+const mergeMain = computed(() => !updatable.value);
+// the files git could not merge alone, from the last Update the branch
+const conflicts = ref<string[]>([]);
 
 // act sends one action from the version read; the cycle after it comes
 // back, and the issue reloads (its comments, its status)
@@ -256,6 +274,7 @@ async function act(action: string, body: CycleActBody = {}): Promise<boolean> {
   busy.value = true;
   error.value = '';
   stale.value = false;
+  conflicts.value = [];
   try {
     const c = await cycleAct(props.id, action, props.cycle.version, body);
     text.value = output.value = why.value = '';
@@ -264,6 +283,12 @@ async function act(action: string, body: CycleActBody = {}): Promise<boolean> {
   } catch (e) {
     stale.value = isStale(e);
     error.value = stale.value ? 'This issue changed meanwhile: nothing was written.' : message(e);
+    // a conflict: the reason, then one file a line (app/cycleupdate.go)
+    if (action === 'update-branch') {
+      const [head = '', ...files] = message(e).split('\n');
+      error.value = head;
+      conflicts.value = files.filter((f) => f.trim());
+    }
     // a refusal says the page is behind: read the cycle again, so the panel and the message agree
     const id = props.id;
     void getCycle(id).then((c) => id === props.id && emit('changed', c), () => {});
@@ -345,5 +370,5 @@ function startEdit() {
 .gb-cyc-form textarea, .gb-cyc-form input { width: 100%; }
 .gb-cyc-select { width: auto; }
 .gb-cyc-envs { display: flex; flex-wrap: wrap; gap: var(--space-1); }
-.gb-cyc-verify, .gb-cyc-proof { display: grid; gap: var(--space-2); }
+.gb-cyc-verify, .gb-cyc-proof, .gb-cyc-update { display: grid; gap: var(--space-2); }
 </style>

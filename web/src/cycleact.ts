@@ -187,3 +187,13 @@ export function returnMoved(c: Cycle): boolean | null {
   const now = ev.head || ev.plan_head;
   return then && now ? then !== now : null;
 }
+
+// needsUpdate says the base moved past the evidence branch: GitHub finds
+// the pull request in conflict or behind, or here the base has commits
+// the branch lacks. Update the branch merges the base in. Never once
+// merged.
+export function needsUpdate(c: Cycle): boolean {
+  const pr = c.evidence.pr;
+  if (!c.evidence.branch || pr?.state === 'MERGED' || pr?.state === 'CLOSED') return false;
+  return pr?.mergeable === 'CONFLICTING' || pr?.merge_state === 'BEHIND' || (c.behind ?? 0) > 0;
+}
