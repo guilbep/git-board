@@ -226,6 +226,15 @@ func (b *Board) pushProofs(ctx context.Context, remote string) (note string) {
 	return ""
 }
 
+// pushOwnProofs is pushProofs to origin after a run, on one line: no
+// origin is a note too.
+func (b *Board) pushOwnProofs(ctx context.Context) string {
+	if out, err := gitRun(ctx, b.Dir, "remote"); err != nil || !slices.Contains(strings.Fields(out), "origin") {
+		return "proofs not pushed: no remote origin"
+	}
+	return strings.Join(strings.Fields(b.pushProofs(ctx, "origin")), " ")
+}
+
 // publishGuard refuses a push of the board to remote that would publish
 // what came from a forge that isn't public (sync.md, Nothing private
 // published): the remote's forge, found from its URLs, is public or

@@ -17,6 +17,10 @@ type ChecksRun struct {
 	Commit string   // the whole sha
 	Base   string   // the base branch whose rules run
 	Names  []string // what runs, in order
+	// Pushed is Run's note on pushing the proofs to origin: "" when they
+	// went, or when nothing was written.
+	Pushed string
+	b      *Board
 	dir    string
 	suites map[string]proof.Suite
 	key    string
@@ -49,7 +53,7 @@ func (b *Board) PrepareChecks(ctx context.Context, base, commit string, names []
 	if err != nil {
 		return nil, err
 	}
-	r := &ChecksRun{Commit: sha, Base: base, Names: []string{}, dir: b.Dir, suites: map[string]proof.Suite{}}
+	r := &ChecksRun{Commit: sha, Base: base, Names: []string{}, b: b, dir: b.Dir, suites: map[string]proof.Suite{}}
 	if len(names) == 0 {
 		g, err := rules.Gate(ctx, b.Dir, sha)
 		if err != nil {
@@ -89,7 +93,8 @@ func (b *Board) PrepareChecks(ctx context.Context, base, commit string, names []
 // Run runs each name in a clean checkout, signs and appends its result
 // (proof.Run), and tells each as it ends. A check that can't start
 // records nothing: its error is told, and the run goes on. It stops when
-// ctx ends.
+// ctx ends. Once a line is written, it pushes this clone's proofs to
+// origin (pushProofs): a failure is the note Pushed, never an error.
 func (r *ChecksRun) Run(ctx context.Context, tell func(name string, res proof.Result, err error)) ([]proof.Result, error) {
 	var out []proof.Result
 	var errs []error
@@ -106,6 +111,9 @@ func (r *ChecksRun) Run(ctx context.Context, tell func(name string, res proof.Re
 			continue
 		}
 		out = append(out, res)
+	}
+	if len(out) > 0 {
+		r.Pushed = r.b.pushOwnProofs(ctx)
 	}
 	return out, errors.Join(errs...)
 }

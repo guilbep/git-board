@@ -87,6 +87,9 @@ The development cycle's: experimental, on with [experimental] features =
 				}); cmd.Context().Err() != nil {
 					return err
 				}
+				if r.Pushed != "" {
+					fmt.Fprintln(cmd.ErrOrStderr(), r.Pushed)
+				}
 			}
 			sha, base, g, err := verdict()
 			if err != nil {
