@@ -131,12 +131,27 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 
 // seen is the version each entity was last told at: the observer and
 // the watcher tell each change once. The watcher waits a tick before it
-// tells a version it found: a write of the API's lands in the datastore
-// before its observer runs, and the observer tells it with its page.
+// tells a version it found, and longer while a request writes: a write
+// of the API's lands in the datastore before its observer runs, and the
+// observer tells it with its page.
 type seen struct {
 	mu      sync.Mutex
 	at      map[string]string // kind/id -> the version told
-	pending map[string]string // found by the watcher, told next tick
+	pending map[string]string // found by the watcher, told next tick no request writes
+	writing int               // the requests that write, running now
+}
+
+// writes marks a request that writes until done is called: what the
+// watcher finds meanwhile waits for the request's observer.
+func (s *seen) writes() (done func()) {
+	s.mu.Lock()
+	s.writing++
+	s.mu.Unlock()
+	return func() {
+		s.mu.Lock()
+		s.writing--
+		s.mu.Unlock()
+	}
 }
 
 // observe tells the pages of each change a request wrote, as it lands:
@@ -204,14 +219,18 @@ func (s *Server) watch(ctx context.Context, interval time.Duration) {
 func (s *Server) heads(ctx context.Context, tell bool) {
 	var told []Event
 	s.seen.mu.Lock()
-	for k, v := range s.seen.pending {
-		if s.seen.at[k] != v {
-			s.seen.at[k] = v
-			kind, id, _ := cut(k, "/")
-			told = append(told, Event{Kind: kind, ID: id, Version: v})
+	// ponytail: a long write holds what moved outside until it ends; per
+	// entity marks if a request writes for long
+	if s.seen.writing == 0 {
+		for k, v := range s.seen.pending {
+			if s.seen.at[k] != v {
+				s.seen.at[k] = v
+				kind, id, _ := cut(k, "/")
+				told = append(told, Event{Kind: kind, ID: id, Version: v})
+			}
 		}
+		clear(s.seen.pending)
 	}
-	clear(s.seen.pending)
 	s.seen.mu.Unlock()
 	for _, e := range told {
 		s.publish(ctx, e)
