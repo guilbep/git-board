@@ -194,7 +194,7 @@ func (b *Board) gateAct(ctx context.Context, cur CycleView, a CycleAct) error {
 		if cur.Step != 3 || cur.Done {
 			return usagef("not at Plan")
 		}
-		if ev.Risk == "structural" {
+		if ev.Risk == "structural" && !ev.Solo {
 			return usagef("the plan's gate is approved on the forge")
 		}
 		if ev.Plan == nil {
@@ -205,6 +205,9 @@ func (b *Board) gateAct(ctx context.Context, cur CycleView, a CycleAct) error {
 			return err
 		}
 		body, meta["plan:approve"], meta["cycle:step"] = "Plan approved", "1", "plan"
+		if ev.Risk == "structural" {
+			body, meta["plan:solo"] = "Plan approved. Nobody else reviewed it: the project has one person.", "1"
+		}
 		if c := cmp.Or(ev.Head, ev.PlanHead); c != "" {
 			meta["plan:commit"] = c
 		}

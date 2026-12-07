@@ -59,3 +59,31 @@ func TestHeld(t *testing.T) {
 		t.Errorf("no validation: %q", got)
 	}
 }
+
+// A structural plan in a project of one person (dc39549): approved in the
+// panel, since nobody else can approve its pull request. With more people,
+// the forge's approval stays the gate.
+func TestStructuralSolo(t *testing.T) {
+	t.Parallel()
+	plan := &Plan{Path: "p.md", Ref: "main", Status: "draft"}
+	solo := input("ready", func(in *Input) { in.Risk, in.Plan, in.Solo, in.Me = "structural", plan, true, "bob" })
+	c := Compute(solo)
+	if c.Step != 3 || c.Waits.What != "approve the plan" || len(c.Actions) != 1 || c.Actions[0] != "approve-plan" {
+		t.Errorf("one person: step %d waits %q actions %v", c.Step, c.Waits.What, c.Actions)
+	}
+	if ApprovedPlan(solo) {
+		t.Error("one person: approved before any approval")
+	}
+	solo.PlanApproval = &Approval{By: "bob", Solo: true, At: time.Unix(1, 0)}
+	if !ApprovedPlan(solo) {
+		t.Error("one person: the panel's approval does not count")
+	}
+	team := input("ready", func(in *Input) { in.Risk, in.Plan, in.Me = "structural", plan, "bob" })
+	if c := Compute(team); c.Waits.What != "approve the plan’s gate on GitHub" || len(c.Actions) != 0 {
+		t.Errorf("two people: waits %q actions %v", c.Waits.What, c.Actions)
+	}
+	team.PlanApproval = &Approval{By: "bob", At: time.Unix(1, 0)}
+	if ApprovedPlan(team) {
+		t.Error("two people: a comment approves a structural plan")
+	}
+}

@@ -55,7 +55,7 @@
       <p v-else-if="kind === 2 && risk">{{ cap(risk) }} risk<template v-if="riskSet">, set by {{ riskSet.by }} on {{ day(riskSet.at) }}</template>.</p>
       <template v-else-if="kind === 3">
         <p v-if="ev.plan"><code>{{ ev.plan.path }}</code> on <code>{{ ev.plan.ref }}</code><template v-if="ev.plan.status">, status {{ ev.plan.status }}</template><template v-if="ev.plan.by">, by {{ ev.plan.by }}</template>.</p>
-        <p v-if="ev.plan_approval">Approved by {{ ev.plan_approval.by }} on {{ day(ev.plan_approval.at) }}.</p>
+        <p v-if="ev.plan_approval">Approved by {{ ev.plan_approval.by }} on {{ day(ev.plan_approval.at) }}.<template v-if="ev.plan_approval.solo"> Nobody else reviewed it: the project has one person.</template></p>
         <template v-if="ev.plan_return">
           <p data-testid="plan-return">Sent back by {{ ev.plan_return.by }} on {{ day(ev.plan_return.at) }}.<template v-if="returnMoved(cycle) !== null"> {{ returnMoved(cycle) ? 'The branch has new commits since.' : 'Nothing was committed since.' }}</template></p>
           <blockquote class="gb-cyc-quote">{{ ev.plan_return.body }}</blockquote>

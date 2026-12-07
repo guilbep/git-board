@@ -335,3 +335,49 @@ func TestReturnPlan(t *testing.T) {
 		t.Fatalf("approved after: step %d, %+v, %v", v.Step, v.Evidence.PlanApproval, err)
 	}
 }
+
+// A structural plan in a project of one person is approved in the panel,
+// and says that nobody else reviewed it; with two people, the forge's
+// approval stays the gate (dc39549).
+func TestStructuralPlanSolo(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	dir, b, _ := cycleBoard(t)
+	is, err := b.Issues.New(ctx, issues.NewReq{Title: "Structural", Body: "## Done when\n- one\n", Assign: []string{"status=ready", "risk=structural"}, Force: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	commitFile(t, dir, "docs/src/implementation-plans/s.md", "---\nissue: "+is.ID[:7]+"\nstatus: draft\n---\n# Plan\n")
+	gitT(t, dir, "push", "-q", "origin", "dev")
+	v, err := b.Cycle(ctx, is.ID, "")
+	if err != nil || !v.Evidence.Solo || v.Waits.What != "approve the plan" || !slices.Equal(v.Actions, []string{"approve-plan"}) {
+		t.Fatalf("one person: %+v, %v", v.Cycle, err)
+	}
+	v, err = b.Act(ctx, CycleAct{Name: is.ID, Action: "approve-plan"})
+	if err != nil || v.Evidence.PlanApproval == nil || !v.Evidence.PlanApproval.Solo || v.Step != 4 {
+		t.Fatalf("approved alone: %+v, %v", v.Evidence.PlanApproval, err)
+	}
+	th, err := b.Issues.Show(ctx, is.ID)
+	if err != nil || !slices.ContainsFunc(th.Events, func(e issues.Event) bool {
+		return e.Body == "Plan approved. Nobody else reviewed it: the project has one person." && e.Meta["plan:solo"] == "1"
+	}) {
+		t.Errorf("the comment: %v", err)
+	}
+
+	// a second person: the forge's approval again
+	if _, err := b.People.New(ctx, "Ann", "ann@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	two, err := b.Issues.New(ctx, issues.NewReq{Title: "Structural two", Body: "## Done when\n- one\n", Assign: []string{"status=ready", "risk=structural"}, Force: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	commitFile(t, dir, "docs/src/implementation-plans/t.md", "---\nissue: "+two.ID[:7]+"\nstatus: draft\n---\n# Plan\n")
+	gitT(t, dir, "push", "-q", "origin", "dev")
+	if v, err = b.Cycle(ctx, two.ID, ""); err != nil || v.Evidence.Solo || v.Waits.What != "approve the plan’s gate on GitHub" || len(v.Actions) != 0 {
+		t.Fatalf("two people: %+v, %v", v.Cycle, err)
+	}
+	if _, err := b.Act(ctx, CycleAct{Name: two.ID, Action: "approve-plan"}); Code(err) != "invalid" || !strings.Contains(err.Error(), "on the forge") {
+		t.Fatalf("approve-plan with two people: %v", err)
+	}
+}

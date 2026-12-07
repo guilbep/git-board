@@ -50,7 +50,7 @@ export interface CycleEvidence {
   plan_branch?: string;
   plan_head?: string;
   plan?: CyclePlan;
-  plan_approval?: { by: string; commit?: string; at: string };
+  plan_approval?: { by: string; commit?: string; at: string; solo?: boolean }; // solo: a structural plan approved in a project of one person
   plan_return?: { by: string; commit?: string; at: string; body: string }; // the plan's last send-back, plan:commit its head then
   plan_pr?: GatePR | null;
   tests?: { path: string; commit?: string }[];

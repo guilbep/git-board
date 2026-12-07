@@ -123,7 +123,19 @@ func (b *Board) EvidenceIn(ctx context.Context, anc *branches.Ancestry, th issue
 		src.Branches = append(src.Branches, cycle.Branch{Name: br.Name, Remote: br.Remote, Head: br.LastCommit.SHA, At: br.LastCommit.Date,
 			Ahead: br.Ahead, Behind: br.Behind, Merged: br.Merged, InBase: br.InBase})
 	}
-	return cycle.Gather(th, src)
+	in, err := cycle.Gather(th, src)
+	if err == nil && in.Risk == "structural" {
+		in.Solo = b.solo(ctx)
+	}
+	return in, err
+}
+
+// solo says the board has one person (its people, git-bug's identities,
+// the forges' authors pulled among them): a structural plan is then
+// approved in the panel. The forge's collaborators are not asked.
+func (b *Board) solo(ctx context.Context) bool {
+	ws, err := b.People.List(ctx)
+	return err == nil && len(ws) == 1
 }
 
 // Code is the repository's code, beside its board.

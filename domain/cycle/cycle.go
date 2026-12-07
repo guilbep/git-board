@@ -38,6 +38,7 @@ type Plan struct {
 type Approval struct {
 	By     string    `json:"by"`
 	Commit string    `json:"commit,omitempty"`
+	Solo   bool      `json:"solo,omitempty"` // a structural plan approved in a project of one person: nobody else reviewed it
 	At     time.Time `json:"at"`
 }
 
@@ -99,16 +100,19 @@ type Input struct {
 	People map[string]string `json:"people,omitempty"`
 	Me     string            `json:"-"` // the viewer's login, "" unknown
 
-	Branch       string     `json:"branch,omitempty"` // the evidence branch: the least advanced open lane (PickLane)
-	Head         string     `json:"head,omitempty"`
-	Base         string     `json:"base,omitempty"`
-	PlanBranch   string     `json:"plan_branch,omitempty"`
-	PlanHead     string     `json:"plan_head,omitempty"`
-	Plan         *Plan      `json:"plan,omitempty"`
-	PlanApproval *Approval  `json:"plan_approval,omitempty"` // by the plan gate's person
-	PlanReturn   *Return    `json:"plan_return,omitempty"`   // the last time the plan was sent back, by the plan gate's person
-	PlanPR       *forge.PR  `json:"plan_pr,omitempty"`       // the plan branch's PR, structural
-	Tests        []TestFile `json:"tests,omitempty"`
+	Branch       string    `json:"branch,omitempty"` // the evidence branch: the least advanced open lane (PickLane)
+	Head         string    `json:"head,omitempty"`
+	Base         string    `json:"base,omitempty"`
+	PlanBranch   string    `json:"plan_branch,omitempty"`
+	PlanHead     string    `json:"plan_head,omitempty"`
+	Plan         *Plan     `json:"plan,omitempty"`
+	PlanApproval *Approval `json:"plan_approval,omitempty"` // by the plan gate's person
+	// Solo: the board has one person, so a structural plan is approved in
+	// the panel, not on a pull request its author can't approve
+	Solo       bool       `json:"solo,omitempty"`
+	PlanReturn *Return    `json:"plan_return,omitempty"` // the last time the plan was sent back, by the plan gate's person
+	PlanPR     *forge.PR  `json:"plan_pr,omitempty"`     // the plan branch's PR, structural
+	Tests      []TestFile `json:"tests,omitempty"`
 	// Structural are the changed files of the issue's branches that
 	// match [cycle] structural-files
 	Structural []string  `json:"structural,omitempty"`
@@ -349,7 +353,7 @@ func ApprovedPlan(in Input) bool {
 		return true
 	case in.Plan != nil && slices.Contains([]string{"accepted", "in-progress", "delivered"}, in.Plan.Status):
 		return true
-	case in.Risk == "structural":
+	case in.Risk == "structural" && !in.Solo:
 		return in.PlanPR != nil && (in.PlanPR.Decision == "APPROVED" || in.PlanPR.State == "MERGED")
 	}
 	return in.PlanApproval != nil
@@ -473,7 +477,7 @@ func Compute(in Input) Cycle {
 		default:
 			c.Step, w, act = 3, Waits{Role: "plan", Login: in.People["plan"], What: "approve the plan"}, "approve-plan"
 			switch {
-			case in.Risk == "structural":
+			case in.Risk == "structural" && !in.Solo:
 				w.What, act = "approve the plan’s gate on GitHub", ""
 			case in.Plan == nil:
 				// nothing to approve yet: the gate is not offered

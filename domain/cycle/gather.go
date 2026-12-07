@@ -120,7 +120,7 @@ func Gather(th issues.Thread, src Sources) (Input, error) {
 		case e.Kind != "comment" || m == nil:
 		case m["plan:approve"] != "":
 			if p := in.People["plan"]; p == "" || strings.EqualFold(p, by) {
-				in.PlanApproval = &Approval{By: by, Commit: m["plan:commit"], At: at}
+				in.PlanApproval = &Approval{By: by, Commit: m["plan:commit"], At: at, Solo: m["plan:solo"] != ""}
 			}
 		case m["plan:return"] != "":
 			if p := in.People["plan"]; p == "" || strings.EqualFold(p, by) {
