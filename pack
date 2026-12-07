@@ -1,1 +1,1 @@
-{"clock":275,"ops":[{"kind":"seen","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796675154,"data":{"issue":"5b5e18c5245b68220ddf8fad61792b57f66bcf0d","field":"labels","value":"kind:doc\nprio:p1\nstatus:done"}}]}
+{"clock":276,"ops":[{"kind":"seen","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796675154,"data":{"issue":"01dbdbeadc0db7f5defa19c71535926eba0b3273","field":"title","value":"release: an install script that needs neither gh nor a clone"}}]}
