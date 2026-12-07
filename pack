@@ -1,1 +1,1 @@
-{"clock":3,"ops":[{"kind":"comment","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796681261,"data":{"body":"Merged by pull request 182 on 2026-12-07. Not covered by a browser test: Refresh, Put it on the forges, the login control inside the popover. Settings › Sync has no word for a one-issue run as the last run. The command line has no one-issue option."}}]}
+{"clock":4,"ops":[{"kind":"change-labels","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796681261,"data":{"add":["status:done"],"remove":["status:in-progress"]}}]}
