@@ -214,9 +214,11 @@ func gatherCode(src Sources, is issues.Issue, in *Input) error {
 		}
 	}
 
-	re := `^issue: *["']?([A-Za-z0-9]+-|#)?` + regexp.QuoteMeta(is.BareNumber()) + `["']? *$`
-	if is.BareNumber() == "" {
-		re = `^issue: *["']?` + PlanIssue(is)
+	// the id's first 7 characters, or longer, always: a plan named by the
+	// id stays found once a sync numbers the issue
+	re := `^issue: *["']?` + regexp.QuoteMeta(is.ID[:7])
+	if n := is.BareNumber(); n != "" {
+		re = `^issue: *["']?(([A-Za-z0-9]+-|#)?` + regexp.QuoteMeta(n) + `["']? *$|` + regexp.QuoteMeta(is.ID[:7]) + `)`
 	}
 	refs := make([]string, 0, len(in.Lanes)+2)
 	for _, l := range in.Lanes {
