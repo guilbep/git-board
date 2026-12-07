@@ -51,14 +51,14 @@ test('the step bar shows each step’s record: the plan before its step, a past 
   const panel = page.getByRole('region', { name: 'The cycle' });
   await expect(panel.getByText('Step 2 · Risk')).toBeVisible();
   await expect(panel.getByRole('button', { name: /^2 Risk$/ })).toHaveAttribute('aria-current', 'step');
-  // the plan's text, readable at Risk; another step offers no action
+  // the plan's text, readable at Risk. Another step offers no action.
   await panel.getByRole('button', { name: /^3 Plan$/ }).click();
   const plan = panel.getByRole('group', { name: 'Plan: the record' });
   await expect(plan.getByText('Read every step.')).toBeVisible();
   await expect(panel.getByRole('button', { name: 'Low' })).toHaveCount(0);
   await plan.getByRole('button', { name: 'Back to the current step' }).click();
   await expect(panel.getByRole('button', { name: 'Low' })).toBeVisible();
-  // a past step: its record, read only; a click on the current step gives the actions back
+  // a past step: its record, read only. A click on the current step gives the actions back.
   await panel.getByRole('button', { name: /^1 Intent$/ }).click();
   await expect(panel.getByRole('group', { name: 'Intent: the record' }).getByText('it reads')).toBeVisible();
   await expect(panel.getByRole('button', { name: 'Low' })).toHaveCount(0);

@@ -115,14 +115,14 @@ export function prLine(pr: GatePR): string {
 export const short = (sha?: string) => (sha ?? '').slice(0, 7);
 
 // kindAt is the kind (1 to 7) of the list's step with this id: which
-// record the panel shows for it; 0 for none.
+// record the panel shows for it, 0 for none.
 export function kindAt(c: Cycle, id: string): number {
   const s = listOf(c.stages).find((x) => x.id === id);
   return s ? kindOf(s) : 0;
 }
 
 // reason says in a few words why a step was passed: skipped, or its
-// evidence already there; '' when there is nothing to say.
+// evidence already there. '' when there is nothing to say.
 export function reason(c: Cycle, cell: Cell): string {
   const k = kindAt(c, cell.id);
   if (cell.state === 'skipped') return k === 3 ? 'Skipped: low risk' : k === 4 ? 'Skipped: no tests for this kind' : 'Skipped';
@@ -147,9 +147,10 @@ export function held(c: Cycle, k: number): boolean {
   ][k] ?? false;
 }
 
-// noteStep is the id of the step the note is about, to show its record;
+// noteStep is the id of the step the note is about, to show its record.
 // '' when no step of the list matches. ponytail: read from the note's
-// words (domain/cycle writes them), the first that names a step.
+// words (domain/cycle writes them), the first that names a step. A new
+// note wording needs its word here.
 export function noteStep(c: Cycle): string {
   const n = c.note ?? '';
   const k = /\bplan\b/.test(n) ? 3 : /risk|structural/.test(n) ? 2 : /checks not proven/.test(n) ? 5 : /GitHub #/.test(n) ? 6 : 0;
@@ -159,7 +160,7 @@ export function noteStep(c: Cycle): string {
 // testRule is step 4's rule for the issue's kind, in one sentence.
 export function testRule(c: Cycle): string {
   const kind = c.evidence.kind;
-  const rule = c.stages.kinds[kind ?? ''] ?? 'per-criterion';
+  const rule = c.stages.kinds?.[kind ?? ''] ?? 'per-criterion';
   const who = kind ? `A ${kind}` : 'This issue';
   if (rule === 'failing-test') return `${who} needs a test that fails before the fix.`;
   if (rule === 'none') return `${who} needs no tests: step 4 is skipped.`;
@@ -167,7 +168,7 @@ export function testRule(c: Cycle): string {
 }
 
 // riskBy is who set the risk class to its value, and when: the last
-// labels event adding it; null when the events don't say.
+// labels event adding it. null when the events don't say.
 export function riskBy(events: { kind: string; author: { name: string; login?: string }; at: string; added?: string[] }[] | undefined, risk: string | undefined): { by: string; at: string } | null {
   if (!risk) return null;
   const e = (events ?? []).findLast((x) => x.kind === 'labels' && x.added?.includes(`risk:${risk}`));

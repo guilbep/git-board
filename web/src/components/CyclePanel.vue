@@ -9,9 +9,10 @@
     <!-- the steps are the navigation: a click shows that step's record -->
     <ol class="gb-cyc-cells" aria-label="The steps">
       <li v-for="c in steps" :key="c.id" :class="[`is-${c.state}`, { 'is-shown': c.id === shownId }]">
-        <button type="button" class="gb-cyc-cell" :aria-current="c.state === 'current' ? 'step' : undefined" :aria-pressed="c.id === shownId" :title="reason(cycle, c) || undefined" @click="view(c.id)">
+        <button type="button" class="gb-cyc-cell" :aria-current="c.state === 'current' ? 'step' : undefined" :aria-pressed="c.id === shownId" @click="view(c.id)">
           <span class="gb-cyc-n">{{ c.n }}</span> {{ c.name }}
         </button>
+        <span v-if="c.state !== 'ahead' && reason(cycle, c)" class="gb-hint gb-cyc-why">{{ reason(cycle, c) }}</span>
       </li>
     </ol>
 
@@ -72,7 +73,7 @@
           <span class="gb-cyc-lines"><span aria-hidden="true">+{{ k.added }} −{{ k.removed }}</span><span class="visually-hidden">{{ linesLabel(k.added, k.removed) }}</span></span>
         </li>
       </ul>
-      <ul v-else-if="kind === 6 && pr?.reviews.length" class="gb-cyc-criteria" aria-label="The reviews">
+      <ul v-else-if="kind === 6 && pr?.reviews?.length" class="gb-cyc-criteria" aria-label="The reviews">
         <li v-for="r in pr.reviews" :key="r.login + r.commit">{{ r.login }}: {{ r.state.toLowerCase().replace('_', ' ') }} at <code>{{ short(r.commit) }}</code></li>
       </ul>
       <ul v-else-if="kind === 7 && (signoffs.length || ev.runs?.length)" class="gb-cyc-criteria" aria-label="The sign-offs and runs">
@@ -93,7 +94,7 @@
     </div>
 
     <p v-if="acting && cycle.actions?.includes('ready-for-review')" data-testid="cycle-code-how">
-      When the work is done, mark it ready for review: the status moves to {{ cycle.stages.in_review[0] ?? 'in-review' }} once the checks pass at the branch's head. A pull request is optional until then. Review merges the branch through it.
+      When the work is done, mark it ready for review: the status moves to {{ cycle.stages.in_review?.[0] ?? 'in-review' }} once the checks pass at the branch's head. A pull request is optional until then. Review merges the branch through it.
     </p>
 
     <!-- the pull request (the forge's gate), or the button opening one -->
@@ -195,10 +196,10 @@ const lanes = computed(() => ev.value.lanes ?? []);
 const commits = computed(() => ev.value.commits ?? []);
 const pr = computed(() => ev.value.pr ?? null);
 const envs = computed(() => props.cycle.environments ?? []);
-// the step shown below the bar: the issue's own unless another is picked;
-// only the issue's own step offers its actions
+// the step shown below the bar: the issue's own unless another is picked.
+// Only the issue's own step offers its actions.
 const viewing = ref('');
-watch(() => props.cycle.at, () => (viewing.value = ''));
+watch([() => props.id, () => props.cycle.at], () => (viewing.value = ''));
 const shownId = computed(() => viewing.value || props.cycle.at);
 const shown = computed(() => steps.value.find((c) => c.id === shownId.value));
 const acting = computed(() => shownId.value === props.cycle.at);
@@ -212,7 +213,7 @@ const signoffs = computed(() => {
   return (ev.value.signoffs ?? []).filter((o) => !status || o.status === status);
 });
 const criteriaHow = computed(() => {
-  const h = props.cycle.stages.criteria;
+  const h = props.cycle.stages.criteria ?? [];
   return `Write the criteria in the description: a task list (- [ ] one item a line)${h.length ? `, or a list under one of these headings: ${h.join(', ')}` : ''}.`;
 });
 const day = (at: string) => new Date(at).toLocaleString();
@@ -313,6 +314,7 @@ function startEdit() {
 .gb-cyc-cells .is-current .gb-cyc-cell { color: var(--fg); font-weight: var(--w-bold); border-color: var(--fg); }
 .gb-cyc-cells .is-skipped .gb-cyc-cell { text-decoration: line-through; }
 .gb-cyc-cells .is-shown .gb-cyc-cell { box-shadow: inset 0 -2px 0 var(--fg); }
+.gb-cyc-why { margin-left: var(--space-1); }
 .gb-cyc-record { display: grid; gap: var(--space-2); padding-top: var(--space-2); border-top: var(--border-w) solid var(--border-subtle); }
 .gb-cyc-plan-box summary { cursor: pointer; }
 .gb-cyc-n { font-variant-numeric: tabular-nums; }
