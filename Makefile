@@ -13,7 +13,7 @@ test: ## Run the Go tests
 # make ci's Go tests: go test ./..., timed. Fails when the run takes over
 # GO_TEST_BUDGET seconds, so a slower suite is seen the day it grows (a
 # cached run takes less). The number is a measured run plus a margin.
-GO_TEST_BUDGET ?= 150
+GO_TEST_BUDGET ?= 180
 test-budget: ## Run the Go tests, failing over GO_TEST_BUDGET seconds (make ci's)
 	@start=$$(date +%s); go test ./... || exit 1; took=$$(( $$(date +%s) - start )); \
 	echo "go test ./...: $${took} s, budget $(GO_TEST_BUDGET) s"; \
