@@ -10,6 +10,7 @@ import (
 )
 
 func TestNotesFinalsNewestFirst(t *testing.T) {
+	t.Parallel()
 	r, _, fx := shiptest.NewRunner(t)
 	shipped(t, r, fx)
 	rc := cut(t, r, ship.Cut{Deploy: true})
@@ -30,6 +31,7 @@ func TestNotesFinalsNewestFirst(t *testing.T) {
 }
 
 func TestYankPushes(t *testing.T) {
+	t.Parallel()
 	r, _, fx := shiptest.NewRunner(t)
 	shipped(t, r, fx)
 	rc := cut(t, r, ship.Cut{Deploy: true})
@@ -53,6 +55,7 @@ func TestYankPushes(t *testing.T) {
 }
 
 func TestSetNotesPushes(t *testing.T) {
+	t.Parallel()
 	r, _, fx := shiptest.NewRunner(t)
 	shipped(t, r, fx)
 	rc := cut(t, r, ship.Cut{Deploy: true})
@@ -72,6 +75,7 @@ func TestSetNotesPushes(t *testing.T) {
 }
 
 func TestCommentPushes(t *testing.T) {
+	t.Parallel()
 	r, _, fx := shiptest.NewRunner(t)
 	shipped(t, r, fx)
 	rc := cut(t, r, ship.Cut{Deploy: true})

@@ -42,19 +42,19 @@ type Fixture struct {
 // <registry>/backend and the chart, and isn't adopted (no git-board
 // annotations). B opens App with a user identity; CacheDir is a temp dir.
 //
-// It sets the git environment for the test (no user or system config, a
-// fixed identity), so tests using it can't be parallel.
+// It needs the git identity in Identity (hermetic.Run already keeps the
+// user's and the system's config out): a package that sets it in its
+// TestMain (SetIdentity) runs these tests in parallel, else NewRunner sets
+// it for the test, which then can't be parallel.
 func NewRunner(t *testing.T, environments ...string) (*ship.Runner, *Tools, *Fixture) {
 	t.Helper()
 	if len(environments) == 0 {
 		environments = []string{"dev", "stage", "prod"}
 	}
-	for k, v := range map[string]string{
-		"GIT_CONFIG_GLOBAL": os.DevNull, "GIT_CONFIG_SYSTEM": os.DevNull,
-		"GIT_AUTHOR_NAME": "dev", "GIT_AUTHOR_EMAIL": "dev@example.com",
-		"GIT_COMMITTER_NAME": "dev", "GIT_COMMITTER_EMAIL": "dev@example.com",
-	} {
-		t.Setenv(k, v)
+	for k, v := range Identity {
+		if os.Getenv(k) != v {
+			t.Setenv(k, v)
+		}
 	}
 	app, bare := NewRemote(t)
 	// git-bug's identity comes from the repo's config, not the environment
@@ -79,6 +79,20 @@ func NewRunner(t *testing.T, environments ...string) (*ship.Runner, *Tools, *Fix
 	tools := NewTools()
 	r := &ship.Runner{Cfg: fx.cfg, Base: "dev", Dir: app, B: b, Tools: tools, CacheDir: t.TempDir(), Who: "dev", Forge: "GitHub"}
 	return r, tools, fx
+}
+
+// Identity is the git environment NewRunner's repositories commit with.
+var Identity = map[string]string{
+	"GIT_AUTHOR_NAME": "dev", "GIT_AUTHOR_EMAIL": "dev@example.com",
+	"GIT_COMMITTER_NAME": "dev", "GIT_COMMITTER_EMAIL": "dev@example.com",
+}
+
+// SetIdentity sets Identity for the whole test binary: call it from
+// TestMain, before hermetic.Run.
+func SetIdentity() {
+	for k, v := range Identity {
+		os.Setenv(k, v)
+	}
 }
 
 func overlay(registry, chart string) string {

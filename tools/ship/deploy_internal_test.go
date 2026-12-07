@@ -3,6 +3,7 @@ package ship
 import "testing"
 
 func TestAppOf(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ path, env, want string }{
 		{"apps/co2/overlays/prod", "prod", "apps/co2"},
 		{"app/overlays/dev-eu", "dev", "app/overlays/dev-eu"}, // not a suffix match
@@ -15,6 +16,7 @@ func TestAppOf(t *testing.T) {
 }
 
 func TestTargetName(t *testing.T) {
+	t.Parallel()
 	for url, want := range map[string]string{
 		"git@gitlab.test:org/enack8s-app-config.git": "enack8s",
 		"https://host/org/co2-app-config":            "co2",

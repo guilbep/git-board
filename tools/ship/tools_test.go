@@ -81,6 +81,7 @@ func TestExecSaysHowToInstall(t *testing.T) {
 }
 
 func TestFakeToolsDigestRefsAndTags(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := shiptest.NewTools()
 	d, _ := f.Build(ctx, ship.Build{Ref: "reg/img:abc", Revision: "abc"})
@@ -100,6 +101,7 @@ func TestFakeToolsDigestRefsAndTags(t *testing.T) {
 // Publishing is the application's: Exec hands it the release, and
 // refuses one without a publisher.
 func TestExecPublish(t *testing.T) {
+	t.Parallel()
 	var got []string
 	publish := func(_ context.Context, tag, notes string, files []string) ([]releases.Asset, error) {
 		got = append([]string{tag, notes}, files...)

@@ -25,6 +25,7 @@ func write(t *testing.T, dir string, files map[string]string) {
 // A repository's files say its images, its chart and its checks; where
 // to deploy is not in them, and Discover says so.
 func TestDiscover(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	write(t, dir, map[string]string{
 		"frontend/Dockerfile": "FROM scratch\n", "backend/Dockerfile": "FROM scratch\n",
@@ -46,6 +47,7 @@ func TestDiscover(t *testing.T) {
 // A workflow that uses the EPFL-ENAC deploy action names the deploy
 // target, the registry, the environments, and the folders it builds.
 func TestDiscoverDeployWorkflow(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	write(t, dir, map[string]string{
 		"frontend/Dockerfile": "FROM scratch\n", "backend/Dockerfile": "FROM scratch\n", "docs/Dockerfile": "FROM scratch\n",
@@ -85,6 +87,7 @@ jobs:
 // The same on GitLab: a CI file that includes the EPFL-ENAC component
 // names the target, its registry, and the environment its job deploys to.
 func TestDiscoverGitLabComponent(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	write(t, dir, map[string]string{
 		"frontend/Dockerfile": "FROM scratch\n", "backend/Dockerfile": "FROM scratch\n", "docs/Dockerfile": "FROM scratch\n",
