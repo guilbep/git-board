@@ -56,7 +56,7 @@ func (b *Board) updateBranch(ctx context.Context, cur CycleView) error {
 		}
 	}
 	if _, err := gitRunIn(ctx, b.Dir, "", "merge-base", "--is-ancestor", from, ref); err == nil {
-		return b.pushBranch(ctx, branch) // nothing to merge: origin may still lack it
+		return b.pushBranch(ctx, branch) // nothing to merge: the push sends what origin lacks
 	}
 	wt, err := worktreeOf(ctx, b.Dir, ref)
 	if err != nil {

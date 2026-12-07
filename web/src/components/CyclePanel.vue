@@ -117,7 +117,7 @@
 
     <!-- the base moved: Update the branch merges it in, a person resolves what git cannot -->
     <div v-if="acting && updatable" class="gb-cyc-update" role="group" aria-label="Update the branch">
-      <p data-testid="cycle-update">{{ ev.base }} moved since {{ ev.branch }} started from it. Update the branch merges {{ ev.base }} into it on this machine, then pushes it. The checks then run again at the new head.</p>
+      <p data-testid="cycle-update">{{ ev.base }} moved since {{ ev.branch }} started from it. Update the branch merges {{ ev.base }} into it on this machine, then pushes it. The checks at the new head then wait for a run.</p>
       <div class="gb-cyc-actions">
         <button type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy" @click="act('update-branch')">{{ busy ? 'Updating…' : 'Update the branch' }}</button>
       </div>
