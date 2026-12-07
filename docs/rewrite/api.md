@@ -360,7 +360,7 @@ page and the Start page download it.
 |---|---|---|---|
 | 30 | `GET /api/sync` | | `{forges, remotes, run}` |
 | 60 | `GET /api/state` | | the board's state, as `git board state --json` |
-| 31 | `POST /api/sync` | `{scope, way, forges, remote, dry_run, allow_create, only}` | 202, the run |
+| 31 | `POST /api/sync` | `{scope, way, forges, remote, dry_run, allow_create, only, issue}` | 202, the run |
 | 67 | `DELETE /api/sync` | | 202; 409 `busy` when no run of this server's runs |
 | 32 | `POST /api/remotes/{name}/{action}?quiet=` | `action`: `fetch`, `pull`, `push` | `{remote, action, note, issues, people, releases}` |
 | 57 | `POST /api/remotes/{name}` | `{url}`; loopback only | 204 |
@@ -404,9 +404,8 @@ the parts the run writes, empty for every one: `pull-changes`,
 the next sync. The Project runs on the side the parts name (labels
 with a pull part, the Project with send). A whole sync goes
 both ways. `issue` (an id, or the start of one) limits a forge run to
-that issue: its waiting changes are sent, its copy is created where
-creation is allowed, and the forges' side of it comes in with `way`
-`pull`. Nothing of another issue moves, and the releases wait for a
+that issue. Its waiting changes are sent. Its copy is created where
+creation is allowed. With `way` `pull`, the forges' side of it comes in. Nothing of another issue moves, and the releases wait for a
 whole run. It needs `scope` `forges` (400 on field `issue` with `all`),
 and an issue that is not on the board answers 404. The guards of a
 whole run apply: a login known bad answers 409 `login`. A run with
@@ -415,7 +414,7 @@ whole run apply: a login known bad answers 409 `login`. A run with
 `stopped`, with no error. What a sync wrote stays, and its journal lets
 the next run go on from there; a check wrote nothing, and its scratch
 copy goes. A run the CLI or another server started is theirs to stop.
-A run is `{id, scope, way, dry_run, only, started_at, ended_at, state, steps,
+A run is `{id, scope, way, dry_run, only, issue, started_at, ended_at, state, steps,
 tallies, parts, report, error}`: `parts` are each part's issues, every
 one, by part (`{forge, way, what, issue, title, part}`, `title` the
 forge number and title), in `GET /api/sync` alone, not in the progress

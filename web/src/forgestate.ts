@@ -60,6 +60,7 @@ export function oneRunWords(run: Pick<SyncRun, 'state' | 'way' | 'error' | 'repo
   else if (r?.pushed) said.push(waiting ? `Sent: ${plural(waiting, 'change')}.` : 'Sent.');
   for (const st of run.steps) {
     if (st.what === 'left') said.push(`${st.forge || 'A forge'} was left out: ${st.line ?? ''}.`);
+    if (st.what === 'kept') said.push(`Kept off ${st.forge || 'a forge'}: something of it came from a project that is not public. publish-private under [forges] sends it.`);
     if (st.what === 'held') said.push(`Not put on ${st.forge || 'a forge'}: a first sync there, or many issues at once, needs consent. A Sync in Settings asks for it.`);
   }
   const refused = run.tallies.find((t) => t.what.startsWith('warning: '));

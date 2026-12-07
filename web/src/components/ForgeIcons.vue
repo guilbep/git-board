@@ -114,7 +114,7 @@ watch(
   (run) => {
     if (!busy.value || !run || run.id !== mine.value || run.issue !== props.id || run.state === 'running') return;
     busy.value = '';
-    result.value = { text: oneRunWords(run, sent.value), err: run.state === 'failed' || run.steps.some((s) => s.what === 'left' || s.what === 'held') };
+    result.value = { text: oneRunWords(run, sent.value), err: run.state === 'failed' || run.steps.some((s) => s.what === 'left' || s.what === 'held' || s.what === 'kept') };
     emit('changed'); // the issue again: its count, its forges
   },
 );

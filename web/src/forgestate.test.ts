@@ -64,6 +64,7 @@ test("one issue's run, refused: failed, left out, held, a field refused", () => 
   assert.equal(ended({ state: 'failed', error: 'no token' }), 'Not synced: no token.');
   assert.equal(ended({ steps: [{ forge: 'gh', what: 'left', line: 'posting account: 401' }] }), 'gh was left out: posting account: 401.');
   assert.match(ended({ steps: [{ forge: 'gh', what: 'held', line: 'x' }] }), /^Not put on gh: .*needs consent/);
+  assert.match(ended({ steps: [{ forge: 'gh', what: 'kept', line: 'x' }] }), /^Kept off gh: .*not public/);
   const refused = { what: 'warning: x', n: 1, examples: [{ what: 'warning', line: 'github.com/o/r refused labels "secret"' }] };
   assert.equal(ended({ report: { created: 0, updated: 0, unchanged: 0, posted: 0, pushed: 1 }, tallies: [refused] }), 'Sent: 3 changes. Refused: github.com/o/r refused labels "secret".');
 });

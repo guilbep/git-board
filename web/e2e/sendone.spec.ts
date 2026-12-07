@@ -17,7 +17,8 @@ test('Send now sends this one issue and says it', async ({ page, request }) => {
   // the issue on GitHub, its description waiting there until the run
   await page.route(new RegExp(`/api/issues/${made.id}(\\?.*)?$`), async (r) => {
     if (r.request().method() !== 'GET') return r.continue();
-    const res = await r.fetch();
+    // asked whole each time: a 304 has no body to answer from
+    const res = await r.fetch({ headers: { ...r.request().headers(), 'if-none-match': '' } });
     const th = await res.json();
     th.forges = [github];
     if (!sent) th.events = th.events.map((e: { kind: string }) => (e.kind === 'created' ? { ...e, pending: ['GitHub'] } : e));
