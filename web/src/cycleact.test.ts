@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cells, controls, criteria, prLine, ranAtHead } from './cycleact.ts';
+import { cells, controls, criteria, held, kindAt, noteStep, prLine, ranAtHead, reason, riskBy, testRule } from './cycleact.ts';
 import type { Cycle, GatePR } from './api/cycletypes.ts';
 
 const stages = { ready: 'ready', in_progress: ['in-progress'], in_review: ['in-review'], validation: ['qa'], closing: 'done', criteria: ['Done when'], kinds: {}, guessed: false };
@@ -48,4 +48,55 @@ test('a PR as its chip says it', () => {
   const pr = { number: 7, state: 'OPEN', draft: true } as GatePR;
   assert.equal(prLine(pr), '#7 open, draft');
   assert.equal(prLine({ ...pr, state: 'MERGED', draft: false }), '#7 merged');
+});
+
+test('a step shows its kind’s record: a sign-off step is Verify’s', () => {
+  assert.equal(kindAt(cycle({}), 'plan'), 3);
+  const st = { ...stages, steps: [{ id: 'code', kind: 'code', name: 'Code' }, { id: 'qa', kind: 'signoff', name: 'qa', status: 'qa' }] };
+  assert.equal(kindAt(cycle({ stages: st }), 'qa'), 7);
+  assert.equal(kindAt(cycle({ stages: st }), 'plan'), 0); // not in the list
+});
+
+test('a skipped or satisfied step says why', () => {
+  const c = cycle({ step: 5, at: 'code', skipped: [3], evidence: { tests: [{ path: 'a_test.go' }, { path: 'b_test.go' }] } });
+  const why = cells(c).map((x) => reason(c, x));
+  assert.deepEqual(why, ['', '', 'Skipped: low risk', '2 test files on the branch', '', '', '']);
+  const none = cycle({ step: 5, at: 'code', skipped: [4] });
+  assert.equal(reason(none, cells(none)[3]!), 'Skipped: no tests for this kind');
+  const one = cycle({ evidence: { tests: [{ path: 'a_test.go' }] } });
+  assert.equal(reason(one, cells(one)[3]!), '1 test file on the branch');
+});
+
+test('what exists shows at every step: the plan before Plan, nothing yet after', () => {
+  const c = cycle({ step: 2, at: 'risk', evidence: { plan: { path: 'p.md', ref: 'feat/x' } } });
+  assert.equal(held(c, 3), true);
+  assert.equal(held(c, 5), false);
+  assert.equal(held(cycle({ evidence: { commits: [{ sha: 'a', subject: 's', added: 1, removed: 0 }] } }), 5), true);
+});
+
+test('the note links to the step it is about', () => {
+  assert.equal(noteStep(cycle({ note: 'plan not approved' })), 'plan');
+  assert.equal(noteStep(cycle({ note: 'risk not set' })), 'risk');
+  assert.equal(noteStep(cycle({ note: 'checks not proven at 1234567: ok not run' })), 'code');
+  assert.equal(noteStep(cycle({ note: 'something else' })), '');
+  assert.equal(noteStep(cycle({ note: 'plan not approved', stages: { ...stages, steps: [{ id: 'code', kind: 'code', name: 'Code' }] } })), '');
+});
+
+test('step 4’s rule for the kind, in one sentence', () => {
+  const k = { ...stages, kinds: { bug: 'failing-test', doc: 'none' } };
+  assert.equal(testRule(cycle({ stages: k, evidence: { kind: 'bug' } })), 'A bug needs a test that fails before the fix.');
+  assert.equal(testRule(cycle({ stages: k, evidence: { kind: 'doc' } })), 'A doc needs no tests: step 4 is skipped.');
+  assert.match(testRule(cycle({ stages: k })), /^This issue needs the suites/);
+});
+
+test('who set the risk: the last labels event adding it', () => {
+  const ann = { name: 'Ann', login: 'ann' };
+  const events = [
+    { kind: 'labels', author: ann, at: '1', added: ['risk:low'] },
+    { kind: 'labels', author: { name: 'Bob' }, at: '2', added: ['risk:structural'], removed: ['risk:low'] },
+  ];
+  assert.deepEqual(riskBy(events, 'structural'), { by: 'Bob', at: '2' });
+  assert.deepEqual(riskBy(events, 'low'), { by: 'ann', at: '1' });
+  assert.equal(riskBy(events, 'normal'), null);
+  assert.equal(riskBy(undefined, 'low'), null);
 });

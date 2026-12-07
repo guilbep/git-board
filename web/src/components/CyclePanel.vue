@@ -6,9 +6,12 @@
      action of route 50, sent from the version read (If-Match). -->
 <template>
   <section class="gb-cyc" aria-label="The cycle">
+    <!-- the steps are the navigation: a click shows that step's record -->
     <ol class="gb-cyc-cells" aria-label="The steps">
-      <li v-for="c in steps" :key="c.id" :class="`is-${c.state}`" :aria-current="c.state === 'current' ? 'step' : undefined">
-        <span class="gb-cyc-n">{{ c.n }}</span> {{ c.name }}
+      <li v-for="c in steps" :key="c.id" :class="[`is-${c.state}`, { 'is-shown': c.id === shownId }]">
+        <button type="button" class="gb-cyc-cell" :aria-current="c.state === 'current' ? 'step' : undefined" :aria-pressed="c.id === shownId" :title="reason(cycle, c) || undefined" @click="view(c.id)">
+          <span class="gb-cyc-n">{{ c.n }}</span> {{ c.name }}
+        </button>
       </li>
     </ol>
 
@@ -16,63 +19,110 @@
       <b><template v-if="cycle.at">Step {{ cycle.step }} · </template>{{ cycle.name }}</b><template v-if="risk"> · {{ risk }} risk</template>
       <span v-if="cycle.gate" class="gb-cyc-gate"> — {{ cycle.gate }}</span>
     </p>
-    <p v-if="cycle.note" class="gb-note">{{ cycle.note }}</p>
+    <p v-if="cycle.note" class="gb-note">
+      <button v-if="noteAt && noteAt !== shownId" type="button" class="gb-linkbtn" data-testid="cycle-note" @click="view(noteAt)">{{ cycle.note }}</button>
+      <template v-else>{{ cycle.note }}</template>
+    </p>
     <p v-if="!cycle.done" class="gb-note" data-testid="cycle-waits">{{ waits }}</p>
 
+    <ul v-if="lanes.length > 1" class="gb-cyc-lanes" aria-label="The issue's branches">
+      <li v-for="l in lanes" :key="l.branch"><code>{{ l.branch }}</code> at {{ stepName(l.step) }}<template v-if="l.done">, merged</template><template v-else-if="l.closed">, closed</template></li>
+    </ul>
+    <p v-if="envs.length" class="gb-cyc-envs" aria-label="Environments">
+      <span v-for="e in envs" :key="e.name" class="epfl-badge" :class="e.in ? 'epfl-badge-success' : 'epfl-badge-tertiary'">{{ e.name }}{{ e.version ? ` ${e.version}` : '' }}{{ e.in ? ': has it' : '' }}</span>
+    </p>
+
+    <!-- the step shown: what the view holds for it, read only off the issue's step -->
+    <div v-if="kind" class="gb-cyc-record" role="group" :aria-label="`${shown?.name ?? ''}: the record`">
+      <p v-if="!acting" class="gb-cyc-back">
+        <b>{{ shown?.n }} {{ shown?.name }}</b>, read only.
+        <button type="button" class="gb-linkbtn" @click="view(cycle.at)">Back to the current step</button>
+      </p>
+      <p v-if="passed" data-testid="cycle-reason">{{ passed }}</p>
+      <p v-else-if="!acting && !held(cycle, kind)">Nothing yet.</p>
+
+      <template v-if="kind === 1">
+        <ul v-if="checks.length" class="gb-cyc-criteria" aria-label="The acceptance criteria">
+          <li v-for="k in checks" :key="k.index"><template v-if="k.by"><GbIcon name="check" small /> </template>{{ k.text }}<span v-if="k.by" class="gb-hint"> checked by {{ k.by }}</span></li>
+        </ul>
+        <p v-else-if="ev.no_criteria">Accepted with no criteria.</p>
+        <ul v-if="ev.criteria_problems?.length" class="gb-cyc-criteria" aria-label="Where the description reads differently">
+          <li v-for="p in ev.criteria_problems" :key="p" class="gb-note">{{ p }}</li>
+        </ul>
+        <p v-if="acting && cycle.actions?.includes('no-criteria')">{{ criteriaHow }}</p>
+      </template>
+      <p v-else-if="kind === 2 && risk">{{ cap(risk) }} risk<template v-if="riskSet">, set by {{ riskSet.by }} on {{ day(riskSet.at) }}</template>.</p>
+      <template v-else-if="kind === 3">
+        <p v-if="ev.plan"><code>{{ ev.plan.path }}</code> on <code>{{ ev.plan.ref }}</code><template v-if="ev.plan.status">, status {{ ev.plan.status }}</template><template v-if="ev.plan.by">, by {{ ev.plan.by }}</template>.</p>
+        <p v-if="ev.plan_approval">Approved by {{ ev.plan_approval.by }} on {{ day(ev.plan_approval.at) }}.</p>
+        <details v-if="ev.plan?.html" class="gb-cyc-plan-box" :open="ev.plan.html.length < 2000">
+          <summary>Read the plan</summary>
+          <div class="gb-cyc-plan" v-html="ev.plan.html" />
+        </details>
+      </template>
+      <template v-else-if="kind === 4">
+        <ul v-if="ev.tests?.length" class="gb-cyc-criteria" aria-label="The test files">
+          <li v-for="t in ev.tests" :key="t.path"><code>{{ t.path }}</code><template v-if="t.commit"> in <code>{{ short(t.commit) }}</code></template></li>
+        </ul>
+        <p>{{ testRule(cycle) }}</p>
+      </template>
+      <ul v-else-if="kind === 5 && commits.length" class="gb-cyc-commits" aria-label="The branch's commits">
+        <li v-for="k in commits" :key="k.sha">
+          <code>{{ short(k.sha) }}</code> {{ k.subject }}
+          <span class="gb-cyc-lines"><span aria-hidden="true">+{{ k.added }} −{{ k.removed }}</span><span class="visually-hidden">{{ linesLabel(k.added, k.removed) }}</span></span>
+        </li>
+      </ul>
+      <ul v-else-if="kind === 6 && pr?.reviews.length" class="gb-cyc-criteria" aria-label="The reviews">
+        <li v-for="r in pr.reviews" :key="r.login + r.commit">{{ r.login }}: {{ r.state.toLowerCase().replace('_', ' ') }} at <code>{{ short(r.commit) }}</code></li>
+      </ul>
+      <ul v-else-if="kind === 7 && (signoffs.length || ev.runs?.length)" class="gb-cyc-criteria" aria-label="The sign-offs and runs">
+        <li v-for="r in ev.runs ?? []" :key="'run' + r.at">Run by {{ r.by }}<template v-if="r.commit"> at <code>{{ short(r.commit) }}</code></template> on {{ day(r.at) }}</li>
+        <li v-for="o in signoffs" :key="'so' + o.at">{{ o.status }} signed off by {{ o.by }} on {{ day(o.at) }}<template v-if="o.why">: {{ o.why }}</template></li>
+      </ul>
+    </div>
+
     <!-- the base's checks at the head (ADR 0001), and the run of those not proven -->
-    <div v-if="proof.length" class="gb-cyc-proof" role="group" aria-label="Checks at the head">
+    <div v-if="proof.length && (acting || kind === 5 || kind === 6)" class="gb-cyc-proof" role="group" aria-label="Checks at the head">
       <ul class="gb-cyc-checks">
         <li v-for="k in proof" :key="k.name" :class="k.verdict === 'FAILED' ? 'is-failure' : ''">{{ k.name }}: {{ k.verdict ?? 'not run' }}<template v-if="k.signer">, signed by {{ k.signer }}</template></li>
       </ul>
-      <div v-if="unprovenNames.length || running" class="gb-cyc-actions">
+      <div v-if="acting && (unprovenNames.length || running)" class="gb-cyc-actions">
         <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="running" data-testid="run-checks" @click="runChecks">{{ running ? 'Running…' : 'Run the checks' }}</button>
         <span v-if="!running" class="gb-hint">{{ unprovenNames.join(', ') }} at {{ short(ev.head ?? '') }}, on this machine</span>
       </div>
     </div>
 
-    <ul v-if="lanes.length > 1" class="gb-cyc-lanes" aria-label="The issue's branches">
-      <li v-for="l in lanes" :key="l.branch"><code>{{ l.branch }}</code> at {{ stepName(l.step) }}<template v-if="l.done">, merged</template><template v-else-if="l.closed">, closed</template></li>
-    </ul>
-
-    <ul v-if="cycle.step === 5 && commits.length" class="gb-cyc-commits" aria-label="The branch's commits">
-      <li v-for="k in commits" :key="k.sha">
-        <code>{{ short(k.sha) }}</code> {{ k.subject }}
-        <span class="gb-cyc-lines"><span aria-hidden="true">+{{ k.added }} −{{ k.removed }}</span><span class="visually-hidden">{{ linesLabel(k.added, k.removed) }}</span></span>
-      </li>
-    </ul>
+    <p v-if="acting && cycle.actions?.includes('ready-for-review')" data-testid="cycle-code-how">
+      When the work is done, mark it ready for review: the status moves to {{ cycle.stages.in_review[0] ?? 'in-review' }} once the checks pass at the branch's head. A pull request is optional until then. Review merges the branch through it.
+    </p>
 
     <!-- the pull request (the forge's gate), or the button opening one -->
-    <div v-if="pr" class="gb-cyc-pr" role="group" aria-label="Pull request">
+    <div v-if="pr && (acting || kind >= 5)" class="gb-cyc-pr" role="group" aria-label="Pull request">
       <a :href="safeHref(pr.url)" target="_blank" rel="noopener noreferrer">{{ prLine(pr) }}</a> {{ pr.title }}
       <ul v-if="pr.checks.length" class="gb-cyc-checks">
         <li v-for="ch in pr.checks" :key="ch.name" :class="`is-${ch.state}`">{{ ch.name }}: {{ ch.state }}<template v-if="ch.required"> (required)</template></li>
       </ul>
       <p v-if="pr.waits.length" class="gb-note">Waits for {{ pr.waits.join(', ') }}.</p>
-      <div class="gb-cyc-actions">
+      <div v-if="acting" class="gb-cyc-actions">
         <button v-if="pr.state === 'OPEN'" type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy || !pr.can_merge" @click="act('merge', { number: pr.number, sha: pr.head })">Merge #{{ pr.number }}</button>
         <button v-if="pr.state === 'OPEN'" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :aria-expanded="editing" :disabled="busy" @click="startEdit">Edit</button>
         <button type="button" class="gb-linkbtn" :disabled="busy" @click="act('refresh')">Check again</button>
         <span v-if="cycle.pr_checked_at" class="gb-hint">read {{ new Date(cycle.pr_checked_at).toLocaleTimeString() }}</span>
       </div>
-      <form v-if="editing" class="gb-cyc-form" @submit.prevent="act('edit-pull', { number: pr.number, title: prTitle, body: prBody }).then((ok) => ok && (editing = false))">
+      <form v-if="acting && editing" class="gb-cyc-form" @submit.prevent="act('edit-pull', { number: pr.number, title: prTitle, body: prBody }).then((ok) => ok && (editing = false))">
         <input v-model="prTitle" class="epfl-input" aria-label="The pull request's title" />
         <textarea v-model="prBody" class="epfl-input" rows="3" aria-label="The pull request's description" />
         <button type="submit" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy || !prTitle.trim()">Save</button>
       </form>
     </div>
-    <div v-else-if="ev.branch && cycle.step >= 4" class="gb-cyc-actions">
-      <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy" @click="act('open-pull', { branch: ev.branch })">Open a pull request from {{ ev.branch }}</button>
+    <div v-else-if="acting && ev.branch && cycle.step >= 4" class="gb-cyc-actions">
+      <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy || cycle.pushed === false" @click="act('open-pull', { branch: ev.branch })">Open a pull request from {{ ev.branch }}</button>
+      <span v-if="cycle.pushed === false" class="gb-hint" data-testid="cycle-unpushed">The branch is not on origin yet: push it to open a pull request.</span>
     </div>
 
-    <p v-if="envs.length" class="gb-cyc-envs" aria-label="Environments">
-      <span v-for="e in envs" :key="e.name" class="epfl-badge" :class="e.in ? 'epfl-badge-success' : 'epfl-badge-tertiary'">{{ e.name }}{{ e.version ? ` ${e.version}` : '' }}{{ e.in ? ': has it' : '' }}</span>
-    </p>
-
-    <div v-if="cycle.evidence.plan?.html && cycle.step === 3" class="gb-cyc-plan" v-html="cycle.evidence.plan.html" />
-
-    <template v-for="c in shown" :key="c.kind === 'press' ? c.action : c.kind">
+    <template v-for="c in acting ? shownControls : []" :key="c.kind === 'press' ? c.action : c.kind">
       <div v-if="c.kind === 'press'" class="gb-cyc-actions">
-        <button type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy" @click="act(c.action)">{{ c.label }}</button>
+        <button type="button" class="epfl-btn epfl-btn-sm" :class="c.action === 'no-criteria' ? 'epfl-btn-secondary' : 'epfl-btn-primary'" :disabled="busy" @click="act(c.action)">{{ c.label }}</button>
       </div>
       <div v-else-if="c.kind === 'risk'" class="gb-cyc-actions" role="group" aria-label="The risk class">
         <button v-for="k in ['low', 'normal', 'structural']" :key="k" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy" @click="act('set-risk', { risk: k })">{{ cap(k) }}</button>
@@ -122,28 +172,50 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onUnmounted, ref } from 'vue';
+import { computed, onUnmounted, ref, watch } from 'vue';
 import { cycleAct, enc, getCycle, isStale, message, send } from '@/api';
 import { checksEvent, proofChecks, unproven } from '@/checksrun';
 import { onLive } from '@/live';
 import type { Cycle, CycleActBody } from '@/api/cycletypes';
-import { cells, controls, criteria, prLine, ranAtHead, short } from '@/cycleact';
-import { STEPS, linesLabel } from '@/cycle';
+import type { IssueEvent } from '@/api/types';
+import { cells, controls, criteria, held, kindAt, noteStep, prLine, ranAtHead, reason, riskBy, short, testRule } from '@/cycleact';
+import { STEPS, linesLabel, listOf } from '@/cycle';
 import { safeHref } from '@/links';
 import GbIcon from '@/components/GbIcon.vue';
 
-const props = defineProps<{ id: string; cycle: Cycle }>();
+const props = defineProps<{ id: string; cycle: Cycle; events?: IssueEvent[] }>();
 const emit = defineEmits<{ changed: [cycle: Cycle]; reload: [] }>();
 
 const ev = computed(() => props.cycle.evidence);
 const steps = computed(() => cells(props.cycle));
-const shown = computed(() => controls(props.cycle));
+const shownControls = computed(() => controls(props.cycle));
 const checks = computed(() => criteria(props.cycle));
 const risk = computed(() => props.cycle.risk ?? ev.value.risk);
 const lanes = computed(() => ev.value.lanes ?? []);
 const commits = computed(() => ev.value.commits ?? []);
 const pr = computed(() => ev.value.pr ?? null);
 const envs = computed(() => props.cycle.environments ?? []);
+// the step shown below the bar: the issue's own unless another is picked;
+// only the issue's own step offers its actions
+const viewing = ref('');
+watch(() => props.cycle.at, () => (viewing.value = ''));
+const shownId = computed(() => viewing.value || props.cycle.at);
+const shown = computed(() => steps.value.find((c) => c.id === shownId.value));
+const acting = computed(() => shownId.value === props.cycle.at);
+const kind = computed(() => kindAt(props.cycle, shownId.value));
+const passed = computed(() => (shown.value ? reason(props.cycle, shown.value) : ''));
+const view = (id: string) => (viewing.value = id === props.cycle.at ? '' : id);
+const noteAt = computed(() => noteStep(props.cycle));
+const riskSet = computed(() => riskBy(props.events, risk.value));
+const signoffs = computed(() => {
+  const status = listOf(props.cycle.stages).find((s) => s.id === shownId.value)?.status;
+  return (ev.value.signoffs ?? []).filter((o) => !status || o.status === status);
+});
+const criteriaHow = computed(() => {
+  const h = props.cycle.stages.criteria;
+  return `Write the criteria in the description: a task list (- [ ] one item a line)${h.length ? `, or a list under one of these headings: ${h.join(', ')}` : ''}.`;
+});
+const day = (at: string) => new Date(at).toLocaleString();
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const stepName = (n: number) => STEPS[n] ?? '';
 const waits = computed(() => {
@@ -236,10 +308,13 @@ function startEdit() {
 .gb-cyc { display: grid; gap: var(--space-2); margin: 0 0 var(--space-4); padding: var(--space-3); border: var(--border-w) solid var(--border-subtle); border-radius: var(--radius); font-size: var(--fs-sm); }
 .gb-cyc p { margin: 0; }
 .gb-cyc-cells { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
-.gb-cyc-cells li { padding: 0 var(--space-2); border: var(--border-w) solid var(--border-subtle); border-radius: var(--radius); color: var(--fg-subtle); }
-.gb-cyc-cells .is-done { color: var(--fg-muted); background: var(--bg-subtle); }
-.gb-cyc-cells .is-current { color: var(--fg); font-weight: var(--w-bold); border-color: var(--fg); }
-.gb-cyc-cells .is-skipped { text-decoration: line-through; }
+.gb-cyc-cell { padding: 0 var(--space-2); border: var(--border-w) solid var(--border-subtle); border-radius: var(--radius); background: none; color: var(--fg-subtle); font: inherit; cursor: pointer; }
+.gb-cyc-cells .is-done .gb-cyc-cell { color: var(--fg-muted); background: var(--bg-subtle); }
+.gb-cyc-cells .is-current .gb-cyc-cell { color: var(--fg); font-weight: var(--w-bold); border-color: var(--fg); }
+.gb-cyc-cells .is-skipped .gb-cyc-cell { text-decoration: line-through; }
+.gb-cyc-cells .is-shown .gb-cyc-cell { box-shadow: inset 0 -2px 0 var(--fg); }
+.gb-cyc-record { display: grid; gap: var(--space-2); padding-top: var(--space-2); border-top: var(--border-w) solid var(--border-subtle); }
+.gb-cyc-plan-box summary { cursor: pointer; }
 .gb-cyc-n { font-variant-numeric: tabular-nums; }
 .gb-cyc-gate { color: var(--fg-muted); }
 .gb-cyc-lanes, .gb-cyc-checks, .gb-cyc-criteria { margin: 0; padding-left: 1.25rem; }

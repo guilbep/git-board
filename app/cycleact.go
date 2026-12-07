@@ -455,16 +455,9 @@ func (b *Board) pullAct(ctx context.Context, cur CycleView, a CycleAct) error {
 		return err
 	}
 	lanes := cur.Evidence.Lanes
-	onOrigin := func(name string) bool {
-		if !slices.ContainsFunc(lanes, func(l cycle.Lane) bool { return l.Branch == name }) {
-			return false
-		}
-		_, err := ship.Git(ctx, b.Dir, "rev-parse", "--verify", "-q", "refs/remotes/"+NumbersRemote+"/"+name)
-		return err == nil
-	}
 	switch a.Action {
 	case "open-pull":
-		if !onOrigin(a.Branch) {
+		if !b.onOrigin(ctx, lanes, a.Branch) {
 			return usagef("%q isn't a branch of this issue on origin: push it first", a.Branch)
 		}
 		th, err := b.Issues.Show(ctx, cur.ID)

@@ -83,6 +83,7 @@ export interface Cycle {
   version?: string; // the issue's version: an action's If-Match (v2)
   body_version?: number; // the description's version: spec-verdict's on (v2)
   environments?: IssueEnv[]; // [release]'s, and whether each runs the issue's merged work (v2)
+  pushed?: boolean; // origin has the evidence branch: Open a pull request needs it
 }
 
 export interface IssueEnv {

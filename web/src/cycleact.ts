@@ -4,6 +4,7 @@
 // line. v1's IssueStep and its Cycle* panels, lean. Pure: node runs
 // cycleact.test.ts.
 import type { Cycle, GatePR } from './api/cycletypes.ts';
+import { proofChecks } from './checksrun.ts';
 import { kindOf, listOf } from './cycle.ts';
 
 export interface Cell {
@@ -112,3 +113,63 @@ export function prLine(pr: GatePR): string {
 
 // short is a commit as git shows it.
 export const short = (sha?: string) => (sha ?? '').slice(0, 7);
+
+// kindAt is the kind (1 to 7) of the list's step with this id: which
+// record the panel shows for it; 0 for none.
+export function kindAt(c: Cycle, id: string): number {
+  const s = listOf(c.stages).find((x) => x.id === id);
+  return s ? kindOf(s) : 0;
+}
+
+// reason says in a few words why a step was passed: skipped, or its
+// evidence already there; '' when there is nothing to say.
+export function reason(c: Cycle, cell: Cell): string {
+  const k = kindAt(c, cell.id);
+  if (cell.state === 'skipped') return k === 3 ? 'Skipped: low risk' : k === 4 ? 'Skipped: no tests for this kind' : 'Skipped';
+  const n = c.evidence.tests?.length ?? 0;
+  if (k === 4 && n) return `${n} test file${n === 1 ? '' : 's'} on the branch`;
+  return '';
+}
+
+// held says the view holds something for the step of this kind: else its
+// record reads "Nothing yet".
+export function held(c: Cycle, k: number): boolean {
+  const ev = c.evidence;
+  return [
+    false,
+    !!(ev.criteria?.length || ev.no_criteria || ev.criteria_problems?.length),
+    !!(c.risk ?? ev.risk),
+    !!(ev.plan || ev.plan_approval),
+    !!ev.tests?.length,
+    !!(ev.commits?.length || ev.pr || proofChecks(c).length),
+    !!ev.pr,
+    !!(ev.signoffs?.length || ev.runs?.length),
+  ][k] ?? false;
+}
+
+// noteStep is the id of the step the note is about, to show its record;
+// '' when no step of the list matches. ponytail: read from the note's
+// words (domain/cycle writes them), the first that names a step.
+export function noteStep(c: Cycle): string {
+  const n = c.note ?? '';
+  const k = /\bplan\b/.test(n) ? 3 : /risk|structural/.test(n) ? 2 : /checks not proven/.test(n) ? 5 : /GitHub #/.test(n) ? 6 : 0;
+  return k ? (listOf(c.stages).find((s) => kindOf(s) === k)?.id ?? '') : '';
+}
+
+// testRule is step 4's rule for the issue's kind, in one sentence.
+export function testRule(c: Cycle): string {
+  const kind = c.evidence.kind;
+  const rule = c.stages.kinds[kind ?? ''] ?? 'per-criterion';
+  const who = kind ? `A ${kind}` : 'This issue';
+  if (rule === 'failing-test') return `${who} needs a test that fails before the fix.`;
+  if (rule === 'none') return `${who} needs no tests: step 4 is skipped.`;
+  return `${who} needs the suites it touches to pass, and each criterion names its test.`;
+}
+
+// riskBy is who set the risk class to its value, and when: the last
+// labels event adding it; null when the events don't say.
+export function riskBy(events: { kind: string; author: { name: string; login?: string }; at: string; added?: string[] }[] | undefined, risk: string | undefined): { by: string; at: string } | null {
+  if (!risk) return null;
+  const e = (events ?? []).findLast((x) => x.kind === 'labels' && x.added?.includes(`risk:${risk}`));
+  return e ? { by: e.author.login || e.author.name, at: e.at } : null;
+}

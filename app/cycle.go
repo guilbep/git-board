@@ -51,6 +51,9 @@ type CycleView struct {
 	BodyVersion  int        `json:"body_version"` // the description's: spec-verdict's on
 	PRCheckedAt  time.Time  `json:"pr_checked_at,omitzero"`
 	Environments []IssueEnv `json:"environments"`
+	// Pushed says origin has the evidence branch: Open a pull request
+	// needs it.
+	Pushed bool `json:"pushed"`
 	// Proof is the base's checks' verdicts at the head, at steps 5 and 6
 	// when the base declares checks: what Run the checks runs.
 	Proof *proof.GateResult `json:"proof,omitempty"`
@@ -115,6 +118,7 @@ func (b *Board) cycleRead(ctx context.Context, name, me string, force bool) (Cyc
 		}
 	}
 	v := CycleView{Cycle: cycle.Compute(in), ID: string(th.ID), Version: string(th.Version), BodyVersion: BodyVersion(th), PRCheckedAt: in.PRAt}
+	v.Pushed = in.Branch != "" && b.onOrigin(ctx, in.Lanes, in.Branch)
 	// steps 5 and 6: a status moved by hand skips ready for review's gate,
 	// so the step says when the base's checks are not proven at the head
 	if (v.Step == 5 || v.Step == 6) && !v.Done && in.Head != "" {
@@ -127,6 +131,15 @@ func (b *Board) cycleRead(ctx context.Context, name, me string, force bool) (Cyc
 	}
 	v.Environments, err = b.issueEnvs(ctx, in)
 	return v, err
+}
+
+// onOrigin says name is one of the issue's lanes and origin has it.
+func (b *Board) onOrigin(ctx context.Context, lanes []cycle.Lane, name string) bool {
+	if !slices.ContainsFunc(lanes, func(l cycle.Lane) bool { return l.Branch == name }) {
+		return false
+	}
+	_, err := ship.Git(ctx, b.Dir, "rev-parse", "--verify", "-q", "refs/remotes/"+NumbersRemote+"/"+name)
+	return err == nil
 }
 
 // unprovenNote adds to a step's note that the checks the base declares

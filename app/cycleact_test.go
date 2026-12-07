@@ -286,4 +286,13 @@ func TestCycleCommits(t *testing.T) {
 	if !slices.Equal(v.Evidence.Commits, want) {
 		t.Errorf("commits %+v, want %+v", v.Evidence.Commits, want)
 	}
+	// Open a pull request needs the branch on origin: the page says so
+	if v.Evidence.Branch != branch || v.Pushed {
+		t.Errorf("a local branch: branch %q, pushed %v", v.Evidence.Branch, v.Pushed)
+	}
+	gitT(t, dir, "push", "-q", "origin", branch)
+	gitT(t, dir, "fetch", "-q", "origin")
+	if v, err = b.Cycle(ctx, is.ID, ""); err != nil || !v.Pushed {
+		t.Errorf("pushed: %v, %v", v.Pushed, err)
+	}
 }

@@ -535,6 +535,18 @@ A name the list doesn't know is a warning, and ignored.
 
 With the cycle on, an issue's page shows its **step** in the development cycle (docs/prd/cycle-protocol.md) above the description, in one box: the project's steps, a cell each, numbered in order (by default the seven, Intent, Risk, Plan, Tests, Code, Review and Verify: `steps`, below), the current step with its gate and whose turn it is, the issue's branches, the pull request with its checks (Open, Edit, Merge, Check again), the environments, and the controls the server offers the viewer now: Accept without criteria, the description's verdict, the risk class, the status moves, Approve the plan, Mark ready for review, the review, and at Verify the criteria's checks, a pasted run and the sign-off ([the web app](../rewrite/web.md)). The step is never stored: the server computes it on every read from the status and the evidence. The status is the floor (its stage gives the first step it can be at), and the evidence moves the step within that stage, never below it. Evidence that disagrees with the status shows after the line ("plan not approved"), it never makes another step.
 
+Each cell of the steps is a button. A click shows the record of that step below the bar:
+
+- **Intent:** the criteria with their checks, and the problems in the description.
+- **Risk:** the class, and who set it.
+- **Plan:** the plan file, its branch, its status and its text (**Read the plan**).
+- **Tests:** the test files, and the rule of step 4 for the kind of the issue.
+- **Code:** the commits with their lines, and the checks at the head.
+- **Review:** the pull request and its reviews.
+- **A sign-off step:** the runs and the sign-offs.
+
+A step not reached yet shows what exists for it. For example, the plan shows at Risk. The record of another step is read only. The current step keeps its controls. **Back to the current step** shows it again. A skipped or passed step says why, for example "Skipped: low risk" or "4 test files on the branch". A click on the note shows the step that it is about. When the description has no criteria, step 1 tells how to write them: a task list, or a list under one of the `criteria` headings. **Accept without criteria** is then a secondary button.
+
 ```toml
 [fields]
 risk = { options = ["low", "normal", "structural"], single = true }

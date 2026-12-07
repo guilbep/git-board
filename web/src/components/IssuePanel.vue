@@ -139,7 +139,7 @@
           <HistoryView v-if="reading.tab === 'history'" :thread="thread" :fields="fields" :cycle="cycle" />
           <template v-else>
             <!-- the cycle (experimental): the step, its gate and its controls -->
-            <CyclePanel v-if="cycle" :id="thread.id" :cycle="cycle" @changed="cycleChanged" @reload="reload" />
+            <CyclePanel v-if="cycle" :id="thread.id" :cycle="cycle" :events="thread.events" @changed="cycleChanged" @reload="reload" />
             <CommentCard v-if="created" :data-event="created.id" :event="created" :forges="thread.forges" :mine="created.author.id === meId" :save="edit" :role="roleOf(fields, created.author.login)" plain @ref="onRef" />
             <ol class="gb-tl" aria-label="Conversation">
               <template v-for="e in rest" :key="e.id">
