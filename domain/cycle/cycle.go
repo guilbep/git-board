@@ -562,7 +562,9 @@ var (
 // Criteria lists the items of the list under the first of the headings
 // ([cycle] criteria) a Markdown description has: a heading of any level,
 // or a bold line, in any case, with or without a colon. The list runs to
-// its first line that is neither blank nor an item. Problems are the
+// its first line that is neither blank nor an item. With none of the
+// headings, the description's last list counts when it is a task list
+// ("- [ ]" items): it reads as criteria. Problems are the
 // warnings Intent shows, each naming its line: where the description
 // reads differently from how it looks.
 func Criteria(description string, headings []string) (items, problems []string) {
@@ -630,11 +632,31 @@ func criteria(description string, headings []string) (items []string, at []int, 
 	if head < 0 {
 		// ponytail: the last list, the likeliest criteria; a list under
 		// another heading is that heading's
-		if l := bareList(lines); l >= 0 {
+		l := bareList(lines)
+		// a task list is criteria as it looks: no heading asked of it
+		if m := criteriaItem.FindStringSubmatch(at0(lines, l)); m != nil && m[3] != "" {
+			for i := l; i < len(lines); i++ {
+				m := criteriaItem.FindStringSubmatch(lines[i])
+				if m == nil && strings.TrimSpace(lines[i]) != "" {
+					break
+				}
+				if m != nil {
+					items, at = append(items, strings.TrimSpace(m[4])), append(at, i)
+				}
+			}
+		} else if l >= 0 {
 			problems = append(problems, fmt.Sprintf("line %d: a list with no heading above it; if these are the criteria, put “## %s” over it", l+1, strings.TrimSpace(headings[0])))
 		}
 	}
 	return items, at, problems
+}
+
+// at0 is lines[i], "" out of range.
+func at0(lines []string, i int) string {
+	if i < 0 || i >= len(lines) {
+		return ""
+	}
+	return lines[i]
 }
 
 // bareList is the line the description's last list starts on when no
