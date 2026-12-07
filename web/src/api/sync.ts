@@ -148,6 +148,12 @@ export function getDeviceLogin(): Promise<DeviceLogin> {
   return get('/api/forges/auth/device');
 }
 
+// the server looks at the logins again, at most once a minute: the
+// answer comes as a sync event (GET /api/sync's logins)
+export function recheckLogins(): Promise<void> {
+  return send('POST', '/api/logins/check');
+}
+
 // the datastore this clone keeps its board in, as board.datastore in its
 // own git config: '' or 'git' for git, else the value (a postgres:// URL,
 // markdown:<dir>). The value is opened first, so a name no datastore

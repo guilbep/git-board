@@ -6,7 +6,7 @@
      /api/forges/auth) stores it in git's credential helper (forge login,
      ADR 0010): never the file, never shown again, the body alone. -->
 <template>
-  <section class="ft">
+  <section id="tokens" class="ft">
     <div class="ft-head">
       <div>
         <h3 class="h5">Tokens</h3>
@@ -24,20 +24,7 @@
     </div>
     <p v-if="error" class="epfl-alert epfl-alert-danger" role="alert">{{ error }}</p>
 
-    <div v-if="dev && dev.state !== 'none'" class="ft-device" role="status" data-testid="device">
-      <template v-if="dev.state === 'waiting'">
-        <p>Open <a :href="dev.verification_uri" target="_blank" rel="noopener">{{ dev.verification_uri }}</a> and type this code:</p>
-        <p class="ft-code"><code>{{ dev.user_code }}</code> <button type="button" class="gb-linkbtn" @click="copyCode">{{ copied ? 'Copied' : 'Copy' }}</button></p>
-        <p class="ft-note">This page waits for GitHub's answer<template v-if="dev.expires_at">, until {{ new Date(dev.expires_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }}</template>.</p>
-      </template>
-      <template v-else-if="dev.state === 'done'">
-        <p class="epfl-alert epfl-alert-success">
-          Logged in: a token for {{ dev.login }} is stored in git's credential helper.<template v-if="dev.docker"> Docker is logged in to {{ dev.docker }} as {{ dev.login }}: a release can push its images there.</template>
-        </p>
-        <p v-if="dev.docker_error" class="epfl-alert epfl-alert-danger">Docker was not logged in: {{ dev.docker_error }}</p>
-      </template>
-      <p v-else class="epfl-alert epfl-alert-danger">The login did not finish: {{ dev.error }}</p>
-    </div>
+    <DeviceCode :dev="dev" :copied="copied" @copy="copyCode" />
 
     <div v-if="items.length" class="gb-table-wrap">
       <table class="gb-table">
@@ -108,8 +95,10 @@
 
 <script setup lang="ts">
 import GbDialog from '@/components/GbDialog.vue';
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { getDeviceLogin, getForgeAuth, message, startDeviceLogin, storeForgeToken, type DeviceLogin, type ForgeAuth, type ForgeToken } from '@/api';
+import { onMounted, ref, watch } from 'vue';
+import { getForgeAuth, message, storeForgeToken, type ForgeAuth, type ForgeToken } from '@/api';
+import DeviceCode from '@/components/DeviceCode.vue';
+import { useDeviceLogin } from '@/devicelogin';
 import ForgesGuide from '@/components/ForgesGuide.vue';
 import GbIcon from '@/components/GbIcon.vue';
 
@@ -175,43 +164,16 @@ async function store() {
 }
 
 // a login in the browser: the code shown, GitHub's answer polled
-const dev = ref<DeviceLogin | null>(null);
-const copied = ref(false);
-let poll: ReturnType<typeof setInterval> | undefined;
+const { dev, copied, start: startLogin, copyCode } = useDeviceLogin(async () => {
+  await load();
+  emit('changed');
+});
 async function loginInBrowser(forge: string, packages = false) {
   error.value = '';
-  copied.value = false;
-  try {
-    dev.value = await startDeviceLogin(forge, packages);
-  } catch (e) {
-    error.value = message(e);
-    return;
-  }
-  if (dev.value.verification_uri) window.open(dev.value.verification_uri, '_blank', 'noopener');
-  clearInterval(poll);
-  poll = setInterval(async () => {
-    const d = await getDeviceLogin().catch(() => null);
-    if (!d || d.user_code !== dev.value?.user_code) return;
-    dev.value = d;
-    if (d.state === 'waiting') return;
-    clearInterval(poll);
-    if (d.state === 'done') {
-      await load();
-      emit('changed');
-    }
-  }, 1000);
-}
-async function copyCode() {
-  try {
-    await navigator.clipboard.writeText(dev.value?.user_code ?? '');
-    copied.value = true;
-  } catch {
-    // no clipboard: the code is on the page
-  }
+  error.value = await startLogin(forge, packages);
 }
 
 onMounted(() => void load());
-onBeforeUnmount(() => clearInterval(poll));
 </script>
 
 <style scoped>
@@ -227,8 +189,6 @@ onBeforeUnmount(() => clearInterval(poll));
 .ft-label { display: block; margin-bottom: .375rem; font-weight: 700; }
 .ft-foot { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-top: auto; padding-top: .5rem; }
 .gb-grow { flex: 1; }
-.ft-device { display: grid; gap: .5rem; padding: .75rem 1rem; border: 1px solid var(--border-strong); }
-.ft-code code { font-size: 1.5rem; letter-spacing: .1em; }
 .ft-login { margin-left: .5rem; }
 .gb-linkbtn { padding: 0; border: 0; background: none; color: var(--fg); text-decoration: underline; cursor: pointer; font: inherit; }
 @media (max-width: 47.99rem) {

@@ -117,6 +117,12 @@
     </div>
     <label class="sy-check"><input v-model="allowCreate" type="checkbox" /> Create issues on a forge never synced with, or 50 or more at once (a forge may email everyone watching it, once per issue)</label>
     <p v-if="startError" class="epfl-alert epfl-alert-danger" role="alert"><b>Not started.</b> {{ startError }}</p>
+    <!-- a token the server knows bad (7226651): the run does not start;
+         after the login, it starts by itself, once -->
+    <p v-if="blocked" class="epfl-alert epfl-alert-danger" role="alert" data-testid="login-block">
+      <b>{{ blockWords(blocked.login) }}.</b> The {{ blocked.req.dry_run ? 'check' : 'sync' }} did not start: it would stop on forge {{ blocked.login.forge }}. It starts by itself once you are logged in.
+      <LoginFix :login="blocked.login" class="epfl-btn epfl-btn-primary epfl-btn-sm" @done="loggedIn">{{ blocked.login.device ? `Log in with ${blocked.login.kind === 'github' ? 'GitHub' : blocked.login.kind}` : 'Add a token' }}</LoginFix>
+    </p>
 
     <!-- the run in progress, or the last one: its steps as they came -->
     <section v-if="run" class="sy-report" aria-labelledby="sy-report">
@@ -236,9 +242,12 @@
 
 <script setup lang="ts">
 import GbDialog from '@/components/GbDialog.vue';
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import LoginFix from '@/components/LoginFix.vue';
+import { blockingLogin, blockWords } from '@/logins';
+import type { BadLogin } from '@/api';
 import { useRoute, useRouter } from 'vue-router';
-import { forPage, message, patchConfig, publishLabel, remoteAction, startSync, type StartOverReport, type SyncPart, type SyncRequest, type SyncStatus } from '@/api';
+import { ApiError, forPage, message, patchConfig, publishLabel, remoteAction, startSync, type StartOverReport, type SyncPart, type SyncRequest, type SyncStatus } from '@/api';
 import { configModel, loadConfigModel, takeFile } from '@/configmodel';
 import { keptIn, needsGit } from '@/datastore';
 import { placesSummary } from '@/fieldplaces';
@@ -414,15 +423,48 @@ async function setWay(name: string, way: ForgeWay) {
   }
 }
 
+// a run held back by a bad login (GET /api/sync's logins), and whether a
+// login since asks it to start once the server sees the new token
+const blocked = ref<{ login: BadLogin; req: SyncRequest } | null>(null);
+let retry = false;
+function loggedIn() {
+  retry = true;
+  void loadSync();
+}
+watch(
+  () => st.value?.logins,
+  (logins) => {
+    const b = blocked.value;
+    if (!b || blockingLogin(logins, b.req.forges)) return;
+    blocked.value = null;
+    if (retry) void start(b.req);
+    retry = false;
+  },
+);
+
 // a run started: its buttons wait for the status (st), which holds the run
 async function start(r: SyncRequest) {
-  starting.value = true;
   startError.value = '';
+  const bad = blockingLogin(st.value?.logins, r.forges);
+  if (bad) {
+    blocked.value = { login: bad, req: r };
+    return;
+  }
+  starting.value = true;
   try {
     if (r.dry_run) parts.value = syncParts.map((p) => p.id); // a new check, every part ticked
     if (st.value) st.value = { ...st.value, run: await startSync(r) };
   } catch (e) {
     startError.value = message(e);
+    // the server knew a bad login the page did not yet: the box says it
+    if (e instanceof ApiError && e.code === 'login') {
+      await loadSync();
+      const late = blockingLogin(st.value?.logins, r.forges);
+      if (late) {
+        blocked.value = { login: late, req: r };
+        startError.value = '';
+      }
+    }
   } finally {
     starting.value = false;
   }

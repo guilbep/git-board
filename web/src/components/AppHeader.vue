@@ -45,6 +45,9 @@
           <span v-if="waits.send" class="gb-fcount" :class="{ 'is-under': waits.receive }" data-testid="sync-send" aria-hidden="true"><GbIcon name="arrow-up" small />{{ waits.send }}</span>
         </template>
       </router-link>
+      <!-- a token the server knows bad (7226651): one click logs in again;
+           a good or unknown login shows nothing -->
+      <LoginFix v-if="badLogin" :login="badLogin" class="app-login" data-testid="login-pill" @done="reloadSync"><span class="app-login-kind">{{ pill.kind }}: </span>{{ pill.rest }}</LoginFix>
       <!-- the palette, as a search field (Zensical's), and the shortcut
            list's key beside ⌘K: two buttons in one field -->
       <div class="gb-search" role="group" aria-label="Search and shortcuts">
@@ -100,6 +103,9 @@ import { setFavicon } from '@/favicon';
 import GbIcon from '@/components/GbIcon.vue';
 import GbAvatar from '@/components/GbAvatar.vue';
 import AccountCard from '@/components/AccountCard.vue';
+import LoginFix from '@/components/LoginFix.vue';
+import { pillWords, shouldRecheck } from '@/logins';
+import { recheckLogins } from '@/api/sync';
 import { inbox, loadInbox } from '@/inbox';
 import { debounced, onLive } from '@/live';
 import { clientId, forPage, getState } from '@/api';
@@ -117,6 +123,22 @@ const waits = computed(() => waitTotal(waiting.value));
 // the tab's dot: red when the last sync failed or yours wait to be sent,
 // teal when theirs wait to be received
 watch(() => (run.value?.state === 'failed' ? 'send' : waits.value.receive ? 'get' : waits.value.send ? 'send' : null), setFavicon, { immediate: true });
+// the first token the server knows bad, as the pill says it
+const badLogin = computed(() => syncStatus.value?.logins?.[0] ?? null);
+const pill = computed(() => {
+  const [kind = '', rest = ''] = pillWords(syncStatus.value?.logins).split(': ');
+  return { kind, rest };
+});
+// the window's focus, a minute or more after the page opened: the server
+// looks at the logins again (a login made in a terminal shows)
+const openedAt = Date.now();
+let recheckedAt = 0;
+const onFocus = () => {
+  const now = Date.now();
+  if (!shouldRecheck(openedAt, recheckedAt, now)) return;
+  recheckedAt = now;
+  void recheckLogins().catch(() => {});
+};
 const syncWords = computed(() => [runWords(run.value), waitWords(waiting.value)].filter(Boolean).join(' · '));
 const firstPull = computed(() => board.value?.first_pull);
 const firstPullHidden = ref(false);
@@ -197,6 +219,7 @@ onBeforeUnmount(() => {
   slotWatch.disconnect();
   window.removeEventListener('resize', onResize);
   window.removeEventListener('keydown', onKey);
+  window.removeEventListener('focus', onFocus);
   document.removeEventListener('click', fold);
   stopLive();
 });
@@ -205,6 +228,7 @@ onMounted(() => {
   if (tipSlot.value) slotWatch.observe(tipSlot.value);
   window.addEventListener('resize', onResize);
   window.addEventListener('keydown', onKey);
+  window.addEventListener('focus', onFocus);
   document.addEventListener('click', fold);
   if (!syncStatus.value) void loadSync();
   if (!me.value) void loadMe();
@@ -270,6 +294,11 @@ onMounted(() => {
 .gb-sync .gb-fcount, .gb-sync .gb-fbadge { top: -0.375rem; right: -0.375rem; }
 .gb-sync .gb-fcount.is-under { top: auto; bottom: -0.375rem; }
 
+/* the login pill (7226651), beside Sync: the set-up chip's look, red */
+.app-login { padding: .25rem .625rem; border: 1px solid var(--danger, var(--primary)); background: none; color: var(--danger, var(--primary)); font: inherit; font-size: .8125rem; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.app-login:hover { background: var(--danger, var(--primary)); color: var(--bg); }
+.app-login:focus-visible { outline: var(--focus-w) solid var(--primary-hover); outline-offset: 0.125rem; }
+
 /* the palette, drawn as a search field: grey, its keys at the end; the
    ? keycap is a button of its own */
 .gb-search { display: inline-flex; align-items: center; width: 15rem; height: 2.75rem; border: var(--border-w) solid transparent; border-radius: var(--radius); background: var(--bg-subtle); }
@@ -324,7 +353,7 @@ onMounted(() => {
 /* Narrower still, down to where the nav takes its own row: the chip keeps
    its count and drops its words (its title says them). */
 @media (max-width: 63.99rem) {
-  .app-setup-more { display: none; }
+  .app-setup-more, .app-login-kind { display: none; }
 }
 
 /* Under 960 px the repository's name leaves the row: the browser's tab
