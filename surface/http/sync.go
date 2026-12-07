@@ -297,7 +297,10 @@ func (s *Server) startSync(ctx context.Context, r syncReq) (Reply, error) {
 		if rep != nil {
 			run.Report = rep
 		}
-		stopped := run.stopped && err != nil && errors.Is(err, context.Canceled)
+		// asked to stop, and it ended in an error: the stop. The error is
+		// context.Canceled from a forge call, "signal: killed" from a git
+		// the stop killed
+		stopped := run.stopped && err != nil
 		switch {
 		case stopped:
 			run.State = "stopped"
