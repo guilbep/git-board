@@ -23,7 +23,7 @@ A forge is read and written with a token, never kept in git-board's files: `.git
 
 A good login shows nothing. When the server starts, it asks each syncing forge in the background whether it takes its token. It asks again after a login, and when you come back to the page after a minute or more. A refused token, or a missing one on a forge of `.git-board.toml`, shows one pill beside the Sync link, for example **GitHub: log in**. On github.com, a click on it starts the login in the browser. Elsewhere, it opens the Tokens section. With no network, nothing shows.
 
-With a bad login, **Sync** and **Check** do not start. The box under them says "GitHub refused your token" or "No token for GitHub", with the login button. After the login, the run starts by itself, once. `git board sync` through the server gets the same refusal.
+With a bad login, **Sync** and **Check** do not start. The box under them says "GitHub refused your token" or "No token for GitHub", with the login button. After the login, the run starts by itself, once. A second page, or any client of the server's API, gets the same refusal. `git board sync` runs on its own and is not held back.
 
 When git's credential helper holds a token that GitHub refuses, and gh's login works, the Tokens row offers **Let git use gh's login**. It runs `gh auth setup-git`, which changes `~/.gitconfig` for that host: git then asks gh for the token, also after your next `gh auth login`.
 
