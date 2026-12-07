@@ -150,7 +150,7 @@ func refused(ctx context.Context, api, host, token string) bool {
 	if v, ok := verdicts.Load(key); ok {
 		return v.(bool)
 	}
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, api+"/user", nil)
 	if err != nil {
