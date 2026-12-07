@@ -606,6 +606,7 @@ Each step's button moves the status, through the same edit as the status field:
 | Move to ready | the author, once the description lists a criterion | `ready` |
 | Approve v*N* (the verdict bar) | the `spec` role, once the description lists a criterion; set, it replaces Move to ready | `ready` |
 | Approve the plan | the `plan` role | the first `in-progress` |
+| Send back with a comment | the `plan` role, beside Approve the plan | no move: the comment goes on the issue, and the Plan record shows it, with whether the branch moved since |
 | Start work | the assignee, at low risk or once the plan is approved | the first `in-progress` |
 | Mark ready for review | the assignee, with a test, or at once when step 4 is skipped, once every check is proven at the branch's head (Tests and checks, below) | the first `in-review` |
 | Start verification | the assignee, once the PR is merged | the first `validation` |

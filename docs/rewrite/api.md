@@ -629,6 +629,7 @@ action reads. It answers the read (49) after it, and its `ETag`.
 | `set-risk` | `{risk: low, normal or structural}` | the `risk` field, by the risk role when one holds it |
 | `move-ready`, `start`, `to-validation` | | the status to `ready`, the first in-progress, the first validation status, when `actions` has it |
 | `approve-plan` | | `plan:approve` at the head; at `ready`, the status to in-progress. Refused with no plan file, and when `actions` does not have it. A structural plan is approved on the forge |
+| `return-plan` | `{body}` | the plan sent back: a comment with `plan:return` and `plan:commit` at the head. The status and the step stay. Same rules as `approve-plan`, and the comment is required |
 | `ready-for-review` | | the status to in-review, when the signed check results at the head prove it (ADR 0001; `invalid` with the reason when not) |
 | `review` | `{state: APPROVE, REQUEST_CHANGES or COMMENT, body}`, or a line comment `{path, line, side: old or new, body}`, or a reply `{reply_to, body}`; `commit` (the head by default; none without a branch) | a comment with `review:*` metadata, `review:pr` the PR's, which the sync mirrors |
 | `resolve` | `{comment, resolved}` | `review:resolved` on a thread's first line comment |

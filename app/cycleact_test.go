@@ -20,6 +20,12 @@ import (
 // writing, with origin's PRs on a fake forge.
 func cycleBoard(t *testing.T) (dir string, b *Board, f *fake.Forge) {
 	t.Helper()
+	return cycleBoardWith(t, "")
+}
+
+// cycleBoardWith is cycleBoard with more of the board file after its own.
+func cycleBoardWith(t *testing.T, more string) (dir string, b *Board, f *fake.Forge) {
+	t.Helper()
 	dir = t.TempDir()
 	origin := filepath.Join(t.TempDir(), "origin.git")
 	gitT(t, dir, "init", "-q", "-b", "dev")
@@ -34,7 +40,7 @@ base = "dev"
 
 [experimental]
 features = ["cycle"]
-`
+` + more
 	if err := os.WriteFile(filepath.Join(dir, ".git-board.toml"), []byte(toml), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -294,5 +300,38 @@ func TestCycleCommits(t *testing.T) {
 	gitT(t, dir, "fetch", "-q", "origin")
 	if v, err = b.Cycle(ctx, is.ID, ""); err != nil || !v.Pushed {
 		t.Errorf("pushed: %v, %v", v.Pushed, err)
+	}
+}
+
+// The plan sent back with a comment (dc39549): by who may approve it, the
+// status and the step stay, the Plan record reads the last return, and an
+// approval after it works as before.
+func TestReturnPlan(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	dir, b, _ := cycleBoardWith(t, "\n[roles]\nlead = \"bob\"\n\n[cycle]\nplan = \"lead\"\n")
+	is, err := b.Issues.New(ctx, issues.NewReq{Title: "Sent back", Body: "## Done when\n- one\n", Assign: []string{"status=ready", "risk=normal"}, Force: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gitT(t, dir, "switch", "-q", "-c", "feat/"+is.ID[:7]+"-back")
+	head := commitFile(t, dir, "docs/src/implementation-plans/back.md", "---\nissue: "+is.ID[:7]+"\nstatus: draft\n---\n# Plan\n")
+	gitT(t, dir, "switch", "-q", "dev")
+	if _, err := b.Act(ctx, CycleAct{Name: is.ID, Me: "carol", Action: "return-plan", Body: "Change line 2"}); Code(err) != "forbidden" {
+		t.Fatalf("return-plan by carol: %v", err)
+	}
+	if _, err := b.Act(ctx, CycleAct{Name: is.ID, Me: "bob", Action: "return-plan", Body: "  "}); Code(err) != "invalid" {
+		t.Fatalf("return-plan with no comment: %v", err)
+	}
+	v, err := b.Act(ctx, CycleAct{Name: is.ID, Me: "bob", Action: "return-plan", Body: "Change line 2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := v.Evidence.PlanReturn
+	if v.Step != 3 || v.Evidence.Status != "ready" || r == nil || r.By != "bob" || r.Body != "Change line 2" || r.Commit != head {
+		t.Fatalf("sent back: step %d status %q return %+v", v.Step, v.Evidence.Status, r)
+	}
+	if v, err = b.Act(ctx, CycleAct{Name: is.ID, Me: "bob", Action: "approve-plan"}); err != nil || v.Step != 4 || v.Evidence.PlanApproval == nil {
+		t.Fatalf("approved after: step %d, %+v, %v", v.Step, v.Evidence.PlanApproval, err)
 	}
 }

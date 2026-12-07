@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cells, controls, criteria, held, kindAt, noteStep, prLine, ranAtHead, reason, riskBy, testRule } from './cycleact.ts';
+import { cells, controls, criteria, held, kindAt, noteStep, prLine, ranAtHead, reason, returnMoved, riskBy, testRule } from './cycleact.ts';
 import type { Cycle, GatePR } from './api/cycletypes.ts';
 
 const stages = { ready: 'ready', in_progress: ['in-progress'], in_review: ['in-review'], validation: ['qa'], closing: 'done', criteria: ['Done when'], kinds: {}, guessed: false };
@@ -99,4 +99,16 @@ test('who set the risk: the last labels event adding it', () => {
   assert.deepEqual(riskBy(events, 'low'), { by: 'ann', at: '1' });
   assert.equal(riskBy(events, 'normal'), null);
   assert.equal(riskBy(undefined, 'low'), null);
+});
+
+test('Approve the plan comes with Send back', () => {
+  assert.deepEqual(controls(cycle({ actions: ['approve-plan'] })), [{ kind: 'press', action: 'approve-plan', label: 'Approve the plan' }, { kind: 'return' }]);
+});
+
+test('a sent-back plan: did the branch move since', () => {
+  const ret = { by: 'bob', at: '', body: 'x', commit: 'abc' };
+  assert.equal(returnMoved(cycle({ evidence: { plan_return: ret, head: 'abc' } })), false);
+  assert.equal(returnMoved(cycle({ evidence: { plan_return: ret, plan_head: 'def' } })), true);
+  assert.equal(returnMoved(cycle({ evidence: { plan_return: { by: 'bob', at: '', body: 'x' }, head: 'abc' } })), null);
+  assert.equal(returnMoved(cycle({ evidence: {} })), null);
 });

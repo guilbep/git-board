@@ -36,6 +36,7 @@ export type Control =
   | { kind: 'press'; action: string; label: string }
   | { kind: 'risk' } // Low, Normal, Structural
   | { kind: 'verdict' } // Approve, or Request changes with a comment
+  | { kind: 'return' } // Send the plan back with a comment, beside Approve the plan
   | { kind: 'review' } // Approve, Request changes or Comment, with a line explaining it
   | { kind: 'verify' }; // the criteria's checks, a run, the sign-off
 
@@ -70,7 +71,7 @@ export function controls(c: Cycle): Control[] {
         out.push({ kind: 'press', action: a, label: `Start: move to ${s.in_progress[0] ?? 'in progress'}` });
         break;
       case 'approve-plan':
-        out.push({ kind: 'press', action: a, label: 'Approve the plan' });
+        out.push({ kind: 'press', action: a, label: 'Approve the plan' }, { kind: 'return' });
         break;
       case 'ready-for-review':
         out.push({ kind: 'press', action: a, label: 'Mark ready for review' });
@@ -173,4 +174,16 @@ export function riskBy(events: { kind: string; author: { name: string; login?: s
   if (!risk) return null;
   const e = (events ?? []).findLast((x) => x.kind === 'labels' && x.added?.includes(`risk:${risk}`));
   return e ? { by: e.author.login || e.author.name, at: e.at } : null;
+}
+
+// returnMoved says whether the branch moved since the plan was sent back:
+// the commit the return recorded against the plan's head now (the
+// evidence branch's, else the plan branch's). null when either is unknown.
+// ponytail: the branch's head, not the plan file alone: a commit beside
+// the plan reads as a change.
+export function returnMoved(c: Cycle): boolean | null {
+  const ev = c.evidence;
+  const then = ev.plan_return?.commit;
+  const now = ev.head || ev.plan_head;
+  return then && now ? then !== now : null;
 }

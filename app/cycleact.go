@@ -28,7 +28,7 @@ import (
 
 // CycleActions are the actions, as route 50 names them.
 var CycleActions = []string{
-	"no-criteria", "spec-verdict", "set-risk", "move-ready", "approve-plan", "start",
+	"no-criteria", "spec-verdict", "set-risk", "move-ready", "approve-plan", "return-plan", "start",
 	"ready-for-review", "review", "resolve", "to-validation", "verify", "check", "signoff",
 	"open-pull", "edit-pull", "merge", "refresh",
 }
@@ -43,7 +43,7 @@ type CycleAct struct {
 	Risk     string // set-risk: low, normal or structural
 	Verdict  string // spec-verdict: approve or request-changes
 	On       string // spec-verdict: the description's version, body@v<n>
-	Body     string // spec-verdict, review: the comment; edit-pull: the PR's description
+	Body     string // spec-verdict, review, return-plan: the comment; edit-pull: the PR's description
 	Output   string // verify: a run's output
 	Commit   string // verify, check, review: the commit (the evidence's head by default)
 	Index    *int   // check: the criterion, from 0
@@ -210,6 +210,25 @@ func (b *Board) gateAct(ctx context.Context, cur CycleView, a CycleAct) error {
 		}
 		if cur.Stage == "ready" {
 			status = first(stages.InProgress)
+		}
+	case "return-plan":
+		// the plan sent back with a comment: who may approve it may send it
+		// back, and the status and the step stay where they are
+		if err := waitsFor("plan", ev.People["plan"], me); err != nil {
+			return err
+		}
+		if ev.Plan == nil {
+			return usagef("no plan file names this issue: write the plan first")
+		}
+		if err := may(cur.Cycle, "approve-plan"); err != nil {
+			return err
+		}
+		if strings.TrimSpace(a.Body) == "" {
+			return usagef("sending the plan back needs a comment")
+		}
+		body, meta["plan:return"], meta["cycle:step"] = a.Body, "1", "plan"
+		if c := cmp.Or(ev.Head, ev.PlanHead); c != "" {
+			meta["plan:commit"] = c
 		}
 	case "ready-for-review":
 		if err := may(cur.Cycle, a.Action); err != nil {

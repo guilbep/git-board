@@ -56,6 +56,10 @@
       <template v-else-if="kind === 3">
         <p v-if="ev.plan"><code>{{ ev.plan.path }}</code> on <code>{{ ev.plan.ref }}</code><template v-if="ev.plan.status">, status {{ ev.plan.status }}</template><template v-if="ev.plan.by">, by {{ ev.plan.by }}</template>.</p>
         <p v-if="ev.plan_approval">Approved by {{ ev.plan_approval.by }} on {{ day(ev.plan_approval.at) }}.</p>
+        <template v-if="ev.plan_return">
+          <p data-testid="plan-return">Sent back by {{ ev.plan_return.by }} on {{ day(ev.plan_return.at) }}.<template v-if="returnMoved(cycle) !== null"> {{ returnMoved(cycle) ? 'The branch has new commits since.' : 'Nothing was committed since.' }}</template></p>
+          <blockquote class="gb-cyc-quote">{{ ev.plan_return.body }}</blockquote>
+        </template>
         <details v-if="ev.plan?.html" class="gb-cyc-plan-box" :open="ev.plan.html.length < 2000">
           <summary>Read the plan</summary>
           <div class="gb-cyc-plan" v-html="ev.plan.html" />
@@ -128,6 +132,13 @@
       <div v-else-if="c.kind === 'risk'" class="gb-cyc-actions" role="group" aria-label="The risk class">
         <button v-for="k in ['low', 'normal', 'structural']" :key="k" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy" @click="act('set-risk', { risk: k })">{{ cap(k) }}</button>
       </div>
+      <div v-else-if="c.kind === 'return'" class="gb-cyc-form">
+        <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :aria-expanded="returning" :disabled="busy" @click="returning = !returning">Send back with a comment</button>
+        <form v-if="returning" class="gb-cyc-form" aria-label="Send the plan back" @submit.prevent="act('return-plan', { body: text.trim() }).then((ok) => ok && (returning = false))">
+          <textarea v-model="text" class="epfl-input" rows="2" aria-label="What to change in the plan" required />
+          <button type="submit" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy || !text.trim()">Send back</button>
+        </form>
+      </div>
       <form v-else-if="c.kind === 'verdict'" class="gb-cyc-form" @submit.prevent>
         <textarea v-model="text" class="epfl-input" rows="2" aria-label="Your comment on the description" placeholder="Which changes? (optional to approve)" />
         <div class="gb-cyc-actions">
@@ -179,7 +190,7 @@ import { checksEvent, proofChecks, unproven } from '@/checksrun';
 import { onLive } from '@/live';
 import type { Cycle, CycleActBody } from '@/api/cycletypes';
 import type { IssueEvent } from '@/api/types';
-import { cells, controls, criteria, held, kindAt, noteStep, prLine, ranAtHead, reason, riskBy, short, testRule } from '@/cycleact';
+import { cells, controls, criteria, held, kindAt, noteStep, prLine, ranAtHead, reason, returnMoved, riskBy, short, testRule } from '@/cycleact';
 import { STEPS, linesLabel, listOf } from '@/cycle';
 import { safeHref } from '@/links';
 import GbIcon from '@/components/GbIcon.vue';
@@ -235,6 +246,7 @@ const unchecked = computed(() => checks.value.filter((k) => !k.by).length);
 const needsWhy = computed(() => !ranAtHead(props.cycle) || unchecked.value > 0);
 const reviewState = ref<'APPROVE' | 'REQUEST_CHANGES' | 'COMMENT'>('APPROVE');
 const editing = ref(false);
+const returning = ref(false);
 const prTitle = ref('');
 const prBody = ref('');
 
@@ -319,6 +331,7 @@ function startEdit() {
 .gb-cyc-why { margin-left: var(--space-1); }
 .gb-cyc-record { display: grid; gap: var(--space-2); padding-top: var(--space-2); border-top: var(--border-w) solid var(--border-subtle); }
 .gb-cyc-plan-box summary { cursor: pointer; }
+.gb-cyc-quote { margin: 0; padding-left: var(--space-2); border-left: var(--border-w) solid var(--border-subtle); white-space: pre-wrap; }
 .gb-cyc-n { font-variant-numeric: tabular-nums; }
 .gb-cyc-gate { color: var(--fg-muted); }
 .gb-cyc-lanes, .gb-cyc-checks, .gb-cyc-criteria { margin: 0; padding-left: 1.25rem; }

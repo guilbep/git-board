@@ -51,6 +51,7 @@ export interface CycleEvidence {
   plan_head?: string;
   plan?: CyclePlan;
   plan_approval?: { by: string; commit?: string; at: string };
+  plan_return?: { by: string; commit?: string; at: string; body: string }; // the plan's last send-back, plan:commit its head then
   plan_pr?: GatePR | null;
   tests?: { path: string; commit?: string }[];
   pr?: GatePR | null;

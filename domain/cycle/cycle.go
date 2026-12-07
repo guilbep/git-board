@@ -41,6 +41,14 @@ type Approval struct {
 	At     time.Time `json:"at"`
 }
 
+// Return is a plan:return comment: the plan sent back with a comment.
+type Return struct {
+	By     string    `json:"by"`
+	Commit string    `json:"commit,omitempty"` // the plan's head when it was sent back
+	At     time.Time `json:"at"`
+	Body   string    `json:"body"`
+}
+
 // TestFile is a test the branch changed.
 type TestFile struct {
 	Path   string `json:"path"`
@@ -98,6 +106,7 @@ type Input struct {
 	PlanHead     string     `json:"plan_head,omitempty"`
 	Plan         *Plan      `json:"plan,omitempty"`
 	PlanApproval *Approval  `json:"plan_approval,omitempty"` // by the plan gate's person
+	PlanReturn   *Return    `json:"plan_return,omitempty"`   // the last time the plan was sent back, by the plan gate's person
 	PlanPR       *forge.PR  `json:"plan_pr,omitempty"`       // the plan branch's PR, structural
 	Tests        []TestFile `json:"tests,omitempty"`
 	// Structural are the changed files of the issue's branches that

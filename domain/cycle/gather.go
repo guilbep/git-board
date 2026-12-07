@@ -122,6 +122,10 @@ func Gather(th issues.Thread, src Sources) (Input, error) {
 			if p := in.People["plan"]; p == "" || strings.EqualFold(p, by) {
 				in.PlanApproval = &Approval{By: by, Commit: m["plan:commit"], At: at}
 			}
+		case m["plan:return"] != "":
+			if p := in.People["plan"]; p == "" || strings.EqualFold(p, by) {
+				in.PlanReturn = &Return{By: by, Commit: m["plan:commit"], At: at, Body: e.Body}
+			}
 		case m["signoff:status"] != "":
 			in.Signoffs = append(in.Signoffs, Signoff{Status: m["signoff:status"], By: by, Commit: m["signoff:commit"], Why: m["signoff:why"], At: at})
 		case m["verify:run"] != "":

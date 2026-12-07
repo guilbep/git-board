@@ -67,6 +67,30 @@ test('the step bar shows each step’s record: the plan before its step, a past 
   expect(errs).toEqual([]);
 });
 
+test('the plan sent back with a comment, then approved', async ({ page, request }) => {
+  const errs = errors(page);
+  await identity(request);
+  const made = await issue(request, 'E2E cycle send back', ['status=ready', 'risk=normal']);
+  expect((await request.patch(`/api/issues/${made.id}`, { data: { body: '- [ ] it reads\n' } })).ok()).toBeTruthy();
+  const cyc = (await (await request.get(`/api/issues/${made.id}/cycle`)).json()) as { stages: { plans?: string } };
+  const th = (await (await request.get(`/api/issues/${made.id}`)).json()) as { number?: string };
+  const plans = cyc.stages.plans || 'docs/src/implementation-plans';
+  pushedFile(`feat/${made.id.slice(0, 7)}-back`, `${plans}/e2e-back-${made.id.slice(0, 7)}.md`, `---\nissue: ${th.number ?? made.id.slice(0, 7)}\nstatus: draft\n---\n\nOne line to change.\n`);
+
+  await page.goto(`/#/issues/${made.id}`);
+  const panel = page.getByRole('region', { name: 'The cycle' });
+  await expect(panel.getByText(/Step 3 · Plan/)).toBeVisible();
+  await panel.getByRole('button', { name: 'Send back with a comment' }).click();
+  await panel.getByLabel('What to change in the plan').fill('Say which line.');
+  await panel.getByRole('button', { name: 'Send back', exact: true }).click();
+  await expect(panel.getByTestId('plan-return')).toContainText('Sent back by');
+  await expect(panel.getByText('Say which line.')).toBeVisible();
+  await expect(panel.getByText(/Step 3 · Plan/)).toBeVisible();
+  await panel.getByRole('button', { name: 'Approve the plan' }).click();
+  await expect(panel.getByText(/Step 4 · Tests/)).toBeVisible();
+  expect(errs).toEqual([]);
+});
+
 test('the issue page walks the cycle: no criteria, the risk, the start', async ({ page, request }) => {
   const errs = errors(page);
   await identity(request);
