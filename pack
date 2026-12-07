@@ -1,1 +1,1 @@
-{"clock":9,"ops":[{"kind":"comment","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796678744,"data":{"body":"Merged by pull request 180 on 2026-12-07. Left open, each with its own issue or a later pass: the Review record after an approval (who, when, the commit), the headings hint beside the description editor, the plan step checking that a left-out part names an issue."}}]}
+{"clock":10,"ops":[{"kind":"comment","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796680360,"data":{"body":"Merged by pull request 180. What is left moved to 3c197ac8."}}]}
