@@ -1,6 +1,8 @@
 package httpapi
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -150,6 +152,28 @@ func TestCyclePlanRendered(t *testing.T) {
 	for _, bad := range []string{"<script", "onerror", `href="javascript`, "alert(1)"} {
 		if strings.Contains(h, bad) {
 			t.Errorf("the plan's HTML keeps %s: %q", bad, h)
+		}
+	}
+}
+
+// update-branch and push-branch run git in a checkout of the server's
+// machine, its hooks too: a client beyond localhost is refused before the
+// action is looked at.
+func TestCycleGitActionsFromElsewhere(t *testing.T) {
+	t.Parallel()
+	dir, ids := newBoard(t)
+	if err := os.WriteFile(filepath.Join(dir, ".git-board.toml"), []byte("[experimental]\nfeatures = [\"cycle\"]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a := newAPI(t, dir)
+	for _, action := range []string{"update-branch", "push-branch"} {
+		req := httptest.NewRequest("POST", "/api/issues/"+string(ids[0])+"/cycle/"+action, strings.NewReader(`{}`))
+		req.RemoteAddr, req.Host = "192.0.2.1:1234", "127.0.0.1:8080"
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		a.s.Handler().ServeHTTP(rec, req)
+		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "localhost only") {
+			t.Errorf("%s from elsewhere = %d %s", action, rec.Code, rec.Body)
 		}
 	}
 }
