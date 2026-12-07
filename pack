@@ -1,1 +1,1 @@
-{"clock":175,"ops":[{"kind":"seen","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796675009,"data":{"issue":"9694cd42d8426df5e27ef1c07d241c94a2dced17","field":"labels","value":"kind:bug\nprio:p0\nstatus:done"}}]}
+{"clock":176,"ops":[{"kind":"seen","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796675010,"data":{"issue":"e4891e6c722155e8b97bfbdba9a439736af437df","field":"title","value":"release: show the build command, and test a failed build after the tag"}}]}
