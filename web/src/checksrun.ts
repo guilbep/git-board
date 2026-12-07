@@ -15,8 +15,9 @@ export const proofChecks = (c: object): ProofCheck[] =>
   (c as { proof?: { checks: ProofCheck[] } }).proof?.checks ?? [];
 
 // the cycle's suites ([cycle.tests.*]) at the head: they never gate
-export const suiteChecks = (c: object): ProofCheck[] =>
-  (c as { suites?: ProofCheck[] }).suites ?? [];
+// (a where = "ci" one is listed, never run here)
+export const suiteChecks = (c: object): (ProofCheck & { ci?: boolean })[] =>
+  (c as { suites?: (ProofCheck & { ci?: boolean })[] }).suites ?? [];
 
 export const unproven = (c: object): string[] =>
   proofChecks(c)

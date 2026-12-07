@@ -189,3 +189,21 @@ func TestRerunCheck(t *testing.T) {
 		t.Errorf("after the rerun: %+v", pr)
 	}
 }
+
+// A conflict with the branch checked out nowhere: aborted, the temporary
+// worktree removed, the branch as it was.
+func TestUpdateBranchNowhereConflict(t *testing.T) {
+	t.Parallel()
+	dir, branch, id, b := updateCase(t, true)
+	before := gitT(t, dir, "rev-parse", branch)
+	_, err := b.Act(t.Context(), CycleAct{Name: id, Action: "update-branch"})
+	if err == nil || !strings.Contains(err.Error(), "\na.txt") || !strings.Contains(err.Error(), "after checking out "+branch+" in ") {
+		t.Fatalf("a conflict: %v", err)
+	}
+	if gitT(t, dir, "rev-parse", branch) != before {
+		t.Error("the branch moved")
+	}
+	if n := strings.Count(gitT(t, dir, "worktree", "list"), "\n"); n != 0 {
+		t.Errorf("a worktree is left:\n%s", gitT(t, dir, "worktree", "list"))
+	}
+}

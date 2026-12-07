@@ -88,7 +88,7 @@
       <template v-if="kind === 6 && lastRev">
         <p data-testid="cycle-last-review">{{ verdictWords(lastRev.state) }} by {{ lastRev.by }} on {{ day(lastRev.at) }}<template v-if="lastRev.commit"> at <code>{{ short(lastRev.commit) }}</code></template>.<template v-if="lastRev.after"> {{ lastRev.after }} commit{{ lastRev.after === 1 ? '' : 's' }} came after.</template></p>
         <blockquote v-if="lastRev.body" class="gb-cyc-quote">{{ lastRev.body }}</blockquote>
-        <p v-if="acting && lastRev.state === 'APPROVE' && !lastRev.after && pr?.state === 'OPEN' && pr.can_merge && mergeMain" data-testid="cycle-next">Next: merge #{{ pr.number }}. Verify comes after the merge.</p>
+        <p v-if="acting && lastRev.state === 'APPROVE' && lastRev.after === 0 && pr?.state === 'OPEN' && pr.can_merge && mergeMain" data-testid="cycle-next">Next: merge #{{ pr.number }}. Verify comes after the merge.</p>
       </template>
     </div>
 
@@ -105,7 +105,8 @@
       <ul v-if="suites.length" class="gb-cyc-checks" aria-label="Suites at the head">
         <li v-for="k in suites" :key="k.name" :class="k.verdict === 'FAILED' ? 'is-failure' : ''">
           {{ k.name }}: {{ k.verdict ?? 'not run' }}<template v-if="k.signer">, signed by {{ k.signer }}</template>
-          <button v-if="acting && !k.proven" type="button" class="gb-linkbtn" :disabled="running" @click="runChecks([k.name])">{{ running ? 'A run is busy' : `Run ${k.name}` }}</button>
+          <template v-if="k.ci">, run on the forge</template>
+          <button v-if="acting && !k.proven && !k.ci" type="button" class="gb-linkbtn" :disabled="running" @click="runChecks([k.name])">{{ running ? 'A run is busy' : `Run ${k.name}` }}</button>
         </li>
       </ul>
       <p v-if="runNote" class="gb-note" data-testid="run-note">{{ runNote }}</p>
@@ -291,7 +292,7 @@ const redChecks = computed(() => failed(pr.value));
 const mergeMain = computed(() => !updatable.value && !redChecks.value.length);
 // the last verdict on the whole change; after an approval at the head, Merge is next
 const lastRev = computed(() => lastReview(props.cycle, props.events));
-const approvedNext = computed(() => lastRev.value?.state === 'APPROVE' && !lastRev.value.after && !!pr.value?.can_merge && mergeMain.value);
+const approvedNext = computed(() => lastRev.value?.state === 'APPROVE' && lastRev.value.after === 0 && !!pr.value?.can_merge && mergeMain.value);
 // the files git could not merge alone, from the last Update the branch
 const conflicts = ref<string[]>([]);
 
@@ -311,7 +312,7 @@ async function act(action: string, body: CycleActBody = {}): Promise<boolean> {
     stale.value = isStale(e);
     error.value = stale.value ? 'This issue changed meanwhile: nothing was written.' : message(e);
     // a conflict: the reason, then one file a line (app/cycleupdate.go)
-    if (action === 'update-branch') {
+    if (action === 'update-branch' && message(e).includes("need a person's hands")) {
       const [head = '', ...files] = message(e).split('\n');
       error.value = head;
       conflicts.value = files.filter((f) => f.trim());

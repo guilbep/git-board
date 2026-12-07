@@ -137,7 +137,7 @@ func TestRunChecksCancelled(t *testing.T) {
 }
 
 // The suites beside the checks in the cycle's read: each [cycle.tests.*]
-// with its verdict and signer at the head, a where = "ci" one left out.
+// with its verdict and signer at the head, a where = "ci" one marked.
 func TestCycleSuites(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
@@ -151,9 +151,9 @@ func TestCycleSuites(t *testing.T) {
 	}
 	var got []string
 	for _, s := range suites(ctx, dir, rules, gitT(t, dir, "rev-parse", "HEAD")) {
-		got = append(got, s.Name+":"+s.Verdict+":"+s.Signer)
+		got = append(got, s.Name+":"+s.Verdict+":"+s.Signer+":"+map[bool]string{true: "ci"}[s.CI])
 	}
-	if strings.Join(got, ",") != "ci:PASSED:alice,e2e::" {
+	if strings.Join(got, ",") != "ci:PASSED:alice:,e2e:::,forge:::ci" {
 		t.Errorf("suites %q", got)
 	}
 }

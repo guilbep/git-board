@@ -68,7 +68,7 @@ func (b *Board) updateBranch(ctx context.Context, cur CycleView) error {
 		} else if st != "" {
 			return usagef("the worktree at %s has uncommitted changes: commit them, then update the branch", wt)
 		}
-		if err := merge(ctx, wt, from, base, branch, wt); err != nil {
+		if err := merge(ctx, wt, from, base, branch, "in the worktree at "+wt); err != nil {
 			return err
 		}
 		return b.pushBranch(ctx, branch)
@@ -86,7 +86,7 @@ func (b *Board) updateBranch(ctx context.Context, cur CycleView) error {
 	if _, err := gitRunIn(ctx, b.Dir, "", "worktree", "add", "-q", "--detach", tmp, old); err != nil {
 		return err
 	}
-	if err := merge(ctx, tmp, from, base, branch, b.Dir); err != nil {
+	if err := merge(ctx, tmp, from, base, branch, "after checking out "+branch+" in "+b.Dir); err != nil {
 		return err
 	}
 	head, err := gitRunIn(ctx, tmp, "", "rev-parse", "HEAD")
@@ -100,8 +100,8 @@ func (b *Board) updateBranch(ctx context.Context, cur CycleView) error {
 }
 
 // merge merges from into the branch checked out in dir. On a conflict it
-// aborts, so nothing is left half done, and names the files; where is
-// the folder a person resolves them in.
+// aborts, so nothing is left half done, and names the files; where says
+// where a person resolves them.
 func merge(ctx context.Context, dir, from, base, branch, where string) error {
 	_, err := gitRunIn(ctx, dir, "", "merge", "--no-edit", "--no-ff", from)
 	if err == nil {
@@ -114,7 +114,7 @@ func merge(ctx context.Context, dir, from, base, branch, where string) error {
 	if files == "" {
 		return &Error{Class: Usage, Err: fmt.Errorf("git did not merge %s into %s: %w", base, branch, err)}
 	}
-	return &Error{Class: Usage, Code: "conflict", Err: fmt.Errorf("git cannot merge %s into %s alone. These files conflict and need a person's hands, in the worktree at %s:\n%s", base, branch, where, files)}
+	return &Error{Class: Usage, Code: "conflict", Err: fmt.Errorf("git cannot merge %s into %s alone. These files conflict and need a person's hands, %s:\n%s", base, branch, where, files)}
 }
 
 // worktreeOf is the worktree that has ref checked out, "" for none.

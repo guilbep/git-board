@@ -67,8 +67,15 @@ type CycleView struct {
 	// when the base declares checks: what Run the checks runs.
 	Proof *proof.GateResult `json:"proof,omitempty"`
 	// Suites are the base's [cycle.tests.*] verdicts at the head, beside
-	// the checks: they never gate. A where = "ci" one is the forge's.
-	Suites []proof.CheckStatus `json:"suites,omitempty"`
+	// the checks: they never gate.
+	Suites []SuiteStatus `json:"suites,omitempty"`
+}
+
+// SuiteStatus is a suite's verdict at the head; CI marks a where = "ci"
+// suite: listed, never run here.
+type SuiteStatus struct {
+	proof.CheckStatus
+	CI bool `json:"ci,omitempty"`
 }
 
 // IssueEnv is a release environment ([release] environments), the
@@ -131,7 +138,9 @@ func (b *Board) cycleRead(ctx context.Context, name, me string, force bool) (Cyc
 	}
 	v := CycleView{Cycle: cycle.Compute(in), ID: string(th.ID), Version: string(th.Version), BodyVersion: BodyVersion(th), PRCheckedAt: in.PRAt}
 	if i := slices.IndexFunc(in.Lanes, func(l cycle.Lane) bool { return l.Branch == in.Branch }); i >= 0 {
-		v.Behind = in.Lanes[i].Behind
+		if !in.Lanes[i].Done { // merged work is not updated
+			v.Behind = in.Lanes[i].Behind
+		}
 		// one git call: origin has the branch (Pushed), and the commits here it lacks
 		if out, err := gitRunIn(ctx, b.Dir, "", "rev-list", "--left-right", "--count", "refs/remotes/"+NumbersRemote+"/"+in.Branch+"..."+in.Lanes[i].Ref); err == nil {
 			var theirs int
@@ -186,15 +195,12 @@ func (b *Board) statusGate(ctx context.Context, is issues.Issue, from, to string
 
 // suites are the verdicts of the suites the base declares at commit, by
 // name; one that does not read is left out.
-func suites(ctx context.Context, dir string, rules proof.Base, commit string) []proof.CheckStatus {
-	var out []proof.CheckStatus
+func suites(ctx context.Context, dir string, rules proof.Base, commit string) []SuiteStatus {
+	var out []SuiteStatus
 	for _, name := range slices.Sorted(maps.Keys(rules.Tests)) {
 		s := rules.Tests[name]
-		if s.Where == "ci" {
-			continue
-		}
 		if st, err := proof.StatusAt(ctx, dir, commit, name, s, rules.Signers); err == nil {
-			out = append(out, st)
+			out = append(out, SuiteStatus{CheckStatus: st, CI: s.Where == "ci"})
 		}
 	}
 	return out

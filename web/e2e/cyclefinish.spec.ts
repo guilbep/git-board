@@ -31,21 +31,21 @@ test('the base moved: the panel offers Update the branch, and says why it did no
   await identity(request);
   const made = await issue(request, 'E2E finish update', ['status=in-progress']);
   branchAt(`feat/${made.id.slice(0, 7)}-update`);
-  // the base moves by one commit with the same tree: the working tree stays clean
-  const base = git('rev-parse', 'HEAD');
-  const moved = git('commit-tree', 'HEAD^{tree}', '-p', 'HEAD', '-m', 'the base moved');
-  git('update-ref', 'HEAD', moved, base);
-  try {
-    await page.goto(`/#/issues/${made.id}`);
-    const panel = page.getByRole('region', { name: 'The cycle' });
-    const update = panel.getByRole('group', { name: 'Update the branch' });
-    await expect(update.getByTestId('cycle-update')).toContainText('Update the branch merges');
-    await update.getByRole('button', { name: 'Update the branch' }).click();
-    // origin is out of reach here: the fetch refuses, and the page says so
-    await expect(panel.getByRole('alert')).toContainText('not fetched from origin');
-  } finally {
-    git('update-ref', 'HEAD', base, moved);
-  }
+  // the shared repository's base stays where it is: the cycle's read says the branch is behind
+  await page.route(`**/api/issues/${made.id}/cycle`, async (route) => {
+    const res = await route.fetch();
+    const c = await res.json();
+    c.behind = 1;
+    await route.fulfill({ response: res, json: c });
+  });
+  await page.goto(`/#/issues/${made.id}`);
+  const panel = page.getByRole('region', { name: 'The cycle' });
+  const update = panel.getByRole('group', { name: 'Update the branch' });
+  await expect(update.getByTestId('cycle-update')).toContainText('Update the branch merges');
+  await update.getByRole('button', { name: 'Update the branch' }).click();
+  // origin is out of reach here: the fetch refuses, and the page says so
+  await expect(panel.getByRole('alert')).toContainText('not fetched from origin');
+  await expect(panel.getByRole('group', { name: 'The files in conflict' })).toHaveCount(0);
   expect(errs).toEqual([]);
 });
 
@@ -149,8 +149,8 @@ test('the suites under the checks: each with its verdict, and Run <name> for one
   await expect(list.getByText('e2e: not run')).toBeVisible();
   await expect(list.getByRole('button', { name: 'Run ci' })).toHaveCount(0);
   await list.getByRole('button', { name: 'Run e2e' }).click();
-  expect(asked).toEqual({ names: ['e2e'] });
   // a second run while one is busy: the server's 409 is said
   await expect(page.getByRole('region', { name: 'The cycle' }).getByRole('alert')).toContainText('try again once they end');
+  expect(asked).toEqual({ names: ['e2e'] });
   expect(errs).toEqual([]);
 });
