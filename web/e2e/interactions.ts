@@ -51,7 +51,9 @@ export const interactions: Interaction[] = [
     name: 'OpenIssue',
     maxRequests: 6, // its thread, its cycle, follow, the uploads' settings, the inbox's line
     arrange: async (page, g) => {
-      await page.goto(`/#/?filter=${g.issue.id.slice(0, 12)}`); // the issue itself, on any board
+      // the issue itself, on any board, once the page's answers are in (a
+      // busy machine took over 5 s to show the card)
+      await page.goto(`/#/?filter=${g.issue.id.slice(0, 12)}`, { waitUntil: 'networkidle' });
       const card = page.getByRole('button', { name: g.issue.title }).first();
       await expect(card).toBeVisible();
       await card.hover(); // as a person's pointer comes to it: its thread read ahead

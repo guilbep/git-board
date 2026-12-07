@@ -34,8 +34,10 @@ test('a Markdown board: an issue made, set, commented and closed, in its file', 
   await expect(panel.getByText('Written in Markdown.')).toBeVisible();
   await expect(panel.locator('.gb-ptop')).toContainText('Closed');
 
-  // the file says it all
-  const file = files().map((f) => readFileSync(join(process.env.E2E_DIR ?? '', 'markdown', 'issues', f), 'utf8')).find((t) => t.includes('E2E kept in a file'));
+  // the file says it all, once the close is written (the panel shows it before)
+  const read = () => files().map((f) => readFileSync(join(process.env.E2E_DIR ?? '', 'markdown', 'issues', f), 'utf8')).find((t) => t.includes('E2E kept in a file'));
+  await expect.poll(read).toContain('state: closed');
+  const file = read();
   expect(file).toBeTruthy();
   expect(file).toContain('Written in Markdown.');
   expect(file).toContain('state: closed');
