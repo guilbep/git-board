@@ -166,7 +166,7 @@
 
     <template v-for="c in acting ? shownControls : []" :key="c.kind === 'press' ? c.action : c.kind">
       <div v-if="c.kind === 'press'" class="gb-cyc-actions">
-        <button type="button" class="epfl-btn epfl-btn-sm" :class="c.action === 'no-criteria' ? 'epfl-btn-secondary' : 'epfl-btn-primary'" :disabled="busy" @click="act(c.action)">{{ c.label }}</button>
+        <button type="button" class="epfl-btn epfl-btn-sm" :class="c.action === 'no-criteria' || updatable ? 'epfl-btn-secondary' : 'epfl-btn-primary'" :disabled="busy" @click="act(c.action)">{{ c.label }}</button>
       </div>
       <div v-else-if="c.kind === 'risk'" class="gb-cyc-actions" role="group" aria-label="The risk class">
         <button v-for="k in ['low', 'normal', 'structural']" :key="k" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy" @click="act('set-risk', { risk: k })">{{ cap(k) }}</button>
