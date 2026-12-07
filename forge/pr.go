@@ -66,6 +66,14 @@ type Puller interface {
 	MergePR(ctx context.Context, number int, sha string) error
 }
 
+// Rerunner is a Puller that runs a failed check of a pull request again:
+// GitHub, and the fake.
+type Rerunner interface {
+	// RerunCheck runs again the failed jobs of the run at url, a Check's
+	// URL. A URL the forge does not run is refused.
+	RerunCheck(ctx context.Context, url string) error
+}
+
 // Gate puts the base's required checks first, in the rules' order,
 // adding those that never reported as expected, then says whether the PR
 // can merge (as the forge says it) and, if not, what it waits for. v1's

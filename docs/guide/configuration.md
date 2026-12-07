@@ -710,6 +710,8 @@ A suite's name is letters, digits, `_`, `.` and `-`. The table `[cycle.tests.<su
 
 The button calls `POST /api/issues/{id}/tests/run`. The server answers `202` at once with the checks it runs and the commit, and the run goes on in the background. A body `{"names": ["go"]}` runs the named checks or `[cycle.tests.*]` suites instead, proven or not. A server runs one run at a time: a second one gets `409 busy`. After each check, and when the run ends, a `checks` live event names the issue, and the page reads the cycle again to show the new verdicts.
 
+Under the checks, the cycle box lists each `[cycle.tests.*]` suite with its verdict and signer at the head (`ci: PASSED, signed by alice`, `e2e: not run`). A suite that is not proven, and has no `where = "ci"`, has its own button, **Run <name>**, which sends `{"names": ["<name>"]}`. A `where = "ci"` suite says that it runs on the forge. While a run is busy, the buttons say so. When the run ends and its proofs did not reach origin, the box says why (`proofs not pushed: ...`).
+
 **The line.** A result is one line, appended to a note:
 
 ```

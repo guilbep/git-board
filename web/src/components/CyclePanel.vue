@@ -40,7 +40,7 @@
         <button type="button" class="gb-linkbtn" @click="view(cycle.at)">Back to the current step</button>
       </p>
       <p v-if="passed" data-testid="cycle-reason">{{ passed }}</p>
-      <p v-else-if="!acting && !held(cycle, kind)">Nothing yet.</p>
+      <p v-else-if="!acting && !held(cycle, kind) && !(kind === 6 && lastRev)">Nothing yet.</p>
 
       <template v-if="kind === 1">
         <ul v-if="checks.length" class="gb-cyc-criteria" aria-label="The acceptance criteria">
@@ -84,32 +84,71 @@
         <li v-for="r in ev.runs ?? []" :key="'run' + r.at">Run by {{ r.by }}<template v-if="r.commit"> at <code>{{ short(r.commit) }}</code></template> on {{ day(r.at) }}</li>
         <li v-for="o in signoffs" :key="'so' + o.at">{{ o.status }} signed off by {{ o.by }} on {{ day(o.at) }}<template v-if="o.why">: {{ o.why }}</template></li>
       </ul>
+      <!-- the last verdict on the whole change, and what moved since -->
+      <template v-if="kind === 6 && lastRev">
+        <p data-testid="cycle-last-review">{{ reviewLine(lastRev, day(lastRev.at)) }}</p>
+        <blockquote v-if="lastRev.body" class="gb-cyc-quote">{{ lastRev.body }}</blockquote>
+        <p v-if="acting && lastRev.state === 'APPROVE' && lastRev.after === 0 && pr?.state === 'OPEN' && pr.can_merge && mergeMain" data-testid="cycle-next">Next: merge #{{ pr.number }}. Verify comes after the merge.</p>
+      </template>
     </div>
 
     <!-- the base's checks at the head (ADR 0001), and the run of those not proven -->
-    <div v-if="proof.length && (acting || kind === 5 || kind === 6)" class="gb-cyc-proof" role="group" aria-label="Checks at the head">
-      <ul class="gb-cyc-checks">
+    <div v-if="(proof.length || suites.length) && (acting || kind === 5 || kind === 6)" class="gb-cyc-proof" role="group" aria-label="Checks at the head">
+      <ul v-if="proof.length" class="gb-cyc-checks">
         <li v-for="k in proof" :key="k.name" :class="k.verdict === 'FAILED' ? 'is-failure' : ''">{{ k.name }}: {{ k.verdict ?? 'not run' }}<template v-if="k.signer">, signed by {{ k.signer }}</template></li>
       </ul>
       <div v-if="acting && (unprovenNames.length || running)" class="gb-cyc-actions">
-        <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="running" data-testid="run-checks" @click="runChecks">{{ running ? 'Running…' : 'Run the checks' }}</button>
+        <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="running" data-testid="run-checks" @click="runChecks()">{{ running ? 'Running…' : 'Run the checks' }}</button>
         <span v-if="!running" class="gb-hint">{{ unprovenNames.join(', ') }} at {{ short(ev.head ?? '') }}, on this machine</span>
       </div>
+      <!-- the suites ([cycle.tests.*]): they never gate, each run on its own -->
+      <ul v-if="suites.length" class="gb-cyc-checks" aria-label="Suites at the head">
+        <li v-for="k in suites" :key="k.name" :class="k.verdict === 'FAILED' ? 'is-failure' : ''">
+          {{ k.name }}: {{ k.verdict ?? 'not run' }}<template v-if="k.signer">, signed by {{ k.signer }}</template>
+          <template v-if="k.ci">, run on the forge</template>
+          <button v-if="acting && !k.proven && !k.ci" type="button" class="gb-linkbtn gb-cyc-run" :disabled="running" @click="runChecks([k.name])">{{ running ? 'A run is busy' : `Run ${k.name}` }}</button>
+        </li>
+      </ul>
+      <p v-if="runNote" class="gb-note" data-testid="run-note">{{ runNote }}</p>
     </div>
 
     <p v-if="acting && cycle.actions?.includes('ready-for-review')" data-testid="cycle-code-how">
       When the work is done, mark it ready for review: the status moves to {{ cycle.stages.in_review?.[0] ?? 'in-review' }} once the checks pass at the branch's head. A pull request is optional until then. Review merges the branch through it.
     </p>
 
+    <!-- the base moved: Update the branch merges it in, a person resolves what git cannot -->
+    <div v-if="acting && updatable" class="gb-cyc-update" role="group" aria-label="Update the branch">
+      <p data-testid="cycle-update">{{ ev.base }} moved since {{ ev.branch }} started from it. Update the branch merges {{ ev.base }} into it on this machine, then pushes it. The checks at the new head then wait for a run.</p>
+      <div class="gb-cyc-actions">
+        <button type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy" @click="act('update-branch')">{{ busy ? 'Updating…' : 'Update the branch' }}</button>
+      </div>
+    </div>
+    <!-- commits here that origin lacks: a plain push, never forced -->
+    <div v-if="acting && (cycle.ahead ?? 0) > 0" class="gb-cyc-actions" role="group" aria-label="Push the branch">
+      <span data-testid="cycle-ahead">{{ cycle.ahead }} commit{{ cycle.ahead === 1 ? '' : 's' }} here {{ cycle.ahead === 1 ? 'is' : 'are' }} not on origin yet.</span>
+      <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy" @click="act('push-branch')">Push the branch</button>
+    </div>
+    <div v-if="conflicts.length" class="gb-note" role="group" aria-label="The files in conflict">
+      <ul class="gb-cyc-criteria">
+        <li v-for="f in conflicts" :key="f"><code>{{ f }}</code></li>
+      </ul>
+    </div>
+
     <!-- the pull request (the forge's gate), or the button opening one -->
     <div v-if="pr && (acting || kind >= 5)" class="gb-cyc-pr" role="group" aria-label="Pull request">
       <a :href="safeHref(pr.url)" target="_blank" rel="noopener noreferrer">{{ prLine(pr) }}</a> {{ pr.title }}
       <ul v-if="pr.checks.length" class="gb-cyc-checks">
-        <li v-for="ch in pr.checks" :key="ch.name" :class="`is-${ch.state}`">{{ ch.name }}: {{ ch.state }}<template v-if="ch.required"> (required)</template></li>
+        <li v-for="ch in pr.checks" :key="ch.name" :class="`is-${ch.state}`"><a v-if="ch.url" :href="safeHref(ch.url)" target="_blank" rel="noopener noreferrer">{{ ch.name }}</a><template v-else>{{ ch.name }}</template>: {{ ch.state }}<template v-if="ch.required"> (required)</template></li>
       </ul>
       <p v-if="pr.waits.length" class="gb-note">Waits for {{ pr.waits.join(', ') }}.</p>
+      <!-- a failed check, in words above Merge: its run, and the run again -->
+      <div v-for="ch in acting ? redChecks : []" :key="'red' + ch.name" class="gb-cyc-actions" role="group" :aria-label="`The check ${ch.name} failed`">
+        <span data-testid="cycle-red">The check {{ ch.name }} failed on {{ forgeName(pr.url) }}.<template v-if="pr.can_merge"> The forge allows the merge all the same.</template></span>
+        <a v-if="ch.url" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :href="safeHref(ch.url)" target="_blank" rel="noopener noreferrer">Open the run</a>
+        <button v-if="ch.url" type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy" @click="act('rerun-check', { number: pr.number, check: ch.name })">Run it again</button>
+      </div>
       <div v-if="acting" class="gb-cyc-actions">
-        <button v-if="pr.state === 'OPEN'" type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy || !pr.can_merge" @click="act('merge', { number: pr.number, sha: pr.head })">Merge #{{ pr.number }}</button>
+        <button v-if="pr.state === 'OPEN'" type="button" class="epfl-btn epfl-btn-sm" :class="mergeMain ? 'epfl-btn-primary' : 'epfl-btn-secondary'" :disabled="busy || !pr.can_merge" @click="act('merge', { number: pr.number, sha: pr.head })">Merge #{{ pr.number }}</button>
         <button v-if="pr.state === 'OPEN'" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :aria-expanded="editing" :disabled="busy" @click="startEdit">Edit</button>
         <button type="button" class="gb-linkbtn" :disabled="busy" @click="act('refresh')">Check again</button>
         <span v-if="cycle.pr_checked_at" class="gb-hint">read {{ new Date(cycle.pr_checked_at).toLocaleTimeString() }}</span>
@@ -127,7 +166,7 @@
 
     <template v-for="c in acting ? shownControls : []" :key="c.kind === 'press' ? c.action : c.kind">
       <div v-if="c.kind === 'press'" class="gb-cyc-actions">
-        <button type="button" class="epfl-btn epfl-btn-sm" :class="c.action === 'no-criteria' ? 'epfl-btn-secondary' : 'epfl-btn-primary'" :disabled="busy" @click="act(c.action)">{{ c.label }}</button>
+        <button type="button" class="epfl-btn epfl-btn-sm" :class="c.action === 'no-criteria' || updatable ? 'epfl-btn-secondary' : 'epfl-btn-primary'" :disabled="busy" @click="act(c.action)">{{ c.label }}</button>
       </div>
       <div v-else-if="c.kind === 'risk'" class="gb-cyc-actions" role="group" aria-label="The risk class">
         <button v-for="k in ['low', 'normal', 'structural']" :key="k" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy" @click="act('set-risk', { risk: k })">{{ cap(k) }}</button>
@@ -147,6 +186,7 @@
         </div>
       </form>
       <form v-else-if="c.kind === 'review'" class="gb-cyc-form" aria-label="Review" @submit.prevent="review">
+        <p v-if="lastRev">Review again: your verdict replaces the last one.</p>
         <textarea v-model="text" class="epfl-input" rows="2" aria-label="Your review" placeholder="Explain the change in one line to approve it, or say what to change" />
         <div class="gb-cyc-actions">
           <select v-model="reviewState" class="epfl-input gb-cyc-select" aria-label="Your verdict">
@@ -154,7 +194,7 @@
             <option value="REQUEST_CHANGES">Request changes</option>
             <option value="COMMENT">Comment</option>
           </select>
-          <button type="submit" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy || !text.trim()">Submit the review</button>
+          <button type="submit" class="epfl-btn epfl-btn-sm" :class="approvedNext ? 'epfl-btn-secondary' : 'epfl-btn-primary'" :disabled="busy || !text.trim()">{{ lastRev ? 'Submit a new review' : 'Submit the review' }}</button>
         </div>
       </form>
       <div v-else-if="c.kind === 'verify'" class="gb-cyc-verify">
@@ -186,11 +226,11 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { cycleAct, enc, getCycle, isStale, message, send } from '@/api';
-import { checksEvent, proofChecks, unproven } from '@/checksrun';
+import { checksEvent, proofChecks, suiteChecks, unproven } from '@/checksrun';
 import { onLive } from '@/live';
 import type { Cycle, CycleActBody } from '@/api/cycletypes';
 import type { IssueEvent } from '@/api/types';
-import { cells, controls, criteria, held, kindAt, noteStep, prLine, ranAtHead, reason, returnMoved, riskBy, short, testRule } from '@/cycleact';
+import { cells, controls, criteria, criteriaHow as criteriaHowOf, failed, forgeName, held, kindAt, lastReview, reviewLine, needsUpdate, noteStep, prLine, ranAtHead, reason, returnMoved, riskBy, short, testRule } from '@/cycleact';
 import { STEPS, linesLabel, listOf } from '@/cycle';
 import { safeHref } from '@/links';
 import GbIcon from '@/components/GbIcon.vue';
@@ -223,10 +263,7 @@ const signoffs = computed(() => {
   const status = listOf(props.cycle.stages).find((s) => s.id === shownId.value)?.status;
   return (ev.value.signoffs ?? []).filter((o) => !status || o.status === status);
 });
-const criteriaHow = computed(() => {
-  const h = props.cycle.stages.criteria ?? [];
-  return `Write the criteria in the description: a task list (- [ ] one item a line)${h.length ? `, or a list under one of these headings: ${h.join(', ')}` : ''}.`;
-});
+const criteriaHow = computed(() => criteriaHowOf(props.cycle));
 const day = (at: string) => new Date(at).toLocaleString();
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const stepName = (n: number) => STEPS[n] ?? '';
@@ -249,6 +286,15 @@ const editing = ref(false);
 const returning = ref(false);
 const prTitle = ref('');
 const prBody = ref('');
+// the base moved past the branch: Update the branch is the main action, Merge is not
+const updatable = computed(() => needsUpdate(props.cycle));
+const redChecks = computed(() => failed(pr.value));
+const mergeMain = computed(() => !updatable.value && !redChecks.value.length);
+// the last verdict on the whole change; after an approval at the head, Merge is next
+const lastRev = computed(() => lastReview(props.cycle, props.events));
+const approvedNext = computed(() => lastRev.value?.state === 'APPROVE' && lastRev.value.after === 0 && !!pr.value?.can_merge && mergeMain.value);
+// the files git could not merge alone, from the last Update the branch
+const conflicts = ref<string[]>([]);
 
 // act sends one action from the version read; the cycle after it comes
 // back, and the issue reloads (its comments, its status)
@@ -256,6 +302,7 @@ async function act(action: string, body: CycleActBody = {}): Promise<boolean> {
   busy.value = true;
   error.value = '';
   stale.value = false;
+  conflicts.value = [];
   try {
     const c = await cycleAct(props.id, action, props.cycle.version, body);
     text.value = output.value = why.value = '';
@@ -264,6 +311,12 @@ async function act(action: string, body: CycleActBody = {}): Promise<boolean> {
   } catch (e) {
     stale.value = isStale(e);
     error.value = stale.value ? 'This issue changed meanwhile: nothing was written.' : message(e);
+    // a conflict: the reason, then one file a line (app/cycleupdate.go)
+    if (action === 'update-branch' && message(e).includes("need a person's hands")) {
+      const [head = '', ...files] = message(e).split('\n');
+      error.value = head;
+      conflicts.value = files.filter((f) => f.trim());
+    }
     // a refusal says the page is behind: read the cycle again, so the panel and the message agree
     const id = props.id;
     void getCycle(id).then((c) => id === props.id && emit('changed', c), () => {});
@@ -290,9 +343,13 @@ function endRun() {
   running.value = false;
 }
 onUnmounted(endRun);
-async function runChecks() {
+const suites = computed(() => suiteChecks(props.cycle));
+// the run's note on its proofs: "proofs not pushed: ..." (app ChecksRun.Pushed)
+const runNote = ref('');
+async function runChecks(names: string[] = []) {
   running.value = true;
   error.value = '';
+  runNote.value = '';
   stopListening = onLive(
     (e) => {
       const k = checksEvent(e, props.id);
@@ -302,12 +359,13 @@ async function runChecks() {
         endRun();
         const why = (e as { error?: string }).error;
         if (why) error.value = why;
+        runNote.value = (e as { step?: { line?: string } }).step?.line ?? '';
       }
     },
     { own: true },
   );
   try {
-    await send('POST', `/api/issues/${enc(props.id)}/tests/run`, { body: {} });
+    await send('POST', `/api/issues/${enc(props.id)}/tests/run`, { body: names.length ? { names } : {} });
   } catch (e) {
     endRun();
     error.value = message(e);
@@ -344,6 +402,7 @@ function startEdit() {
 .gb-cyc-form { display: grid; gap: var(--space-2); justify-items: start; }
 .gb-cyc-form textarea, .gb-cyc-form input { width: 100%; }
 .gb-cyc-select { width: auto; }
+.gb-cyc-run { margin-left: var(--space-2); }
 .gb-cyc-envs { display: flex; flex-wrap: wrap; gap: var(--space-1); }
-.gb-cyc-verify, .gb-cyc-proof { display: grid; gap: var(--space-2); }
+.gb-cyc-verify, .gb-cyc-proof, .gb-cyc-update { display: grid; gap: var(--space-2); }
 </style>

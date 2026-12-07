@@ -140,7 +140,7 @@
           <template v-else>
             <!-- the cycle (experimental): the step, its gate and its controls -->
             <CyclePanel v-if="cycle" :id="thread.id" :cycle="cycle" :events="thread.events" @changed="cycleChanged" @reload="reload" />
-            <CommentCard v-if="created" :data-event="created.id" :event="created" :forges="thread.forges" :mine="created.author.id === meId" :save="edit" :role="roleOf(fields, created.author.login)" plain @ref="onRef" />
+            <CommentCard v-if="created" :data-event="created.id" :event="created" :forges="thread.forges" :mine="created.author.id === meId" :save="edit" :role="roleOf(fields, created.author.login)" :hint="criteriaHint(cycle)" plain @ref="onRef" />
             <ol class="gb-tl" aria-label="Conversation">
               <template v-for="e in rest" :key="e.id">
                 <li v-if="e.kind === 'comment'" :data-event="e.id">
@@ -205,6 +205,7 @@ import { OPEN_KEEP } from '@/issue';
 import type { Cycle } from '@/api/cycletypes';
 import CommentCard from '@/components/CommentCard.vue';
 import CyclePanel from '@/components/CyclePanel.vue';
+import { criteriaHint } from '@/cycleact';
 import HistoryView from '@/components/HistoryView.vue';
 import { loadReading, roleOf, saveReading } from '@/flow';
 import { steps } from '@/replay';

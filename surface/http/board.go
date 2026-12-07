@@ -116,7 +116,12 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/export/markdown", exportMarkdown)
 	mux.HandleFunc("POST /api/uploads", s.upload)
 	Route(mux, "GET /api/issues/{id}/cycle", issueCycle)
-	Route(mux, "POST /api/issues/{id}/cycle/{action}", cycleAct)
+	// update-branch and push-branch run git in a checkout of this machine
+	// (its hooks too): on loopback alone (cycleAct). The other actions
+	// answer anywhere.
+	actMux := http.NewServeMux()
+	Route(actMux, "POST /api/issues/{id}/cycle/{action}", cycleAct)
+	mux.Handle("POST /api/issues/{id}/cycle/{action}", markLoopback(actMux))
 	Route(mux, "GET /api/cycle", workRows)
 	Route(mux, "GET /api/insights", insights)
 }

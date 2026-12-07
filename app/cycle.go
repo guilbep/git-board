@@ -1,16 +1,18 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
-	"github.com/guilbep/git-board/domain/releases/proof"
+	"maps"
 	"slices"
 	"time"
 
 	"github.com/guilbep/git-board/domain/cycle"
 	"github.com/guilbep/git-board/domain/cycle/work"
 	"github.com/guilbep/git-board/domain/issues"
+	"github.com/guilbep/git-board/domain/releases/proof"
 	"github.com/guilbep/git-board/tools/ship"
 )
 
@@ -55,9 +57,25 @@ type CycleView struct {
 	// Pushed says origin has the evidence branch: Open a pull request
 	// needs it.
 	Pushed bool `json:"pushed"`
+	// Behind counts the base's commits the evidence branch lacks: Update
+	// the branch merges them in.
+	Behind int `json:"behind,omitempty"`
+	// Ahead counts the evidence branch's commits here that origin lacks:
+	// Push the branch sends them.
+	Ahead int `json:"ahead,omitempty"`
 	// Proof is the base's checks' verdicts at the head, at steps 5 and 6
 	// when the base declares checks: what Run the checks runs.
 	Proof *proof.GateResult `json:"proof,omitempty"`
+	// Suites are the base's [cycle.tests.*] verdicts at the head, beside
+	// the checks: they never gate.
+	Suites []SuiteStatus `json:"suites,omitempty"`
+}
+
+// SuiteStatus is a suite's verdict at the head; CI marks a where = "ci"
+// suite: listed, never run here.
+type SuiteStatus struct {
+	proof.CheckStatus
+	CI bool `json:"ci,omitempty"`
 }
 
 // IssueEnv is a release environment ([release] environments), the
@@ -119,15 +137,28 @@ func (b *Board) cycleRead(ctx context.Context, name, me string, force bool) (Cyc
 		}
 	}
 	v := CycleView{Cycle: cycle.Compute(in), ID: string(th.ID), Version: string(th.Version), BodyVersion: BodyVersion(th), PRCheckedAt: in.PRAt}
-	v.Pushed = in.Branch != "" && b.onOrigin(ctx, in.Lanes, in.Branch)
+	if i := slices.IndexFunc(in.Lanes, func(l cycle.Lane) bool { return l.Branch == in.Branch }); i >= 0 {
+		if !in.Lanes[i].Done { // merged work is not updated
+			v.Behind = in.Lanes[i].Behind
+		}
+		// one git call: origin has the branch (Pushed), and the commits here it lacks
+		if out, err := gitRunIn(ctx, b.Dir, "", "rev-list", "--left-right", "--count", "refs/remotes/"+NumbersRemote+"/"+in.Branch+"..."+in.Lanes[i].Ref); err == nil {
+			var theirs int
+			_, _ = fmt.Sscan(out, &theirs, &v.Ahead)
+			v.Pushed = true
+		}
+	}
 	// steps 5 and 6: a status moved by hand skips ready for review's gate,
 	// so the step says when the base's checks are not proven at the head
 	if (v.Step == 5 || v.Step == 6) && !v.Done && in.Head != "" {
-		if g, err := b.gate(ctx, in.Base, in.Head); err == nil {
-			v.Note = unprovenNote(v.Note, g, in.Head)
-			if len(g.Checks) > 0 {
-				v.Proof = &g
+		if rules, err := AtBase(ctx, b.Dir, cmp.Or(in.Base, b.BaseRef(ctx, b.Config.Branches.Base))); err == nil {
+			if g, err := rules.Gate(ctx, b.Dir, in.Head); err == nil {
+				v.Note = unprovenNote(v.Note, g, in.Head)
+				if len(g.Checks) > 0 {
+					v.Proof = &g
+				}
 			}
+			v.Suites = suites(ctx, b.Dir, rules, in.Head)
 		}
 	}
 	v.Environments, err = b.issueEnvs(ctx, in)
@@ -160,6 +191,19 @@ func (b *Board) statusGate(ctx context.Context, is issues.Issue, from, to string
 		return nil
 	}
 	return &Error{Class: Usage, Code: "gated", Err: fmt.Errorf("the cycle holds the move to %s: %s", to, why)}
+}
+
+// suites are the verdicts of the suites the base declares at commit, by
+// name; one that does not read is left out.
+func suites(ctx context.Context, dir string, rules proof.Base, commit string) []SuiteStatus {
+	var out []SuiteStatus
+	for _, name := range slices.Sorted(maps.Keys(rules.Tests)) {
+		s := rules.Tests[name]
+		if st, err := proof.StatusAt(ctx, dir, commit, name, s, rules.Signers); err == nil {
+			out = append(out, SuiteStatus{CheckStatus: st, CI: s.Where == "ci"})
+		}
+	}
+	return out
 }
 
 // onOrigin says name is one of the issue's lanes and origin has it.

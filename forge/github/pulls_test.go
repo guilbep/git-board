@@ -3,6 +3,7 @@ package github
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -95,5 +96,39 @@ func TestPulls(t *testing.T) {
 		if !strings.Contains(last, want) {
 			t.Errorf("no %s in\n%s", want, last)
 		}
+	}
+}
+
+// RerunCheck runs an Actions run's failed jobs again; a URL of another
+// repository, or of no Actions run, is refused before any call.
+func TestRerunCheck(t *testing.T) {
+	t.Parallel()
+	var mu sync.Mutex
+	var calls []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		calls = append(calls, r.Method+" "+r.URL.Path)
+		mu.Unlock()
+		w.WriteHeader(http.StatusCreated)
+		_, _ = io.WriteString(w, `{}`)
+	}))
+	t.Cleanup(srv.Close)
+	ctx := t.Context()
+	a, err := New(ctx, Options{Project: "o/r", API: srv.URL, Token: func(context.Context, forge.Account) (string, error) { return "t", nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.RerunCheck(ctx, "https://github.com/o/r/actions/runs/42/job/7"); err != nil {
+		t.Fatal(err)
+	}
+	for _, u := range []string{"https://github.com/x/y/actions/runs/42/job/7", "https://ci.example.com/build/3", ""} {
+		if err := a.RerunCheck(ctx, u); !errors.Is(err, forge.ErrRefused) {
+			t.Errorf("%q: %v", u, err)
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if !slices.Equal(calls, []string{"POST /repos/o/r/actions/runs/42/rerun-failed-jobs"}) {
+		t.Errorf("calls %q", calls)
 	}
 }

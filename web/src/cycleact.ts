@@ -3,7 +3,7 @@
 // viewer (api.md route 50), the criteria to check at Verify, the PR's
 // line. v1's IssueStep and its Cycle* panels, lean. Pure: node runs
 // cycleact.test.ts.
-import type { Cycle, GatePR } from './api/cycletypes.ts';
+import type { Cycle, GateCheck, GatePR } from './api/cycletypes.ts';
 import { proofChecks } from './checksrun.ts';
 import { kindOf, listOf } from './cycle.ts';
 
@@ -186,4 +186,67 @@ export function returnMoved(c: Cycle): boolean | null {
   const then = ev.plan_return?.commit;
   const now = ev.head || ev.plan_head;
   return then && now ? then !== now : null;
+}
+
+// needsUpdate says the base moved past the evidence branch: GitHub finds
+// the pull request in conflict or behind, or here the base has commits
+// the branch lacks. Update the branch merges the base in. Never once
+// merged.
+export function needsUpdate(c: Cycle): boolean {
+  const pr = c.evidence.pr;
+  if (!c.evidence.branch || pr?.state === 'MERGED' || pr?.state === 'CLOSED') return false;
+  return pr?.mergeable === 'CONFLICTING' || pr?.merge_state === 'BEHIND' || (c.behind ?? 0) > 0;
+}
+
+// forgeName is the forge a pull request's URL is on, as a sentence names it.
+export function forgeName(url: string): string {
+  const host = /^https?:\/\/([^/]+)/.exec(url)?.[1] ?? '';
+  return host === 'github.com' ? 'GitHub' : host.includes('gitlab') ? 'GitLab' : 'the forge';
+}
+
+// failed are the pull request's checks that failed: each said in words
+// above Merge, with its run.
+export const failed = (pr: GatePR | null | undefined): GateCheck[] => (pr?.state === 'OPEN' ? pr.checks.filter((k) => k.state === 'failure') : []);
+
+export interface LastReview {
+  by: string;
+  at: string;
+  state: 'APPROVE' | 'REQUEST_CHANGES' | 'COMMENT';
+  commit?: string;
+  body: string;
+  after: number | null; // the branch's commits since, null when the commit is not on it
+}
+
+// lastReview is the last verdict on the whole change (a comment with
+// review:state), with the commits the branch has after the one it was
+// made at. null when no review was submitted.
+export function lastReview(c: Cycle, events: { kind: string; author: { name: string; login?: string }; at: string; body?: string; review?: { state?: string; commit?: string; path?: string } }[] | undefined): LastReview | null {
+  const e = (events ?? []).findLast((x) => x.kind === 'comment' && !!x.review?.state && !x.review.path);
+  if (!e?.review?.state) return null;
+  const commit = e.review.commit;
+  const i = commit ? (c.evidence.commits ?? []).findIndex((k) => k.sha === commit) : -1;
+  const after = commit && commit === c.evidence.head ? 0 : i >= 0 ? i : null;
+  return { by: e.author.login || e.author.name, at: e.at, state: e.review.state as LastReview['state'], ...(commit ? { commit } : {}), body: e.body ?? '', after };
+}
+
+// verdictWords is a review's state as a sentence says it.
+export const verdictWords = (s: string): string => ({ APPROVE: 'Approved', REQUEST_CHANGES: 'Changes requested', COMMENT: 'Commented' })[s] ?? s;
+
+// criteriaHow says where the cycle reads the criteria: a task list, or a
+// list under one of the headings of the cycle's configuration.
+export function criteriaHow(c: Cycle): string {
+  const h = c.stages.criteria ?? [];
+  return `Write the criteria in the description: a task list (- [ ] one item a line)${h.length ? `, or a list under one of these headings: ${h.join(', ')}` : ''}.`;
+}
+
+// criteriaHint is criteriaHow beside the description's editor, for an
+// issue the cycle finds no criteria in. '' otherwise.
+export const criteriaHint = (c: Cycle | null): string => (c && !c.evidence.criteria?.length && !c.evidence.no_criteria ? criteriaHow(c) : '');
+
+// reviewLine is the last review in one sentence: who, when (as the page
+// writes the time), at which commit, and the commits after it.
+export function reviewLine(r: LastReview, when: string): string {
+  const at = r.commit ? ` at ${short(r.commit)}` : '';
+  const after = r.after ? ` ${r.after} commit${r.after === 1 ? '' : 's'} came after.` : '';
+  return `${verdictWords(r.state)} by ${r.by} on ${when}${at}.${after}`;
 }

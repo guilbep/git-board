@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -14,7 +15,10 @@ import (
 // The pull requests the cycle's gate reads and moves (forge.Puller):
 // v1's internal/ghpr, on the adapter's client, token and pacing.
 
-var _ forge.Puller = (*Forge)(nil)
+var (
+	_ forge.Puller   = (*Forge)(nil)
+	_ forge.Rerunner = (*Forge)(nil)
+)
 
 // findQuery is a branch's pull requests, newest first. Verified against
 // GitHub 2026-10-17 (v1), with a token of the repo scope alone: a team's
@@ -240,4 +244,18 @@ func (f *Forge) EditPR(ctx context.Context, number int, title, body string) erro
 // refuses otherwise.
 func (f *Forge) MergePR(ctx context.Context, number int, sha string) error {
 	return f.call(ctx, http.MethodPut, fmt.Sprintf("%s/pulls/%d/merge", f.s.repo, number), map[string]string{"merge_method": "merge", "sha": sha}, nil)
+}
+
+// actionsRun is a check run's details URL on GitHub Actions:
+// https://github.com/<owner>/<repo>/actions/runs/<run>/job/<job>.
+var actionsRun = regexp.MustCompile(`^https://[^/]+/([^/]+/[^/]+)/actions/runs/([0-9]+)(?:/|$)`)
+
+// RerunCheck runs the failed jobs of an Actions run of this repository
+// again. Another app's check, or another repository's run, is refused.
+func (f *Forge) RerunCheck(ctx context.Context, u string) error {
+	m := actionsRun.FindStringSubmatch(u)
+	if m == nil || !strings.EqualFold(m[1], f.s.project) {
+		return &forge.Refused{Values: []string{u}, Why: "not a GitHub Actions run of " + f.s.project + ": open the run to start it again"}
+	}
+	return f.call(ctx, http.MethodPost, f.s.repo+"/actions/runs/"+m[2]+"/rerun-failed-jobs", map[string]any{}, nil)
 }

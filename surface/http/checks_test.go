@@ -71,6 +71,9 @@ func TestRunChecks(t *testing.T) {
 			}
 			told = append(told, e.Step.Name+" "+e.Step.State)
 			done = e.Step.State == "done"
+			if done && e.Step.Line != "proofs not pushed: no remote origin" {
+				t.Errorf("the run's note on its proofs: %q", e.Step.Line)
+			}
 		case <-time.After(30 * time.Second):
 			t.Fatalf("no end: %v", told)
 		}

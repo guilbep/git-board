@@ -46,6 +46,7 @@
 
     <div v-if="editing">
       <MarkdownEditor v-model="draft" v-model:uploading="uploading" :forges="forges" label="Edit the text" :disabled="busy" @submit="saveEdit" />
+      <p v-if="hint" class="gb-hint" data-testid="criteria-hint">{{ hint }}</p>
       <div v-if="changed" class="epfl-alert epfl-alert-warning gb-alert-row" role="alert">
         <GbIcon name="warn" small />
         <span><b>Someone changed this text meanwhile.</b> Saving yours replaces it; theirs stays in the edit history.</span>
@@ -96,6 +97,7 @@ const props = defineProps<{
   anchor?: string | undefined; // a body thread root's anchor: "§3 › 3"
   list?: StageStep[] | undefined; // the project's steps, for the chip's number
   plain?: boolean; // the classic page: no description versions, no step chip
+  hint?: string | undefined; // a line beside the editor: where the cycle reads the criteria
 }>();
 const emit = defineEmits<{ ref: [n: string, event: MouseEvent]; line: [path: string]; anchor: [] }>();
 

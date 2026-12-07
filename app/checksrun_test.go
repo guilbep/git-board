@@ -135,3 +135,25 @@ func TestRunChecksCancelled(t *testing.T) {
 		t.Errorf("a cancelled run recorded: %+v", g)
 	}
 }
+
+// The suites beside the checks in the cycle's read: each [cycle.tests.*]
+// with its verdict and signer at the head, a where = "ci" one marked.
+func TestCycleSuites(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	dir, b := checksRepo(t, "[cycle.checks.ok]\nrun = [\"true\"]\n[cycle.tests.ci]\nrun = [\"true\"]\n[cycle.tests.e2e]\nrun = [\"true\"]\n[cycle.tests.forge]\nrun = [\"true\"]\nwhere = \"ci\"\n")
+	if _, err := b.RunChecks(ctx, "", "", []string{"ci"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	rules, err := AtBase(ctx, dir, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, s := range suites(ctx, dir, rules, gitT(t, dir, "rev-parse", "HEAD")) {
+		got = append(got, s.Name+":"+s.Verdict+":"+s.Signer+":"+map[bool]string{true: "ci"}[s.CI])
+	}
+	if strings.Join(got, ",") != "ci:PASSED:alice:,e2e:::,forge:::ci" {
+		t.Errorf("suites %q", got)
+	}
+}

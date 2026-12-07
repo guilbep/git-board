@@ -53,7 +53,8 @@ func (s *Server) runChecks(ctx context.Context, r checksReq) (Reply, error) {
 		s.checksMu.Lock()
 		s.checksOn = ""
 		s.checksMu.Unlock()
-		end := Event{Kind: "checks", ID: id, Step: &Step{State: "done"}}
+		// Line: the run's note on its proofs, "" when they reached origin
+		end := Event{Kind: "checks", ID: id, Step: &Step{State: "done", Line: run.Pushed}}
 		if err != nil {
 			end.Error = err.Error()
 			s.log.Error("checks failed", "issue", id, "error", err)

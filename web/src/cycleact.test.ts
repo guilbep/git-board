@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cells, controls, criteria, held, kindAt, noteStep, prLine, ranAtHead, reason, returnMoved, riskBy, testRule } from './cycleact.ts';
+import { cells, controls, criteria, criteriaHint, failed, reviewLine, forgeName, held, kindAt, lastReview, needsUpdate, noteStep, prLine, ranAtHead, reason, returnMoved, riskBy, testRule } from './cycleact.ts';
 import type { Cycle, GatePR } from './api/cycletypes.ts';
 
 const stages = { ready: 'ready', in_progress: ['in-progress'], in_review: ['in-review'], validation: ['qa'], closing: 'done', criteria: ['Done when'], kinds: {}, guessed: false };
@@ -111,4 +111,49 @@ test('a sent-back plan: did the branch move since', () => {
   assert.equal(returnMoved(cycle({ evidence: { plan_return: ret, plan_head: 'def' } })), true);
   assert.equal(returnMoved(cycle({ evidence: { plan_return: { by: 'bob', at: '', body: 'x' }, head: 'abc' } })), null);
   assert.equal(returnMoved(cycle({ evidence: {} })), null);
+});
+
+test('Update the branch: the pull request conflicts or is behind, or the base has commits the branch lacks', () => {
+  const pr = { number: 7, state: 'OPEN', mergeable: 'MERGEABLE', merge_state: 'CLEAN' } as GatePR;
+  const at = (p: Partial<GatePR> | null, behind = 0) => needsUpdate(cycle({ behind, evidence: { branch: 'feat/x', pr: p ? { ...pr, ...p } : null } }));
+  assert.equal(at({}), false);
+  assert.equal(at({ mergeable: 'CONFLICTING' }), true);
+  assert.equal(at({ merge_state: 'BEHIND' }), true);
+  assert.equal(at(null, 2), true);
+  assert.equal(at({ state: 'MERGED' }, 2), false);
+  assert.equal(needsUpdate(cycle({ behind: 2, evidence: {} })), false);
+});
+
+test('a failed check of the pull request: said with its forge, none once merged', () => {
+  const pr = { number: 7, url: 'https://github.com/o/r/pull/7', state: 'OPEN', checks: [{ name: 'e2e', state: 'failure', required: false, url: 'https://github.com/o/r/actions/runs/1' }, { name: 'lint', state: 'success', required: true }] } as GatePR;
+  assert.deepEqual(failed(pr).map((k) => k.name), ['e2e']);
+  assert.deepEqual(failed({ ...pr, state: 'MERGED' }), []);
+  assert.equal(forgeName(pr.url), 'GitHub');
+  assert.equal(forgeName('https://gitlab.example.org/o/r/-/merge_requests/3'), 'GitLab');
+  assert.equal(forgeName('https://git.example.org/o/r/pulls/3'), 'the forge');
+});
+
+test('the last review: who, when, at which commit, and the commits after it', () => {
+  const ev = { head: 'c3', commits: [{ sha: 'c3', subject: '', added: 0, removed: 0 }, { sha: 'c2', subject: '', added: 0, removed: 0 }, { sha: 'c1', subject: '', added: 0, removed: 0 }] };
+  const by = { name: 'Ann', login: 'ann' };
+  const rev = (state: string, commit: string, at = '2026-12-07T10:00:00Z') => ({ kind: 'comment', author: by, at, body: 'Reads well', review: { state, commit } });
+  const line = { kind: 'comment', author: by, at: '2026-12-07T12:00:00Z', body: 'here', review: { path: 'a.go', commit: 'c3' } };
+  assert.equal(lastReview(cycle({ evidence: ev }), []), null);
+  assert.deepEqual(lastReview(cycle({ evidence: ev }), [rev('REQUEST_CHANGES', 'c1'), rev('APPROVE', 'c2', '2026-12-07T11:00:00Z'), line]), { by: 'ann', at: '2026-12-07T11:00:00Z', state: 'APPROVE', commit: 'c2', body: 'Reads well', after: 1 });
+  assert.equal(lastReview(cycle({ evidence: ev }), [rev('APPROVE', 'c3')])?.after, 0);
+  assert.equal(lastReview(cycle({ evidence: ev }), [rev('APPROVE', 'gone')])?.after, null);
+});
+
+test('the headings hint: the configuration\'s names, only while the description has no criteria', () => {
+  assert.equal(criteriaHint(cycle({})), 'Write the criteria in the description: a task list (- [ ] one item a line), or a list under one of these headings: Done when.');
+  assert.equal(criteriaHint(cycle({ evidence: { criteria: ['it works'] } })), '');
+  assert.equal(criteriaHint(cycle({ evidence: { no_criteria: true } })), '');
+  assert.equal(criteriaHint(null), '');
+});
+
+test('the last review in one sentence, a space before the commits after it', () => {
+  const r = { by: 'ann', at: '', state: 'APPROVE' as const, commit: 'f3ad3a2aaaa', body: '', after: 1 };
+  assert.equal(reviewLine(r, 'today'), 'Approved by ann on today at f3ad3a2. 1 commit came after.');
+  assert.equal(reviewLine({ ...r, after: 2, state: 'REQUEST_CHANGES' }, 'today'), 'Changes requested by ann on today at f3ad3a2. 2 commits came after.');
+  assert.equal(reviewLine({ ...r, after: 0, commit: undefined } as never, 'today'), 'Approved by ann on today.');
 });
