@@ -142,7 +142,7 @@ func TestProofsSyncSilent(t *testing.T) {
 }
 
 // A run that writes a line pushes this clone's proofs to origin, never
-// forced; with no origin the run passes, and says so in one line.
+// forced. With no origin the run passes, and says so in one line.
 func TestRunPushesProofs(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()

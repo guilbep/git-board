@@ -774,7 +774,7 @@ error: not proven: typecheck not run at 4c1e2a0
 $ git board verify --suite ci,e2e --run
 ```
 
-A run that writes a line then pushes this clone's proofs to `origin`. The button's run does it, and so does `git board verify --run`. It is the push step of a sync, and it never forces. If there is no `origin`, or if the push fails, the run prints one line. The verdict stays the same.
+A run that writes a line then pushes this clone's proofs to `origin`. The button's run does it, and so does `git board verify --run`. It pushes the writer's own ref, as the push step of a sync does, without the board's guards. It never forces. If there is no `origin`, or if the push fails, the run prints one line. The verdict stays the same.
 
 git-board's own `.git-board.toml` declares two suites, the commands of its two GitHub jobs:
 
