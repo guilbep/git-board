@@ -1,16 +1,18 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
-	"github.com/guilbep/git-board/domain/releases/proof"
+	"maps"
 	"slices"
 	"time"
 
 	"github.com/guilbep/git-board/domain/cycle"
 	"github.com/guilbep/git-board/domain/cycle/work"
 	"github.com/guilbep/git-board/domain/issues"
+	"github.com/guilbep/git-board/domain/releases/proof"
 	"github.com/guilbep/git-board/tools/ship"
 )
 
@@ -64,6 +66,9 @@ type CycleView struct {
 	// Proof is the base's checks' verdicts at the head, at steps 5 and 6
 	// when the base declares checks: what Run the checks runs.
 	Proof *proof.GateResult `json:"proof,omitempty"`
+	// Suites are the base's [cycle.tests.*] verdicts at the head, beside
+	// the checks: they never gate. A where = "ci" one is the forge's.
+	Suites []proof.CheckStatus `json:"suites,omitempty"`
 }
 
 // IssueEnv is a release environment ([release] environments), the
@@ -137,11 +142,14 @@ func (b *Board) cycleRead(ctx context.Context, name, me string, force bool) (Cyc
 	// steps 5 and 6: a status moved by hand skips ready for review's gate,
 	// so the step says when the base's checks are not proven at the head
 	if (v.Step == 5 || v.Step == 6) && !v.Done && in.Head != "" {
-		if g, err := b.gate(ctx, in.Base, in.Head); err == nil {
-			v.Note = unprovenNote(v.Note, g, in.Head)
-			if len(g.Checks) > 0 {
-				v.Proof = &g
+		if rules, err := AtBase(ctx, b.Dir, cmp.Or(in.Base, b.BaseRef(ctx, b.Config.Branches.Base))); err == nil {
+			if g, err := rules.Gate(ctx, b.Dir, in.Head); err == nil {
+				v.Note = unprovenNote(v.Note, g, in.Head)
+				if len(g.Checks) > 0 {
+					v.Proof = &g
+				}
 			}
+			v.Suites = suites(ctx, b.Dir, rules, in.Head)
 		}
 	}
 	v.Environments, err = b.issueEnvs(ctx, in)
@@ -174,6 +182,22 @@ func (b *Board) statusGate(ctx context.Context, is issues.Issue, from, to string
 		return nil
 	}
 	return &Error{Class: Usage, Code: "gated", Err: fmt.Errorf("the cycle holds the move to %s: %s", to, why)}
+}
+
+// suites are the verdicts of the suites the base declares at commit, by
+// name; one that does not read is left out.
+func suites(ctx context.Context, dir string, rules proof.Base, commit string) []proof.CheckStatus {
+	var out []proof.CheckStatus
+	for _, name := range slices.Sorted(maps.Keys(rules.Tests)) {
+		s := rules.Tests[name]
+		if s.Where == "ci" {
+			continue
+		}
+		if st, err := proof.StatusAt(ctx, dir, commit, name, s, rules.Signers); err == nil {
+			out = append(out, st)
+		}
+	}
+	return out
 }
 
 // onOrigin says name is one of the issue's lanes and origin has it.

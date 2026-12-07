@@ -122,3 +122,35 @@ test('the Review record: the last verdict, who, at which commit, and the commits
   await expect(record.getByText('One test, one change: reads well.')).toBeVisible();
   expect(errs).toEqual([]);
 });
+
+test('the suites under the checks: each with its verdict, and Run <name> for one not proven', async ({ page, request }) => {
+  const errs = errors(page);
+  await identity(request);
+  const made = await issue(request, 'E2E finish suites', ['status=in-progress']);
+  branchAt(`feat/${made.id.slice(0, 7)}-suites`);
+  // the e2e base declares no suites: the cycle's read is given two, as the server answers them
+  await page.route(`**/api/issues/${made.id}/cycle`, async (route) => {
+    const res = await route.fetch();
+    const c = await res.json();
+    c.suites = [
+      { name: 'ci', key: 'k1', proven: true, verdict: 'PASSED', signer: 'guilbep' },
+      { name: 'e2e', key: 'k2', proven: false },
+    ];
+    await route.fulfill({ response: res, json: c });
+  });
+  let asked: unknown = null;
+  await page.route(`**/api/issues/${made.id}/tests/run`, async (route) => {
+    asked = route.request().postDataJSON();
+    await route.fulfill({ status: 409, json: { code: 'busy', message: 'the checks of another issue run: try again once they end' } });
+  });
+  await page.goto(`/#/issues/${made.id}`);
+  const list = page.getByRole('region', { name: 'The cycle' }).getByRole('list', { name: 'Suites at the head' });
+  await expect(list.getByText('ci: PASSED, signed by guilbep')).toBeVisible();
+  await expect(list.getByText('e2e: not run')).toBeVisible();
+  await expect(list.getByRole('button', { name: 'Run ci' })).toHaveCount(0);
+  await list.getByRole('button', { name: 'Run e2e' }).click();
+  expect(asked).toEqual({ names: ['e2e'] });
+  // a second run while one is busy: the server's 409 is said
+  await expect(page.getByRole('region', { name: 'The cycle' }).getByRole('alert')).toContainText('try again once they end');
+  expect(errs).toEqual([]);
+});

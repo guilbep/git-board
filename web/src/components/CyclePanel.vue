@@ -93,14 +93,22 @@
     </div>
 
     <!-- the base's checks at the head (ADR 0001), and the run of those not proven -->
-    <div v-if="proof.length && (acting || kind === 5 || kind === 6)" class="gb-cyc-proof" role="group" aria-label="Checks at the head">
-      <ul class="gb-cyc-checks">
+    <div v-if="(proof.length || suites.length) && (acting || kind === 5 || kind === 6)" class="gb-cyc-proof" role="group" aria-label="Checks at the head">
+      <ul v-if="proof.length" class="gb-cyc-checks">
         <li v-for="k in proof" :key="k.name" :class="k.verdict === 'FAILED' ? 'is-failure' : ''">{{ k.name }}: {{ k.verdict ?? 'not run' }}<template v-if="k.signer">, signed by {{ k.signer }}</template></li>
       </ul>
       <div v-if="acting && (unprovenNames.length || running)" class="gb-cyc-actions">
-        <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="running" data-testid="run-checks" @click="runChecks">{{ running ? 'Running…' : 'Run the checks' }}</button>
+        <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="running" data-testid="run-checks" @click="runChecks()">{{ running ? 'Running…' : 'Run the checks' }}</button>
         <span v-if="!running" class="gb-hint">{{ unprovenNames.join(', ') }} at {{ short(ev.head ?? '') }}, on this machine</span>
       </div>
+      <!-- the suites ([cycle.tests.*]): they never gate, each run on its own -->
+      <ul v-if="suites.length" class="gb-cyc-checks" aria-label="Suites at the head">
+        <li v-for="k in suites" :key="k.name" :class="k.verdict === 'FAILED' ? 'is-failure' : ''">
+          {{ k.name }}: {{ k.verdict ?? 'not run' }}<template v-if="k.signer">, signed by {{ k.signer }}</template>
+          <button v-if="acting && !k.proven" type="button" class="gb-linkbtn" :disabled="running" @click="runChecks([k.name])">{{ running ? 'A run is busy' : `Run ${k.name}` }}</button>
+        </li>
+      </ul>
+      <p v-if="runNote" class="gb-note" data-testid="run-note">{{ runNote }}</p>
     </div>
 
     <p v-if="acting && cycle.actions?.includes('ready-for-review')" data-testid="cycle-code-how">
@@ -217,7 +225,7 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { cycleAct, enc, getCycle, isStale, message, send } from '@/api';
-import { checksEvent, proofChecks, unproven } from '@/checksrun';
+import { checksEvent, proofChecks, suiteChecks, unproven } from '@/checksrun';
 import { onLive } from '@/live';
 import type { Cycle, CycleActBody } from '@/api/cycletypes';
 import type { IssueEvent } from '@/api/types';
@@ -337,9 +345,13 @@ function endRun() {
   running.value = false;
 }
 onUnmounted(endRun);
-async function runChecks() {
+const suites = computed(() => suiteChecks(props.cycle));
+// the run's note on its proofs: "proofs not pushed: ..." (app ChecksRun.Pushed)
+const runNote = ref('');
+async function runChecks(names: string[] = []) {
   running.value = true;
   error.value = '';
+  runNote.value = '';
   stopListening = onLive(
     (e) => {
       const k = checksEvent(e, props.id);
@@ -349,12 +361,13 @@ async function runChecks() {
         endRun();
         const why = (e as { error?: string }).error;
         if (why) error.value = why;
+        runNote.value = (e as { step?: { line?: string } }).step?.line ?? '';
       }
     },
     { own: true },
   );
   try {
-    await send('POST', `/api/issues/${enc(props.id)}/tests/run`, { body: {} });
+    await send('POST', `/api/issues/${enc(props.id)}/tests/run`, { body: names.length ? { names } : {} });
   } catch (e) {
     endRun();
     error.value = message(e);
