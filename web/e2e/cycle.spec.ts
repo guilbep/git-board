@@ -42,9 +42,9 @@ test('the step bar shows each step’s record: the plan before its step, a past 
   await identity(request);
   const made = await issue(request, 'E2E cycle records', ['status=ready']);
   expect((await request.patch(`/api/issues/${made.id}`, { data: { body: '- [ ] it reads\n' } })).ok()).toBeTruthy();
-  const cyc = (await (await request.get(`/api/issues/${made.id}/cycle`)).json()) as { stages: { plans?: string } };
+  const cyc = (await (await request.get(`/api/issues/${made.id}/cycle`)).json()) as { version: string; evidence: { stages?: { plans?: string } } };
   const th = (await (await request.get(`/api/issues/${made.id}`)).json()) as { number?: string };
-  const plans = cyc.stages.plans || 'docs/src/implementation-plans';
+  const plans = cyc.evidence.stages?.plans || 'docs/src/implementation-plans';
   pushedFile(`feat/${made.id.slice(0, 7)}-records`, `${plans}/e2e-records-${made.id.slice(0, 7)}.md`, `---\nissue: ${th.number ?? made.id.slice(0, 7)}\nstatus: draft\n---\n\nRead every step.\n`);
 
   await page.goto(`/#/issues/${made.id}`);
@@ -70,12 +70,15 @@ test('the step bar shows each step’s record: the plan before its step, a past 
 test('the plan sent back with a comment, then approved', async ({ page, request }) => {
   const errs = errors(page);
   await identity(request);
-  const made = await issue(request, 'E2E cycle send back', ['status=ready', 'risk=normal']);
+  const made = await issue(request, 'E2E cycle send back', ['status=ready']);
   expect((await request.patch(`/api/issues/${made.id}`, { data: { body: '- [ ] it reads\n' } })).ok()).toBeTruthy();
-  const cyc = (await (await request.get(`/api/issues/${made.id}/cycle`)).json()) as { stages: { plans?: string } };
+  const cyc = (await (await request.get(`/api/issues/${made.id}/cycle`)).json()) as { version: string; evidence: { stages?: { plans?: string } } };
   const th = (await (await request.get(`/api/issues/${made.id}`)).json()) as { number?: string };
-  const plans = cyc.stages.plans || 'docs/src/implementation-plans';
+  const plans = cyc.evidence.stages?.plans || 'docs/src/implementation-plans';
   pushedFile(`feat/${made.id.slice(0, 7)}-back`, `${plans}/e2e-back-${made.id.slice(0, 7)}.md`, `---\nissue: ${th.number ?? made.id.slice(0, 7)}\nstatus: draft\n---\n\nOne line to change.\n`);
+  // the risk through the cycle's own action: the e2e board has no risk field of its own
+  const risk = await request.post(`/api/issues/${made.id}/cycle/set-risk`, { data: { risk: 'normal' }, headers: { 'If-Match': `"${cyc.version}"` } });
+  expect(risk.ok(), await risk.text()).toBeTruthy();
 
   await page.goto(`/#/issues/${made.id}`);
   const panel = page.getByRole('region', { name: 'The cycle' });
