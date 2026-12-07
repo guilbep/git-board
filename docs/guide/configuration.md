@@ -495,7 +495,7 @@ kinds = { bug = "bug", feat = "feat", perf = "perf", chore = "chore" }
 
 `[BUG](Equipment) Other equipment shows the wrong example (#2518)`, labeled `bug`, gives `bug/2518/1-other-equipment-shows-the-wrong-example`, and its second branch `bug/2518/2-…`. What git doesn't take in a branch name becomes `-`. The issue's head makes the branch from its plus (*Create*: `git branch --no-track` from the base, then `git push -u origin`, the server's checkout untouched, on a server listening on localhost only), or gives the commands to run yourself.
 
-A branch names an issue when its first number is the issue's number, with or without the project's prefix (`fix/vm-62-…`, `fix/62-…`, `2518-…`: its project number once the project numbers its issues, else a forge's), or when a word in it starts the issue's id (7 characters or more). Local branches and the remotes' (as last fetched) are listed.
+A branch names an issue when its first number is the issue's number, with or without the project's prefix (`fix/vm-62-…`, `fix/62-…`, `2518-…`: its project number once the project numbers its issues, else a forge's), or when its first id-like word starts the issue's id (7 characters or more, `abc1234/1-…`). Only that leading part counts. A number or an id later in the name names no issue: `dc39549/1-…-issue-7226651` is the branch of `dc39549`, not of `7226651`. Local branches and the remotes' (as last fetched) are listed.
 
 ## Experimental features
 

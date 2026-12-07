@@ -250,3 +250,26 @@ func TestSuggestQuotesTheBaseInTheCommand(t *testing.T) {
 		t.Errorf("a plain base quoted: %q", s.Command)
 	}
 }
+
+// A branch names an issue by its leading part, never by an id later in its
+// slug (dc39549): this findings issue's branch ends with 7226651, another
+// issue's id, and was taken as that issue's lane.
+func TestNamesLeadingPartOnly(t *testing.T) {
+	t.Parallel()
+	findings := issues.Issue{ID: "dc39549179c8dedee7a174691cfd711472c49f8b", Title: "cycle: findings of the first real run (issue 7226651)"}
+	run := issues.Issue{ID: "7226651fd89c68f0094434b7cff9f3702eb5c010", Title: "The first real run"}
+	for _, tc := range []struct {
+		branch string
+		is     issues.Issue
+		want   bool
+	}{
+		{"dc39549/1-cycle-findings-of-the-first-real-run-issue-7226651", findings, true},
+		{"dc39549/1-cycle-findings-of-the-first-real-run-issue-7226651", run, false},
+		{"7226651/1-the-first-real-run", run, true},
+		{"7226651/1-the-first-real-run", findings, false},
+	} {
+		if got := Names(tc.branch, tc.is); got != tc.want {
+			t.Errorf("Names(%q, %s) = %v, want %v", tc.branch, tc.is.ID[:7], got, tc.want)
+		}
+	}
+}

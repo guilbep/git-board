@@ -153,31 +153,22 @@ func refSafe(name string) string {
 	return strings.Join(parts, "/")
 }
 
-// Names reports whether a branch's name names the issue: its number
-// (BareNumber) as the name's first number, with or without the project's
-// prefix (fix/vm-62-…, fix/62-…, 2518-…), or its git-bug id's
-// first 7 characters or more as a word (abc1234-…).
-// A folder named by an id (abc1234/1-…) holds no number: its {n} names
-// no issue.
-// ponytail: the first number only, so a number in a slug (#12's
-// fix/12-upgrade-node-24) names no other issue; a template putting a
-// number before {number} (a year) links nothing
+// Names reports whether a branch's name names the issue by its leading
+// part: the name's first number, the issue's number (BareNumber) with or
+// without the project's prefix (fix/vm-62-…, fix/62-…, 2518-…), or its
+// first id-like word, the issue's git-bug id's first 7 characters or more
+// (abc1234-…, abc1234/1-…). Nothing after the leading part names an
+// issue: the {n} after an id's folder, a number or an id in the slug
+// (#12's fix/12-upgrade-node-24, dc39549/1-…-issue-7226651).
+// ponytail: a template putting a number before {number} (a year) links
+// nothing
 func Names(branch string, is issues.Issue) bool {
-	first := true
 	for _, w := range strings.FieldsFunc(branch, func(r rune) bool { return !isAlnum(r) }) {
-		if len(w) >= 7 && strings.HasPrefix(string(is.ID), w) {
-			return true
+		number := strings.Trim(w, "0123456789") == ""
+		if !number && (len(w) < 7 || !isHexID(w)) {
+			continue // a word: fix, feat, co2, a slug's
 		}
-		if first && len(w) >= 7 && isHexID(w) {
-			first = false // an id's folder: the {n} after it is no issue's number
-			continue
-		}
-		if first && strings.Trim(w, "0123456789") == "" {
-			first = false
-			if is.HasNumber(w) {
-				return true
-			}
-		}
+		return len(w) >= 7 && strings.HasPrefix(string(is.ID), w) || number && is.HasNumber(w)
 	}
 	return false
 }
