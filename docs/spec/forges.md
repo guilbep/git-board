@@ -51,6 +51,33 @@ git-board's settings, and the people who have a token of their own there
       another account only when GitHub says it is that account's.
     - Settings › Sync › Tokens says which source gives the token, and
       says when gh's login replaces a refused helper token.
+    - The question to GitHub is given up after 5 seconds.
+
+- **The server knows which logins are bad.** `git board serve` asks
+  each syncing forge once at startup, in the background, whose its
+  posting token is: the same question as **Check** in Settings › Sync ›
+  Tokens, given up after 10 seconds. It asks again after a login or a
+  stored token, after **Check**, and when a page gets the focus back a
+  minute or more after it opened (`POST /api/logins/check`, at most once
+  a minute). A 401 from GitHub during use marks the token refused at
+  once. A missing token counts only on a forge of `.git-board.toml`.
+  A network error or another answer is unknown, and says nothing.
+  `GET /api/sync` carries the bad logins as `logins`, and a change is a
+  `sync` event, so a page asks nothing more.
+    - The header shows one pill beside the Sync link, for example
+      "GitHub: log in". On github.com, its click starts the login in the
+      browser. Elsewhere, it opens Settings › Sync at the Tokens table.
+    - `POST /api/sync` refuses a run with code `login` (409) when a
+      forge it needs has a bad login. The Sync page holds the run back
+      first, shows the same login button, and starts the run once after
+      the login.
+    - A Tokens row whose helper token GitHub refuses offers
+      **Let git use gh's login**. Its click runs
+      `gh auth setup-git --hostname <host>` on the server, with the same
+      environment as `gh auth token`, for 10 seconds at most. This
+      changes `~/.gitconfig`: git asks gh for the token from then on.
+      The route answers on loopback only, takes nothing from the page,
+      and the page sees no token.
 
 - **The credential helper never prompts.** Each call to it, `fill` and
   `approve` alike, runs with `GIT_TERMINAL_PROMPT=0`, an empty
