@@ -60,6 +60,7 @@ func dropImage(t *testing.T, fx *shiptest.Fixture, target int, env, name string)
 }
 
 func TestDeployBuildsOnceAndCopies(t *testing.T) {
+	t.Parallel()
 	r, tools, fx := shiptest.NewRunner(t)
 	adopt(t, fx, "dev")
 	adopt(t, fx, "stage")
@@ -157,6 +158,7 @@ func TestDeployBuildsOnceAndCopies(t *testing.T) {
 }
 
 func TestEnsureImageRebuildsOnWrongRevision(t *testing.T) {
+	t.Parallel()
 	r, tools, fx := shiptest.NewRunner(t)
 	adopt(t, fx, "dev")
 	c := fx.Commit(t, "feat")
@@ -182,6 +184,7 @@ func TestEnsureImageRebuildsOnWrongRevision(t *testing.T) {
 }
 
 func TestDeployRefusesOlder(t *testing.T) {
+	t.Parallel()
 	r, tools, fx := shiptest.NewRunner(t)
 	c1 := fx.Commit(t, "one")
 	c2 := fx.Commit(t, "two")
@@ -202,6 +205,7 @@ func TestDeployRefusesOlder(t *testing.T) {
 
 // A hotfix may leave the line an environment runs, except the last one's.
 func TestDeployHotfixOnlyBeforeLast(t *testing.T) {
+	t.Parallel()
 	r, _, fx := shiptest.NewRunner(t)
 	c1 := fx.Commit(t, "one")
 	c2 := fx.Commit(t, "two")
@@ -220,6 +224,7 @@ func TestDeployHotfixOnlyBeforeLast(t *testing.T) {
 }
 
 func TestDeployRefusesNotAdopted(t *testing.T) {
+	t.Parallel()
 	r, tools, fx := shiptest.NewRunner(t)
 	first := shiptest.Git(t, fx.App, "rev-parse", "HEAD")
 	fx.SetOverlay(t, 0, "dev", releases.Deployed{Commit: first, Version: "v0.1.0"})
@@ -237,6 +242,7 @@ func TestDeployRefusesNotAdopted(t *testing.T) {
 }
 
 func TestDeployFinishesSplitEnvironment(t *testing.T) {
+	t.Parallel()
 	r, _, fx := shiptest.NewRunner(t)
 	adopt(t, fx, "prod")
 	c := fx.Commit(t, "fix")
@@ -261,6 +267,7 @@ func TestDeployFinishesSplitEnvironment(t *testing.T) {
 }
 
 func TestScanStopsDeploy(t *testing.T) {
+	t.Parallel()
 	r, tools, fx := shiptest.NewRunner(t)
 	first := adopt(t, fx, "dev")
 	c := fx.Commit(t, "feat")
@@ -295,6 +302,7 @@ func TestScanStopsDeploy(t *testing.T) {
 // goes only to the registries whose overlays list it (built on the first);
 // an image no target of the environment lists is an error.
 func TestDeployOnlyImagesInTheOverlay(t *testing.T) {
+	t.Parallel()
 	r, tools, fx := shiptest.NewRunner(t)
 	dropImage(t, fx, 1, "dev", "quay.test/app/frontend")
 	dropImage(t, fx, 0, "dev", "ghcr.test/app/backend")
@@ -351,6 +359,7 @@ func record(t *testing.T, r *ship.Runner, tools *shiptest.Tools, c string, chart
 // R15: a commit's release record has its digests; a record without a chart
 // (a release from before git-board) leaves the chart as it is.
 func TestDeployUsesRecordedDigests(t *testing.T) {
+	t.Parallel()
 	r, tools, fx := shiptest.NewRunner(t)
 	adopt(t, fx, "stage")
 	adopt(t, fx, "prod")
@@ -394,6 +403,7 @@ func TestDeployUsesRecordedDigests(t *testing.T) {
 }
 
 func TestDeployFollowed(t *testing.T) {
+	t.Parallel()
 	r, _, fx := shiptest.NewRunner(t)
 	first := adopt(t, fx, "dev")
 	fx.Tag(t, first, "v1.0.0")
@@ -416,6 +426,7 @@ func TestDeployFollowed(t *testing.T) {
 }
 
 func TestDeployFollowedNeedsAFollowedEnv(t *testing.T) {
+	t.Parallel()
 	r, _, _ := shiptest.NewRunner(t, "stage", "prod")
 	if err := r.DeployFollowed(ctx); err == nil {
 		t.Error("DeployFollowed succeeded with no environment following the trunk")

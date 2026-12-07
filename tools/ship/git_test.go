@@ -152,6 +152,7 @@ func TestHistory(t *testing.T) {
 }
 
 func TestIsAncestorEqual(t *testing.T) {
+	t.Parallel()
 	work, _ := shiptest.NewRemote(t)
 	a := shiptest.Git(t, work, "rev-parse", "HEAD")
 	b := shiptest.Commit(t, work, "b")
@@ -225,6 +226,7 @@ func TestPushTagFailureLeavesNoLocalTag(t *testing.T) {
 }
 
 func TestMergesParsesBothSubjects(t *testing.T) {
+	t.Parallel()
 	_, _, fx := shiptest.NewRunner(t)
 	from := fx.Commit(t, "not a merge")
 	a := fx.Merge(t, "fix/1-a", "")

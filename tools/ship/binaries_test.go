@@ -57,6 +57,7 @@ func base(files []string) []string {
 }
 
 func TestBinariesCutBuildsPublishesRecords(t *testing.T) {
+	t.Parallel()
 	r, tools, _, c := binariesApp(t)
 	names := stepNames(r)
 	tg := cut(t, r, ship.Cut{Version: releases.Version{Major: 1}, Final: true, Deploy: true})
@@ -80,6 +81,7 @@ func TestBinariesCutBuildsPublishesRecords(t *testing.T) {
 // The archive holds a directory named like it with the binary and LICENSE
 // (no README.md: the fixture has none), and checksums.txt names it.
 func TestBinariesArchiveLayout(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("tar.gz only")
 	}
@@ -121,6 +123,7 @@ func TestBinariesArchiveLayout(t *testing.T) {
 // A build command replaces the Go builds: whatever it leaves in dist/
 // ships, VERSION being the tag and SOURCE_DATE_EPOCH the commit's date.
 func TestBinariesBuildCommand(t *testing.T) {
+	t.Parallel()
 	r, tools, _, c := binariesApp(t)
 	r.Cfg.Build = `mkdir -p dist && echo "$VERSION $SOURCE_DATE_EPOCH" > dist/app.txt`
 	tools.CopyPublished = t.TempDir()
@@ -137,6 +140,7 @@ func TestBinariesBuildCommand(t *testing.T) {
 }
 
 func TestBuildCommandMustFillDist(t *testing.T) {
+	t.Parallel()
 	r, tools, _, _ := binariesApp(t)
 	r.Cfg.Build = "true"
 	_, err := r.Cut(context.Background(), ship.Cut{Version: releases.Version{Major: 1}, Final: true})
@@ -146,6 +150,7 @@ func TestBuildCommandMustFillDist(t *testing.T) {
 }
 
 func TestInfer(t *testing.T) {
+	t.Parallel()
 	_, _, fx := shiptest.NewRunner(t)
 	fx.GoMain(t, "cmd/app")
 	shiptest.Git(t, fx.App, "remote", "set-url", "origin", "git@github.com:acme/app.git") // after the push
@@ -166,6 +171,7 @@ func TestInfer(t *testing.T) {
 // A GitLab remote publishes there too (design.md: releases reach GitLab);
 // a remote on neither, nowhere.
 func TestInferNonGitHubRemote(t *testing.T) {
+	t.Parallel()
 	_, _, fx := shiptest.NewRunner(t)
 	fx.GoMain(t, "cmd/app")
 	shiptest.Git(t, fx.App, "remote", "set-url", "origin", "https://gitlab.com/acme/app.git")
@@ -181,6 +187,7 @@ func TestInferNonGitHubRemote(t *testing.T) {
 }
 
 func TestInferNoMain(t *testing.T) {
+	t.Parallel()
 	_, _, fx := shiptest.NewRunner(t)
 	s, _ := ship.Infer(context.Background(), fx.App)
 	if len(s.Binaries) != 0 || s.Note != "No main package found: no cmd/*/main.go and no main.go." {
@@ -190,6 +197,7 @@ func TestInferNoMain(t *testing.T) {
 
 // git-board's own repo infers its own release: the Done-when of GB-19.
 func TestInferGitBoard(t *testing.T) {
+	t.Parallel()
 	s, err := ship.Infer(context.Background(), "../..") // cmd/boardgen is a tool: the repo's name picks cmd/git-board
 	if err != nil || !slices.Equal(s.Binaries, []string{"./cmd/git-board"}) || s.Build != "make dist" {
 		t.Errorf("%+v, %v", s, err)
@@ -199,6 +207,7 @@ func TestInferGitBoard(t *testing.T) {
 // With no [branches] base, the trunk is the remote's default branch, the
 // way branches.Suggest reads it: a program on main releases from main.
 func TestBaseIsTheRemoteDefaultBranch(t *testing.T) {
+	t.Parallel()
 	r, _, fx := shiptest.NewRunner(t)
 	r.Base, r.Branches.Base = "", ""
 	if got := r.BaseBranch(); got != "dev" {
@@ -216,6 +225,7 @@ func TestBaseIsTheRemoteDefaultBranch(t *testing.T) {
 // A binaries-only draft has no environment checks: nothing runs anywhere.
 // Its one check is that the remote takes the tag's push (GB-31).
 func TestBinariesDraftHasNoChecks(t *testing.T) {
+	t.Parallel()
 	r, _, _, _ := binariesApp(t)
 	d, err := r.Draft(context.Background(), true)
 	if err != nil || len(d.Checks) != 1 || !d.Checks[0].OK || d.Checks[0].Text != "origin takes a push from here" {
@@ -227,6 +237,7 @@ func TestBinariesDraftHasNoChecks(t *testing.T) {
 // returned and nothing published: the release lacks everything, and
 // Finish, once the build is fixed, publishes and records it.
 func TestFailedBuildAfterTagThenFinish(t *testing.T) {
+	t.Parallel()
 	r, tools, fx, c := binariesApp(t)
 	r.Cfg.Build = "echo no node_modules >&2; exit 1"
 	tg, err := r.Cut(ctx, ship.Cut{Version: releases.Version{Major: 1}, Final: true})
@@ -258,6 +269,7 @@ func TestFailedBuildAfterTagThenFinish(t *testing.T) {
 // it lacks, so the page offers Finish. A tag from before git-board with no
 // record says nothing.
 func TestCutTagWithNoRecordLacksEverything(t *testing.T) {
+	t.Parallel()
 	r, _, fx, c := binariesApp(t)
 	for _, args := range [][]string{{"tag", "-a", "-m", "v0.2.0 (git-board)", "v0.2.0", c}, {"tag", "v0.1.0", c + "~0"}, {"push", "-q", "origin", "v0.2.0", "v0.1.0"}} {
 		if _, err := ship.Git(ctx, fx.App, args...); err != nil {
@@ -284,6 +296,7 @@ func TestCutTagWithNoRecordLacksEverything(t *testing.T) {
 // others published and recorded by sha256, and the record not named a
 // cut. A second run finds the work done.
 func TestFinishAnExistingTag(t *testing.T) {
+	t.Parallel()
 	r, tools, fx, c := binariesApp(t)
 	for _, args := range [][]string{{"tag", "v0.13.0", c}, {"push", "-q", "origin", "v0.13.0"}} {
 		if _, err := ship.Git(ctx, fx.App, args...); err != nil {
@@ -346,6 +359,7 @@ func (fixedPlace) Deliver(_ context.Context, _, tag, file, _ string) (string, st
 // the clean checkout with FILE, NAME, TAG and SHA256, prints the address;
 // a place that holds another file keeps it, and the record says both.
 func TestCutDeliversToPlaces(t *testing.T) {
+	t.Parallel()
 	r, _, fx, c := binariesApp(t)
 	out := t.TempDir()
 	r.Places = []ship.Place{
@@ -394,6 +408,7 @@ func TestCutDeliversToPlaces(t *testing.T) {
 // key that fails leaves the release as it is. A run that builds the file
 // the forge has signs that it built it.
 func TestFinishSigns(t *testing.T) {
+	t.Parallel()
 	r, tools, fx, c := binariesApp(t)
 	for _, args := range [][]string{{"tag", "v0.13.0", c}, {"push", "-q", "origin", "v0.13.0"}} {
 		if _, err := ship.Git(ctx, fx.App, args...); err != nil {

@@ -49,6 +49,7 @@ func records(t *testing.T, repo string) []string {
 }
 
 func TestCutTagTakenWritesNothing(t *testing.T) {
+	t.Parallel()
 	r, tools, fx := shiptest.NewRunner(t)
 	m := shipped(t, r, fx)
 	other := cloneOf(t, fx.AppBare)
@@ -82,6 +83,7 @@ func TestCutTagTakenWritesNothing(t *testing.T) {
 }
 
 func TestCutAndPromoteSameDigests(t *testing.T) {
+	t.Parallel()
 	r, tools, fx := shiptest.NewRunner(t)
 	m := shipped(t, r, fx)
 	r.Forge = "GitHub"
@@ -176,6 +178,7 @@ func TestCutAndPromoteSameDigests(t *testing.T) {
 // A final on a commit that has a record keeps it; notes given replace its
 // notes.
 func TestCutFinalKeepsTheRecord(t *testing.T) {
+	t.Parallel()
 	r, _, fx := shiptest.NewRunner(t)
 	shipped(t, r, fx)
 	rc := cut(t, r, ship.Cut{Deploy: true})
@@ -189,6 +192,7 @@ func TestCutFinalKeepsTheRecord(t *testing.T) {
 }
 
 func TestFinalNeedsACandidate(t *testing.T) {
+	t.Parallel()
 	r, tools, fx := shiptest.NewRunner(t)
 	m := shipped(t, r, fx)
 	want := "no candidate of " + m[:7] + " ran in stage: cut one and deploy it there first"
@@ -205,6 +209,7 @@ func TestFinalNeedsACandidate(t *testing.T) {
 }
 
 func TestCutRefusesYanked(t *testing.T) {
+	t.Parallel()
 	r, tools, fx := shiptest.NewRunner(t)
 	m := shipped(t, r, fx)
 	record(t, r, tools, m, releases.ChartArtifact{})
@@ -221,6 +226,7 @@ func TestCutRefusesYanked(t *testing.T) {
 }
 
 func TestHotfixRules(t *testing.T) {
+	t.Parallel()
 	r, tools, fx := shiptest.NewRunner(t)
 	p := fx.Commit(t, "p")
 	fx.Tag(t, p, "v1.0.1")
@@ -272,6 +278,7 @@ func TestHotfixRules(t *testing.T) {
 }
 
 func TestRollbackComments(t *testing.T) {
+	t.Parallel()
 	r, tools, fx := shiptest.NewRunner(t)
 	first := released(t, fx)
 	m := fx.Commit(t, "fix")
@@ -312,6 +319,7 @@ func TestRollbackComments(t *testing.T) {
 
 // A split environment rolled back comments on each release it ran.
 func TestRollbackSplit(t *testing.T) {
+	t.Parallel()
 	r, tools, fx := shiptest.NewRunner(t)
 	first := released(t, fx)
 	record(t, r, tools, first, releases.ChartArtifact{})
@@ -339,6 +347,7 @@ func TestRollbackSplit(t *testing.T) {
 // Promote ships what ran: an image no registry has refuses it before the
 // tag; one a registry lacks is copied.
 func TestPromoteNeverBuilds(t *testing.T) {
+	t.Parallel()
 	r, tools, fx := shiptest.NewRunner(t)
 	m := shipped(t, r, fx)
 	fx.Tag(t, m, "v1.0.1-rc.1")
@@ -361,6 +370,7 @@ func TestPromoteNeverBuilds(t *testing.T) {
 }
 
 func TestOfflineRefusesWrites(t *testing.T) {
+	t.Parallel()
 	r, tools, fx := shiptest.NewRunner(t)
 	m := shipped(t, r, fx)
 	fx.Tag(t, m, "v1.0.1-rc.1")
@@ -419,6 +429,7 @@ func cutOffline(t *testing.T, r *ship.Runner, fx *shiptest.Fixture) releases.Tag
 }
 
 func TestOfflineCutWritesOnlyPending(t *testing.T) {
+	t.Parallel()
 	r, tools, fx := shiptest.NewRunner(t)
 	m := shipped(t, r, fx)
 	before := heads(t, fx)
@@ -457,6 +468,7 @@ func TestOfflineCutWritesOnlyPending(t *testing.T) {
 // cut. The tag is made at the push, then the images, the chart and the
 // record with the notes drafted then; it deploys nowhere, as it was cut.
 func TestOnlineFinishesOfflineCut(t *testing.T) {
+	t.Parallel()
 	r, tools, fx := shiptest.NewRunner(t)
 	m := shipped(t, r, fx)
 	pending := cutOffline(t, r, fx)
@@ -492,6 +504,7 @@ func TestOnlineFinishesOfflineCut(t *testing.T) {
 // A cut made offline that is pushed but doesn't finish is said, not
 // returned: a rollback, a promotion or a deploy never waits on it.
 func TestOfflineCutUnfinishedNeverBlocks(t *testing.T) {
+	t.Parallel()
 	r, tools, fx := shiptest.NewRunner(t)
 	m := shipped(t, r, fx)
 	tg := cutOffline(t, r, fx)
@@ -516,6 +529,7 @@ func TestOfflineCutUnfinishedNeverBlocks(t *testing.T) {
 // An online cut that pushed the cut made offline returns its failure to
 // finish: it was that cut.
 func TestOnlineCutReturnsOfflineCutUnfinished(t *testing.T) {
+	t.Parallel()
 	r, tools, fx := shiptest.NewRunner(t)
 	m := shipped(t, r, fx)
 	pending := cutOffline(t, r, fx)
@@ -530,6 +544,7 @@ func TestOnlineCutReturnsOfflineCutUnfinished(t *testing.T) {
 // the next online command, and said; a cut stops on it, as it would take
 // its name.
 func TestOfflineCutKeptOnAFailedPush(t *testing.T) {
+	t.Parallel()
 	r, _, fx := shiptest.NewRunner(t)
 	shipped(t, r, fx)
 	tg := cutOffline(t, r, fx)
@@ -576,6 +591,7 @@ func saidBy(r *ship.Runner) *[]string {
 }
 
 func TestOfflineCutTakenDropsIt(t *testing.T) {
+	t.Parallel()
 	r, tools, fx := shiptest.NewRunner(t)
 	m := shipped(t, r, fx)
 	tg := cutOffline(t, r, fx)
@@ -606,6 +622,7 @@ func TestOfflineCutTakenDropsIt(t *testing.T) {
 // Online, the cut made offline is checked again on what is fetched: one
 // that no longer holds is dropped, and nothing is pushed.
 func TestOfflineCutCheckedAgainOnline(t *testing.T) {
+	t.Parallel()
 	r, _, fx := shiptest.NewRunner(t)
 	shipped(t, r, fx)
 	first := shiptest.Git(t, fx.App, "rev-list", "--max-parents=0", "HEAD")
@@ -647,6 +664,7 @@ func singleEnv(t *testing.T) (*ship.Runner, *shiptest.Fixture, string) {
 // A single-environment app tags what it runs, a final, and deploys
 // nowhere: prod already runs the commit.
 func TestSingleEnvironmentCutsWhatRuns(t *testing.T) {
+	t.Parallel()
 	r, fx, c := singleEnv(t)
 	if d := draft(t, r, false); d.From != c || strings.Contains(d.Tag, "-rc.") {
 		t.Errorf("draft from %.7s tag %s, want %.7s and a final", d.From, d.Tag, c)
@@ -670,6 +688,7 @@ func TestSingleEnvironmentCutsWhatRuns(t *testing.T) {
 // Offline, a single-environment app cuts its final as it would online,
 // deploy asked or not: it deploys nowhere either way.
 func TestSingleEnvironmentCutsOffline(t *testing.T) {
+	t.Parallel()
 	r, fx, c := singleEnv(t)
 	status(t, r)
 	before := heads(t, fx)
@@ -694,6 +713,7 @@ func TestSingleEnvironmentCutsOffline(t *testing.T) {
 }
 
 func TestSingleEnvironmentPromoteRefused(t *testing.T) {
+	t.Parallel()
 	r, fx, _ := singleEnv(t)
 	_, err := r.Promote(ctx, "v0.0.1-rc.1")
 	want := "prod follows dev and is the last environment: nothing to promote; release cut tags what it runs"
@@ -707,6 +727,7 @@ func TestSingleEnvironmentPromoteRefused(t *testing.T) {
 
 // A rollback goes back to a single-environment app's tag.
 func TestSingleEnvironmentRollback(t *testing.T) {
+	t.Parallel()
 	r, fx, c := singleEnv(t)
 	tg := cut(t, r, ship.Cut{})
 	n := fx.Commit(t, "newer")
@@ -724,6 +745,7 @@ func TestSingleEnvironmentRollback(t *testing.T) {
 // With Deploy, a cut whose environment wouldn't take it is refused before
 // the tag; a hotfix may leave the line of an environment but the last.
 func TestCutPrechecksDeploy(t *testing.T) {
+	t.Parallel()
 	r, tools, fx := shiptest.NewRunner(t)
 	first := shiptest.Git(t, fx.App, "rev-list", "--max-parents=0", "HEAD")
 	fx.Tag(t, first, "v1.0.0")
@@ -749,6 +771,7 @@ func TestCutPrechecksDeploy(t *testing.T) {
 
 // A tag a cut pushes says git-board made it; a tag made by hand doesn't.
 func TestCutTagSaysGitBoard(t *testing.T) {
+	t.Parallel()
 	r, _, fx := shiptest.NewRunner(t)
 	shipped(t, r, fx)
 	rc := cut(t, r, ship.Cut{})
@@ -771,6 +794,7 @@ func TestCutTagSaysGitBoard(t *testing.T) {
 // finding known since is recorded and holds nothing, and an image the
 // scanner can't read keeps the counts it had.
 func TestCutScansEachImage(t *testing.T) {
+	t.Parallel()
 	r, tools, fx := shiptest.NewRunner(t)
 	m := shipped(t, r, fx)
 	rc := cut(t, r, ship.Cut{Deploy: true})
@@ -813,6 +837,7 @@ func TestCutScansEachImage(t *testing.T) {
 // A tag with another label than rc is listed, never a candidate: a promote
 // refuses it, and its run in stage doesn't let a final through.
 func TestOtherLabelIsNoCandidate(t *testing.T) {
+	t.Parallel()
 	r, tools, fx := shiptest.NewRunner(t)
 	m := shipped(t, r, fx)
 	fx.Tag(t, m, "v1.0.1-sync.1")

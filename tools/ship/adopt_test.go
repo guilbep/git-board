@@ -17,6 +17,7 @@ func runs(t *testing.T, fx *shiptest.Fixture, target int, env, tag, digest strin
 }
 
 func TestProposalsFromTagAndLabel(t *testing.T) {
+	t.Parallel()
 	r, tools, fx := shiptest.NewRunner(t)
 	c := fx.Commit(t, "feat")
 	fx.Tag(t, c, "v1.0.0")
@@ -56,6 +57,7 @@ func TestProposalsFromTagAndLabel(t *testing.T) {
 }
 
 func TestAdoptWritesOnlyAnnotations(t *testing.T) {
+	t.Parallel()
 	r, _, fx := shiptest.NewRunner(t)
 	c := fx.Commit(t, "feat")
 	fx.Tag(t, c, "v1.0.0")
@@ -95,6 +97,7 @@ func TestAdoptWritesOnlyAnnotations(t *testing.T) {
 }
 
 func TestAdoptRefusesUnknownCommit(t *testing.T) {
+	t.Parallel()
 	r, _, fx := shiptest.NewRunner(t)
 	c := fx.Commit(t, "feat")
 	runs(t, fx, 0, "prod", "v1.0.0", "")
@@ -112,6 +115,7 @@ func TestAdoptRefusesUnknownCommit(t *testing.T) {
 }
 
 func TestAdoptValidatesBeforeWriting(t *testing.T) {
+	t.Parallel()
 	r, _, fx := shiptest.NewRunner(t)
 	c := fx.Commit(t, "feat")
 	before := heads(t, fx)

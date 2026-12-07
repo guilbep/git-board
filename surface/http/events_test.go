@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -74,7 +75,18 @@ func TestEvents(t *testing.T) {
 	defer stop()
 	go a.s.Watch(wctx, 50*time.Millisecond)
 	ch := stream(t, a)
-	time.Sleep(100 * time.Millisecond) // subscribed, and the watcher's first look taken
+	// subscribed (stream returns once it is), and the watcher's first look taken
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		a.s.seen.mu.Lock()
+		looked := len(a.s.seen.at) > 0
+		a.s.seen.mu.Unlock()
+		if looked {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the watcher never took its first look")
+		}
+	}
 
 	th := want[threadBody](t, a.do("POST", "/api/issues/"+string(ids[1])+"/comments", map[string]any{"body": "hi"}, "X-Git-Board-Client", "page-1"), 201)
 	e := next(t, ch, "issue")
@@ -101,6 +113,74 @@ func TestEvents(t *testing.T) {
 	want[configRes](t, a.do("PATCH", "/api/config", map[string]any{"set": map[string]any{"views.mine.sort": "updated"}}), 200)
 	if e := next(t, ch, "config"); e.Kind != "config" {
 		t.Fatal(e)
+	}
+}
+
+// A change the watcher finds while a request writes waits for the
+// request's end: on a busy machine the request's observer, which tells it
+// by its page, runs ticks after the write landed.
+func TestWatcherWaitsForAWrite(t *testing.T) {
+	t.Parallel()
+	dir, ids := newBoard(t)
+	a := newAPI(t, dir)
+	wctx, stop := context.WithCancel(ctx)
+	defer stop()
+	go a.s.Watch(wctx, 20*time.Millisecond)
+	ch := stream(t, a)
+	for a.s.seen.mu.Lock(); len(a.s.seen.at) == 0; a.s.seen.mu.Lock() { // the watcher's first look
+		a.s.seen.mu.Unlock()
+		time.Sleep(5 * time.Millisecond)
+	}
+	a.s.seen.mu.Unlock()
+	done := a.s.seen.writes()
+	b := openKernel(t, dir)
+	defer b.Close()
+	ada := strings.TrimSpace(gitRun(t, dir, "config", "board.me"))
+	moved, err := issues.Kind.Do(ctx, b, ids[0], func(kernel.Entity[issues.State]) ([]kernel.Op, error) {
+		return []kernel.Op{op("comment", 1700000900, kernel.ID(ada), `{"body":"written while a request writes"}`)}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		a.s.seen.mu.Lock()
+		found := a.s.seen.pending["issue/"+string(ids[0])] == string(moved.Version)
+		a.s.seen.mu.Unlock()
+		if found {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the watcher never found the write")
+		}
+	}
+	if got := collect(ch, 200*time.Millisecond); len(got) != 0 {
+		t.Fatalf("told while a request writes: %+v", got)
+	}
+	done()
+	if e := next(t, ch, "issue"); e.ID != string(ids[0]) || e.Version != string(moved.Version) {
+		t.Fatalf("after the request = %+v", e)
+	}
+}
+
+// A request that writes holds the watcher while it runs; a read does not.
+func TestAWriteHoldsTheWatcher(t *testing.T) {
+	t.Parallel()
+	dir, _ := newBoard(t)
+	a := newAPI(t, dir)
+	for method, want := range map[string]int{"GET": 0, "POST": 1, "PATCH": 1, "DELETE": 1} {
+		var writing int
+		h := a.s.withBoard(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+			a.s.seen.mu.Lock()
+			writing = a.s.seen.writing
+			a.s.seen.mu.Unlock()
+		}))
+		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(method, "/api/issues", nil))
+		if writing != want {
+			t.Errorf("%s: %d writing, want %d", method, writing, want)
+		}
+	}
+	if a.s.seen.writing != 0 {
+		t.Errorf("%d writing after the requests", a.s.seen.writing)
 	}
 }
 

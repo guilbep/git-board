@@ -43,6 +43,7 @@ func draft(t *testing.T, r *ship.Runner, final bool) ship.Draft {
 }
 
 func TestDraftProposesPatchAndRC(t *testing.T) {
+	t.Parallel()
 	r, _, fx := shiptest.NewRunner(t)
 	first := released(t, fx)
 	issue(t, r, 12, "a", "kind:fix")
@@ -91,6 +92,7 @@ func TestDraftProposesPatchAndRC(t *testing.T) {
 }
 
 func TestDraftFeatIsMinor(t *testing.T) {
+	t.Parallel()
 	r, tools, fx := shiptest.NewRunner(t)
 	released(t, fx)
 	r.Branches.Kinds = map[string]string{"enhancement": "feat"} // a flat label, as the branch says it
@@ -126,6 +128,7 @@ func TestDraftFeatIsMinor(t *testing.T) {
 
 // Apps with no environment between dev and the last skip the rc.
 func TestDraftWithoutCandidatesIsFinal(t *testing.T) {
+	t.Parallel()
 	r, _, fx := shiptest.NewRunner(t, "dev", "prod")
 	first := shiptest.Git(t, fx.App, "rev-list", "--max-parents=0", "HEAD")
 	fx.Tag(t, first, "v1.0.0")
@@ -139,6 +142,7 @@ func TestDraftWithoutCandidatesIsFinal(t *testing.T) {
 // A release carries the issues merged since the final before its version:
 // a final on its candidate's commit carries the candidate's, not none.
 func TestIssuesOfARelease(t *testing.T) {
+	t.Parallel()
 	r, _, fx := shiptest.NewRunner(t)
 	m := shipped(t, r, fx)
 	rc := cut(t, r, ship.Cut{Deploy: true})

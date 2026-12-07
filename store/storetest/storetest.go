@@ -237,10 +237,11 @@ func Run(t *testing.T, o Options) {
 }
 
 // while runs write and the datastore's churn, and read again and again
-// meanwhile, for a second at most; read's first error fails the test.
+// meanwhile: for a second, and 3 reads at least, however slow a busy
+// machine makes a read (30 s at most); read's first error fails the test.
 func while(t *testing.T, o Options, ds store.Datastore, write func(context.Context) error, read func() error) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var wg sync.WaitGroup
 	errs := make(chan error, 2)
@@ -249,23 +250,25 @@ func while(t *testing.T, o Options, ds store.Datastore, write func(context.Conte
 		wg.Go(func() { errs <- o.Churn(ctx, ds) })
 	}
 	reads := 0
-	for ctx.Err() == nil {
+	for start := time.Now(); reads < 3 || time.Since(start) < time.Second; reads++ {
+		if time.Since(start) > 30*time.Second {
+			cancel()
+			wg.Wait()
+			t.Fatalf("only %d reads in 30 s while written", reads)
+		}
 		if err := read(); err != nil {
 			cancel()
 			wg.Wait()
 			t.Fatalf("after %d reads: %v", reads, err)
 		}
-		reads++
 	}
+	cancel()
 	wg.Wait()
 	close(errs)
 	for err := range errs {
 		if err != nil && !errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, context.Canceled) {
 			t.Fatal(err)
 		}
-	}
-	if reads < 3 {
-		t.Fatalf("only %d reads while written", reads)
 	}
 }
 

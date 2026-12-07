@@ -1,6 +1,8 @@
 # Every pull request, and every push to main: set up Go and Node, then
 # `make ci`, the same run as on a developer's machine (the web app's checks
-# and build, then Go build, vet, test, compat, gofmt). Beside it, the e2e
+# and build, then Go build, vet, test within its time budget, compat,
+# gofmt). The tests run without the race detector: the nightly race job
+# (perf.yml) runs `make race`. Beside it, the e2e
 # job: `make web-e2e`, the browser tests, with Playwright's Chromium kept
 # in a cache.
 # On a pull request, each job first reads the proofs (refs/notes/ci/*,
@@ -67,7 +69,11 @@ jobs:
           git config --global user.name ci
           git config --global user.email ci@example.com
 
+      # The Makefile's budget is a 14-core laptop's. The runner's time is
+      # not measured yet: a wide budget here, a runner's noise is no failure.
       - if: steps.proof.outputs.proven != 'true'
+        env:
+          GO_TEST_BUDGET: 900
         run: make ci
 
   # The browser tests (web/e2e): web/e2e/serve.mjs builds the web app and

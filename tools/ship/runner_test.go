@@ -10,6 +10,7 @@ import (
 )
 
 func TestNewRunner(t *testing.T) {
+	t.Parallel()
 	src, _, fx := shiptest.NewRunner(t)
 	r, err := ship.New(t.Context(), src.Cfg, src.Branches, fx.App, src.B, src.Tools, "")
 	if err != nil {

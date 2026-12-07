@@ -41,6 +41,7 @@ func both(t *testing.T, fx *shiptest.Fixture, env string, d releases.Deployed) {
 }
 
 func TestStatusAgreeingTargets(t *testing.T) {
+	t.Parallel()
 	r, _, fx := shiptest.NewRunner(t, "preview", "dev", "stage", "prod")
 	c := fx.Commit(t, "feat")
 	both(t, fx, "stage", releases.Deployed{Commit: c, Version: "v1.0.0-rc.1"})
@@ -70,6 +71,7 @@ func TestStatusAgreeingTargets(t *testing.T) {
 }
 
 func TestStatusSplit(t *testing.T) {
+	t.Parallel()
 	r, _, fx := shiptest.NewRunner(t)
 	c1 := fx.Commit(t, "one")
 	c2 := fx.Commit(t, "two")
@@ -85,6 +87,7 @@ func TestStatusSplit(t *testing.T) {
 }
 
 func TestStatusBehind(t *testing.T) {
+	t.Parallel()
 	r, _, fx := shiptest.NewRunner(t)
 	c1 := fx.Commit(t, "deployed")
 	both(t, fx, "dev", releases.Deployed{Commit: c1, Version: "1.0.1-dev.1.g" + c1[:7]})
@@ -105,6 +108,7 @@ func TestStatusBehind(t *testing.T) {
 }
 
 func TestStatusNotAdopted(t *testing.T) {
+	t.Parallel()
 	r, _, fx := shiptest.NewRunner(t)
 	fx.SetOverlay(t, 0, "prod", releases.Deployed{Commit: fx.Commit(t, "x"), Version: "v1.0.0"})
 	st := status(t, r)
@@ -119,6 +123,7 @@ func TestStatusNotAdopted(t *testing.T) {
 
 // Status fetches the app remote and the config repos, unless Offline.
 func TestStatusFetchesUnlessOffline(t *testing.T) {
+	t.Parallel()
 	r, _, fx := shiptest.NewRunner(t)
 	status(t, r) // clones the config repos
 	other := cloneOf(t, fx.AppBare)
@@ -138,6 +143,7 @@ func TestStatusFetchesUnlessOffline(t *testing.T) {
 }
 
 func TestReleaseRowsRunsIn(t *testing.T) {
+	t.Parallel()
 	r, _, fx := shiptest.NewRunner(t)
 	fx.Tag(t, shiptest.Git(t, fx.App, "rev-parse", "HEAD"), "v0.9.0")
 	c := fx.Commit(t, "fix")
@@ -268,6 +274,7 @@ func TestReconcileWaitsForYoungTags(t *testing.T) {
 // Reconcile pushes the records an earlier push missed; offline it does
 // nothing.
 func TestReconcilePushesOnlineOnly(t *testing.T) {
+	t.Parallel()
 	r, _, fx := shiptest.NewRunner(t)
 	c := fx.Commit(t, "fix")
 	fx.Tag(t, c, "v1.0.0")
@@ -297,6 +304,7 @@ func TestReconcilePushesOnlineOnly(t *testing.T) {
 }
 
 func TestStatusNamesSharedTargets(t *testing.T) {
+	t.Parallel()
 	r, _, fx := shiptest.NewRunner(t)
 	c := fx.Commit(t, "feat")
 	both(t, fx, "stage", releases.Deployed{Commit: c, Version: "v1.0.0-rc.1"})

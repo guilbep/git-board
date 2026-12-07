@@ -352,7 +352,14 @@ func TestSyncStopEarly(t *testing.T) {
 // never answers ends "stopped" at once, no error, and the next run starts.
 // Serial: its token comes from the environment.
 func TestSyncStop(t *testing.T) {
-	hang := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { <-r.Context().Done() }))
+	asked := make(chan struct{}, 1) // the forge's first request came
+	hang := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case asked <- struct{}{}:
+		default:
+		}
+		<-r.Context().Done()
+	}))
 	t.Cleanup(hang.Close)
 	t.Setenv("GITLAB_HOST", strings.TrimPrefix(hang.URL, "http://"))
 	t.Setenv("GITLAB_TOKEN", "test")
@@ -366,7 +373,11 @@ func TestSyncStop(t *testing.T) {
 		t.Fatalf("a stop with no run = %+v", e)
 	}
 	want[Run](t, a.do("POST", "/api/sync", map[string]any{"scope": "forges", "dry_run": true}), 202)
-	time.Sleep(200 * time.Millisecond) // in the forge's first request
+	select { // in the forge's first request
+	case <-asked:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the run never asked the forge")
+	}
 	if st := want[syncRes](t, a.do("GET", "/api/sync", nil), 200); st.Run.State != "running" {
 		t.Fatalf("the run before its stop = %+v", st.Run)
 	}

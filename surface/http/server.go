@@ -145,6 +145,9 @@ func (s *Server) withBoard(next http.Handler) http.Handler {
 		}
 		h := s.boards.get()
 		defer s.boards.release(h)
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			defer s.seen.writes()()
+		}
 		// what the request did: its Server-Timing, a slow request's log; a
 		// test's own counts when it brings them
 		ctx := r.Context()
