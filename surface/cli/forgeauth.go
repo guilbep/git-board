@@ -17,8 +17,8 @@ import (
 )
 
 // forge status and forge login: the forges' tokens (ADR 0010: from the
-// environment, else git's credential helper; git-board keeps none), as
-// v1's.
+// environment, else git's credential helper, else gh's login on GitHub;
+// git-board keeps none), as v1's.
 
 func newForgeStatus() *cobra.Command {
 	var check bool
@@ -30,7 +30,9 @@ func newForgeStatus() *cobra.Command {
 remotes. For each, whether a token is found for its posting account (the
 table's login) and for your own account on that host, and where: an
 environment variable (GITHUB_TOKEN for github.com, GITLAB_TOKEN for
-GITLAB_HOST), else git's credential helper. No token is ever printed.
+GITLAB_HOST), else git's credential helper, else (GitHub) gh's login.
+When GitHub refuses the helper's token, gh's login is used. No token is
+ever printed.
 
 Nothing goes to the network, unless --check: it asks each forge whose
 each token is, and says so.`,
