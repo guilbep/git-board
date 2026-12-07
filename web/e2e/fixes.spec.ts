@@ -47,6 +47,9 @@ test('j/k go on after the open issue is closed out of the view', async ({ page, 
   const made = [];
   for (const t of titles) made.push(await issue(request, t, [], ['e2enav']));
   const filter = encodeURIComponent('is:open label:e2enav');
+  // the change events' stream, open: a change made before it opens is
+  // never heard (live.ts reloads on a reconnection, not on the first open)
+  const listening = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/events');
   await page.goto(`/#/?filter=${filter}&issue=${made[1]!.id}`);
   const panel = page.locator('.gb-panel');
   await expect(panel.locator('.gb-head-title')).toHaveText(titles[1]!);
@@ -55,6 +58,7 @@ test('j/k go on after the open issue is closed out of the view', async ({ page, 
   const board = page.locator('main');
   await expect(board.getByText(titles[1]!, { exact: true })).toBeVisible();
   // closed elsewhere: the board hears it (the change events) and reloads
+  await listening;
   const r = await request.patch(`/api/issues/${made[1]!.id}`, { data: { status: 'closed' } });
   expect(r.ok(), await r.text()).toBeTruthy();
   await expect(board.getByText(titles[0]!, { exact: true })).toBeVisible();
