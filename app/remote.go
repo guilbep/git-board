@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	gosync "sync"
+	"time"
 
 	"github.com/guilbep/git-board/domain/issues"
 	"github.com/guilbep/git-board/domain/issues/issuesync"
@@ -227,8 +228,10 @@ func (b *Board) pushProofs(ctx context.Context, remote string) (note string) {
 }
 
 // pushOwnProofs is pushProofs to origin after a run, on one line: no
-// origin is a note too.
+// origin is a note too. 15 s at most: the verdict waits for it.
 func (b *Board) pushOwnProofs(ctx context.Context) string {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
 	if out, err := gitRun(ctx, b.Dir, "remote"); err != nil || !slices.Contains(strings.Fields(out), "origin") {
 		return "proofs not pushed: no remote origin"
 	}
