@@ -655,11 +655,22 @@ failure `internal`.
 
 Not ported: v1's `suggest-risk` (an AI's class: the agents are their
 own binary), the tests' run and their log (`run-tests`, signing the
-results: `git board verify` and the proof commands), the changes' diff
-(`?changes=`, `?file=`).
+results: `git board verify` and the proof commands).
+
+**The changes (built, `app/cyclediff.go`)** are the Review's diff, read
+with git on this machine: no forge, no network. Experimental as the
+read.
+
+| Route | Answers |
+|---|---|
+| `GET /api/issues/{id}/cycle/changes` | `{branch, base_name, base, head, commit, from, to, files}`: the files the issue's branch changed since it left its base (`base` is the merge base). Each file is `{path, from, status, added, deleted, binary, generated, large, blob}`: `status` is `added`, `changed`, `deleted` or `renamed` (`from` the old path), `generated` is `linguist-generated` in `.gitattributes` at the head, `large` is more than 3,000 lines added and removed. `?commit=<sha>` gives the changes of one commit of the branch alone (`from` its parent), and a commit that is not the branch's is `invalid`. The ETag is `from.to`: `If-None-Match` answers 304. No branch is `not-found` |
+| `GET /api/issues/{id}/cycle/changes/file?path=` | `{path, from, hunks, truncated, command}`: one file's diff, each hunk `{header, lines}`, each line `{op, old, new, text}` with `op` one of ` `, `-`, `+`. Cut after 5,000 lines of git's output: `truncated` is then true, and `command` is the `git diff` that prints it whole. `commit` as above. A path the list does not have is `not-found`: no other file is read. A binary file has no hunks |
+
+A range's commits never change, so the server keeps both answers by
+`from` and `to`: a second read starts no diff.
 
 The release setup, the overlays' adoption, the checks' setup, the
-changes and the diff of an issue's branch, the review, the label sync
+review, the label sync
 with GitHub and lint go under these same nouns when M6 builds them:
 `/api/releases/setup` is `[release]` (settings), a review comment is a
 comment with `meta`, a diff is the cycle's.
@@ -773,8 +784,8 @@ tokens (55, 59), init (56), a git remote (57), and the Project named
 | `GET /api/issues/{id}/tests/log/{hash}` | `GET /api/issues/{id}/cycle?log=<hash>` (*M6*) |
 | `GET /api/checks/setup` | `GET /api/config`: the checks are a table (*M6*) |
 | `POST /api/checks/setup` | `PATCH /api/config` (*M6*) |
-| `GET /api/issues/{id}/changes` | `GET /api/issues/{id}/cycle?changes=<range>` (*M6*) |
-| `GET /api/issues/{id}/changes/file` | `GET /api/issues/{id}/cycle?file=<path>` (*M6*) |
+| `GET /api/issues/{id}/changes` | `GET /api/issues/{id}/cycle/changes` (built) |
+| `GET /api/issues/{id}/changes/file` | `GET /api/issues/{id}/cycle/changes/file` (built) |
 | `POST /api/issues/{id}/review` | `POST /api/issues/{id}/cycle/review` (built) |
 | `POST /api/issues/{id}/review/{comment}/resolve` | `POST /api/issues/{id}/cycle/resolve` (built) |
 | `GET /api/issues/{id}/agent` | dropped: agents move to their own binary (ADR 0021), which calls this API |
