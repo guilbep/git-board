@@ -13,7 +13,8 @@
 // Playwright's webServer runs this; it lives until killed. It starts
 // E2E_WORKERS sets of these boards, the next set 10 ports up.
 import { execFileSync, spawn } from 'node:child_process';
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -22,8 +23,6 @@ const root = resolve(import.meta.dirname, '../..');
 const port = Number(process.env.E2E_PORT ?? '18421');
 const bin = join(root, 'web/e2e/.bin/git-board');
 const boardgen = join(root, 'web/e2e/.bin/boardgen');
-// the long board, made once by the parent and copied for each set
-const longTemplate = process.env.E2E_LONG ?? join(tmpdir(), `git-board-e2e-long-${port}`);
 // E2E_DIR: the tests read the files there (playwright.config.ts names it)
 const dirOf = (p) => join(tmpdir(), `git-board-e2e-${p}`);
 const tokenOf = (p) => `e2e-token-${p}`;
@@ -36,6 +35,8 @@ else await set();
 // by side) on E2E_PORT, E2E_PORT + 10, ... Once every set answers, it
 // answers on E2E_PORT + 9 (playwright.config.ts waits on that).
 async function parent() {
+  const t0 = Date.now();
+  const at = (what) => console.error(`e2e: ${what} at ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   const workers = Number(process.env.E2E_WORKERS ?? '1');
   const ports = Array.from({ length: workers }, (_, i) => port + 10 * i);
   // the fake GitHub, shared: the binary has its URL built in. A set's
@@ -52,11 +53,19 @@ async function parent() {
     sh('npm', ['run', 'build'], join(root, 'web'), process.env);
     sh('go', ['build', '-ldflags', `-X github.com/guilbep/git-board/app.GitHubAPI=${api}`, '-o', bin, './cmd/git-board'], root, process.env);
     sh('go', ['build', '-o', boardgen, './cmd/boardgen'], root, process.env);
+    at('built');
   }
   // the long board (storm.spec.ts): boardgen's 3,000 issues, a third
-  // closed, so is:closed pages past the table's windowing
-  rmSync(longTemplate, { recursive: true, force: true });
-  sh(boardgen, ['-n', '3000', '-seed', '1', longTemplate], root, process.env);
+  // closed, so is:closed pages past the table's windowing. Made once for a
+  // boardgen binary, kept by its hash: a boardgen changed makes it anew
+  const longTemplate = join(tmpdir(), `git-board-e2e-long-${createHash('sha256').update(readFileSync(boardgen)).digest('hex').slice(0, 16)}`);
+  if (!existsSync(longTemplate)) {
+    const making = `${longTemplate}.${process.pid}`;
+    rmSync(making, { recursive: true, force: true });
+    sh(boardgen, ['-n', '3000', '-seed', '1', making], root, process.env);
+    renameSync(making, longTemplate); // whole or not there: a run stopped halfway leaves none
+    at('long board made');
+  }
   const children = ports.map((p) =>
     spawn(process.execPath, [import.meta.filename], { stdio: 'inherit', env: { ...process.env, E2E_SET: '1', E2E_LONG: longTemplate, E2E_PORT: String(p), E2E_DIR: dirOf(p) } }),
   );
@@ -66,7 +75,7 @@ async function parent() {
   for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(0));
   await Promise.all(ports.map((p) => answers(p)));
   createServer((_, res) => res.end('ready')).listen(port + 9, '127.0.0.1');
-  console.log(`e2e: ${workers} sets of boards on :${ports.join(', :')}, GitHub at ${api}`);
+  at(`${workers} sets of boards on :${ports.join(', :')}, GitHub at ${api}, ready`);
 }
 
 // the fake GitHub: GET /repos/<owner>/<repo> is the repository, as named;
@@ -224,19 +233,20 @@ async function set() {
     await answers(p);
     return b;
   }
-  await serve(join(work, 'markdown'), port + 5, {
-    ACCESS_KEY_ID: 'e2e', ACCESS_KEY_SECRET: 'e2e-secret', BUCKET_NAME: 'e2e', UPLOADS_ENDPOINT: `http://127.0.0.1:${port + 2}`,
-  });
-  await serve(join(work, 'clone'), port + 3);
   // the new board (start.spec.ts): a repository with no file, no origin,
   // no identity and no issue, as on a first run
   mkdirSync(join(work, 'new'));
   run('git', ['init', '-q', '-b', 'main'], join(work, 'new'));
-  await serve(join(work, 'new'), port + 6);
-  // the long board (storm.spec.ts): boardgen's 3,000 issues, a third
-  // closed, so is:closed pages past the table's windowing
-  cpSync(longTemplate, join(work, 'long'), { recursive: true });
-  await serve(join(work, 'long'), port + 7);
-  await serve(join(work, 'repo'), port);
+  // the long board (storm.spec.ts), the parent's copied
+  cpSync(process.env.E2E_LONG, join(work, 'long'), { recursive: true });
+  await Promise.all([
+    serve(join(work, 'markdown'), port + 5, {
+      ACCESS_KEY_ID: 'e2e', ACCESS_KEY_SECRET: 'e2e-secret', BUCKET_NAME: 'e2e', UPLOADS_ENDPOINT: `http://127.0.0.1:${port + 2}`,
+    }),
+    serve(join(work, 'clone'), port + 3),
+    serve(join(work, 'new'), port + 6),
+    serve(join(work, 'long'), port + 7),
+    serve(join(work, 'repo'), port),
+  ]);
   console.log(`e2e board: ${join(work, 'repo')} on :${port}; clone board on :${port + 3}; Markdown board on :${port + 5}; new board on :${port + 6}; long board on :${port + 7}`);
 }
