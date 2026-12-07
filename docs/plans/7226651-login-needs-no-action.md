@@ -30,9 +30,9 @@ Each step is one or more commits on the branch of the issue. Each step names its
 
 ## What the plan leaves out
 
-- GitLab and `glab`. A later issue adds them for an owner who uses `glab`.
-- A call to `gh auth setup-git`. It changes the global file `~/.gitconfig`.
-- The ADR files. The owner rewrites them.
+- GitLab and `glab`. Issue 191c0b4c holds that work.
+- A call to `gh auth setup-git`. It changes the global file `~/.gitconfig`. No issue: git-board will not do that.
+- The ADR files. Issue 3bcf161e holds the rewrite.
 
 ## Risks
 
