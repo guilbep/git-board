@@ -768,6 +768,39 @@ $ git board verify fix/2518-retry
 error: not proven: typecheck not run at 4c1e2a0
 ```
 
+`--suite <name>` reads the named checks or `[cycle.tests.*]` suites instead of the checks. Repeat it, or give a comma list. When each named suite is proven at the commit, the command exits 0. Otherwise it exits 1. A name that the base does not declare is a usage error, exit 2. With `--run`, it first runs each named suite that is not proven, then prints the same verdict.
+
+```console
+$ git board verify --suite ci,e2e --run
+```
+
+A run that writes a line then pushes this clone's proofs to `origin`. The button's run does it, and so does `git board verify --run`. It pushes the writer's own ref, as the push step of a sync does, without the board's guards. It never forces. If there is no `origin`, or if the push fails, the run prints one line. The verdict stays the same.
+
+git-board's own `.git-board.toml` declares two suites, the commands of its two GitHub jobs:
+
+```toml
+[cycle.tests.ci]
+run = ["make", "ci"]
+files = ["**"]
+
+[cycle.tests.e2e]
+run = ["make", "web-e2e"]
+files = ["**"]
+```
+
+`files = ["**"]` is every tracked file. A change to any file, a docs page too, makes the proof stale, as a run on GitHub sees it.
+
+#### On GitHub
+
+On a pull request, each job of `.github/workflows/ci.yml` first fetches the base branch and the proofs. Then it runs `git board verify --suite <suite> --base origin/<base>`, with the suite `ci` in the test job and `e2e` in the e2e job. The job's log shows the verdict, the signer and the date. When the suite is proven, the job ends there. When the suite is not proven, or the read fails for any reason, the job runs whole.
+
+- A proven pull request skips the run.
+- A proof made on macOS replaces the Linux run on the pull request. A failure that only Linux shows is then seen on main after the merge.
+- GitHub checks out the merge of the pull request into its base. A branch behind its base has other content there, so its proof does not count. Rebase the branch on the base, run the suites, then push.
+- The proofs reach GitHub with the run that made them, or with `git board push`. Push them before the pull request's jobs start.
+- A push to main never reads proofs. Both jobs always run whole there.
+- The rules and the signers come from the base branch, never from the pull request. That does not protect main by itself: a pull request brings its own workflow file, and that file can skip the check. The guard is who can push a branch to the repository.
+
 ### The Work page
 
 **Work** (`/work`, first in the header) is what needs a person, computed from every open issue's step. **Mine** is the viewer's: **Needs you** lists the issues whose gate waits for the viewer, or where another person asked them something, oldest wait first, with the step, what it waits for, since when, and the action (the three risk buttons, Answer, Read the plan, Review, Sign off, or Open); **Waiting on others** lists the issues the viewer is involved in (author, or named by a field such as `pm:alice`, on the issue or inherited from `[roles]`) whose gate waits for someone else. **Team** is every open issue: anyone's gates join Needs you, and the rest join Waiting on others. An issue is in one group at most. What waits for the forges is Settings › Sync's.

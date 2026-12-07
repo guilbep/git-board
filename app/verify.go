@@ -84,23 +84,65 @@ func (b *Board) BaseRef(ctx context.Context, name string) string {
 // checks and the signers committed on base ("": BaseRef of [branches]
 // base): v1's git board verify. The cycle's: off, it refuses.
 func (b *Board) Verify(ctx context.Context, base, commit string) (sha, baseRef string, g proof.GateResult, err error) {
+	sha, base, rules, err := b.rulesAt(ctx, base, commit)
+	if err != nil {
+		return sha, base, g, err
+	}
+	g, err = rules.Gate(ctx, b.Dir, sha)
+	return sha, base, g, err
+}
+
+// GateResult is the gate's verdict: proof's.
+type GateResult = proof.GateResult
+
+// VerifySuites is Verify over the named checks or [cycle.tests.*] suites
+// alone, each looked up on base as PrepareChecks does: proven when each
+// is. No names is Verify. A name base doesn't declare, or one that runs
+// on the forge, is a usage error. The rules and the signers are base's,
+// never the commit's.
+func (b *Board) VerifySuites(ctx context.Context, base, commit string, names []string) (sha, baseRef string, g proof.GateResult, err error) {
+	if len(names) == 0 {
+		return b.Verify(ctx, base, commit)
+	}
+	sha, base, rules, err := b.rulesAt(ctx, base, commit)
+	if err != nil {
+		return sha, base, g, err
+	}
+	named := proof.Base{Branch: rules.Branch, SignersFile: rules.SignersFile, Signers: rules.Signers, Checks: map[string]proof.Suite{}}
+	for _, name := range names {
+		s, ok := rules.Checks[name]
+		if !ok {
+			s, ok = rules.Tests[name]
+		}
+		switch {
+		case !ok:
+			return sha, base, g, usage(fmt.Errorf("no check or test %q in %s on %s", name, conf.FileName, base))
+		case s.Where == "ci":
+			return sha, base, g, usage(fmt.Errorf("%s runs on the forge (where = \"ci\")", name))
+		}
+		named.Checks[name] = s
+	}
+	g, err = named.Gate(ctx, b.Dir, sha)
+	return sha, base, g, err
+}
+
+// rulesAt is the commit's sha (HEAD by default), the base's ref ("":
+// BaseRef of [branches] base) and the proof rules committed there. The
+// cycle's: off, it refuses.
+func (b *Board) rulesAt(ctx context.Context, base, commit string) (sha, baseRef string, rules proof.Base, err error) {
 	if err := b.Config.Experimental(cycle.Feature); err != nil {
-		return "", "", g, err
+		return "", "", rules, err
 	}
 	if commit == "" {
 		commit = "HEAD"
 	}
 	sha, err = ship.Git(ctx, b.Dir, "rev-parse", "--verify", "--end-of-options", commit+"^{commit}")
 	if err != nil {
-		return "", "", g, err
+		return "", "", rules, err
 	}
 	if base == "" {
 		base = b.BaseRef(ctx, b.Config.Branches.Base)
 	}
-	rules, err := AtBase(ctx, b.Dir, base)
-	if err != nil {
-		return sha, base, g, err
-	}
-	g, err = rules.Gate(ctx, b.Dir, sha)
-	return sha, base, g, err
+	rules, err = AtBase(ctx, b.Dir, base)
+	return sha, base, rules, err
 }

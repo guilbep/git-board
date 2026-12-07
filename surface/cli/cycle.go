@@ -23,6 +23,7 @@ import (
 func newVerify() *cobra.Command {
 	var base string
 	var run bool
+	var suites []string
 	cmd := &cobra.Command{
 		Use:   "verify [commit]",
 		Short: "Tell whether a commit's checks are proven, as Mark ready for review does",
@@ -31,12 +32,17 @@ func newVerify() *cobra.Command {
 (docs/adr/0001), and prints its verdict at the commit (default HEAD).
 Exits 1 when the commit isn't proven: the server's gate, without a server.
 --run first runs each check not proven at the commit, in a clean checkout,
-and signs its result with git's user.signingkey.
+and signs its result with git's user.signingkey, then pushes this
+clone's proofs to origin.
+--suite names the checks or [cycle.tests.*] suites to read instead: it
+exits 0 only when each is proven at the commit. With --run it runs each
+named one not proven.
 The development cycle's: experimental, on with [experimental] features =
 ["cycle"] in .git-board.toml.`,
 		Example: `  git board verify
   git board verify fix/2518-retry --base origin/main
-  git board verify --run`,
+  git board verify --run
+  git board verify --suite ci,e2e --run`,
 		Args:   cobra.MaximumNArgs(1),
 		Hidden: true, // the cycle is experimental
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -49,8 +55,24 @@ The development cycle's: experimental, on with [experimental] features =
 			if len(args) == 1 {
 				commit = args[0]
 			}
-			if run {
-				r, err := b.PrepareChecks(cmd.Context(), base, commit, nil)
+			verdict := func() (string, string, app.GateResult, error) {
+				return b.VerifySuites(cmd.Context(), base, commit, suites)
+			}
+			var todo []string // nil: each check not proven, as PrepareChecks picks
+			if run && len(suites) > 0 {
+				_, _, g, err := verdict()
+				if err != nil {
+					return err
+				}
+				todo = []string{}
+				for _, c := range g.Checks {
+					if !c.Proven {
+						todo = append(todo, c.Name)
+					}
+				}
+			}
+			if run && (todo == nil || len(todo) > 0) {
+				r, err := b.PrepareChecks(cmd.Context(), base, commit, todo)
 				if err != nil {
 					return err
 				}
@@ -65,8 +87,11 @@ The development cycle's: experimental, on with [experimental] features =
 				}); cmd.Context().Err() != nil {
 					return err
 				}
+				if r.Pushed != "" {
+					fmt.Fprintln(cmd.ErrOrStderr(), r.Pushed)
+				}
 			}
-			sha, base, g, err := b.Verify(cmd.Context(), base, commit)
+			sha, base, g, err := verdict()
 			if err != nil {
 				return err
 			}
@@ -88,6 +113,7 @@ The development cycle's: experimental, on with [experimental] features =
 	}
 	cmd.Flags().StringVar(&base, "base", "", "the branch whose .git-board.toml and signers file rule (default: [branches] base, else origin's default branch, else main; origin/<name> when it exists)")
 	cmd.Flags().BoolVar(&run, "run", false, "first run the checks not proven at the commit, and sign their results")
+	cmd.Flags().StringSliceVar(&suites, "suite", nil, "read only these checks or [cycle.tests.*] suites, by name (repeat it, or a comma list)")
 	return cmd
 }
 

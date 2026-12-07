@@ -57,8 +57,9 @@ func TestProofsSync(t *testing.T) {
 	if n := syncOf(t, a); n != "" {
 		t.Errorf("A's sync said %q", n)
 	}
-	if got := gitT(t, dirA, "for-each-ref", "refs/notes/remotes/"); got != "" {
-		t.Errorf("A fetched proofs from a remote that had none: %q", got)
+	// A's run pushed its ref already (RunChecks): the sync fetches that copy
+	if got := gitT(t, dirA, "for-each-ref", "--format=%(refname)", "refs/notes/remotes/"); got != "refs/notes/remotes/origin/ci/"+writer {
+		t.Errorf("A's fetched proofs: %q", got)
 	}
 	if n := syncOf(t, b); n != "" {
 		t.Errorf("B's sync said %q", n)
@@ -137,5 +138,33 @@ func TestProofsSyncSilent(t *testing.T) {
 	}
 	if got := gitT(t, bare, "for-each-ref", "refs/notes/"); got != "" {
 		t.Errorf("the cycle off pushed %q", got)
+	}
+}
+
+// A run that writes a line pushes this clone's proofs to origin, never
+// forced. With no origin the run passes, and says so in one line.
+func TestRunPushesProofs(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	dir, b := checksRepo(t, "[cycle.checks.good]\nrun = [\"true\"]\n[cycle.tests.slow]\nrun = [\"true\"]\n")
+	r, err := b.PrepareChecks(ctx, "", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res, err := r.Run(ctx, nil); err != nil || len(res) != 1 || r.Pushed != "proofs not pushed: no remote origin" {
+		t.Fatalf("no origin: %v %v %q", res, err, r.Pushed)
+	}
+	bare := filepath.Join(t.TempDir(), "o.git")
+	gitT(t, dir, "init", "-q", "--bare", "-b", "main", bare)
+	gitT(t, dir, "remote", "add", "origin", bare)
+	if r, err = b.PrepareChecks(ctx, "", "", []string{"slow"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Run(ctx, nil); err != nil || r.Pushed != "" {
+		t.Fatalf("with origin: %v %q", err, r.Pushed)
+	}
+	ref := proof.Ref(b.GitConfig(ctx, "git-board.writer"))
+	if got, want := gitT(t, bare, "rev-parse", ref), gitT(t, dir, "rev-parse", ref); got != want {
+		t.Errorf("origin's %s is %s, want %s", ref, got, want)
 	}
 }
