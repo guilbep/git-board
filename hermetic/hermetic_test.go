@@ -34,6 +34,9 @@ func TestSealed(t *testing.T) {
 	if os.Getenv("GITHUB_TOKEN") != "" || os.Getenv("GH_TOKEN") != "" {
 		t.Error("a token in the environment")
 	}
+	if out, _ := exec.Command("gh", "auth", "token", "--hostname", "github.com").Output(); len(out) != 0 {
+		t.Error("gh answers a login")
+	}
 	if out, _ := exec.Command("git", "config", "--get-all", "credential.helper").Output(); len(out) != 0 {
 		t.Errorf("a credential helper: %s", out)
 	}

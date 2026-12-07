@@ -91,7 +91,7 @@ export interface ForgeToken {
   login: string;
   role: string; // posting (the forge's table's login) or you
   found: boolean;
-  source?: string; // an environment variable, or git's credential helper
+  source?: string; // an environment variable, git's credential helper, or gh's login
   owner?: string; // checked: the login the forge says the token is
   error?: string; // checked: what the forge answered instead
 }

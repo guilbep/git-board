@@ -1,7 +1,7 @@
 <!-- Settings › Sync › Tokens: the forges' tokens, as git board forge
      status reads them (GET /api/forges/auth): for each forge, for each of
      its accounts (the posting login, yours), whether a token is found and
-     where — an environment variable, or git's credential helper. Check
+     where — an environment variable, git's credential helper, or gh's login. Check
      asks each forge whose each token is. Add a token (POST
      /api/forges/auth) stores it in git's credential helper (forge login,
      ADR 0010): never the file, never shown again, the body alone. -->
@@ -11,7 +11,7 @@
       <div>
         <h3 class="h5">Tokens</h3>
         <p class="ft-lead">
-          Each forge syncs with a token: taken from <code>GITHUB_TOKEN</code> / <code>GITLAB_TOKEN</code>, else git's credential helper, as the list below shows. A token is never shown.
+          Each forge syncs with a token: taken from <code>GITHUB_TOKEN</code> / <code>GITLAB_TOKEN</code>, else git's credential helper, else (GitHub) <code>gh</code>'s login, as the list below shows. When GitHub refuses the helper's token, gh's login is used. A token is never shown.
           <button type="button" class="gb-linkbtn" @click="guideOpen = true">How forges work</button>
         </p>
       </div>

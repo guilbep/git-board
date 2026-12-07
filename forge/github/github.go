@@ -136,14 +136,7 @@ func open(ctx context.Context, o Options) (*Forge, error) {
 	if strings.ContainsAny(host, "/?#@ \r\n") {
 		return nil, fmt.Errorf("github: bad host %q", host)
 	}
-	api := o.API
-	if api == "" {
-		api = "https://api.github.com"
-		if host != "github.com" {
-			api = "https://" + host + "/api/v3"
-		}
-	}
-	api = strings.TrimSuffix(api, "/")
+	api := strings.TrimSuffix(cmp.Or(o.API, apiBase(host)), "/")
 	if err := checkURL(api, host, "api."+host); err != nil {
 		return nil, err
 	}
@@ -153,7 +146,7 @@ func open(ctx context.Context, o Options) (*Forge, error) {
 	}
 	tokenOf := o.Token
 	if tokenOf == nil {
-		tokenOf = func(ctx context.Context, a forge.Account) (string, error) { return lookup(ctx, host, a.Login) }
+		tokenOf = func(ctx context.Context, a forge.Account) (string, error) { return lookupAt(ctx, api, host, a.Login) }
 	}
 	token, err := tokenOf(ctx, forge.Account{Login: o.Login})
 	if err != nil {

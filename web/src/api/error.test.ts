@@ -59,6 +59,10 @@ test('a refusal or a note that names publish-private points to the page\'s box',
     forPage("pushing the board to origin: github.com/o/r's visibility can't be read (403), and the board holds what forges synced: set publish-private under [forges] in .git-board.toml to push it anyway"),
     `pushing the board to origin: github.com/o/r's visibility can't be read (403), and the board holds what forges synced: tick ${box}, to push it anyway`,
   );
+  // a refused or missing token: the Tokens table, never the box (app/remote.go)
+  const refused = "pushing the board to origin: github.com/o/r's visibility can't be read (github: GET https://api.github.com/repos/o/r: 401 Bad credentials: github: bad credentials): github.com refused the token, or none was found: Settings › Sync › Tokens says which token is used";
+  assert.equal(forPage(refused), refused);
+  assert.ok(!forPage(refused).includes('Publish what came'));
   // a whole sync joins its steps' errors: the refusal is not always last
   assert.equal(
     forPage('push: x is public, and the board holds what y synced: set publish-private under [forges] in .git-board.toml to push it anyway\nforges: no token'),
