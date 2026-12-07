@@ -91,7 +91,8 @@ func (s Service) Bases(ctx context.Context, id, prefix string) (map[string]strin
 }
 
 func (s Service) ChangeLabels(ctx context.Context, id string, add, remove []string) error {
-	_, err := s.S.ChangeLabels(ctx, id, add, remove)
+	// a Project's status pulled is the forge's word: no cycle gate holds it
+	_, err := s.S.ChangeLabels(issues.Ungated(ctx), id, add, remove)
 	return err
 }
 

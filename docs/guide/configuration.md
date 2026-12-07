@@ -612,7 +612,13 @@ Each step's button moves the status, through the same edit as the status field:
 | Start verification | the assignee, once the PR is merged | the first `validation` |
 | Sign off | the status's role | the next `validation`, then the closing status |
 
-A card dragged on the board still moves the status: the step follows it, with a note when the evidence disagrees.
+A move of the status outside these buttons (the status control on the issue's page, a card dragged on the board, `git board set <id> status=…`) goes through the same gates. When the move goes forward over a gate that is not passed, nothing moves, and the answer gives the reason of the cycle, for example `the cycle holds the move to in-progress: the plan is not approved`. The gates are these:
+
+- **To in-progress:** the risk class is set, and the plan is approved (or the risk is low).
+- **To in-review:** the checks are proven at the head of the branch.
+- **Out of a validation status:** that status is signed off. With no validation status, in-review is signed off before the closing status.
+
+A move backward, or between two statuses of one stage, is free. Close and Reopen, and a status pulled from a GitHub Project, are not held. With the cycle off, nothing is held.
 
 The step reads:
 - **The status** (the `status` field).
@@ -645,7 +651,7 @@ Intent warns, naming the line, where the description reads differently from how 
 
 The card writes:
 - **Set the risk:** a field edit.
-- **Approve the plan:** a `plan:approve` comment. A structural plan is approved on its PR on GitHub instead.
+- **Approve the plan:** a `plan:approve` comment. A structural plan is approved on its PR on GitHub instead. When the board has one person, a structural plan is approved in the panel. The comment then says that nobody else reviewed it (`plan:solo`).
 - **Go on without criteria:** an `intent:criteria=none` comment, for an issue from before git-board that has none. Step 1 counts as done and Verify asks for the sign-off alone; criteria written later take over. With `[cycle] spec` set, only that role's holder presses it; without it, anyone.
 - **Post the run, and tick a criterion:** `verify:run` and `verify:criterion` comments, with the commit they were made at. A criterion's `[ ]` box in the description is ticked too: a tick, not a new version. An item with no box keeps the comment alone, since adding the box would be an edit.
 - **Sign off:** a `signoff:status` comment, then the next status. A sign-off needs a run at the branch's head, or a reason, written as `signoff:why`.

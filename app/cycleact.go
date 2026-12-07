@@ -319,7 +319,8 @@ func (b *Board) gateAct(ctx context.Context, cur CycleView, a CycleAct) error {
 		}
 	}
 	if status != "" && status != ev.Status {
-		if _, err := b.Issues.Set(ctx, issues.SetReq{Name: id, Assign: []string{"status=" + status}}); err != nil {
+		// the cycle's own move: its gate was the action's
+		if _, err := b.Issues.Set(issues.Ungated(ctx), issues.SetReq{Name: id, Assign: []string{"status=" + status}}); err != nil {
 			return err
 		}
 	}

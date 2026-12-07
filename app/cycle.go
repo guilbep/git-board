@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"github.com/guilbep/git-board/domain/releases/proof"
 	"slices"
 	"time"
@@ -131,6 +132,34 @@ func (b *Board) cycleRead(ctx context.Context, name, me string, force bool) (Cyc
 	}
 	v.Environments, err = b.issueEnvs(ctx, in)
 	return v, err
+}
+
+// statusGate holds a status moved outside the cycle's own actions over
+// a gate the cycle defines and not passed (cycle.Held), with the cycle's
+// reason; with the cycle off, nothing is held.
+func (b *Board) statusGate(ctx context.Context, is issues.Issue, from, to string) error {
+	if !b.CycleOn() {
+		return nil
+	}
+	th, err := b.Issues.Show(ctx, is.ID)
+	if err != nil {
+		return err
+	}
+	in, err := b.Evidence(ctx, th, "", b.cachedPRs(), nil)
+	if err != nil {
+		return err
+	}
+	why := cycle.Held(in, from, to, func() (bool, string) {
+		g, err := b.gate(ctx, in.Base, in.Head)
+		if err != nil {
+			return false, err.Error()
+		}
+		return g.Proven, "checks not proven" + at(in.Head) + ": " + g.Reason
+	})
+	if why == "" {
+		return nil
+	}
+	return &Error{Class: Usage, Code: "gated", Err: fmt.Errorf("the cycle holds the move to %s: %s", to, why)}
 }
 
 // onOrigin says name is one of the issue's lanes and origin has it.
