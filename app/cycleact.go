@@ -30,7 +30,7 @@ import (
 var CycleActions = []string{
 	"no-criteria", "spec-verdict", "set-risk", "move-ready", "approve-plan", "return-plan", "start",
 	"ready-for-review", "review", "resolve", "to-validation", "verify", "check", "signoff",
-	"open-pull", "edit-pull", "merge", "refresh", "update-branch",
+	"open-pull", "edit-pull", "merge", "refresh", "update-branch", "push-branch",
 }
 
 // CycleAct is one action on an issue's cycle; each action reads the
@@ -88,8 +88,12 @@ func (b *Board) Act(ctx context.Context, a CycleAct) (CycleView, error) {
 	}
 	id := cur.ID
 	switch a.Action {
-	case "update-branch":
-		if err := b.updateBranch(ctx, cur); err != nil {
+	case "update-branch", "push-branch":
+		update := b.updateBranch
+		if a.Action == "push-branch" {
+			update = b.pushOwnBranch
+		}
+		if err := update(ctx, cur); err != nil {
 			return CycleView{}, err
 		}
 		return b.cycleRead(ctx, id, a.Me, true) // the branch moved on origin: its PR asked again

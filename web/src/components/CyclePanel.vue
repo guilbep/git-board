@@ -108,6 +108,11 @@
         <button type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy" @click="act('update-branch')">{{ busy ? 'Updating…' : 'Update the branch' }}</button>
       </div>
     </div>
+    <!-- commits here that origin lacks: a plain push, never forced -->
+    <div v-if="acting && (cycle.ahead ?? 0) > 0" class="gb-cyc-actions" role="group" aria-label="Push the branch">
+      <span data-testid="cycle-ahead">{{ cycle.ahead }} commit{{ cycle.ahead === 1 ? '' : 's' }} here {{ cycle.ahead === 1 ? 'is' : 'are' }} not on origin yet.</span>
+      <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy" @click="act('push-branch')">Push the branch</button>
+    </div>
     <div v-if="conflicts.length" class="gb-note" role="group" aria-label="The files in conflict">
       <ul class="gb-cyc-criteria">
         <li v-for="f in conflicts" :key="f"><code>{{ f }}</code></li>

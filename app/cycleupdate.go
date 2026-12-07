@@ -134,6 +134,15 @@ func worktreeOf(ctx context.Context, dir, ref string) (string, error) {
 	return "", nil
 }
 
+// pushOwnBranch pushes the issue's branch: Push the branch.
+func (b *Board) pushOwnBranch(ctx context.Context, cur CycleView) error {
+	branch, _, err := branchAct(cur)
+	if err != nil {
+		return err
+	}
+	return b.pushBranch(ctx, branch)
+}
+
 // pushBranch pushes the issue's branch to origin, never forced: a push
 // that is not a fast-forward is refused with git's reason.
 func (b *Board) pushBranch(ctx context.Context, branch string) error {

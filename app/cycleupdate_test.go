@@ -135,3 +135,32 @@ func TestUpdateBranchNowhere(t *testing.T) {
 		t.Errorf("a worktree is left, or dev moved:\n%s", gitT(t, dir, "worktree", "list"))
 	}
 }
+
+// Push the branch: the commits here that origin lacks are counted, and
+// pushed; a push that is not a fast-forward is refused with git's reason.
+func TestPushBranch(t *testing.T) {
+	t.Parallel()
+	dir, branch, id, b := updateCase(t, false)
+	gitT(t, dir, "switch", "-q", branch)
+	head := commitFile(t, dir, "c.txt", "more\n")
+	gitT(t, dir, "switch", "-q", "dev")
+	if v, err := b.Cycle(t.Context(), id, ""); err != nil || v.Ahead != 1 || !v.Pushed {
+		t.Fatalf("ahead %d, pushed %v, %v", v.Ahead, v.Pushed, err)
+	}
+	v, err := b.Act(t.Context(), CycleAct{Name: id, Action: "push-branch"})
+	if err != nil || v.Ahead != 0 {
+		t.Fatalf("pushed: ahead %d, %v", v.Ahead, err)
+	}
+	if remote := gitT(t, dir, "ls-remote", "origin", "refs/heads/"+branch); !strings.HasPrefix(remote, head) {
+		t.Errorf("origin has %q, want %s", remote, head)
+	}
+	// rewritten here: never forced
+	other := gitT(t, dir, "commit-tree", head+"^{tree}", "-p", head+"^", "-m", "rewritten")
+	gitT(t, dir, "update-ref", "refs/heads/"+branch, other)
+	if _, err := b.Act(t.Context(), CycleAct{Name: id, Action: "push-branch"}); err == nil || !strings.Contains(err.Error(), "rejected") {
+		t.Errorf("a push that is not a fast-forward: %v", err)
+	}
+	if remote := gitT(t, dir, "ls-remote", "origin", "refs/heads/"+branch); !strings.HasPrefix(remote, head) {
+		t.Errorf("origin moved: %q", remote)
+	}
+}

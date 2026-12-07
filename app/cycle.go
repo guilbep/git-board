@@ -58,6 +58,9 @@ type CycleView struct {
 	// Behind counts the base's commits the evidence branch lacks: Update
 	// the branch merges them in.
 	Behind int `json:"behind,omitempty"`
+	// Ahead counts the evidence branch's commits here that origin lacks:
+	// Push the branch sends them.
+	Ahead int `json:"ahead,omitempty"`
 	// Proof is the base's checks' verdicts at the head, at steps 5 and 6
 	// when the base declares checks: what Run the checks runs.
 	Proof *proof.GateResult `json:"proof,omitempty"`
@@ -121,12 +124,16 @@ func (b *Board) cycleRead(ctx context.Context, name, me string, force bool) (Cyc
 			in.Commits = cycle.Commits(string(out))
 		}
 	}
-	behind := 0
+	v := CycleView{Cycle: cycle.Compute(in), ID: string(th.ID), Version: string(th.Version), BodyVersion: BodyVersion(th), PRCheckedAt: in.PRAt}
 	if i := slices.IndexFunc(in.Lanes, func(l cycle.Lane) bool { return l.Branch == in.Branch }); i >= 0 {
-		behind = in.Lanes[i].Behind
+		v.Behind = in.Lanes[i].Behind
+		// one git call: origin has the branch (Pushed), and the commits here it lacks
+		if out, err := gitRunIn(ctx, b.Dir, "", "rev-list", "--left-right", "--count", "refs/remotes/"+NumbersRemote+"/"+in.Branch+"..."+in.Lanes[i].Ref); err == nil {
+			var theirs int
+			_, _ = fmt.Sscan(out, &theirs, &v.Ahead)
+			v.Pushed = true
+		}
 	}
-	v := CycleView{Behind: behind, Cycle: cycle.Compute(in), ID: string(th.ID), Version: string(th.Version), BodyVersion: BodyVersion(th), PRCheckedAt: in.PRAt}
-	v.Pushed = in.Branch != "" && b.onOrigin(ctx, in.Lanes, in.Branch)
 	// steps 5 and 6: a status moved by hand skips ready for review's gate,
 	// so the step says when the base's checks are not proven at the head
 	if (v.Step == 5 || v.Step == 6) && !v.Done && in.Head != "" {

@@ -86,6 +86,7 @@ export interface Cycle {
   environments?: IssueEnv[]; // [release]'s, and whether each runs the issue's merged work (v2)
   pushed?: boolean; // origin has the evidence branch: Open a pull request needs it
   behind?: number; // the base's commits the evidence branch lacks: Update the branch merges them in
+  ahead?: number; // the evidence branch's commits here that origin lacks: Push the branch sends them
 }
 
 export interface IssueEnv {

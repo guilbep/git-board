@@ -48,3 +48,22 @@ test('the base moved: the panel offers Update the branch, and says why it did no
   }
   expect(errs).toEqual([]);
 });
+
+test('commits here that origin lacks: the panel counts them and offers Push the branch', async ({ page, request }) => {
+  const errs = errors(page);
+  await identity(request);
+  const made = await issue(request, 'E2E finish push', ['status=in-progress']);
+  const branch = `feat/${made.id.slice(0, 7)}-push`;
+  const first = branchAt(branch);
+  // one more commit here alone
+  const next = git('commit-tree', `${first}^{tree}`, '-p', first, '-m', 'one more');
+  git('update-ref', `refs/heads/${branch}`, next, first);
+  await page.goto(`/#/issues/${made.id}`);
+  const panel = page.getByRole('region', { name: 'The cycle' });
+  const push = panel.getByRole('group', { name: 'Push the branch' });
+  await expect(push.getByTestId('cycle-ahead')).toHaveText('1 commit here is not on origin yet.');
+  await push.getByRole('button', { name: 'Push the branch' }).click();
+  // origin is out of reach here: git's reason is said
+  await expect(panel.getByRole('alert')).toContainText('not pushed to origin');
+  expect(errs).toEqual([]);
+});
