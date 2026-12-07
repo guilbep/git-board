@@ -231,3 +231,14 @@ export function lastReview(c: Cycle, events: { kind: string; author: { name: str
 
 // verdictWords is a review's state as a sentence says it.
 export const verdictWords = (s: string): string => ({ APPROVE: 'Approved', REQUEST_CHANGES: 'Changes requested', COMMENT: 'Commented' })[s] ?? s;
+
+// criteriaHow says where the cycle reads the criteria: a task list, or a
+// list under one of the headings of the cycle's configuration.
+export function criteriaHow(c: Cycle): string {
+  const h = c.stages.criteria ?? [];
+  return `Write the criteria in the description: a task list (- [ ] one item a line)${h.length ? `, or a list under one of these headings: ${h.join(', ')}` : ''}.`;
+}
+
+// criteriaHint is criteriaHow beside the description's editor, for an
+// issue the cycle finds no criteria in. '' otherwise.
+export const criteriaHint = (c: Cycle | null): string => (c && !c.evidence.criteria?.length && !c.evidence.no_criteria ? criteriaHow(c) : '');

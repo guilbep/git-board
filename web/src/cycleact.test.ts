@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cells, controls, criteria, failed, forgeName, held, kindAt, lastReview, needsUpdate, noteStep, prLine, ranAtHead, reason, returnMoved, riskBy, testRule } from './cycleact.ts';
+import { cells, controls, criteria, criteriaHint, failed, forgeName, held, kindAt, lastReview, needsUpdate, noteStep, prLine, ranAtHead, reason, returnMoved, riskBy, testRule } from './cycleact.ts';
 import type { Cycle, GatePR } from './api/cycletypes.ts';
 
 const stages = { ready: 'ready', in_progress: ['in-progress'], in_review: ['in-review'], validation: ['qa'], closing: 'done', criteria: ['Done when'], kinds: {}, guessed: false };
@@ -142,4 +142,11 @@ test('the last review: who, when, at which commit, and the commits after it', ()
   assert.deepEqual(lastReview(cycle({ evidence: ev }), [rev('REQUEST_CHANGES', 'c1'), rev('APPROVE', 'c2', '2026-12-07T11:00:00Z'), line]), { by: 'ann', at: '2026-12-07T11:00:00Z', state: 'APPROVE', commit: 'c2', body: 'Reads well', after: 1 });
   assert.equal(lastReview(cycle({ evidence: ev }), [rev('APPROVE', 'c3')])?.after, 0);
   assert.equal(lastReview(cycle({ evidence: ev }), [rev('APPROVE', 'gone')])?.after, null);
+});
+
+test('the headings hint: the configuration\'s names, only while the description has no criteria', () => {
+  assert.equal(criteriaHint(cycle({})), 'Write the criteria in the description: a task list (- [ ] one item a line), or a list under one of these headings: Done when.');
+  assert.equal(criteriaHint(cycle({ evidence: { criteria: ['it works'] } })), '');
+  assert.equal(criteriaHint(cycle({ evidence: { no_criteria: true } })), '');
+  assert.equal(criteriaHint(null), '');
 });

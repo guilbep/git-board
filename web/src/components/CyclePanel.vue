@@ -229,7 +229,7 @@ import { checksEvent, proofChecks, suiteChecks, unproven } from '@/checksrun';
 import { onLive } from '@/live';
 import type { Cycle, CycleActBody } from '@/api/cycletypes';
 import type { IssueEvent } from '@/api/types';
-import { cells, controls, criteria, failed, forgeName, held, kindAt, lastReview, verdictWords, needsUpdate, noteStep, prLine, ranAtHead, reason, returnMoved, riskBy, short, testRule } from '@/cycleact';
+import { cells, controls, criteria, criteriaHow as criteriaHowOf, failed, forgeName, held, kindAt, lastReview, verdictWords, needsUpdate, noteStep, prLine, ranAtHead, reason, returnMoved, riskBy, short, testRule } from '@/cycleact';
 import { STEPS, linesLabel, listOf } from '@/cycle';
 import { safeHref } from '@/links';
 import GbIcon from '@/components/GbIcon.vue';
@@ -262,10 +262,7 @@ const signoffs = computed(() => {
   const status = listOf(props.cycle.stages).find((s) => s.id === shownId.value)?.status;
   return (ev.value.signoffs ?? []).filter((o) => !status || o.status === status);
 });
-const criteriaHow = computed(() => {
-  const h = props.cycle.stages.criteria ?? [];
-  return `Write the criteria in the description: a task list (- [ ] one item a line)${h.length ? `, or a list under one of these headings: ${h.join(', ')}` : ''}.`;
-});
+const criteriaHow = computed(() => criteriaHowOf(props.cycle));
 const day = (at: string) => new Date(at).toLocaleString();
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const stepName = (n: number) => STEPS[n] ?? '';
