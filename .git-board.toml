@@ -66,8 +66,35 @@ columns = ["links", "title", "assignee", "due", "est", "kind", "risk"]
 binaries = ["./cmd/git-board"]
 platforms = ["linux/amd64", "linux/arm64", "darwin/amd64", "darwin/arm64", "windows/amd64"]
 build = "(cd web && npm ci) && make dist"
+checks = "make ci"
 
 # The work-in-progress features this team uses (docs/guide/configuration.md,
 # Experimental features; ADR 0018).
 [experimental]
 features = ["cycle", "agents", "worktrees"]
+
+# The development cycle (docs/guide/configuration.md, Cycle). The stages
+# and the kinds' rules are the defaults: the status options above name
+# them. The gates name no role, so each is anyone's turn.
+[cycle]
+plans = "docs/plans"
+structural-files = ["store/**", "sync/**", "domain/releases/proof/**", ".github/workflows/**"]
+
+# Fast checks: they gate Mark ready for review. Each runs in a clean
+# checkout of the branch's head, and its result is signed.
+[cycle.checks.vet]
+run = ["make", "vet"]
+files = ["**/*.go", "go.mod", "go.sum"]
+
+[cycle.checks.web]
+run = ["make", "web-check"]
+files = ["web/**"]
+
+[cycle.checks.compat]
+run = ["make", "compat"]
+files = ["**/*.go", "go.mod", "go.sum", "golden/**", "testdata/**"]
+
+# Slow suites: they run by name at the tests step.
+[cycle.tests.go]
+run = ["make", "race"]
+files = ["**/*.go", "go.mod", "go.sum"]
