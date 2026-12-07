@@ -52,7 +52,7 @@ async function parent() {
   if (!process.env.E2E_SKIP_BUILD) {
     sh('npm', ['run', 'build'], join(root, 'web'), process.env);
     sh('go', ['build', '-ldflags', `-X github.com/guilbep/git-board/app.GitHubAPI=${api}`, '-o', bin, './cmd/git-board'], root, process.env);
-    sh('go', ['build', '-o', boardgen, './cmd/boardgen'], root, process.env);
+    sh('go', ['build', '-buildvcs=false', '-o', boardgen, './cmd/boardgen'], root, process.env); // no commit inside: the same sources, the same hash
     at('built');
   }
   // the long board (storm.spec.ts): boardgen's 3,000 issues, a third
