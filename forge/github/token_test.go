@@ -56,7 +56,7 @@ func newTokenWorld(t *testing.T, helper, gh string) tokenWorld {
 		}
 	}
 	if gh != "" {
-		fake := "#!/bin/sh\nenv > \"${0%/*}/env\"\necho \"$@\" >> \"${0%/*}/calls\"\n" +
+		fake := "#!/bin/sh\nexport -p > \"${0%/*}/env\"\necho \"$@\" >> \"${0%/*}/calls\"\n" +
 			"[ \"$*\" = \"auth token --hostname github.com\" ] && echo " + gh + " && exit 0\nexit 1\n"
 		if err := os.WriteFile(filepath.Join(bin, "gh"), []byte(fake), 0o755); err != nil {
 			t.Fatal(err)
@@ -68,6 +68,10 @@ func newTokenWorld(t *testing.T, helper, gh string) tokenWorld {
 		w.asked.Add(1)
 		if r.URL.Path != "/user" || r.Header.Get("Authorization") == "Bearer stale" {
 			http.Error(rw, `{"message":"Bad credentials"}`, http.StatusUnauthorized)
+			return
+		}
+		if r.Header.Get("Authorization") == "Bearer flaky" {
+			http.Error(rw, "", http.StatusBadGateway)
 			return
 		}
 		rw.Write([]byte(`{"login":"ann","id":1}`))
@@ -98,6 +102,8 @@ func TestTokenFromGh(t *testing.T) {
 		{"helper taken, gh another", "", "fresh", "from-gh", "fresh", FromHelper, 1},
 		{"helper and gh the same", "", "fresh", "fresh", "fresh", FromHelper, 0},
 		{"helper refused, no gh", "", "stale", "", "stale", FromHelper, 0},
+		// a 5xx is no refusal, and isn't kept: asked again
+		{"helper unchecked, gh another", "", "flaky", "from-gh", "flaky", FromHelper, 2},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			w := newTokenWorld(t, c.helper, c.gh)
@@ -129,8 +135,11 @@ func TestTokenFromGh(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			if !strings.Contains(string(env), "GH_PROMPT_DISABLED") {
+				t.Fatalf("gh's environment unrecorded: %q", env)
+			}
 			for _, k := range []string{"GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"} {
-				if strings.Contains("\n"+string(env), "\n"+k+"=") {
+				if strings.Contains(string(env), " "+k+"=") || strings.Contains(string(env), "\n"+k+"=") {
 					t.Errorf("gh ran with %s set", k)
 				}
 			}

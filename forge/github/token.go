@@ -119,9 +119,9 @@ func ghToken(ctx context.Context, host string) string {
 	if a, ok := ghAnswers[key]; ok && time.Since(a.at) < time.Minute {
 		return a.token
 	}
-	ctx, cancel := context.WithTimeout(ctx, forge.CredentialTimeout)
+	run, cancel := context.WithTimeout(ctx, forge.CredentialTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, gh, "auth", "token", "--hostname", host)
+	cmd := exec.CommandContext(run, gh, "auth", "token", "--hostname", host)
 	cmd.Env = slices.DeleteFunc(os.Environ(), func(kv string) bool {
 		k, _, _ := strings.Cut(kv, "=")
 		return k == "GH_TOKEN" || k == "GITHUB_TOKEN" || k == "GH_ENTERPRISE_TOKEN" || k == "GITHUB_ENTERPRISE_TOKEN"
@@ -133,7 +133,9 @@ func ghToken(ctx context.Context, host string) string {
 	if err == nil {
 		t = strings.TrimSpace(string(out))
 	}
-	ghAnswers[key] = ghAnswer{token: t, at: time.Now()}
+	if ctx.Err() == nil { // a caller that gave up says nothing of gh
+		ghAnswers[key] = ghAnswer{token: t, at: time.Now()}
+	}
 	return t
 }
 
