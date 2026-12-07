@@ -61,7 +61,8 @@ make golden  # record those outputs again from git-board: a change of the contra
 make dogfood DIR=<repo> # a real board read by v1 (V1_REF) and by git-board, every issue compared
 make perf    # the timed budgets on 5,000 and 20,000 issues (testdata/perf/budgets.txt)
 make agents  # build and test contrib/board-agents, its own module
-make ci      # the web app's checks and build, then build, vet, test, compat, gofmt: what CI runs
+make ci      # the web app's checks and build, then build, vet, test (in its time budget), compat, gofmt: what CI runs
+make race    # the Go tests with the race detector: CI's nightly job, not make ci
 make install # the web app built, then go install the git-board binary
 make install-latest # the latest release's binary instead, web app inside
 make dist    # a release's archives, in dist/
@@ -74,6 +75,14 @@ Run `make ci` once a change is done, before it's pushed or landed: CI runs
 (`npm ci`) only when `web/package-lock.json` is newer than `web/node_modules`.
 While working, the package's own tests are enough
 (`go test ./surface/http/ -run TestName`).
+
+`make ci` runs the Go tests without the race detector. When
+`go test ./...` takes over `GO_TEST_BUDGET` seconds (the Makefile),
+`make ci` fails. When a
+change makes the tests slower, find the cause first: run
+`go test -json ./...` and read the time of each package. A new test waits
+on a condition, not on a fixed `time.Sleep`. Run `make race` after a change
+to concurrent code: the nightly job runs it too.
 
 A page's regression gets an e2e test in `web/e2e/` (we favor them over unit
 tests for what the browser shows). `web/e2e/serve.mjs` builds the web app and

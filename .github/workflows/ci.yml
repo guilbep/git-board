@@ -1,6 +1,8 @@
 # Every pull request, and every push to main: set up Go and Node, then
 # `make ci`, the same run as on a developer's machine (the web app's checks
-# and build, then Go build, vet, test, compat, gofmt). Beside it, the e2e
+# and build, then Go build, vet, test within its time budget, compat,
+# gofmt). The tests run without the race detector: the nightly race job
+# (perf.yml) runs `make race`. Beside it, the e2e
 # job: `make web-e2e`, the browser tests, with Playwright's Chromium kept
 # in a cache.
 # On a pull request, each job first reads the proofs (refs/notes/ci/*,

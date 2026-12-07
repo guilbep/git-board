@@ -1,4 +1,4 @@
-.PHONY: help build test race flow test-pg perf perf-web obs-up obs-down web-e2e lint fmt vet licences ci compat dogfood golden agents install install-latest web-dev web-check web-lint web-build dist docs docs-serve clean
+.PHONY: help build test test-budget race flow test-pg perf perf-web obs-up obs-down web-e2e lint fmt vet licences ci compat dogfood golden agents install install-latest web-dev web-check web-lint web-build dist docs docs-serve clean
 
 # The public targets, each with its ## line: a bare make prints them.
 help: ## List the make targets
@@ -10,7 +10,18 @@ build: ## Build every package
 test: ## Run the Go tests
 	go test ./...
 
-race: ## Run the Go tests with the race detector (make ci's)
+# make ci's Go tests: go test ./..., timed. Fails when the run takes over
+# GO_TEST_BUDGET seconds, so a slower suite is seen the day it grows (a
+# cached run takes less). The number is a measured run plus a margin.
+GO_TEST_BUDGET ?= 150
+test-budget: ## Run the Go tests, failing over GO_TEST_BUDGET seconds (make ci's)
+	@start=$$(date +%s); go test ./... || exit 1; took=$$(( $$(date +%s) - start )); \
+	echo "go test ./...: $${took} s, budget $(GO_TEST_BUDGET) s"; \
+	test $$took -le $(GO_TEST_BUDGET) || { echo "go test ./... took $${took} s, over its budget of $(GO_TEST_BUDGET) s: find the slow package (go test -json), or raise GO_TEST_BUDGET with a reason"; exit 1; }
+
+# The race detector makes the run 2 to 3 times slower: CI's nightly
+# (.github/workflows/perf.yml) runs it, make ci does not.
+race: ## Run the Go tests with the race detector (the nightly's)
 	go test -race ./...
 
 test-pg: ## Run the PostgreSQL tests: the datastore, the view and the golden board on it (needs GIT_BOARD_TEST_POSTGRES)
@@ -35,7 +46,7 @@ licences: ## Check every licence, Go modules and the web app's packages
 # Everything CI's test job runs: .github/workflows/ci.yml only sets up Go and
 # Node, then runs this (its e2e job runs web-e2e). The web checks and build come first, in prerequisite order,
 # because the binary embeds web/dist.
-ci: web-check web-build build vet race compat proved ## Everything CI runs, the tests with the race detector
+ci: web-check web-build build vet test-budget compat proved ## Everything CI runs, the Go tests without the race detector (make race)
 	@test -z "$$(gofmt -l .)" || (echo "gofmt needs to be run on:"; gofmt -l .; exit 1)
 
 # git-board-agents (contrib/board-agents): v1's agents and wtx, out of the
