@@ -69,7 +69,11 @@ jobs:
           git config --global user.name ci
           git config --global user.email ci@example.com
 
+      # The Makefile's budget is a 14-core laptop's. The runner's time is
+      # not measured yet: a wide budget here, a runner's noise is no failure.
       - if: steps.proof.outputs.proven != 'true'
+        env:
+          GO_TEST_BUDGET: 900
         run: make ci
 
   # The browser tests (web/e2e): web/e2e/serve.mjs builds the web app and
