@@ -1,1 +1,1 @@
-{"clock":250,"ops":[{"kind":"seen","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796675119,"data":{"issue":"2e63a5c3c0cb22156a6f077862074965561bcdae","field":"labels","value":"kind:doc\nprio:p2\nstatus:done"}}]}
+{"clock":251,"ops":[{"kind":"seen","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796675120,"data":{"issue":"21a419c2f7d7e6a802d5c61a1bddb26b2ae80667","field":"title","value":"sync: release records and push --prune skip the private-forge guard"}}]}
