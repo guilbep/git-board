@@ -4,10 +4,10 @@
 // with an up arrow; new there since the last sync (after the issue's own
 // check), a count with a down arrow; a run going, out of reach, changed on
 // both sides: a small badge each, said in words in its name and tooltip.
-// Pure: ForgeIcons counts the waiting changes from the events. (v1's
-// one-issue sync and its check, which said what was new there, wait for
-// v2's: api.md, POST /api/sync with issue, later.)
-import type { Forge } from './api/types.ts';
+// Pure: ForgeIcons counts the waiting changes from the events. Its Send
+// now, Put it on the forges and Refresh run this issue alone (POST
+// /api/sync with issue): oneRunWords says how that run ended.
+import type { Forge, SyncRun } from './api/types.ts';
 
 export type ForgeBadge = 'count' | 'syncing' | 'unreachable' | 'conflict' | null;
 export interface ForgeState {
@@ -44,4 +44,26 @@ export function forgeState(f: Forge, waiting: number, o: { kind?: string | undef
   ].filter(Boolean);
   if (said.length) return { ...base, badge: 'count', label: `${name}: ${said.join(', ')}` };
   return { ...base, badge: null, label: `${name}: in sync` };
+}
+
+// oneRunWords says how one issue's run ended, in the forge popover: sent
+// (waiting: the changes that waited when it started), put on the forges,
+// refreshed, or why not. A run that ends done can still have left a forge
+// out, held a creation for consent, or had a field refused: those say it.
+export function oneRunWords(run: Pick<SyncRun, 'state' | 'way' | 'error' | 'report' | 'steps' | 'tallies'>, waiting: number): string {
+  if (run.state === 'failed') return `Not synced: ${run.error || 'the run failed'}.`;
+  if (run.state === 'stopped') return 'Stopped. What was sent stays sent.';
+  const r = run.report;
+  const said: string[] = [];
+  if (run.way === 'pull') said.push(r?.updated || r?.created ? 'Refreshed: the forges’ changes came in.' : 'Refreshed: nothing new on the forges.');
+  else if (r?.posted) said.push(`Put on ${plural(r.posted, 'forge')}.`);
+  else if (r?.pushed) said.push(waiting ? `Sent: ${plural(waiting, 'change')}.` : 'Sent.');
+  for (const st of run.steps) {
+    if (st.what === 'left') said.push(`${st.forge || 'A forge'} was left out: ${st.line ?? ''}.`);
+    if (st.what === 'held') said.push(`Not put on ${st.forge || 'a forge'}: a first sync there, or many issues at once, needs consent. A Sync in Settings asks for it.`);
+  }
+  const refused = run.tallies.find((t) => t.what.startsWith('warning: '));
+  if (refused) said.push(`Refused: ${refused.examples[0]?.line ?? refused.what.slice('warning: '.length)}.`);
+  if (!said.length) said.push('Nothing to send: the forges have it all.');
+  return said.join(' ');
 }

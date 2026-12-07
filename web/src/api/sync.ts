@@ -25,6 +25,7 @@ export interface SyncRequest {
   dry_run?: boolean;
   allow_create?: boolean;
   only?: SyncPart[]; // the parts a sync runs, absent for every one
+  issue?: string; // one issue alone, by id: scope forges only
 }
 
 // stopSync stops this server's run at its next step (DELETE /api/sync):
