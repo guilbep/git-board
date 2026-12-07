@@ -1,1 +1,1 @@
-{"clock":10,"ops":[{"kind":"comment","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796680360,"data":{"body":"Merged by pull request 180. What is left moved to 3c197ac8."}}]}
+{"clock":11,"ops":[{"kind":"change-labels","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796680361,"data":{"add":["status:done"],"remove":["status:backlog"]}}]}
