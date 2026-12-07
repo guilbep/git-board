@@ -1,0 +1,104 @@
+// The Review's diff (e3e5a5a): the files the issue's branch changed,
+// with their counts, a file's diff on a click, a commit's own changes,
+// no diff asked for before a click, and no sideways scroll at 360 px.
+import { expect, test, type Page } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { errors, identity, issue } from './board';
+
+const repo = () => join(process.env.E2E_DIR ?? '', 'repo');
+const git = (env: NodeJS.ProcessEnv, ...args: string[]) =>
+  execFileSync('git', args, { cwd: repo(), env: { ...process.env, GIT_AUTHOR_NAME: 'E2E', GIT_AUTHOR_EMAIL: 'e2e@example.com', GIT_COMMITTER_NAME: 'E2E', GIT_COMMITTER_EMAIL: 'e2e@example.com', ...env } })
+    .toString()
+    .trim();
+
+// a commit on parent with these files, made with plumbing alone: the
+// working tree and the board's file there stay as they are
+function commitFiles(name: string, parent: string, files: Record<string, string>, subject: string): string {
+  const env = { GIT_INDEX_FILE: join(tmpdir(), `e2e-index-${name.replace(/\W/g, '-')}`) };
+  git(env, 'read-tree', parent);
+  for (const [path, text] of Object.entries(files)) {
+    const blob = execFileSync('git', ['hash-object', '-w', '--stdin'], { cwd: repo(), input: text }).toString().trim();
+    git(env, 'update-index', '--add', '--cacheinfo', `100644,${blob},${path}`);
+  }
+  return git({}, 'commit-tree', git(env, 'write-tree'), '-p', parent, '-m', subject);
+}
+
+// a branch of two commits: a test and a file, then one more line in it
+function branch(name: string): { first: string; second: string } {
+  const first = commitFiles(name, git({}, 'rev-parse', 'HEAD'), { 'diffcase_test.go': 'package x\n', 'diffcase.go': 'package x\n\nconst A = 1\n' }, 'a test and a file');
+  const second = commitFiles(name, first, { 'diffcase.go': 'package x\n\nconst A = 1\n\nconst B = "a line long enough to scroll inside its box and never widen the page at three hundred and sixty pixels"\n' }, 'one more line');
+  git({}, 'update-ref', `refs/heads/${name}`, second);
+  git({}, 'update-ref', `refs/remotes/origin/${name}`, second);
+  return { first, second };
+}
+
+// the requests for a file's diff, counted from now
+function diffAsks(page: Page): string[] {
+  const asked: string[] = [];
+  page.on('request', (r) => r.url().includes('/cycle/changes/file') && asked.push(r.url()));
+  return asked;
+}
+
+test('the Review record lists the files with their counts, and a click shows a file’s diff', async ({ page, request }) => {
+  const errs = errors(page);
+  await identity(request);
+  const made = await issue(request, 'E2E diff files', ['status=in-progress']);
+  branch(`feat/${made.id.slice(0, 7)}-diff`);
+  const lists: string[] = [];
+  page.on('request', (r) => r.url().includes('/cycle/changes') && !r.url().includes('/file') && lists.push(r.url()));
+  const files = diffAsks(page);
+  await page.goto(`/#/issues/${made.id}`);
+  const panel = page.getByRole('region', { name: 'The cycle' });
+  await expect(panel.getByText(/Step 5 · Code/)).toBeVisible();
+  // the page asks for no changes and no diff on open
+  expect(lists).toEqual([]);
+  await panel.getByRole('button', { name: /^6 Review$/ }).click();
+  const nav = panel.getByRole('navigation', { name: 'The files' });
+  await expect(nav.getByRole('button', { name: /diffcase\.go\s*\+5\s*−0/ })).toBeVisible();
+  await expect(nav.getByRole('button', { name: /diffcase_test\.go\s*\+1\s*−0/ })).toBeVisible();
+  await expect(panel.getByTestId('changes-bar')).toContainText('2 files, +6 −0');
+  expect(lists).toHaveLength(1);
+  expect(files).toEqual([]); // no diff before a click
+  await nav.getByRole('button', { name: /diffcase\.go/ }).first().click();
+  await expect(nav.getByRole('button', { name: /^diffcase\.go/ })).toHaveAttribute('aria-current', 'true');
+  const diff = panel.getByRole('region', { name: 'The diff of diffcase.go' });
+  await expect(diff.locator('[data-line="new:3"]')).toContainText('const A = 1');
+  await expect(diff.locator('[data-line="new:3"]')).toHaveClass(/gb-df-radd/);
+  expect(files).toHaveLength(1);
+  expect(errs).toEqual([]);
+});
+
+test('a commit of the Code record shows its own changes', async ({ page, request }) => {
+  const errs = errors(page);
+  await identity(request);
+  const made = await issue(request, 'E2E diff commit', ['status=in-progress']);
+  const { second } = branch(`feat/${made.id.slice(0, 7)}-commit`);
+  await page.goto(`/#/issues/${made.id}`);
+  const panel = page.getByRole('region', { name: 'The cycle' });
+  await panel.getByRole('button', { name: new RegExp(`^The changes of ${second.slice(0, 7)}`) }).click();
+  const one = panel.getByRole('group', { name: `The changes of ${second.slice(0, 7)}` });
+  await expect(one.getByTestId('changes-bar')).toContainText('1 file, +2 −0');
+  await one.getByRole('button', { name: /diffcase\.go/ }).click();
+  // the second commit's lines alone: the first's are context
+  await expect(one.locator('[data-line="new:5"]')).toHaveClass(/gb-df-radd/);
+  await expect(one.locator('[data-line="new:3"]')).not.toHaveClass(/gb-df-radd/);
+  expect(errs).toEqual([]);
+});
+
+test('at 360 px wide, an open diff scrolls inside its box and the page does not scroll sideways', async ({ page, request }) => {
+  const errs = errors(page);
+  await identity(request);
+  const made = await issue(request, 'E2E diff narrow', ['status=in-progress']);
+  branch(`feat/${made.id.slice(0, 7)}-narrow`);
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto(`/#/issues/${made.id}`);
+  const panel = page.getByRole('region', { name: 'The cycle' });
+  await panel.getByRole('button', { name: /^6 Review$/ }).click();
+  await panel.getByRole('navigation', { name: 'The files' }).getByRole('button', { name: /^diffcase\.go/ }).click();
+  await expect(panel.locator('[data-line="new:5"]')).toBeVisible();
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+  expect(errs).toEqual([]);
+});

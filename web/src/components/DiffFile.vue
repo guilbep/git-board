@@ -80,7 +80,7 @@ watch([() => props.id, () => props.file.path, () => props.commit], load, { immed
 .gb-df-stat { white-space: nowrap; }
 .gb-df-add { color: var(--gb-green-fg); }
 .gb-df-del { color: var(--gb-red-fg); }
-.gb-df-body { max-width: 100%; overflow-x: auto; }
+.gb-df-body { max-width: 100%; max-height: 40rem; overflow: auto; }
 .gb-df-note { display: grid; gap: var(--space-1); margin: 0; padding: var(--space-2); }
 .gb-df-cmd { margin: 0; padding: var(--space-1) var(--space-2); overflow-x: auto; background: var(--bg-subtle); font-family: var(--font-mono); font-size: .75rem; }
 .gb-df-rows { min-width: 100%; border-collapse: collapse; font-family: var(--font-mono); font-size: .75rem; line-height: 1.25rem; }
