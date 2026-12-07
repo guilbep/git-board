@@ -139,12 +139,12 @@
           <HistoryView v-if="reading.tab === 'history'" :thread="thread" :fields="fields" :cycle="cycle" />
           <template v-else>
             <!-- the cycle (experimental): the step, its gate and its controls -->
-            <CyclePanel v-if="cycle" :id="thread.id" :cycle="cycle" :events="thread.events" @changed="cycleChanged" @reload="reload" />
+            <CyclePanel v-if="cycle" ref="cyclePanel" :id="thread.id" :cycle="cycle" :events="thread.events" @changed="cycleChanged" @reload="reload" />
             <CommentCard v-if="created" :data-event="created.id" :event="created" :forges="thread.forges" :mine="created.author.id === meId" :save="edit" :role="roleOf(fields, created.author.login)" :hint="criteriaHint(cycle)" plain @ref="onRef" />
             <ol class="gb-tl" aria-label="Conversation">
               <template v-for="e in rest" :key="e.id">
                 <li v-if="e.kind === 'comment'" :data-event="e.id">
-                  <CommentCard :event="e" :forges="thread.forges" :mine="e.author.id === meId" :save="edit" :role="roleOf(fields, e.author.login)" plain @ref="onRef" />
+                  <CommentCard :event="e" :forges="thread.forges" :mine="e.author.id === meId" :save="edit" :role="roleOf(fields, e.author.login)" plain @ref="onRef" @line="(p: string, l: number, side: 'old' | 'new') => cyclePanel?.showLine(p, l, side)" />
                 </li>
                 <TimelineEvent v-else :data-event="e.id" :event="e" :fields="fields" />
               </template>
@@ -280,6 +280,8 @@ watch(reading, saveReading, { deep: true });
 // in History; read again as the issue changes; none when the cycle is
 // off or doesn't answer
 const cycle = ref<Cycle | null>(null);
+// the panel: a line comment's path:line opens its file's diff there
+const cyclePanel = ref<InstanceType<typeof CyclePanel> | null>(null);
 watch(
   () => [cycleOn.value, thread.value?.version] as const,
   async ([want, version]) => {
