@@ -143,7 +143,7 @@ export function held(c: Cycle, k: number): boolean {
     !!(ev.plan || ev.plan_approval),
     !!ev.tests?.length,
     !!(ev.commits?.length || ev.pr || proofChecks(c).length),
-    !!ev.pr,
+    !!(ev.pr || ev.head), // the branch's changes read there
     !!(ev.signoffs?.length || ev.runs?.length),
   ][k] ?? false;
 }
