@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/guilbep/git-board/app"
+	"github.com/guilbep/git-board/forge"
 
 	"github.com/guilbep/git-board/store"
 )
@@ -50,6 +51,8 @@ type Server struct {
 
 	firstMu sync.Mutex
 	first   *app.FirstPull // what the first open of a fresh clone pulled (firstpull.go)
+
+	logins logins // the tokens known bad (logins.go)
 }
 
 // Options say what a Server serves.
@@ -72,7 +75,8 @@ func New(ctx context.Context, o Options) (*Server, error) {
 		o.Log = slog.New(slog.DiscardHandler)
 	}
 	s := &Server{log: o.Log, version: o.Version, exposed: o.Exposed, static: o.Static, done: make(chan struct{}),
-		seen: seen{at: map[string]string{}, pending: map[string]string{}}, base: context.WithoutCancel(ctx), changes: newChangeRing()}
+		seen: seen{at: map[string]string{}, pending: map[string]string{}}, changes: newChangeRing()}
+	s.base = forge.WithRefused(context.WithoutCancel(ctx), func(host, login string) { s.tokenRefused(s.base, host, login) })
 	open := o.Open
 	if open == nil {
 		open = func(ctx context.Context, dir string) (*app.Board, error) {
@@ -153,6 +157,7 @@ func (s *Server) withBoard(next http.Handler) http.Handler {
 			rec.counts = counts
 		}
 		ctx = context.WithValue(ctx, boardKey{}, h.b)
+		ctx = forge.WithRefused(ctx, func(host, login string) { s.tokenRefused(ctx, host, login) })
 		ctx = h.b.Kernel.Snapshot(ctx)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})

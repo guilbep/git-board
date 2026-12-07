@@ -77,6 +77,7 @@ type Options struct {
 type Forge struct {
 	s     *shared
 	token string
+	login string // the account the token was looked up for, "" for any
 
 	mu sync.Mutex
 	me *forge.Account
@@ -176,7 +177,7 @@ func open(ctx context.Context, o Options) (*Forge, error) {
 			s.labelOf[strings.ToLower(o.Types[l])] = l
 		}
 	}
-	return &Forge{s: s, token: token}, nil
+	return &Forge{s: s, token: token, login: o.Login}, nil
 }
 
 // String is the key, so that printing a Forge never shows its token.
@@ -296,7 +297,7 @@ func (f *Forge) As(ctx context.Context, a forge.Account) (forge.Forge, error) {
 	if err != nil || token == "" || token == f.token {
 		return nil, forge.ErrNoToken
 	}
-	g := &Forge{s: f.s, token: token}
+	g := &Forge{s: f.s, token: token, login: a.Login}
 	who, err := g.Me(ctx)
 	switch {
 	case errors.Is(err, errUnauthorized):
@@ -942,6 +943,9 @@ func (f *Forge) call(ctx context.Context, method, u string, in, out any) error {
 				}
 				fails, waited, why = fails+1, waited+wait, fmt.Sprintf("GitHub answers %d", code)
 			default:
+				if code == http.StatusUnauthorized && !limited {
+					forge.TokenRefused(ctx, f.s.host, f.login) // the server's state of the logins hears it at once
+				}
 				return statusError(method, u, code, e.Message, limited)
 			}
 		}

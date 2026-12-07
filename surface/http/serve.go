@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/guilbep/git-board/forge"
 	boardweb "github.com/guilbep/git-board/web"
 )
 
@@ -86,6 +87,7 @@ func Serve(ctx context.Context, o ServeOptions) error {
 	go s.Watch(watch, cmpDuration(o.Watch, time.Second))
 	go s.index(watch)
 	go s.FirstPull(watch)
+	go s.CheckLogins(forge.WithRefused(watch, func(host, login string) { s.tokenRefused(watch, host, login) }))
 	errs := make(chan error, len(ls))
 	for _, l := range ls {
 		go func() { errs <- srv.Serve(l) }()

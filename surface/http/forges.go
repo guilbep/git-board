@@ -93,8 +93,12 @@ type forgeAuthReq struct {
 // forgeAuths answers forge status: each forge, and for each of its
 // accounts (the posting login, yours) whether a token is found and
 // where. Never a token's value.
-func forgeAuths(ctx context.Context, r forgeAuthReq) (items[app.ForgeStatus], error) {
+// A check is also the server's look at the logins (logins.go).
+func (s *Server) forgeAuths(ctx context.Context, r forgeAuthReq) (items[app.ForgeStatus], error) {
 	list, err := board(ctx).ForgeStatuses(ctx, r.Check)
+	if r.Check && err == nil {
+		s.noteLogins(ctx, list)
+	}
 	return items[app.ForgeStatus]{Items: list}, err
 }
 
@@ -130,6 +134,7 @@ func (s *Server) storeToken(ctx context.Context, r newToken) (Reply, error) {
 	if err := app.StoreToken(ctx, f, who, r.Token); err != nil {
 		return Reply{}, on("token", err)
 	}
+	go s.checkLogins(s.base, true) // the new token, looked at
 	return Reply{Status: http.StatusCreated, Body: tokenStored{Forge: r.Forge, Host: f.Host, Login: who}}, nil
 }
 
@@ -189,6 +194,7 @@ func (s *Server) startDevice(ctx context.Context, r newToken) (Reply, error) {
 			return
 		}
 		s.device.cur.State, s.device.cur.Login = "done", login
+		go s.checkLogins(s.base, true) // the new token, looked at
 		s.device.cur.Docker, s.device.cur.DockerError = d.Docker, d.DockerError
 		s.log.Info("a token was stored from the device flow", "forge", r.Forge, "login", login)
 	}()

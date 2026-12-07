@@ -92,7 +92,8 @@ func (s *Server) routes(mux *http.ServeMux) {
 	Route(mux, "PATCH /api/forges/{name}", s.patchForge)
 	Route(mux, "DELETE /api/forges/{name}", s.removeForge)
 	Route(mux, "GET /api/forges/credentials", credentials)
-	Route(mux, "GET /api/forges/auth", forgeAuths)
+	Route(mux, "GET /api/forges/auth", s.forgeAuths)
+	Route(mux, "POST /api/logins/check", s.recheckLogins)
 
 	Route(mux, "GET /api/github-project", s.projectStatus)
 	Route(mux, "PUT /api/github-project", s.configureProject)

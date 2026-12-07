@@ -34,6 +34,9 @@ type TokenStatus struct {
 	Source string `json:"source,omitempty"` // an environment variable, git's credential helper, or gh's login
 	Owner  string `json:"owner,omitempty"`  // checked: the login the forge says the token is
 	Error  string `json:"error,omitempty"`  // checked: what the forge answered instead
+	// Refused, checked: the forge said the token is bad (GitHub's 401),
+	// not a network error or another answer
+	Refused bool `json:"refused,omitempty"`
 }
 
 // ForgeStatus is a forge and its tokens.
@@ -101,7 +104,7 @@ func (b *Board) ForgeStatuses(ctx context.Context, check bool) ([]ForgeStatus, e
 				ts.Found, ts.Source = true, tokenSource(f, l[0])
 				if check {
 					if who, err := ForgeOwner(ctx, f, l[0]); err != nil {
-						ts.Error = err.Error()
+						ts.Error, ts.Refused = err.Error(), github.Refused(err)
 					} else {
 						ts.Owner = who
 					}

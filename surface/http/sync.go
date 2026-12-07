@@ -138,6 +138,9 @@ type syncRes struct {
 	Forges  []forgeRes `json:"forges"`
 	Remotes []string   `json:"remotes"`
 	Run     *Run       `json:"run"`
+	// Logins are the tokens known bad (logins.go): none, when every one
+	// is good or unknown
+	Logins []Login `json:"logins,omitempty"`
 }
 
 type forgeRes struct {
@@ -153,7 +156,7 @@ type forgeRes struct {
 
 func (s *Server) syncStatus(ctx context.Context, _ none) (syncRes, error) {
 	b := board(ctx)
-	res := syncRes{Forges: []forgeRes{}, Run: s.lastRun()}
+	res := syncRes{Forges: []forgeRes{}, Run: s.lastRun(), Logins: s.badLoginsNow()}
 	tables, err := b.Forges(ctx, func(string) {})
 	if err != nil {
 		return res, err
@@ -249,6 +252,9 @@ func (s *Server) startSync(ctx context.Context, r syncReq) (Reply, error) {
 	only, err := app.ParseParts(r.Only)
 	if err != nil {
 		return Reply{}, invalid("only", err)
+	}
+	if err := s.loginBlocks(ctx, r.Forges); err != nil { // a token known bad: the run would stop on it
+		return Reply{}, err
 	}
 	if board(ctx).Syncing() { // this server's run, the CLI's, or another server's
 		return Reply{}, &app.Error{Class: app.Busy, Err: errors.New("a sync runs: try again once it ends")}
