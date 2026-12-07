@@ -72,6 +72,16 @@ func seal() (string, error) {
 	if err := f.Close(); err != nil {
 		return "", err
 	}
+	// gh's login answers from the OS keychain whatever its config folder:
+	// a gh that knows no login comes first on PATH.
+	bin := filepath.Join(home, "bin")
+	if err := os.Mkdir(bin, 0o700); err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte("#!/bin/sh\nexit 1\n"), 0o700); err != nil {
+		return "", err
+	}
+	os.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	for _, k := range []string{"GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "GH_HOST",
 		"GITLAB_TOKEN", "GITLAB_HOST", "GIT_BOARD_DATASTORE", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"} {
 		os.Unsetenv(k)

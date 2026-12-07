@@ -295,6 +295,21 @@ export interface SyncStatus {
   forges: SyncForge[];
   remotes: string[];
   run: SyncRun | null;
+  logins?: BadLogin[]; // the tokens the server knows bad: absent when every one is good or unknown
+}
+
+// a forge's posting token that the forge refused, or that is missing on a
+// forge of .git-board.toml (the server's look at startup, after a login,
+// on a 401)
+export interface BadLogin {
+  forge: string;
+  kind: string;
+  host: string;
+  login?: string;
+  state: 'refused' | 'missing';
+  reason?: string;
+  source?: string;
+  device?: boolean; // a login in the browser fixes it
 }
 
 export interface Ahead {

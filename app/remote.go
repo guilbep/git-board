@@ -13,6 +13,7 @@ import (
 	"github.com/guilbep/git-board/domain/releases"
 	"github.com/guilbep/git-board/domain/releases/proof"
 	"github.com/guilbep/git-board/forge"
+	"github.com/guilbep/git-board/forge/github"
 	"github.com/guilbep/git-board/kernel"
 	"github.com/guilbep/git-board/store/git"
 	bsync "github.com/guilbep/git-board/sync"
@@ -271,6 +272,9 @@ func (b *Board) publishGuard(ctx context.Context, remote string, issues bool) (w
 		var vis forge.Visibility
 		if err == nil {
 			vis, err = f.Visibility(ctx)
+		}
+		if err != nil && (errors.Is(err, forge.ErrNoToken) || github.Refused(err)) {
+			return "", fmt.Errorf("pushing the board to %s: %s/%s's visibility can't be read (%w): %s refused the token, or none was found: Settings › Sync › Tokens says which token is used", remote, t.Host, t.Project, err, t.Host)
 		}
 		if err != nil {
 			return "", fmt.Errorf("pushing the board to %s: %s/%s's visibility can't be read (%w), and the board holds what forges synced: set publish-private under [forges] in .git-board.toml to push it anyway", remote, t.Host, t.Project, err)

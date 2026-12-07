@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -10,6 +12,7 @@ import (
 
 	"github.com/guilbep/git-board/forge"
 	"github.com/guilbep/git-board/forge/fake"
+	"github.com/guilbep/git-board/forge/github"
 )
 
 // unreadable is a forge whose visibility can't be read.
@@ -232,6 +235,32 @@ func TestPushGuard(t *testing.T) {
 		if !strings.Contains(err.Error(), "403") {
 			t.Fatalf("err = %v, want the reason", err)
 		}
+	})
+	// a refused or missing token: the Tokens table helps, the box doesn't
+	tokenRefused := func(t *testing.T, err error) {
+		t.Helper()
+		if err == nil || strings.Contains(err.Error(), "publish-private") || !strings.Contains(err.Error(), "Settings › Sync › Tokens") {
+			t.Fatalf("err = %v, want the token named, not publish-private", err)
+		}
+	}
+	t.Run("no token: refused, the Tokens table named", func(t *testing.T) {
+		OpenForge = func(context.Context, forge.Table) (forge.Forge, error) { return nil, forge.ErrNoToken }
+		b := pushBoard(t, ghURL, secret)
+		_, err := b.Push(t.Context(), "pub")
+		tokenRefused(t, err)
+	})
+	t.Run("401 on the visibility: refused, the Tokens table named", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			http.Error(w, `{"message":"Bad credentials"}`, http.StatusUnauthorized)
+		}))
+		t.Cleanup(srv.Close)
+		OpenForge = func(ctx context.Context, f forge.Table) (forge.Forge, error) {
+			return github.New(ctx, github.Options{Project: f.Project, API: srv.URL,
+				Token: func(context.Context, forge.Account) (string, error) { return "stale", nil }})
+		}
+		b := pushBoard(t, ghURL, secret)
+		_, err := b.Push(t.Context(), "pub")
+		tokenRefused(t, err)
 	})
 	t.Run("no sync entity: pushed, no forge call", func(t *testing.T) {
 		open(forge.Public, false)

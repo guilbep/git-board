@@ -33,6 +33,52 @@ git-board's settings, and the people who have a token of their own there
     call timed out. A person's token counts only when the forge says it
     is theirs.
 
+- **On GitHub, gh's login is the third source.** When the environment
+  has no token for the host, git-board asks the helper, then
+  `gh auth token --hostname <host>`. gh runs only when it is on `PATH`,
+  never prompts, and is given up after 10 seconds. It runs without
+  `GH_TOKEN`, `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN` and
+  `GITHUB_ENTERPRISE_TOKEN`, so it gives its stored login and not a
+  token the shell exports. Its answer is kept for one minute.
+    - The helper has no token: gh's token is used.
+    - The helper and gh give two tokens: git-board asks GitHub once per
+      process whether it refuses the helper's token (`GET /user`). A 401
+      means refused, and gh's token is used. Any other answer, a network
+      error included, keeps the helper's token.
+    - gh is absent, gives nothing, or gives the same token: the helper's
+      token is used, and GitHub is not asked.
+    - gh's token serves the account gh is logged in as. It counts for
+      another account only when GitHub says it is that account's.
+    - Settings › Sync › Tokens says which source gives the token, and
+      says when gh's login replaces a refused helper token.
+    - The question to GitHub is given up after 5 seconds.
+
+- **The server knows which logins are bad.** `git board serve` asks
+  each syncing forge once at startup, in the background, whose its
+  posting token is: the same question as **Check** in Settings › Sync ›
+  Tokens, given up after 10 seconds. It asks again after a login or a
+  stored token, after **Check**, and when a page gets the focus back a
+  minute or more after it opened (`POST /api/logins/check`, at most once
+  a minute). A 401 from GitHub during use marks the token refused at
+  once. A missing token counts only on a forge of `.git-board.toml`.
+  A network error or another answer is unknown, and says nothing.
+  `GET /api/sync` carries the bad logins as `logins`, and a change is a
+  `sync` event, so a page asks nothing more.
+    - The header shows one pill beside the Sync link, for example
+      "GitHub: log in". On github.com, its click starts the login in the
+      browser. Elsewhere, it opens Settings › Sync at the Tokens table.
+    - `POST /api/sync` refuses a run with code `login` (409) when a
+      forge it needs has a bad login. The Sync page holds the run back
+      first, shows the same login button, and starts the run once after
+      the login.
+    - A Tokens row whose helper token GitHub refuses offers
+      **Let git use gh's login**. Its click runs
+      `gh auth setup-git --hostname <host>` on the server, with the same
+      environment as `gh auth token`, for 10 seconds at most. This
+      changes `~/.gitconfig`: git asks gh for the token from then on.
+      The route answers on loopback only, takes nothing from the page,
+      and the page sees no token.
+
 - **The credential helper never prompts.** Each call to it, `fill` and
   `approve` alike, runs with `GIT_TERMINAL_PROMPT=0`, an empty
   `GIT_ASKPASS` and `GCM_INTERACTIVE=never` (Git Credential Manager's sign-in
@@ -47,7 +93,8 @@ git-board's settings, and the people who have a token of their own there
       `GITHUB_ENTERPRISE_HOST`. If that is unset, it is never used.
     - `GITLAB_TOKEN` is for the host named by `GITLAB_HOST`, which is
       `gitlab.com` when unset.
-    - Any other host gets its token from git's credential helper only.
+    - Any other host gets its token from git's credential helper, or on
+      GitHub from gh's login.
     - `GH_TOKEN` is never read.
     - A base URL must be `https://`. `http://` is accepted only for
       `localhost`, `127.0.0.1` and `::1`; any other makes the adapter
@@ -69,7 +116,7 @@ query for the times REST doesn't give.
 - **The token** follows [Accounts and tokens](#accounts-and-tokens):
   `GITHUB_TOKEN` or `GITHUB_ENTERPRISE_TOKEN` for their own host, else
   git's credential helper for the host, with the account's login as
-  `username`, and never from a prompt. A person's token counts only when GitHub says it is theirs:
+  `username`, else gh's login on the host, and never from a prompt. A person's token counts only when GitHub says it is theirs:
   `/user` must give their account's numeric id.
 - **A forge issue's id is GitHub's numeric `id`.** REST names an issue by
   its number, which sync gives with the id (`forge.Ref`), from the link. A

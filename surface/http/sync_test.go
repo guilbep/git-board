@@ -321,6 +321,33 @@ func TestRunTallies(t *testing.T) {
 	}
 }
 
+// A stop that lands before the forge's first request, while git copies the
+// refs for a dry run, ends "stopped" too: the killed git is the stop, not a
+// failure (seen on GitHub's runner, pull request 179).
+func TestSyncStopEarly(t *testing.T) {
+	hang := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { <-r.Context().Done() }))
+	t.Cleanup(hang.Close)
+	t.Setenv("GITLAB_HOST", strings.TrimPrefix(hang.URL, "http://"))
+	t.Setenv("GITLAB_TOKEN", "test")
+	dir, _ := newBoard(t)
+	toml := "[forges.gl]\nkind = \"gitlab\"\nhost = \"" + strings.TrimPrefix(hang.URL, "http://") + "\"\nproject = \"7\"\nsync = true\n"
+	if err := os.WriteFile(filepath.Join(dir, ".git-board.toml"), []byte(toml), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a := newAPI(t, dir)
+	want[Run](t, a.do("POST", "/api/sync", map[string]any{"scope": "forges", "dry_run": true}), 202)
+	want[none](t, a.do("DELETE", "/api/sync", nil), 202)
+	var st syncRes
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		if st = want[syncRes](t, a.do("GET", "/api/sync", nil), 200); st.Run != nil && st.Run.State != "running" {
+			break
+		}
+	}
+	if st.Run == nil || st.Run.State != "stopped" || st.Run.Error != "" {
+		t.Fatalf("the run after an early stop = %+v", st.Run)
+	}
+}
+
 // DELETE /api/sync stops this server's run: a check against a forge that
 // never answers ends "stopped" at once, no error, and the next run starts.
 // Serial: its token comes from the environment.

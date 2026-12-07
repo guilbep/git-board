@@ -43,7 +43,7 @@ git-board's config implies (one per [fields.<name>] option, plus one per
 each configured [repos] entry and [forges] table (else on the forges
 origin names, GitHub or GitLab), through the forge's API with the forge
 sync's token (GITHUB_TOKEN for github.com, GITLAB_TOKEN for GITLAB_HOST,
-else git's credential helper for the host) — so they're visible and
+else git's credential helper for the host, else gh's login on GitHub) — so they're visible and
 colored in the forge's issues, not just inside git-board. A label whose
 field lives elsewhere on that forge (a GitHub Project, the assignees, a
 milestone) isn't made there. A missing label is created with its color

@@ -77,6 +77,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	Route(local, "POST /api/forges/auth", s.storeToken)
 	Route(local, "POST /api/forges/auth/device", s.startDevice)
 	Route(local, "GET /api/forges/auth/device", s.deviceStatus)
+	Route(local, "POST /api/forges/{name}/use-gh", s.useGh)
 	Route(local, "POST /api/remotes/{name}", s.addRemote)
 	Route(local, "POST /api/remotes/{name}/start-over", s.startOver)
 	Route(local, "POST /api/issues/{id}/tests/run", s.runChecks)
@@ -92,7 +93,8 @@ func (s *Server) routes(mux *http.ServeMux) {
 	Route(mux, "PATCH /api/forges/{name}", s.patchForge)
 	Route(mux, "DELETE /api/forges/{name}", s.removeForge)
 	Route(mux, "GET /api/forges/credentials", credentials)
-	Route(mux, "GET /api/forges/auth", forgeAuths)
+	Route(mux, "GET /api/forges/auth", s.forgeAuths)
+	Route(mux, "POST /api/logins/check", s.recheckLogins)
 
 	Route(mux, "GET /api/github-project", s.projectStatus)
 	Route(mux, "PUT /api/github-project", s.configureProject)

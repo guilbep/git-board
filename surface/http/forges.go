@@ -93,8 +93,12 @@ type forgeAuthReq struct {
 // forgeAuths answers forge status: each forge, and for each of its
 // accounts (the posting login, yours) whether a token is found and
 // where. Never a token's value.
-func forgeAuths(ctx context.Context, r forgeAuthReq) (items[app.ForgeStatus], error) {
+// A check is also the server's look at the logins (logins.go).
+func (s *Server) forgeAuths(ctx context.Context, r forgeAuthReq) (items[app.ForgeStatus], error) {
 	list, err := board(ctx).ForgeStatuses(ctx, r.Check)
+	if r.Check && err == nil {
+		s.noteLogins(ctx, list)
+	}
 	return items[app.ForgeStatus]{Items: list}, err
 }
 
@@ -130,7 +134,22 @@ func (s *Server) storeToken(ctx context.Context, r newToken) (Reply, error) {
 	if err := app.StoreToken(ctx, f, who, r.Token); err != nil {
 		return Reply{}, on("token", err)
 	}
+	go s.checkLogins(s.base, true) // the new token, looked at
 	return Reply{Status: http.StatusCreated, Body: tokenStored{Forge: r.Forge, Host: f.Host, Login: who}}, nil
+}
+
+// useGh is POST /api/forges/{name}/use-gh: gh becomes git's credential
+// helper for the forge's host (gh auth setup-git, which changes
+// ~/.gitconfig), on a click in the Tokens table. The page sends nothing
+// and sees no token. The server looks at the logins again after it.
+func (s *Server) useGh(ctx context.Context, r forgeReq) (Reply, error) {
+	f, err := board(ctx).UseGhLogin(ctx, r.Name)
+	if err != nil {
+		return Reply{}, on("forge", err)
+	}
+	s.log.Info("gh is git's credential helper now", "forge", r.Name, "host", f.Host)
+	go s.checkLogins(s.base, true)
+	return Reply{Status: http.StatusOK, Body: tokenStored{Forge: r.Name, Host: f.Host}}, nil
 }
 
 var errNoSync = errors.New("sync: true or false")
@@ -189,6 +208,7 @@ func (s *Server) startDevice(ctx context.Context, r newToken) (Reply, error) {
 			return
 		}
 		s.device.cur.State, s.device.cur.Login = "done", login
+		go s.checkLogins(s.base, true) // the new token, looked at
 		s.device.cur.Docker, s.device.cur.DockerError = d.Docker, d.DockerError
 		s.log.Info("a token was stored from the device flow", "forge", r.Forge, "login", login)
 	}()

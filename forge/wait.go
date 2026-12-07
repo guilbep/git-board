@@ -43,3 +43,18 @@ func Waiting(ctx context.Context, w Wait) {
 		hear(w)
 	}
 }
+
+type refusedKey struct{}
+
+// WithRefused is ctx, through which the adapters tell hear each token a
+// forge refused (a 401): the host and the login it was looked up for.
+func WithRefused(ctx context.Context, hear func(host, login string)) context.Context {
+	return context.WithValue(ctx, refusedKey{}, hear)
+}
+
+// TokenRefused tells ctx's hearer, if any, that host refused login's token.
+func TokenRefused(ctx context.Context, host, login string) {
+	if hear, ok := ctx.Value(refusedKey{}).(func(host, login string)); ok {
+		hear(host, login)
+	}
+}

@@ -91,7 +91,7 @@ export interface ForgeToken {
   login: string;
   role: string; // posting (the forge's table's login) or you
   found: boolean;
-  source?: string; // an environment variable, or git's credential helper
+  source?: string; // an environment variable, git's credential helper, or gh's login
   owner?: string; // checked: the login the forge says the token is
   error?: string; // checked: what the forge answered instead
 }
@@ -146,6 +146,18 @@ export function startDeviceLogin(forge: string, packages = false): Promise<Devic
 
 export function getDeviceLogin(): Promise<DeviceLogin> {
   return get('/api/forges/auth/device');
+}
+
+// gh becomes git's credential helper for the forge's host (gh auth
+// setup-git, which changes ~/.gitconfig): nothing sent, no token seen
+export function useGhLogin(forge: string): Promise<{ forge: string; host: string }> {
+  return send('POST', `/api/forges/${enc(forge)}/use-gh`);
+}
+
+// the server looks at the logins again, at most once a minute: the
+// answer comes as a sync event (GET /api/sync's logins)
+export function recheckLogins(): Promise<void> {
+  return send('POST', '/api/logins/check');
 }
 
 // the datastore this clone keeps its board in, as board.datastore in its

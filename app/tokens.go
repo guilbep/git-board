@@ -21,7 +21,7 @@ import (
 )
 
 // The forges' tokens (ADR 0010): from the environment, else git's
-// credential helper; git-board keeps none. What forge status and forge
+// credential helper, else (GitHub) gh's login; git-board keeps none. What forge status and forge
 // login are, and the settings' Add a forge with a token, as v1's
 // cmd/git-board/forgeauth.go.
 
@@ -31,9 +31,12 @@ type TokenStatus struct {
 	Login  string `json:"login"`            // the account it is looked up for; "" for any
 	Role   string `json:"role"`             // posting (the forge's table's login) or you
 	Found  bool   `json:"found"`            // a token was found
-	Source string `json:"source,omitempty"` // an environment variable, or git's credential helper
+	Source string `json:"source,omitempty"` // an environment variable, git's credential helper, or gh's login
 	Owner  string `json:"owner,omitempty"`  // checked: the login the forge says the token is
 	Error  string `json:"error,omitempty"`  // checked: what the forge answered instead
+	// Refused, checked: the forge said the token is bad (GitHub's 401),
+	// not a network error or another answer
+	Refused bool `json:"refused,omitempty"`
 }
 
 // ForgeStatus is a forge and its tokens.
@@ -98,10 +101,10 @@ func (b *Board) ForgeStatuses(ctx context.Context, check bool) ([]ForgeStatus, e
 		for _, l := range logins {
 			ts := TokenStatus{Login: l[0], Role: l[1]}
 			if b.tokenFound(ctx, f, l[0]) {
-				ts.Found, ts.Source = true, tokenSource(f)
+				ts.Found, ts.Source = true, tokenSource(f, l[0])
 				if check {
 					if who, err := ForgeOwner(ctx, f, l[0]); err != nil {
-						ts.Error = err.Error()
+						ts.Error, ts.Refused = err.Error(), github.Refused(err)
 					} else {
 						ts.Owner = who
 					}
@@ -188,6 +191,31 @@ func (b *Board) forgeNamed(ctx context.Context, name string) (forge.Table, error
 	return forges[i], nil
 }
 
+// SetupGit is gh auth setup-git for a host (github.SetupGit), which tests
+// replace.
+var SetupGit = github.SetupGit
+
+// UseGhLogin makes gh git's credential helper for forge name's host (gh
+// auth setup-git, in ~/.gitconfig): for a helper that holds a token GitHub
+// refuses while gh's login works. Only a person's click runs it.
+func (b *Board) UseGhLogin(ctx context.Context, name string) (forge.Table, error) {
+	f, err := b.forgeNamed(ctx, name)
+	if err != nil {
+		return f, err
+	}
+	if f.Kind != "github" {
+		return f, &Error{Class: Usage, Code: "invalid", Err: fmt.Errorf("forge %s is not on GitHub: gh's login is GitHub's", name)}
+	}
+	if err := SetupGit(ctx, f.Host); err != nil {
+		return f, err
+	}
+	tokensStored.Add(1) // the helper answers otherwise now
+	b.forges.mu.Lock()
+	clear(b.forges.tokens)
+	b.forges.mu.Unlock()
+	return f, nil
+}
+
 // StoreToken keeps login's token for f's host in git's credential helper
 // (git credential approve, the token on its input only).
 func StoreToken(ctx context.Context, f forge.Table, login, token string) error {
@@ -228,9 +256,10 @@ func (b *Board) myLogin(ctx context.Context, host string) string {
 	return ""
 }
 
-// tokenSource is where a token for f comes from when the environment has
-// one for its host: that variable's name; else git's credential helper.
-func tokenSource(f forge.Table) string {
+// tokenSource is where login's token for f comes from: the environment's
+// variable for its host when set, else the GitHub adapter's last answer
+// (git's credential helper or gh's login), else git's credential helper.
+func tokenSource(f forge.Table, login string) string {
 	switch {
 	case f.Kind == "github" && f.Host == "github.com" && os.Getenv("GITHUB_TOKEN") != "":
 		return "GITHUB_TOKEN"
@@ -238,6 +267,8 @@ func tokenSource(f forge.Table) string {
 		return "GITHUB_ENTERPRISE_TOKEN"
 	case f.Kind == "gitlab" && f.Host == cmp.Or(os.Getenv("GITLAB_HOST"), "gitlab.com") && os.Getenv("GITLAB_TOKEN") != "":
 		return "GITLAB_TOKEN"
+	case f.Kind == "github" && github.Source(f.Host, login) != "":
+		return github.Source(f.Host, login)
 	}
 	return "git's credential helper"
 }
