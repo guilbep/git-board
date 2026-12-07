@@ -1,1 +1,1 @@
-{"clock":13,"ops":[{"kind":"change-labels","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796674613,"data":{"add":["risk:normal"],"remove":["risk:structural"]}}]}
+{"clock":14,"ops":[{"kind":"comment","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796675434,"data":{"body":"Plan approved","meta":{"cycle:step":"plan","plan:approve":"1","plan:commit":"174e01c06a7d00e06ed8daa331563b5e0596b2b0"}}}]}
