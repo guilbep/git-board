@@ -29,7 +29,8 @@ type Run struct {
 	Scope     string    `json:"scope"` // forges or all
 	Way       string    `json:"way"`   // sync, pull or push
 	DryRun    bool      `json:"dry_run"`
-	Only      []string  `json:"only"` // the parts it writes, empty for every one
+	Only      []string  `json:"only"`            // the parts it writes, empty for every one
+	Issue     string    `json:"issue,omitempty"` // the one issue it syncs, its full id
 	StartedAt time.Time `json:"started_at"`
 	EndedAt   time.Time `json:"ended_at,omitzero"`
 	State     string    `json:"state"` // running, done, failed, stopped
@@ -221,6 +222,10 @@ type syncReq struct {
 	// Only are the parts the run writes (app.Parts), empty for every one:
 	// a part left out is left for the next sync.
 	Only []string `json:"only"`
+	// Issue limits a forge run to one issue, by id or a prefix of it: its
+	// changes sent, its copy created where creation is allowed, the forge's
+	// side of it pulled. Nothing of another issue moves.
+	Issue string `json:"issue"`
 }
 
 // startSync starts a run, which goes on after the request: it holds a
@@ -259,6 +264,16 @@ func (s *Server) startSync(ctx context.Context, r syncReq) (Reply, error) {
 	if err != nil {
 		return Reply{}, invalid("only", err)
 	}
+	if r.Issue != "" {
+		if r.Scope != "forges" {
+			return Reply{}, invalid("issue", errors.New("one issue syncs with the forges alone: scope forges"))
+		}
+		th, err := board(ctx).Issues.Show(ctx, r.Issue)
+		if err != nil {
+			return Reply{}, on("issue", err)
+		}
+		r.Issue = th.ID
+	}
 	if err := s.loginBlocks(ctx, r.Forges); err != nil { // a token known bad: the run stops on it
 		return Reply{}, err
 	}
@@ -275,7 +290,7 @@ func (s *Server) startSync(ctx context.Context, r syncReq) (Reply, error) {
 	// the run's context: the server's, not the request's (it answered), cut
 	// by DELETE /api/sync
 	runCtx, stop := context.WithCancel(context.WithValue(s.base, logKey{}, s.log))
-	run := &Run{ID: strconv.Itoa(s.runs), Scope: r.Scope, Way: r.Way, DryRun: r.DryRun, Only: nonNil(r.Only), StartedAt: time.Now(), State: "running",
+	run := &Run{ID: strconv.Itoa(s.runs), Scope: r.Scope, Way: r.Way, DryRun: r.DryRun, Only: nonNil(r.Only), Issue: r.Issue, StartedAt: time.Now(), State: "running",
 		Steps: []Step{}, Tallies: []Tally{}, Parts: map[string][]Step{}, stop: stop}
 	s.run = run
 	started := *run // the reply's: the run's own goes on changing as it runs
@@ -384,7 +399,7 @@ func (s *Server) runSync(ctx context.Context, b *app.Board, run *Run, r syncReq,
 		if err != nil {
 			return err
 		}
-		got, err := b.SyncForges(ctx, app.Way(r.Way), app.ForgeRun{Forges: fs, AllowCreate: r.AllowCreate, DryRun: r.DryRun, Only: only, See: see})
+		got, err := b.SyncForges(ctx, app.Way(r.Way), app.ForgeRun{Forges: fs, AllowCreate: r.AllowCreate, DryRun: r.DryRun, Only: only, Issue: r.Issue, See: see})
 		mu.Lock()
 		rep = &report{Created: got.Created, Updated: got.Updated, Unchanged: got.Unchanged, Posted: got.Posted, Pushed: got.Pushed, Restored: got.Restored}
 		mu.Unlock()

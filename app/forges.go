@@ -399,7 +399,11 @@ type ForgeRun struct {
 	// Only are the parts the run writes (Parts), nil every one: a part
 	// left out is left for the next run.
 	Only []Part
-	See  func(SyncEvent) // nil hears nothing
+	// Issue, a full id, limits the run to that issue (issuesync's
+	// Options.Issue): its forge issue alone is read and written, on every
+	// forge of the run. "" is every issue. The releases wait for a whole run.
+	Issue string
+	See   func(SyncEvent) // nil hears nothing
 }
 
 // Part is one part of what a forge run writes: pull-changes, pull-new,
@@ -629,7 +633,8 @@ func (b *Board) SyncForges(ctx context.Context, way Way, run ForgeRun) (issuesyn
 			}
 			see(ev)
 		},
-		Only: run.Only,
+		Only:  run.Only,
+		Issue: run.Issue,
 		Did: func(key, what, id, name string, ops int) {
 			w := "pull"
 			if what == "posted" || what == "pushed" || what == "restored" {
@@ -677,7 +682,7 @@ func (b *Board) SyncForges(ctx context.Context, way Way, run ForgeRun) (issuesyn
 	// every repository's releases (ADR 0024): a pull takes in the
 	// releases made on a forge, with pull-new; a push publishes ours,
 	// with send, on the forges that aren't read-only mirrors
-	if !forgeOnly {
+	if !forgeOnly && run.Issue == "" {
 		var raw []forge.Forge
 		for _, f := range run.Forges {
 			raw = append(raw, f.Forge)
