@@ -36,7 +36,7 @@ Each step is one or more commits on the branch of the issue. Each step names its
 
 ## Risks
 
-- The login button uses the device flow of GitHub. In November it needed an OAuth App id that was not set. If the id is still missing, the one click of steps 5 and 6 is "Use gh's login" or "Add a token". Step 5 starts with that check.
+- The login button uses the device flow of GitHub. The build has its OAuth App id (`forge/github/device.go`), so the button works on github.com. A GitHub Enterprise host has no device flow, and its one click is "Use gh's login" or "Add a token".
 - The check at startup costs one request for each account of each forge. Step 4 measures it against the page budgets.
 - Step 8 writes to the keychain of the user. It runs only on a click.
 
