@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -158,6 +159,28 @@ func TestWatcherWaitsForAWrite(t *testing.T) {
 	done()
 	if e := next(t, ch, "issue"); e.ID != string(ids[0]) || e.Version != string(moved.Version) {
 		t.Fatalf("after the request = %+v", e)
+	}
+}
+
+// A request that writes holds the watcher while it runs; a read does not.
+func TestAWriteHoldsTheWatcher(t *testing.T) {
+	t.Parallel()
+	dir, _ := newBoard(t)
+	a := newAPI(t, dir)
+	for method, want := range map[string]int{"GET": 0, "POST": 1, "PATCH": 1, "DELETE": 1} {
+		var writing int
+		h := a.s.withBoard(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+			a.s.seen.mu.Lock()
+			writing = a.s.seen.writing
+			a.s.seen.mu.Unlock()
+		}))
+		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(method, "/api/issues", nil))
+		if writing != want {
+			t.Errorf("%s: %d writing, want %d", method, writing, want)
+		}
+	}
+	if a.s.seen.writing != 0 {
+		t.Errorf("%d writing after the requests", a.s.seen.writing)
 	}
 }
 
