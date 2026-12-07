@@ -1,1 +1,1 @@
-{"clock":188,"ops":[{"kind":"seen","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796675033,"data":{"issue":"f1a43f6f1e6e4012f25365fdb01509e97a00ee94","field":"labels","value":"closed-as:not-planned\nkind:bug\nprio:p1\nrisk:-normal\nstatus:done"}}]}
+{"clock":189,"ops":[{"kind":"seen","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796675034,"data":{"issue":"0e21d0d33c17e13f8ac2f9beaaf598f5b18e1b1a","field":"title","value":"chore: the header at 900 px, and wtx land's token"}}]}
