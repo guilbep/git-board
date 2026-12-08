@@ -75,6 +75,14 @@ func (b *Board) Forges(ctx context.Context, say func(string)) ([]forge.Table, er
 	seen := map[string]string{} // key -> forge name
 	for _, f := range found {
 		project, err := b.resolveProject(ctx, f)
+		if github.Refused(err) {
+			// a refused token loses no forge (0bf510f): it stays as the
+			// remote names it, so the login to fix has a forge to show
+			// on and no sync starts without it
+			say(fmt.Sprintf("forge %s, found in the remotes: %s %s, as the remote names it: %s refused the token", f.Name, f.Host, cmp.Or(f.Path, f.Project), f.Host))
+			out = append(out, f)
+			continue
+		}
 		if err != nil {
 			say(fmt.Sprintf("forge %s, found in the remotes, is left out: %s %s: %v", f.Name, f.Host, cmp.Or(f.Path, f.Project), err))
 			continue
