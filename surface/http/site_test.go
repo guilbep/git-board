@@ -12,6 +12,9 @@ import (
 // The read-only site (#102): an index and a page an issue, the text
 // cleaned (no script from an issue runs), a deleted issue left out.
 func TestWriteSite(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir, ids := newBoard(t)
 	a := newAPI(t, dir)

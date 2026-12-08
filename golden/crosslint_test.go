@@ -13,6 +13,9 @@ var lintLines = []string{"lint", "lint --strict", "lint --apply"}
 
 // TestCrossLint: every golden board lints as v1 linted it.
 func TestCrossLint(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	bin := binary(t)
 	for _, b := range boards(t) {
@@ -59,6 +62,9 @@ feat = { tests = "none" }
 
 // TestCrossLintCycle: with the cycle on, lint says v1's read: lines.
 func TestCrossLintCycle(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	bin := binary(t)
 	ctx := context.Background()

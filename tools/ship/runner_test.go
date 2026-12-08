@@ -10,6 +10,9 @@ import (
 )
 
 func TestNewRunner(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	src, _, fx := shiptest.NewRunner(t)
 	r, err := ship.New(t.Context(), src.Cfg, src.Branches, fx.App, src.B, src.Tools, "")

@@ -19,6 +19,9 @@ import (
 // older one, its gate from the base's rules, and opens, edits and merges
 // as v1's ghpr did.
 func TestPulls(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	var mu sync.Mutex
 	var writes []string

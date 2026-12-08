@@ -24,6 +24,9 @@ func quoted() Options {
 
 // 6f's comment goes to the forge under its quote, its keys in the marker.
 func TestQuotedComment(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s := newStore(t)
 	fr := &fakeRun{t: t, opt: quoted(), s: s}
@@ -45,6 +48,9 @@ func TestQuotedComment(t *testing.T) {
 // A quoted comment settles: the next run pushes nothing, and its record's
 // seen text is git-board's body.
 func TestQuotedCommentSettles(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	fr, is := commented(t, quoted(), map[string]string{"step": "1", "anchor": "body@v1/expected#3"})
 	if r := fr.sync(); r.Pushed != 0 || r.Posted != 0 {
@@ -62,6 +68,9 @@ func TestQuotedCommentSettles(t *testing.T) {
 
 // The forge edits the text under the quote: the pull takes the text alone.
 func TestQuoteStrippedOnPull(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	fr, _ := commented(t, quoted(), map[string]string{"anchor": "body@v1/expected"})
 	fr.editComment(func(b string) string { return strings.Replace(b, "the question", "the question, edited there", 1) })
@@ -77,6 +86,9 @@ func TestQuoteStrippedOnPull(t *testing.T) {
 // A quote counts only where sync's marker says it wrote one: a body of its
 // own starting with a quote keeps it, posted and pulled.
 func TestQuoteOnlyInAMarkedText(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	own := "> **On v1** we said so\n\nand still do"
 	s := newStore(t)
@@ -103,6 +115,9 @@ func TestQuoteOnlyInAMarkedText(t *testing.T) {
 // On a forge with threads, a reply goes to its root's forge comment, posted
 // in the same run; with its root not posted, it is a comment.
 func TestReplyJoinsItsRoot(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, f := newStore(t), newFake()
 	is, err := CreateIssue(t.Context(), s, NewCreate("a", "T", "B"))

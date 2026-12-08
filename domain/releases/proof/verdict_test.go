@@ -6,6 +6,9 @@ import (
 )
 
 func TestVerdict(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	alice, aliceLine := key(t, "alice")
 	bob, bobLine := key(t, "bob")

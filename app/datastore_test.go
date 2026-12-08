@@ -29,6 +29,9 @@ import (
 // new ones. A hand edit of a file that no write has read in yet is not
 // copied: it is in the file, not in the packs (places.md).
 func TestCopyBackFromMarkdown(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	ctx := t.Context()
 	toml := []byte("[fields.status]\nsingle = true\noptions = [\"backlog\", \"ready\", \"in-progress\", \"done\"]\n")

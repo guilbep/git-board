@@ -70,6 +70,9 @@ func pushBoard(t *testing.T, url, src string) *Board {
 // A push of the board to a git remote, guarded as a forge is (sync.md,
 // Nothing private published). Serial: it swaps OpenForge.
 func TestPushGuard(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	const ghURL, secret = "https://github.com/acme/pub.git", "gitlab.example.com/team/secret"
 	calls := 0
 	open := func(vis forge.Visibility, fail bool) {

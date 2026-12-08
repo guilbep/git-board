@@ -10,6 +10,9 @@ import (
 // The issue routes, end to end on a real board: a list, paged; a show
 // with its version; every change through PATCH, compare-and-swap.
 func TestIssues(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir, ids := newBoard(t)
 	a := newAPI(t, dir)
@@ -126,6 +129,9 @@ func TestIssues(t *testing.T) {
 // The same nouns as the CLI: the labels in use and the fields, the
 // people, who writes, the inbox.
 func TestBoardRoutes(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir, ids := newBoard(t)
 	a := newAPI(t, dir)
@@ -181,6 +187,9 @@ func TestBoardRoutes(t *testing.T) {
 // A stale edit names the field it was about (review finding 7): the
 // title alone, the body alone, and both (the title is written first).
 func TestStaleEditNamesItsField(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir, ids := newBoard(t)
 	a := newAPI(t, dir)

@@ -26,6 +26,9 @@ var initSteps = [][2]string{
 // TestCrossInit: init prints and exits as v1 did, each step, the paths
 // aside, and writes the files v1 wrote.
 func TestCrossInit(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	bin := binary(t)
 	ctx := context.Background()

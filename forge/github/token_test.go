@@ -91,6 +91,9 @@ func (w tokenWorld) calls() int {
 // gh's login; gh's login also when GitHub refuses the helper's token,
 // asked once. It sets environment variables, so it stays serial.
 func TestTokenFromGh(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	for _, c := range []struct {
 		name, env, helper, gh, want, source string
 		requests                            int32

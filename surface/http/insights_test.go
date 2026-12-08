@@ -16,6 +16,9 @@ import (
 // status field and closed counts in the flow, the throughput and the
 // cycle time; a deleted one doesn't. With sprint, the sprint's report.
 func TestInsights(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir, _ := newBoard(t)
 	b := openKernel(t, dir)

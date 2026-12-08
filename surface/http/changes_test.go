@@ -13,6 +13,9 @@ import (
 // cursor, a write's issue as it is now; a cursor of another boot, gone; a
 // list's 304; a filter's ids.
 func TestSnapshotAndChanges(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir, _ := newBoard(t)
 	a := newAPI(t, dir)
@@ -63,6 +66,9 @@ func TestSnapshotAndChanges(t *testing.T) {
 // they read beside the board: the inbox's read marks, the code's refs. A
 // mark of seen moves the inbox's.
 func TestInboxAndWorkConditional(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir, ids := newBoard(t)
 	on := boardToml + "\n[experimental]\nfeatures = [\"cycle\"]\n"

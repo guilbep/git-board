@@ -35,6 +35,9 @@ type releasesBody struct {
 // cut's draft, and what a deploy refuses. Serial: the fixture sets the
 // git environment.
 func TestReleases(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	_, tools, fx := shiptest.NewRunner(t)
 	if err := os.WriteFile(filepath.Join(fx.App, ".git-board.toml"), []byte(fx.Config(t)), 0o644); err != nil {
 		t.Fatal(err)
@@ -150,6 +153,9 @@ func TestReleases(t *testing.T) {
 // page, not found. A release tag is listed then, with its page (ADR 0024,
 // level 1), and nothing to cut or deploy.
 func TestReleasesOff(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir, _ := newBoard(t)
 	a := newAPI(t, dir)

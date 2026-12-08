@@ -25,6 +25,9 @@ import (
 // questions are answered; nothing the file had is gone; the next check
 // warns of nothing. It swaps app.GitHubAPI, sets GITHUB_TOKEN and chdirs: serial.
 func TestTheCo2Fit(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	ctx := t.Context()
 	dir := t.TempDir()
 	if out, err := exec.Command("git", "-C", dir, "init", "-q").CombinedOutput(); err != nil {

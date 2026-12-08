@@ -72,6 +72,9 @@ func heads(t *testing.T, fx *shiptest.Fixture) []string {
 }
 
 func TestReleaseStatusPrints(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	_, fx := releaseRepo(t)
 	c := first(t, fx)
 	fx.Tag(t, c, "v1.0.0")
@@ -98,6 +101,9 @@ func TestReleaseStatusPrints(t *testing.T) {
 }
 
 func TestDeployDev(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	_, fx := releaseRepo(t)
 	c := first(t, fx)
 	fx.Tag(t, c, "v1.0.0")
@@ -118,6 +124,9 @@ func TestDeployDev(t *testing.T) {
 }
 
 func TestCutNoDeploy(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	_, fx := releaseRepo(t)
 	c := first(t, fx)
 	fx.Tag(t, c, "v1.0.0")
@@ -143,6 +152,9 @@ func TestCutNoDeploy(t *testing.T) {
 // moved, its record made; another flag with it is refused, and a tag that
 // doesn't exist too.
 func TestCutExistingTag(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	_, fx := releaseRepo(t)
 	c := first(t, fx)
 	fx.Tag(t, c, "v1.0.0")
@@ -168,6 +180,9 @@ func TestCutExistingTag(t *testing.T) {
 // Offline, a cut keeps its tag pending, status says so, and the next
 // online cut pushes and finishes it.
 func TestCutOffline(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	_, fx := releaseRepo(t)
 	c := first(t, fx)
 	fx.Tag(t, c, "v1.0.0")
@@ -212,6 +227,9 @@ func TestCutOffline(t *testing.T) {
 }
 
 func TestRollbackNeedsReason(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	releaseRepo(t)
 	_, err := execute(t, []string{"release", "rollback", "prod", "v1.0.0"})
 	if err == nil || err.Error() != "--reason is required" {
@@ -224,6 +242,9 @@ func TestRollbackNeedsReason(t *testing.T) {
 }
 
 func TestAdoptNeedsYes(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	_, fx := releaseRepo(t)
 	c := first(t, fx)
 	fx.Tag(t, c, "v1.0.0")
@@ -249,6 +270,9 @@ func TestAdoptNeedsYes(t *testing.T) {
 }
 
 func TestReleaseNotesAll(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	_, fx := releaseRepo(t)
 	c := first(t, fx)
 	fx.Tag(t, c, "v1.0.0")

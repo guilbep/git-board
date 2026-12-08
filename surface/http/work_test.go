@@ -12,6 +12,9 @@ import (
 // rows, its total and a cursor; group and cursor, a group's next page.
 // The pages put together are the rows unpaged.
 func TestWorkPages(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir, _ := newBoard(t)
 	on := boardToml + "\n[experimental]\nfeatures = [\"cycle\"]\n"

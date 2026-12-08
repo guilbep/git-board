@@ -1,4 +1,4 @@
-.PHONY: help build test test-budget race flow test-pg perf perf-web obs-up obs-down web-e2e lint fmt vet licences ci compat dogfood golden agents install install-latest web-dev web-check web-lint web-build dist docs docs-serve clean
+.PHONY: help build test test-short test-budget ci-full web-e2e-full race flow test-pg perf perf-web obs-up obs-down web-e2e lint fmt vet licences ci compat dogfood golden agents install install-latest web-dev web-check web-lint web-build dist docs docs-serve clean
 
 # The public targets, each with its ## line: a bare make prints them.
 help: ## List the make targets
@@ -10,11 +10,18 @@ build: ## Build every package
 test: ## Run the Go tests
 	go test ./...
 
-# make ci's Go tests: go test ./..., timed. Fails when the run takes over
-# GO_TEST_BUDGET seconds, so a slower suite is seen the day it grows (a
-# cached run takes less). The number is a measured run plus a margin.
+# The Go tests in two sets. A test that takes over half a second starts
+# with `if testing.Short() { t.Skip(...) }`: make ci skips it, make
+# ci-full runs it. Both runs are timed and fail over their budget, so a
+# slower suite is seen the day it grows (a cached run takes less).
+GO_SHORT_BUDGET ?= 30
+test-short: ## Run the short Go tests, failing over GO_SHORT_BUDGET seconds (make ci's)
+	@start=$$(date +%s); go test -short ./... || exit 1; took=$$(( $$(date +%s) - start )); \
+	echo "go test -short ./...: $${took} s, budget $(GO_SHORT_BUDGET) s"; \
+	test $$took -le $(GO_SHORT_BUDGET) || { echo "go test -short ./... took $${took} s, over its budget of $(GO_SHORT_BUDGET) s: mark the slow test (go test -short -json), it then runs in make ci-full"; exit 1; }
+
 GO_TEST_BUDGET ?= 180
-test-budget: ## Run the Go tests, failing over GO_TEST_BUDGET seconds (make ci's)
+test-budget: ## Run all the Go tests, failing over GO_TEST_BUDGET seconds (make ci-full's)
 	@start=$$(date +%s); go test ./... || exit 1; took=$$(( $$(date +%s) - start )); \
 	echo "go test ./...: $${took} s, budget $(GO_TEST_BUDGET) s"; \
 	test $$took -le $(GO_TEST_BUDGET) || { echo "go test ./... took $${took} s, over its budget of $(GO_TEST_BUDGET) s: find the slow package (go test -json), or raise GO_TEST_BUDGET with a reason"; exit 1; }
@@ -43,10 +50,15 @@ lint: vet fmt ## vet, then fmt
 licences: ## Check every licence, Go modules and the web app's packages
 	go test -count=1 -run TestLicences -v ./cmd/git-board/
 
-# Everything CI's test job runs: .github/workflows/ci.yml only sets up Go and
-# Node, then runs this (its e2e job runs web-e2e). The web checks and build come first, in prerequisite order,
-# because the binary embeds web/dist.
-ci: web-check web-build build vet test-budget compat proved ## Everything CI runs, the Go tests without the race detector (make race)
+# make ci is the run a person waits for, before a commit and on a pull
+# request: the web checks and build (the binary embeds web/dist), then
+# Go build, vet, the short tests and gofmt. make ci-full adds the slow
+# tests and the contract with v1: CI runs it on each push to main
+# (.github/workflows/ci.yml), and a release waits for it.
+ci: web-check web-build build vet test-short proved ## The short run, about 20 s: before a commit and on a pull request
+	@test -z "$$(gofmt -l .)" || (echo "gofmt needs to be run on:"; gofmt -l .; exit 1)
+
+ci-full: web-check web-build build vet test-budget compat proved ## Every check, the slow tests too: CI on main, and before a release
 	@test -z "$$(gofmt -l .)" || (echo "gofmt needs to be run on:"; gofmt -l .; exit 1)
 
 # git-board-agents (contrib/board-agents): v1's agents and wtx, out of the
@@ -200,8 +212,11 @@ obs-down: ## Stop Tempo and Grafana
 
 # The browser tests: web/e2e/serve.mjs builds the web app and the binary,
 # then serves throwaway boards, git and Markdown (CONTRIBUTING.md, Workflow).
-web-e2e: web/node_modules ## Run the browser tests (Playwright, web/e2e)
+web-e2e: web/node_modules ## Run the short set of browser tests (Playwright, web/e2e)
 	cd web && npx playwright test
+
+web-e2e-full: web/node_modules ## Run every browser test: CI on main, and before a release
+	cd web && E2E_FULL=1 npx playwright test
 
 web-build: web/node_modules ## Build the web app into web/dist
 	cd web && npm run build

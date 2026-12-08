@@ -13,6 +13,9 @@ import (
 // The gate, as git board verify reads it: off with the cycle off; a check
 // not run, failed, then passed, signed by a signer the base names.
 func TestVerify(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	if _, err := exec.LookPath("ssh-keygen"); err != nil {
 		t.Skip("no ssh-keygen")

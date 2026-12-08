@@ -19,6 +19,9 @@ import (
 // credential helper (faked), never to the file, the answer or the log.
 // It swaps app's doors, so it runs serially.
 func TestForges(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	dir, _ := newBoard(t)
 	var stored []string
 	approve, find := app.ApproveToken, app.FindToken
@@ -191,6 +194,9 @@ func TestLocalRoutes(t *testing.T) {
 // A forge found in the git remotes has no table: PATCH writes one, with
 // the other found ones, so one click makes it read-only.
 func TestForgeFoundMadeReadOnly(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir, _ := newBoard(t)
 	gitRun(t, dir, "remote", "add", "origin", "https://github.com/o/r.git")

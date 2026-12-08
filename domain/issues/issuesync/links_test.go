@@ -9,6 +9,9 @@ import (
 
 // Links holds each project's effective links: the first wins.
 func TestLinks(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s := newStore(t)
 	a, b := must(loadState(s, "example.com/p")), must(loadState(s, "example.com/q"))

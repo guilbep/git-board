@@ -56,6 +56,9 @@ func TestKept(t *testing.T) {
 // GrepFiles answers the same kept or not: kept, a regexp anchored on a
 // literal is matched against the lines one git grep found for it.
 func TestGrepFilesKept(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	ctx := context.Background()
 	dir := t.TempDir()

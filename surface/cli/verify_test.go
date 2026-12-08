@@ -43,6 +43,9 @@ func commitIn(t *testing.T, dir string, files map[string]string) {
 // signers: proven exits 0, a changed file 1, a signer the base doesn't
 // list 1 (even one the commit under test adds), an unknown name 2.
 func TestVerifySuite(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	alice, aliceLine := sshKey(t, "alice")
 	mallory, malloryLine := sshKey(t, "mallory")
 	dir := t.TempDir()

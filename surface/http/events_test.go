@@ -68,6 +68,9 @@ func next(t *testing.T, ch <-chan Event, kind string) Event {
 // A write through the API is told at once, with the page that made it;
 // one made outside, by another process, once the watcher sees it.
 func TestEvents(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir, ids := newBoard(t)
 	a := newAPI(t, dir)
@@ -120,6 +123,9 @@ func TestEvents(t *testing.T) {
 // request's end: on a busy machine the request's observer, which tells it
 // by its page, runs ticks after the write landed.
 func TestWatcherWaitsForAWrite(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir, ids := newBoard(t)
 	a := newAPI(t, dir)
@@ -242,6 +248,9 @@ func TestEventsNoGhostGone(t *testing.T) {
 // the board once: the watcher knows the server's own write (review
 // finding 4).
 func TestEventsConfigOnce(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir, _ := newBoard(t)
 	a := newAPI(t, dir)

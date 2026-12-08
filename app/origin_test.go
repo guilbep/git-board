@@ -15,6 +15,9 @@ import (
 // Two clones number their issues through origin's counter: a push numbers
 // what origin then has, a pull takes the numbers.
 func TestNumbersThroughOrigin(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	origin := filepath.Join(t.TempDir(), "origin.git")
 	if out, err := exec.Command("git", "init", "-q", "--bare", origin).CombinedOutput(); err != nil {
@@ -87,6 +90,9 @@ func TestNumbersThroughOrigin(t *testing.T) {
 // push does once origin started over: origin's counter stays where it is.
 // A fetch and a check refuse too: their counts mean nothing then.
 func TestNumbersRefuseAStartOver(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	origin := filepath.Join(t.TempDir(), "origin.git")
 	if out, err := exec.Command("git", "init", "-q", "--bare", origin).CombinedOutput(); err != nil {
@@ -159,6 +165,9 @@ func TestNumbersRefuseAStartOver(t *testing.T) {
 // The page's fetch on open (GB-42): a remote that does not answer fails
 // within ProbeTimeout, never waited on. Not parallel: it sets ProbeTimeout.
 func TestFetchQuietDoesNotWait(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	origin := filepath.Join(t.TempDir(), "origin.git")
 	dir := filepath.Join(t.TempDir(), "clone")
 	for _, args := range [][]string{{"init", "-q", "--bare", origin}, {"clone", "-q", origin, dir}} {
@@ -191,6 +200,9 @@ func TestFetchQuietDoesNotWait(t *testing.T) {
 // for a fetch: issues and release records to receive and to send (a
 // release left behind went unsaid, 2026-12-04).
 func TestCheckSaysWhatWaits(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	origin := filepath.Join(t.TempDir(), "origin.git")
 	if out, err := exec.Command("git", "init", "-q", "--bare", origin).CombinedOutput(); err != nil {

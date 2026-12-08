@@ -16,6 +16,9 @@ import (
 // none of the forge's changes into it, and makes no new issue of it. Its
 // forge copy, closed already, gets the one note and nothing else.
 func TestDeletedIssueStaysDeleted(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, f := newStore(t), fake.New(key)
 	f.Add(sample())
@@ -144,6 +147,9 @@ func TestDeletedIssueClosesItsCopy(t *testing.T) {
 // A comment pulled, then deleted here, isn't pulled again, even edited on
 // the forge; nor is its text pushed back.
 func TestDeletedCommentStaysDeleted(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, f := newStore(t), fake.New(key)
 	f.Add(sample())
@@ -169,6 +175,9 @@ func TestDeletedCommentStaysDeleted(t *testing.T) {
 // An issue and a comment made here and deleted before a push never go to
 // the forge.
 func TestDeletedBeforePushNeverSent(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, f := newStore(t), fake.New(key)
 	gone, err := CreateIssue(t.Context(), s, NewCreate("a", "Secret", "token=x"))

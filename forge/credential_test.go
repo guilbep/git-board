@@ -12,6 +12,9 @@ import (
 // given up on at CredentialTimeout: no token. Serial: it sets the
 // environment and swaps the timeout.
 func TestCredentialNeverWaits(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	helper := filepath.Join(t.TempDir(), "helper")
 	script := `#!/bin/sh
 [ "$1" = get ] || exit 0
@@ -48,6 +51,9 @@ esac
 // username, as a keychain keeps one; a helper with neither gives none.
 // Serial: it sets the environment.
 func TestCredentialHostOnly(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	helper := filepath.Join(t.TempDir(), "helper")
 	script := `#!/bin/sh
 [ "$1" = get ] || exit 0

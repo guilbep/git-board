@@ -28,6 +28,9 @@ func syncOf(t *testing.T, b *Board) string {
 // synced (ADR 0001, section 2). A's own ref is never forced: a push that
 // doesn't fast-forward is a note of the sync. A pull pushes no proof.
 func TestProofsSync(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	ctx := t.Context()
 	dirA, a := checksRepo(t, "[cycle.checks.good]\nrun = [\"true\"]\n")
@@ -110,6 +113,9 @@ func TestProofsSync(t *testing.T) {
 // A sync with no proof anywhere makes no notes ref and says nothing.
 // With the cycle off, a proof written here stays here.
 func TestProofsSyncSilent(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir, b := checksRepo(t, "[cycle.checks.good]\nrun = [\"true\"]\n")
 	bare := filepath.Join(t.TempDir(), "o.git")
@@ -144,6 +150,9 @@ func TestProofsSyncSilent(t *testing.T) {
 // A run that writes a line pushes this clone's proofs to origin, never
 // forced. With no origin the run passes, and says so in one line.
 func TestRunPushesProofs(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	ctx := t.Context()
 	dir, b := checksRepo(t, "[cycle.checks.good]\nrun = [\"true\"]\n[cycle.tests.slow]\nrun = [\"true\"]\n")

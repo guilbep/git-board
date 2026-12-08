@@ -102,6 +102,9 @@ const planDoc = "---\nissue: 2518\nstatus: %s\n---\n# Plan\n"
 // people, its plan, its branches as lanes, the tests their diffs add,
 // its comments' metadata.
 func TestEvidence(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir, b := co2Board(t)
 	plan := "docs/src/implementation-plans/2518-x.md"
@@ -161,6 +164,9 @@ func TestEvidence(t *testing.T) {
 // are (keptCode): read again, it starts no git; a branch made, or moved,
 // is read at once.
 func TestEvidenceKept(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	dir, b := co2Board(t)
 	id := forgeIssue(t, b, 7, "Kept (#7)")
 	th, err := b.Issues.Show(t.Context(), id)
@@ -204,6 +210,9 @@ func TestEvidenceKept(t *testing.T) {
 // A plan found by the issue's id stays found once the issue has a number
 // (dc39549): a sync numbering the issue lost the plan mid-approval.
 func TestPlanByIDOnceNumbered(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir, b := co2Board(t)
 	id := forgeIssue(t, b, 2520, "Numbered later (#2520)")

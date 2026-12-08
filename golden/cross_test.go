@@ -276,6 +276,9 @@ func noSchema(out []byte) []byte {
 // basic copied in; skipped without a server); and the board they leave
 // reads as v1 read the board its own writes left.
 func TestCrossWrites(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	bin := binary(t)
 	byName := map[string]Board{}

@@ -60,6 +60,9 @@ func ops(t *testing.T, s *Store, id string) []string {
 // Two clones push, pull and merge one entity, as v1's do: a fast-forward,
 // then a merge of two heads, which a push then sends.
 func TestRemote(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	origin := filepath.Join(t.TempDir(), "origin.git")
 	if out, err := exec.Command("git", "init", "-q", "--bare", origin).CombinedOutput(); err != nil {
@@ -126,6 +129,9 @@ func TestRemote(t *testing.T) {
 // --stdin): none per entity unchanged, none per entity moved. It counts
 // processes, not time.
 func TestMergeCost(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	const n = 300
 	s := clone(t, initBare(t))

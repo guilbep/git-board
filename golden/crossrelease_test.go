@@ -22,6 +22,9 @@ var releaseReads = []string{"release", "release notes", "release notes --all", `
 // and the notes read after them as v1 read them after its own. On a
 // checkout of the releases board, the writes, then the reads.
 func TestCrossReleases(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	bin := binary(t)
 	var board Board

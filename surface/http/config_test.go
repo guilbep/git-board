@@ -12,6 +12,9 @@ import (
 // file's version, a dry run that writes nothing, a key git-board doesn't
 // read refused, comments kept.
 func TestConfig(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir, _ := newBoard(t)
 	a := newAPI(t, dir)

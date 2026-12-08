@@ -88,6 +88,9 @@ func TestBadLogins(t *testing.T) {
 // forge's host, with none of the token variables, and the page sends no
 // token. A forge that doesn't exist runs no gh.
 func TestUseGh(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	bin := t.TempDir()
 	rec := filepath.Join(bin, "args")
 	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte("#!/bin/sh\necho \"$* GH_TOKEN=$GH_TOKEN GITHUB_TOKEN=$GITHUB_TOKEN\" >> "+rec+"\n"), 0o700); err != nil {

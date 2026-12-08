@@ -189,6 +189,9 @@ func TestENACTemplateAgreesWithItsLabels(t *testing.T) {
 // GITHUB_TOKEN for github.com, never GH_TOKEN. Serial: it sets the
 // environment and GitHubAPI.
 func TestLabelsThroughTheAdapter(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Setenv("GITHUB_TOKEN", "forge-token")
 	t.Setenv("GH_TOKEN", "gh-token")
 	var mu sync.Mutex

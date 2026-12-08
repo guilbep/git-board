@@ -18,6 +18,9 @@ import (
 // of one issue, an issue that is not, a login known bad and a run going
 // are refused. It swaps app.OpenForge: serial.
 func TestSyncOneIssue(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	dir, ids := newBoard(t)
 	toml := boardToml + "\n[forges.gh]\nkind = \"github\"\nproject = \"o/r\"\nlogin = \"bot\"\nsync = true\n"
 	if err := os.WriteFile(filepath.Join(dir, ".git-board.toml"), []byte(toml), 0o644); err != nil {

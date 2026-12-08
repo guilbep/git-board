@@ -38,6 +38,9 @@ func (r *slowReads) Complete(ctx context.Context, is forge.Issue) (forge.Issue, 
 // a board of a thousand issues no longer waits a thousand round trips in
 // a row.
 func TestPullReadsAhead(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	f := fake.New(key)
 	for i := range 20 {

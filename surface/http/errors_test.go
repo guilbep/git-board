@@ -14,6 +14,9 @@ import (
 // One error shape, whatever went wrong: a code of the fixed list, a
 // sentence, and the request's field when there is one.
 func TestErrorShape(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir, _ := newBoard(t)
 	a := newAPI(t, dir)
@@ -74,6 +77,9 @@ func TestNoIdentity(t *testing.T) {
 // ADR 0013: a request must name this machine; a write must come from
 // this server's own pages, or the dev server's, or no page at all.
 func TestGuard(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir, ids := newBoard(t)
 	a := newAPI(t, dir)

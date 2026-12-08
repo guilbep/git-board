@@ -30,6 +30,9 @@ func TestPageIsCurrent(t *testing.T) {
 
 // A story that names what the code doesn't have is refused, with the step.
 func TestStoriesAreChecked(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	raw, err := os.ReadFile(filepath.Join(root, "docs/spec/flows.json"))
 	if err != nil {

@@ -1,11 +1,9 @@
-# Every pull request, and every push to main: set up Go and Node, then
-# `make ci`, the same run as on a developer's machine (the web app's checks
-# and build, then Go build, vet, test within its time budget, compat,
-# gofmt). The tests run without the race detector: the nightly race job
-# (perf.yml) runs `make race`, and so does the race job here on a push
-# to main. Beside it, the e2e
-# job: `make web-e2e`, the browser tests, with Playwright's Chromium kept
-# in a cache.
+# A pull request runs the short checks, the same as on a developer's
+# machine: `make ci` (the web app's checks and build, then Go build, vet,
+# the short tests, gofmt) and, in the e2e job beside it, `make web-e2e`
+# (the short set of browser tests, Playwright's Chromium kept in a cache).
+# A push to main runs every check: `make ci-full`, `make web-e2e-full`,
+# and `make race` in a job of its own (the nightly perf.yml runs it too).
 # On a pull request, each job first reads the proofs (refs/notes/ci/*,
 # docs/guide/configuration.md, On GitHub): when `git board verify` finds
 # the job's suite (ci, e2e) proven at the commit, against the base
@@ -75,7 +73,9 @@ jobs:
       - if: steps.proof.outputs.proven != 'true'
         env:
           GO_TEST_BUDGET: 900
-        run: make ci
+          GO_SHORT_BUDGET: 120
+        # a pull request: the short run. A push to main: every check.
+        run: make ${{ github.event_name == 'push' && 'ci-full' || 'ci' }}
 
   # The same tests with the race detector, on a push to main alone: a data
   # race is seen minutes after a merge, and a pull request does not wait
@@ -171,7 +171,8 @@ jobs:
         run: node -e "require('@playwright/test').chromium.launch().then(b => b.close())" || npx playwright install-deps chromium
 
       - if: steps.proof.outputs.proven != 'true'
-        run: make web-e2e
+        # a pull request: the short set. A push to main: every file.
+        run: make ${{ github.event_name == 'push' && 'web-e2e-full' || 'web-e2e' }}
 
       - if: failure() && steps.proof.outputs.proven != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

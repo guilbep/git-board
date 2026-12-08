@@ -101,6 +101,9 @@ func ran(t *testing.T, a *api, body map[string]any) Run {
 // through the whole sync, a conflict and its resolution, and where each
 // field lives.
 func TestGithubProjectRoutes(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	a, p := projectAPI(t, true)
 	st := want[projectBody](t, a.do("GET", "/api/github-project", nil), 200)
 	if st.Project != "o/1" || !st.Write || st.Last != nil {

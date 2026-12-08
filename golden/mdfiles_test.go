@@ -20,6 +20,9 @@ import (
 // byte, but for the last write's own times and ids. (Until v0.12 v1
 // rendered the other side, and v2's writes v1's files.)
 func TestMarkdownFiles(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	bin := binary(t)
 	board := markdownBoard(t)
@@ -53,6 +56,9 @@ const renderAll = `comment c82cfa3 -b "the files rendered"`
 // (their times and ids aside, a write's own), the same conflicts told,
 // the same files after.
 func TestMarkdownHandEdits(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	bin := binary(t)
 	board := markdownBoard(t)
@@ -238,6 +244,9 @@ func mapKeys[V any](m map[string]V) []string {
 // renders the files v1 rendered, byte for byte: the generated board
 // (basic holds a pack a folder refuses, as v1 does).
 func TestMarkdownCopy(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	bin := binary(t)
 	var from Board

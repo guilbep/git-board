@@ -80,6 +80,9 @@ func originRepo(t *testing.T, url string) string {
 // lines (testdata/init/v1-*: recorded from 7a546cc's git board init,
 // the forge's URL as FORGE): git-board's init writes and says the same.
 func TestInitFromTheForgeIsV1s(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	enacLabels := readFile(t, "testdata/labels/enac-labels.json")
 	extraLabels := readFile(t, "testdata/init/labels-extra.json")
 	enacProject := readFile(t, "testdata/init/enac-project.json")

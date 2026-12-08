@@ -84,6 +84,9 @@ func run(t *testing.T, args ...string) (string, string, int) {
 
 // The commands, end to end: they chdir (-C), so they run one at a time.
 func TestCommands(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	dir, ids := newBoard(t)
 	t.Chdir(dir) // and back after: -C leaves the process there
 	short := func(i int) string { return string(ids[i][:8]) }
@@ -189,6 +192,9 @@ func TestPrintsForges(t *testing.T) {
 // ls -L prints the forges of the issues it keeps, given after the cut:
 // the same as without -L. It chdirs (-C): serial.
 func TestLsForgesAfterLimit(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	dir := filepath.Join(t.TempDir(), "board")
 	if _, err := boardgen.Git(ctx, dir, boardgen.Options{Issues: 10, Seed: 1, Forge: true, Synced: true}); err != nil {
 		t.Fatal(err)

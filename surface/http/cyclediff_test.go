@@ -11,6 +11,9 @@ import (
 // The Review's two routes: the files with an ETag (304 again), one
 // file's diff, and a path the list does not have refused.
 func TestCycleChangesRoutes(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir, ids := newBoard(t)
 	id := string(ids[1])

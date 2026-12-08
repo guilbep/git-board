@@ -18,6 +18,9 @@ import (
 // The git remotes at once, a whole sync in the background, its steps as
 // progress events, one run at a time; the project's numbers.
 func TestSyncAndRemotes(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir, _ := newBoard(t)
 	origin := filepath.Join(t.TempDir(), "origin.git")
@@ -84,6 +87,9 @@ func TestSyncAndRemotes(t *testing.T) {
 // The page's fetch on open (GB-42): ?quiet=1 says what waits on origin,
 // release records too, and a remote that can't be read fails at once.
 func TestQuietFetch(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir, _ := newBoard(t)
 	origin := filepath.Join(t.TempDir(), "origin.git")
@@ -143,6 +149,9 @@ func TestDatastoreCopy(t *testing.T) {
 // opens is refused, and the clone keeps its board; a good one is kept
 // in the clone's git config, and git is its default: the key unset.
 func TestDatastoreChoose(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir, _ := newBoard(t)
 	a := newAPI(t, dir)
@@ -171,6 +180,9 @@ func TestDatastoreChoose(t *testing.T) {
 // it chooses git again, and from the forges' copy too. From git, "kept"
 // into git is refused.
 func TestDatastoreCopyBack(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir, _ := newBoard(t)
 	a := newAPI(t, dir)
@@ -399,6 +411,9 @@ func TestSyncStop(t *testing.T) {
 // origin's, give makes origin's board this clone's, each with the old
 // board in a bundle, and each refused where the CLI refuses.
 func TestStartOver(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	open := func(dir string) *app.Board {
 		b, err := app.Open(ctx, dir, app.Options{})

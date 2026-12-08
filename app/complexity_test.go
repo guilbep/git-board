@@ -125,6 +125,9 @@ func list(b *Board) func(ctx context.Context) error {
 // not one each; then ls reads no entity and no git object, and a filter
 // on fields or free text neither.
 func TestGuardLs(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	b, gb := guardBoard(t)
 	entities := int64(len(gb.Issues) + len(gb.People))
@@ -156,6 +159,9 @@ func TestGuardLs(t *testing.T) {
 // puts one row; a refresh after another process moved one issue loads
 // and puts that one.
 func TestGuardShowAndWrite(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	b, gb := guardBoard(t)
 	counting(t, list(b)) // the view built
@@ -195,6 +201,9 @@ func TestGuardShowAndWrite(t *testing.T) {
 // plan files and branches in a few git processes, not one each; again,
 // nothing; after a comment, that issue's thread alone.
 func TestGuardWork(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	b, gb := guardBoard(t)
 	counting(t, list(b))

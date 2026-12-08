@@ -11,6 +11,9 @@ import (
 // brings it, /api/board says how many came, and a second server, the
 // board now here, pulls nothing (docs/prd/clone-shows-board.md).
 func TestFirstPull(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	origin, _ := newBoard(t)
 	gitRun(t, origin, "commit", "-q", "--allow-empty", "-m", "init")
@@ -57,6 +60,9 @@ func TestFirstPullUnreadable(t *testing.T) {
 // origin its mark: origin is read, the pull is refused, and the notice
 // says that, with what settles it, not that origin can't be read.
 func TestFirstPullStartedOver(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	origin, _ := newBoard(t)
 	gitRun(t, origin, "commit", "-q", "--allow-empty", "-m", "init")

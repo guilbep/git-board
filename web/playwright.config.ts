@@ -30,6 +30,13 @@ process.env.E2E_CLEAN_PORT = String(base + 10 * workers);
 // one of them by itself: npx playwright test budget.spec.ts --no-deps
 const alone = ['budget.spec.ts', 'interactions.spec.ts'];
 
+// The short set (make web-e2e) leaves out the files that take over 5 s
+// of test time. make web-e2e-full (E2E_FULL=1) runs every file: CI on
+// each push to main. A file named on the command line of
+// the short set that is in this list finds no test: add E2E_FULL=1.
+const slow = ['storm.spec.ts', 'stormlive.spec.ts', 'tabs.spec.ts', 'cycle.spec.ts', 'cyclefinish.spec.ts', 'cyclediff.spec.ts', 'headerwidth.spec.ts', 'releases.spec.ts', 'requests.spec.ts', ...alone];
+const full = !!process.env.E2E_FULL;
+
 export default defineConfig({
   testDir: 'e2e',
   workers,
@@ -39,12 +46,14 @@ export default defineConfig({
   // past it is split or made faster, not given more time.
   globalTimeout: (process.env.CI ? 300 : 120) * 1000,
   use: { baseURL: `http://127.0.0.1:${port}`, browserName: 'chromium' },
-  projects: [
-    // the longest files first, so they don't start last
-    { name: 'long', testMatch: ['storm.spec.ts', 'stormlive.spec.ts'] },
-    { name: 'parallel', testIgnore: ['storm.spec.ts', 'stormlive.spec.ts', ...alone] },
-    { name: 'alone', testMatch: alone, dependencies: ['long', 'parallel'], workers: 1 },
-  ],
+  projects: full
+    ? [
+        // the longest files first, so they don't start last
+        { name: 'long', testMatch: ['storm.spec.ts', 'stormlive.spec.ts'] },
+        { name: 'parallel', testIgnore: ['storm.spec.ts', 'stormlive.spec.ts', ...alone] },
+        { name: 'alone', testMatch: alone, dependencies: ['long', 'parallel'], workers: 1 },
+      ]
+    : [{ name: 'short', testIgnore: slow }],
   webServer: {
     command: 'node e2e/serve.mjs',
     url: `http://127.0.0.1:${base + 9}`, // every set answers

@@ -25,6 +25,9 @@ func ways(fw ...any) Options {
 // A push-only forge takes the issues, and gives nothing back: a sync
 // creates there, and an edit made on it never reaches the board.
 func TestWayPushOnly(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s := newStore(t)
 	c := NewCreate("a", "T", "B")
@@ -53,6 +56,9 @@ func TestWayPushOnly(t *testing.T) {
 // A pull-only forge gives its issues, and takes nothing: a sync pulls
 // from it, and writes to it never, its issue linked or not.
 func TestWayPullOnly(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s := newStore(t)
 	fl := fake.New(key)
@@ -79,6 +85,9 @@ func TestWayPullOnly(t *testing.T) {
 // A push-only forge is pushed to through its link, and a pull run leaves
 // it alone; a pull-only one is pulled from, and a push run leaves it.
 func TestWayRuns(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s := newStore(t)
 	fb, fp, fl := fake.New(key), fake.New(key+"2"), fake.New(key+"3")
@@ -112,6 +121,9 @@ func TestWayRuns(t *testing.T) {
 // A backup equals the board: what was changed there alone is put back
 // at the next sync, and the report counts it.
 func TestWayBackupPutBack(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s := newStore(t)
 	if _, err := CreateIssue(t.Context(), s, NewCreate("a", "T", "B")); err != nil {
@@ -143,6 +155,9 @@ func TestWayBackupPutBack(t *testing.T) {
 // the same issue in the meantime: the run is a sync, the backup's way
 // is push, and push wins.
 func TestWayBackupNeverFeedsTheBoard(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s := newStore(t)
 	if _, err := CreateIssue(t.Context(), s, NewCreate("a", "T", "B")); err != nil {
@@ -171,6 +186,9 @@ func TestWayBackupNeverFeedsTheBoard(t *testing.T) {
 // as on any forge; the records it kept as a backup make it a sync of what
 // changed since, not a first sync.
 func TestWayBackupBecomesBoth(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s := newStore(t)
 	if _, err := CreateIssue(t.Context(), s, NewCreate("a", "T", "B")); err != nil {

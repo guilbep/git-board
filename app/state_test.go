@@ -27,6 +27,9 @@ func actionIDs(s State) []string {
 // A new clone is "new": no file, no identity, no forge, nothing run; its
 // next actions say so, the identity first.
 func TestStateOfANewBoard(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir := t.TempDir()
 	if out, err := exec.Command("git", "-C", dir, "init", "-q").CombinedOutput(); err != nil {

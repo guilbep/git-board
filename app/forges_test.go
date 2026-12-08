@@ -23,6 +23,9 @@ import (
 // A forge run on an open board: what it pushes and pulls is the board's,
 // and ls shows where each issue is.
 func TestSyncForges(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir := t.TempDir()
 	if out, err := exec.Command("git", "-C", dir, "init", "-q").CombinedOutput(); err != nil {
@@ -71,6 +74,9 @@ func TestSyncForges(t *testing.T) {
 // With no [forges] table, the forges are origin's: a local path is none,
 // and a URL naming none is told, with why. None is read on the network.
 func TestForgesFromRemotes(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir := t.TempDir()
 	for _, args := range [][]string{{"init", "-q"}, {"remote", "add", "origin", "/elsewhere/repo.git"},
@@ -189,6 +195,9 @@ func TestSyncForgesRendersMarkdown(t *testing.T) {
 // A check runs on a copy: it says what it would do, and writes nothing,
 // here or on the forge.
 func TestSyncForgesCheck(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir := t.TempDir()
 	if out, err := exec.Command("git", "-C", dir, "init", "-q").CombinedOutput(); err != nil {
@@ -284,6 +293,9 @@ func (c *completes) then(failOn string) []string {
 // the board holding: it reads what changed alone, and pulls it. A check
 // that failed hands nothing on.
 func TestASyncAfterACheckReadsWhatChanged(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir := t.TempDir()
 	if out, err := exec.Command("git", "-C", dir, "init", "-q").CombinedOutput(); err != nil {
@@ -351,6 +363,9 @@ func TestASyncAfterACheckReadsWhatChanged(t *testing.T) {
 // that hears the run's writes (ADR 0021: v1 posted it as a top-level
 // comment); a forge without threads, a counted one, gets none.
 func TestSyncForgesReplies(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir := t.TempDir()
 	if out, err := exec.Command("git", "-C", dir, "init", "-q").CombinedOutput(); err != nil {
@@ -405,6 +420,9 @@ type flat struct{ forge.Forge }
 // A board that publishes binaries publishes its records on a forge push,
 // as releases of their tags; a dry run hears it and writes none.
 func TestSyncForgesPublishesReleases(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir := t.TempDir()
 	for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"-c", "user.name=a", "-c", "user.email=a@x", "commit", "-q", "--allow-empty", "-m", "start"}, {"tag", "v1.0.0"}} {

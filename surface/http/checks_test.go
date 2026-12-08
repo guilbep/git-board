@@ -16,6 +16,9 @@ import (
 // a signing key; then 202 at once, a checks event per check and one at
 // the end, and the gate reads the signed results at the branch's head.
 func TestRunChecks(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	if _, err := exec.LookPath("ssh-keygen"); err != nil {
 		t.Skip("no ssh-keygen")

@@ -43,6 +43,9 @@ func draft(t *testing.T, r *ship.Runner, final bool) ship.Draft {
 }
 
 func TestDraftProposesPatchAndRC(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	r, _, fx := shiptest.NewRunner(t)
 	first := released(t, fx)
@@ -92,6 +95,9 @@ func TestDraftProposesPatchAndRC(t *testing.T) {
 }
 
 func TestDraftFeatIsMinor(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	r, tools, fx := shiptest.NewRunner(t)
 	released(t, fx)
@@ -128,6 +134,9 @@ func TestDraftFeatIsMinor(t *testing.T) {
 
 // Apps with no environment between dev and the last skip the rc.
 func TestDraftWithoutCandidatesIsFinal(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	r, _, fx := shiptest.NewRunner(t, "dev", "prod")
 	first := shiptest.Git(t, fx.App, "rev-list", "--max-parents=0", "HEAD")
@@ -142,6 +151,9 @@ func TestDraftWithoutCandidatesIsFinal(t *testing.T) {
 // A release carries the issues merged since the final before its version:
 // a final on its candidate's commit carries the candidate's, not none.
 func TestIssuesOfARelease(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	r, _, fx := shiptest.NewRunner(t)
 	m := shipped(t, r, fx)

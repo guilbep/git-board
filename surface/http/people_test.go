@@ -23,6 +23,9 @@ import (
 // the one whose id sorts first, in every list; "the same person" joins
 // two by their accounts and names them; an account removed parts them.
 func TestPeopleAccounts(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	asked := 0
 	hub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		asked++

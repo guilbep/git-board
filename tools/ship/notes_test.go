@@ -10,6 +10,9 @@ import (
 )
 
 func TestNotesFinalsNewestFirst(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	r, _, fx := shiptest.NewRunner(t)
 	shipped(t, r, fx)
@@ -31,6 +34,9 @@ func TestNotesFinalsNewestFirst(t *testing.T) {
 }
 
 func TestYankPushes(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	r, _, fx := shiptest.NewRunner(t)
 	shipped(t, r, fx)
@@ -55,6 +61,9 @@ func TestYankPushes(t *testing.T) {
 }
 
 func TestSetNotesPushes(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	r, _, fx := shiptest.NewRunner(t)
 	shipped(t, r, fx)
@@ -75,6 +84,9 @@ func TestSetNotesPushes(t *testing.T) {
 }
 
 func TestCommentPushes(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	r, _, fx := shiptest.NewRunner(t)
 	shipped(t, r, fx)
