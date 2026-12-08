@@ -1,1 +1,1 @@
-{"clock":4,"ops":[{"kind":"comment","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796718970,"data":{"body":"The audit is done. Each loss has an issue with the label v1-loss, a priority, and a recommendation in two labels (moscow-must, moscow-should, moscow-could or moscow-wont, and rec-go or rec-no-go). The owner decides which stay."}}]}
+{"clock":5,"ops":[{"kind":"change-labels","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796718970,"data":{"add":["status:done"],"remove":["status:in-progress"]}}]}
