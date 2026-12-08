@@ -73,8 +73,9 @@
       </template>
       <ul v-else-if="kind === 5 && commits.length" class="gb-cyc-commits" aria-label="The branch's commits">
         <li v-for="k in commits" :key="k.sha">
-          <code>{{ short(k.sha) }}</code> {{ k.subject }}
+          <button type="button" class="gb-linkbtn gb-mono" :aria-expanded="shownCommit === k.sha" :aria-label="`The changes of ${short(k.sha)}: ${k.subject}`" @click="shownCommit = shownCommit === k.sha ? '' : k.sha">{{ short(k.sha) }}</button> {{ k.subject }}
           <span class="gb-cyc-lines"><span aria-hidden="true">+{{ k.added }} −{{ k.removed }}</span><span class="visually-hidden">{{ linesLabel(k.added, k.removed) }}</span></span>
+          <ChangesView v-if="shownCommit === k.sha" :id="id" :commit="k.sha" class="gb-cyc-diff" />
         </li>
       </ul>
       <ul v-else-if="kind === 6 && pr?.reviews?.length" class="gb-cyc-criteria" aria-label="The reviews">
@@ -84,6 +85,8 @@
         <li v-for="r in ev.runs ?? []" :key="'run' + r.at">Run by {{ r.by }}<template v-if="r.commit"> at <code>{{ short(r.commit) }}</code></template> on {{ day(r.at) }}</li>
         <li v-for="o in signoffs" :key="'so' + o.at">{{ o.status }} signed off by {{ o.by }} on {{ day(o.at) }}<template v-if="o.why">: {{ o.why }}</template></li>
       </ul>
+      <!-- the change to review: the branch's files, each file's diff on a click -->
+      <ChangesView v-if="kind === 6 && ev.head" :id="id" :focus="focus" class="gb-cyc-diff" />
       <!-- the last verdict on the whole change, and what moved since -->
       <template v-if="kind === 6 && lastRev">
         <p data-testid="cycle-last-review">{{ reviewLine(lastRev, day(lastRev.at)) }}</p>
@@ -187,6 +190,7 @@
       </form>
       <form v-else-if="c.kind === 'review'" class="gb-cyc-form" aria-label="Review" @submit.prevent="review">
         <p v-if="lastRev">Review again: your verdict replaces the last one.</p>
+        <p class="gb-hint" data-testid="review-records">An approval records your name, your line and the commit it reads{{ ev.head ? ` (${short(ev.head)})` : '' }}, as a comment on this issue. The sync takes it to the pull request.</p>
         <textarea v-model="text" class="epfl-input" rows="2" aria-label="Your review" placeholder="Explain the change in one line to approve it, or say what to change" />
         <div class="gb-cyc-actions">
           <select v-model="reviewState" class="epfl-input gb-cyc-select" aria-label="Your verdict">
@@ -231,9 +235,10 @@ import { onLive } from '@/live';
 import type { Cycle, CycleActBody } from '@/api/cycletypes';
 import type { IssueEvent } from '@/api/types';
 import { cells, controls, criteria, criteriaHow as criteriaHowOf, failed, forgeName, held, kindAt, lastReview, reviewLine, needsUpdate, noteStep, prLine, ranAtHead, reason, returnMoved, riskBy, short, testRule } from '@/cycleact';
-import { STEPS, linesLabel, listOf } from '@/cycle';
+import { STEPS, kindOf, linesLabel, listOf } from '@/cycle';
 import { safeHref } from '@/links';
 import GbIcon from '@/components/GbIcon.vue';
+import ChangesView from '@/components/ChangesView.vue';
 
 const props = defineProps<{ id: string; cycle: Cycle; events?: IssueEvent[] }>();
 const emit = defineEmits<{ changed: [cycle: Cycle]; reload: [] }>();
@@ -257,6 +262,16 @@ const acting = computed(() => shownId.value === props.cycle.at);
 const kind = computed(() => kindAt(props.cycle, shownId.value));
 const passed = computed(() => (shown.value ? reason(props.cycle, shown.value) : ''));
 const view = (id: string) => (viewing.value = id === props.cycle.at ? '' : id);
+// the commit of the Code record whose changes show, '' for none
+const shownCommit = ref('');
+// a line comment's file and line, from the conversation: the Review record opens on it
+const focus = ref<{ path: string; line: string } | null>(null);
+function showLine(path: string, line: number, side: 'old' | 'new' = 'new') {
+  const review = listOf(props.cycle.stages).find((s) => kindOf(s) === 6);
+  if (review) view(review.id);
+  focus.value = { path, line: `${side}:${line}` };
+}
+defineExpose({ showLine });
 const noteAt = computed(() => noteStep(props.cycle));
 const riskSet = computed(() => riskBy(props.events, risk.value));
 const signoffs = computed(() => {
@@ -395,6 +410,7 @@ function startEdit() {
 .gb-cyc-gate { color: var(--fg-muted); }
 .gb-cyc-lanes, .gb-cyc-checks, .gb-cyc-criteria { margin: 0; padding-left: 1.25rem; }
 .gb-cyc-commits { margin: 0; padding-left: 1.25rem; }
+.gb-cyc-diff { margin-top: var(--space-2); }
 .gb-cyc-lines { margin-left: .25rem; color: var(--fg-muted); font-variant-numeric: tabular-nums; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .gb-cyc-checks .is-failure { color: var(--danger, #b51f1f); }

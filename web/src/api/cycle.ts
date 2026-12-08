@@ -3,6 +3,7 @@
 // rows. Off, each answers 404 experimental.
 import { enc, get, send } from './http.ts';
 import type { Cycle, CycleActBody, CycleStages, WorkGroups } from './cycletypes.ts';
+import type { Changes, FileDiff } from '../diff.ts';
 
 type Read = Cycle & { evidence: Cycle['evidence'] & { stages?: CycleStages } };
 // the server keeps the stages in the evidence; the page reads them beside
@@ -23,3 +24,12 @@ export async function getWork(who: 'me' | 'team'): Promise<WorkGroups> {
   const g = await get<WorkGroups>('/api/cycle', { query: { who: who === 'team' ? 'team' : undefined } });
   return { needs: g.needs ?? [], waiting: g.waiting ?? [] };
 }
+
+// The Review's changes: the files the issue's branch changed since it
+// left its base, or one of its commits alone; then one file's diff, on a
+// click. The server answers 304 to a second read of the same range.
+export const getBranchChanges = (id: string, commit?: string): Promise<Changes> =>
+  get<Changes>(`/api/issues/${enc(id)}/cycle/changes`, { query: { commit } });
+
+export const getFileDiff = (id: string, path: string, commit?: string): Promise<FileDiff> =>
+  get<FileDiff>(`/api/issues/${enc(id)}/cycle/changes/file`, { query: { path, commit } });

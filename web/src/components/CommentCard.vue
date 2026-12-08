@@ -61,7 +61,7 @@
     </div>
     <template v-else>
       <div v-if="review?.path" class="gb-comment-anchor">
-        <button type="button" class="gb-comment-line gb-mono" @click="emit('line', review.path)">{{ review.path }}:{{ review.line }}</button>
+        <button type="button" class="gb-comment-line gb-mono" :aria-label="`Show ${review.path} at line ${review.line} in the diff`" @click="emit('line', review.path, review.line ?? 0, review.side ?? 'new')">{{ review.path }}:{{ review.line }}</button>
         <span v-if="review.outdated" class="gb-tag">outdated</span>
         <span v-if="review.resolved" class="gb-tag">resolved</span>
         <pre v-if="review.text" class="gb-mono gb-comment-quote">{{ review.text }}</pre>
@@ -99,7 +99,7 @@ const props = defineProps<{
   plain?: boolean; // the classic page: no description versions, no step chip
   hint?: string | undefined; // a line beside the editor: where the cycle reads the criteria
 }>();
-const emit = defineEmits<{ ref: [n: string, event: MouseEvent]; line: [path: string]; anchor: [] }>();
+const emit = defineEmits<{ ref: [n: string, event: MouseEvent]; line: [path: string, line: number, side: 'old' | 'new']; anchor: [] }>();
 
 const uid = useId();
 const editing = ref(false);

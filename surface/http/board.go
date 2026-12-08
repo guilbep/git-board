@@ -116,6 +116,8 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/export/markdown", exportMarkdown)
 	mux.HandleFunc("POST /api/uploads", s.upload)
 	Route(mux, "GET /api/issues/{id}/cycle", issueCycle)
+	Route(mux, "GET /api/issues/{id}/cycle/changes", cycleChanges)
+	Route(mux, "GET /api/issues/{id}/cycle/changes/file", cycleFileDiff)
 	// update-branch and push-branch run git in a checkout of this machine
 	// (its hooks too): on loopback alone (cycleAct). The other actions
 	// answer anywhere.
