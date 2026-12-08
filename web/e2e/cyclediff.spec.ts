@@ -1,6 +1,6 @@
 // The Review's diff (e3e5a5a): the files the issue's branch changed,
 // with their counts, a file's diff on a click, a commit's own changes,
-// no diff asked for before a click, and no sideways scroll at 360 px.
+// no changes and no diff asked for before a click, and no sideways scroll at 360 px.
 import { expect, test, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
@@ -41,32 +41,48 @@ function diffAsks(page: Page): string[] {
   return asked;
 }
 
-test('the Review record lists the files with their counts, and a click shows a file’s diff', async ({ page, request }) => {
+test('at Review, the page asks for no changes on open, then the list on a click, then one diff per file', async ({ page, request }) => {
   const errs = errors(page);
   await identity(request);
-  const made = await issue(request, 'E2E diff files', ['status=in-progress']);
-  branch(`feat/${made.id.slice(0, 7)}-diff`);
-  const lists: string[] = [];
-  page.on('request', (r) => r.url().includes('/cycle/changes') && !r.url().includes('/file') && lists.push(r.url()));
-  const files = diffAsks(page);
-  await page.goto(`/#/issues/${made.id}`);
-  const panel = page.getByRole('region', { name: 'The cycle' });
-  await expect(panel.getByText(/Step 5 · Code/)).toBeVisible();
-  // the page asks for no changes and no diff on open
-  expect(lists).toEqual([]);
-  await panel.getByRole('button', { name: /^6 Review$/ }).click();
-  const nav = panel.getByRole('navigation', { name: 'The files' });
-  await expect(nav.getByRole('button', { name: /diffcase\.go\s*\+5\s*−0/ })).toBeVisible();
-  await expect(nav.getByRole('button', { name: /diffcase_test\.go\s*\+1\s*−0/ })).toBeVisible();
-  await expect(panel.getByTestId('changes-bar')).toContainText('2 files, +6 −0');
-  expect(lists).toHaveLength(1);
-  expect(files).toEqual([]); // no diff before a click
-  await nav.getByRole('button', { name: /diffcase\.go/ }).first().click();
-  await expect(nav.getByRole('button', { name: /^diffcase\.go/ })).toHaveAttribute('aria-current', 'true');
-  const diff = panel.getByRole('region', { name: 'The diff of diffcase.go' });
-  await expect(diff.locator('[data-line="new:3"]')).toContainText('const A = 1');
-  await expect(diff.locator('[data-line="new:3"]')).toHaveClass(/gb-df-radd/);
-  expect(files).toHaveLength(1);
+  const before = (await (await request.get('/api/config')).json()) as { text: string; version: string };
+  const statuses = ['backlog', 'ready', 'in-progress', 'in-review', 'qa', 'done'];
+  const on = await request.patch('/api/config', { data: { set: { 'fields.status.options': statuses } }, headers: { 'If-Match': `"${before.version}"` } });
+  expect(on.ok(), await on.text()).toBeTruthy();
+  try {
+    const made = await issue(request, 'E2E diff files', ['status=in-review']);
+    branch(`feat/${made.id.slice(0, 7)}-diff`);
+    const lists: string[] = [];
+    page.on('request', (r) => r.url().includes('/cycle/changes') && !r.url().includes('/file') && lists.push(r.url()));
+    const files = diffAsks(page);
+    await page.goto(`/#/issues/${made.id}`);
+    const panel = page.getByRole('region', { name: 'The cycle' });
+    await expect(panel.getByText(/Step 6 · Review/)).toBeVisible();
+    const show = panel.getByRole('button', { name: 'Show the changes' });
+    await expect(show).toBeVisible();
+    // the page asks for no changes and no diff on open, at Review too
+    expect(lists).toEqual([]);
+    await show.click();
+    const nav = panel.getByRole('navigation', { name: 'The files' });
+    await expect(nav.getByRole('button', { name: /diffcase\.go\s*\+5\s*−0/ })).toBeVisible();
+    await expect(nav.getByRole('button', { name: /diffcase_test\.go\s*\+1\s*−0/ })).toBeVisible();
+    await expect(panel.getByTestId('changes-bar')).toContainText('2 files, +6 −0');
+    expect(lists).toHaveLength(1);
+    expect(files).toEqual([]); // no diff before a click
+    await nav.getByRole('button', { name: /^diffcase\.go/ }).click();
+    await expect(nav.getByRole('button', { name: /^diffcase\.go/ })).toHaveAttribute('aria-current', 'true');
+    const diff = panel.getByRole('region', { name: 'The diff of diffcase.go' });
+    await expect(diff.locator('[data-line="new:3"]')).toContainText('const A = 1');
+    await expect(diff.locator('[data-line="new:3"]')).toHaveClass(/gb-df-radd/);
+    expect(files).toHaveLength(1);
+    await nav.getByRole('button', { name: /^diffcase_test\.go/ }).click();
+    await expect(panel.getByRole('region', { name: 'The diff of diffcase_test.go' })).toBeVisible();
+    expect(files).toHaveLength(2);
+    expect(lists).toHaveLength(1);
+  } finally {
+    const now = (await (await request.get('/api/config')).json()) as { version: string };
+    const back = await request.put('/api/config', { data: { text: before.text }, headers: { 'If-Match': `"${now.version}"` } });
+    expect(back.ok(), await back.text()).toBeTruthy();
+  }
   expect(errs).toEqual([]);
 });
 
@@ -96,6 +112,7 @@ test('at 360 px wide, an open diff scrolls inside its box and the page does not 
   await page.goto(`/#/issues/${made.id}`);
   const panel = page.getByRole('region', { name: 'The cycle' });
   await panel.getByRole('button', { name: /^6 Review$/ }).click();
+  await panel.getByRole('button', { name: 'Show the changes' }).click();
   await panel.getByRole('navigation', { name: 'The files' }).getByRole('button', { name: /^diffcase\.go/ }).click();
   await expect(panel.locator('[data-line="new:5"]')).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

@@ -1,11 +1,13 @@
 <!-- The Review's changes (version 1's CycleReview, read only): the files
      the issue's branch changed since it left its base, or one commit's,
      grouped To review, Large and Generated, beside the diff of the file
-     picked. The list is read when this shows; a file's diff only on its
-     click. -->
+     picked. The list is read on a click on Show the changes (or at once
+     for a commit or a line comment, which are clicks already); a file's
+     diff only on its click. -->
 <template>
   <div class="gb-ch" role="group" :aria-label="commit ? `The changes of ${short(commit)}` : 'The changes'">
-    <p v-if="error" class="gb-hint" role="alert"><b>The changes did not load.</b> {{ error }}</p>
+    <p v-if="!asked" class="gb-hint">The files the branch changed, and their diffs. <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" @click="asked = true">Show the changes</button></p>
+    <p v-else-if="error" class="gb-hint" role="alert"><b>The changes did not load.</b> {{ error }}</p>
     <p v-else-if="!changes" class="gb-hint" role="status">Reading the changes…</p>
     <template v-else>
       <p class="gb-ch-bar" data-testid="changes-bar">
@@ -55,7 +57,10 @@ const props = defineProps<{
 const changes = ref<Changes | null>(null);
 const error = ref('');
 const open = ref(''); // the file shown: none until a click
+// no request before a click: a commit and a line comment come from one
+const asked = ref(!!props.commit || !!props.focus);
 async function load() {
+  if (!asked.value) return;
   const [id, commit] = [props.id, props.commit];
   changes.value = null;
   error.value = '';
@@ -66,8 +71,16 @@ async function load() {
     error.value = message(e);
   }
 }
-watch([() => props.id, () => props.commit], load, { immediate: true });
-watch(() => props.focus, (f) => f && (open.value = f.path), { immediate: true });
+watch([() => props.id, () => props.commit, asked], load, { immediate: true });
+watch(
+  () => props.focus,
+  (f) => {
+    if (!f) return;
+    open.value = f.path;
+    asked.value = true;
+  },
+  { immediate: true },
+);
 
 const grouped = computed(() => groups(changes.value?.files ?? []));
 const sum = computed(() => total(changes.value?.files ?? []));
