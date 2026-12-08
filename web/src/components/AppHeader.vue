@@ -350,10 +350,13 @@ onMounted(() => {
   .gb-search-label, .gb-search-go .gb-search-key { display: none; }
 }
 
-/* Narrower still, down to where the nav takes its own row: the chip keeps
-   its count and drops its words (its title says them). */
+/* Narrower still, down to where the nav takes its own row: the chip is
+   its count alone (its title says the words). */
 @media (max-width: 63.99rem) {
-  .app-setup-more, .app-login-kind { display: none; }
+  .app-setup-more, .app-setup-lead, .app-login-kind { display: none; }
+  /* a new board's chip ran under the Settings cog with wider fonts
+     (Linux, 780 to 960 px): the empty tip slot gives its padding back */
+  .app-tip:empty { padding: 0; }
 }
 
 /* Under 960 px the repository's name leaves the row: the browser's tab
@@ -362,10 +365,12 @@ onMounted(() => {
   .app-name { display: none; }
 }
 
-/* The last 64 px before the nav's own row: the chip is its count alone,
+/* The last 64 px before the nav's own row: the right side tightens,
    and the ? key goes, as on a phone (the ? key of the keyboard still works). */
 @media (max-width: 51.99rem) {
-  .app-setup-lead, .gb-search-help { display: none; }
+  .gb-search-help { display: none; }
+  .app-right { gap: .375rem; }
+  .app-header .epfl-nav { margin-left: 1.5rem; }
 }
 
 @media (max-width: 47.99rem) {
