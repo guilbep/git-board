@@ -21,7 +21,7 @@ test-budget: ## Run the Go tests, failing over GO_TEST_BUDGET seconds (make ci's
 
 # The race detector makes the run 2 to 3 times slower: CI's nightly
 # (.github/workflows/perf.yml) runs it, make ci does not.
-race: ## Run the Go tests with the race detector (the nightly's)
+race: ## Run the Go tests with the race detector (CI runs it on main and at night)
 	go test -race ./...
 
 test-pg: ## Run the PostgreSQL tests: the datastore, the view and the golden board on it (needs GIT_BOARD_TEST_POSTGRES)

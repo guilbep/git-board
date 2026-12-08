@@ -62,7 +62,7 @@ make dogfood DIR=<repo> # a real board read by v1 (V1_REF) and by git-board, eve
 make perf    # the timed budgets on 5,000 and 20,000 issues (testdata/perf/budgets.txt)
 make agents  # build and test contrib/board-agents, its own module
 make ci      # the web app's checks and build, then build, vet, test (in its time budget), compat, gofmt: what CI runs
-make race    # the Go tests with the race detector: CI's nightly job, not make ci
+make race    # the Go tests with the race detector: CI runs it on each push to main and at night, not in make ci
 make install # the web app built, then go install the git-board binary
 make install-latest # the latest release's binary instead, web app inside
 make dist    # a release's archives, in dist/
