@@ -64,6 +64,9 @@ func TestConformance(t *testing.T) {
 // short is not read, nor counted in the version, and a write on the
 // version without it lands after it ends.
 func TestPackBeingAppendedIsLeftOut(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s := open(t)
 	v1, err := s.Add(ctx, "issue", storetest.ID(1), storetest.Pack(1), "")
@@ -160,6 +163,9 @@ func TestHandEditWithoutLastLineFeed(t *testing.T) {
 // of one clock; the next write's clock is one more; a line twice is
 // one pack.
 func TestUnionMerge(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir := t.TempDir()
 	git := func(args ...string) string {
@@ -266,6 +272,9 @@ func TestStaleLockTakenOver(t *testing.T) {
 
 // The counter is written on the default branch alone, and outside git.
 func TestCounter(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s := open(t) // outside any checkout: writes
 	if v, _, err := s.Count(ctx); v != nil || err != nil {
@@ -316,6 +325,9 @@ func TestCounter(t *testing.T) {
 // the next process, once its file has settled a second; a file written
 // again since, its size and its mtime as they were, is hashed again.
 func TestVersionsKept(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir, folder := filepath.Join(t.TempDir(), "issues"), t.TempDir()
 	s, err := Open(dir, folder)

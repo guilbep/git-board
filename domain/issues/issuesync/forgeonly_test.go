@@ -15,6 +15,9 @@ import (
 // machine's copy does the same. Without ForgeOnly, a marker naming an id
 // that isn't here is skipped, waiting for its fetch.
 func TestForgeOnlyPullsMarkedTextAsNew(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	f := fake.New(key)
 	first := newStore(t)
@@ -73,6 +76,9 @@ func TestForgeOnlyPullsMarkedTextAsNew(t *testing.T) {
 // a sync says how many wait. A second sync writes nothing and adopts nothing
 // twice.
 func TestAdoptBeforePullsMarkedTextAsNew(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	f := fake.New(key)
 	first := newStore(t)
@@ -132,6 +138,9 @@ func TestAdoptBeforePullsMarkedTextAsNew(t *testing.T) {
 // marked comment whose id is not here is adopted when it is older than
 // AdoptBefore, and waits when it is as old.
 func TestStartOverPullsForgeBornIssuesWhole(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	f := fake.New(key)
 	f.Add(forge.Issue{Author: ann(), Title: "from the forge", Body: "B"})

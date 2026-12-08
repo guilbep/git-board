@@ -243,6 +243,9 @@ func TestConflict(t *testing.T) {
 // A write reads only the files that changed since they were written or
 // read; a process of its own too, from what the folder's state keeps.
 func TestReadsOnlyWhatChanged(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	b := newBoard(t)
 	var ids []string

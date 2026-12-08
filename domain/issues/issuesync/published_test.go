@@ -39,6 +39,9 @@ func edited(t *testing.T, opt Options) (*kernel.Board, *fake.Forge, *Issue) {
 
 // A body pushed gets its note, after the edit.
 func TestPublishedNote(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, f, is := edited(t, published())
 	if _, err := Sync(t.Context(), s, published(), f); err != nil {
@@ -61,6 +64,9 @@ func TestPublishedNote(t *testing.T) {
 // The note is posted once: on the next run, and after a crash between
 // posting it and recording it. It never becomes a comment.
 func TestPublishedOnce(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, f, _ := edited(t, published())
 	f.After(func(w fake.Write) error {
@@ -88,6 +94,9 @@ func TestPublishedOnce(t *testing.T) {
 
 // No note for a body the push doesn't change, nor without Published.
 func TestPublishedNotWithoutAChange(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, f, _ := edited(t, Options{})
 	if _, err := Sync(t.Context(), s, Options{}, f); err != nil {

@@ -95,6 +95,9 @@ func (fr *fakeRun) editComment(change func(string) string) {
 
 // A comment's marker carries its keys; a second run changes nothing.
 func TestMarkerKeys(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	fr, is := commented(t, keyed(), map[string]string{"step": "7", "anchor": "body@v1/expected#3"})
 	want := "<!-- git-board comment " + is.Comments[0].ID + " step=7 anchor=body@v1/expected#3 -->"
@@ -112,6 +115,9 @@ func TestMarkerKeys(t *testing.T) {
 // A crash between posting a keyed comment and recording it: the next run
 // finds it by its marker and posts it once.
 func TestMarkerKeysAfterACrash(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, f := newStore(t), fake.New(key)
 	is, err := CreateIssue(t.Context(), s, NewCreate("a", "T", "B"))
@@ -144,6 +150,9 @@ func TestMarkerKeysAfterACrash(t *testing.T) {
 
 // A metadata change alone edits the forge comment's marker, once.
 func TestKeysFollowMeta(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	fr, is := commented(t, keyed(), map[string]string{"step": "1", "anchor": "body@v1/expected"})
 	c := is.Comments[0]
@@ -163,6 +172,9 @@ func TestKeysFollowMeta(t *testing.T) {
 
 // The forge edits the keys in a comment sync posted: the pull sets them.
 func TestForgeEditRestores(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	fr, _ := commented(t, keyed(), map[string]string{"step": "1", "anchor": "body@v1/expected"})
 	fr.editComment(func(b string) string { return strings.Replace(b, " -->", " resolved=v2 -->", 1) })
@@ -182,6 +194,9 @@ func TestForgeEditRestores(t *testing.T) {
 // The forge deletes the marker: the comment is the forge's text, its anchor
 // cleared as Restore says.
 func TestMarkerDeletedOnTheForge(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	fr, _ := commented(t, keyed(), map[string]string{"step": "1", "anchor": "body@v1/expected"})
 	fr.editComment(func(b string) string { return "the question, edited there" })
@@ -197,6 +212,9 @@ func TestMarkerDeletedOnTheForge(t *testing.T) {
 
 // Another account's text ending with a git-board marker and keys is text.
 func TestStrangerKeysAreText(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, f := newStore(t), fake.New(key)
 	one := sample()

@@ -63,6 +63,9 @@ func checksRepo(t *testing.T, toml string) (string, *Board) {
 // failing one FAILED, in Verify's words; a second run skips the proven
 // one and runs the failed one again.
 func TestRunChecks(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	ctx := t.Context()
 	_, b := checksRepo(t, "[cycle.checks.good]\nrun = [\"true\"]\n[cycle.checks.bad]\nrun = [\"false\"]\n[cycle.checks.forge]\nrun = [\"true\"]\nwhere = \"ci\"\n")
@@ -103,6 +106,9 @@ func TestRunChecks(t *testing.T) {
 // A run cut short leaves no checkout behind, and nothing for git
 // worktree prune to clean.
 func TestRunChecksCancelled(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	// cut once the check runs, not by the clock: the checkout is made
 	marker := filepath.Join(t.TempDir(), "started")
@@ -139,6 +145,9 @@ func TestRunChecksCancelled(t *testing.T) {
 // The suites beside the checks in the cycle's read: each [cycle.tests.*]
 // with its verdict and signer at the head, a where = "ci" one marked.
 func TestCycleSuites(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	ctx := t.Context()
 	dir, b := checksRepo(t, "[cycle.checks.ok]\nrun = [\"true\"]\n[cycle.tests.ci]\nrun = [\"true\"]\n[cycle.tests.e2e]\nrun = [\"true\"]\n[cycle.tests.forge]\nrun = [\"true\"]\nwhere = \"ci\"\n")

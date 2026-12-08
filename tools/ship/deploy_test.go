@@ -60,6 +60,9 @@ func dropImage(t *testing.T, fx *shiptest.Fixture, target int, env, name string)
 }
 
 func TestDeployBuildsOnceAndCopies(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	r, tools, fx := shiptest.NewRunner(t)
 	adopt(t, fx, "dev")
@@ -158,6 +161,9 @@ func TestDeployBuildsOnceAndCopies(t *testing.T) {
 }
 
 func TestEnsureImageRebuildsOnWrongRevision(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	r, tools, fx := shiptest.NewRunner(t)
 	adopt(t, fx, "dev")
@@ -184,6 +190,9 @@ func TestEnsureImageRebuildsOnWrongRevision(t *testing.T) {
 }
 
 func TestDeployRefusesOlder(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	r, tools, fx := shiptest.NewRunner(t)
 	c1 := fx.Commit(t, "one")
@@ -205,6 +214,9 @@ func TestDeployRefusesOlder(t *testing.T) {
 
 // A hotfix may leave the line an environment runs, except the last one's.
 func TestDeployHotfixOnlyBeforeLast(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	r, _, fx := shiptest.NewRunner(t)
 	c1 := fx.Commit(t, "one")
@@ -224,6 +236,9 @@ func TestDeployHotfixOnlyBeforeLast(t *testing.T) {
 }
 
 func TestDeployRefusesNotAdopted(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	r, tools, fx := shiptest.NewRunner(t)
 	first := shiptest.Git(t, fx.App, "rev-parse", "HEAD")
@@ -242,6 +257,9 @@ func TestDeployRefusesNotAdopted(t *testing.T) {
 }
 
 func TestDeployFinishesSplitEnvironment(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	r, _, fx := shiptest.NewRunner(t)
 	adopt(t, fx, "prod")
@@ -267,6 +285,9 @@ func TestDeployFinishesSplitEnvironment(t *testing.T) {
 }
 
 func TestScanStopsDeploy(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	r, tools, fx := shiptest.NewRunner(t)
 	first := adopt(t, fx, "dev")
@@ -302,6 +323,9 @@ func TestScanStopsDeploy(t *testing.T) {
 // goes only to the registries whose overlays list it (built on the first);
 // an image no target of the environment lists is an error.
 func TestDeployOnlyImagesInTheOverlay(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	r, tools, fx := shiptest.NewRunner(t)
 	dropImage(t, fx, 1, "dev", "quay.test/app/frontend")
@@ -359,6 +383,9 @@ func record(t *testing.T, r *ship.Runner, tools *shiptest.Tools, c string, chart
 // R15: a commit's release record has its digests; a record without a chart
 // (a release from before git-board) leaves the chart as it is.
 func TestDeployUsesRecordedDigests(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	r, tools, fx := shiptest.NewRunner(t)
 	adopt(t, fx, "stage")
@@ -403,6 +430,9 @@ func TestDeployUsesRecordedDigests(t *testing.T) {
 }
 
 func TestDeployFollowed(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	r, _, fx := shiptest.NewRunner(t)
 	first := adopt(t, fx, "dev")
@@ -426,6 +456,9 @@ func TestDeployFollowed(t *testing.T) {
 }
 
 func TestDeployFollowedNeedsAFollowedEnv(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	r, _, _ := shiptest.NewRunner(t, "stage", "prod")
 	if err := r.DeployFollowed(ctx); err == nil {

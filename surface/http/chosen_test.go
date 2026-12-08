@@ -28,6 +28,9 @@ import (
 // nothing written to the Project. It swaps app.OpenForge and
 // app.GitHubAPI and sets GITHUB_TOKEN: serial.
 func TestTheChosenSync(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	dir, _ := newBoard(t)
 	toml := boardToml + "\n[forges.gh]\nkind = \"github\"\nproject = \"o/r\"\nsync = true\n\n[github-project]\nowner = \"o\"\nnumber = 1\nwrite = true\n"
 	if err := os.WriteFile(filepath.Join(dir, ".git-board.toml"), []byte(toml), 0o644); err != nil {

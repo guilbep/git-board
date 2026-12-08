@@ -24,6 +24,9 @@ import (
 // unchanged board reads no sync entity; a changed one, or a kept file
 // that doesn't read, reads them again.
 func TestRecordsKeptAcrossProcesses(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "board")
 	_, err := boardgen.Git(t.Context(), dir, boardgen.Options{Issues: 20, Seed: 1, Forge: true, Synced: true})
@@ -163,6 +166,9 @@ func (c *countRows) RecordsAll(ctx context.Context, v int, sum string) ([]kernel
 // in memory: its list, heads and threads read no row again. Keeping the
 // rows removes an older binary's records.json.
 func TestServerKeepsRecordsWhole(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "board")
 	if _, err := boardgen.Git(t.Context(), dir, boardgen.Options{Issues: 20, Seed: 1, Forge: true, Synced: true}); err != nil {
@@ -223,6 +229,9 @@ func TestServerKeepsRecordsWhole(t *testing.T) {
 // forges, given after to the issues it prints, are what List gives them.
 // A filter that reads forges (free text) reads them first.
 func TestListLateReadsNoLinks(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "board")
 	if _, err := boardgen.Git(t.Context(), dir, boardgen.Options{Issues: 20, Seed: 1, Forge: true, Synced: true}); err != nil {

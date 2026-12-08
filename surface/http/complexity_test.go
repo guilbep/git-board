@@ -100,6 +100,9 @@ func within(t *testing.T, what string, c *store.Counts, l map[string]int64) {
 // The list routes, the facets, the people and the board read the view
 // alone, in a few calls: no N+1.
 func TestGuardRoutes(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	h, gb := guardServer(t)
 	for _, path := range []string{
@@ -149,6 +152,9 @@ func TestGuardRoutes(t *testing.T) {
 // people, the forges' records and the logs once for all of them, not a
 // listing and a read per issue.
 func TestGuardInboxRecent(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	h, gb := guardServer(t)
 	const recent = 20

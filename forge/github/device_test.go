@@ -37,6 +37,9 @@ func fakeDevice(t *testing.T, answers ...map[string]any) *httptest.Server {
 }
 
 func TestDeviceFlow(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	ctx := context.Background()
 	srv := fakeDevice(t, map[string]any{"error": "authorization_pending"}, map[string]any{"access_token": "gho_x", "token_type": "bearer"})

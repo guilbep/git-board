@@ -64,6 +64,9 @@ func must[T any](v T, err error) T {
 // A first write of the sync entity while another holds its ref's lock
 // tries again, then fails, writing nothing.
 func TestStateFirstWriteLocked(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir := newRepo(t)
 	s := open(t, dir)
@@ -86,6 +89,9 @@ func TestStateFirstWriteLocked(t *testing.T) {
 // An issue pulled, the pull stopping before its link, is found by its
 // origin and linked: the next pull creates no second one.
 func TestPullFindsUnlinkedByOrigin(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, f := newStore(t), fake.New(key)
 	f.Add(sample())
@@ -110,6 +116,9 @@ func TestPullFindsUnlinkedByOrigin(t *testing.T) {
 // Merged, the issue keeps the first copy and seen the later text: the copy
 // came from the forge, so the forge's edit is pulled, never pushed over.
 func TestTwoPullsOfOneComment(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, f := newStore(t), fake.New(key)
 	f.Add(sample())
@@ -139,6 +148,9 @@ func TestTwoPullsOfOneComment(t *testing.T) {
 // Two clones pull one forge issue: merged, the second issue's link is
 // ignored, and that duplicate goes to no project.
 func TestDuplicateNotMirrored(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, a, b := newStore(t), fake.New(key), fake.New("example.com/q")
 	a.Add(sample())
@@ -183,6 +195,9 @@ func TestRunLock(t *testing.T) {
 // the pull completes each issue it reaches, and the push, which plans
 // against the forge's comments, never posts one again.
 func TestAPartialListingPostsNothingTwice(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, f := newStore(t), fake.New(key)
 	f.Add(sample())
@@ -212,6 +227,9 @@ func TestAPartialListingPostsNothingTwice(t *testing.T) {
 // Progress hears each issue the pull reaches and each the push walks,
 // done of a total known from the start, with the issue's name.
 func TestProgressCountsEveryIssue(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, f := newStore(t), fake.New(key)
 	for i, title := range []string{"one", "two", "three"} {
@@ -343,6 +361,9 @@ func TestWrap(t *testing.T) {
 // wrote, issue by issue; Records holds what each forge last saw, texts
 // unwrapped.
 func TestLocalDidAndRecords(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, f := newStore(t), fake.New(key)
 	f.Add(sample())
@@ -386,6 +407,9 @@ func TestLocalDidAndRecords(t *testing.T) {
 // A held label stays in git-board: never sent to its project, and the
 // project's own copy, an older sync's, neither pulled nor removed.
 func TestHeldLabels(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, f := newStore(t), fake.New(key)
 	one := sample()
@@ -421,6 +445,9 @@ func TestHeldLabels(t *testing.T) {
 // forge, and a field is read from its home alone. The assignee labels go
 // through as ordinary labels meanwhile.
 func TestAssigneesAnotherHome(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, f := newStore(t), fake.New(key)
 	one := sample()
@@ -476,6 +503,9 @@ func TestAssigneesAnotherHome(t *testing.T) {
 // the Project gone), git-board's change since wins, and no stale copy comes
 // back.
 func TestHeldAfterSeen(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, f := newStore(t), fake.New(key)
 	one := sample()
@@ -514,6 +544,9 @@ func TestHeldAfterSeen(t *testing.T) {
 // Two issues can hold the same comment id: the same text by the same
 // person in the same second makes the same pack. Each is posted.
 func TestSameCommentInTwoIssues(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, f := newStore(t), fake.New(key)
 	var ids []string
@@ -549,6 +582,9 @@ func TestSameCommentInTwoIssues(t *testing.T) {
 // A title or body last changed by a pull from a private project keeps the
 // issue off a public one: creating it there would publish them.
 func TestPrivateTextNotCreatedOnPublic(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s := newStore(t)
 	q, p := fake.New("gitlab.example/q"), fake.New("github.com/p")
@@ -602,6 +638,9 @@ func TestUnreadableVisibilitySkipsTheProject(t *testing.T) {
 // as a destination and as not public as a source: nothing private goes
 // to it, and nothing of it goes to a public one.
 func TestInternalFailsClosed(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s := newStore(t)
 	priv, in, pub := fake.New("gitlab.example/priv"), fake.New("gitlab.example/in"), fake.New("github.com/pub")
@@ -636,6 +675,9 @@ func (failingTokens) As(context.Context, forge.Account) (forge.Forge, error) {
 // A token lookup that fails counts as no token: the run goes on, and lets
 // its lock go at the end.
 func TestFailedLookupReleasesTheLock(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, f := newStore(t), fake.New(key)
 	f.Add(forge.Issue{Author: forge.Account{ID: "8", Login: "bob"}, Title: "T", Body: bsync.MarkerOf("issue", "x", false, "") + "\nb"})
@@ -652,6 +694,9 @@ func TestFailedLookupReleasesTheLock(t *testing.T) {
 // A push alone after a crash between creating a forge issue and linking it
 // links it by its marker, and doesn't create it again.
 func TestPushAloneLinksByMarker(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, f := newStore(t), fake.New("github.com/p")
 	if _, err := CreateIssue(t.Context(), s, NewCreate("a", "T", "B")); err != nil {
@@ -678,6 +723,9 @@ func TestPushAloneLinksByMarker(t *testing.T) {
 // A forge issue linked by its marker is last seen as the push sent it: a
 // forge edit made since is the forge's change, pulled, not overwritten.
 func TestMarkerLinkSeesWhatWasSent(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, f := newStore(t), fake.New("github.com/p")
 	is, err := CreateIssue(t.Context(), s, NewCreate("a", "T", "B"))
@@ -708,6 +756,9 @@ func TestMarkerLinkSeesWhatWasSent(t *testing.T) {
 // here: the marker link's last seen is what the create sent, not the
 // issue as it is now, so the edits are pushed instead of overwritten.
 func TestMarkerLinkKeepsALocalEdit(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, f := newStore(t), fake.New("github.com/p")
 	is, err := CreateIssue(t.Context(), s, NewCreate("a", "T", "B"))
@@ -754,6 +805,9 @@ func (f rereadFails) Issue(ctx context.Context, id forge.Ref) (forge.Issue, erro
 // the issue: a re-read that fails otherwise stops the run, and records
 // nothing.
 func TestNotFoundThenFailedReread(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, f := newStore(t), fake.New(key)
 	is, err := CreateIssue(t.Context(), s, NewCreate("a", "T", "B"))
@@ -788,6 +842,9 @@ func TestNotFoundThenFailedReread(t *testing.T) {
 // and whether the run started with no sync entity there: false creates
 // none, and the rest of the push goes on; the next run asks again.
 func TestCreateAsksFirst(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, f := newStore(t), fake.New(key)
 	for _, title := range []string{"one", "two"} {

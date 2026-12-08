@@ -14,6 +14,9 @@ import (
 // files, a binary one and one past the diff's cap, against where it left
 // its base. A commit on the base after it does not show.
 func TestCycleChanges(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	ctx := t.Context()
 	dir, b, _ := cycleBoard(t)
@@ -111,6 +114,9 @@ func TestCycleChanges(t *testing.T) {
 
 // A branch with no change: an empty list, no error.
 func TestCycleChangesNone(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	ctx := t.Context()
 	dir, b, _ := cycleBoard(t)

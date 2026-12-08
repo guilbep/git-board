@@ -14,6 +14,9 @@ import (
 // The ADR's lost-line case: twenty writes to one address, each a separate
 // process, every line kept.
 func TestAppendParallel(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir := repo(t)
 	addr := run(t, dir, "hash-object", "-w", "--stdin")
@@ -46,6 +49,9 @@ func TestAppendParallel(t *testing.T) {
 }
 
 func TestLinesEveryWriter(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir := repo(t)
 	addr := run(t, dir, "hash-object", "-w", "--stdin")

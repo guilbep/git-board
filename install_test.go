@@ -18,6 +18,9 @@ import (
 // installs the right archive's git-board, and nothing when the sum is
 // wrong, the download fails or the platform has no release.
 func TestInstallScript(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	if _, err := exec.LookPath("curl"); err != nil {
 		t.Skip("install.sh's tests use curl for file:// addresses")
 	}

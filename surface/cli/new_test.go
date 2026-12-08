@@ -53,6 +53,9 @@ func prompted(t *testing.T, stdin string, args ...string) (out, asked string, co
 }
 
 func TestNewTemplates(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	dir, _ := newBoard(t)
 	t.Chdir(dir)
 	writeTemplates(t, dir)
@@ -88,6 +91,9 @@ func TestNewTemplates(t *testing.T) {
 }
 
 func TestNewAsksOnATerminal(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	dir, _ := newBoard(t)
 	t.Chdir(dir)
 	writeTemplates(t, dir)

@@ -57,6 +57,9 @@ func base(files []string) []string {
 }
 
 func TestBinariesCutBuildsPublishesRecords(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	r, tools, _, c := binariesApp(t)
 	names := stepNames(r)
@@ -81,6 +84,9 @@ func TestBinariesCutBuildsPublishesRecords(t *testing.T) {
 // The archive holds a directory named like it with the binary and LICENSE
 // (no README.md: the fixture has none), and checksums.txt names it.
 func TestBinariesArchiveLayout(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("tar.gz only")
@@ -123,6 +129,9 @@ func TestBinariesArchiveLayout(t *testing.T) {
 // A build command replaces the Go builds: whatever it leaves in dist/
 // ships, VERSION being the tag and SOURCE_DATE_EPOCH the commit's date.
 func TestBinariesBuildCommand(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	r, tools, _, c := binariesApp(t)
 	r.Cfg.Build = `mkdir -p dist && echo "$VERSION $SOURCE_DATE_EPOCH" > dist/app.txt`
@@ -140,6 +149,9 @@ func TestBinariesBuildCommand(t *testing.T) {
 }
 
 func TestBuildCommandMustFillDist(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	r, tools, _, _ := binariesApp(t)
 	r.Cfg.Build = "true"
@@ -150,6 +162,9 @@ func TestBuildCommandMustFillDist(t *testing.T) {
 }
 
 func TestInfer(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	_, _, fx := shiptest.NewRunner(t)
 	fx.GoMain(t, "cmd/app")
@@ -171,6 +186,9 @@ func TestInfer(t *testing.T) {
 // A GitLab remote publishes there too (design.md: releases reach GitLab);
 // a remote on neither, nowhere.
 func TestInferNonGitHubRemote(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	_, _, fx := shiptest.NewRunner(t)
 	fx.GoMain(t, "cmd/app")
@@ -187,6 +205,9 @@ func TestInferNonGitHubRemote(t *testing.T) {
 }
 
 func TestInferNoMain(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	_, _, fx := shiptest.NewRunner(t)
 	s, _ := ship.Infer(context.Background(), fx.App)
@@ -207,6 +228,9 @@ func TestInferGitBoard(t *testing.T) {
 // With no [branches] base, the trunk is the remote's default branch, the
 // way branches.Suggest reads it: a program on main releases from main.
 func TestBaseIsTheRemoteDefaultBranch(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	r, _, fx := shiptest.NewRunner(t)
 	r.Base, r.Branches.Base = "", ""
@@ -225,6 +249,9 @@ func TestBaseIsTheRemoteDefaultBranch(t *testing.T) {
 // A binaries-only draft has no environment checks: nothing runs anywhere.
 // Its one check is that the remote takes the tag's push (GB-31).
 func TestBinariesDraftHasNoChecks(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	r, _, _, _ := binariesApp(t)
 	d, err := r.Draft(context.Background(), true)
@@ -237,6 +264,9 @@ func TestBinariesDraftHasNoChecks(t *testing.T) {
 // returned and nothing published: the release lacks everything, and
 // Finish, once the build is fixed, publishes and records it.
 func TestFailedBuildAfterTagThenFinish(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	r, tools, fx, c := binariesApp(t)
 	r.Cfg.Build = "echo no node_modules >&2; exit 1"
@@ -269,6 +299,9 @@ func TestFailedBuildAfterTagThenFinish(t *testing.T) {
 // it lacks, so the page offers Finish. A tag from before git-board with no
 // record says nothing.
 func TestCutTagWithNoRecordLacksEverything(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	r, _, fx, c := binariesApp(t)
 	for _, args := range [][]string{{"tag", "-a", "-m", "v0.2.0 (git-board)", "v0.2.0", c}, {"tag", "v0.1.0", c + "~0"}, {"push", "-q", "origin", "v0.2.0", "v0.1.0"}} {
@@ -296,6 +329,9 @@ func TestCutTagWithNoRecordLacksEverything(t *testing.T) {
 // others published and recorded by sha256, and the record not named a
 // cut. A second run finds the work done.
 func TestFinishAnExistingTag(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	r, tools, fx, c := binariesApp(t)
 	for _, args := range [][]string{{"tag", "v0.13.0", c}, {"push", "-q", "origin", "v0.13.0"}} {
@@ -359,6 +395,9 @@ func (fixedPlace) Deliver(_ context.Context, _, tag, file, _ string) (string, st
 // the clean checkout with FILE, NAME, TAG and SHA256, prints the address;
 // a place that holds another file keeps it, and the record says both.
 func TestCutDeliversToPlaces(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	r, _, fx, c := binariesApp(t)
 	out := t.TempDir()
@@ -408,6 +447,9 @@ func TestCutDeliversToPlaces(t *testing.T) {
 // key that fails leaves the release as it is. A run that builds the file
 // the forge has signs that it built it.
 func TestFinishSigns(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	r, tools, fx, c := binariesApp(t)
 	for _, args := range [][]string{{"tag", "v0.13.0", c}, {"push", "-q", "origin", "v0.13.0"}} {

@@ -53,6 +53,9 @@ func write(t *testing.T, path, data string) {
 // back as v1 did: each step prints and exits as it did, new ids aside,
 // and the files end as they did, ids and times of now aside.
 func TestCrossExport(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	bin := binary(t)
 	byName := map[string]Board{}

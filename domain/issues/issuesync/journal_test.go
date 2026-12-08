@@ -98,6 +98,9 @@ func syncInOrder(t *testing.T, s *kernel.Board, fs ...forge.Forge) Report {
 
 // A sync cut mid-pull leaves what it read; the next reads only the rest.
 func TestACutPullGoesOn(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, r, _ := tenOld(t)
 	cut(t, s, r, "i6")
@@ -128,6 +131,9 @@ func TestACutPullGoesOn(t *testing.T) {
 // An issue read by the cut run, and changed on the forge since, is read
 // again.
 func TestGoingOnReadsWhatChanged(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, r, added := tenOld(t)
 	cut(t, s, r, "i6")
@@ -152,6 +158,9 @@ func TestGoingOnReadsWhatChanged(t *testing.T) {
 // reached by the cut run, is read: the journal says nothing of it. (i1,
 // reached, changed a moment before: within the margin, it's read again.)
 func TestGoingOnReadsWhatItDidntReach(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, r, added := tenOld(t)
 	syncInOrder(t, s, r)
@@ -170,6 +179,9 @@ func TestGoingOnReadsWhatItDidntReach(t *testing.T) {
 
 // A second cut keeps what the first read, and adds its own.
 func TestTwoCutsInARow(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, r, _ := tenOld(t)
 	cut(t, s, r, "i4")
@@ -185,6 +197,9 @@ func TestTwoCutsInARow(t *testing.T) {
 
 // A sync of one issue neither reads the journal nor changes it.
 func TestOneIssueLeavesTheJournal(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, r, _ := tenOld(t)
 	cut(t, s, r, "i6")
@@ -202,6 +217,9 @@ func TestOneIssueLeavesTheJournal(t *testing.T) {
 // A run that records its run leaves the journal empty: the next lists from
 // that run's start.
 func TestACompleteRunEmptiesTheJournal(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, r, _ := tenOld(t)
 	cut(t, s, r, "i6")
@@ -219,6 +237,9 @@ func TestACompleteRunEmptiesTheJournal(t *testing.T) {
 // A mirror the fork posted, waiting for its original when the run is cut,
 // isn't journaled: the next run reads it, and it joins.
 func TestAWaitingMirrorIsntReached(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s := newStore(t)
 	a, b := forkPair()
@@ -242,6 +263,9 @@ func TestAWaitingMirrorIsntReached(t *testing.T) {
 // Cut says how far a cut run got, per forge, and nothing once a run went
 // through, or while one holds the lock.
 func TestCutSaysWhereARunStopped(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, r, _ := tenOld(t)
 	if c, err := bsync.Cut(s.Store()); err != nil || c != nil {
@@ -270,6 +294,9 @@ func TestCutSaysWhereARunStopped(t *testing.T) {
 // An issue gone, or made confidential, between the listing and its read is
 // as if not listed: the run goes on.
 func TestAnIssueGoneMidPull(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, r, _ := tenOld(t)
 	g := &gone{reads: r, title: "i4"}
@@ -297,6 +324,9 @@ func (g *gone) Complete(ctx context.Context, is forge.Issue) (forge.Issue, error
 // A pull that walked its listing to the end isn't cut, though it reached
 // fewer issues than listed: one linked to an issue not here is left.
 func TestAPullThatWentThroughIsntCut(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, r, added := tenOld(t)
 	st, err := loadState(s, key)
@@ -317,6 +347,9 @@ func TestAPullThatWentThroughIsntCut(t *testing.T) {
 // The cut's time is when the journal last gained a line: a run after it
 // that reads nothing, as a sync of one issue, doesn't move it.
 func TestTheCutKeepsItsTime(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, r, _ := tenOld(t)
 	cut(t, s, r, "i6")
@@ -336,6 +369,9 @@ func TestTheCutKeepsItsTime(t *testing.T) {
 // A forge out of the sync, taken out or turned off, takes its journal with
 // it: no notice says where it stopped.
 func TestAForgeOutOfTheSyncTakesItsJournal(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, r, _ := tenOld(t)
 	cut(t, s, r, "i6")
@@ -350,6 +386,9 @@ func TestAForgeOutOfTheSyncTakesItsJournal(t *testing.T) {
 // An original a run skips, read by one before, is still the issue its
 // mirror joins: a pull of a, then of a and b, makes one issue.
 func TestASkippedOriginalJoinsItsMirror(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s := newStore(t)
 	a, b := fake.New("example.com/a"), fake.New("example.com/b")
@@ -388,6 +427,9 @@ func pulledAlready(t *testing.T) (*kernel.Board, *reads, []forge.Issue) {
 // doesn't grow; the journal keeps its start, and the next run lists from
 // there: a quiet board isn't read whole again each run.
 func TestAQuietRunIsRemembered(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, r, added := pulledAlready(t)
 	if rep := syncInOrder(t, s, r); rep != (Report{Unchanged: 10}) {
@@ -412,6 +454,9 @@ func TestAQuietRunIsRemembered(t *testing.T) {
 // A run cut before its end leaves no quiet start: the next lists what the
 // last recorded run would.
 func TestACutRunIsntQuiet(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, r, _ := pulledAlready(t)
 	cut(t, s, r, "i6")

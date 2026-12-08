@@ -13,6 +13,9 @@ import (
 // (the page's stepper and dropdown, the CLI) and by a label change (a
 // board drag). Backward is free, and so is everything with the cycle off.
 func TestStatusGate(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	ctx := t.Context()
 	dir, b, _ := cycleBoard(t)
@@ -59,6 +62,9 @@ func TestStatusGate(t *testing.T) {
 }
 
 func TestStatusGateCycleOff(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	ctx := t.Context()
 	_, b := co2Board(t) // no cycle

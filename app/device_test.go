@@ -50,6 +50,9 @@ func fakeGitHubLogin(t *testing.T, token, login string) *httptest.Server {
 // says it is, with no login typed; with no OAuth App in the build, the
 // forge says it cannot.
 func TestDeviceLogin(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	dir := t.TempDir()
 	for _, args := range [][]string{{"init", "-q"}, {"remote", "add", "origin", "https://github.com/o/r.git"}} {
 		if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
@@ -123,6 +126,9 @@ func TestDeviceLogin(t *testing.T) {
 // as a sync keys its records, not as origin spells it; with no token, as
 // origin spells it. Serial: it sets the environment and GitHubAPI.
 func TestFoundForgeWrittenAsGitHubNamesIt(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /repos/o/{repo}", func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]any{"full_name": "O/R"})

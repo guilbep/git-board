@@ -350,6 +350,9 @@ func TestRetries(t *testing.T) {
 // helper's, once GitLab says it is theirs. Not parallel: it sets the
 // environment, and runs git in a home of its own.
 func TestTokenLookup(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	dir := t.TempDir()
 	helper := filepath.Join(dir, "helper")
 	script := "#!/bin/sh\ntest \"$1\" = get || exit 0\n" +

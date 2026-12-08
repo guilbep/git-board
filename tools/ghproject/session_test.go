@@ -109,6 +109,9 @@ func labelsOf(t *testing.T, s *issues.Service, id string) []string {
 // The bridge over GitHub's API, against a fake Project: pull, push, a
 // conflict held then resolved, and a second run with nothing to do.
 func TestRunAgainstTheAPI(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	ctx := t.Context()
 	s, ids := linkedBoard(t, 2)
@@ -204,6 +207,9 @@ func TestItemsLimit(t *testing.T) {
 
 // Assignees go to the GitHub issue, through REST, with write.
 func TestAssigneesReachTheIssue(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	ctx := t.Context()
 	s, ids := linkedBoard(t, 2)
@@ -232,6 +238,9 @@ func TestAssigneesReachTheIssue(t *testing.T) {
 // The bridge as the sync engine's mapper: it carries GitHub's forges, and
 // a pull takes the Project's values without writing there.
 func TestMapper(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, ids := linkedBoard(t, 2)
 	f, p := fakeProject(t)

@@ -17,6 +17,9 @@ func runs(t *testing.T, fx *shiptest.Fixture, target int, env, tag, digest strin
 }
 
 func TestProposalsFromTagAndLabel(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	r, tools, fx := shiptest.NewRunner(t)
 	c := fx.Commit(t, "feat")
@@ -57,6 +60,9 @@ func TestProposalsFromTagAndLabel(t *testing.T) {
 }
 
 func TestAdoptWritesOnlyAnnotations(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	r, _, fx := shiptest.NewRunner(t)
 	c := fx.Commit(t, "feat")
@@ -97,6 +103,9 @@ func TestAdoptWritesOnlyAnnotations(t *testing.T) {
 }
 
 func TestAdoptRefusesUnknownCommit(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	r, _, fx := shiptest.NewRunner(t)
 	c := fx.Commit(t, "feat")
@@ -115,6 +124,9 @@ func TestAdoptRefusesUnknownCommit(t *testing.T) {
 }
 
 func TestAdoptValidatesBeforeWriting(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	r, _, fx := shiptest.NewRunner(t)
 	c := fx.Commit(t, "feat")

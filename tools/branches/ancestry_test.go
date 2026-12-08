@@ -11,6 +11,9 @@ import (
 // One Ancestry for many issues reads their base's history once, and
 // lists their branches as Linked does, each on its own.
 func TestLinkedInSharesTheBase(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir := repo(t)
 	commit := func(msg string) { run(t, dir, "commit", "-q", "--allow-empty", "-m", msg) }

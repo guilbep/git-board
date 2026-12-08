@@ -72,6 +72,9 @@ func gitIn(t *testing.T, dir string, args ...string) {
 }
 
 func TestLintCreateLabelsPreviewsMissingLabelsWithoutWriting(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	dir := lintBoard(t, createLabelsConfig)
 	forges, _ := labelForges(t, "status:backlog") // status:ready and prio:p0 are missing
 	out, errs, code := run(t, "-C", dir, "lint", "--create-labels")
@@ -96,6 +99,9 @@ func TestLintCreateLabelsPreviewsMissingLabelsWithoutWriting(t *testing.T) {
 }
 
 func TestLintCreateLabelsApplyCreatesMissingLabels(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	dir := lintBoard(t, createLabelsConfig)
 	forges, _ := labelForges(t, "status:backlog")
 	out, errs, code := run(t, "-C", dir, "lint", "--create-labels", "--apply")
@@ -122,6 +128,9 @@ func TestLintCreateLabelsApplyCreatesMissingLabels(t *testing.T) {
 // An existing label is updated where the file sets its color or
 // description, and only there.
 func TestLintCreateLabelsUpdatesWhatTheFileSets(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	dir := lintBoard(t, createLabelsConfig+"\n[fields.prio.colors]\np0 = \"#b60205\"\n[fields.prio.descriptions]\np0 = \"Now\"\n")
 	forges, _ := labelForges(t)
 	f := fake.New("github.com/EPFL-ENAC/co2-calculator")
@@ -161,6 +170,9 @@ func TestDescribeChange(t *testing.T) {
 // Without [repos] or [forges], --create-labels plans for the forge
 // origin names; with none, it says so, exit 1.
 func TestLintCreateLabelsFallsBackToOrigin(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	dir := lintBoard(t, "[fields.prio]\nsingle = true\noptions = [\"p0\"]\n")
 	_, asked := labelForges(t)
 	out, errs, code := run(t, "-C", dir, "lint", "--create-labels")

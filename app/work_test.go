@@ -108,6 +108,9 @@ func sameWork(t *testing.T, b *Board, when string) {
 // second, and after each kind of change a row reads (its thread, a
 // person, a forge's record, a branch, a plan file).
 func TestWorkAsShow(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir, b := workBoard(t)
 	ctx := t.Context()

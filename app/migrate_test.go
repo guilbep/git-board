@@ -18,6 +18,9 @@ import (
 // each declared forge; the run sets the assignees, the field's home
 // there, and takes the old labels off the forge's issue.
 func TestMigrateField(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir := t.TempDir()
 	if out, err := exec.Command("git", "-C", dir, "init", "-q").CombinedOutput(); err != nil {
@@ -95,6 +98,9 @@ func TestMigrateField(t *testing.T) {
 // Two GitLab tables on one host: an issue linked on one is migrated
 // there alone, never on the other project's issue of the same number.
 func TestMigrateTwoGitLabProjectsOneHost(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir := t.TempDir()
 	if out, err := exec.Command("git", "-C", dir, "init", "-q").CombinedOutput(); err != nil {
@@ -193,6 +199,9 @@ func TestMigrateLinks(t *testing.T) {
 // on the exact repository, and a number there reads back as the value the
 // child stores. A parent posted in the same run is found (the order).
 func TestLinkRefs(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	ctx := t.Context()
 	dir := t.TempDir()

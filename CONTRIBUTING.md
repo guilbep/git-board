@@ -54,14 +54,16 @@ make test-pg # the PostgreSQL datastore's tests, the view's and the golden board
 make vet     # go vet ./...
 make fmt     # gofmt -l . (lists files needing formatting; run gofmt -w to fix)
 make web-check # the web app's typecheck and tests
-make web-e2e # the browser tests (web/e2e, Playwright) on this checkout's binary and throwaway boards; first run: cd web && npx playwright install chromium
+make web-e2e # the short set of browser tests (web/e2e, Playwright), about 20 s, on this checkout's binary and throwaway boards; first run: cd web && npx playwright install chromium
+make web-e2e-full # every browser test, about 1 min: CI runs it on each push to main
 make web-lint  # the EPFL adherence linter on web/src, reporting only (EPFL_SKILL=../epfl-design-skill)
 make compat  # git-board over the golden boards, against the recorded outputs (docs/rewrite/compat.md)
 make golden  # record those outputs again from git-board: a change of the contract, its diff reviewed
 make dogfood DIR=<repo> # a real board read by v1 (V1_REF) and by git-board, every issue compared
 make perf    # the timed budgets on 5,000 and 20,000 issues (testdata/perf/budgets.txt)
 make agents  # build and test contrib/board-agents, its own module
-make ci      # the web app's checks and build, then build, vet, test (in its time budget), compat, gofmt: what CI runs
+make ci      # the short run, about 20 s: the web app's checks and build, then build, vet, the short Go tests, gofmt. CI runs it on a pull request
+make ci-full # every check, about 2 min: the slow Go tests and compat too. CI runs it on each push to main
 make race    # the Go tests with the race detector: CI runs it on each push to main and at night, not in make ci
 make install # the web app built, then go install the git-board binary
 make install-latest # the latest release's binary instead, web app inside
@@ -70,15 +72,21 @@ make docs    # the docs site (guide, spec, decisions), in site/: a broken link f
 make docs-serve # the docs site on localhost, rebuilt on save
 ```
 
-Run `make ci` once a change is done, before it's pushed or landed: CI runs
-`make ci`, and `make web-e2e` in a job beside it. It installs the web app's dependencies
+Run `make ci` and `make web-e2e` once a change is done, before it's pushed:
+a pull request runs the same two on GitHub. They leave out the slow tests.
+A push to main runs `make ci-full` and `make web-e2e-full`, and a release
+waits for a green run of both. If main is red, fix it before any other work.
+`make ci` installs the web app's dependencies
 (`npm ci`) only when `web/package-lock.json` is newer than `web/node_modules`.
 While working, the package's own tests are enough
 (`go test ./surface/http/ -run TestName`).
 
-`make ci` runs the Go tests without the race detector. When
-`go test ./...` takes over `GO_TEST_BUDGET` seconds (the Makefile),
-`make ci` fails. When a
+A Go test that takes over half a second starts with
+`if testing.Short() { t.Skip("slow: make ci-full runs it") }`. A browser
+spec file that takes over 5 seconds is in the list `slow` of
+`web/playwright.config.ts`. If `go test -short ./...` takes over
+`GO_SHORT_BUDGET` seconds (the Makefile), `make ci` fails: mark the slow
+test. `make ci-full` has `GO_TEST_BUDGET`. No run has the race detector. When a
 change makes the tests slower, find the cause first: run
 `go test -json ./...` and read the time of each package. A new test waits
 on a condition, not on a fixed `time.Sleep`. Run `make race` after a change

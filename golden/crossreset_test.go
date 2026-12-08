@@ -51,6 +51,9 @@ var (
 // the bundles' paths and the marks' times aside. No ls on the emptied
 // clone: v1's first pull of an empty board spoke there.
 func TestCrossReset(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	bin := binary(t)
 	var board Board
@@ -103,6 +106,9 @@ var dropSteps = []string{
 
 // TestCrossDrop: a forge-only board's copy drops as v1 dropped it.
 func TestCrossDrop(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	bin := binary(t)
 	ctx := context.Background()

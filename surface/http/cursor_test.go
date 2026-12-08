@@ -33,6 +33,9 @@ func pages(t *testing.T, a *api, q string, limit int, between func(page int, las
 // issues added before it, and the issue moving all skip nothing that was
 // after it, and repeat nothing before it.
 func TestCursorIsAPlace(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir, _ := newBoard(t)
 	a := newAPI(t, dir)

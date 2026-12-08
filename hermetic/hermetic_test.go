@@ -16,6 +16,9 @@ func TestMain(m *testing.M) { Run(m) }
 // A test reaches a loopback server, and nothing past it: no forge's API,
 // no git remote but a local one, no token, no global git-board file.
 func TestSealed(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	local := httptest.NewServer(http.NotFoundHandler())
 	t.Cleanup(local.Close)

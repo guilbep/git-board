@@ -47,6 +47,9 @@ func TestMatrix(t *testing.T) {
 // Running the cells again gives the same report (the PRD's acceptance 3):
 // a kind alone, and an internal source to a public destination.
 func TestMatrixReplays(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	var cells []matrixCell
 	for _, c := range matrixCells() {

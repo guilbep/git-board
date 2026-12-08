@@ -315,6 +315,9 @@ func TestLabelRefusedAlone(t *testing.T) {
 // The repository's labels: listed past a page, created, edited by name,
 // deleted, and counted with GraphQL.
 func TestLabels(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	ctx := t.Context()
 	var mu sync.Mutex
@@ -539,6 +542,9 @@ func TestAs(t *testing.T) {
 // credential helper, asked for the login. It sets environment variables,
 // so it stays serial.
 func TestTokenLookup(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	ctx := t.Context()
 	helper := filepath.Join(t.TempDir(), "helper")
 	script := "#!/bin/sh\n[ \"$1\" = get ] || exit 0\ncase \"$(cat)\" in *username=ann*) echo password=from-helper;; esac\n"

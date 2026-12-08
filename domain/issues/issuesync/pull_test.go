@@ -134,6 +134,9 @@ func refs(t *testing.T, s *kernel.Board) map[string]string {
 }
 
 func TestPullCreatesIssue(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, f := newStore(t), fake.New(key)
 	f.Add(sample())
@@ -202,6 +205,9 @@ func TestPullCreatesIssue(t *testing.T) {
 // A pulled issue's authors are persons, made with the forge account and the
 // login as name, in one pack with empty authors.
 func TestPullCreatesPeople(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, f := newStore(t), fake.New(key)
 	f.Add(sample())
@@ -229,6 +235,9 @@ func TestPullCreatesPeople(t *testing.T) {
 // Two issues by one account, and its comments on both, give one person: later
 // authors in the same pull find the person made for the first.
 func TestPullReusesPerson(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, f := newStore(t), fake.New(key)
 	f.Add(sample())
@@ -253,6 +262,9 @@ func TestPullReusesPerson(t *testing.T) {
 // A login renamed on the forge keeps its person, whose account takes the new
 // login, written by the person itself.
 func TestPullLoginRename(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, f := newStore(t), fake.New(key)
 	f.Add(sample())
@@ -285,6 +297,9 @@ func TestPullLoginRename(t *testing.T) {
 // its hash of the email) is never written; and an answer with no address
 // keeps the one known and writes nothing.
 func TestPullKeepsThePicture(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	const pic = "https://example.com/uploads/user/avatar/7/a.png"
 	s, f := newStore(t), fake.New(key)
@@ -311,6 +326,9 @@ func TestPullKeepsThePicture(t *testing.T) {
 // An account pulled with no picture gets it at the next sync, though its
 // issue did not move: the run asks the forge who the login is.
 func TestPullAsksForMissingPictures(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	const pic = "https://example.com/uploads/user/avatar/7/a.png"
 	s, f := newStore(t), fake.New(key)
@@ -331,6 +349,9 @@ func TestPullAsksForMissingPictures(t *testing.T) {
 
 // A person that fails to load stops the pull before it writes anything.
 func TestPullStopsOnBrokenPerson(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, f := newStore(t), fake.New(key)
 	if _, err := rawCreate(t, s, "person", "", []kernel.Op{{Kind: "bogus", Time: 1}}); err != nil {
@@ -367,6 +388,9 @@ func TestStateEmptyAuthor(t *testing.T) {
 }
 
 func TestPullTwiceWritesNothing(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, f := newStore(t), fake.New(key)
 	f.Add(sample())
@@ -381,6 +405,9 @@ func TestPullTwiceWritesNothing(t *testing.T) {
 }
 
 func TestPullForgeChange(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, f := newStore(t), fake.New(key)
 	f.Add(sample())
@@ -420,6 +447,9 @@ func TestPullForgeChange(t *testing.T) {
 }
 
 func TestPullKeepsLocalChange(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, f := newStore(t), fake.New(key)
 	f.Add(sample())
@@ -452,6 +482,9 @@ func TestPullKeepsLocalChange(t *testing.T) {
 }
 
 func TestPullNewComment(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, f := newStore(t), fake.New(key)
 	f.Add(sample())
@@ -527,6 +560,9 @@ func labels(t *testing.T, s *kernel.Board) []string {
 }
 
 func TestPullLabelsMerge(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, f := newStore(t), fake.New(key)
 	one := sample()
@@ -596,6 +632,9 @@ func TestPullLabelsAgreedWriteNoOp(t *testing.T) {
 }
 
 func TestPullLocalAssigneeIsNotALabel(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, f := newStore(t), fake.New(key)
 	one := sample()
@@ -768,6 +807,9 @@ func (e *editedMeanwhile) Load(ctx context.Context, refs []store.Ref, each func(
 // is kept: the pull decides again on the head it writes on (sync.md: a
 // change made in git-board is kept), here a later title than the forge's.
 func TestPullDecidesOnTheHead(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	g, err := git.Open(t.Context(), newRepo(t))
 	if err != nil {

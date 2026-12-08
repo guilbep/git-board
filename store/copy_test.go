@@ -77,6 +77,9 @@ func order(t *testing.T, ds store.Datastore, kind, id string) []string {
 // writes nothing. The first is a Markdown folder after a union merge:
 // two packs of one clock.
 func TestCopy(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	src := mdStore(t)
 	one, two := storetest.ID(1), storetest.ID(2)
@@ -184,6 +187,9 @@ func uneven(t *testing.T, s *git.Store) string {
 // back the same in every datastore, and back in git, whatever the way:
 // git, then pg, md or git, then git again. A second copy writes nothing.
 func TestCopyUnevenMerge(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	src := gitStore(t)
 	id := uneven(t, src)

@@ -121,6 +121,9 @@ func statusOf(t *testing.T, b *Board, n string) []string {
 // bridge reads the token of your own account on the host (what forge
 // login stores by default), not any account's.
 func TestProjectLogin(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	b, _ := projectBoard(t)
 	ctx := t.Context()
 	me := string(b.People.Me)
@@ -152,6 +155,9 @@ func TestProjectLogin(t *testing.T) {
 // The bridge through the app: a pull, a push, a conflict resolved, and
 // the whole sync's step.
 func TestProjectRun(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	b, p := projectBoard(t)
 	ctx := t.Context()
 	r, err := b.ProjectRun(ctx, ghproject.Labels, true, 0)
@@ -206,6 +212,9 @@ func TestProjectRun(t *testing.T) {
 
 // configure writes [github-project], write kept for the same Project.
 func TestConfigureProject(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	b, _ := projectBoard(t)
 	gp, _ := b.Config.Tools.GithubProject.Get()
 	if _, err := ConfigureProject(b.Dir, gp, "o", 1); err != nil {

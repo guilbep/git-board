@@ -106,6 +106,9 @@ func TestConformance(t *testing.T) {
 // Every ref of a board, loose or packed, is listed while git packs them
 // and moves them: the bug fbda0b3 fixed in v1, on many refs at once.
 func TestHeadsWhileGitPacksAndMoves(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s := newRepo(t)
 	c1, err := s.writePack(storetest.Pack(1), nil)
@@ -225,6 +228,9 @@ func writeFile(path, s string) error { return os.WriteFile(path, []byte(s), 0o64
 // Open finds a repository as git rev-parse does: from a subdirectory,
 // and from a linked worktree, whose board is its main repository's.
 func TestOpenFindsAsGit(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir := t.TempDir()
 	main := filepath.Join(dir, "main")

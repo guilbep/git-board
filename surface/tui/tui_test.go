@@ -117,6 +117,9 @@ func titles(items []list.Item) []string {
 // e edits a field from the detail view, through the board: the write
 // lands, and the list shows it.
 func TestEditWritesThrough(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	m, b := model(t, map[string][]string{"widget": {"status:backlog"}})
 	m = send(m, enter)
@@ -146,6 +149,9 @@ func TestEditWritesThrough(t *testing.T) {
 
 // c narrows to a category, and (all) clears it.
 func TestCategoryFilter(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	m, _ := model(t, map[string][]string{"a bug": {"cat:bug"}, "a feature": {"cat:feature"}})
 	m = send(m, key('c'))
@@ -163,6 +169,9 @@ func TestCategoryFilter(t *testing.T) {
 
 // f filters with ls's grammar, from every issue; empty clears.
 func TestStructuredFilter(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	m, _ := model(t, map[string][]string{"one": {"prio:p0"}, "two": {"prio:p1"}, "three": {"prio:p0"}})
 	m = typed(send(m, key('f')), "prio:p0")
@@ -178,6 +187,9 @@ func TestStructuredFilter(t *testing.T) {
 
 // s sorts, the sort holds across a filter, and empty clears it.
 func TestSort(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	m, _ := model(t, map[string][]string{"a": {"prio:p2"}, "b": {"prio:p0"}, "c": {"prio:p1"}})
 	m = send(typed(send(m, key('s')), "prio"), enter)
@@ -198,6 +210,9 @@ func (failing) Set(string, string, string) ([]string, string, error) {
 
 // A write that fails says so, and the program goes on.
 func TestEditErrorShows(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	b, list := fixture(t, map[string][]string{"widget": nil})
 	m := New(list, "is:open", failing{&board{context.Background(), b, ""}}, b.Config.Schema, nil)
@@ -216,6 +231,9 @@ func TestEditErrorShows(t *testing.T) {
 // A size before anything else never panics; the list keeps a line for
 // the status.
 func TestWindowSize(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	m, _ := model(t, map[string][]string{"widget": nil})
 	m = send(m, tea.WindowSizeMsg{Width: 80, Height: 24})
@@ -237,6 +255,9 @@ func (f *fakeBridge) Apply() ([]string, error) { f.applied++; return f.changed, 
 // issues show their labels; o before i refuses; with no Project, i says
 // how to configure one.
 func TestBridgeKeys(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	b, list := fixture(t, map[string][]string{"widget": {"prio:p2"}})
 	m := New(list, "is:open", &board{context.Background(), b, ""}, b.Config.Schema, nil)

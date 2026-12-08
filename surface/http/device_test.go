@@ -16,6 +16,9 @@ import (
 // to type and the outcome; the device code and the token stay in the
 // server, never answered nor logged. Serial: it swaps package variables.
 func TestDeviceRoutes(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	const token = "gho_s3cret"
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /login/device/code", func(w http.ResponseWriter, r *http.Request) {

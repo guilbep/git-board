@@ -34,6 +34,9 @@ func TestConformance(t *testing.T) {
 // The copy is its own repository, in the clone's folder: a write leaves
 // the clone's refs alone, and it keeps no counter.
 func TestTheCloneUntouched(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, clone := open(t)
 	if s.Folder() != filepath.Join(clone, ".git", "board") || s.Caps().Counter != nil {

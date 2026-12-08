@@ -24,6 +24,9 @@ import (
 // the issue taking its URL's number, and the read says so (review
 // finding 1: "../../escaped" wrote <dir>/../../escaped-x.md).
 func TestExportNumberTraversal(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	for _, folder := range []bool{false, true} {
 		root := t.TempDir()

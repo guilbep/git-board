@@ -16,6 +16,9 @@ import (
 // a signer unknown. Its tag names its signer the same way, in git's
 // namespace, and the base's checks say what they proved at its commit.
 func TestVouched(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	if _, err := exec.LookPath("ssh-keygen"); err != nil {
 		t.Skip("no ssh-keygen")

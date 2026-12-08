@@ -14,6 +14,9 @@ import (
 // origin, numbers and all (docs/prd/clone-shows-board.md); the second
 // pulls nothing, and says nothing.
 func TestCrossFirstPull(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	bin := binary(t)
 	var basic Board

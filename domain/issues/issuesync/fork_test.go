@@ -91,6 +91,9 @@ func allIssues(t *testing.T, s *kernel.Board) []*Issue {
 // whichever forge is pulled first, its comments included; then sync
 // creates nothing on either forge, and a second sync writes nothing.
 func TestForkMirrorJoins(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	for _, bFirst := range []bool{false, true} {
 		s := newStore(t)
@@ -139,6 +142,9 @@ func TestForkMirrorJoins(t *testing.T) {
 // originals it names as one; without it, the copy is an issue of its own.
 // A stranger's text in the fork's form joins nothing.
 func TestForkMirrorsOption(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	setup := func() (*fake.Forge, *fake.Forge) {
 		a, b := fake.New("example.com/a"), fake.New("example.com/b")
@@ -192,6 +198,9 @@ func TestForkMirrorsOption(t *testing.T) {
 // A text in the fork's form is kept without its marker and header; its
 // last seen value is the forge's, and a second pull writes nothing.
 func TestForkTextsLoseTheirStart(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, f := newStore(t), fake.New(key)
 	f.Add(forge.Issue{ID: "100", Author: ann(), Title: "T", Body: forkMarker('1') + "\nbody",
@@ -217,6 +226,9 @@ func TestForkTextsLoseTheirStart(t *testing.T) {
 // original, and joins it by the fork's data: the original stays as its
 // author wrote it, and sync edits neither.
 func TestForkCopyOfAStrangerWaits(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, a, b := newStore(t), fake.New("example.com/a"), fake.New("example.com/b")
 	b.Add(forge.Issue{Author: forge.Account{ID: "5", Login: "fork-bot"}, Title: "T", Body: forkMarker('1') + "\nB `@bob`"})
@@ -238,6 +250,9 @@ func TestForkCopyOfAStrangerWaits(t *testing.T) {
 // browser leaves it with a line end after its text, is pulled once: the
 // next pulls write nothing, to the issue or to the sync entity.
 func TestForkEditedTextPullsOnce(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	s, f := newStore(t), fake.New("github.com/o/r")
 	board := forge.Account{ID: "1", Login: "board"}
@@ -264,6 +279,9 @@ func TestForkEditedTextPullsOnce(t *testing.T) {
 // edits the comment's copy to it, keeping the fork's marker and header,
 // and a second sync writes nothing.
 func TestForkAttributedJoins(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	for _, glFirst := range []bool{false, true} {
 		s := newStore(t)

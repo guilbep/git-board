@@ -68,6 +68,9 @@ features = ["cycle"]
 // review behind the gate, a review, the merge, Verify's check, run and
 // sign-off, which closes it. Each refusal says whose turn it is.
 func TestCycleActs(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	ctx := t.Context()
 	dir, b, f := cycleBoard(t)
@@ -202,6 +205,9 @@ func TestCycleActs(t *testing.T) {
 // The Intent step's actions: accepted without criteria, and the spec
 // role's verdict, on the description's version, moving it to ready.
 func TestCycleIntent(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	ctx := t.Context()
 	_, b, _ := cycleBoard(t)
@@ -238,6 +244,9 @@ func TestCycleIntent(t *testing.T) {
 // issue at ready waits for its assignee to start, and the approval moves
 // the status as the start does.
 func TestApprovePlanNotOffered(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	ctx := t.Context()
 	dir, b, _ := cycleBoard(t)
@@ -271,6 +280,9 @@ func TestCycleActOff(t *testing.T) {
 // The issue's read lists its branch's commits with the lines each adds
 // and removes, from one git log (8fc4c81e).
 func TestCycleCommits(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	ctx := t.Context()
 	dir, b, _ := cycleBoard(t)
@@ -307,6 +319,9 @@ func TestCycleCommits(t *testing.T) {
 // status and the step stay, the Plan record reads the last return, and an
 // approval after it works as before.
 func TestReturnPlan(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	ctx := t.Context()
 	dir, b, _ := cycleBoardWith(t, "\n[roles]\nlead = \"bob\"\n\n[cycle]\nplan = \"lead\"\n")
@@ -340,6 +355,9 @@ func TestReturnPlan(t *testing.T) {
 // and says that nobody else reviewed it; with two people, the forge's
 // approval stays the gate (dc39549).
 func TestStructuralPlanSolo(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	ctx := t.Context()
 	dir, b, _ := cycleBoard(t)

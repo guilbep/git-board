@@ -52,6 +52,9 @@ func realPath(t *testing.T, p string) string {
 // Update the branch: behind its base with no conflict, in the worktree
 // that has it checked out, the base is merged in and the branch pushed.
 func TestUpdateBranchMerges(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir, branch, id, b := updateCase(t, false)
 	wt := filepath.Join(t.TempDir(), "wt")
@@ -81,6 +84,9 @@ func TestUpdateBranchMerges(t *testing.T) {
 // A conflict: the merge is aborted, the files and the worktree named,
 // the branch and the worktree as they were.
 func TestUpdateBranchConflict(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir, branch, id, b := updateCase(t, true)
 	wt := filepath.Join(t.TempDir(), "wt")
@@ -101,6 +107,9 @@ func TestUpdateBranchConflict(t *testing.T) {
 
 // A worktree with uncommitted changes is refused, and left as it is.
 func TestUpdateBranchDirty(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir, branch, id, b := updateCase(t, false)
 	wt := filepath.Join(t.TempDir(), "wt")
@@ -121,6 +130,9 @@ func TestUpdateBranchDirty(t *testing.T) {
 // The branch checked out nowhere: merged in a temporary worktree, moved,
 // pushed, and the temporary worktree gone. The base branch is untouched.
 func TestUpdateBranchNowhere(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir, branch, id, b := updateCase(t, false)
 	dev := gitT(t, dir, "rev-parse", "dev")
@@ -142,6 +154,9 @@ func TestUpdateBranchNowhere(t *testing.T) {
 // Push the branch: the commits here that origin lacks are counted, and
 // pushed; a push that is not a fast-forward is refused with git's reason.
 func TestPushBranch(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir, branch, id, b := updateCase(t, false)
 	gitT(t, dir, "switch", "-q", branch)
@@ -171,6 +186,9 @@ func TestPushBranch(t *testing.T) {
 // Run it again: a failed check of the pull request runs again on the
 // forge, found by its name on the PR the forge answers.
 func TestRerunCheck(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir, branch, id, b := updateCase(t, false)
 	f := fake.New("github.com/o/r")
@@ -193,6 +211,9 @@ func TestRerunCheck(t *testing.T) {
 // A conflict with the branch checked out nowhere: aborted, the temporary
 // worktree removed, the branch as it was.
 func TestUpdateBranchNowhereConflict(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir, branch, id, b := updateCase(t, true)
 	before := gitT(t, dir, "rev-parse", branch)

@@ -13,6 +13,9 @@ import (
 // The cycle's reads: off, experimental; on, an issue's step, and the
 // Work page's groups, as the person who writes.
 func TestCycle(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir, ids := newBoard(t)
 	a := newAPI(t, dir)
@@ -62,6 +65,9 @@ func TestCycle(t *testing.T) {
 // action not found, a wrong value invalid, a step not the viewer's
 // forbidden; off, experimental.
 func TestCycleActions(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir, ids := newBoard(t)
 	id := string(ids[1])
@@ -117,6 +123,9 @@ func TestCycleActions(t *testing.T) {
 // of what runs in the page (review finding 6). A plan comes from any
 // branch, and the panel shows it as HTML.
 func TestCyclePlanRendered(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir, ids := newBoard(t)
 	id := string(ids[1])
@@ -160,6 +169,9 @@ func TestCyclePlanRendered(t *testing.T) {
 // machine, its hooks too: a client beyond localhost is refused before the
 // action is looked at.
 func TestCycleGitActionsFromElsewhere(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir, ids := newBoard(t)
 	if err := os.WriteFile(filepath.Join(dir, ".git-board.toml"), []byte("[experimental]\nfeatures = [\"cycle\"]\n"), 0o644); err != nil {

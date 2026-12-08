@@ -6,6 +6,9 @@ import (
 )
 
 func TestKey(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir := repo(t)
 	c1 := commit(t, dir, map[string]string{"c.go": "package c", "a/b/d.go": "package b", "c.gox": "x", "README": "r"})
@@ -74,6 +77,9 @@ func TestTouched(t *testing.T) {
 // files = ["**"] is every tracked file, dotfiles and deep paths: a change
 // to a generated docs page makes the key another one.
 func TestKeyEverything(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir := repo(t)
 	c1 := commit(t, dir, map[string]string{".allowed_signers": "s", "docs/spec/data-flow.html": "<p>1</p>", "a.go": "package a"})

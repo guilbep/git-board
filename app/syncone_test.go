@@ -15,6 +15,9 @@ import (
 // takes the forge's side of that one alone. An issue with no copy is
 // created there, and no other.
 func TestSyncForgesOneIssue(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir := t.TempDir()
 	if out, err := exec.Command("git", "-C", dir, "init", "-q").CombinedOutput(); err != nil {

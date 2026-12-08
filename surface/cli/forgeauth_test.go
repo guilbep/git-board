@@ -16,6 +16,9 @@ import (
 // helper. They chdir (-C), set the environment and swap app's doors, so
 // they run serially.
 func TestForgeTokens(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	dir, _ := newBoard(t)
 	if out, err := exec.Command("git", "-C", dir, "remote", "add", "origin", "git@github.com:o/r.git").CombinedOutput(); err != nil {
 		t.Fatalf("git remote: %v: %s", err, out)

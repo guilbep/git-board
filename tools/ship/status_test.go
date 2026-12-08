@@ -41,6 +41,9 @@ func both(t *testing.T, fx *shiptest.Fixture, env string, d releases.Deployed) {
 }
 
 func TestStatusAgreeingTargets(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	r, _, fx := shiptest.NewRunner(t, "preview", "dev", "stage", "prod")
 	c := fx.Commit(t, "feat")
@@ -71,6 +74,9 @@ func TestStatusAgreeingTargets(t *testing.T) {
 }
 
 func TestStatusSplit(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	r, _, fx := shiptest.NewRunner(t)
 	c1 := fx.Commit(t, "one")
@@ -87,6 +93,9 @@ func TestStatusSplit(t *testing.T) {
 }
 
 func TestStatusBehind(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	r, _, fx := shiptest.NewRunner(t)
 	c1 := fx.Commit(t, "deployed")
@@ -108,6 +117,9 @@ func TestStatusBehind(t *testing.T) {
 }
 
 func TestStatusNotAdopted(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	r, _, fx := shiptest.NewRunner(t)
 	fx.SetOverlay(t, 0, "prod", releases.Deployed{Commit: fx.Commit(t, "x"), Version: "v1.0.0"})
@@ -123,6 +135,9 @@ func TestStatusNotAdopted(t *testing.T) {
 
 // Status fetches the app remote and the config repos, unless Offline.
 func TestStatusFetchesUnlessOffline(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	r, _, fx := shiptest.NewRunner(t)
 	status(t, r) // clones the config repos
@@ -143,6 +158,9 @@ func TestStatusFetchesUnlessOffline(t *testing.T) {
 }
 
 func TestReleaseRowsRunsIn(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	r, _, fx := shiptest.NewRunner(t)
 	fx.Tag(t, shiptest.Git(t, fx.App, "rev-parse", "HEAD"), "v0.9.0")
@@ -180,6 +198,9 @@ func TestReleaseRowsRunsIn(t *testing.T) {
 }
 
 func TestReconcileCreatesMissing(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	r, tools, fx := shiptest.NewRunner(t)
 	first := shiptest.Git(t, fx.App, "rev-parse", "HEAD")
 	oldTag(t, fx, first, "v0.9.0") // no image found: recorded all the same
@@ -226,6 +247,9 @@ func TestReconcileCreatesMissing(t *testing.T) {
 
 // Deploy targets sharing a registry record each image there once.
 func TestReconcileRecordsOncePerRegistry(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	r, tools, fx := shiptest.NewRunner(t)
 	r.Cfg.Deploy[1].Registry = r.Cfg.Deploy[0].Registry
 	c := shiptest.Git(t, fx.App, "rev-parse", "HEAD")
@@ -255,6 +279,9 @@ func oldTag(t *testing.T, fx *shiptest.Fixture, commit string, names ...string) 
 // own record: Reconcile leaves it. An older one is recorded with what is
 // found, even nothing.
 func TestReconcileWaitsForYoungTags(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	r, _, fx := shiptest.NewRunner(t)
 	legacy := fx.Commit(t, "legacy")
 	oldTag(t, fx, legacy, "v0.9.0")
@@ -274,6 +301,9 @@ func TestReconcileWaitsForYoungTags(t *testing.T) {
 // Reconcile pushes the records an earlier push missed; offline it does
 // nothing.
 func TestReconcilePushesOnlineOnly(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	r, _, fx := shiptest.NewRunner(t)
 	c := fx.Commit(t, "fix")
@@ -304,6 +334,9 @@ func TestReconcilePushesOnlineOnly(t *testing.T) {
 }
 
 func TestStatusNamesSharedTargets(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	r, _, fx := shiptest.NewRunner(t)
 	c := fx.Commit(t, "feat")

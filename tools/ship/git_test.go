@@ -48,6 +48,9 @@ func pushOtherCommit(t *testing.T, bare, file string) {
 }
 
 func TestPushTagTaken(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	identity(t)
 	work, bare := shiptest.NewRemote(t)
 	other := cloneOf(t, bare)
@@ -73,6 +76,9 @@ func TestPushTagTaken(t *testing.T) {
 // A clone is renamed in whole: two opening the same repo at once both
 // read it.
 func TestOpenConfigRepoClonesWhole(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	identity(t)
 	bare := shiptest.NewConfigRepo(t, map[string]string{"epfl/app/overlays/dev/kustomization.yaml": devOverlay})
 	cache := t.TempDir()
@@ -94,6 +100,9 @@ func TestOpenConfigRepoClonesWhole(t *testing.T) {
 }
 
 func TestUpdateReplaysOnRejectedPush(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	identity(t)
 	bare := shiptest.NewConfigRepo(t, map[string]string{
 		"epfl/app/overlays/dev/kustomization.yaml": devOverlay,
@@ -123,6 +132,9 @@ func TestUpdateReplaysOnRejectedPush(t *testing.T) {
 }
 
 func TestUpdateNothingToCommit(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	identity(t)
 	bare := shiptest.NewConfigRepo(t, map[string]string{"a/kustomization.yaml": devOverlay})
 	c, _ := ship.OpenConfigRepo(ctx, t.TempDir(), bare)
@@ -133,6 +145,9 @@ func TestUpdateNothingToCommit(t *testing.T) {
 }
 
 func TestHistory(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	identity(t)
 	bare := shiptest.NewConfigRepo(t, map[string]string{"a/kustomization.yaml": devOverlay})
 	c, _ := ship.OpenConfigRepo(ctx, t.TempDir(), bare)
@@ -187,6 +202,9 @@ func TestReleaseTagsSkipsOthers(t *testing.T) {
 }
 
 func TestReadSeesRemoteOnlyAfterFetch(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	identity(t)
 	bare := shiptest.NewConfigRepo(t, map[string]string{"a/kustomization.yaml": devOverlay})
 	c1, _ := ship.OpenConfigRepo(ctx, t.TempDir(), bare)
@@ -226,6 +244,9 @@ func TestPushTagFailureLeavesNoLocalTag(t *testing.T) {
 }
 
 func TestMergesParsesBothSubjects(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	_, _, fx := shiptest.NewRunner(t)
 	from := fx.Commit(t, "not a merge")
@@ -251,6 +272,9 @@ func TestMergesParsesBothSubjects(t *testing.T) {
 // A clone that signs with an SSH key signs the tag it cuts, and the tag
 // still reads as its commit's.
 func TestPushTagSigned(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	identity(t)
 	if _, err := exec.LookPath("ssh-keygen"); err != nil {
 		t.Skip("no ssh-keygen")
@@ -278,6 +302,9 @@ func TestPushTagSigned(t *testing.T) {
 // A key that never answers holds no release: the tag gives up, says to
 // unlock the key, and leaves no tag.
 func TestPushTagSigningKeyNeverAnswers(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	identity(t)
 	work, _ := shiptest.NewRemote(t)
 	slow := filepath.Join(t.TempDir(), "slow")

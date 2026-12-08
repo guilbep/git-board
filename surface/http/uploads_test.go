@@ -93,6 +93,9 @@ func TestUploads(t *testing.T) {
 // HTML points at /api/media, which answers a kept picture without the
 // network, and refuses an address that isn't a forge's.
 func TestMedia(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	dir, ids := newBoard(t)
 	a := newAPI(t, dir)
