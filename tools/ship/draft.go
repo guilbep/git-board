@@ -46,6 +46,7 @@ type Draft struct {
 // than the next candidate; an app without candidate environments only cuts
 // finals. It fetches unless Offline, and writes nothing.
 func (r *Runner) Draft(ctx context.Context, final bool) (Draft, error) {
+	ctx = withRun(ctx)
 	st, err := r.Status(ctx)
 	if err != nil {
 		return Draft{}, err
@@ -105,6 +106,7 @@ func (r *Runner) draft(ctx context.Context, st Status, d Draft, final bool) (Dra
 // newest final of a lower version that t's commit contains, so a final
 // carries its candidates'. It reads the local tags; it doesn't fetch.
 func (r *Runner) Issues(ctx context.Context, t releases.Tag) ([]DraftIssue, error) {
+	ctx = withRun(ctx)
 	tags, err := ReleaseTags(ctx, r.Dir)
 	if err != nil {
 		return nil, err

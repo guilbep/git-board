@@ -52,6 +52,7 @@ type Cut struct {
 // and finishes it, and an online Cut that does stops there: it was that
 // cut.
 func (r *Runner) Cut(ctx context.Context, c Cut) (releases.Tag, error) {
+	ctx = withRun(ctx)
 	if r.Offline {
 		if err := r.offlineCut(ctx, c); err != nil {
 			return releases.Tag{}, err
@@ -93,6 +94,7 @@ func (r *Runner) offlineCut(ctx context.Context, c Cut) error {
 // the commit is refused before the tag, never built. An app whose last
 // environment follows the trunk has nothing to promote.
 func (r *Runner) Promote(ctx context.Context, rcTag string) (releases.Tag, error) {
+	ctx = withRun(ctx)
 	if r.Cfg.FollowsLast() {
 		return releases.Tag{}, fmt.Errorf("%s follows %s and is the last environment: nothing to promote; release cut tags what it runs", r.Cfg.Last(), r.base())
 	}
@@ -120,6 +122,7 @@ func (r *Runner) Promote(ctx context.Context, rcTag string) (releases.Tag, error
 // <reason>". It ships what ran: an image no registry has for the tag's
 // commit is refused, never built. Offline it refuses.
 func (r *Runner) Rollback(ctx context.Context, env, tag, reason string) error {
+	ctx = withRun(ctx)
 	if err := r.online("a rollback"); err != nil {
 		return err
 	}
@@ -201,6 +204,7 @@ func (r *Runner) tagNamed(ctx context.Context, name string) (releases.Tag, error
 // lines; its notes stay, and are drafted only for a record it makes.
 // Offline it refuses.
 func (r *Runner) Finish(ctx context.Context, name string) (releases.Tag, error) {
+	ctx = withRun(ctx)
 	if err := r.online("a cut of an existing tag"); err != nil {
 		return releases.Tag{}, err
 	}

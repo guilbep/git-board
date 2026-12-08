@@ -13,5 +13,8 @@ func TestMain(m *testing.M) {
 		if guard.dir != "" {
 			os.RemoveAll(filepath.Dir(guard.dir))
 		}
+		if boardTemplate.dir != "" {
+			os.RemoveAll(boardTemplate.dir)
+		}
 	})
 }

@@ -142,6 +142,7 @@ const reconcileGrace = time.Hour
 // one the registry lacks is left out, even all of them. Previous is the
 // newest final before the tag recorded.
 func (r *Runner) Reconcile(ctx context.Context) error {
+	ctx = withRun(ctx)
 	_, _, err := r.reconcile(ctx)
 	return err
 }

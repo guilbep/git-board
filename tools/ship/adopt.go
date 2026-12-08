@@ -30,6 +30,7 @@ type Proposal struct {
 // the head of the branch newTag names when the overlay was written. A
 // commit Dir doesn't have is left out (Commit "").
 func (r *Runner) Proposals(ctx context.Context) ([]Proposal, error) {
+	ctx = withRun(ctx)
 	if err := r.fetch(ctx); err != nil {
 		return nil, err
 	}
@@ -100,6 +101,7 @@ func (r *Runner) Proposals(ctx context.Context) ([]Proposal, error) {
 // newTag). Every Commit is checked before anything is written; an overlay
 // adopted meanwhile is left alone.
 func (r *Runner) Adopt(ctx context.Context, ps []Proposal) error {
+	ctx = withRun(ctx)
 	if err := r.online("adopt"); err != nil {
 		return err
 	}

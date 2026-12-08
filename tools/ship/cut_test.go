@@ -854,3 +854,29 @@ func TestOtherLabelIsNoCandidate(t *testing.T) {
 		t.Errorf("tags %q, tagged %q after a refusal", got, tools.Tagged)
 	}
 }
+
+// A cut that deploys starts few git processes: each config repo is
+// fetched, and its default branch read, once per command. The number is
+// what a cut took once that was so, with a margin; a cut that starts more
+// is slower for a user as for the tests. Serial: GIT_TRACE is the
+// process's.
+func TestCutGitProcesses(t *testing.T) {
+	r, _, fx := shiptest.NewRunner(t)
+	shipped(t, r, fx)
+	trace := filepath.Join(t.TempDir(), "trace")
+	t.Setenv("GIT_TRACE", trace)
+	cut(t, r, ship.Cut{Deploy: true})
+	data, err := os.ReadFile(trace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := strings.Count(string(data), "trace: built-in: git ")
+	t.Logf("%d git processes", n)
+	if n > maxCutGitProcesses {
+		t.Errorf("a cut started %d git processes, more than %d:\n%s", n, maxCutGitProcesses, data)
+	}
+}
+
+// maxCutGitProcesses: 185 before a run kept its config repos, 143 after
+// (2026-12-07), a margin above it.
+const maxCutGitProcesses = 160

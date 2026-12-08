@@ -100,8 +100,28 @@ func RepoName(ctx context.Context, dir, remote string) string {
 	return strings.TrimSuffix(strings.Replace(u, ":", "/", 1), ".git")
 }
 
-// IsAncestor reports whether a is an ancestor of b (a == b counts).
+// IsAncestor reports whether a is an ancestor of b (a == b counts). Within
+// a command's run, two full commit ids are asked once.
 func IsAncestor(ctx context.Context, dir, a, b string) (bool, error) {
+	rn, key := runOf(ctx), [3]string{dir, a, b}
+	if rn != nil && fullID(a) && fullID(b) {
+		rn.mu.Lock()
+		ok, known := rn.ancestors[key]
+		rn.mu.Unlock()
+		if known {
+			return ok, nil
+		}
+	}
+	ok, err := isAncestor(ctx, dir, a, b)
+	if err == nil && rn != nil && fullID(a) && fullID(b) {
+		rn.mu.Lock()
+		rn.ancestors[key] = ok
+		rn.mu.Unlock()
+	}
+	return ok, err
+}
+
+func isAncestor(ctx context.Context, dir, a, b string) (bool, error) {
 	err := exec.CommandContext(ctx, "git", "-C", dir, "merge-base", "--is-ancestor", a, b).Run()
 	var ee *exec.ExitError
 	switch {
@@ -111,6 +131,20 @@ func IsAncestor(ctx context.Context, dir, a, b string) (bool, error) {
 		return false, nil
 	}
 	return false, fmt.Errorf("git merge-base --is-ancestor %s %s: %w", a, b, err)
+}
+
+// fullID says whether s is a whole commit id, which names one commit for
+// ever (a ref or a short id can move).
+func fullID(s string) bool {
+	if len(s) != 40 && len(s) != 64 {
+		return false
+	}
+	for _, c := range s {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 // ReleaseTags lists the tags ParseTag accepts, newest version first.
@@ -219,7 +253,12 @@ type Change struct {
 }
 
 // ConfigRepo is a local clone of a GitOps repository.
-type ConfigRepo struct{ URL, Dir string }
+type ConfigRepo struct {
+	URL, Dir string
+	fetched  bool   // by this value: Update's first try needs no fetch
+	headSet  bool   // origin/HEAD asked of the remote once
+	branch   string // the default branch, once read
+}
 
 // OpenConfigRepo clones url into <cacheDir>/<first 12 hex of sha1(url)>, or just opens it when it is already there (no fetch: see Fetch).
 // The clone is made aside and renamed in, so a clone cut short, or two
@@ -251,19 +290,34 @@ func OpenConfigRepo(ctx context.Context, cacheDir, url string) (*ConfigRepo, err
 	return c, nil
 }
 
-// Fetch fetches origin and keeps origin/HEAD pointing at its default branch.
+// Fetch fetches origin and keeps origin/HEAD pointing at its default
+// branch: asked of the remote at the first Fetch of this value.
 func (c *ConfigRepo) Fetch(ctx context.Context) error {
 	if _, err := Git(ctx, c.Dir, "fetch", "origin"); err != nil {
 		return err
 	}
-	_, err := Git(ctx, c.Dir, "remote", "set-head", "origin", "-a")
-	return err
+	c.fetched = true
+	if c.headSet {
+		return nil
+	}
+	if _, err := Git(ctx, c.Dir, "remote", "set-head", "origin", "-a"); err != nil {
+		return err
+	}
+	c.headSet, c.branch = true, ""
+	return nil
 }
 
-// defaultBranch is the remote default branch, from origin/HEAD.
+// defaultBranch is the remote default branch, from origin/HEAD, read once.
 func (c *ConfigRepo) defaultBranch(ctx context.Context) (string, error) {
+	if c.branch != "" {
+		return c.branch, nil
+	}
 	ref, err := Git(ctx, c.Dir, "symbolic-ref", "refs/remotes/origin/HEAD")
-	return strings.TrimPrefix(ref, "refs/remotes/origin/"), err
+	if err != nil {
+		return "", err
+	}
+	c.branch = strings.TrimPrefix(ref, "refs/remotes/origin/")
+	return c.branch, nil
 }
 
 func overlayFile(path string) string {
@@ -305,9 +359,16 @@ func (c *ConfigRepo) load(path string) (*releases.Overlay, error) {
 // commit to the default branch. change returns false when there is nothing to
 // write (Update returns ""). A refused push starts over, up to 3 tries.
 func (c *ConfigRepo) Update(ctx context.Context, path, message string, change func(*releases.Overlay) (bool, error)) (commit string, err error) {
-	for range 3 {
-		if err := c.Fetch(ctx); err != nil {
-			return "", err
+	// fetched in this run already: the first try needs no fetch. A push
+	// from a stale clone is refused, and a stale overlay that needs no
+	// change is read again: each is tried again, fetched. 3 tries fetched.
+	fresh := !c.fetched
+	for try := 0; try < 3; fresh = true {
+		if fresh {
+			if err := c.Fetch(ctx); err != nil {
+				return "", err
+			}
+			try++
 		}
 		branch, err := c.defaultBranch(ctx)
 		if err != nil {
@@ -321,6 +382,9 @@ func (c *ConfigRepo) Update(ctx context.Context, path, message string, change fu
 			return "", err
 		}
 		changed, err := change(o)
+		if err == nil && !changed && !fresh {
+			continue
+		}
 		if err != nil || !changed {
 			return "", err
 		}

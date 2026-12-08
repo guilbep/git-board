@@ -2,7 +2,8 @@
 # `make ci`, the same run as on a developer's machine (the web app's checks
 # and build, then Go build, vet, test within its time budget, compat,
 # gofmt). The tests run without the race detector: the nightly race job
-# (perf.yml) runs `make race`. Beside it, the e2e
+# (perf.yml) runs `make race`, and so does the race job here on a push
+# to main. Beside it, the e2e
 # job: `make web-e2e`, the browser tests, with Playwright's Chromium kept
 # in a cache.
 # On a pull request, each job first reads the proofs (refs/notes/ci/*,
@@ -75,6 +76,32 @@ jobs:
         env:
           GO_TEST_BUDGET: 900
         run: make ci
+
+  # The same tests with the race detector, on a push to main alone: a data
+  # race is seen minutes after a merge, and a pull request does not wait
+  # for it. The nightly race job (perf.yml) stays.
+  race:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+
+      - name: Git identity for the tests' throwaway repositories
+        run: |
+          git config --global user.name ci
+          git config --global user.email ci@example.com
+
+      - run: make web-build race
 
   # The browser tests (web/e2e): web/e2e/serve.mjs builds the web app and
   # the binary itself, and serves throwaway boards, so this job needs Go and Node, and the headless
