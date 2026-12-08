@@ -370,6 +370,7 @@ onMounted(() => {
 @media (max-width: 51.99rem) {
   .gb-search-help { display: none; }
   .app-right { gap: .375rem; }
+  .app-header .epfl-nav { margin-left: 1.5rem; }
 }
 
 @media (max-width: 47.99rem) {
