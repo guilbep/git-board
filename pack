@@ -1,1 +1,1 @@
-{"clock":1,"nonce":"ec8658b038ef40a0a62e4497ece8e9e4","ops":[{"kind":"create","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796718944,"data":{"body":"x","title":"probe"}},{"kind":"change-labels","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796718944,"data":{"add":["kind:feat","status:backlog","prio:p3","v1-loss"],"remove":null}}]}
+{"clock":2,"ops":[{"kind":"comment","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796718949,"data":{"body":"A probe made by mistake while testing a label."}}]}
