@@ -18,6 +18,10 @@ const base = Number((process.env.E2E_BASE_PORT ??= process.env.E2E_PORT ?? '1842
 const port = base + 10 * Number(process.env.TEST_PARALLEL_INDEX ?? 0);
 process.env.E2E_PORT = String(port);
 process.env.E2E_DIR = join(tmpdir(), `git-board-e2e-${port}`); // serve.mjs's dirOf
+// one more set that no other spec writes to, for budget.spec.ts: it counts
+// the requests of a board as it is made (views.spec.ts leaves a view that
+// / then opens, three requests more)
+process.env.E2E_CLEAN_PORT = String(base + 10 * workers);
 
 // the specs that run alone, after the others, one at a time: they count
 // the requests a page asks. budget.spec.ts asked GET /api/config twice on
@@ -46,6 +50,6 @@ export default defineConfig({
     url: `http://127.0.0.1:${base + 9}`, // every set answers
     timeout: 300_000, // the web build and the go build come first
     reuseExistingServer: false,
-    env: { E2E_PORT: String(base), E2E_WORKERS: String(workers), E2E_TOML: process.env.E2E_TOML ?? '' },
+    env: { E2E_PORT: String(base), E2E_WORKERS: String(workers + 1), E2E_TOML: process.env.E2E_TOML ?? '' },
   },
 });
