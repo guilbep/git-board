@@ -57,6 +57,9 @@ const budgets: [string, number][] = [
   ['/#/releases', 10], // local first, then fetched: 2
 ];
 
+// the set of boards that no other spec writes to (playwright.config.ts)
+test.use({ baseURL: `http://127.0.0.1:${process.env.E2E_CLEAN_PORT}` });
+
 test('each page asks for no more than its budget, nothing twice, its files compressed', async ({ browser, request, baseURL }) => {
   await identity(request);
   const made = await issue(request, 'Budget issue');
