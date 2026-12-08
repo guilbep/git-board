@@ -52,7 +52,10 @@ test('a release cut from the page, its page, its notes, a comment and a yank', a
     await expect(page.locator('h1')).toHaveText(tag);
     await page.getByRole('button', { name: 'Edit notes' }).click();
     await page.getByRole('textbox', { name: 'Release notes' }).fill('The e2e release, **notes** edited.');
+    // the notes written (a git write, slow on a busy machine), then shown
+    const saved = page.waitForResponse((r) => r.request().method() === 'PATCH' && new URL(r.url()).pathname.startsWith('/api/releases/'));
     await page.getByRole('button', { name: 'Save notes' }).click();
+    expect((await saved).ok()).toBeTruthy();
     await expect(page.locator('main').getByText('notes edited')).toBeVisible();
 
     await page.getByRole('textbox', { name: 'Comment' }).fill('Seen on prod.');

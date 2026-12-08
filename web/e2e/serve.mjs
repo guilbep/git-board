@@ -2,7 +2,7 @@
 // inside, serving throwaway repositories. On E2E_PORT, the e2e board: a
 // .git-board.toml with fields and no [forges] table, and an origin on
 // GitHub, so its forge is found in the remotes, as on a fresh clone. A fake
-// GitHub (E2E_PORT + 1) answers what the server asks of it, so nothing
+// GitHub (E2E_PORT + 1, one for every set) answers what the server asks of it, so nothing
 // leaves this machine: git never reaches origin either, its first look
 // fails at once. On E2E_PORT + 5, the Markdown board: board.datastore =
 // markdown:issues, kept elsewhere than git, an origin all the same, and
@@ -10,179 +10,243 @@
 // On E2E_PORT + 3, the clone board: a fresh clone of a local origin that
 // holds two issues, whose first open pulls them (clone.spec.ts). On
 // E2E_PORT + 6, the new board: no file, no origin, no identity (start.spec.ts).
-// Playwright's webServer runs this; it lives until killed. E2E_SKIP_BUILD=1
-// reuses web/dist and the binary.
+// Playwright's webServer runs this; it lives until killed. It starts
+// E2E_WORKERS sets of these boards, the next set 10 ports up.
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '../..');
 const port = Number(process.env.E2E_PORT ?? '18421');
-// E2E_DIR: the tests read the file there (playwright.config.ts sets it)
-const work = process.env.E2E_DIR ?? mkdtempSync(join(tmpdir(), 'git-board-e2e-'));
-rmSync(work, { recursive: true, force: true });
 const bin = join(root, 'web/e2e/.bin/git-board');
+const boardgen = join(root, 'web/e2e/.bin/boardgen');
+// E2E_DIR: the tests read the files there (playwright.config.ts names it)
+const dirOf = (p) => join(tmpdir(), `git-board-e2e-${p}`);
+const tokenOf = (p) => `e2e-token-${p}`;
+
+if (!process.env.E2E_SET) await parent();
+else await set();
+
+// The parent: one fake GitHub, one build, E2E_WORKERS sets of boards (one
+// per Playwright worker, each its own process: their git commands run side
+// by side) on E2E_PORT, E2E_PORT + 10, ... Once every set answers, it
+// answers on E2E_PORT + 9 (playwright.config.ts waits on that).
+async function parent() {
+  const t0 = Date.now();
+  const at = (what) => console.error(`e2e: ${what} at ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  const workers = Number(process.env.E2E_WORKERS ?? '1');
+  const ports = Array.from({ length: workers }, (_, i) => port + 10 * i);
+  // the fake GitHub, shared: the binary has its URL built in. A set's
+  // GITHUB_TOKEN says whose repository and pull requests a request is about
+  const sets = new Map(ports.map((p) => [tokenOf(p), { work: dirOf(p), pulls: [] }]));
+  const github = fakeGitHub((req) => sets.get((req.headers.authorization ?? '').split(' ').pop()));
+  const api = `http://127.0.0.1:${port + 1}`;
+  await new Promise((ok) => github.listen(port + 1, '127.0.0.1', ok));
+  // E2E_SKIP_BUILD=1 reuses web/dist and the binaries. Otherwise both are
+  // built, each time: vite takes 2 s, and go's build cache, keyed by the
+  // sources' content, makes the binaries cheap when nothing changed. A
+  // check on file times would save 2 s and could serve a stale page.
+  if (!process.env.E2E_SKIP_BUILD) {
+    sh('npm', ['run', 'build'], join(root, 'web'), process.env);
+    sh('go', ['build', '-ldflags', `-X github.com/guilbep/git-board/app.GitHubAPI=${api}`, '-o', bin, './cmd/git-board'], root, process.env);
+    sh('go', ['build', '-buildvcs=false', '-o', boardgen, './cmd/boardgen'], root, process.env); // no commit inside: the same sources, the same hash
+    at('built');
+  }
+  // the long board (storm.spec.ts): boardgen's 3,000 issues, a third
+  // closed, so is:closed pages past the table's windowing. Made once for a
+  // boardgen binary, kept by its hash: a boardgen changed makes it anew
+  const longTemplate = join(tmpdir(), `git-board-e2e-long-${createHash('sha256').update(readFileSync(boardgen)).digest('hex').slice(0, 16)}`);
+  if (!existsSync(longTemplate)) {
+    const making = `${longTemplate}.${process.pid}`;
+    rmSync(making, { recursive: true, force: true });
+    sh(boardgen, ['-n', '3000', '-seed', '1', making], root, process.env);
+    renameSync(making, longTemplate); // whole or not there: a run stopped halfway leaves none
+    at('long board made');
+  }
+  const children = ports.map((p) =>
+    spawn(process.execPath, [import.meta.filename], { stdio: 'inherit', env: { ...process.env, E2E_SET: '1', E2E_LONG: longTemplate, E2E_PORT: String(p), E2E_DIR: dirOf(p) } }),
+  );
+  // one set gone, or a signal: all go
+  process.on('exit', () => children.forEach((c) => c.kill()));
+  for (const c of children) c.on('exit', (code) => process.exit(code ?? 1));
+  for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(0));
+  await Promise.all(ports.map((p) => answers(p)));
+  createServer((_, res) => res.end('ready')).listen(port + 9, '127.0.0.1');
+  at(`${workers} sets of boards on :${ports.join(', :')}, GitHub at ${api}, ready`);
+}
 
 // the fake GitHub: GET /repos/<owner>/<repo> is the repository, as named;
 // POST /graphql, o's Project 1 (project.spec.ts): a Status field, and one
-// item, an issue no board here has
-const project = {
-  id: 'PVT_o', title: 'The e2e Project',
-  fields: { nodes: [{ id: 'F-status', name: 'Status', dataType: 'SINGLE_SELECT', options: [{ id: 'o-ready', name: 'Ready' }, { id: 'o-done', name: 'Done' }] }] },
-  items: { pageInfo: { hasNextPage: false, endCursor: '1' }, nodes: [{ id: 'PVTI_1', content: { __typename: 'Issue', number: 77, url: 'https://github.com/o/elsewhere/issues/77', title: 'Elsewhere' },
-    fieldValues: { nodes: [{ __typename: 'ProjectV2ItemFieldSingleSelectValue', name: 'Ready', field: { name: 'Status' } }] } }] },
-};
-// and o/r's pull requests (cycle.spec.ts): opened, edited and merged
-// here, found by their head branch; the base's rules require none
-const pulls = [];
-const prNode = (p) => ({
-  number: p.number, url: `https://github.com/o/r/pull/${p.number}`, state: p.state, isDraft: false, title: p.title, body: p.body,
-  baseRefName: p.base, headRefOid: p.sha, mergeCommit: p.state === 'MERGED' ? { oid: p.sha } : null, headRepository: { nameWithOwner: 'o/r' },
-  author: { login: 'e2e' }, reviewDecision: '', mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN',
-  latestOpinionatedReviews: { nodes: [] }, reviewRequests: { nodes: [] }, commits: { nodes: [] },
-});
-const github = createServer((req, res) => {
-  const url = (req.url ?? '').split('?')[0];
-  res.setHeader('Content-Type', 'application/json');
-  let body = '';
-  req.on('data', (c) => (body += c));
-  req.on('end', () => {
-    const json = body ? JSON.parse(body) : {};
-    if (req.method === 'POST' && url === '/graphql') {
-      const { variables } = json;
-      if (variables.head !== undefined) {
-        const nodes = pulls.filter((p) => p.head === variables.head).reverse().map(prNode);
-        return res.end(JSON.stringify({ data: { repository: { pullRequests: { nodes } } } }));
-      }
-      const p = variables.owner === 'o' && variables.n === 1 ? project : null;
-      return res.end(JSON.stringify({ data: { repositoryOwner: { projectV2: p } } }));
-    }
-    if (url.startsWith('/repos/o/r/rules/branches/')) return res.end('[]');
-    if (req.method === 'POST' && url === '/repos/o/r/pulls') {
-      // the head's commit: the branch's, as git has it in the e2e repository
-      const sha = execFileSync('git', ['rev-parse', `refs/remotes/origin/${json.head}`], { cwd: join(work, 'repo'), env }).toString().trim();
-      const p = { number: pulls.length + 1, state: 'OPEN', title: json.title, body: json.body, base: json.base, head: json.head, sha };
-      pulls.push(p);
-      return res.end(JSON.stringify({ number: p.number, html_url: `https://github.com/o/r/pull/${p.number}` }));
-    }
-    const pm = /^\/repos\/o\/r\/pulls\/(\d+)(\/merge)?$/.exec(url);
-    const pull = pm ? pulls[Number(pm[1]) - 1] : undefined;
-    if (pull && req.method === 'PATCH') {
-      Object.assign(pull, { title: json.title, body: json.body });
-      return res.end('{}');
-    }
-    if (pull && pm[2] && req.method === 'PUT') {
-      if (json.sha !== pull.sha) return res.writeHead(409).end('{"message":"Head branch was modified"}');
-      pull.state = 'MERGED';
-      return res.end('{"merged":true}');
-    }
-    route(url, res);
+// item, an issue no board here has. o/r's pull requests (cycle.spec.ts):
+// opened, edited and merged here, found by their head branch; the base's
+// rules require none. of(req) is the set that asks.
+function fakeGitHub(of) {
+  const project = {
+    id: 'PVT_o', title: 'The e2e Project',
+    fields: { nodes: [{ id: 'F-status', name: 'Status', dataType: 'SINGLE_SELECT', options: [{ id: 'o-ready', name: 'Ready' }, { id: 'o-done', name: 'Done' }] }] },
+    items: { pageInfo: { hasNextPage: false, endCursor: '1' }, nodes: [{ id: 'PVTI_1', content: { __typename: 'Issue', number: 77, url: 'https://github.com/o/elsewhere/issues/77', title: 'Elsewhere' },
+      fieldValues: { nodes: [{ __typename: 'ProjectV2ItemFieldSingleSelectValue', name: 'Ready', field: { name: 'Status' } }] } }] },
+  };
+  const prNode = (p) => ({
+    number: p.number, url: `https://github.com/o/r/pull/${p.number}`, state: p.state, isDraft: false, title: p.title, body: p.body,
+    baseRefName: p.base, headRefOid: p.sha, mergeCommit: p.state === 'MERGED' ? { oid: p.sha } : null, headRepository: { nameWithOwner: 'o/r' },
+    author: { login: 'e2e' }, reviewDecision: '', mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN',
+    latestOpinionatedReviews: { nodes: [] }, reviewRequests: { nodes: [] }, commits: { nodes: [] },
   });
-});
-function route(url, res) {
-  const m = /^\/repos\/([^/]+)\/([^/]+)$/.exec(url);
-  if (!m) return res.writeHead(404).end('{"message":"Not Found"}');
-  res.end(JSON.stringify({ id: 1, full_name: `${m[1]}/${m[2]}`, private: false }));
-}
-const api = `http://127.0.0.1:${port + 1}`;
-await new Promise((ok) => github.listen(port + 1, '127.0.0.1', ok));
-
-// the fake S3: a signed PUT is kept, by its path; a GET answers it
-const s3Objects = new Map();
-const s3 = createServer((req, res) => {
-  if (req.method === 'PUT' && req.headers.authorization) {
-    const chunks = [];
-    req.on('data', (c) => chunks.push(c));
+  return createServer((req, res) => {
+    const url = (req.url ?? '').split('?')[0];
+    res.setHeader('Content-Type', 'application/json');
+    let body = '';
+    req.on('data', (c) => (body += c));
     req.on('end', () => {
-      s3Objects.set(req.url, Buffer.concat(chunks));
-      res.end();
+      const json = body ? JSON.parse(body) : {};
+      const s = of(req);
+      if (req.method === 'POST' && url === '/graphql') {
+        const { variables } = json;
+        if (variables.head !== undefined) {
+          const nodes = (s?.pulls ?? []).filter((p) => p.head === variables.head).reverse().map(prNode);
+          return res.end(JSON.stringify({ data: { repository: { pullRequests: { nodes } } } }));
+        }
+        const p = variables.owner === 'o' && variables.n === 1 ? project : null;
+        return res.end(JSON.stringify({ data: { repositoryOwner: { projectV2: p } } }));
+      }
+      if (url.startsWith('/repos/o/r/rules/branches/')) return res.end('[]');
+      if (req.method === 'POST' && url === '/repos/o/r/pulls') {
+        if (!s) return res.writeHead(401).end('{"message":"Bad credentials"}');
+        // the head's commit: the branch's, as git has it in the e2e repository
+        const sha = execFileSync('git', ['rev-parse', `refs/remotes/origin/${json.head}`], { cwd: join(s.work, 'repo'), env: { ...process.env, HOME: join(s.work, 'home'), GIT_CONFIG_NOSYSTEM: '1' } }).toString().trim();
+        const p = { number: s.pulls.length + 1, state: 'OPEN', title: json.title, body: json.body, base: json.base, head: json.head, sha };
+        s.pulls.push(p);
+        return res.end(JSON.stringify({ number: p.number, html_url: `https://github.com/o/r/pull/${p.number}` }));
+      }
+      const pm = /^\/repos\/o\/r\/pulls\/(\d+)(\/merge)?$/.exec(url);
+      const pull = pm ? s?.pulls[Number(pm[1]) - 1] : undefined;
+      if (pull && req.method === 'PATCH') {
+        Object.assign(pull, { title: json.title, body: json.body });
+        return res.end('{}');
+      }
+      if (pull && pm[2] && req.method === 'PUT') {
+        if (json.sha !== pull.sha) return res.writeHead(409).end('{"message":"Head branch was modified"}');
+        pull.state = 'MERGED';
+        return res.end('{"merged":true}');
+      }
+      const m = /^\/repos\/([^/]+)\/([^/]+)$/.exec(url);
+      if (!m) return res.writeHead(404).end('{"message":"Not Found"}');
+      res.end(JSON.stringify({ id: 1, full_name: `${m[1]}/${m[2]}`, private: false }));
     });
-    return;
-  }
-  const kept = s3Objects.get(req.url ?? '');
-  if (req.method === 'GET' && kept) return res.end(kept);
-  res.writeHead(403).end('<Error><Code>AccessDenied</Code></Error>');
-});
-await new Promise((ok) => s3.listen(port + 2, '127.0.0.1', ok));
-
-const sh = (cmd, args, cwd, e = env) => execFileSync(cmd, args, { cwd, stdio: 'inherit', env: e });
-const env = {
-  ...process.env,
-  HOME: join(work, 'home'), // no global git config, no credential helper
-  GIT_CONFIG_NOSYSTEM: '1',
-  GITHUB_TOKEN: 'e2e-token',
-  GIT_AUTHOR_NAME: 'E2E', GIT_AUTHOR_EMAIL: 'e2e@example.com',
-  GIT_COMMITTER_NAME: 'E2E', GIT_COMMITTER_EMAIL: 'e2e@example.com',
-  GIT_ALLOW_PROTOCOL: 'file', // git reaches local paths only: origin, git@github.com:o/r.git, can't be read
-};
-
-if (!process.env.E2E_SKIP_BUILD) {
-  sh('npm', ['run', 'build'], join(root, 'web'), process.env);
-  sh('go', ['build', '-ldflags', `-X github.com/guilbep/git-board/app.GitHubAPI=${api}`, '-o', bin, './cmd/git-board'], root, process.env);
+  });
 }
 
-// a repository at dir with its file and an origin, committed
-function repo(dir, origin, toml, config = {}) {
-  mkdirSync(dir, { recursive: true });
-  sh('git', ['init', '-q', '-b', 'main'], dir);
-  sh('git', ['config', 'commit.gpgsign', 'false'], dir);
-  for (const [k, v] of Object.entries(config)) sh('git', ['config', k, v], dir);
-  sh('git', ['remote', 'add', 'origin', origin], dir);
-  writeFileSync(join(dir, '.git-board.toml'), toml);
-  sh('git', ['add', '.'], dir);
-  sh('git', ['commit', '-q', '-m', 'the e2e board'], dir);
+function sh(cmd, args, cwd, e) {
+  execFileSync(cmd, args, { cwd, stdio: 'inherit', env: e });
 }
 
-mkdirSync(env.HOME, { recursive: true });
-// E2E_TOML: another file instead, a real board's, for a one-off smoke run
-repo(join(work, 'repo'), 'git@github.com:o/r.git', process.env.E2E_TOML ? readFileSync(process.env.E2E_TOML, 'utf8') : readFileSync(join(import.meta.dirname, 'board.toml'), 'utf8'));
-repo(join(work, 'markdown'), 'git@github.com:o/md.git', '[fields.status]\nsingle = true\noptions = ["todo", "done"]\n', { 'board.datastore': 'markdown:issues' });
-
-// the clone board's origin: two issues, written and pushed by a seed
-// clone, then a fresh clone of it, which git clone gives no board
-const origin = join(work, 'origin.git');
-const seed = join(work, 'seed');
-sh('git', ['init', '-q', '--bare', '-b', 'main', origin], work);
-mkdirSync(seed);
-sh('git', ['init', '-q', '-b', 'main'], seed);
-for (const [k, v] of [['commit.gpgsign', 'false'], ['user.name', 'Seed'], ['user.email', 'seed@example.com']]) sh('git', ['config', k, v], seed);
-sh('git', ['remote', 'add', 'origin', origin], seed);
-sh('git', ['commit', '-q', '--allow-empty', '-m', 'the clone board'], seed);
-sh('git', ['push', '-q', 'origin', 'main'], seed);
-sh(bin, ['me', '--new'], seed);
-for (const title of ['Seeded alpha', 'Seeded beta']) sh(bin, ['new', title], seed);
-sh(bin, ['push'], seed);
-sh('git', ['clone', '-q', origin, join(work, 'clone')], work);
-
-// a board served on p, once it answers
-const boards = [];
-async function serve(dir, p, more = {}) {
-  const b = spawn(bin, ['serve', '--addr', `127.0.0.1:${p}`, '--log-level', 'warn'], { cwd: dir, env: { ...env, ...more }, stdio: 'inherit' });
-  boards.push(b);
-  for (let i = 0; i < 100; i++) {
-    if (await fetch(`http://127.0.0.1:${p}/api/board`).then((r) => r.ok, () => false)) return b;
+// a board's /api/board answers on p
+async function answers(p) {
+  for (let i = 0; i < 600; i++) {
+    if (await fetch(`http://127.0.0.1:${p}/api/board`).then((r) => r.ok, () => false)) return;
     await new Promise((ok) => setTimeout(ok, 100));
   }
   throw new Error(`the board on :${p} didn't answer`);
 }
-await serve(join(work, 'markdown'), port + 5, {
-  ACCESS_KEY_ID: 'e2e', ACCESS_KEY_SECRET: 'e2e-secret', BUCKET_NAME: 'e2e', UPLOADS_ENDPOINT: `http://127.0.0.1:${port + 2}`,
-});
-await serve(join(work, 'clone'), port + 3);
-// the new board (start.spec.ts): a repository with no file, no origin,
-// no identity and no issue, as on a first run
-mkdirSync(join(work, 'new'));
-sh('git', ['init', '-q', '-b', 'main'], join(work, 'new'));
-await serve(join(work, 'new'), port + 6);
-// the long board (storm.spec.ts): boardgen's 3,000 issues, a third
-// closed, so is:closed pages past the table's windowing
-sh('go', ['run', './cmd/boardgen', '-n', '3000', '-seed', '1', join(work, 'long')], root, process.env);
-await serve(join(work, 'long'), port + 7);
-await serve(join(work, 'repo'), port);
-console.log(`e2e board: ${join(work, 'repo')} on :${port}, GitHub at ${api}; clone board on :${port + 3}; Markdown board on :${port + 5}; new board on :${port + 6}; long board on :${port + 7}`);
-// one board gone, or a signal: both go
-process.on('exit', () => boards.forEach((b) => b.kill()));
-for (const b of boards) b.on('exit', (code) => process.exit(code ?? 1));
-for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(0));
+
+// One set of boards, on E2E_PORT and the ports after it, in E2E_DIR.
+async function set() {
+  const work = process.env.E2E_DIR;
+  rmSync(work, { recursive: true, force: true });
+  mkdirSync(work, { recursive: true });
+
+  // the fake S3: a signed PUT is kept, by its path; a GET answers it
+  const s3Objects = new Map();
+  const s3 = createServer((req, res) => {
+    if (req.method === 'PUT' && req.headers.authorization) {
+      const chunks = [];
+      req.on('data', (c) => chunks.push(c));
+      req.on('end', () => {
+        s3Objects.set(req.url, Buffer.concat(chunks));
+        res.end();
+      });
+      return;
+    }
+    const kept = s3Objects.get(req.url ?? '');
+    if (req.method === 'GET' && kept) return res.end(kept);
+    res.writeHead(403).end('<Error><Code>AccessDenied</Code></Error>');
+  });
+  await new Promise((ok) => s3.listen(port + 2, '127.0.0.1', ok));
+
+  const env = {
+    ...process.env,
+    HOME: join(work, 'home'), // no global git config, no credential helper
+    GIT_CONFIG_NOSYSTEM: '1',
+    GITHUB_TOKEN: tokenOf(port), // the fake GitHub knows the set by it
+    GIT_AUTHOR_NAME: 'E2E', GIT_AUTHOR_EMAIL: 'e2e@example.com',
+    GIT_COMMITTER_NAME: 'E2E', GIT_COMMITTER_EMAIL: 'e2e@example.com',
+    GIT_ALLOW_PROTOCOL: 'file', // git reaches local paths only: origin, git@github.com:o/r.git, can't be read
+  };
+  const run = (cmd, args, cwd) => sh(cmd, args, cwd, env);
+
+  // a repository at dir with its file and an origin, committed
+  function repo(dir, origin, toml, config = {}) {
+    mkdirSync(dir, { recursive: true });
+    run('git', ['init', '-q', '-b', 'main'], dir);
+    run('git', ['config', 'commit.gpgsign', 'false'], dir);
+    for (const [k, v] of Object.entries(config)) run('git', ['config', k, v], dir);
+    run('git', ['remote', 'add', 'origin', origin], dir);
+    writeFileSync(join(dir, '.git-board.toml'), toml);
+    run('git', ['add', '.'], dir);
+    run('git', ['commit', '-q', '-m', 'the e2e board'], dir);
+  }
+
+  mkdirSync(env.HOME, { recursive: true });
+  // E2E_TOML: another file instead, a real board's, for a one-off smoke run
+  repo(join(work, 'repo'), 'git@github.com:o/r.git', process.env.E2E_TOML ? readFileSync(process.env.E2E_TOML, 'utf8') : readFileSync(join(import.meta.dirname, 'board.toml'), 'utf8'));
+  repo(join(work, 'markdown'), 'git@github.com:o/md.git', '[fields.status]\nsingle = true\noptions = ["todo", "done"]\n', { 'board.datastore': 'markdown:issues' });
+
+  // the clone board's origin: two issues, written and pushed by a seed
+  // clone, then a fresh clone of it, which git clone gives no board
+  const origin = join(work, 'origin.git');
+  const seed = join(work, 'seed');
+  run('git', ['init', '-q', '--bare', '-b', 'main', origin], work);
+  mkdirSync(seed);
+  run('git', ['init', '-q', '-b', 'main'], seed);
+  for (const [k, v] of [['commit.gpgsign', 'false'], ['user.name', 'Seed'], ['user.email', 'seed@example.com']]) run('git', ['config', k, v], seed);
+  run('git', ['remote', 'add', 'origin', origin], seed);
+  run('git', ['commit', '-q', '--allow-empty', '-m', 'the clone board'], seed);
+  run('git', ['push', '-q', 'origin', 'main'], seed);
+  run(bin, ['me', '--new'], seed);
+  for (const title of ['Seeded alpha', 'Seeded beta']) run(bin, ['new', title], seed);
+  run(bin, ['push'], seed);
+  run('git', ['clone', '-q', origin, join(work, 'clone')], work);
+
+  // a board served on p, once it answers. One board gone (its port taken:
+  // a board left by an earlier run answers instead), or a signal: all go
+  const boards = [];
+  process.on('exit', () => boards.forEach((b) => b.kill()));
+  for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(0));
+  async function serve(dir, p, more = {}) {
+    const b = spawn(bin, ['serve', '--addr', `127.0.0.1:${p}`, '--log-level', 'warn'], { cwd: dir, env: { ...env, ...more }, stdio: 'inherit' });
+    boards.push(b);
+    b.on('exit', (code) => process.exit(code ?? 1));
+    await answers(p);
+    return b;
+  }
+  // the new board (start.spec.ts): a repository with no file, no origin,
+  // no identity and no issue, as on a first run
+  mkdirSync(join(work, 'new'));
+  run('git', ['init', '-q', '-b', 'main'], join(work, 'new'));
+  // the long board (storm.spec.ts), the parent's copied
+  cpSync(process.env.E2E_LONG, join(work, 'long'), { recursive: true });
+  await Promise.all([
+    serve(join(work, 'markdown'), port + 5, {
+      ACCESS_KEY_ID: 'e2e', ACCESS_KEY_SECRET: 'e2e-secret', BUCKET_NAME: 'e2e', UPLOADS_ENDPOINT: `http://127.0.0.1:${port + 2}`,
+    }),
+    serve(join(work, 'clone'), port + 3),
+    serve(join(work, 'new'), port + 6),
+    serve(join(work, 'long'), port + 7),
+    serve(join(work, 'repo'), port),
+  ]);
+  console.log(`e2e board: ${join(work, 'repo')} on :${port}; clone board on :${port + 3}; Markdown board on :${port + 5}; new board on :${port + 6}; long board on :${port + 7}`);
+}
