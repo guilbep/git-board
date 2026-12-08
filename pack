@@ -1,1 +1,1 @@
-{"clock":4,"ops":[{"kind":"comment","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796719087,"data":{"body":"Merged by pull request 185 on 2026-12-08. The list loads on a click (the owner's choice). Line comments, replies and resolve are issue ef2839c0."}}]}
+{"clock":5,"ops":[{"kind":"change-labels","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796719087,"data":{"add":["status:done"],"remove":["status:in-progress"]}}]}
