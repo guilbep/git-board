@@ -1,6 +1,6 @@
 ---
 issue: GB-89
-status: proposed
+status: delivered
 summary: git-board finds a working login by itself. A good login shows nothing, and a bad login gets a fix of one click.
 ---
 
