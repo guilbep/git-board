@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -515,5 +517,39 @@ func TestFoundForgesKept(t *testing.T) {
 	git("remote", "set-url", "origin", "https://github.com/o/moved.git")
 	if p := project(); p != "o/moved" {
 		t.Errorf("after the remote moved: project %q, want o/moved", p)
+	}
+}
+
+// A forge found in the remotes stays when GitHub refuses the token
+// (0bf510f): left out, the server had no forge to show the login on, no
+// pill, and a sync that ran on to the push. Serial: it sets GitHubAPI
+// and GITHUB_TOKEN.
+func TestFoundForgeStaysOnARefusedToken(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, `{"message":"Bad credentials"}`, http.StatusUnauthorized)
+	}))
+	defer srv.Close()
+	old := GitHubAPI
+	GitHubAPI = srv.URL
+	defer func() { GitHubAPI = old }()
+	t.Setenv("GITHUB_TOKEN", "bad")
+	dir := t.TempDir()
+	for _, args := range [][]string{{"init", "-q"}, {"remote", "add", "origin", "https://github.com/o/r.git"}} {
+		if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	b, err := Open(t.Context(), dir, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	var said []string
+	fs, err := b.Forges(t.Context(), func(s string) { said = append(said, s) })
+	if err != nil || len(fs) != 1 || fs[0].Project != "o/r" || !fs[0].Sync {
+		t.Fatalf("forges %+v, %v; said %q", fs, err, said)
+	}
+	if len(said) != 1 || !strings.Contains(said[0], "refused the token") {
+		t.Errorf("said %q", said)
 	}
 }
