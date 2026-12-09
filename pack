@@ -1,1 +1,1 @@
-{"clock":403,"ops":[{"kind":"seen","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796806388,"data":{"issue":"dc39549179c8dedee7a174691cfd711472c49f8b","field":"labels","value":"kind:feat\nprio:p1\nstatus:done"}}]}
+{"clock":404,"ops":[{"kind":"seen","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796806390,"data":{"issue":"e266cea9e0409beff38cd7ab8d0023679e864836","field":"labels","value":"kind:feat\nprio:p2\nstatus:backlog"}}]}
