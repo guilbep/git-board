@@ -1,1 +1,1 @@
-{"clock":462,"ops":[{"kind":"seen","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796810822,"data":{"issue":"ea8f70ed08f9c6caab6c79efcd398a8de7fbcfa5","field":"labels","value":"kind:bug\nprio:p1\nstatus:backlog"}}]}
+{"clock":463,"ops":[{"kind":"run","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796810822,"data":{"started":1796810814}}]}
