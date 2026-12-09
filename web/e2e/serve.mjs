@@ -179,8 +179,16 @@ async function set() {
   });
   await new Promise((ok) => s3.listen(port + 2, '127.0.0.1', ok));
 
+  // a gh that answers nothing comes first on PATH: GITHUB_TOKEN is each
+  // board's only token. With a real gh login beside it, the token's check
+  // asks api.github.com which of the two GitHub takes (forge/github
+  // lookupAt), and the tests then run on the developer's own login
+  const nogh = join(work, 'nogh');
+  mkdirSync(nogh);
+  writeFileSync(join(nogh, 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
   const env = {
     ...process.env,
+    PATH: `${nogh}:${process.env.PATH}`,
     HOME: join(work, 'home'), // no global git config, no credential helper
     GIT_CONFIG_NOSYSTEM: '1',
     GITHUB_TOKEN: tokenOf(port), // the fake GitHub knows the set by it
@@ -243,17 +251,11 @@ async function set() {
   cpSync(process.env.E2E_LONG, join(work, 'long'), { recursive: true });
   // the found boards (foundforge.spec.ts): no [forges], an origin on
   // GitHub, so the forge is found in the remotes. On E2E_PORT + 4 the
-  // fake GitHub takes the token, on E2E_PORT + 8 it refuses it. A gh
-  // that answers nothing comes first on PATH: GITHUB_TOKEN is their only
-  // token, so no real gh login is read and nothing asks api.github.com
-  const nogh = join(work, 'nogh');
-  mkdirSync(nogh);
-  writeFileSync(join(nogh, 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  // fake GitHub takes the token, on E2E_PORT + 8 it refuses it
   const foundToml = '[fields.status]\nsingle = true\noptions = ["todo", "done"]\n';
   repo(join(work, 'found'), 'git@github.com:o/r.git', foundToml);
   repo(join(work, 'refused'), 'git@github.com:o/r.git', foundToml);
-  const noghEnv = { PATH: `${nogh}:${process.env.PATH}` };
-  await Promise.all([serve(join(work, 'found'), port + 4, noghEnv), serve(join(work, 'refused'), port + 8, { ...noghEnv, GITHUB_TOKEN: 'e2e-refused' })]);
+  await Promise.all([serve(join(work, 'found'), port + 4), serve(join(work, 'refused'), port + 8, { GITHUB_TOKEN: 'e2e-refused' })]);
   await Promise.all([
     serve(join(work, 'markdown'), port + 5, {
       ACCESS_KEY_ID: 'e2e', ACCESS_KEY_SECRET: 'e2e-secret', BUCKET_NAME: 'e2e', UPLOADS_ENDPOINT: `http://127.0.0.1:${port + 2}`,
