@@ -96,7 +96,7 @@
     </div>
 
     <!-- the base's checks at the head (ADR 0001), and the run of those not proven -->
-    <div v-if="(proof.length || suites.length) && (acting || kind === 5 || kind === 6)" class="gb-cyc-proof" role="group" aria-label="Checks at the head">
+    <div v-if="(proof.length || suites.length) && kind !== 7 && (acting || kind === 5 || kind === 6)" class="gb-cyc-proof" role="group" aria-label="Checks at the head">
       <ul v-if="proof.length" class="gb-cyc-checks">
         <li v-for="k in proof" :key="k.name" :class="k.verdict === 'FAILED' ? 'is-failure' : ''">{{ k.name }}: {{ k.verdict ?? 'not run' }}<template v-if="k.signer">, signed by {{ k.signer }}</template></li>
       </ul>
@@ -201,21 +201,60 @@
           <button type="submit" class="epfl-btn epfl-btn-sm" :class="approvedNext ? 'epfl-btn-secondary' : 'epfl-btn-primary'" :disabled="busy || !text.trim()">{{ lastRev ? 'Submit a new review' : 'Submit the review' }}</button>
         </div>
       </form>
+      <!-- Verify, one screen: the question, what is left, the checks, the criteria, one sign-off -->
       <div v-else-if="c.kind === 'verify'" class="gb-cyc-verify">
-        <ul v-if="checks.length" class="gb-cyc-criteria" aria-label="Acceptance criteria">
-          <li v-for="k in checks" :key="k.index">
-            <template v-if="k.by"><GbIcon name="check" small /> {{ k.text }} <span class="gb-hint">checked by {{ k.by }}</span></template>
-            <template v-else>{{ k.text }} <button type="button" class="gb-linkbtn" :disabled="busy" :aria-label="`Check: ${k.text}`" @click="act('check', { index: k.index })">Check</button></template>
-          </li>
-        </ul>
-        <form class="gb-cyc-form" @submit.prevent="run">
-          <textarea v-model="output" class="epfl-input gb-mono" rows="3" aria-label="A run's output" :placeholder="`Paste a run's output${ev.head ? ` at ${short(ev.head)}` : ''}`" />
-          <button type="submit" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy || !output.trim()">Record the run</button>
-        </form>
-        <form class="gb-cyc-form" @submit.prevent="act('signoff', why.trim() ? { why: why.trim() } : {})">
-          <!-- the server asks for a run at the head and every criterion checked, or a reason -->
-          <input v-if="needsWhy" v-model="why" class="epfl-input" :aria-label="whyLabel" :placeholder="whyHint" />
-          <button type="submit" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy || (needsWhy && !why.trim())">Sign off {{ ev.status }}</button>
+        <h3 class="gb-cyc-q">Is this issue done?</h3>
+        <p data-testid="verify-answer" :class="left.length ? '' : 'gb-cyc-yes'">
+          <template v-if="left.length">Not yet. Left to do: <b>{{ left.join(', then ') }}.</b></template>
+          <template v-else><GbIcon name="check" small /> Yes. You can sign off.</template>
+        </p>
+
+        <div class="gb-cyc-box" role="group" aria-label="The checks">
+          <b>1. The checks<template v-if="proof.length"> on the merged code</template></b>
+          <!-- merged on a base that declares checks: their signed results at the merged commit -->
+          <template v-if="proof.length">
+            <ul v-if="namedProof.length" class="gb-cyc-checks">
+              <li v-for="k in namedProof" :key="k.name" :class="k.verdict === 'FAILED' ? 'is-failure' : ''">{{ k.name }}: {{ k.verdict ?? 'not run' }}<template v-if="k.signer">, signed by {{ k.signer }}</template></li>
+            </ul>
+            <p v-if="!unprovenNames.length">Proven at the merged commit <code>{{ short(mergedAt) }}</code>. Nothing to paste.</p>
+            <template v-else>
+              <p data-testid="verify-unproven">No signed result at the merged commit <code>{{ short(mergedAt) }}</code><template v-if="proofWhy">: {{ proofWhy }}</template>. A run on the branch does not count, because the merge made a new commit.</p>
+              <div class="gb-cyc-actions">
+                <button type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="running" data-testid="run-checks" @click="runChecks()">{{ running ? 'Running…' : 'Run the checks now' }}</button>
+                <span class="gb-hint">On this machine, at <code>{{ short(mergedAt) }}</code>. Each result is signed and sent to origin.</span>
+              </div>
+            </template>
+            <p v-if="runNote" class="gb-note" data-testid="run-note">{{ runNote }}</p>
+          </template>
+          <!-- no check declared there: a pasted run is the record -->
+          <template v-else>
+            <p v-if="ran"><GbIcon name="check" small /> A run is recorded{{ ev.head ? ` at ${short(ev.head)}` : '' }}.</p>
+            <form class="gb-cyc-form" @submit.prevent="run">
+              <textarea v-model="output" class="epfl-input gb-mono" rows="3" aria-label="A run's output" :placeholder="`Paste a run's output${ev.head ? ` at ${short(ev.head)}` : ''}`" />
+              <button type="submit" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy || !output.trim()">Record the run</button>
+            </form>
+          </template>
+        </div>
+
+        <div v-if="checks.length" class="gb-cyc-box" role="group" aria-label="Acceptance criteria">
+          <b>2. The acceptance criteria · {{ checks.length - unchecked }} of {{ checks.length }}</b>
+          <ul class="gb-cyc-ticks">
+            <li v-for="k in checks" :key="k.index">
+              <label>
+                <input type="checkbox" :checked="!!k.by" :disabled="!!k.by || busy" @change="act('check', { index: k.index })" />
+                <span>{{ k.text }}<span v-if="k.by" class="gb-hint"> checked by {{ k.by }}</span></span>
+              </label>
+            </li>
+          </ul>
+        </div>
+
+        <form class="gb-cyc-form gb-cyc-signoff" @submit.prevent="act('signoff', left.length && why.trim() ? { why: why.trim() } : {})">
+          <!-- the server asks for the proofs and every criterion checked, or a reason -->
+          <input v-if="left.length && anyway" v-model="why" class="epfl-input" aria-label="Why sign off all the same" placeholder="The reason is kept on the issue" />
+          <div class="gb-cyc-actions">
+            <button type="submit" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy || (left.length > 0 && !why.trim())">Sign off {{ ev.status }}</button>
+            <button v-if="left.length && !anyway" type="button" class="gb-linkbtn" @click="anyway = true">Sign off anyway, and say why</button>
+          </div>
         </form>
       </div>
     </template>
@@ -230,11 +269,11 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { cycleAct, enc, getCycle, isStale, message, send } from '@/api';
-import { checksEvent, proofChecks, suiteChecks, unproven } from '@/checksrun';
+import { checksEvent, proofAt, proofChecks, suiteChecks, unproven } from '@/checksrun';
 import { onLive } from '@/live';
 import type { Cycle, CycleActBody } from '@/api/cycletypes';
 import type { IssueEvent } from '@/api/types';
-import { cells, controls, criteria, criteriaHow as criteriaHowOf, failed, forgeName, held, kindAt, lastReview, reviewLine, needsUpdate, noteStep, prLine, ranAtHead, reason, returnMoved, riskBy, short, testRule } from '@/cycleact';
+import { cells, controls, criteria, criteriaHow as criteriaHowOf, failed, forgeName, held, kindAt, lastReview, reviewLine, needsUpdate, noteStep, prLine, ranAtHead, reason, returnMoved, riskBy, short, testRule, verifyLeft } from '@/cycleact';
 import { STEPS, kindOf, linesLabel, listOf } from '@/cycle';
 import { safeHref } from '@/links';
 import GbIcon from '@/components/GbIcon.vue';
@@ -295,14 +334,10 @@ const text = ref('');
 const output = ref('');
 const why = ref('');
 const unchecked = computed(() => checks.value.filter((k) => !k.by).length);
-// asked: the server refused a sign-off and wants a reason (no proof at the
-// merged commit): the field shows, where the message alone was a dead end.
-// ponytail: read from the message's words; a code on the answer if a third
-// refusal comes.
-const asked = ref(false);
-const whyLabel = computed(() => (asked.value ? 'Why sign off all the same' : ranAtHead(props.cycle) ? 'Why sign off with criteria not checked' : 'Why sign off without a run'));
-const whyHint = computed(() => (asked.value ? 'Say why to sign off all the same' : ranAtHead(props.cycle) ? `${unchecked.value} not checked: say why to sign off all the same` : 'No run at the head: say why to sign off all the same'));
-const needsWhy = computed(() => asked.value || !ranAtHead(props.cycle) || unchecked.value > 0);
+// Verify: what is left before the sign-off needs no reason; anyway opens the reason's field
+const left = computed(() => verifyLeft(props.cycle));
+const ran = computed(() => ranAtHead(props.cycle));
+const anyway = ref(false);
 const reviewState = ref<'APPROVE' | 'REQUEST_CHANGES' | 'COMMENT'>('APPROVE');
 const editing = ref(false);
 const returning = ref(false);
@@ -333,7 +368,6 @@ async function act(action: string, body: CycleActBody = {}): Promise<boolean> {
   } catch (e) {
     stale.value = isStale(e);
     error.value = stale.value ? 'This issue changed meanwhile: nothing was written.' : message(e);
-    if (action === 'signoff' && message(e).includes('reason to override')) asked.value = true;
     // a conflict: the reason, then one file a line (app/cycleupdate.go)
     if (action === 'update-branch' && message(e).includes("need a person's hands")) {
       const [head = '', ...files] = message(e).split('\n');
@@ -358,6 +392,10 @@ const run = () => act('verify', { output: output.value });
 // note moves no issue version). Listened to from the click to the run's end.
 const proof = computed(() => proofChecks(props.cycle));
 const unprovenNames = computed(() => unproven(props.cycle));
+// at Verify: the checks with a name (a gate that can't be read has one with none), the commit, and why not
+const namedProof = computed(() => proof.value.filter((k) => k.name));
+const mergedAt = computed(() => proofAt(props.cycle));
+const proofWhy = computed(() => (props.cycle as { proof?: { reason?: string } }).proof?.reason ?? '');
 const running = ref(false);
 let stopListening: (() => void) | null = null;
 function endRun() {
@@ -429,4 +467,12 @@ function startEdit() {
 .gb-cyc-run { margin-left: var(--space-2); }
 .gb-cyc-envs { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .gb-cyc-verify, .gb-cyc-proof, .gb-cyc-update { display: grid; gap: var(--space-2); }
+.gb-cyc-verify { gap: var(--space-3); }
+.gb-cyc-q { margin: 0; font-size: var(--fs-lg); }
+.gb-cyc-yes { color: var(--success-fg); font-weight: var(--w-bold); }
+.gb-cyc-box { display: grid; gap: var(--space-2); padding: var(--space-3); border: var(--border-w) solid var(--border-subtle); border-radius: var(--radius); }
+.gb-cyc-ticks { display: grid; margin: 0; padding: 0; list-style: none; }
+.gb-cyc-ticks label { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-2) 0; cursor: pointer; }
+.gb-cyc-ticks li + li { border-top: var(--border-w) solid var(--border-subtle); }
+.gb-cyc-ticks input { flex: none; width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--primary); }
 </style>

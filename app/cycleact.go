@@ -351,30 +351,45 @@ func unchecked(ev cycle.Input) int {
 	return n
 }
 
+// mergedAt is the commit the issue's pull request merged as, "" before
+// the merge.
+func mergedAt(ev cycle.Input) string {
+	if ev.PR != nil && ev.PR.State == "MERGED" {
+		return ev.PR.MergeCommit
+	}
+	return ""
+}
+
+// mergedGate is the base's checks' verdict at the merged commit, and
+// that commit ("" before the merge). A gate that can't be read is not
+// proven, with the error as its reason.
+func (b *Board) mergedGate(ctx context.Context, ev cycle.Input) (proof.GateResult, string) {
+	merged := mergedAt(ev)
+	if merged == "" {
+		return proof.GateResult{}, ""
+	}
+	g, err := b.gate(ctx, ev.Base, merged)
+	if err != nil {
+		g = proof.GateResult{Checks: []proof.CheckStatus{{}}, Reason: err.Error()}
+	}
+	return g, merged
+}
+
 // signoffProof refuses a sign-off nothing proves, unless why says why:
 // a run at the branch's head, or at the commit merged on the base; once
 // merged on a base that declares checks, their signed results there
 // (ADR 0001 §9), and a pasted run no longer counts.
 func (b *Board) signoffProof(ctx context.Context, ev cycle.Input, why string) error {
-	merged := ""
-	if ev.PR != nil && ev.PR.State == "MERGED" {
-		merged = ev.PR.MergeCommit
-	}
+	g, merged := b.mergedGate(ctx, ev)
 	ran := slices.ContainsFunc(ev.Runs, func(r cycle.Run) bool {
 		return ev.Head == "" || r.Commit == ev.Head || (merged != "" && r.Commit == merged)
 	})
 	override := strings.TrimSpace(why) != ""
-	if merged != "" {
-		g, err := b.gate(ctx, ev.Base, merged)
-		if err != nil {
-			g = proof.GateResult{Checks: []proof.CheckStatus{{}}, Reason: err.Error()}
+	if len(g.Checks) > 0 {
+		if !g.Proven && !override {
+			return errUnproven("not proven%s: %s; sign off with a reason to override", at(merged), g.Reason)
 		}
-		if len(g.Checks) > 0 {
-			if !g.Proven && !override {
-				return errUnproven("not proven%s: %s; sign off with a reason to override", at(merged), g.Reason)
-			}
-			ran = true
-		}
+		ran = true
 	}
 	if !ran && !override {
 		return errUnproven("no run%s; sign off with a reason to override", at(ev.Head))

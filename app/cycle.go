@@ -65,7 +65,10 @@ type CycleView struct {
 	Ahead int `json:"ahead,omitempty"`
 	// Proof is the base's checks' verdicts at the head, at steps 5 and 6
 	// when the base declares checks: what Run the checks runs.
-	Proof *proof.GateResult `json:"proof,omitempty"`
+	// At Verify, once the pull request merged, they are the verdicts at
+	// the merged commit: what the sign-off asks for. ProofAt is the commit.
+	Proof   *proof.GateResult `json:"proof,omitempty"`
+	ProofAt string            `json:"proof_at,omitempty"`
 	// Suites are the base's [cycle.tests.*] verdicts at the head, beside
 	// the checks: they never gate.
 	Suites []SuiteStatus `json:"suites,omitempty"`
@@ -155,10 +158,15 @@ func (b *Board) cycleRead(ctx context.Context, name, me string, force bool) (Cyc
 			if g, err := rules.Gate(ctx, b.Dir, in.Head); err == nil {
 				v.Note = unprovenNote(v.Note, g, in.Head)
 				if len(g.Checks) > 0 {
-					v.Proof = &g
+					v.Proof, v.ProofAt = &g, in.Head
 				}
 			}
 			v.Suites = suites(ctx, b.Dir, rules, in.Head)
+		}
+	}
+	if v.Step == 7 && !v.Done {
+		if g, merged := b.mergedGate(ctx, in); len(g.Checks) > 0 {
+			v.Proof, v.ProofAt = &g, merged
 		}
 	}
 	v.Environments, err = b.issueEnvs(ctx, in)

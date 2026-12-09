@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cells, controls, criteria, criteriaHint, failed, reviewLine, forgeName, held, kindAt, lastReview, needsUpdate, noteStep, prLine, ranAtHead, reason, returnMoved, riskBy, testRule } from './cycleact.ts';
+import { cells, controls, criteria, criteriaHint, failed, reviewLine, forgeName, held, kindAt, lastReview, needsUpdate, noteStep, prLine, ranAtHead, reason, returnMoved, riskBy, testRule, verifyLeft } from './cycleact.ts';
 import type { Cycle, GatePR } from './api/cycletypes.ts';
 
 const stages = { ready: 'ready', in_progress: ['in-progress'], in_review: ['in-review'], validation: ['qa'], closing: 'done', criteria: ['Done when'], kinds: {}, guessed: false };
@@ -42,6 +42,16 @@ test('a run at the head needs no reason to sign off; none at all does', () => {
   assert.equal(ranAtHead(cycle({ evidence: { head: 'abc', runs: [{ by: 'a', commit: 'abc', at: '' }] } })), true);
   assert.equal(ranAtHead(cycle({ evidence: { head: 'abc', runs: [{ by: 'a', commit: 'old', at: '' }] } })), false);
   assert.equal(ranAtHead(cycle({ evidence: {} })), false); // no run at all
+});
+
+test('Verify says what is left before the sign-off', () => {
+  const ev = { head: 'abc', criteria: ['it saves', 'it loads'], checks: [{ index: 1, by: 'ann', at: '' }] };
+  assert.deepEqual(verifyLeft(cycle({ evidence: ev })), ['record a run', 'look at 1 criterion']);
+  assert.deepEqual(verifyLeft(cycle({ evidence: { ...ev, checks: [], runs: [{ by: 'a', commit: 'abc', at: '' }] } })), ['look at 2 criteria']);
+  // checks declared at the merged commit: their proofs count, a pasted run does not
+  const proof = (proven: boolean) => ({ proof: { checks: [{ name: 'vet', proven }] } });
+  assert.deepEqual(verifyLeft({ ...cycle({ evidence: { ...ev, runs: [{ by: 'a', commit: 'abc', at: '' }] } }), ...proof(false) }), ['run the checks', 'look at 1 criterion']);
+  assert.deepEqual(verifyLeft({ ...cycle({ evidence: { ...ev, checks: [{ index: 0, by: 'a', at: '' }, { index: 1, by: 'a', at: '' }] } }), ...proof(true) }), []);
 });
 
 test('a PR as its chip says it', () => {
