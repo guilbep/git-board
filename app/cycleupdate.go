@@ -40,10 +40,10 @@ func (b *Board) updateBranch(ctx context.Context, cur CycleView) error {
 	if err != nil {
 		return err
 	}
-	base = strings.TrimPrefix(base, NumbersRemote+"/")
-	if _, err := gitNet(ctx, b.Dir, "fetch", NumbersRemote, "+refs/heads/"+base+":refs/remotes/"+NumbersRemote+"/"+base); err != nil {
-		return &Error{Class: Usage, Err: fmt.Errorf("%s not fetched from %s: %w", base, NumbersRemote, err)}
+	if err := b.fetchBase(ctx, base); err != nil {
+		return err
 	}
+	base = strings.TrimPrefix(base, NumbersRemote+"/")
 	from := "refs/remotes/" + NumbersRemote + "/" + base
 	ref := "refs/heads/" + branch
 	old, err := gitRunIn(ctx, b.Dir, "", "rev-parse", "--verify", "-q", ref)
@@ -97,6 +97,15 @@ func (b *Board) updateBranch(ctx context.Context, cur CycleView) error {
 		return &Error{Class: Changed, Code: "changed", Err: fmt.Errorf("%s moved during the update: nothing was changed: %w", branch, err)}
 	}
 	return b.pushBranch(ctx, branch)
+}
+
+// fetchBase fetches the base branch from origin into its remote ref.
+func (b *Board) fetchBase(ctx context.Context, base string) error {
+	base = strings.TrimPrefix(base, NumbersRemote+"/")
+	if _, err := gitNet(ctx, b.Dir, "fetch", NumbersRemote, "+refs/heads/"+base+":refs/remotes/"+NumbersRemote+"/"+base); err != nil {
+		return &Error{Class: Usage, Err: fmt.Errorf("%s not fetched from %s: %w", base, NumbersRemote, err)}
+	}
+	return nil
 }
 
 // merge merges from into the branch checked out in dir. On a conflict it

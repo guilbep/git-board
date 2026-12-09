@@ -6,7 +6,7 @@ import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 // Each worker has its own set of boards: serve.mjs starts one set per
-// worker, the next 10 ports up, so files run side by side and a spec sees
+// worker, the next 20 ports up, so files run side by side and a spec sees
 // only what its own file did. The tests in one file run in turn.
 // E2E_WORKERS sets the count: by default the cores, at most 8 (12 was no
 // faster on a 14-core laptop; GitHub's runner has 4).
@@ -15,13 +15,13 @@ import { join } from 'node:path';
 // the specs read them).
 const workers = Number(process.env.E2E_WORKERS ?? Math.min(8, availableParallelism()));
 const base = Number((process.env.E2E_BASE_PORT ??= process.env.E2E_PORT ?? '18421'));
-const port = base + 10 * Number(process.env.TEST_PARALLEL_INDEX ?? 0);
+const port = base + 20 * Number(process.env.TEST_PARALLEL_INDEX ?? 0);
 process.env.E2E_PORT = String(port);
 process.env.E2E_DIR = join(tmpdir(), `git-board-e2e-${port}`); // serve.mjs's dirOf
 // one more set that no other spec writes to, for budget.spec.ts: it counts
 // the requests of a board as it is made (views.spec.ts leaves a view that
 // / then opens, three requests more)
-process.env.E2E_CLEAN_PORT = String(base + 10 * workers);
+process.env.E2E_CLEAN_PORT = String(base + 20 * workers);
 
 // the specs that run alone, after the others, one at a time: they count
 // the requests a page asks. budget.spec.ts asked GET /api/config twice on
@@ -34,7 +34,7 @@ const alone = ['budget.spec.ts', 'interactions.spec.ts'];
 // of test time. make web-e2e-full (E2E_FULL=1) runs every file: CI on
 // each push to main. A file named on the command line of
 // the short set that is in this list finds no test: add E2E_FULL=1.
-const slow = ['storm.spec.ts', 'stormlive.spec.ts', 'tabs.spec.ts', 'cycle.spec.ts', 'cyclefinish.spec.ts', 'cyclediff.spec.ts', 'headerwidth.spec.ts', 'releases.spec.ts', 'requests.spec.ts', ...alone];
+const slow = ['storm.spec.ts', 'stormlive.spec.ts', 'tabs.spec.ts', 'cycle.spec.ts', 'cyclefinish.spec.ts', 'cyclediff.spec.ts', 'verifyrun.spec.ts', 'headerwidth.spec.ts', 'releases.spec.ts', 'requests.spec.ts', ...alone];
 const full = !!process.env.E2E_FULL;
 
 export default defineConfig({

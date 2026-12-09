@@ -369,10 +369,19 @@ func (b *Board) mergedGate(ctx context.Context, ev cycle.Input) (proof.GateResul
 		return proof.GateResult{}, ""
 	}
 	g, err := b.gate(ctx, ev.Base, merged)
-	if err != nil {
+	switch {
+	case err != nil && !b.hasCommit(ctx, merged):
+		g = proof.GateResult{Checks: []proof.CheckStatus{{}}, Reason: "the merged commit is not in this clone yet: Run the checks now fetches it from " + NumbersRemote}
+	case err != nil:
 		g = proof.GateResult{Checks: []proof.CheckStatus{{}}, Reason: err.Error()}
 	}
 	return g, merged
+}
+
+// hasCommit says this clone has the commit sha.
+func (b *Board) hasCommit(ctx context.Context, sha string) bool {
+	_, err := ship.Git(ctx, b.Dir, "rev-parse", "--verify", "-q", "--end-of-options", sha+"^{commit}")
+	return err == nil
 }
 
 // signoffProof refuses a sign-off nothing proves, unless why says why:
