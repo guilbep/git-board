@@ -6,7 +6,7 @@ import { expect, test } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { errors, identity, issue } from './board';
+import { errors, identity, issue, showAll } from './board';
 
 const repo = () => join(process.env.E2E_DIR ?? '', 'repo');
 const git = (...args: string[]) =>
@@ -151,7 +151,7 @@ test('the Work page’s Review and Sign off land on working controls', async ({ 
 
     await page.goto('/#/work?who=team');
     await expect(page.getByRole('heading', { name: /^Needs you/ })).toBeVisible({ timeout: 30_000 });
-    for (const more of await page.getByRole('button', { name: /^Show \d+ more$/ }).all()) await more.click();
+    await showAll(page);
     const row = page.locator('main tr', { hasText: 'E2E cycle review' });
     await row.getByRole('link', { name: 'Review', exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/issues/${made.id}`));
@@ -164,7 +164,7 @@ test('the Work page’s Review and Sign off land on working controls', async ({ 
     expect((await request.patch(`/api/issues/${made.id}`, { data: { set: ['status=qa'] } })).ok()).toBeTruthy();
     await page.goto('/#/work?who=team');
     await expect(page.getByRole('heading', { name: /^Needs you/ })).toBeVisible({ timeout: 30_000 });
-    for (const more of await page.getByRole('button', { name: /^Show \d+ more$/ }).all()) await more.click();
+    await showAll(page);
     await page.locator('main tr', { hasText: 'E2E cycle review' }).getByRole('link', { name: 'Sign off qa', exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/issues/${made.id}`));
     await expect(panel.getByText(/Step 7/)).toBeVisible();
