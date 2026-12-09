@@ -44,44 +44,60 @@ func lookup(ctx context.Context, host, login string) (string, error) {
 	return lookupAt(ctx, apiBase(host), host, login)
 }
 
-// lookupAt is an account's token on host: the environment variable for
-// that host, when set, else what git's credential helper holds for the
-// host and login, else gh's login on the host. GITHUB_TOKEN is for
-// github.com only, GITHUB_ENTERPRISE_TOKEN for the host
-// GITHUB_ENTERPRISE_HOST names only, so a changed setting can't send
-// either elsewhere. GH_TOKEN is never read. When the helper and gh give
-// two tokens, the helper's is asked of api once (GET /user): GitHub's 401
-// sends gh's instead. A token is the account's only when the forge says
-// so (As): gh's serves the account gh is logged in as.
+// lookupAt is an account's token on host: the first that GitHub accepts
+// among the environment variable for that host, what git's credential
+// helper holds for the host and login, and gh's login on the host, in
+// that order (ea8f70e). GITHUB_TOKEN is for github.com only,
+// GITHUB_ENTERPRISE_TOKEN for the host GITHUB_ENTERPRISE_HOST names only,
+// so a changed setting can't send either elsewhere. GH_TOKEN is never
+// read. With one token, nothing is asked. With more, each is asked of api
+// once (GET /user) until one isn't refused: GitHub's 401 sends the next,
+// and the last is taken unasked. A token is the account's only when the
+// forge says so (As): gh's serves the account gh is logged in as.
 func lookupAt(ctx context.Context, api, host, login string) (string, error) {
-	t := ""
-	switch {
-	case host == "github.com":
-		t = os.Getenv("GITHUB_TOKEN")
-	case host == os.Getenv("GITHUB_ENTERPRISE_HOST"):
-		t = os.Getenv("GITHUB_ENTERPRISE_TOKEN")
+	envName := ""
+	switch host {
+	case "github.com":
+		envName = "GITHUB_TOKEN"
+	case os.Getenv("GITHUB_ENTERPRISE_HOST"):
+		envName = "GITHUB_ENTERPRISE_TOKEN"
 	}
-	if t != "" {
-		return t, nil
+	helper, err := credential(ctx, host, login)
+	type source struct{ token, name string }
+	var all []source
+	for _, s := range []source{{os.Getenv(envName), envName}, {helper, FromHelper}, {ghToken(ctx, host), FromGh}} {
+		if s.token != "" && !slices.ContainsFunc(all, func(o source) bool { return o.token == s.token }) {
+			all = append(all, s)
+		}
 	}
-	t, err := credential(ctx, host, login)
-	g := ghToken(ctx, host)
-	src := FromHelper
-	switch {
-	case g == "" || g == t:
-	case t == "":
-		t, err, src = g, nil, FromGh
-	case refused(ctx, api, host, t):
-		t, src = g, FromGhOverA
+	if len(all) == 0 {
+		return "", err
 	}
-	if t != "" {
-		sources.Store(host+" "+login, src)
+	var passed []string
+	for len(all) > 1 && refused(ctx, api, host, all[0].token) {
+		passed = append(passed, all[0].name)
+		all = all[1:]
 	}
-	return t, err
+	name := all[0].name
+	if name == FromGh && slices.Contains(passed, FromHelper) {
+		name = FromGhOverA
+	}
+	if slices.Contains(passed, envName) {
+		name += " (" + envName + " is refused)"
+	}
+	if name == envName {
+		// the variable, used as it is: the caller reads the environment,
+		// which says the same
+		sources.Delete(host + " " + login)
+	} else {
+		sources.Store(host+" "+login, name)
+	}
+	return all[0].token, nil
 }
 
 // Source is where the last token found for login on host came from: one
-// of the From constants, "" when none was looked up in this process.
+// of the From constants, with the variable that was passed over, "" for
+// the variable itself and when none was looked up in this process.
 func Source(host, login string) string {
 	s, _ := sources.Load(host + " " + login)
 	src, _ := s.(string)

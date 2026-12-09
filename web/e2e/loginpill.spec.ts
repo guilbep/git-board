@@ -39,6 +39,7 @@ test('a refused token shows one pill, and its click logs in', async ({ page }) =
   await page.goto('/#/');
   const pill = page.getByTestId('login-pill');
   await expect(pill).toHaveText('GitHub: log in');
+  await expect(pill).toHaveCSS('font-weight', '700'); // the red pill's style reaches the button (ea8f70e)
   await pill.click();
   await expect(page.getByTestId('device').last()).toContainText('WXYZ-0001');
   await expect(pill).toHaveCount(0, { timeout: 15000 }); // done: the server's good login takes the pill, and its dialog, away

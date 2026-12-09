@@ -11,7 +11,7 @@
       <div>
         <h3 class="h5">Tokens</h3>
         <p class="ft-lead">
-          Each forge syncs with a token: taken from <code>GITHUB_TOKEN</code> / <code>GITLAB_TOKEN</code>, else git's credential helper, else (GitHub) <code>gh</code>'s login, as the list below shows. When GitHub refuses the helper's token, gh's login is used. A token is never shown.
+          Each forge syncs with a token: taken from <code>GITHUB_TOKEN</code> / <code>GITLAB_TOKEN</code>, else git's credential helper, else (GitHub) <code>gh</code>'s login, as the list below shows. When GitHub refuses a token, the next source is used, and the list says so. A token is never shown.
           <button type="button" class="gb-linkbtn" @click="guideOpen = true">How forges work</button>
         </p>
       </div>
@@ -44,7 +44,7 @@
                 </button>
                 <!-- the helper holds a token GitHub refuses, gh's login works:
                      gh becomes the helper, so the stale entry stops mattering -->
-                <template v-if="t.source === ghOverHelper">
+                <template v-if="t.source?.startsWith(ghOverHelper)">
                   <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm ft-login" :disabled="busy" data-testid="use-gh" @click="useGh(f.name)">Let git use gh's login</button>
                   <div class="ft-note">It runs <code>gh auth setup-git</code>, which changes <code>~/.gitconfig</code> for {{ f.host }}: git then asks gh for the token.</div>
                 </template>
