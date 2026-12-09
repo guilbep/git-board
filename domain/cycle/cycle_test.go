@@ -478,3 +478,19 @@ func TestCriteriaFromATaskList(t *testing.T) {
 		t.Fatalf("plain list: items = %q, problems = %q", items, problems)
 	}
 }
+
+// A criterion's markers, at its line's end in any order, leave its text:
+// (proved by: <check or suite>) and (how: <how to test it>). A text with
+// none has no marks at all.
+func TestUnmark(t *testing.T) {
+	items, marks := Unmark([]string{"it saves", "The login repairs itself (how: open Settings, Sync) (Proved by: e2e)", "it reads (how: open it)"})
+	if want := []string{"it saves", "The login repairs itself", "it reads"}; !slices.Equal(items, want) {
+		t.Fatalf("items %q, want %q", items, want)
+	}
+	if want := []Mark{{}, {How: "open Settings, Sync", ProvedBy: "e2e"}, {How: "open it"}}; !slices.Equal(marks, want) {
+		t.Fatalf("marks %+v, want %+v", marks, want)
+	}
+	if items, marks := Unmark([]string{"it saves (soon)", "it reads"}); marks != nil || items[0] != "it saves (soon)" {
+		t.Fatalf("no marker: %q %+v", items, marks)
+	}
+}

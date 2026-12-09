@@ -340,11 +340,13 @@ func (b *Board) gateAct(ctx context.Context, cur CycleView, a CycleAct) error {
 	return nil
 }
 
-// unchecked counts the acceptance criteria no check names.
+// unchecked counts the acceptance criteria no check names and no proven
+// test proves (Mark.Proven, filled at Verify).
 func unchecked(ev cycle.Input) int {
 	n := 0
 	for i := range ev.Criteria {
-		if !slices.ContainsFunc(ev.Checks, func(c cycle.Check) bool { return c.Index == i }) {
+		proven := i < len(ev.Marks) && ev.Marks[i].Proven
+		if !proven && !slices.ContainsFunc(ev.Checks, func(c cycle.Check) bool { return c.Index == i }) {
 			n++
 		}
 	}

@@ -9,3 +9,7 @@ features = ["cycle"]
 
 [cycle.checks.ok]
 run = ["true"]
+
+# a suite a criterion names: (proved by: e2e)
+[cycle.tests.e2e]
+run = ["true"]

@@ -54,6 +54,20 @@ test('Verify says what is left before the sign-off', () => {
   assert.deepEqual(verifyLeft({ ...cycle({ evidence: { ...ev, checks: [{ index: 0, by: 'a', at: '' }, { index: 1, by: 'a', at: '' }] } }), ...proof(true) }), []);
 });
 
+test('a criterion proved by a test needs no look; one not proven does, with why', () => {
+  const ev = {
+    head: 'abc', runs: [{ by: 'a', commit: 'abc', at: '' }], criteria: ['it saves', 'it syncs', 'it reads'],
+    criteria_marks: [{ proved_by: 'e2e', proven: true, verdict: 'PASSED' }, { how: 'open Settings', proved_by: 'unit', verdict: 'not run' }, {}],
+  };
+  assert.deepEqual(criteria(cycle({ evidence: ev })), [
+    { index: 0, text: 'it saves', provedBy: 'e2e', proven: true, verdict: 'PASSED' },
+    { index: 1, text: 'it syncs', how: 'open Settings', provedBy: 'unit', verdict: 'not run' },
+    { index: 2, text: 'it reads' },
+  ]);
+  assert.deepEqual(verifyLeft(cycle({ evidence: ev })), ['look at 2 criteria']);
+  assert.deepEqual(verifyLeft(cycle({ evidence: { ...ev, checks: [{ index: 1, by: 'a', at: '' }, { index: 2, by: 'a', at: '' }] } })), []);
+});
+
 test('a PR as its chip says it', () => {
   const pr = { number: 7, state: 'OPEN', draft: true } as GatePR;
   assert.equal(prLine(pr), '#7 open, draft');

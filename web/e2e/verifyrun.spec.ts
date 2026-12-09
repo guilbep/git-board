@@ -26,11 +26,11 @@ async function act(request: APIRequestContext, id: string, action: string, data:
   expect(r.ok(), await r.text()).toBeTruthy();
 }
 
-test('Run the checks now runs at the merged commit and frees the sign-off', async ({ page, request }) => {
-  const errs = errors(page);
+// an issue at Verify, its branch merged as a merge commit: that commit
+async function mergedAtVerify(request: APIRequestContext, title: string, body: string) {
   await identity(request);
-  const made = await issue(request, 'E2E verify run', ['status=in-review']);
-  expect((await request.patch(`/api/issues/${made.id}`, { data: { body: '- [ ] it saves\n' } })).ok()).toBeTruthy();
+  const made = await issue(request, title, ['status=in-review']);
+  expect((await request.patch(`/api/issues/${made.id}`, { data: { body } })).ok()).toBeTruthy();
   // the branch, then the base moves on: the merge's files differ from the branch's
   const branch = `feat/${made.id.slice(0, 7)}-run`;
   const head = commitOn('refs/remotes/origin/main', `${made.id.slice(0, 7)}.go`, 'package x\n');
@@ -38,11 +38,18 @@ test('Run the checks now runs at the merged commit and frees the sign-off', asyn
   git(['update-ref', `refs/remotes/origin/${branch}`, head]);
   git(['update-ref', 'refs/remotes/origin/main', commitOn('refs/remotes/origin/main', `${made.id.slice(0, 7)}-base.txt`, 'moved\n')]);
   await act(request, made.id, 'open-pull', { branch });
-  await act(request, made.id, 'merge', { number: 1, sha: head });
+  const { evidence } = (await (await request.get(`/api/issues/${made.id}/cycle`)).json()) as { evidence: { pr: { number: number } } };
+  await act(request, made.id, 'merge', { number: evidence.pr.number, sha: head });
   const merged = git(['rev-parse', 'refs/remotes/origin/main']);
   expect(git(['rev-list', '--parents', '-n', '1', merged]).split(' ')).toContain(head);
   expect((await request.patch(`/api/issues/${made.id}`, { data: { set: ['status=qa'] } })).ok()).toBeTruthy();
+  return { id: made.id, merged };
+}
 
+test('Run the checks now runs at the merged commit and frees the sign-off', async ({ page, request }) => {
+  const errs = errors(page);
+  const made = await mergedAtVerify(request, 'E2E verify run', '- [ ] it saves\n');
+  const { merged } = made;
   await page.goto(`/#/issues/${made.id}`);
   const panel = page.getByRole('region', { name: 'The cycle' });
   await expect(panel.getByText(/Step 7/)).toBeVisible();
@@ -63,5 +70,34 @@ test('Run the checks now runs at the merged commit and frees the sign-off', asyn
   await expect(panel.getByRole('button', { name: 'Sign off anyway, and say why' })).toHaveCount(0);
   await panel.getByRole('button', { name: 'Sign off qa' }).click();
   await expect(page.locator('.gb-ptop-state', { hasText: 'Closed' })).toBeVisible();
+  expect(errs).toEqual([]);
+});
+
+test('criteria proved by a test: their own group, nothing to do; the rest for a person, with how and why', async ({ page, request }) => {
+  const errs = errors(page);
+  const { id } = await mergedAtVerify(request, 'E2E verify proved', '- [ ] it saves (proved by: e2e)\n- [ ] it syncs (how: open Settings, Sync) (proved by: nope)\n- [ ] it reads\n');
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto(`/#/issues/${id}`);
+  const panel = page.getByRole('region', { name: 'The cycle' });
+  const answer = panel.getByTestId('verify-answer');
+  await expect(answer).toHaveText('Not yet. Left to do: run the checks, then look at 3 criteria.');
+  const mine = panel.getByRole('group', { name: 'For you to look at' });
+  await expect(mine).toContainText('e2e: not run');
+  // the suite run from its criterion, at the merged commit
+  await mine.getByRole('button', { name: 'Run e2e' }).click();
+  await expect(answer).toHaveText('Not yet. Left to do: run the checks, then look at 2 criteria.', { timeout: 30_000 });
+  const proved = panel.getByRole('group', { name: 'Proved by a test' });
+  await expect(proved).toContainText('Proved by a test · 1 of 2 · nothing to do');
+  await expect(proved).toContainText('it saves');
+  await expect(proved).toContainText('e2e · PASSED');
+  await expect(proved.getByRole('checkbox')).toHaveCount(0);
+  await expect(mine).toContainText('For you to look at · 0 of 2');
+  await expect(mine.getByRole('checkbox')).toHaveCount(2);
+  await expect(mine).toContainText('How to test: open Settings, Sync');
+  await expect(mine).toContainText('nope: not declared');
+  await expect(mine.getByRole('button', { name: 'Run nope' })).toHaveCount(0);
+  await expect(panel).not.toContainText('(proved by');
+  await expect(panel).not.toContainText('(how:');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   expect(errs).toEqual([]);
 });

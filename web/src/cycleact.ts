@@ -88,14 +88,23 @@ export interface Criterion {
   index: number;
   text: string;
   by?: string; // who checked it, when
+  how?: string; // its (how: …) marker: how a person tests it
+  provedBy?: string; // its (proved by: …) marker: the check or suite that proves it
+  proven?: boolean; // that check or suite passed, signed, where the sign-off reads (the server's)
+  verdict?: string; // its verdict there, or why there is none
 }
 
-// criteria are the description's, each with its check at Verify.
+// criteria are the description's, each with its check at Verify and
+// its markers, as the server read them.
 export function criteria(c: Cycle): Criterion[] {
   const ev = c.evidence;
   return (ev.criteria ?? []).map((text, index) => {
     const ch = ev.checks?.findLast((x) => x.index === index);
-    return ch ? { index, text, by: ch.by } : { index, text };
+    const m = ev.criteria_marks?.[index] ?? {};
+    return {
+      index, text, ...(ch ? { by: ch.by } : {}), ...(m.how ? { how: m.how } : {}), ...(m.proved_by ? { provedBy: m.proved_by } : {}),
+      ...(m.proven ? { proven: true } : {}), ...(m.verdict ? { verdict: m.verdict } : {}),
+    };
   });
 }
 
@@ -109,12 +118,12 @@ export function ranAtHead(c: Cycle): boolean {
 // verifyLeft is what Verify still waits for before a sign-off needs no
 // reason, in the order to do it: the checks at the merged commit (or,
 // where no check is declared there, a recorded run), then the criteria
-// nobody checked. Empty: the sign-off is free.
+// nobody checked and no proven test proves. Empty: the sign-off is free.
 export function verifyLeft(c: Cycle): string[] {
   const left: string[] = [];
   const proof = proofChecks(c);
   if (proof.length ? proof.some((k) => !k.proven) : !ranAtHead(c)) left.push(proof.length ? 'run the checks' : 'record a run');
-  const n = criteria(c).filter((k) => !k.by).length;
+  const n = criteria(c).filter((k) => !k.by && !k.proven).length;
   if (n) left.push(`look at ${n} ${n === 1 ? 'criterion' : 'criteria'}`);
   return left;
 }

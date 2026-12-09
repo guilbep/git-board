@@ -168,9 +168,41 @@ func (b *Board) cycleRead(ctx context.Context, name, me string, force bool) (Cyc
 		if g, merged := b.mergedGate(ctx, in); len(g.Checks) > 0 {
 			v.Proof, v.ProofAt = &g, merged
 		}
+		b.provedBy(ctx, in, v.Evidence.Marks)
 	}
 	v.Environments, err = b.issueEnvs(ctx, in)
 	return v, err
+}
+
+// provedBy fills each (proved by: <name>) mark's verdict: the base's
+// check or suite of that name, signed, at the commit the sign-off reads
+// (the merged commit, else the head). Proven is that verdict passed; a
+// name the base does not declare is never proven.
+func (b *Board) provedBy(ctx context.Context, in cycle.Input, marks []cycle.Mark) {
+	if !slices.ContainsFunc(marks, func(m cycle.Mark) bool { return m.ProvedBy != "" }) {
+		return
+	}
+	commit := cmp.Or(mergedAt(in), in.Head)
+	rules, err := AtBase(ctx, b.Dir, cmp.Or(in.Base, b.BaseRef(ctx, b.Config.Branches.Base)))
+	for i := range marks {
+		m := &marks[i]
+		s, ok := rules.Checks[m.ProvedBy]
+		if !ok {
+			s, ok = rules.Tests[m.ProvedBy]
+		}
+		switch {
+		case m.ProvedBy == "":
+		case err != nil:
+			m.Verdict = "not read: " + err.Error()
+		case !ok:
+			m.Verdict = "not declared"
+		case commit == "" || !b.hasCommit(ctx, commit):
+			m.Verdict = "not run"
+		default:
+			st, err := proof.StatusAt(ctx, b.Dir, commit, m.ProvedBy, s, rules.Signers)
+			m.Proven, m.Verdict = err == nil && st.Proven, cmp.Or(st.Verdict, "not run")
+		}
+	}
 }
 
 // statusGate holds a status moved outside the cycle's own actions over

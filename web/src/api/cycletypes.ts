@@ -39,6 +39,8 @@ export interface CycleEvidence {
   kind?: string; // [branches]' kind, for step 4's rule
   criteria?: string[];
   criteria_problems?: string[]; // where the description reads differently from how it looks
+  // each criterion's markers, when one has any: (how: …), (proved by: <check or suite>), and at Verify that one's verdict
+  criteria_marks?: { how?: string; proved_by?: string; proven?: boolean; verdict?: string }[];
   no_criteria?: boolean; // accepted as it is (intent:criteria=none)
   risk?: string;
   author?: string;

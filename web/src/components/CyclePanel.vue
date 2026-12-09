@@ -236,14 +236,29 @@
           </template>
         </div>
 
-        <div v-if="checks.length" class="gb-cyc-box" role="group" aria-label="Acceptance criteria">
-          <b>2. The acceptance criteria · {{ checks.length - unchecked }} of {{ checks.length }}</b>
+        <!-- a criterion a proven test proves needs no look: its own group, with the test and its verdict -->
+        <div v-if="forYou.length" class="gb-cyc-box" role="group" :aria-label="marked ? 'For you to look at' : 'Acceptance criteria'">
+          <b>2. {{ marked ? 'For you to look at' : 'The acceptance criteria' }} · {{ forYou.length - unchecked }} of {{ forYou.length }}</b>
           <ul class="gb-cyc-ticks">
-            <li v-for="k in checks" :key="k.index">
+            <li v-for="k in forYou" :key="k.index">
               <label>
                 <input type="checkbox" :checked="!!k.by" :disabled="!!k.by || busy" @change="act('check', { index: k.index })" />
-                <span>{{ k.text }}<span v-if="k.by" class="gb-hint"> checked by {{ k.by }}</span></span>
+                <span>{{ k.text }}<span v-if="k.by" class="gb-hint"> checked by {{ k.by }}</span>
+                  <span v-if="k.how" class="gb-hint gb-cyc-how">How to test: {{ k.how }}</span>
+                  <span v-if="k.provedBy" class="gb-hint gb-cyc-how gb-mono">{{ k.provedBy }}: {{ k.verdict ?? 'not run' }}</span>
+                </span>
               </label>
+              <!-- a declared check or suite not proven: run it here, where the sign-off reads -->
+              <button v-if="k.provedBy && k.verdict && k.verdict !== 'not declared' && !k.verdict.startsWith('not read')" type="button" class="gb-linkbtn gb-cyc-run" :disabled="running" @click="runChecks([k.provedBy])">{{ running ? 'A run is busy' : `Run ${k.provedBy}` }}</button>
+            </li>
+          </ul>
+        </div>
+        <div v-if="proved.length" class="gb-cyc-box" role="group" aria-label="Proved by a test">
+          <b>Proved by a test · {{ proved.length }} of {{ marked }} · nothing to do</b>
+          <ul class="gb-cyc-ticks">
+            <li v-for="k in proved" :key="k.index" class="gb-cyc-proved">
+              <GbIcon name="check" small />
+              <span>{{ k.text }}<span class="gb-hint gb-cyc-how gb-mono">{{ k.provedBy }} · {{ k.verdict }}</span></span>
             </li>
           </ul>
         </div>
@@ -333,7 +348,11 @@ const stale = ref(false);
 const text = ref('');
 const output = ref('');
 const why = ref('');
-const unchecked = computed(() => checks.value.filter((k) => !k.by).length);
+// Verify's criteria: those a proven test proves, the rest for a person, and how many name a test
+const proved = computed(() => checks.value.filter((k) => k.proven));
+const forYou = computed(() => checks.value.filter((k) => !k.proven));
+const marked = computed(() => checks.value.filter((k) => k.provedBy).length);
+const unchecked = computed(() => forYou.value.filter((k) => !k.by).length);
 // Verify: what is left before the sign-off needs no reason; anyway opens the reason's field
 const left = computed(() => verifyLeft(props.cycle));
 const ran = computed(() => ranAtHead(props.cycle));
@@ -474,5 +493,8 @@ function startEdit() {
 .gb-cyc-ticks { display: grid; margin: 0; padding: 0; list-style: none; }
 .gb-cyc-ticks label { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-2) 0; cursor: pointer; }
 .gb-cyc-ticks li + li { border-top: var(--border-w) solid var(--border-subtle); }
+.gb-cyc-how { display: block; overflow-wrap: anywhere; }
+.gb-cyc-proved { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-2) 0; color: var(--success-fg); }
+.gb-cyc-proved > span { color: var(--fg); }
 .gb-cyc-ticks input { flex: none; width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--primary); }
 </style>
