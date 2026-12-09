@@ -1,1 +1,1 @@
-{"clock":435,"ops":[{"kind":"seen","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796806430,"data":{"issue":"deabf531703efce199936226777e10843b97983b","field":"status","value":"closed"}}]}
+{"clock":436,"ops":[{"kind":"seen","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796806437,"data":{"issue":"deabf531703efce199936226777e10843b97983b","field":"labels","value":"closed-as:not-planned\nkind:feat\nmoscow-could\nprio:p3\nrec-no-go\nstatus:done\nv1-loss"}}]}
