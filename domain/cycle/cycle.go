@@ -88,6 +88,9 @@ type Input struct {
 	Criteria []string `json:"criteria,omitempty"`
 	// CriteriaProblems are the description's warnings (Criteria)
 	CriteriaProblems []string `json:"criteria_problems,omitempty"`
+	// Marks are the criteria's markers, one per criterion (Unmark); none
+	// when no criterion has one
+	Marks []Mark `json:"criteria_marks,omitempty"`
 	// NoCriteria: an intent:criteria=none comment accepted the issue as
 	// it is (one from before git-board); criteria written later take over
 	NoCriteria bool     `json:"no_criteria,omitempty"`
@@ -572,6 +575,43 @@ var (
 	criteriaItem = regexp.MustCompile(`^(\s*)([-*+]|\d+[.)])\s+(\[[ xX]\]\s*)?(.+)$`)
 	anyHeading   = regexp.MustCompile(`^\s*(#{1,6}\s|\*\*.+\*\*:?\s*$)`)
 )
+
+// Mark is what a criterion's markers say: (how: …) how a person tests
+// it, (proved by: <name>) the check or suite whose signed result proves
+// it. The application fills Proven and Verdict at Verify.
+type Mark struct {
+	How      string `json:"how,omitempty"`
+	ProvedBy string `json:"proved_by,omitempty"`
+	Proven   bool   `json:"proven,omitempty"`  // the check or suite passed, signed, at the commit the sign-off reads
+	Verdict  string `json:"verdict,omitempty"` // its verdict there, or why there is none
+}
+
+var marker = regexp.MustCompile(`(?i)\s*\((proved by|how):\s*([^()]*?)\s*\)\s*$`)
+
+// Unmark takes the markers off the end of each criterion: the texts
+// without them, and each one's Mark; marks is nil when no text has one.
+func Unmark(criteria []string) (items []string, marks []Mark) {
+	if criteria == nil {
+		return nil, nil
+	}
+	items, marks = make([]string, len(criteria)), make([]Mark, len(criteria))
+	found := false
+	for i, text := range criteria {
+		for m := marker.FindStringSubmatch(text); m != nil; m = marker.FindStringSubmatch(text) {
+			if strings.EqualFold(m[1], "how") {
+				marks[i].How = m[2]
+			} else {
+				marks[i].ProvedBy = m[2]
+			}
+			text, found = text[:len(text)-len(m[0])], true
+		}
+		items[i] = text
+	}
+	if !found {
+		return items, nil
+	}
+	return items, marks
+}
 
 // Criteria lists the items of the list under the first of the headings
 // ([cycle] criteria) a Markdown description has: a heading of any level,

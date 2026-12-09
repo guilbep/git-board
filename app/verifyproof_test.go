@@ -4,9 +4,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/guilbep/git-board/domain/cycle"
 	"github.com/guilbep/git-board/domain/issues"
 	"github.com/guilbep/git-board/forge"
 )
@@ -184,5 +186,78 @@ func TestVerifyNoChecksMergedElsewhere(t *testing.T) {
 	}
 	if _, err := b.Act(ctx, CycleAct{Name: id, Action: "signoff"}); err != nil {
 		t.Fatalf("the sign-off with a run at the head and no reason: %v", err)
+	}
+}
+
+// A criterion marked (proved by: <name>) counts as checked for the
+// sign-off when that suite is proven, signed, at the head; until then it
+// is a person's to check, and the sign-off without a reason is refused.
+func TestCriterionProvedByATest(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
+	if _, err := exec.LookPath("ssh-keygen"); err != nil {
+		t.Skip("no ssh-keygen")
+	}
+	t.Parallel()
+	ctx := t.Context()
+	dir, b, _ := cycleBoardWith(t, "\n[cycle.tests.e2e]\nrun = [\"true\"]\n")
+	key := filepath.Join(t.TempDir(), "key")
+	if out, err := exec.Command("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "dev", "-f", key).CombinedOutput(); err != nil {
+		t.Fatalf("ssh-keygen: %v\n%s", err, out)
+	}
+	pub, err := os.ReadFile(key + ".pub")
+	if err != nil {
+		t.Fatal(err)
+	}
+	gitT(t, dir, "config", "user.name", "dev")
+	gitT(t, dir, "config", "user.email", "dev@example.com")
+	gitT(t, dir, "config", "user.signingkey", key)
+	commitFile(t, dir, ".allowed_signers", `dev namespaces="git-board-ci" `+string(pub))
+	gitT(t, dir, "push", "-q", "origin", "dev")
+	body := "## Done when\n- [ ] it saves (proved by: e2e)\n- [ ] it reads (how: open it) (proved by: nope)\n"
+	is, err := b.Issues.New(ctx, issues.NewReq{Title: "Save works", Body: body, Assign: []string{"status=ready"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := is.ID
+	gitT(t, dir, "switch", "-q", "-c", "feat/"+id[:7]+"-save")
+	head := commitFile(t, dir, "save.go", "package save\n")
+	gitT(t, dir, "push", "-q", "origin", "feat/"+id[:7]+"-save")
+	if _, err := b.Issues.Set(issues.Ungated(ctx), issues.SetReq{Name: id, Assign: []string{"status=qa"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Act(ctx, CycleAct{Name: id, Action: "verify", Output: "ok"}); err != nil {
+		t.Fatal(err)
+	}
+	one := 1
+	if _, err := b.Act(ctx, CycleAct{Name: id, Action: "check", Index: &one}); err != nil {
+		t.Fatal(err)
+	}
+	v, err := b.Cycle(ctx, id, "")
+	if err != nil || v.Step != 7 {
+		t.Fatalf("at Verify: %+v, %v", v.Cycle, err)
+	}
+	if want := []string{"it saves", "it reads"}; !slices.Equal(v.Evidence.Criteria, want) {
+		t.Fatalf("the criteria %q, want %q", v.Evidence.Criteria, want)
+	}
+	if want := []cycle.Mark{{ProvedBy: "e2e", Verdict: "not run"}, {How: "open it", ProvedBy: "nope", Verdict: "not declared"}}; !slices.Equal(v.Evidence.Marks, want) {
+		t.Fatalf("the marks %+v, want %+v", v.Evidence.Marks, want)
+	}
+	if _, err := b.Act(ctx, CycleAct{Name: id, Action: "signoff"}); err == nil || !strings.Contains(err.Error(), "1 of 2 acceptance criteria not checked") {
+		t.Fatalf("signed off with e2e not run and no reason: %v", err)
+	}
+	r, err := b.PrepareChecks(ctx, v.Evidence.Base, head, []string{"e2e"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res, err := r.Run(ctx, nil); err != nil || len(res) != 1 || res[0].Verdict != "PASSED" {
+		t.Fatalf("e2e ran: %+v, %v", res, err)
+	}
+	if v, err = b.Cycle(ctx, id, ""); err != nil || !v.Evidence.Marks[0].Proven || v.Evidence.Marks[0].Verdict != "PASSED" {
+		t.Fatalf("e2e proven: %+v, %v", v.Evidence.Marks, err)
+	}
+	if _, err := b.Act(ctx, CycleAct{Name: id, Action: "signoff"}); err != nil {
+		t.Fatalf("the sign-off with e2e proven and no reason: %v", err)
 	}
 }

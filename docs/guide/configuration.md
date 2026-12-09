@@ -656,6 +656,10 @@ The card writes:
 - **Post the run, and tick a criterion:** `verify:run` and `verify:criterion` comments, with the commit they were made at. A criterion's `[ ]` box in the description is ticked too: a tick, not a new version. An item with no box keeps the comment alone, since adding the box would be an edit.
 - **Sign off:** a `signoff:status` comment, then the next status. A sign-off needs every criterion checked and a proof, or a reason, written as `signoff:why`. After a merge on a base that declares checks, the proof is their signed results at the merged commit, and **Run the checks now** runs them there. Without declared checks, the proof is a run pasted at the branch's head.
 
+A criterion can name the check or the suite that proves it. Put the marker at the end of its line, for example `- [ ] The login repairs itself (proved by: e2e)`. The name is a `[cycle.checks.<name>]` or a `[cycle.tests.<name>]` table on the base. A second marker tells a person how to test the criterion: `(how: open Settings, Sync)`. The page shows the criterion without its markers.
+
+At Verify, a criterion with `proved by` counts as checked when its check or suite has a signed result that passed. That result must be at the commit the sign-off reads. After a merge, this is the merged commit. Before a merge, it is the head of the branch. The page then lists the criterion under Proved by a test, with nothing to do. In all other cases the criterion stays with the criteria for a person to check. The page says why, for example `e2e: not run`, and offers a run of that check or suite on this machine. A name that the base does not declare is never proven. A description with no marker works as before.
+
 A comment is the viewer's when git-board's identity wrote it, since the server writes as that identity. Anyone else's comment counts under its author's forge login. The server refuses a card action from anyone but the gate's person with `waits for the <role> role: <login>`.
 
 ### Tests and checks

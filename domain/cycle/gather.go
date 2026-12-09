@@ -93,6 +93,7 @@ func Gather(th issues.Thread, src Sources) (Input, error) {
 	in.Author = login(th.Author)
 	if len(th.Events) > 0 && th.Events[0].Kind == "created" {
 		in.Criteria, in.CriteriaProblems = Criteria(th.Events[0].Body, stages.Criteria)
+		in.Criteria, in.Marks = Unmark(in.Criteria)
 	}
 	// each gate's person: the issue's value of the field its role names
 	holder := func(role string) string {
