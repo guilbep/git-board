@@ -39,8 +39,9 @@
               <td>{{ who(t) }}</td>
               <td>
                 {{ line(t) }}
-                <button v-if="i === 0 && f.device" type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm ft-login" :disabled="busy || dev?.state === 'waiting'" @click="loginInBrowser(f.name)">
-                  Log in with GitHub
+                <!-- a good login shows nothing loud (ea8f70e): its two logins are quiet links -->
+                <button v-if="i === 0 && f.device" type="button" :class="good(t) ? 'gb-linkbtn ft-login' : 'epfl-btn epfl-btn-primary epfl-btn-sm ft-login'" :disabled="busy || dev?.state === 'waiting'" @click="loginInBrowser(f.name)">
+                  {{ good(t) ? 'Log in again' : 'Log in with GitHub' }}
                 </button>
                 <!-- the helper holds a token GitHub refuses, gh's login works:
                      gh becomes the helper, so the stale entry stops mattering -->
@@ -49,8 +50,8 @@
                   <div class="ft-note">It runs <code>gh auth setup-git</code>, which changes <code>~/.gitconfig</code> for {{ f.host }}: git then asks gh for the token.</div>
                 </template>
                 <!-- the same login, its token also able to write packages: docker is logged in to ghcr.io with it -->
-                <button v-if="i === 0 && f.device" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm ft-login" :disabled="busy || dev?.state === 'waiting'" title="For a release that pushes images to ghcr.io. It asks GitHub for the right to write packages, and replaces the login Docker has for ghcr.io." @click="loginInBrowser(f.name, true)">
-                  Log in, and log Docker in to ghcr.io
+                <button v-if="i === 0 && f.device" type="button" :class="good(t) ? 'gb-linkbtn ft-login' : 'epfl-btn epfl-btn-secondary epfl-btn-sm ft-login'" :disabled="busy || dev?.state === 'waiting'" title="For a release that pushes images to ghcr.io. It asks GitHub for the right to write packages, and replaces the login Docker has for ghcr.io." @click="loginInBrowser(f.name, true)">
+                  {{ good(t) ? 'Log Docker in to ghcr.io' : 'Log in, and log Docker in to ghcr.io' }}
                 </button>
               </td>
             </tr>
@@ -121,6 +122,9 @@ const draft = ref({ forge: '', login: '', token: '' });
 const kindName = (k: string) => ({ github: 'GitHub', gitlab: 'GitLab' })[k] ?? k;
 const who = (t: ForgeToken) =>
   t.role === 'you' ? `${t.login} (you)` : t.login ? `${t.login} (posting)` : 'any login (posting)';
+
+// good: the forge said the token is the account's (Check, or the startup look)
+const good = (t: ForgeToken) => t.found && !t.error && !!t.owner && (!t.login || t.owner.toLowerCase() === t.login.toLowerCase());
 
 // the token, said as forge status says it: found and where, and, checked,
 // whose the forge says it is. Never the token.
