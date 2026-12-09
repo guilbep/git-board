@@ -30,7 +30,7 @@ import (
 var CycleActions = []string{
 	"no-criteria", "spec-verdict", "set-risk", "move-ready", "approve-plan", "return-plan", "start",
 	"ready-for-review", "review", "resolve", "to-validation", "verify", "check", "signoff",
-	"open-pull", "edit-pull", "merge", "refresh", "update-branch", "push-branch", "rerun-check",
+	"open-pull", "edit-pull", "merge", "refresh", "update-branch", "push-branch", "deliver-plan", "rerun-check",
 }
 
 // CycleAct is one action on an issue's cycle; each action reads the
@@ -89,11 +89,8 @@ func (b *Board) Act(ctx context.Context, a CycleAct) (CycleView, error) {
 	}
 	id := cur.ID
 	switch a.Action {
-	case "update-branch", "push-branch":
-		update := b.updateBranch
-		if a.Action == "push-branch" {
-			update = b.pushOwnBranch
-		}
+	case "update-branch", "push-branch", "deliver-plan":
+		update := map[string]func(context.Context, CycleView) error{"update-branch": b.updateBranch, "push-branch": b.pushOwnBranch, "deliver-plan": b.deliverPlan}[a.Action]
 		if err := update(ctx, cur); err != nil {
 			return CycleView{}, err
 		}

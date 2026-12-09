@@ -646,6 +646,7 @@ action reads. It answers the read (49) after it, and its `ETag`.
 | `refresh` | | nothing: the PRs asked of the forge now |
 | `update-branch` | | fetches the base from origin and merges it into the issue's branch, never a rebase: in the worktree that has the branch checked out (refused when it has uncommitted changes), else in a temporary one, the branch then moved with a compare-and-swap. Then a plain push. On a conflict the merge is aborted and `invalid` names the reason, then the files one a line. Never the base branch |
 | `push-branch` | | a plain push of the issue's branch to origin, never forced: a push that is not a fast-forward is `invalid` with git's reason. The cycle's `ahead` counts the commits here that origin lacks |
+| `deliver-plan` | | writes `status: delivered` in the plan's front matter on the issue's own branch, as one commit here, not pushed: in the worktree that has the branch checked out (refused when the plan file has uncommitted changes), else in a temporary one. Refused once the pull request merged, or when the plan is delivered already. Loopback only, as `update-branch` |
 | `rerun-check` | `{number, check}` | runs the failed check `check` of the PR again on the forge (GitHub: the failed jobs of its Actions run). The run is the forge's check URL, never the request's. A check that did not fail is `invalid`, and so is a forge that has no rerun |
 
 A step that waits for someone else is `forbidden`, naming them; a step

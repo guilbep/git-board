@@ -220,6 +220,20 @@ export function needsUpdate(c: Cycle): boolean {
   return pr?.mergeable === 'CONFLICTING' || pr?.merge_state === 'BEHIND' || (c.behind ?? 0) > 0;
 }
 
+// planToDeliver says Mark the plan delivered is offered: at Code or
+// Review, the plan read from the issue's own branch, approved and not
+// delivered, its pull request not merged. The commit goes in that pull
+// request. Approved as the server reads it (domain/cycle ApprovedPlan):
+// a draft marked delivered would pass the plan's gate.
+export function planToDeliver(c: Cycle): boolean {
+  const ev = c.evidence;
+  const p = ev.plan;
+  if ((c.step !== 5 && c.step !== 6) || c.done || !p || !ev.branch || p.status === 'delivered' || ev.pr?.state === 'MERGED') return false;
+  const approved = p.status === 'accepted' || p.status === 'in-progress' || !!ev.plan_approval || ev.plan_pr?.decision === 'APPROVED' || ev.plan_pr?.state === 'MERGED';
+  if (!approved) return false;
+  return p.ref === ev.branch || p.ref === `origin/${ev.branch}`;
+}
+
 // forgeName is the forge a pull request's URL is on, as a sentence names it.
 export function forgeName(url: string): string {
   const host = /^https?:\/\/([^/]+)/.exec(url)?.[1] ?? '';

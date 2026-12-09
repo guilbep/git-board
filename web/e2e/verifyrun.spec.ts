@@ -4,6 +4,7 @@
 // the sign-off with no reason.
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { errors, identity, issue } from './board';
 
@@ -99,5 +100,39 @@ test('criteria proved by a test: their own group, nothing to do; the rest for a 
   await expect(panel).not.toContainText('(proved by');
   await expect(panel).not.toContainText('(how:');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  expect(errs).toEqual([]);
+});
+
+test('at Code, Mark the plan delivered commits its status on the issue’s branch, not on the base', async ({ page, request }) => {
+  const errs = errors(page);
+  await identity(request);
+  const made = await issue(request, 'E2E deliver the plan', ['status=in-progress']);
+  const short = made.id.slice(0, 7);
+  const branch = `feat/${short}-plan`;
+  const path = `docs/src/implementation-plans/${short}.md`;
+  // the branch: a test and the plan, made with plumbing on its own index
+  const index = { ...env, GIT_INDEX_FILE: join(tmpdir(), `e2e-index-plan-${short}`) };
+  const idx = (args: string[], input?: string) => execFileSync('git', args, { cwd: join(process.env.E2E_DIR ?? '', 'verify'), env: index, input }).toString().trim();
+  idx(['read-tree', 'refs/remotes/origin/main']);
+  idx(['update-index', '--add', '--cacheinfo', `100644,${git(['hash-object', '-w', '--stdin'], 'package x\n')},x_test.go`]);
+  idx(['update-index', '--add', '--cacheinfo', `100644,${git(['hash-object', '-w', '--stdin'], `---\nissue: ${short}\nstatus: accepted\n---\n\nThe plan.\n`)},${path}`]);
+  const head = git(['commit-tree', idx(['write-tree']), '-p', 'refs/remotes/origin/main', '-m', 'a plan and a test']);
+  git(['update-ref', `refs/heads/${branch}`, head]);
+  git(['update-ref', `refs/remotes/origin/${branch}`, head]);
+  const base = git(['rev-parse', 'refs/remotes/origin/main']);
+  const main = git(['rev-parse', 'refs/heads/main']);
+
+  await page.goto(`/#/issues/${made.id}`);
+  const panel = page.getByRole('region', { name: 'The cycle' });
+  await expect(panel.getByText(/Step 5 · Code/)).toBeVisible();
+  const deliver = panel.getByRole('group', { name: 'Mark the plan delivered' });
+  await expect(deliver.getByTestId('cycle-plan-deliver')).toHaveText(`The plan is not marked delivered. Mark the plan delivered writes status: delivered in ${path} on ${branch}, as one commit on this machine. Push the branch then sends it with the pull request, and the checks at the new head wait for a run.`);
+  await deliver.getByRole('button', { name: 'Mark the plan delivered' }).click();
+  await expect(panel.getByTestId('cycle-ahead')).toHaveText('1 commit here is not on origin yet.');
+  await expect(deliver).toHaveCount(0);
+  expect(git(['show', `${branch}:${path}`])).toContain('status: delivered');
+  expect(git(['rev-parse', `${branch}^`])).toBe(head);
+  expect(git(['rev-parse', 'refs/remotes/origin/main'])).toBe(base);
+  expect(git(['rev-parse', 'refs/heads/main'])).toBe(main);
   expect(errs).toEqual([]);
 });

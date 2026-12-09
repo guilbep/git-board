@@ -228,3 +228,97 @@ func TestUpdateBranchNowhereConflict(t *testing.T) {
 		t.Errorf("a worktree is left:\n%s", gitT(t, dir, "worktree", "list"))
 	}
 }
+
+// Mark the plan delivered: one commit on the issue's own branch, here,
+// that writes status: delivered in the plan's front matter; the base is
+// untouched. Checked out nowhere, git's plumbing writes it; checked out
+// in a worktree, the commit is made there.
+func TestDeliverPlan(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
+	t.Parallel()
+	ctx := t.Context()
+	dir, b, _ := cycleBoard(t)
+	for _, kv := range [][2]string{{"user.name", "dev"}, {"user.email", "dev@example.com"}, {"commit.gpgsign", "false"}} {
+		gitT(t, dir, "config", kv[0], kv[1])
+	}
+	base := gitT(t, dir, "rev-parse", "dev")
+	for _, checkedOut := range []bool{false, true} {
+		is, err := b.Issues.New(ctx, issues.NewReq{Title: "Plan it", Body: "## Done when\n- [ ] one\n", Assign: []string{"status=in-progress", "risk=normal"}, Force: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		id := is.ID
+		branch := "feat/" + id[:7] + "-plan"
+		path := "docs/src/implementation-plans/" + id[:7] + ".md"
+		gitT(t, dir, "switch", "-q", "-c", branch)
+		old := commitFile(t, dir, path, "---\nissue: "+id[:7]+"\nstatus: accepted\n---\n\nThe plan.\n")
+		gitT(t, dir, "push", "-q", "origin", branch)
+		gitT(t, dir, "switch", "-q", "dev")
+		wt := ""
+		if checkedOut {
+			wt = filepath.Join(t.TempDir(), "wt")
+			gitT(t, dir, "worktree", "add", "-q", wt, branch)
+		}
+		v, err := b.Cycle(ctx, id, "")
+		if err != nil || v.Evidence.Plan == nil || v.Evidence.Plan.Status != "accepted" {
+			t.Fatalf("the plan before: %+v, %v", v.Evidence.Plan, err)
+		}
+		before := v
+		v, err = b.Act(ctx, CycleAct{Name: id, Action: "deliver-plan"})
+		if err != nil {
+			t.Fatalf("checked out %v: %v", checkedOut, err)
+		}
+		if v.Step != before.Step || v.Note != before.Note {
+			t.Fatalf("checked out %v: step %d %q became %d %q", checkedOut, before.Step, before.Note, v.Step, v.Note)
+		}
+		if v.Evidence.Plan == nil || v.Evidence.Plan.Status != "delivered" {
+			t.Fatalf("checked out %v: the plan after: %+v", checkedOut, v.Evidence.Plan)
+		}
+		if parent := gitT(t, dir, "rev-parse", branch+"^"); parent != old {
+			t.Fatalf("checked out %v: one commit on %s, its parent %s, want %s", checkedOut, branch, parent, old)
+		}
+		if got := gitT(t, dir, "show", branch+":"+path); got != "---\nissue: "+id[:7]+"\nstatus: delivered\n---\n\nThe plan." {
+			t.Fatalf("checked out %v: the file %q", checkedOut, got)
+		}
+		if gitT(t, dir, "rev-parse", "dev") != base || gitT(t, dir, "rev-parse", "origin/dev") != base {
+			t.Fatalf("checked out %v: the base moved", checkedOut)
+		}
+		if checkedOut {
+			if st := gitT(t, wt, "status", "--porcelain"); st != "" {
+				t.Fatalf("the worktree after: %q", st)
+			}
+		}
+		if _, err := b.Act(ctx, CycleAct{Name: id, Action: "deliver-plan"}); err == nil || !strings.Contains(err.Error(), "delivered already") {
+			t.Fatalf("checked out %v: a second time: %v", checkedOut, err)
+		}
+	}
+}
+
+// A draft plan nobody approved is not marked delivered: delivered reads
+// as approved, and the plan's gate is a person's.
+func TestDeliverPlanNotApproved(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
+	t.Parallel()
+	ctx := t.Context()
+	dir, b, _ := cycleBoard(t)
+	is, err := b.Issues.New(ctx, issues.NewReq{Title: "Plan it", Body: "## Done when\n- [ ] one\n", Assign: []string{"status=in-progress", "risk=normal"}, Force: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	branch := "feat/" + is.ID[:7] + "-plan"
+	gitT(t, dir, "switch", "-q", "-c", branch)
+	commitFile(t, dir, "docs/src/implementation-plans/"+is.ID[:7]+".md", "---\nissue: "+is.ID[:7]+"\nstatus: draft\n---\n\nThe plan.\n")
+	gitT(t, dir, "push", "-q", "origin", branch)
+	gitT(t, dir, "switch", "-q", "dev")
+	old := gitT(t, dir, "rev-parse", branch)
+	if _, err := b.Act(ctx, CycleAct{Name: is.ID, Action: "deliver-plan"}); err == nil || !strings.Contains(err.Error(), "not approved") {
+		t.Fatalf("a draft plan delivered: %v", err)
+	}
+	if gitT(t, dir, "rev-parse", branch) != old {
+		t.Fatal("the branch moved")
+	}
+}
