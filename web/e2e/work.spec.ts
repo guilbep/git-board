@@ -2,7 +2,7 @@
 // issue's step, what needs you and what waits on others; hidden, and
 // saying how to turn it on, when the cycle is off.
 import { expect, test } from '@playwright/test';
-import { errors, identity, issue } from './board';
+import { errors, identity, issue, showAll } from './board';
 
 test('Work lists the open issues by their step, Mine and Team', async ({ page, request }) => {
   const errs = errors(page);
@@ -22,7 +22,7 @@ test('Work lists the open issues by their step, Mine and Team', async ({ page, r
   await expect(page).toHaveURL(/who=team/);
   // a group of Needs you shows five rows until opened: the other tests' issues are many
   await expect(page.getByRole('heading', { name: /^Waiting on others/ })).toBeVisible({ timeout: 30_000 });
-  for (const more of await page.getByRole('button', { name: /^Show \d+ more$/ }).all()) await more.click();
+  await showAll(page);
   const row = page.locator('main tr', { hasText: 'E2E work waiting' });
   await expect(row).toBeVisible();
   // its issue opens with its cycle, read at once; History draws its steps

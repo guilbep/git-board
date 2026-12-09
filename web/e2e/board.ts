@@ -39,3 +39,11 @@ export async function issue(request: APIRequestContext, title: string, set: stri
   expect(r.ok(), await r.text()).toBeTruthy();
   return (await r.json()) as { id: string; version: string };
 }
+
+// showAll opens every group of the Work page that shows five rows. A
+// click removes its button, so the first one left is clicked each time:
+// a list taken once named a second button that was the first by then.
+export async function showAll(page: Page) {
+  const more = page.getByRole('button', { name: /^Show \d+ more$/ });
+  while (await more.count()) await more.first().click();
+}
