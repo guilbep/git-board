@@ -294,10 +294,11 @@ onMounted(() => {
 .gb-sync .gb-fcount, .gb-sync .gb-fbadge { top: -0.375rem; right: -0.375rem; }
 .gb-sync .gb-fcount.is-under { top: auto; bottom: -0.375rem; }
 
-/* the login pill (7226651), beside Sync: the set-up chip's look, red */
-.app-login { padding: .25rem .625rem; border: 1px solid var(--danger, var(--primary)); background: none; color: var(--danger, var(--primary)); font: inherit; font-size: .8125rem; font-weight: 700; white-space: nowrap; cursor: pointer; }
-.app-login:hover { background: var(--danger, var(--primary)); color: var(--bg); }
-.app-login:focus-visible { outline: var(--focus-w) solid var(--primary-hover); outline-offset: 0.125rem; }
+/* the login pill (7226651), beside Sync: the set-up chip's look, red.
+   :deep, as LoginFix has two roots and so takes no scope of this file (ea8f70e) */
+.app-header :deep(.app-login) { padding: .25rem .625rem; border: 1px solid var(--danger, var(--primary)); background: none; color: var(--danger, var(--primary)); font: inherit; font-size: .8125rem; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.app-header :deep(.app-login:hover) { background: var(--danger, var(--primary)); color: var(--bg); }
+.app-header :deep(.app-login:focus-visible) { outline: var(--focus-w) solid var(--primary-hover); outline-offset: 0.125rem; }
 
 /* the palette, drawn as a search field: grey, its keys at the end; the
    ? keycap is a button of its own */

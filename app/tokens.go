@@ -256,19 +256,20 @@ func (b *Board) myLogin(ctx context.Context, host string) string {
 	return ""
 }
 
-// tokenSource is where login's token for f comes from: the environment's
-// variable for its host when set, else the GitHub adapter's last answer
-// (git's credential helper or gh's login), else git's credential helper.
+// tokenSource is where login's token for f comes from: the GitHub
+// adapter's last answer (the variable, git's credential helper or gh's
+// login, with the variable it passed over), else the environment's
+// variable for its host when set, else git's credential helper.
 func tokenSource(f forge.Table, login string) string {
 	switch {
+	case f.Kind == "github" && github.Source(f.Host, login) != "":
+		return github.Source(f.Host, login)
 	case f.Kind == "github" && f.Host == "github.com" && os.Getenv("GITHUB_TOKEN") != "":
 		return "GITHUB_TOKEN"
 	case f.Kind == "github" && f.Host == os.Getenv("GITHUB_ENTERPRISE_HOST") && os.Getenv("GITHUB_ENTERPRISE_TOKEN") != "":
 		return "GITHUB_ENTERPRISE_TOKEN"
 	case f.Kind == "gitlab" && f.Host == cmp.Or(os.Getenv("GITLAB_HOST"), "gitlab.com") && os.Getenv("GITLAB_TOKEN") != "":
 		return "GITLAB_TOKEN"
-	case f.Kind == "github" && github.Source(f.Host, login) != "":
-		return github.Source(f.Host, login)
 	}
 	return "git's credential helper"
 }

@@ -31,8 +31,8 @@ remotes. For each, whether a token is found for its posting account (the
 table's login) and for your own account on that host, and where: an
 environment variable (GITHUB_TOKEN for github.com, GITLAB_TOKEN for
 GITLAB_HOST), else git's credential helper, else (GitHub) gh's login.
-When GitHub refuses the helper's token, gh's login is used. No token is
-ever printed.
+When GitHub refuses a token, the next source is used, and the source says
+so. No token is ever printed.
 
 Nothing goes to the network, unless --check: it asks each forge whose
 each token is, and says so.`,

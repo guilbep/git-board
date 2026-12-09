@@ -33,20 +33,24 @@ git-board's settings, and the people who have a token of their own there
     call timed out. A person's token counts only when the forge says it
     is theirs.
 
-- **On GitHub, gh's login is the third source.** When the environment
-  has no token for the host, git-board asks the helper, then
-  `gh auth token --hostname <host>`. gh runs only when it is on `PATH`,
-  never prompts, and is given up after 10 seconds. It runs without
+- **On GitHub, the first token that GitHub accepts is used.** The
+  sources are the environment variable for the host, then the helper,
+  then `gh auth token --hostname <host>`. gh runs only when it is on
+  `PATH`, never prompts, and is given up after 10 seconds. It runs without
   `GH_TOKEN`, `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN` and
   `GITHUB_ENTERPRISE_TOKEN`, so it gives its stored login and not a
   token the shell exports. Its answer is kept for one minute.
-    - The helper has no token: gh's token is used.
-    - The helper and gh give two tokens: git-board asks GitHub once per
-      process whether it refuses the helper's token (`GET /user`). A 401
-      means refused, and gh's token is used. Any other answer, a network
-      error included, keeps the helper's token.
-    - gh is absent, gives nothing, or gives the same token: the helper's
-      token is used, and GitHub is not asked.
+    - The sources give one token, or the same token: it is used, and
+      GitHub is not asked.
+    - The sources give two or three tokens: git-board asks GitHub once
+      per process and per token whether it refuses the token
+      (`GET /user`), in the order of the sources. A 401 means refused,
+      and the next token is tried. Any other answer, a network error
+      included, keeps the token. The last token is used without a
+      question.
+    - A refused token never hides a working token, whichever source
+      holds it. A login made in the page works at once, with no restart
+      of the server, when the environment holds a refused token.
     - gh's token serves the account gh is logged in as. It counts for
       another account only when GitHub says it is that account's.
     - Settings › Sync › Tokens says which source gives the token, and

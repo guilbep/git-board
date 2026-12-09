@@ -13,7 +13,7 @@ import (
 
 // tokenWorld is a fake credential helper that answers helper ("" for
 // none), a fake gh on PATH that answers gh for github.com (absent for
-// ""), and a /user that refuses the token "stale". Each world has its own
+// ""), and a /user that refuses a token that starts with "stale". Each world has its own
 // gh path and API, so the process's caches start empty for it.
 type tokenWorld struct {
 	api   string
@@ -66,7 +66,7 @@ func newTokenWorld(t *testing.T, helper, gh string) tokenWorld {
 	w := tokenWorld{asked: new(atomic.Int32), dir: bin}
 	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		w.asked.Add(1)
-		if r.URL.Path != "/user" || r.Header.Get("Authorization") == "Bearer stale" {
+		if r.URL.Path != "/user" || strings.HasPrefix(r.Header.Get("Authorization"), "Bearer stale") {
 			http.Error(rw, `{"message":"Bad credentials"}`, http.StatusUnauthorized)
 			return
 		}
@@ -87,9 +87,9 @@ func (w tokenWorld) calls() int {
 	return strings.Count(string(b), "\n")
 }
 
-// TestTokenFromGh: the environment, else git's credential helper, else
-// gh's login; gh's login also when GitHub refuses the helper's token,
-// asked once. It sets environment variables, so it stays serial.
+// TestTokenFromGh: the first token GitHub accepts among the environment,
+// git's credential helper and gh's login, each refusal asked once, and
+// none asked with one token only. It sets environment variables, so it stays serial.
 func TestTokenFromGh(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow: make ci-full runs it")
@@ -98,7 +98,13 @@ func TestTokenFromGh(t *testing.T) {
 		name, env, helper, gh, want, source string
 		requests                            int32
 	}{
-		{"env wins", "from-env", "fresh", "from-gh", "from-env", "", 0},
+		{"env alone", "from-env", "", "", "from-env", "", 0},
+		{"env wins", "from-env", "fresh", "from-gh", "from-env", "", 1},
+		// a refused token never hides a working one (ea8f70e)
+		{"env refused, helper", "stale-env", "fresh", "", "fresh", FromHelper + " (GITHUB_TOKEN is refused)", 1},
+		{"env refused, gh", "stale-env", "", "from-gh", "from-gh", FromGh + " (GITHUB_TOKEN is refused)", 1},
+		{"env and helper refused, gh", "stale-env", "stale", "from-gh", "from-gh", FromGhOverA + " (GITHUB_TOKEN is refused)", 2},
+		{"env refused, alone", "stale-env", "", "", "stale-env", "", 0},
 		{"helper alone", "", "fresh", "", "fresh", FromHelper, 0},
 		{"helper empty, gh", "", "", "from-gh", "from-gh", FromGh, 0},
 		{"helper refused, gh", "", "stale", "from-gh", "from-gh", FromGhOverA, 1},
@@ -120,18 +126,16 @@ func TestTokenFromGh(t *testing.T) {
 					t.Fatalf("lookup = %q, %v; want %q", got, err, c.want)
 				}
 			}
-			if got := Source("github.com", "ann"); c.source != "" && got != c.source {
+			if got := Source("github.com", "ann"); got != c.source {
 				t.Errorf("Source = %q, want %q", got, c.source)
 			}
 			if n := w.asked.Load(); n != c.requests {
 				t.Errorf("%d requests to /user, want %d", n, c.requests)
 			}
-			if n := w.calls(); c.gh != "" && c.env == "" && n != 1 {
+			if n := w.calls(); c.gh != "" && n != 1 {
 				t.Errorf("gh started %d times, want once", n)
-			} else if c.env != "" && n != 0 {
-				t.Errorf("gh started %d times, want none", n)
 			}
-			if c.gh == "" || c.env != "" {
+			if c.gh == "" {
 				return
 			}
 			env, err := os.ReadFile(filepath.Join(w.dir, "env"))
