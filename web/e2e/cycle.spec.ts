@@ -174,6 +174,13 @@ test('the Work page’s Review and Sign off land on working controls', async ({ 
     await panel.getByLabel("A run's output").fill('ok  example 0.1s');
     await panel.getByRole('button', { name: 'Record the run' }).click();
     await expect(panel.getByRole('button', { name: 'Sign off qa' })).toBeEnabled();
+    // the server wants a reason (no proof at the merged commit): the page
+    // offers the field for it, where it gave the message and no way on
+    const signoff = `**/api/issues/${made.id}/cycle/signoff`;
+    await page.route(signoff, (r) => r.fulfill({ status: 400, json: { error: 'not proven at e818d47: vet not run at e818d47; sign off with a reason to override' } }), { times: 1 });
+    await panel.getByRole('button', { name: 'Sign off qa' }).click();
+    await expect(panel.getByRole('alert')).toContainText('not proven');
+    await panel.getByLabel('Why sign off all the same').fill('the pull request ran them');
     await panel.getByRole('button', { name: 'Sign off qa' }).click();
     await expect(page.locator('.gb-ptop-state', { hasText: 'Closed' })).toBeVisible();
   } finally {

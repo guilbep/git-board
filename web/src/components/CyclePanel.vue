@@ -214,7 +214,7 @@
         </form>
         <form class="gb-cyc-form" @submit.prevent="act('signoff', why.trim() ? { why: why.trim() } : {})">
           <!-- the server asks for a run at the head and every criterion checked, or a reason -->
-          <input v-if="needsWhy" v-model="why" class="epfl-input" :aria-label="ranAtHead(cycle) ? 'Why sign off with criteria not checked' : 'Why sign off without a run'" :placeholder="ranAtHead(cycle) ? `${unchecked} not checked: say why to sign off all the same` : 'No run at the head: say why to sign off all the same'" />
+          <input v-if="needsWhy" v-model="why" class="epfl-input" :aria-label="whyLabel" :placeholder="whyHint" />
           <button type="submit" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy || (needsWhy && !why.trim())">Sign off {{ ev.status }}</button>
         </form>
       </div>
@@ -295,7 +295,14 @@ const text = ref('');
 const output = ref('');
 const why = ref('');
 const unchecked = computed(() => checks.value.filter((k) => !k.by).length);
-const needsWhy = computed(() => !ranAtHead(props.cycle) || unchecked.value > 0);
+// asked: the server refused a sign-off and wants a reason (no proof at the
+// merged commit): the field shows, where the message alone was a dead end.
+// ponytail: read from the message's words; a code on the answer if a third
+// refusal comes.
+const asked = ref(false);
+const whyLabel = computed(() => (asked.value ? 'Why sign off all the same' : ranAtHead(props.cycle) ? 'Why sign off with criteria not checked' : 'Why sign off without a run'));
+const whyHint = computed(() => (asked.value ? 'Say why to sign off all the same' : ranAtHead(props.cycle) ? `${unchecked.value} not checked: say why to sign off all the same` : 'No run at the head: say why to sign off all the same'));
+const needsWhy = computed(() => asked.value || !ranAtHead(props.cycle) || unchecked.value > 0);
 const reviewState = ref<'APPROVE' | 'REQUEST_CHANGES' | 'COMMENT'>('APPROVE');
 const editing = ref(false);
 const returning = ref(false);
@@ -326,6 +333,7 @@ async function act(action: string, body: CycleActBody = {}): Promise<boolean> {
   } catch (e) {
     stale.value = isStale(e);
     error.value = stale.value ? 'This issue changed meanwhile: nothing was written.' : message(e);
+    if (action === 'signoff' && message(e).includes('reason to override')) asked.value = true;
     // a conflict: the reason, then one file a line (app/cycleupdate.go)
     if (action === 'update-branch' && message(e).includes("need a person's hands")) {
       const [head = '', ...files] = message(e).split('\n');
