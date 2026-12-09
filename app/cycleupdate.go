@@ -8,8 +8,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
+
+	"github.com/guilbep/git-board/domain/cycle"
 )
 
 // The branch's own git writes from the cycle panel: Update the branch
@@ -73,7 +76,19 @@ func (b *Board) updateBranch(ctx context.Context, cur CycleView) error {
 		}
 		return b.pushBranch(ctx, branch)
 	}
-	// checked out nowhere: a temporary worktree, removed on every way out
+	err = b.detached(ctx, branch, old, func(tmp string) error {
+		return merge(ctx, tmp, from, base, branch, "after checking out "+branch+" in "+b.Dir)
+	})
+	if err != nil {
+		return err
+	}
+	return b.pushBranch(ctx, branch)
+}
+
+// detached runs do in a temporary worktree at old, the branch checked
+// out nowhere, then moves the branch to what do committed there with a
+// compare-and-swap. The worktree is removed on every way out.
+func (b *Board) detached(ctx context.Context, branch, old string, do func(dir string) error) error {
 	tmp, err := os.MkdirTemp("", "git-board-update-")
 	if err != nil {
 		return err
@@ -86,17 +101,97 @@ func (b *Board) updateBranch(ctx context.Context, cur CycleView) error {
 	if _, err := gitRunIn(ctx, b.Dir, "", "worktree", "add", "-q", "--detach", tmp, old); err != nil {
 		return err
 	}
-	if err := merge(ctx, tmp, from, base, branch, "after checking out "+branch+" in "+b.Dir); err != nil {
+	if err := do(tmp); err != nil {
 		return err
 	}
 	head, err := gitRunIn(ctx, tmp, "", "rev-parse", "HEAD")
 	if err != nil {
 		return err
 	}
-	if _, err := gitRunIn(ctx, b.Dir, "", "update-ref", ref, head, old); err != nil {
+	if _, err := gitRunIn(ctx, b.Dir, "", "update-ref", "refs/heads/"+branch, head, old); err != nil {
 		return &Error{Class: Changed, Code: "changed", Err: fmt.Errorf("%s moved during the update: nothing was changed: %w", branch, err)}
 	}
-	return b.pushBranch(ctx, branch)
+	return nil
+}
+
+// deliverPlan writes status: delivered in the plan's front matter on the
+// issue's own branch, as one commit here, not pushed: the plan changes
+// in the pull request of its work, never on the base, and never once
+// merged. In the worktree that has the branch checked out, else in a
+// temporary one.
+func (b *Board) deliverPlan(ctx context.Context, cur CycleView) error {
+	branch, _, err := branchAct(cur)
+	if err != nil {
+		return err
+	}
+	ev := cur.Evidence
+	switch {
+	case ev.Plan == nil:
+		return usagef("no plan file names this issue")
+	case ev.Plan.Status == "delivered":
+		return usagef("the plan is marked delivered already")
+	case !cycle.ApprovedPlan(ev): // delivered reads as approved: never a way round the plan's gate
+		return usagef("the plan is not approved yet: approve it first")
+	case ev.PR != nil && ev.PR.State == "MERGED":
+		return usagef("#%d is merged: the plan changes in a new pull request now", ev.PR.Number)
+	}
+	path, ref := ev.Plan.Path, "refs/heads/"+branch
+	old, err := gitRunIn(ctx, b.Dir, "", "rev-parse", "--verify", "-q", ref)
+	if err != nil { // only on origin: the branch starts here from origin's
+		if old, err = gitRunIn(ctx, b.Dir, "", "rev-parse", "--verify", "-q", "refs/remotes/"+NumbersRemote+"/"+branch); err != nil {
+			return usagef("no branch %s here or on %s", branch, NumbersRemote)
+		}
+		if _, err := gitRunIn(ctx, b.Dir, "", "update-ref", ref, old, ""); err != nil {
+			return err
+		}
+	}
+	data, err := gitStdin(ctx, b.Dir, nil, "show", old+":"+path)
+	if err != nil {
+		return usagef("%s is not on %s: the plan is marked delivered where it is", path, branch)
+	}
+	text, ok := delivered(data)
+	if !ok {
+		return usagef("%s has no front matter to write status: delivered in", path)
+	}
+	commit := func(dir string) error {
+		if err := os.WriteFile(filepath.Join(dir, path), []byte(text), 0o644); err != nil {
+			return err
+		}
+		_, err := gitRunIn(ctx, dir, "", "commit", "-q", "-m", "Mark the plan delivered", "--", path)
+		return err
+	}
+	wt, err := worktreeOf(ctx, b.Dir, ref)
+	if err != nil {
+		return err
+	}
+	if wt == "" {
+		return b.detached(ctx, branch, old, commit)
+	}
+	if st, err := gitRunIn(ctx, wt, "", "status", "--porcelain", "--", path); err != nil {
+		return err
+	} else if st != "" {
+		return usagef("%s has uncommitted changes in the worktree at %s: commit them first", path, wt)
+	}
+	return commit(wt)
+}
+
+// delivered is a document with its front matter's status line set to
+// delivered, added when it has none; false without front matter.
+func delivered(doc string) (string, bool) {
+	lines := strings.Split(doc, "\n")
+	if strings.TrimSpace(lines[0]) != "---" {
+		return doc, false
+	}
+	for i := 1; i < len(lines); i++ {
+		switch {
+		case strings.HasPrefix(lines[i], "status:"):
+			lines[i] = "status: delivered"
+			return strings.Join(lines, "\n"), true
+		case strings.TrimSpace(lines[i]) == "---":
+			return strings.Join(slices.Insert(lines, i, "status: delivered"), "\n"), true
+		}
+	}
+	return doc, false
 }
 
 // fetchBase fetches the base branch from origin into its remote ref.

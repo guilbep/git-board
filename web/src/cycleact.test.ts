@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cells, controls, criteria, criteriaHint, failed, reviewLine, forgeName, held, kindAt, lastReview, needsUpdate, noteStep, prLine, ranAtHead, reason, returnMoved, riskBy, testRule, verifyLeft } from './cycleact.ts';
+import { cells, controls, criteria, criteriaHint, failed, planToDeliver, reviewLine, forgeName, held, kindAt, lastReview, needsUpdate, noteStep, prLine, ranAtHead, reason, returnMoved, riskBy, testRule, verifyLeft } from './cycleact.ts';
 import type { Cycle, GatePR } from './api/cycletypes.ts';
 
 const stages = { ready: 'ready', in_progress: ['in-progress'], in_review: ['in-review'], validation: ['qa'], closing: 'done', criteria: ['Done when'], kinds: {}, guessed: false };
@@ -66,6 +66,20 @@ test('a criterion proved by a test needs no look; one not proven does, with why'
   ]);
   assert.deepEqual(verifyLeft(cycle({ evidence: ev })), ['look at 2 criteria']);
   assert.deepEqual(verifyLeft(cycle({ evidence: { ...ev, checks: [{ index: 1, by: 'a', at: '' }, { index: 2, by: 'a', at: '' }] } })), []);
+});
+
+test('Mark the plan delivered: at Code or Review, the plan on the issue’s branch, not delivered, not merged', () => {
+  const ev = { branch: 'feat/x', plan: { path: 'p.md', ref: 'origin/feat/x', status: 'accepted' } };
+  assert.equal(planToDeliver(cycle({ step: 5, evidence: ev })), true);
+  assert.equal(planToDeliver(cycle({ step: 6, evidence: { ...ev, plan: { ...ev.plan, ref: 'feat/x' } } })), true);
+  assert.equal(planToDeliver(cycle({ step: 5, evidence: { ...ev, plan: { ...ev.plan, status: 'delivered' } } })), false);
+  assert.equal(planToDeliver(cycle({ step: 5, evidence: { ...ev, plan: { ...ev.plan, ref: 'main' } } })), false); // on the base: not the branch's to change
+  assert.equal(planToDeliver(cycle({ step: 6, evidence: { ...ev, pr: { state: 'MERGED' } as GatePR } })), false);
+  assert.equal(planToDeliver(cycle({ step: 7, evidence: ev })), false);
+  // a draft nobody approved: delivered would read as approved
+  const draft = { ...ev, plan: { ...ev.plan, status: 'draft' } };
+  assert.equal(planToDeliver(cycle({ step: 5, evidence: draft })), false);
+  assert.equal(planToDeliver(cycle({ step: 5, evidence: { ...draft, plan_approval: { by: 'ann', at: '' } } })), true);
 });
 
 test('a PR as its chip says it', () => {

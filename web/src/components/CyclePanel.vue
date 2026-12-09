@@ -126,6 +126,13 @@
         <button type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy" @click="act('update-branch')">{{ busy ? 'Updating…' : 'Update the branch' }}</button>
       </div>
     </div>
+    <!-- the plan not marked delivered: one commit on the issue's branch, so it goes in the work's pull request -->
+    <div v-if="acting && planToDeliver(cycle)" class="gb-cyc-update" role="group" aria-label="Mark the plan delivered">
+      <p data-testid="cycle-plan-deliver">The plan is not marked delivered. Mark the plan delivered writes <code>status: delivered</code> in <code>{{ ev.plan?.path }}</code> on <code>{{ ev.branch }}</code>, as one commit on this machine. Push the branch then sends it with the pull request, and the checks at the new head wait for a run.</p>
+      <div class="gb-cyc-actions">
+        <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy" @click="act('deliver-plan')">Mark the plan delivered</button>
+      </div>
+    </div>
     <!-- commits here that origin lacks: a plain push, never forced -->
     <div v-if="acting && (cycle.ahead ?? 0) > 0" class="gb-cyc-actions" role="group" aria-label="Push the branch">
       <span data-testid="cycle-ahead">{{ cycle.ahead }} commit{{ cycle.ahead === 1 ? '' : 's' }} here {{ cycle.ahead === 1 ? 'is' : 'are' }} not on origin yet.</span>
@@ -208,6 +215,10 @@
           <template v-if="left.length">Not yet. Left to do: <b>{{ left.join(', then ') }}.</b></template>
           <template v-else><GbIcon name="check" small /> Yes. You can sign off.</template>
         </p>
+        <!-- the plan's status is a warning, never a block (docs/prd/dev-cycle.md) -->
+        <p v-if="ev.plan && ev.plan.status !== 'delivered'" class="gb-hint" data-testid="verify-plan">
+          The plan is not marked delivered. The sign-off does not wait for it. To mark it, set <code>status: delivered</code> in <code>{{ ev.plan.path }}</code> through a pull request to {{ (ev.base ?? '').replace(/^origin\//, '') }}.
+        </p>
 
         <div class="gb-cyc-box" role="group" aria-label="The checks">
           <b>1. The checks<template v-if="proof.length"> on the merged code</template></b>
@@ -288,7 +299,7 @@ import { checksEvent, proofAt, proofChecks, suiteChecks, unproven } from '@/chec
 import { onLive } from '@/live';
 import type { Cycle, CycleActBody } from '@/api/cycletypes';
 import type { IssueEvent } from '@/api/types';
-import { cells, controls, criteria, criteriaHow as criteriaHowOf, failed, forgeName, held, kindAt, lastReview, reviewLine, needsUpdate, noteStep, prLine, ranAtHead, reason, returnMoved, riskBy, short, testRule, verifyLeft } from '@/cycleact';
+import { cells, controls, criteria, criteriaHow as criteriaHowOf, failed, forgeName, held, kindAt, lastReview, reviewLine, needsUpdate, noteStep, planToDeliver, prLine, ranAtHead, reason, returnMoved, riskBy, short, testRule, verifyLeft } from '@/cycleact';
 import { STEPS, kindOf, linesLabel, listOf } from '@/cycle';
 import { safeHref } from '@/links';
 import GbIcon from '@/components/GbIcon.vue';
