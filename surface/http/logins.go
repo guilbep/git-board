@@ -37,7 +37,9 @@ type logins struct {
 	forges  []app.ForgeStatus // the last look's forges: a 401 finds its forge here
 	at      time.Time         // when the last look started
 	running bool
-	again   bool // a look asked while one ran: one more after it
+	again   bool           // a look asked while one ran: one more after it
+	closed  bool           // the server closed: no look starts
+	looks   sync.WaitGroup // the looks started in the background
 }
 
 // loginCheckFor bounds a look: offline, a forge's read retries for minutes.
@@ -46,6 +48,41 @@ var loginCheckFor = 10 * time.Second
 // CheckLogins is the look at startup, in the background: it holds the
 // board as a read does, and asks each forge over the network after.
 func (s *Server) CheckLogins(ctx context.Context) { s.checkLogins(ctx, true) }
+
+// lookLater looks again in the background, as checkLogins does. Close
+// cuts it and waits for it: a look that outlived its server would use a
+// closed board, and the package's doors as they are then.
+func (s *Server) lookLater(ctx context.Context, force bool) {
+	l := &s.logins
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.closed {
+		return
+	}
+	l.looks.Add(1)
+	go func() {
+		defer l.looks.Done()
+		ctx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		go func() {
+			select {
+			case <-s.done:
+				cancel()
+			case <-ctx.Done():
+			}
+		}()
+		s.checkLogins(ctx, force)
+	}()
+}
+
+// endLooks is Close's: no look starts after it, and it waits for the
+// ones running.
+func (s *Server) endLooks() {
+	s.logins.mu.Lock()
+	s.logins.closed = true
+	s.logins.mu.Unlock()
+	s.logins.looks.Wait()
+}
 
 // checkLogins looks again: force after a login, else at most once a
 // minute (a page's focus).
@@ -213,6 +250,6 @@ func (s *Server) loginBlocks(ctx context.Context, named []string) error {
 // minute or more after it opened. The server looks again, in the
 // background, at most once a minute. The answer comes as a sync event.
 func (s *Server) recheckLogins(ctx context.Context, _ none) (Reply, error) {
-	go s.checkLogins(context.WithoutCancel(ctx), false)
+	s.lookLater(context.WithoutCancel(ctx), false)
 	return Reply{Status: http.StatusAccepted}, nil
 }

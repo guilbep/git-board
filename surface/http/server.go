@@ -115,6 +115,7 @@ func (s *Server) Close() error {
 	default:
 		close(s.done)
 	}
+	s.endLooks()
 	return s.boards.close()
 }
 

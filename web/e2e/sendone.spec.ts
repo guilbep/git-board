@@ -56,5 +56,8 @@ test('Send now sends this one issue and says it', async ({ page, request }) => {
   expect(posts).toEqual([{ scope: 'forges', way: 'push', issue: made.id }]);
   // the issue read again: nothing waits, the count is gone
   await expect(page.getByRole('button', { name: 'GitHub #5: in sync' })).toBeVisible();
+  // a read still in flight ends before the test does: its route.fetch,
+  // cut by the test's end, would fail the next test
+  await page.unrouteAll({ behavior: 'wait' });
   expect(errs).toEqual([]);
 });

@@ -81,8 +81,9 @@ test.describe('on a phone', () => {
 test('the issue side panel resizes by its edge', async ({ page, request }) => {
   await identity(request);
   const { id } = await issue(request, 'Resize me');
-  await page.goto('/#/');
-  await page.evaluate(() => localStorage.setItem('gb-panel-mode', 'side'));
+  // one page, the mode set before its scripts run: a hash change while the
+  // first page's route still loads its chunk is dropped by the router
+  await page.addInitScript(() => localStorage.setItem('gb-panel-mode', 'side'));
   await page.goto(`/#/?issue=${id}`);
   const panel = page.locator('.gb-panel');
   const edge = page.locator('.gb-resize');
