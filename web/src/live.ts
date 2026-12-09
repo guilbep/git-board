@@ -9,6 +9,7 @@
 // `resync`, and reload.
 import { ref } from 'vue';
 import { clientId, eventsURL, forgetPending, type ChangeEvent } from '@/api';
+import { lookForNewBuild } from '@/newbuild';
 
 export type LiveEvent = ChangeEvent | { kind: 'resync'; id?: undefined; by?: undefined; step?: undefined; version?: undefined };
 
@@ -49,7 +50,10 @@ function connect() {
   };
   // every open after the first is a reconnection: what was missed is unknown
   source.onopen = () => {
-    if (opened) tell({ kind: 'resync' });
+    if (opened) {
+      tell({ kind: 'resync' });
+      void lookForNewBuild(); // the server may have restarted on a new build
+    }
     opened = true;
   };
 }

@@ -553,3 +553,33 @@ func TestFoundForgeStaysOnARefusedToken(t *testing.T) {
 		t.Errorf("said %q", said)
 	}
 }
+
+// TestNewRepositoryNeedsNoAction: a repository with a GitHub remote and
+// nothing else (no .git-board.toml, no person, no login made for it)
+// has its forge, sync on, and a token found for it: the machine's login
+// serves every repository (ea8f70e).
+func TestNewRepositoryNeedsNoAction(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Write([]byte(`{"full_name":"o/r","login":"ada","id":1}`))
+	}))
+	defer srv.Close()
+	old := GitHubAPI
+	GitHubAPI = srv.URL
+	defer func() { GitHubAPI = old }()
+	t.Setenv("GITHUB_TOKEN", "the-machine-login")
+	dir := t.TempDir()
+	for _, args := range [][]string{{"init", "-q"}, {"remote", "add", "origin", "https://github.com/o/r.git"}} {
+		if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	b, err := Open(t.Context(), dir, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	st, err := b.ForgeStatuses(t.Context(), false)
+	if err != nil || len(st) != 1 || !st[0].Sync || len(st[0].Tokens) == 0 || !st[0].Tokens[0].Found {
+		t.Fatalf("statuses %+v, %v", st, err)
+	}
+}

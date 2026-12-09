@@ -26,3 +26,16 @@ test('the packages login asks for packages and says docker is logged in', async 
   expect(asked).toEqual({ forge: 'github', packages: true });
   expect(errs).toEqual([]);
 });
+
+// A good login shows nothing loud (ea8f70e): on a row whose token the
+// forge took, the two logins are quiet links, no red button.
+test('a row whose token works has no login button, only quiet links', async ({ page }) => {
+  await page.route('**/api/forges/auth', (r) =>
+    r.fulfill({ json: { items: [{ name: 'github', kind: 'github', host: 'github.com', project: 'acme/app', sync: true, way: 'both', device: true, tokens: [{ login: 'ada', role: 'you', found: true, source: "gh's login", owner: 'ada' }] }] } }),
+  );
+  await page.goto('/#/settings/sync');
+  await expect(page.getByText("found (gh's login), it is ada's")).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Log in with GitHub' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Log in again' })).toHaveClass(/gb-linkbtn/);
+  await expect(page.getByRole('button', { name: 'Log Docker in to ghcr.io', exact: true })).toHaveClass(/gb-linkbtn/);
+});

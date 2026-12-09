@@ -71,6 +71,11 @@
     </div>
   </header>
   <div v-if="tipWhere === 'strip'" class="app-tipstrip"><TipLine /></div>
+  <!-- the server restarted on another build: this tab still runs the old page code -->
+  <p v-if="newBuild" class="epfl-alert epfl-alert-warning app-newbuild" role="status" data-testid="new-build">
+    A new version of git-board is installed, and this tab still shows the old one.
+    <button type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" @click="reloadPage">Reload</button>
+  </p>
   <!-- a fresh clone's first open: what the server pulled from origin, or why it couldn't -->
   <p v-if="firstPull && !firstPullHidden" class="epfl-alert app-firstpull" :class="firstPull.error ? 'epfl-alert-warning' : 'epfl-alert-success'" role="status">
     <template v-if="firstPull.refused"><b>This clone has no board yet.</b> {{ forPage(firstPull.error ?? '') }}.</template>
@@ -108,6 +113,7 @@ import { pillWords, shouldRecheck } from '@/logins';
 import { recheckLogins } from '@/api/sync';
 import { inbox, loadInbox } from '@/inbox';
 import { debounced, onLive } from '@/live';
+import { newBuild } from '@/newbuild';
 import { clientId, forPage, getState } from '@/api';
 
 // the saved views, for the palette's jumps
@@ -123,6 +129,7 @@ const waits = computed(() => waitTotal(waiting.value));
 // the tab's dot: red when the last sync failed or yours wait to be sent,
 // teal when theirs wait to be received
 watch(() => (run.value?.state === 'failed' ? 'send' : waits.value.receive ? 'get' : waits.value.send ? 'send' : null), setFavicon, { immediate: true });
+const reloadPage = () => location.reload();
 // the first token the server knows bad, as the pill says it
 const badLogin = computed(() => syncStatus.value?.logins?.[0] ?? null);
 const pill = computed(() => {
@@ -283,6 +290,7 @@ onMounted(() => {
 .app-right { display: flex; align-items: center; gap: .75rem; }
 /* the space between the nav and the right side: the tip's, when it fits */
 .app-tip { flex: 1; display: flex; justify-content: flex-end; min-width: 0; padding: 0 1rem; }
+.app-newbuild { display: flex; align-items: center; gap: .75rem; margin: 0; padding: .5rem var(--gutter, 1.75rem); }
 .app-tipstrip { display: flex; justify-content: flex-end; align-items: center; min-height: 1.875rem; padding: 0 var(--gutter, 1.75rem); border-bottom: var(--border-w) solid var(--border-subtle); background: var(--bg-subtle); }
 .gb-iconbtn { font: inherit; background: none; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; width: 2.75rem; height: 2.75rem; padding: 0; border: 1px solid var(--border-strong); color: var(--fg); }
 .gb-iconbtn:hover, .gb-iconbtn.active, .gb-menu[open] .gb-iconbtn { border-color: var(--fg); }
