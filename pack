@@ -1,1 +1,1 @@
-{"clock":450,"ops":[{"kind":"seen","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796806471,"data":{"issue":"a772f57bc362c50fca74af3ef3a85d3992426a90","field":"labels","value":"kind:feat\nmoscow-must\nprio:p1\nrec-go\nstatus:backlog\nv1-loss"}}]}
+{"clock":451,"ops":[{"kind":"seen","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796806474,"data":{"issue":"d3c3ca52c68219198eb7f47e29c443c219867409","field":"labels","value":"kind:feat\nmoscow-should\nprio:p2\nrec-go\nstatus:backlog\nv1-loss"}}]}
