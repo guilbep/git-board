@@ -654,7 +654,7 @@ The card writes:
 - **Approve the plan:** a `plan:approve` comment. A structural plan is approved on its PR on GitHub instead. When the board has one person, a structural plan is approved in the panel. The comment then says that nobody else reviewed it (`plan:solo`).
 - **Go on without criteria:** an `intent:criteria=none` comment, for an issue from before git-board that has none. Step 1 counts as done and Verify asks for the sign-off alone; criteria written later take over. With `[cycle] spec` set, only that role's holder presses it; without it, anyone.
 - **Post the run, and tick a criterion:** `verify:run` and `verify:criterion` comments, with the commit they were made at. A criterion's `[ ]` box in the description is ticked too: a tick, not a new version. An item with no box keeps the comment alone, since adding the box would be an edit.
-- **Sign off:** a `signoff:status` comment, then the next status. A sign-off needs a run at the branch's head, or a reason, written as `signoff:why`.
+- **Sign off:** a `signoff:status` comment, then the next status. A sign-off needs every criterion checked and a proof, or a reason, written as `signoff:why`. After a merge on a base that declares checks, the proof is their signed results at the merged commit, and **Run the checks now** runs them there. Without declared checks, the proof is a run pasted at the branch's head.
 
 A comment is the viewer's when git-board's identity wrote it, since the server writes as that identity. Anyone else's comment counts under its author's forge login. The server refuses a card action from anyone but the gate's person with `waits for the <role> role: <login>`.
 
