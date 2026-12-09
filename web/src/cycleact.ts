@@ -106,6 +106,19 @@ export function ranAtHead(c: Cycle): boolean {
   return (ev.runs ?? []).some((r) => !ev.head || r.commit === ev.head || (!!ev.pr?.merge_commit && r.commit === ev.pr.merge_commit));
 }
 
+// verifyLeft is what Verify still waits for before a sign-off needs no
+// reason, in the order to do it: the checks at the merged commit (or,
+// where no check is declared there, a recorded run), then the criteria
+// nobody checked. Empty: the sign-off is free.
+export function verifyLeft(c: Cycle): string[] {
+  const left: string[] = [];
+  const proof = proofChecks(c);
+  if (proof.length ? proof.some((k) => !k.proven) : !ranAtHead(c)) left.push(proof.length ? 'run the checks' : 'record a run');
+  const n = criteria(c).filter((k) => !k.by).length;
+  if (n) left.push(`look at ${n} ${n === 1 ? 'criterion' : 'criteria'}`);
+  return left;
+}
+
 // prLine is a PR as its chip says it: "#7 open, draft", "#7 merged".
 export function prLine(pr: GatePR): string {
   const state = { OPEN: 'open', MERGED: 'merged', CLOSED: 'closed' }[pr.state] ?? pr.state.toLowerCase();

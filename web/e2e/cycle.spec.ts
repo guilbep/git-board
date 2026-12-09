@@ -168,19 +168,38 @@ test('the Work page’s Review and Sign off land on working controls', async ({ 
     await page.locator('main tr', { hasText: 'E2E cycle review' }).getByRole('link', { name: 'Sign off qa', exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/issues/${made.id}`));
     await expect(panel.getByText(/Step 7/)).toBeVisible();
-    await panel.getByRole('button', { name: 'Check: it saves' }).click();
-    await expect(panel.getByText(/checked by/)).toBeVisible();
+    // one screen: the question, what is left, and a sign-off that waits for it
+    const answer = panel.getByTestId('verify-answer');
+    await expect(answer).toHaveText('Not yet. Left to do: record a run, then look at 1 criterion.');
     await expect(panel.getByRole('button', { name: 'Sign off qa' })).toBeDisabled();
+    await panel.getByRole('checkbox', { name: 'it saves' }).check();
+    await expect(panel.getByText(/checked by/)).toBeVisible();
+    await expect(answer).toHaveText('Not yet. Left to do: record a run.');
+    // in a hurry: the reason's field opens on a click, and frees the sign-off
+    await panel.getByRole('button', { name: 'Sign off anyway, and say why' }).click();
+    await panel.getByLabel('Why sign off all the same').fill('the pull request ran them');
+    await expect(panel.getByRole('button', { name: 'Sign off qa' })).toBeEnabled();
+    await panel.getByLabel('Why sign off all the same').fill('');
+    // merged on a base that declares checks: their proofs at the merged
+    // commit are asked for, with a run in the page and nothing to paste
+    const cyc = `**/api/issues/${made.id}/cycle`;
+    await page.route(cyc, async (r) => {
+      if (r.request().method() !== 'GET') return r.fallback();
+      const res = await r.fetch();
+      const json = { ...((await res.json()) as object), proof: { proven: false, reason: 'vet not run', checks: [{ name: 'vet', proven: false }] }, proof_at: 'e818d47aaaaaaaaa' };
+      await r.fulfill({ response: res, json });
+    });
+    await page.reload();
+    await expect(answer).toHaveText('Not yet. Left to do: run the checks.');
+    await expect(panel.getByTestId('verify-unproven')).toContainText('No signed result at the merged commit e818d47: vet not run.');
+    await expect(panel.getByRole('button', { name: 'Run the checks now' })).toBeVisible();
+    await expect(panel.getByLabel("A run's output")).toHaveCount(0);
+    await page.unroute(cyc);
+    await page.reload();
+    // no check declared: a run is recorded, and the answer is yes
     await panel.getByLabel("A run's output").fill('ok  example 0.1s');
     await panel.getByRole('button', { name: 'Record the run' }).click();
-    await expect(panel.getByRole('button', { name: 'Sign off qa' })).toBeEnabled();
-    // the server wants a reason (no proof at the merged commit): the page
-    // offers the field for it, where it gave the message and no way on
-    const signoff = `**/api/issues/${made.id}/cycle/signoff`;
-    await page.route(signoff, (r) => r.fulfill({ status: 400, json: { error: 'not proven at e818d47: vet not run at e818d47; sign off with a reason to override' } }), { times: 1 });
-    await panel.getByRole('button', { name: 'Sign off qa' }).click();
-    await expect(panel.getByRole('alert')).toContainText('not proven');
-    await panel.getByLabel('Why sign off all the same').fill('the pull request ran them');
+    await expect(answer).toHaveText('Yes. You can sign off.');
     await panel.getByRole('button', { name: 'Sign off qa' }).click();
     await expect(page.locator('.gb-ptop-state', { hasText: 'Closed' })).toBeVisible();
   } finally {

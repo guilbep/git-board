@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -128,7 +129,8 @@ func (b *Board) RunChecks(ctx context.Context, base, commit string, names []stri
 }
 
 // PrepareIssueChecks is PrepareChecks at the head of the issue's branch,
-// against its base, as the cycle's gate reads them.
+// against its base, as the cycle's gate reads them. Once the pull request
+// merged, it is at the merged commit: the one the sign-off asks proofs of.
 func (b *Board) PrepareIssueChecks(ctx context.Context, id string, names []string) (*ChecksRun, error) {
 	if !b.CycleOn() {
 		return nil, ErrCycleOff
@@ -142,10 +144,11 @@ func (b *Board) PrepareIssueChecks(ctx context.Context, id string, names []strin
 	if err != nil {
 		return nil, err
 	}
-	if in.Head == "" {
+	commit := cmp.Or(mergedAt(in), in.Head)
+	if commit == "" {
 		return nil, &Error{Class: Usage, Err: errors.New("no branch names this issue yet: nothing to run the checks at")}
 	}
-	r, err := b.PrepareChecks(ctx, in.Base, in.Head, names)
+	r, err := b.PrepareChecks(ctx, in.Base, commit, names)
 	if r != nil {
 		r.Issue = string(th.ID)
 	}

@@ -10,9 +10,14 @@ export interface ProofCheck {
 }
 
 // the cycle's proof: the gate at the head, at steps 5 and 6 when the
-// base declares checks (app.CycleView's Proof)
+// base declares checks, and at the merged commit at Verify
+// (app.CycleView's Proof)
 export const proofChecks = (c: object): ProofCheck[] =>
   (c as { proof?: { checks: ProofCheck[] } }).proof?.checks ?? [];
+
+// the commit the proof was read at (app.CycleView's ProofAt)
+export const proofAt = (c: object): string =>
+  (c as { proof_at?: string }).proof_at ?? "";
 
 // the cycle's suites ([cycle.tests.*]) at the head: they never gate
 // (a where = "ci" one is listed, never run here)
