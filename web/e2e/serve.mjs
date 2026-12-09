@@ -10,8 +10,11 @@
 // On E2E_PORT + 3, the clone board: a fresh clone of a local origin that
 // holds two issues, whose first open pulls them (clone.spec.ts). On
 // E2E_PORT + 6, the new board: no file, no origin, no identity (start.spec.ts).
+// On E2E_PORT + 10, the verify board (verifyrun.spec.ts): its base declares
+// a check, with a signing key and its signers file, and the fake GitHub
+// merges its pull requests as a merge commit of their own.
 // Playwright's webServer runs this; it lives until killed. It starts
-// E2E_WORKERS sets of these boards, the next set 10 ports up.
+// E2E_WORKERS sets of these boards, the next set 20 ports up.
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -32,16 +35,16 @@ else await set();
 
 // The parent: one fake GitHub, one build, E2E_WORKERS sets of boards (one
 // per Playwright worker, each its own process: their git commands run side
-// by side) on E2E_PORT, E2E_PORT + 10, ... Once every set answers, it
+// by side) on E2E_PORT, E2E_PORT + 20, ... Once every set answers, it
 // answers on E2E_PORT + 9 (playwright.config.ts waits on that).
 async function parent() {
   const t0 = Date.now();
   const at = (what) => console.error(`e2e: ${what} at ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   const workers = Number(process.env.E2E_WORKERS ?? '1');
-  const ports = Array.from({ length: workers }, (_, i) => port + 10 * i);
+  const ports = Array.from({ length: workers }, (_, i) => port + 20 * i);
   // the fake GitHub, shared: the binary has its URL built in. A set's
   // GITHUB_TOKEN says whose repository and pull requests a request is about
-  const sets = new Map(ports.map((p) => [tokenOf(p), { work: dirOf(p), pulls: [] }]));
+  const sets = new Map(ports.flatMap((p) => [[tokenOf(p), { work: dirOf(p), pulls: [] }], [tokenOf(p + 10), { work: dirOf(p), repo: 'verify', merges: true, pulls: [] }]]));
   const github = fakeGitHub((req) => sets.get((req.headers.authorization ?? '').split(' ').pop()));
   const api = `http://127.0.0.1:${port + 1}`;
   await new Promise((ok) => github.listen(port + 1, '127.0.0.1', ok));
@@ -92,7 +95,7 @@ function fakeGitHub(of) {
   };
   const prNode = (p) => ({
     number: p.number, url: `https://github.com/o/r/pull/${p.number}`, state: p.state, isDraft: false, title: p.title, body: p.body,
-    baseRefName: p.base, headRefOid: p.sha, mergeCommit: p.state === 'MERGED' ? { oid: p.sha } : null, headRepository: { nameWithOwner: 'o/r' },
+    baseRefName: p.base, headRefOid: p.sha, mergeCommit: p.state === 'MERGED' ? { oid: p.merge ?? p.sha } : null, headRepository: { nameWithOwner: 'o/r' },
     author: { login: 'e2e' }, reviewDecision: '', mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN',
     latestOpinionatedReviews: { nodes: [] }, reviewRequests: { nodes: [] }, commits: { nodes: [] },
   });
@@ -119,7 +122,7 @@ function fakeGitHub(of) {
       if (req.method === 'POST' && url === '/repos/o/r/pulls') {
         if (!s) return res.writeHead(401).end('{"message":"Bad credentials"}');
         // the head's commit: the branch's, as git has it in the e2e repository
-        const sha = execFileSync('git', ['rev-parse', `refs/remotes/origin/${json.head}`], { cwd: join(s.work, 'repo'), env: { ...process.env, HOME: join(s.work, 'home'), GIT_CONFIG_NOSYSTEM: '1' } }).toString().trim();
+        const sha = gitIn(s, 'rev-parse', `refs/remotes/origin/${json.head}`);
         const p = { number: s.pulls.length + 1, state: 'OPEN', title: json.title, body: json.body, base: json.base, head: json.head, sha };
         s.pulls.push(p);
         return res.end(JSON.stringify({ number: p.number, html_url: `https://github.com/o/r/pull/${p.number}` }));
@@ -133,6 +136,13 @@ function fakeGitHub(of) {
       if (pull && pm[2] && req.method === 'PUT') {
         if (json.sha !== pull.sha) return res.writeHead(409).end('{"message":"Head branch was modified"}');
         pull.state = 'MERGED';
+        // the verify board's: a merge commit, on origin's base as a fetch brings it
+        if (s.merges) {
+          const base = `refs/remotes/origin/${pull.base}`;
+          const tree = gitIn(s, 'merge-tree', '--write-tree', base, pull.sha).split('\n')[0];
+          pull.merge = gitIn(s, 'commit-tree', tree, '-p', base, '-p', pull.sha, '-m', `Merge pull request #${pull.number}`);
+          gitIn(s, 'update-ref', base, pull.merge);
+        }
         return res.end('{"merged":true}');
       }
       const m = /^\/repos\/([^/]+)\/([^/]+)$/.exec(url);
@@ -140,6 +150,12 @@ function fakeGitHub(of) {
       res.end(JSON.stringify({ id: 1, full_name: `${m[1]}/${m[2]}`, private: false }));
     });
   });
+}
+
+// git in a set's repository, as the e2e boards run it
+function gitIn(s, ...args) {
+  const env = { ...process.env, HOME: join(s.work, 'home'), GIT_CONFIG_NOSYSTEM: '1', GIT_AUTHOR_NAME: 'E2E', GIT_AUTHOR_EMAIL: 'e2e@example.com', GIT_COMMITTER_NAME: 'E2E', GIT_COMMITTER_EMAIL: 'e2e@example.com' };
+  return execFileSync('git', args, { cwd: join(s.work, s.repo ?? 'repo'), env }).toString().trim();
 }
 
 function sh(cmd, args, cwd, e) {
@@ -215,6 +231,17 @@ async function set() {
   repo(join(work, 'repo'), 'git@github.com:o/r.git', process.env.E2E_TOML ? readFileSync(process.env.E2E_TOML, 'utf8') : readFileSync(join(import.meta.dirname, 'board.toml'), 'utf8'));
   repo(join(work, 'markdown'), 'git@github.com:o/md.git', '[fields.status]\nsingle = true\noptions = ["todo", "done"]\n', { 'board.datastore': 'markdown:issues' });
 
+  // the verify board: a check on the base, a key that signs its results
+  // and the signers file naming it; origin/main is the base the rules come from
+  const verify = join(work, 'verify');
+  const key = join(work, 'verify-key');
+  run('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', 'e2e', '-f', key], work);
+  repo(verify, 'git@github.com:o/r.git', readFileSync(join(import.meta.dirname, 'verify.toml'), 'utf8'), { 'user.signingkey': key, 'user.name': 'E2E', 'user.email': 'e2e@example.com' });
+  writeFileSync(join(verify, '.allowed_signers'), `e2e namespaces="git-board-ci" ${readFileSync(`${key}.pub`, 'utf8')}`);
+  run('git', ['add', '.allowed_signers'], verify);
+  run('git', ['commit', '-q', '-m', 'the signers'], verify);
+  run('git', ['update-ref', 'refs/remotes/origin/main', 'main'], verify);
+
   // the clone board's origin: two issues, written and pushed by a seed
   // clone, then a fresh clone of it, which git clone gives no board
   const origin = join(work, 'origin.git');
@@ -264,6 +291,7 @@ async function set() {
     serve(join(work, 'new'), port + 6),
     serve(join(work, 'long'), port + 7),
     serve(join(work, 'repo'), port),
+    serve(verify, port + 10, { GITHUB_TOKEN: tokenOf(port + 10) }),
   ]);
-  console.log(`e2e board: ${join(work, 'repo')} on :${port}; clone board on :${port + 3}; Markdown board on :${port + 5}; new board on :${port + 6}; long board on :${port + 7}`);
+  console.log(`e2e board: ${join(work, 'repo')} on :${port}; clone board on :${port + 3}; Markdown board on :${port + 5}; new board on :${port + 6}; long board on :${port + 7}; verify board on :${port + 10}`);
 }

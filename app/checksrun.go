@@ -144,9 +144,19 @@ func (b *Board) PrepareIssueChecks(ctx context.Context, id string, names []strin
 	if err != nil {
 		return nil, err
 	}
-	commit := cmp.Or(mergedAt(in), in.Head)
+	merged := mergedAt(in)
+	commit := cmp.Or(merged, in.Head)
 	if commit == "" {
 		return nil, &Error{Class: Usage, Err: errors.New("no branch names this issue yet: nothing to run the checks at")}
+	}
+	// merged on the forge: the base fetched brings the merged commit here
+	if merged != "" && !b.hasCommit(ctx, merged) {
+		if err := b.fetchBase(ctx, in.Base); err != nil {
+			return nil, err
+		}
+		if !b.hasCommit(ctx, merged) {
+			return nil, usagef("the merged commit %s is not on %s of %s: fetch it, then run the checks again", merged[:min(7, len(merged))], in.Base, NumbersRemote)
+		}
 	}
 	r, err := b.PrepareChecks(ctx, in.Base, commit, names)
 	if r != nil {

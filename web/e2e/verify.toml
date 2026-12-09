@@ -1,0 +1,11 @@
+# the verify board (verifyrun.spec.ts): a check its base declares, so
+# Verify asks for its signed result at the merged commit
+[fields.status]
+single = true
+options = ["backlog", "ready", "in-progress", "in-review", "qa", "done"]
+
+[experimental]
+features = ["cycle"]
+
+[cycle.checks.ok]
+run = ["true"]
