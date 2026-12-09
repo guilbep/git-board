@@ -134,7 +134,7 @@ func (s *Server) storeToken(ctx context.Context, r newToken) (Reply, error) {
 	if err := app.StoreToken(ctx, f, who, r.Token); err != nil {
 		return Reply{}, on("token", err)
 	}
-	go s.checkLogins(s.base, true) // the new token, looked at
+	s.lookLater(s.base, true) // the new token, looked at
 	return Reply{Status: http.StatusCreated, Body: tokenStored{Forge: r.Forge, Host: f.Host, Login: who}}, nil
 }
 
@@ -148,7 +148,7 @@ func (s *Server) useGh(ctx context.Context, r forgeReq) (Reply, error) {
 		return Reply{}, on("forge", err)
 	}
 	s.log.Info("gh is git's credential helper now", "forge", r.Name, "host", f.Host)
-	go s.checkLogins(s.base, true)
+	s.lookLater(s.base, true)
 	return Reply{Status: http.StatusOK, Body: tokenStored{Forge: r.Name, Host: f.Host}}, nil
 }
 
@@ -208,7 +208,7 @@ func (s *Server) startDevice(ctx context.Context, r newToken) (Reply, error) {
 			return
 		}
 		s.device.cur.State, s.device.cur.Login = "done", login
-		go s.checkLogins(s.base, true) // the new token, looked at
+		s.lookLater(s.base, true) // the new token, looked at
 		s.device.cur.Docker, s.device.cur.DockerError = d.Docker, d.DockerError
 		s.log.Info("a token was stored from the device flow", "forge", r.Forge, "login", login)
 	}()
