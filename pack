@@ -1,1 +1,1 @@
-{"clock":436,"ops":[{"kind":"seen","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796806437,"data":{"issue":"deabf531703efce199936226777e10843b97983b","field":"labels","value":"closed-as:not-planned\nkind:feat\nmoscow-could\nprio:p3\nrec-no-go\nstatus:done\nv1-loss"}}]}
+{"clock":437,"ops":[{"kind":"seen","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1796806441,"data":{"issue":"ac5ac99971bb38a7379003d268be5bdf32aec6ff","field":"labels","value":"kind:feat\nmoscow-should\nprio:p2\nrec-go\nstatus:backlog\nv1-loss"}}]}
