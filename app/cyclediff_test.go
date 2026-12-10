@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/guilbep/git-board/domain/issues"
+	"github.com/guilbep/git-board/forge"
 )
 
 // The Review's changes: a branch that adds, changes, deletes and renames
@@ -130,5 +131,43 @@ func TestCycleChangesNone(t *testing.T) {
 	c, err := b.CycleChanges(ctx, is.ID, "")
 	if err != nil || c.Files == nil || len(c.Files) != 0 {
 		t.Errorf("no change: %+v %v", c, err)
+	}
+}
+
+// After the merge the base holds the branch: its commits and its changes
+// still show, read from the base as it was before the merge.
+func TestCycleChangesAfterMerge(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
+	t.Parallel()
+	ctx := t.Context()
+	dir, b, f := cycleBoard(t)
+	is, err := b.Issues.New(ctx, issues.NewReq{Title: "Merged", Body: "## Done when\n- one\n", Assign: []string{"status=in-progress"}, Force: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	branch := "feat/" + is.ID[:7] + "-merged"
+	gitT(t, dir, "switch", "-q", "-c", branch)
+	head := commitFile(t, dir, "work.txt", "the work\n")
+	gitT(t, dir, "push", "-q", "origin", branch)
+	gitT(t, dir, "switch", "-q", "dev")
+	commitFile(t, dir, "late.txt", "on the base meanwhile\n")
+	gitT(t, dir, "merge", "-q", "--no-ff", "-m", "merge", branch)
+	merged := gitT(t, dir, "rev-parse", "HEAD")
+	gitT(t, dir, "push", "-q", "origin", "dev")
+	gitT(t, dir, "fetch", "-q", "origin")
+	f.AddPR(branch, forge.PR{Number: 1, State: "MERGED", Head: head, MergeCommit: merged, Title: "Merged"})
+
+	v, err := b.cycleRead(ctx, is.ID, "", true)
+	if err != nil || len(v.Evidence.Commits) != 1 || v.Evidence.Commits[0].SHA != head {
+		t.Fatalf("the commits after the merge: %+v, %v", v.Evidence.Commits, err)
+	}
+	c, err := b.CycleChanges(ctx, is.ID, "")
+	if err != nil || len(c.Files) != 1 || c.Files[0].Path != "work.txt" {
+		t.Fatalf("the changes after the merge: %+v, %v", c.Files, err)
+	}
+	if one, err := b.CycleChanges(ctx, is.ID, head); err != nil || len(one.Files) != 1 {
+		t.Fatalf("the commit's changes after the merge: %+v, %v", one.Files, err)
 	}
 }

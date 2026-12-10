@@ -135,7 +135,11 @@ func (b *Board) cycleRead(ctx context.Context, name, me string, force bool) (Cyc
 	}
 	// step 5's commits, on this read alone: the Work page's rows skip them
 	if i := slices.IndexFunc(in.Lanes, func(l cycle.Lane) bool { return l.Branch == in.Branch }); i >= 0 && in.Base != "" {
-		if out, err := b.Code().CommitLog(ctx, in.Base, in.Lanes[i].Ref); err == nil {
+		from := in.Base
+		if fork, err := b.forkOf(ctx, in); err == nil && fork != "" { // after the merge too
+			from = fork
+		}
+		if out, err := b.Code().CommitLog(ctx, from, in.Lanes[i].Ref); err == nil {
 			in.Commits = cycle.Commits(string(out))
 		}
 	}
