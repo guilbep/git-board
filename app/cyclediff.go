@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/guilbep/git-board/domain/cycle"
 	"github.com/guilbep/git-board/tools/code"
 )
 
@@ -77,6 +78,18 @@ func keptDiff[T any](key string, read func() (T, error)) (T, error) {
 	return t, err
 }
 
+// forkOf is where the issue's branch left its base. Once its pull
+// request merged, the base holds the branch, so the two meet at the
+// branch's own head: the base before the merge (the merged commit's
+// first parent) is asked, and the branch's commits and changes still
+// show.
+func (b *Board) forkOf(ctx context.Context, in cycle.Input) (string, error) {
+	if merged := mergedAt(in); merged != "" && b.hasCommit(ctx, merged+"^1") {
+		return b.Code().MergeBase(ctx, merged+"^1", in.Head)
+	}
+	return b.Code().MergeBase(ctx, in.Base, in.Head)
+}
+
 var sha = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
 
 // changeRange is the range of the issue's branch to show: base..head, or
@@ -96,7 +109,7 @@ func (b *Board) changeRange(ctx context.Context, id, commit string) (Changes, er
 	if in.Head == "" || in.Base == "" {
 		return Changes{}, &Error{Class: NotFound, Err: errors.New("no branch names this issue yet: its changes show once one does")}
 	}
-	base, err := b.Code().MergeBase(ctx, in.Base, in.Head)
+	base, err := b.forkOf(ctx, in)
 	if err != nil {
 		return Changes{}, fmt.Errorf("%s and %s: %w", in.Base, in.Branch, err)
 	}
