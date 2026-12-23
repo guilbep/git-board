@@ -399,3 +399,44 @@ func TestStructuralPlanSolo(t *testing.T) {
 		t.Fatalf("approve-plan with two people: %v", err)
 	}
 }
+
+// Verify's way back: who may sign off sends the issue back with a
+// comment, and the status is the first in-progress again. Nobody else
+// may, nor from another step, nor without saying what is missing.
+func TestSendBack(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
+	t.Parallel()
+	ctx := t.Context()
+	_, b, _ := cycleBoardWith(t, "\n[roles]\npm = \"bob\"\n\n[cycle.signoffs]\nqa = \"pm\"\n")
+	is, err := b.Issues.New(ctx, issues.NewReq{Title: "Not done", Body: "## Done when\n- one\n", Assign: []string{"status=in-progress", "risk=low"}, Force: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	back := CycleAct{Name: is.ID, Me: "bob", Action: "send-back", Body: "The file is empty."}
+	if _, err := b.Act(ctx, back); Code(err) != "invalid" {
+		t.Fatalf("not at Verify: %v", err)
+	}
+	if _, err := b.Issues.Set(issues.Ungated(ctx), issues.SetReq{Name: is.ID, Assign: []string{"status=qa"}}); err != nil {
+		t.Fatal(err)
+	}
+	other, empty := back, back
+	other.Me, empty.Body = "carol", "  "
+	if _, err := b.Act(ctx, other); Code(err) != "forbidden" {
+		t.Fatalf("by carol: %v", err)
+	}
+	if _, err := b.Act(ctx, empty); Code(err) != "invalid" {
+		t.Fatalf("with no comment: %v", err)
+	}
+	v, err := b.Act(ctx, back)
+	if err != nil || v.Evidence.Status != "in-progress" || v.Step != 4 || v.Done {
+		t.Fatalf("sent back: step %d status %q, %v", v.Step, v.Evidence.Status, err)
+	}
+	th, err := b.Issues.Show(ctx, is.ID)
+	if err != nil || !slices.ContainsFunc(th.Events, func(e issues.Event) bool {
+		return e.Body == "Sent back to in-progress\n\nThe file is empty." && e.Meta["verify:return"] == "qa"
+	}) {
+		t.Errorf("the comment: %v", err)
+	}
+}

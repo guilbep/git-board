@@ -535,17 +535,17 @@ A name the list doesn't know is a warning, and ignored.
 
 With the cycle on, an issue's page shows its **step** in the development cycle (docs/prd/cycle-protocol.md) above the description, in one box: the project's steps, a cell each, numbered in order (by default the seven, Intent, Risk, Plan, Tests, Code, Review and Verify: `steps`, below), the current step with its gate and whose turn it is, the issue's branches, the pull request with its checks (Open, Edit, Merge, Check again), the environments, and the controls the server offers the viewer now: Accept without criteria, the description's verdict, the risk class, the status moves, Approve the plan, Mark ready for review, the review, and at Verify the criteria's checks, a pasted run and the sign-off ([the web app](../rewrite/web.md)). The step is never stored: the server computes it on every read from the status and the evidence. The status is the floor (its stage gives the first step it can be at), and the evidence moves the step within that stage, never below it. Evidence that disagrees with the status shows after the line ("plan not approved"), it never makes another step.
 
-Each cell of the steps is a button. A click shows the record of that step below the bar:
+Each cell of the steps is a link. A click shows the record of that step below the bar, and a middle click opens it in a new tab. A step has an address, `#/issues/<id>?step=<step>`, with the step's id (`plan`, `review`, `qa`). An address with a step that the project does not have opens the current step.
 
 - **Intent:** the criteria with their checks, and the problems in the description.
-- **Risk:** the class, and who set it.
-- **Plan:** the plan file, its branch, its status and its text (**Read the plan**).
+- **Risk:** the class, and who set it. At this step each class says what it skips, who approves the plan and who reviews. Pick one, then **Set the risk**.
+- **Plan:** the plan's title (its first heading), its file, its branch, its status and its text (**Read the plan**). With `plans-in-pr`, also the pull request that holds the plan, with its number of reviews. With no plan file, the record says where a plan goes and what its front matter names.
 - **Tests:** the test files, and the rule of step 4 for the kind of the issue.
 - **Code:** the commits with their lines, and the checks at the head.
 - **Review:** the pull request and its reviews.
 - **A sign-off step:** the runs and the sign-offs.
 
-A step not reached yet shows what exists for it. For example, the plan shows at Risk. The record of another step is read only. The current step keeps its controls. **Back to the current step** shows it again. A skipped or passed step says why, for example "Skipped: low risk" or "4 test files on the branch". A click on the note shows the step that it is about. When the description has no criteria, step 1 tells how to write them: a task list, or a list under one of the `criteria` headings. **Accept without criteria** is then a secondary button.
+A step not reached yet says why it is not open, and shows what exists for it. For example, the plan shows at Risk. The record of another step is read only. The current step keeps its controls. **Back to the current step** shows it again. A skipped or passed step says why, for example "Skipped: low risk" or "4 test files on the branch". A click on the note shows the step that it is about. When the description has no criteria, step 1 tells how to write them: a task list, or a list under one of the `criteria` headings. **Accept without criteria** is then a secondary button.
 
 ```toml
 [fields]
@@ -611,6 +611,7 @@ Each step's button moves the status, through the same edit as the status field:
 | Mark ready for review | the assignee, with a test, or at once when step 4 is skipped, once every check is proven at the branch's head (Tests and checks, below) | the first `in-review` |
 | Start verification | the assignee, once the PR is merged | the first `validation` |
 | Sign off | the status's role | the next `validation`, then the closing status |
+| Send back to in-progress | the status's role, at Verify, with a comment that says what is missing | the first `in-progress` |
 
 A move of the status outside these buttons (the status control on the issue's page, a card dragged on the board, `git board set <id> status=…`) goes through the same gates. When the move goes forward over a gate that is not passed, nothing moves, and the answer gives the reason of the cycle, for example `the cycle holds the move to in-progress: the plan is not approved`. The gates are these:
 

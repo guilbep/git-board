@@ -643,6 +643,7 @@ action reads. It answers the read (49) after it, and its `ETag`.
 | `verify` | `{output, commit}` | a run's output, at the head by default (`verify:run`) |
 | `check` | `{index}` | one criterion checked (`verify:criterion`), its box ticked in the description |
 | `signoff` | `{why}` | the sign-off of the validation status (`signoff:status`), then the next one or the closing status, which closes the issue. Refused (`invalid`) without a run at the head, or once merged on a base declaring checks, without their proof at the merge, unless `why` overrides |
+| `send-back` | `{body}` | at Verify, the issue sent back: a comment with `verify:return` (the status it left), then the first in-progress status. By who may sign off, and the comment is required. Criteria already checked stay checked |
 | `refresh` | | nothing: the PRs asked of the forge now |
 | `update-branch` | | fetches the base from origin and merges it into the issue's branch, never a rebase: in the worktree that has the branch checked out (refused when it has uncommitted changes), else in a temporary one, the branch then moved with a compare-and-swap. Then a plain push. On a conflict the merge is aborted and `invalid` names the reason, then the files one a line. Never the base branch |
 | `push-branch` | | a plain push of the issue's branch to origin, never forced: a push that is not a fast-forward is `invalid` with git's reason. The cycle's `ahead` counts the commits here that origin lacks |

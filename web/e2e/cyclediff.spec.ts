@@ -111,7 +111,7 @@ test('at 360 px wide, an open diff scrolls inside its box and the page does not 
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto(`/#/issues/${made.id}`);
   const panel = page.getByRole('region', { name: 'The cycle' });
-  await panel.getByRole('button', { name: /^6 Review$/ }).click();
+  await panel.getByRole('link', { name: /^6 Review$/ }).click();
   await panel.getByRole('button', { name: 'Show the changes' }).click();
   await panel.getByRole('navigation', { name: 'The files' }).getByRole('button', { name: /^diffcase\.go/ }).click();
   await expect(panel.locator('[data-line="new:5"]')).toBeVisible();

@@ -118,7 +118,7 @@ test('the Review record: the last verdict, who, at which commit, and the commits
   git('update-ref', `refs/remotes/origin/${branch}`, next, head);
   await page.goto(`/#/issues/${made.id}`);
   const panel = page.getByRole('region', { name: 'The cycle' });
-  await panel.getByRole('button', { name: /^6 Review$/ }).click();
+  await panel.getByRole('link', { name: /^6 Review$/ }).click();
   const record = panel.getByRole('group', { name: 'Review: the record' });
   await expect(record.getByTestId('cycle-last-review')).toContainText(`at ${head.slice(0, 7)}. 1 commit came after.`);
   await expect(record.getByTestId('cycle-last-review')).toContainText('Approved by ');
