@@ -81,18 +81,19 @@ plans = "docs/plans"
 structural-files = ["store/**", "sync/**", "domain/releases/proof/**", ".github/workflows/**"]
 
 # Fast checks: they gate Mark ready for review. Each runs in a clean
-# checkout of the branch's head, and its result is signed.
+# checkout of the branch's head, and its result is signed. Each reads the
+# Makefile: a branch that changes a target needs a new run.
 [cycle.checks.vet]
 run = ["make", "vet"]
-files = ["**/*.go", "go.mod", "go.sum"]
+files = ["Makefile", "**/*.go", "go.mod", "go.sum"]
 
 [cycle.checks.web]
 run = ["make", "web-check"]
-files = ["web/**"]
+files = ["Makefile", "web/**"]
 
 [cycle.checks.compat]
 run = ["make", "compat"]
-files = ["**/*.go", "go.mod", "go.sum", "golden/**", "testdata/**"]
+files = ["Makefile", "**/*.go", "go.mod", "go.sum", "golden/**", "testdata/**"]
 
 # Slow suites: they run by name at the tests step. Each runs exactly the
 # command of a GitHub job (.github/workflows/ci.yml), and reads every
