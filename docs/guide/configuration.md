@@ -696,7 +696,7 @@ env = { CGO_ENABLED = "0" }
 | Key | Default | What it does |
 | --- | --- | --- |
 | `run` | required | The command, as an argv. It is never a shell line, and nothing from the page reaches it: the page only picks a suite by name. |
-| `files` | the whole tree | Git glob pathspecs (`**/*.go`, `web/**`) of every file the command reads. They make the result's key, and they decide which suites the diff touches. List the lock files and generated inputs too. If the list is too narrow, a change the command reads keeps an old proof. |
+| `files` | the whole tree | Git glob pathspecs (`**/*.go`, `web/**`) of every file the command reads. They make the result's key, and they decide which suites the diff touches. List the lock files and generated inputs too, and the file that defines the command: the `Makefile` for `make vet`, a script for `sh check.sh`. If the list is too narrow, a change the command reads keeps an old proof. |
 | `dir` | the checkout's root | Where the command runs, relative to the root. It can't contain `..`. |
 | `where` | `"worktree"` | `"ci"` marks a suite that the forge's CI runs (e2e, Lighthouse, performance). It is listed but never run here, and a check with it doesn't gate. |
 | `env` | none | Variables the command runs with. Names are in capitals, and they are part of the key. The only others passed through are `PATH`, `HOME`, `TMPDIR`, `GOCACHE`, `GOMODCACHE`, `GOPATH`, `GOFLAGS` and `npm_config_cache`. |
