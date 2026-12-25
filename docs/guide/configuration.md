@@ -542,7 +542,7 @@ Each cell of the steps is a link. A click shows the record of that step below th
 - **Plan:** the plan's title (its first heading), its file, its branch, its status and its text (**Read the plan**). With `plans-in-pr`, also the pull request that holds the plan, with its number of reviews. With no plan file, the record says where a plan goes and what its front matter names.
 - **Tests:** the test files, and the rule of step 4 for the kind of the issue.
 - **Code:** the commits with their lines, and the checks at the head.
-- **Review:** the pull request and its reviews.
+- **Review:** the pull request, its reviews, the open comments on lines, and the changes. A click on a line's number comments on that line. A comment shows under its line, with **Reply** and **Resolve**. git-board follows the line as the branch moves. When a commit since changed the line, the comment shows above the diff and says so.
 - **A sign-off step:** the runs and the sign-offs.
 
 A step not reached yet says why it is not open, and shows what exists for it. For example, the plan shows at Risk. The record of another step is read only. The current step keeps its controls. **Back to the current step** shows it again. A skipped or passed step says why, for example "Skipped: low risk" or "4 test files on the branch". A click on the note shows the step that it is about. When the description has no criteria, step 1 tells how to write them: a task list, or a list under one of the `criteria` headings. **Accept without criteria** is then a secondary button.

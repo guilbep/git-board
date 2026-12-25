@@ -502,6 +502,8 @@ git board cycle a1b2c3d                      # the step, what it waits for, the 
 git board cycle a1b2c3d --json step,actions
 git board cycle a1b2c3d review --state request-changes -F review.md
 git board cycle a1b2c3d review --path app/save.go --line 42 -b "This can be nil."
+git board cycle a1b2c3d review --reply-to 1a2b3c4:0 -b "Fixed in 4e5f6a7."
+git board cycle a1b2c3d resolve --comment 1a2b3c4:0
 make ci 2>&1 | git board cycle a1b2c3d verify -F -
 git board cycle a1b2c3d send-back -b "An empty file is lost."
 ```
@@ -509,7 +511,9 @@ git board cycle a1b2c3d send-back -b "An empty file is lost."
 `cycle` does what the cycle's box on the issue's page does, with the same
 rules: an action that is refused exits with an error that says what is
 missing. A text comes from `-b`, or from a file with `-F` (`-` for
-standard input). `git board cycle --help` lists the actions and the flags
+standard input). The open comments on lines are listed with their id, and
+the line as the branch has it now, or "the line changed since".
+`git board cycle --help` lists the actions and the flags
 each one reads. The development cycle must be on.
 
 **Agents.** An agent names itself with `--agent <role>` and

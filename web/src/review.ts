@@ -1,6 +1,7 @@
 // A thread's review comments (the cycle's, M6: a line comment is a comment
 // with review metadata): grouped under their first comment, and what each
 // did, as a comment's header says it. Pure: node runs review.test.ts.
+import type { CycleActBody, CycleThread } from './api/cycletypes.ts';
 import type { IssueEvent } from './api/types.ts';
 
 export type ReviewThread = { root: IssueEvent; replies: IssueEvent[]; resolved: boolean };
@@ -40,3 +41,32 @@ export function verbOf(e: IssueEvent): string {
   if (r?.path) return 'commented on a line';
   return r?.pr ? `commented on pull request #${r.pr.split('#')[1]}` : 'commented';
 }
+
+// Say does one of the review's actions, and tells if it was written.
+export type Say = (action: 'review' | 'resolve', body: CycleActBody) => Promise<boolean>;
+
+// A thread in a view of the changes: the line it is under ("new:12"), or
+// "" for one above the diff, and why.
+export interface Placed {
+  thread: ReviewThread;
+  path: string;
+  line: string;
+  where: string;
+}
+
+// placed puts the threads in a view: the whole branch, where a line is
+// followed to the head, or one commit, whose own comments alone show.
+export function placed(threads: ReviewThread[], now: CycleThread[], commit?: string): Placed[] {
+  return threads.flatMap((thread): Placed[] => {
+    const r = thread.root.review!;
+    const at = now.find((t) => t.id === thread.root.id);
+    const path = r.path!;
+    if (commit) return r.commit === commit ? [{ thread, path, line: `${r.side ?? 'new'}:${r.line}`, where: '' }] : [];
+    if (at?.head_line) return [{ thread, path, line: `${r.side ?? 'new'}:${at.head_line}`, where: at.head_line === r.line ? '' : `now line ${at.head_line}` }];
+    const wrote = r.commit ? `written at ${r.commit.slice(0, 7)}` : '';
+    return [{ thread, path, line: '', where: at?.changed ? `the line changed since, ${wrote}` : wrote }];
+  });
+}
+
+// openThreads are those nobody resolved, in the order they were opened.
+export const openThreads = (now: CycleThread[] | undefined): CycleThread[] => (now ?? []).filter((t) => !t.resolved);

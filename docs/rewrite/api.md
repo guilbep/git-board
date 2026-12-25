@@ -612,6 +612,11 @@ version, what `spec-verdict`'s `on` names. `pr_checked_at` is when the PR was la
 read from the forge. `environments` are `[release]`'s, `[{name, version,
 in}]`: `in` when the environment runs one of the issue's merged
 branches (the trunk's records, no fetch); `[]` without `[release]`.
+`threads` are the review's line comments, `[{id, path, side, line, commit,
+by, agent, at, body, replies, resolved, head_line, changed}]`: `line` at the
+commit it was written on, `head_line` where that line is at the branch's
+head, left out when a commit since changed it (`changed`) or when it is not
+known.
 
 **The PRs** are read through the forge layer (`forge.Puller`: GitHub's
 GraphQL and REST, GitLab's merge requests) on origin's forge, with the

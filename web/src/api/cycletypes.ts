@@ -86,6 +86,7 @@ export interface Cycle {
   version?: string; // the issue's version: an action's If-Match (v2)
   body_version?: number; // the description's version: spec-verdict's on (v2)
   environments?: IssueEnv[]; // [release]'s, and whether each runs the issue's merged work (v2)
+  threads?: CycleThread[]; // the review's line comments
   pushed?: boolean; // origin has the evidence branch: Open a pull request needs it
   behind?: number; // the base's commits the evidence branch lacks: Update the branch merges them in
   ahead?: number; // the evidence branch's commits here that origin lacks: Push the branch sends them
@@ -187,6 +188,23 @@ export interface GateReview {
 export interface CycleAgent {
   role: string;
   model?: string;
+}
+
+// a line comment of the review, where its line is now (app.CycleThread)
+export interface CycleThread {
+  id: string;
+  path: string;
+  side: 'old' | 'new';
+  line: number;
+  commit?: string;
+  by: string;
+  agent?: CycleAgent;
+  at: string;
+  body: string;
+  replies: number;
+  resolved?: boolean;
+  head_line?: number; // at the branch's head; none when it is not known
+  changed?: boolean; // a commit since changed the line
 }
 
 export interface CycleSignoff {

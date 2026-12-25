@@ -72,6 +72,8 @@ type CycleView struct {
 	// Suites are the base's [cycle.tests.*] verdicts at the head, beside
 	// the checks: they never gate.
 	Suites []SuiteStatus `json:"suites,omitempty"`
+	// Threads are the review's line comments, each where its line is now.
+	Threads []CycleThread `json:"threads,omitempty"`
 }
 
 // SuiteStatus is a suite's verdict at the head; CI marks a where = "ci"
@@ -144,6 +146,7 @@ func (b *Board) cycleRead(ctx context.Context, name, me string, force bool) (Cyc
 		}
 	}
 	v := CycleView{Cycle: cycle.Compute(in), ID: string(th.ID), Version: string(th.Version), BodyVersion: BodyVersion(th), PRCheckedAt: in.PRAt}
+	v.Threads = b.cycleThreads(ctx, th, in.Head)
 	if i := slices.IndexFunc(in.Lanes, func(l cycle.Lane) bool { return l.Branch == in.Branch }); i >= 0 {
 		if !in.Lanes[i].Done { // merged work is not updated
 			v.Behind = in.Lanes[i].Behind

@@ -63,8 +63,8 @@ func ParseAgent(s string) *Agent {
 	return a
 }
 
-// agentOf is the agent an action's comment names, nil for a person's.
-func agentOf(meta map[string]string) *Agent {
+// AgentOf is the agent an action's comment names, nil for a person's.
+func AgentOf(meta map[string]string) *Agent {
 	a, err := NewAgent(meta[AgentRole], meta[AgentModel])
 	if err != nil {
 		return nil

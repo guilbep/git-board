@@ -62,6 +62,21 @@ plans = "plans"
 	t.Setenv("GIT_BOARD_MODEL", "m2")
 	ok("sent back by the reviewer agent (m2), for ann: Say what an empty file does.", "cycle", id, "return-plan", "-b", "Say what an empty file does.")
 	ok("status in-progress", "cycle", id, "approve-plan")
+	// a line comment, followed as the branch moves, answered and resolved
+	gitIn(t, dir, "switch", "-q", "-c", "feat/"+id[:7]+"-save")
+	commitIn(t, dir, map[string]string{"save.go": "package x\n\nfunc save() {}\n"})
+	got := ok("save.go:3 by the reviewer agent (m2), for ann: It saves nothing.", "cycle", id, "review", "--path", "save.go", "--line", "3", "-b", "It saves nothing.")
+	at := strings.Fields(got[strings.Index(got, "comment   "):])[1]
+	commitIn(t, dir, map[string]string{"save.go": "package x\n\n// save\n\nfunc save() {}\n"})
+	ok("save.go:5 by the reviewer agent (m2), for ann, 1 reply: It saves", "cycle", id, "review", "--reply-to", at, "-b", "Soon.", "--agent", "coder")
+	commitIn(t, dir, map[string]string{"save.go": "package x\n\n// save\n\nfunc save() { write() }\n"})
+	ok("save.go:3 by the reviewer agent (m2), for ann, the line changed since, 1 reply", "cycle", id)
+	if got := ok("", "cycle", id, "resolve", "--comment", at); strings.Contains(got, "comment   ") {
+		t.Errorf("a resolved comment stays in the list:\n%s", got)
+	}
+	ok("comment   "+at, "cycle", id, "resolve", "--comment", at, "--reopen")
+	ok("", "cycle", id, "resolve", "--comment", at)
+
 	ok("", "set", id, "status=qa", "--force")
 	refused("a person signs off", "cycle", id, "signoff", "--why", "it is fine")
 	out := filepath.Join(t.TempDir(), "out.txt")

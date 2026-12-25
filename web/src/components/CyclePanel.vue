@@ -77,7 +77,7 @@
         <li v-for="k in commits" :key="k.sha">
           <button type="button" class="gb-linkbtn gb-mono" :aria-expanded="shownCommit === k.sha" :aria-label="`The changes of ${short(k.sha)}: ${k.subject}`" @click="shownCommit = shownCommit === k.sha ? '' : k.sha">{{ short(k.sha) }}</button> {{ k.subject }}<span v-if="k.agent" class="gb-hint"> by the {{ agentName(k.agent) }}</span>
           <span class="gb-cyc-lines"><span aria-hidden="true">+{{ k.added }} −{{ k.removed }}</span><span class="visually-hidden">{{ linesLabel(k.added, k.removed) }}</span></span>
-          <ChangesView v-if="shownCommit === k.sha" :id="id" :commit="k.sha" class="gb-cyc-diff" />
+          <ChangesView v-if="shownCommit === k.sha" :id="id" :commit="k.sha" :events="events" :threads="cycle.threads" :say="say" class="gb-cyc-diff" />
         </li>
       </ul>
       <ul v-else-if="kind === 6 && pr?.reviews?.length" class="gb-cyc-criteria" aria-label="The reviews">
@@ -88,7 +88,11 @@
         <li v-for="o in signoffs" :key="'so' + o.at">{{ o.status }} signed off by {{ byWhom(o.by, o.agent) }} on {{ day(o.at) }}<template v-if="o.why">: {{ o.why }}</template></li>
       </ul>
       <!-- the change to review: the branch's files, each file's diff on a click -->
-      <ChangesView v-if="kind === 6 && ev.head" :id="id" :focus="focus" class="gb-cyc-diff" />
+      <p v-if="kind === 6 && open.length" data-testid="cycle-threads">
+        {{ open.length }} open comment{{ open.length === 1 ? '' : 's' }} on lines:
+        <template v-for="(t, i) in open" :key="t.id"><template v-if="i">, </template><button type="button" class="gb-linkbtn gb-mono" @click="showLine(t.path, t.line, t.side)">{{ t.path }}:{{ t.head_line || t.line }}</button><template v-if="t.changed"> (the line changed since)</template></template>.
+      </p>
+      <ChangesView v-if="kind === 6 && ev.head" :id="id" :focus="focus" :events="events" :threads="cycle.threads" :say="say" class="gb-cyc-diff" />
       <!-- the last verdict on the whole change, and what moved since -->
       <template v-if="kind === 6 && lastRev">
         <p data-testid="cycle-last-review">{{ reviewLine(lastRev, day(lastRev.at)) }}</p>
@@ -319,6 +323,7 @@ import type { IssueEvent } from '@/api/types';
 import { RISKS, agentName, byWhom, cells, controls, criteria, criteriaHow as criteriaHowOf, failed, forgeName, held, independence, kindAt, lastReview, reviewLine, needsUpdate, noteStep, notOpen, planParts, planPull, planToDeliver, prLine, ranAtHead, reason, returnMoved, riskBy, riskLine, short, stepHref, testRule, verifyLeft } from '@/cycleact';
 import { STEPS, kindOf, linesLabel, listOf } from '@/cycle';
 import { safeHref } from '@/links';
+import { openThreads, type Say } from '@/review';
 import GbIcon from '@/components/GbIcon.vue';
 import ChangesView from '@/components/ChangesView.vue';
 
@@ -366,8 +371,11 @@ const focus = ref<{ path: string; line: string } | null>(null);
 function showLine(path: string, line: number, side: 'old' | 'new' = 'new') {
   const review = listOf(props.cycle.stages).find((s) => kindOf(s) === 6);
   if (review) view(review.id);
-  focus.value = { path, line: `${side}:${line}` };
+  // the line as the branch has it now
+  const now = props.cycle.threads?.find((t) => t.path === path && t.line === line && t.side === side)?.head_line;
+  focus.value = { path, line: `${side}:${now || line}` };
 }
+const open = computed(() => openThreads(props.cycle.threads));
 defineExpose({ showLine });
 const noteAt = computed(() => noteStep(props.cycle));
 const riskSet = computed(() => riskBy(props.events, risk.value));
@@ -420,14 +428,14 @@ const conflicts = ref<string[]>([]);
 
 // act sends one action from the version read; the cycle after it comes
 // back, and the issue reloads (its comments, its status)
-async function act(action: string, body: CycleActBody = {}): Promise<boolean> {
+async function act(action: string, body: CycleActBody = {}, keep = false): Promise<boolean> {
   busy.value = true;
   error.value = '';
   stale.value = false;
   conflicts.value = [];
   try {
     const c = await cycleAct(props.id, action, props.cycle.version, body);
-    text.value = output.value = why.value = '';
+    if (!keep) text.value = output.value = why.value = '';
     emit('changed', c);
     return true;
   } catch (e) {
@@ -450,6 +458,8 @@ async function act(action: string, body: CycleActBody = {}): Promise<boolean> {
 
 const verdict = (v: 'approve' | 'request-changes') => act('spec-verdict', { verdict: v, on: `body@v${props.cycle.body_version ?? 1}`, body: text.value.trim() });
 const review = () => act('review', { state: reviewState.value, body: text.value.trim() });
+// a line comment leaves the review being written as it is
+const say: Say = (action, body) => act(action, body, true);
 const run = () => act('verify', { output: output.value });
 
 // the checks' run: started on the server, which answers at once; each

@@ -123,14 +123,14 @@ func Gather(th issues.Thread, src Sources) (Input, error) {
 		case e.Kind != "comment" || m == nil:
 		case m["plan:approve"] != "":
 			if p := in.People["plan"]; p == "" || strings.EqualFold(p, by) {
-				in.PlanApproval = &Approval{By: by, Agent: agentOf(m), Commit: m["plan:commit"], At: at, Solo: m["plan:solo"] != ""}
+				in.PlanApproval = &Approval{By: by, Agent: AgentOf(m), Commit: m["plan:commit"], At: at, Solo: m["plan:solo"] != ""}
 			}
 		case m["plan:return"] != "":
 			if p := in.People["plan"]; p == "" || strings.EqualFold(p, by) {
-				in.PlanReturn = &Return{By: by, Agent: agentOf(m), Commit: m["plan:commit"], At: at, Body: e.Body}
+				in.PlanReturn = &Return{By: by, Agent: AgentOf(m), Commit: m["plan:commit"], At: at, Body: e.Body}
 			}
 		case m["signoff:status"] != "":
-			in.Signoffs = append(in.Signoffs, Signoff{Status: m["signoff:status"], By: by, Agent: agentOf(m), Commit: m["signoff:commit"], Why: m["signoff:why"], At: at})
+			in.Signoffs = append(in.Signoffs, Signoff{Status: m["signoff:status"], By: by, Agent: AgentOf(m), Commit: m["signoff:commit"], Why: m["signoff:why"], At: at})
 		case m["verify:return"] != "":
 			// sent back: what was checked, run and signed off before counts
 			// no more, the work that comes is looked at again
@@ -138,12 +138,12 @@ func Gather(th issues.Thread, src Sources) (Input, error) {
 				in.Signoffs, in.Runs, in.Checks = nil, nil, nil
 			}
 		case m["verify:run"] != "":
-			in.Runs = append(in.Runs, Run{By: by, Agent: agentOf(m), Commit: m["verify:commit"], At: at})
+			in.Runs = append(in.Runs, Run{By: by, Agent: AgentOf(m), Commit: m["verify:commit"], At: at})
 		case m["intent:criteria"] == "none":
 			in.NoCriteria = true
 		case m["verify:criterion"] != "":
 			if i, err := strconv.Atoi(m["verify:criterion"]); err == nil {
-				in.Checks = append(in.Checks, Check{Index: i, By: by, Agent: agentOf(m), Commit: m["verify:commit"], At: at})
+				in.Checks = append(in.Checks, Check{Index: i, By: by, Agent: AgentOf(m), Commit: m["verify:commit"], At: at})
 			}
 		}
 	}

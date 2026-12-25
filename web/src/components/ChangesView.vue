@@ -1,4 +1,4 @@
-<!-- The Review's changes (version 1's CycleReview, read only): the files
+<!-- The Review's changes (version 1's CycleReview): the files
      the issue's branch changed since it left its base, or one commit's,
      grouped To review, Large and Generated, beside the diff of the file
      picked. The list is read on a click on Show the changes (or at once
@@ -16,6 +16,8 @@
         {{ changes.files.length }} file{{ changes.files.length === 1 ? '' : 's' }},
         <span class="gb-df-add">+{{ sum[0] }}</span> <span class="gb-df-del">−{{ sum[1] }}</span>
       </p>
+      <!-- the comments on files these changes do not touch any more -->
+      <LineThread v-for="t in elsewhere" :key="t.thread.root.id" :thread="t.thread" :where="t.where" :say="say" />
       <p v-if="!changes.files.length" class="gb-hint">No changes.</p>
       <div v-else class="gb-ch-grid">
         <nav class="gb-ch-files" :aria-label="commit ? `The files of ${short(commit)}` : 'The files'">
@@ -30,11 +32,11 @@
               @click="open = open === f.path ? '' : f.path"
             >
               <span class="gb-mono gb-ch-path">{{ f.path }}</span>
-              <span class="gb-ch-stat"><span class="gb-df-add">+{{ f.added }}</span> <span class="gb-df-del">−{{ f.deleted }}</span></span>
+              <span class="gb-ch-stat"><span v-if="openIn(f.path)" class="gb-tag">{{ openIn(f.path) }} open</span> <span class="gb-df-add">+{{ f.added }}</span> <span class="gb-df-del">−{{ f.deleted }}</span></span>
             </button>
           </template>
         </nav>
-        <DiffFile v-if="shown" :id="id" :file="shown" :commit="commit" :line="shown.path === focus?.path ? focus.line : undefined" />
+        <DiffFile v-if="shown" :id="id" :file="shown" :commit="commit" :line="shown.path === focus?.path ? focus.line : undefined" :at="commit ?? changes.head" :threads="all.filter((t) => t.path === shown!.path)" :say="say" />
         <p v-else class="gb-hint gb-ch-pick">Pick a file to read its diff.</p>
       </div>
     </template>
@@ -46,12 +48,19 @@ import { computed, ref, watch } from 'vue';
 import { getBranchChanges, message } from '@/api';
 import { groups, total, type Changes } from '@/diff';
 import { short } from '@/cycleact';
+import { placed, threadsOf, type Say } from '@/review';
+import type { IssueEvent } from '@/api/types';
+import type { CycleThread } from '@/api/cycletypes';
 import DiffFile from '@/components/DiffFile.vue';
+import LineThread from '@/components/LineThread.vue';
 
 const props = defineProps<{
   id: string;
   commit?: string | undefined; // one commit of the branch, none for the whole branch
   focus?: { path: string; line: string } | null | undefined; // a line comment's file and line, opened at once
+  events?: IssueEvent[] | undefined; // the issue's: its line comments
+  threads?: CycleThread[] | undefined; // where each line is now
+  say?: Say | undefined; // writes a comment: none, and the changes are read only
 }>();
 
 const changes = ref<Changes | null>(null);
@@ -84,6 +93,10 @@ watch(
 
 const grouped = computed(() => groups(changes.value?.files ?? []));
 const sum = computed(() => total(changes.value?.files ?? []));
+// the review's threads, each where this view has its line
+const all = computed(() => placed(threadsOf(props.events ?? []), props.threads ?? [], props.commit));
+const elsewhere = computed(() => all.value.filter((t) => !changes.value?.files.some((f) => f.path === t.path)));
+const openIn = (path: string) => all.value.filter((t) => t.path === path && !t.thread.resolved).length;
 const shown = computed(() => changes.value?.files.find((f) => f.path === open.value) ?? null);
 </script>
 

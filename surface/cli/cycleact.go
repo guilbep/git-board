@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -44,6 +45,8 @@ The development cycle is experimental, on with [experimental] features =
   git board cycle 624a return-plan -b "Step 2 forgets the empty file."
   git board cycle 624a review --state request-changes -F review.md
   git board cycle 624a review --path app/save.go --line 42 -b "This can be nil."
+  git board cycle 624a review --reply-to 1a2b3c4:0 -b "Fixed in 4e5f6a7."
+  git board cycle 624a resolve --comment 1a2b3c4:0
   make ci 2>&1 | git board cycle 624a verify -F -
   git board cycle 624a check --criterion 1
   git board cycle 624a send-back -b "An empty file is lost."`,
@@ -114,6 +117,9 @@ The development cycle is experimental, on with [experimental] features =
 				if a.Action == "spec-verdict" && a.On == "" {
 					a.On = fmt.Sprintf("body@v%d", v.BodyVersion)
 				}
+				if err := b.wholeComments(ctx, v.ID, &a.ReplyTo, &a.Comment); err != nil {
+					return err
+				}
 				if v, err = b.Act(ctx, a); err != nil {
 					return err
 				}
@@ -149,6 +155,28 @@ The development cycle is experimental, on with [experimental] features =
 	f.StringVar(&a.Check, "check", "", "rerun-check: the failed check's name")
 	js = addJSON(cmd, "print the step and its evidence as JSON, as the page reads it", jsonFields(app.CycleView{}), true)
 	return cmd
+}
+
+// wholeComments makes each short comment id (cycle's 1a2b3c4:0) whole.
+func (b *board) wholeComments(ctx context.Context, id string, refs ...*string) error {
+	if !slices.ContainsFunc(refs, func(r *string) bool { return *r != "" }) {
+		return nil
+	}
+	th, err := b.issues.Show(ctx, id)
+	if err != nil {
+		return err
+	}
+	for _, r := range refs {
+		if *r == "" {
+			continue
+		}
+		e, err := findComment(th, *r, "")
+		if err != nil {
+			return err
+		}
+		*r = e.ID
+	}
+	return nil
 }
 
 // actFlags are the flags an action reads: without one, they are a
@@ -223,6 +251,22 @@ func printCycle(out io.Writer, v app.CycleView) {
 				line("check     %s: %s", c.Name, verdict)
 			}
 		}
+	}
+	for _, t := range v.Threads {
+		if t.Resolved {
+			continue
+		}
+		at, more := t.Line, ""
+		switch {
+		case t.Changed:
+			more = ", the line changed since"
+		case t.HeadLine > 0:
+			at = t.HeadLine
+		}
+		if t.Replies > 0 {
+			more += fmt.Sprintf(", %d repl%s", t.Replies, map[bool]string{true: "y", false: "ies"}[t.Replies == 1])
+		}
+		line("comment   %s %s:%d by %s%s: %s", commentRef(t.ID), t.Path, at, byWhom(t.By, t.Agent), more, indented(t.Body))
 	}
 	for i, text := range ev.Criteria {
 		box, by := "[ ]", ""
