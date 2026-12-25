@@ -73,12 +73,28 @@ export async function pull(): Promise<void> {
   persist();
 }
 
-// one catch-up at a time: a burst of events shares it
+// one catch-up at a time. One asked while another runs goes after it: the
+// answer on its way may be from before the change. A burst shares that one,
+// the snapshot when any of it asks for it
 let catching: Promise<void> | null = null;
+let after: (() => Promise<void>) | null = null;
 function settle(f: () => Promise<void>): Promise<void> {
-  catching ??= f().catch(() => {}).finally(() => (catching = null));
+  if (catching) {
+    if (after !== refresh) after = f;
+    return catching;
+  }
+  catching = (async () => {
+    for (let run: typeof after = f; run; run = after) {
+      after = null;
+      await run().catch(() => {});
+    }
+    catching = null;
+  })();
   return catching;
 }
+
+// catchUp takes the changes since, after any catch-up that runs
+export const catchUp = (): Promise<void> => settle(pull);
 
 // current is the board as it stands once the catch-up running ends: a
 // list asked now shows the issues it names as they are

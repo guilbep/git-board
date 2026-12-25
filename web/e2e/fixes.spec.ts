@@ -71,3 +71,40 @@ test('j/k go on after the open issue is closed out of the view', async ({ page, 
   await expect(panel.locator('.gb-head-title')).toHaveText(new RegExp(`^(${titles[0]}|${titles[2]})$`));
   expect(errs).toEqual([]);
 });
+
+// The page asks what changed one request at a time. A change told while
+// one is on its way, answered before the change, is asked after it.
+test('an issue closed while the page catches up with another change leaves the list', async ({ page, request }) => {
+  const errs = errors(page);
+  await identity(request);
+  const a = await issue(request, 'E2E catch one', [], ['e2ecatch']);
+  const b = await issue(request, 'E2E catch two', [], ['e2ecatch']);
+  const listening = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/events');
+  await page.goto(`/#/?filter=${encodeURIComponent('is:open label:e2ecatch')}`);
+  const board = page.locator('main');
+  await expect(board.getByText('E2E catch two', { exact: true })).toBeVisible();
+  await listening;
+  // the first answer is read from the server, then held until the second change is told
+  let held = () => {};
+  let free = () => {};
+  const isHeld = new Promise<void>((r) => (held = r));
+  const freed = new Promise<void>((r) => (free = r));
+  let asked = 0;
+  await page.route('**/api/changes?*', async (route) => {
+    if (++asked > 1) return route.fallback();
+    const response = await route.fetch();
+    held();
+    await freed;
+    await route.fulfill({ response });
+  });
+  expect((await request.patch(`/api/issues/${a.id}`, { data: { title: 'E2E catch one, renamed' } })).ok()).toBeTruthy();
+  await isHeld;
+  const told = page.evaluate(() => new Promise<void>((r) => { const s = new EventSource('/api/events'); s.onopen = () => { document.title = 'e2e listens'; }; s.onmessage = () => { s.close(); r(); }; }));
+  await expect(page).toHaveTitle('e2e listens');
+  expect((await request.patch(`/api/issues/${b.id}`, { data: { status: 'closed' } })).ok()).toBeTruthy();
+  await told;
+  free();
+  await expect(board.getByText('E2E catch one, renamed', { exact: true })).toBeVisible();
+  await expect(board.getByText('E2E catch two', { exact: true })).toHaveCount(0);
+  expect(errs).toEqual([]);
+});
