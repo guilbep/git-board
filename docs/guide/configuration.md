@@ -589,6 +589,7 @@ Every key has a default, so a project writes only what the guess got wrong, and 
 | `plans-in-pr` | `true` | The agent started at step 3 commits its plan and opens a draft PR holding it; Review opens once that PR is marked ready. `false` keeps plans out of PRs: the plan is committed on the branch and the PR opens at step 5. |
 | `test-files` | `*_test.go`, `*.test.ts`, `*.spec.ts`, `test_*.py`, `tests/**` | Which changed files are tests, by path or base name; `dir/**` is everything under `dir`. Before M4 this key was `tests`, which now names the suites (Tests and checks, below): a list there is refused. |
 | `structural-files` | none | Paths that make a change structural, in the same forms as `test-files`, for example `structural-files = ["db/migrations/**", "auth/**", ".github/workflows/*"]`. When an issue's risk class is `low` or `normal` and its branches change a file that matches, the step's note says so: `declared low, but the diff touches structural files: db/migrations/0042.sql`, with the first three paths and how many more. It is a flag. It blocks no button and approves nothing. A pattern that is not a glob is refused when the file is read. Without the key, nothing changes. |
+| `agent-signoff` | none | The risk classes that an agent may sign off, for example `agent-signoff = ["low"]` ([Agents](#agents-in-the-cycle)). Without the key, every sign-off is a person's. |
 | `spec` | none | The role (`[roles]`) that gives the description's verdict: its *Approve v*N moves the status to `ready`. Unset, the author moves it, and anyone but the author may approve. |
 | `risk` | none | The role (`[roles]`) that sets the risk class. |
 | `plan` | none | The role that approves the plan. |
@@ -656,6 +657,15 @@ The card writes:
 - **Go on without criteria:** an `intent:criteria=none` comment, for an issue from before git-board that has none. Step 1 counts as done and Verify asks for the sign-off alone; criteria written later take over. With `[cycle] spec` set, only that role's holder presses it; without it, anyone.
 - **Post the run, and tick a criterion:** `verify:run` and `verify:criterion` comments, with the commit they were made at. A criterion's `[ ]` box in the description is ticked too: a tick, not a new version. An item with no box keeps the comment alone, since adding the box would be an edit.
 - **Sign off:** a `signoff:status` comment, then the next status. A sign-off needs every criterion checked and a proof, or a reason, written as `signoff:why`. After a merge on a base that declares checks, the proof is their signed results at the merged commit, and **Run the checks now** runs them there. Without declared checks, the proof is a run pasted at the branch's head.
+
+<a id="agents-in-the-cycle"></a>**Agents.** One person often runs several agents: one writes the plan, one codes, one reviews, one tests. An action can name the agent that did it, by its role and its model. The page then says "by the reviewer agent (model), for ann". The person stays the author. git-board keeps the name in the comment that the action writes (`agent:role`, `agent:model`). An action that writes no comment, such as Set the risk or a move of the status, does not keep it.
+
+- **The code and the plan** name their agent in the commit, with a trailer: `Agent: coder (model)`. The model is optional.
+- **A review** says if it is independent: another agent, or a person, read what an agent wrote. When the commits name no agent, the page says that it cannot tell.
+- **A plan** is not approved by the agent that wrote it.
+- **A sign-off** is a person's, unless `agent-signoff` names the risk class.
+
+The name is what the agent says of itself. It is not proof, and an agent that gives no name passes for the person. A signed check result is proof (Tests and checks, below). On a forge, the comment shows under the person's name, without the agent.
 
 A criterion can name the check or the suite that proves it. Put the marker at the end of its line, for example `- [ ] The login repairs itself (proved by: e2e)`. The name is a `[cycle.checks.<name>]` or a `[cycle.tests.<name>]` table on the base. A second marker tells a person how to test the criterion: `(how: open Settings, Sync)`. The page shows the criterion without its markers.
 

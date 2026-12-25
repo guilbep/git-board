@@ -640,6 +640,7 @@ action reads. It answers the read (49) after it, and its `ETag`.
 | `open-pull` | `{branch}` | a pull request from one of the issue's branches on origin into its base, titled from the issue, `Refs: <number>` |
 | `edit-pull` | `{number, title, body}` | one of the issue's PRs' title and description |
 | `merge` | `{number, sha}` | merges it with a merge commit if its head is still `sha` |
+| any that writes a comment | `{agent, model}` | the agent that acts for the person: its role (`reviewer`) and its model, kept in the comment (`agent:role`, `agent:model`) and read back as `agent` in the evidence. A malformed one is `invalid`. `approve-plan` by the agent that wrote the plan, and `signoff` by an agent for a risk class that `[cycle] agent-signoff` does not name, are `forbidden` |
 | `verify` | `{output, commit}` | a run's output, at the head by default (`verify:run`) |
 | `check` | `{index}` | one criterion checked (`verify:criterion`), its box ticked in the description |
 | `signoff` | `{why}` | the sign-off of the validation status (`signoff:status`), then the next one or the closing status, which closes the issue. Refused (`invalid`) without a run at the head, or once merged on a base declaring checks, without their proof at the merge, unless `why` overrides |

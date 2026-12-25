@@ -230,10 +230,17 @@ func (r Repo) ChangedFiles(ctx context.Context, base, branch string) ([]string, 
 }
 
 // CommitLog is the commits of base..branch, newest first, each a record
-// separator, its hash, a unit separator, its subject, then its --numstat
+// separator, its hash, a unit separator, its subject, a unit separator,
+// its Agent: trailer, then its --numstat
 // lines: one git for the list and its numbers (cycle.Commits reads it).
 func (r Repo) CommitLog(ctx context.Context, base, branch string) ([]byte, error) {
-	return r.git(ctx, "log", "--format=%x1e%H%x1f%s", "--numstat", "--end-of-options", base+".."+branch, "--")
+	return r.git(ctx, "log", "--format=%x1e%H%x1f%s%x1f%(trailers:key=Agent,valueonly,separator=%x2c)", "--numstat", "--end-of-options", base+".."+branch, "--")
+}
+
+// AgentTrailer is a commit's Agent: trailer, "" for none.
+func (r Repo) AgentTrailer(ctx context.Context, hash string) string {
+	out, _ := r.git(ctx, "log", "-1", "--format=%(trailers:key=Agent,valueonly,separator=%x2c)", "--end-of-options", hash, "--")
+	return strings.TrimSpace(string(out))
 }
 
 // FirstCommitAdding is the first commit of base..branch that added path,

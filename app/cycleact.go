@@ -39,6 +39,9 @@ type CycleAct struct {
 	Name   string // the issue
 	Me     string // the viewer's login; "" for the person who writes
 	Action string
+	// Agent and Model name the agent that acts for the person (cycle.Agent):
+	// kept in the comment the action writes. None for a person.
+	Agent, Model string
 
 	Risk     string // set-risk: low, normal or structural
 	Verdict  string // spec-verdict: approve or request-changes
@@ -62,6 +65,16 @@ type CycleAct struct {
 	Check    string // rerun-check: the failed check's name, on the PR Number
 }
 
+// named writes the action's agent in its comment's metadata.
+func (a CycleAct) named(meta map[string]string) {
+	if a.Agent != "" {
+		meta[cycle.AgentRole] = a.Agent
+	}
+	if a.Model != "" {
+		meta[cycle.AgentModel] = a.Model
+	}
+}
+
 // ErrNotYours is an action whose step waits for someone else.
 func errNotYours(c cycle.Cycle) error {
 	return &Error{Class: Forbidden, Err: fmt.Errorf("not yours: step %d waits for %s to %s", c.Step, cmp.Or(c.Waits.Login, "anyone"), c.Waits.What)}
@@ -79,6 +92,9 @@ func (b *Board) Act(ctx context.Context, a CycleAct) (CycleView, error) {
 	}
 	if !slices.Contains(CycleActions, a.Action) {
 		return CycleView{}, &Error{Class: NotFound, Err: fmt.Errorf("no cycle action %q: %s", a.Action, strings.Join(CycleActions, ", "))}
+	}
+	if _, err := cycle.NewAgent(a.Agent, a.Model); err != nil {
+		return CycleView{}, usagef("%v", err)
 	}
 	if a.Action == "refresh" {
 		return b.cycleRead(ctx, a.Name, a.Me, true)
@@ -178,7 +194,7 @@ func (b *Board) gateAct(ctx context.Context, cur CycleView, a CycleAct) error {
 			status = stages.Ready
 		}
 	case "set-risk":
-		if !slices.Contains([]string{"low", "normal", "structural"}, a.Risk) {
+		if !slices.Contains(cycle.Risks, a.Risk) {
 			return usagef("risk %q: low, normal or structural", a.Risk)
 		}
 		if err := waitsFor("risk", ev.People["risk"], me); err != nil {
@@ -207,12 +223,16 @@ func (b *Board) gateAct(ctx context.Context, cur CycleView, a CycleAct) error {
 		if ev.Plan == nil {
 			return usagef("no plan file names this issue: write the plan first")
 		}
+		// an agent reads what another one wrote, never its own plan
+		if a.Agent != "" && ev.Plan.Agent != nil && *ev.Plan.Agent == (cycle.Agent{Role: a.Agent, Model: a.Model}) {
+			return &Error{Class: Forbidden, Err: fmt.Errorf("the agent %s wrote the plan: a person or another agent approves it", ev.Plan.Agent)}
+		}
 		// low risk or approved already: the step waits for the start
 		if err := may(cur.Cycle, a.Action); err != nil {
 			return err
 		}
 		body, meta["plan:approve"], meta["cycle:step"] = "Plan approved", "1", "plan"
-		if ev.Risk == "structural" {
+		if ev.Risk == "structural" && a.Agent == "" {
 			body, meta["plan:solo"] = "Plan approved. Nobody else reviewed it: the project has one person.", "1"
 		}
 		if c := cmp.Or(ev.Head, ev.PlanHead); c != "" {
@@ -285,6 +305,9 @@ func (b *Board) gateAct(ctx context.Context, cur CycleView, a CycleAct) error {
 		if !atVerify {
 			return usagef("not at Verify")
 		}
+		if a.Agent != "" && !slices.Contains(stages.AgentSignoff, ev.Risk) {
+			return &Error{Class: Forbidden, Err: fmt.Errorf("a person signs off: [cycle] agent-signoff does not name the risk class %s", cmp.Or(ev.Risk, "(none)"))}
+		}
 		if err := b.signoffProof(ctx, ev, a.Why); err != nil {
 			return err
 		}
@@ -326,6 +349,7 @@ func (b *Board) gateAct(ctx context.Context, cur CycleView, a CycleAct) error {
 	if (a.Action == "verify" || a.Action == "check") && commit != "" {
 		meta["verify:commit"] = commit
 	}
+	a.named(meta)
 	if body != "" {
 		if _, _, err := b.Issues.CommentMeta(ctx, id, body, meta); err != nil {
 			return err
@@ -511,6 +535,7 @@ func (b *Board) review(ctx context.Context, cur CycleView, a CycleAct) error {
 	if pr := cur.Evidence.PR; pr != nil && pr.URL != "" && meta["review:pr"] == "" {
 		meta["review:pr"] = prKey(pr.URL)
 	}
+	a.named(meta)
 	_, _, err := b.Issues.CommentMeta(ctx, id, a.Body, meta)
 	return err
 }

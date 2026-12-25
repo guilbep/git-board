@@ -38,7 +38,10 @@ type Config struct {
 	// below structural: a note, never a gate.
 	StructuralFiles []string `toml:"structural-files"`
 	Criteria        []string `toml:"criteria"`
-	Steps           []string `toml:"steps"`
+	// AgentSignoff are the risk classes an agent may sign off; none, and
+	// every sign-off is a person's.
+	AgentSignoff []string `toml:"agent-signoff"`
+	Steps        []string `toml:"steps"`
 	// Kinds are step 4's rule by kind: [cycle.kinds], a string or a
 	// table's tests.
 	Kinds    map[string]string `toml:"-"`
@@ -134,6 +137,11 @@ func check(c Config) error {
 	for _, h := range c.Criteria {
 		if strings.TrimSpace(h) == "" {
 			return fmt.Errorf("[cycle] criteria: a heading, not %q", h)
+		}
+	}
+	for _, r := range c.AgentSignoff {
+		if !slices.Contains(Risks, r) {
+			return fmt.Errorf("[cycle] agent-signoff: %s, not %q", strings.Join(Risks, ", "), r)
 		}
 	}
 	for _, p := range c.StructuralFiles {

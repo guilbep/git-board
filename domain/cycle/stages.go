@@ -30,9 +30,11 @@ type Stages struct {
 	PlansInPR  bool     `json:"plans_in_pr"`
 	TestFiles  []string `json:"test_files"`
 	// StructuralFiles are [cycle] structural-files, [] without the key.
-	StructuralFiles []string          `json:"structural_files"`
-	Criteria        []string          `json:"criteria"`
-	Kinds           map[string]string `json:"kinds"`
+	StructuralFiles []string `json:"structural_files"`
+	Criteria        []string `json:"criteria"`
+	// AgentSignoff are the risk classes an agent may sign off.
+	AgentSignoff []string          `json:"agent_signoff,omitempty"`
+	Kinds        map[string]string `json:"kinds"`
 	// Guessed: a stage came from the status names, not the file.
 	Guessed bool `json:"guessed"`
 	// Roles is the role holding each gate, keyed as the evidence's people
@@ -99,6 +101,9 @@ const (
 	PerCriterion = "per-criterion"
 	NoTests      = "none"
 )
+
+// Risks are the risk classes, the lowest first.
+var Risks = []string{"low", "normal", "structural"}
 
 // KindRules are the values [cycle.kinds] takes.
 var KindRules = []string{FailingTest, PerCriterion, NoTests}
@@ -193,6 +198,7 @@ func (k Config) Stages(options []string) Stages {
 	if s.StructuralFiles == nil {
 		s.StructuralFiles = []string{}
 	}
+	s.AgentSignoff = k.AgentSignoff
 	s.Criteria = k.Criteria
 	if s.Criteria == nil {
 		s.Criteria = defaultCriteria

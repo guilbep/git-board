@@ -52,15 +52,15 @@ export interface CycleEvidence {
   plan_branch?: string;
   plan_head?: string;
   plan?: CyclePlan;
-  plan_approval?: { by: string; commit?: string; at: string; solo?: boolean }; // solo: a structural plan approved in a project of one person
-  plan_return?: { by: string; commit?: string; at: string; body: string }; // the plan's last send-back, plan:commit its head then
+  plan_approval?: { by: string; agent?: CycleAgent; commit?: string; at: string; solo?: boolean }; // solo: a structural plan approved in a project of one person
+  plan_return?: { by: string; agent?: CycleAgent; commit?: string; at: string; body: string }; // the plan's last send-back, plan:commit its head then
   plan_pr?: GatePR | null;
   tests?: { path: string; commit?: string }[];
   pr?: GatePR | null;
   signoffs?: CycleSignoff[];
-  runs?: { by: string; commit?: string; at: string }[];
-  checks?: { index: number; by: string; commit?: string; at: string }[];
-  commits?: { sha: string; subject: string; added: number; removed: number }[]; // the evidence branch's, newest first
+  runs?: { by: string; agent?: CycleAgent; commit?: string; at: string }[];
+  checks?: { index: number; by: string; agent?: CycleAgent; commit?: string; at: string }[];
+  commits?: { sha: string; subject: string; agent?: CycleAgent; added: number; removed: number }[]; // the evidence branch's, newest first
   lanes?: CycleLane[]; // the issue's branches, branched out (domain/cycle, PickLane)
 }
 
@@ -183,9 +183,16 @@ export interface GateReview {
   commit: string;
 }
 
+// the agent that did an action for a person, as it says itself
+export interface CycleAgent {
+  role: string;
+  model?: string;
+}
+
 export interface CycleSignoff {
   status: string;
   by: string;
+  agent?: CycleAgent;
   commit?: string;
   why?: string;
   at: string;
@@ -198,6 +205,7 @@ export interface CyclePlan {
   issue?: string; // the front matter's issue: line, what found the file
   html?: string; // the file rendered, below its front matter
   by?: string; // who first committed it on the plan branch
+  agent?: CycleAgent; // the agent that commit names
 }
 
 // A row of the Work page (GET /api/cycle): an open issue's step, slimmed.

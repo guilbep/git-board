@@ -3,7 +3,7 @@
 // viewer (api.md route 50), the criteria to check at Verify, the PR's
 // line. v1's IssueStep and its Cycle* panels, lean. Pure: node runs
 // cycleact.test.ts.
-import type { Cycle, GateCheck, GatePR } from './api/cycletypes.ts';
+import type { Cycle, CycleAgent, GateCheck, GatePR } from './api/cycletypes.ts';
 import { proofChecks } from './checksrun.ts';
 import { kindOf, listOf } from './cycle.ts';
 
@@ -84,6 +84,19 @@ export function controls(c: Cycle): Control[] {
   return out;
 }
 
+// agentName is an agent as a page names it: "reviewer agent (model)".
+export const agentName = (a: CycleAgent): string => `${a.role} agent${a.model ? ` (${a.model})` : ''}`;
+
+// byWhom is who did an action: a person, or an agent for one.
+export const byWhom = (by: string, agent?: CycleAgent): string => (agent ? `the ${agentName(agent)}, for ${by}` : by);
+
+// agentOf is the agent a comment's metadata names (cycle.Agent).
+export function agentOf(meta: Record<string, string> | undefined): CycleAgent | undefined {
+  const role = meta?.['agent:role'];
+  const model = meta?.['agent:model'];
+  return role ? { role, ...(model ? { model } : {}) } : undefined;
+}
+
 export interface Criterion {
   index: number;
   text: string;
@@ -102,7 +115,7 @@ export function criteria(c: Cycle): Criterion[] {
     const ch = ev.checks?.findLast((x) => x.index === index);
     const m = ev.criteria_marks?.[index] ?? {};
     return {
-      index, text, ...(ch ? { by: ch.by } : {}), ...(m.how ? { how: m.how } : {}), ...(m.proved_by ? { provedBy: m.proved_by } : {}),
+      index, text, ...(ch ? { by: byWhom(ch.by, ch.agent) } : {}), ...(m.how ? { how: m.how } : {}), ...(m.proved_by ? { provedBy: m.proved_by } : {}),
       ...(m.proven ? { proven: true } : {}), ...(m.verdict ? { verdict: m.verdict } : {}),
     };
   });
@@ -287,6 +300,7 @@ export const failed = (pr: GatePR | null | undefined): GateCheck[] => (pr?.state
 
 export interface LastReview {
   by: string;
+  agent?: CycleAgent;
   at: string;
   state: 'APPROVE' | 'REQUEST_CHANGES' | 'COMMENT';
   commit?: string;
@@ -297,13 +311,14 @@ export interface LastReview {
 // lastReview is the last verdict on the whole change (a comment with
 // review:state), with the commits the branch has after the one it was
 // made at. null when no review was submitted.
-export function lastReview(c: Cycle, events: { kind: string; author: { name: string; login?: string }; at: string; body?: string; review?: { state?: string; commit?: string; path?: string } }[] | undefined): LastReview | null {
+export function lastReview(c: Cycle, events: { kind: string; author: { name: string; login?: string }; at: string; body?: string; meta?: Record<string, string>; review?: { state?: string; commit?: string; path?: string } }[] | undefined): LastReview | null {
   const e = (events ?? []).findLast((x) => x.kind === 'comment' && !!x.review?.state && !x.review.path);
   if (!e?.review?.state) return null;
   const commit = e.review.commit;
   const i = commit ? (c.evidence.commits ?? []).findIndex((k) => k.sha === commit) : -1;
   const after = commit && commit === c.evidence.head ? 0 : i >= 0 ? i : null;
-  return { by: e.author.login || e.author.name, at: e.at, state: e.review.state as LastReview['state'], ...(commit ? { commit } : {}), body: e.body ?? '', after };
+  const agent = agentOf(e.meta);
+  return { by: e.author.login || e.author.name, ...(agent ? { agent } : {}), at: e.at, state: e.review.state as LastReview['state'], ...(commit ? { commit } : {}), body: e.body ?? '', after };
 }
 
 // verdictWords is a review's state as a sentence says it.
@@ -325,5 +340,18 @@ export const criteriaHint = (c: Cycle | null): string => (c && !c.evidence.crite
 export function reviewLine(r: LastReview, when: string): string {
   const at = r.commit ? ` at ${short(r.commit)}` : '';
   const after = r.after ? ` ${r.after} commit${r.after === 1 ? '' : 's'} came after.` : '';
-  return `${verdictWords(r.state)} by ${r.by} on ${when}${at}.${after}`;
+  return `${verdictWords(r.state)} by ${byWhom(r.by, r.agent)} on ${when}${at}.${after}`;
+}
+
+// independence says whether the last review is by another pair of eyes
+// than the code's, from what the commits and the review say of their
+// agents. '' where nothing names an agent: two people, or one, whom the
+// page does not tell apart by a commit's name.
+export function independence(c: Cycle, r: LastReview): string {
+  const commits = c.evidence.commits ?? [];
+  const writers = [...new Set(commits.flatMap((k) => (k.agent ? [agentName(k.agent)] : [])))];
+  if (!r.agent) return commits.length && commits.every((k) => k.agent) ? `Independent: ${writers.join(' and ')} wrote the code, a person reviewed it.` : '';
+  if (writers.includes(agentName(r.agent))) return 'Not independent: the same agent wrote code on this branch.';
+  if (writers.length) return `Independent: ${writers.join(' and ')} wrote the code.`;
+  return 'The commits do not name the agent that wrote the code, so the page cannot tell if the review is independent.';
 }

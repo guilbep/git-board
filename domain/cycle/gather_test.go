@@ -31,6 +31,7 @@ func (fakeRepo) FirstCommitAdding(_, _, _ string) string        { return "" }
 func (fakeRepo) GrepFiles(_, _, _ string) ([]string, error)     { return nil, nil }
 func (fakeRepo) ReadFile(_, _ string) ([]byte, error)           { return nil, nil }
 func (fakeRepo) Author(string) (string, error)                  { return "", nil }
+func (fakeRepo) Agent(string) *Agent                            { return nil }
 
 // A diff that touches structural-files flags a class below structural:
 // a note naming the class and the first paths, never a gate.

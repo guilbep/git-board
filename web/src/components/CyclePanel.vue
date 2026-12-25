@@ -54,12 +54,12 @@
       <p v-else-if="kind === 2 && risk">{{ cap(risk) }} risk<template v-if="riskSet">, set by {{ riskSet.by }} on {{ day(riskSet.at) }}</template>.</p>
       <template v-else-if="kind === 3">
         <h3 v-if="plan.title" class="gb-cyc-plan-title" data-testid="plan-title">{{ plan.title }}</h3>
-        <p v-if="ev.plan"><code>{{ ev.plan.path }}</code> on <code>{{ ev.plan.ref }}</code><template v-if="ev.plan.status">, status {{ ev.plan.status }}</template><template v-if="ev.plan.by">, by {{ ev.plan.by }}</template>.</p>
+        <p v-if="ev.plan"><code>{{ ev.plan.path }}</code> on <code>{{ ev.plan.ref }}</code><template v-if="ev.plan.status">, status {{ ev.plan.status }}</template><template v-if="ev.plan.by">, by {{ byWhom(ev.plan.by, ev.plan.agent) }}</template>.</p>
         <p v-if="planPr" data-testid="plan-pull">The plan is in pull request <a :href="safeHref(planPr.url)" target="_blank" rel="noopener noreferrer">{{ prLine(planPr) }}</a>, {{ planPr.reviews?.length || 'no' }} review{{ planPr.reviews?.length === 1 ? '' : 's' }}.</p>
         <p v-if="!ev.plan && !cycle.skipped?.includes(3)" data-testid="plan-how">There is no plan file yet. Write one in <code>{{ cycle.stages.plans }}/</code>, on a branch of this issue. Its front matter names the issue and its status: <code>issue: {{ id.slice(0, 7) }}</code> and <code>status: draft</code>.</p>
-        <p v-if="ev.plan_approval">Approved by {{ ev.plan_approval.by }} on {{ day(ev.plan_approval.at) }}.<template v-if="ev.plan_approval.solo"> Nobody else reviewed it: the project has one person.</template></p>
+        <p v-if="ev.plan_approval">Approved by {{ byWhom(ev.plan_approval.by, ev.plan_approval.agent) }} on {{ day(ev.plan_approval.at) }}.<template v-if="ev.plan_approval.solo"> Nobody else reviewed it: the project has one person.</template></p>
         <template v-if="ev.plan_return">
-          <p data-testid="plan-return">Sent back by {{ ev.plan_return.by }} on {{ day(ev.plan_return.at) }}.<template v-if="returnMoved(cycle) !== null"> {{ returnMoved(cycle) ? 'The branch has new commits since.' : 'Nothing was committed since.' }}</template></p>
+          <p data-testid="plan-return">Sent back by {{ byWhom(ev.plan_return.by, ev.plan_return.agent) }} on {{ day(ev.plan_return.at) }}.<template v-if="returnMoved(cycle) !== null"> {{ returnMoved(cycle) ? 'The branch has new commits since.' : 'Nothing was committed since.' }}</template></p>
           <blockquote class="gb-cyc-quote">{{ ev.plan_return.body }}</blockquote>
         </template>
         <details v-if="plan.html" class="gb-cyc-plan-box" :open="plan.html.length < 2000">
@@ -75,7 +75,7 @@
       </template>
       <ul v-else-if="kind === 5 && commits.length" class="gb-cyc-commits" aria-label="The branch's commits">
         <li v-for="k in commits" :key="k.sha">
-          <button type="button" class="gb-linkbtn gb-mono" :aria-expanded="shownCommit === k.sha" :aria-label="`The changes of ${short(k.sha)}: ${k.subject}`" @click="shownCommit = shownCommit === k.sha ? '' : k.sha">{{ short(k.sha) }}</button> {{ k.subject }}
+          <button type="button" class="gb-linkbtn gb-mono" :aria-expanded="shownCommit === k.sha" :aria-label="`The changes of ${short(k.sha)}: ${k.subject}`" @click="shownCommit = shownCommit === k.sha ? '' : k.sha">{{ short(k.sha) }}</button> {{ k.subject }}<span v-if="k.agent" class="gb-hint"> by the {{ agentName(k.agent) }}</span>
           <span class="gb-cyc-lines"><span aria-hidden="true">+{{ k.added }} −{{ k.removed }}</span><span class="visually-hidden">{{ linesLabel(k.added, k.removed) }}</span></span>
           <ChangesView v-if="shownCommit === k.sha" :id="id" :commit="k.sha" class="gb-cyc-diff" />
         </li>
@@ -84,14 +84,15 @@
         <li v-for="r in pr.reviews" :key="r.login + r.commit">{{ r.login }}: {{ r.state.toLowerCase().replace('_', ' ') }} at <code>{{ short(r.commit) }}</code></li>
       </ul>
       <ul v-else-if="kind === 7 && (signoffs.length || ev.runs?.length)" class="gb-cyc-criteria" aria-label="The sign-offs and runs">
-        <li v-for="r in ev.runs ?? []" :key="'run' + r.at">Run by {{ r.by }}<template v-if="r.commit"> at <code>{{ short(r.commit) }}</code></template> on {{ day(r.at) }}</li>
-        <li v-for="o in signoffs" :key="'so' + o.at">{{ o.status }} signed off by {{ o.by }} on {{ day(o.at) }}<template v-if="o.why">: {{ o.why }}</template></li>
+        <li v-for="r in ev.runs ?? []" :key="'run' + r.at">Run by {{ byWhom(r.by, r.agent) }}<template v-if="r.commit"> at <code>{{ short(r.commit) }}</code></template> on {{ day(r.at) }}</li>
+        <li v-for="o in signoffs" :key="'so' + o.at">{{ o.status }} signed off by {{ byWhom(o.by, o.agent) }} on {{ day(o.at) }}<template v-if="o.why">: {{ o.why }}</template></li>
       </ul>
       <!-- the change to review: the branch's files, each file's diff on a click -->
       <ChangesView v-if="kind === 6 && ev.head" :id="id" :focus="focus" class="gb-cyc-diff" />
       <!-- the last verdict on the whole change, and what moved since -->
       <template v-if="kind === 6 && lastRev">
         <p data-testid="cycle-last-review">{{ reviewLine(lastRev, day(lastRev.at)) }}</p>
+        <p v-if="independence(cycle, lastRev)" class="gb-hint" data-testid="cycle-independence">{{ independence(cycle, lastRev) }}</p>
         <blockquote v-if="lastRev.body" class="gb-cyc-quote">{{ lastRev.body }}</blockquote>
         <p v-if="acting && lastRev.state === 'APPROVE' && lastRev.after === 0 && pr?.state === 'OPEN' && pr.can_merge && mergeMain" data-testid="cycle-next">Next: merge #{{ pr.number }}. Verify comes after the merge.</p>
       </template>
@@ -315,7 +316,7 @@ import { checksEvent, proofAt, proofChecks, suiteChecks, unproven } from '@/chec
 import { onLive } from '@/live';
 import type { Cycle, CycleActBody } from '@/api/cycletypes';
 import type { IssueEvent } from '@/api/types';
-import { RISKS, cells, controls, criteria, criteriaHow as criteriaHowOf, failed, forgeName, held, kindAt, lastReview, reviewLine, needsUpdate, noteStep, notOpen, planParts, planPull, planToDeliver, prLine, ranAtHead, reason, returnMoved, riskBy, riskLine, short, stepHref, testRule, verifyLeft } from '@/cycleact';
+import { RISKS, agentName, byWhom, cells, controls, criteria, criteriaHow as criteriaHowOf, failed, forgeName, held, independence, kindAt, lastReview, reviewLine, needsUpdate, noteStep, notOpen, planParts, planPull, planToDeliver, prLine, ranAtHead, reason, returnMoved, riskBy, riskLine, short, stepHref, testRule, verifyLeft } from '@/cycleact';
 import { STEPS, kindOf, linesLabel, listOf } from '@/cycle';
 import { safeHref } from '@/links';
 import GbIcon from '@/components/GbIcon.vue';
