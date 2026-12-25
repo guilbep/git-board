@@ -112,6 +112,40 @@ func TestPullFindsUnlinkedByOrigin(t *testing.T) {
 	}
 }
 
+// A sync of one issue alone finds the unlinked issue by its origin too: it
+// takes the copy as its own and creates no second one, here or there.
+func TestOneIssueFindsUnlinkedByOrigin(t *testing.T) {
+	t.Parallel()
+	s, f := newStore(t), fake.New(key)
+	f.Add(sample())
+	c := NewCreate("a", "T", "B")
+	c.Origin = &kernel.Origin{Forge: key, Event: "issue:100"}
+	is, err := CreateIssue(t.Context(), s, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Sync(t.Context(), s, Options{Issue: is.ID}, f); err != nil {
+		t.Fatal(err)
+	}
+	if ids, _ := ListIssues(s); len(ids) != 1 {
+		t.Fatalf("issues = %v, want the one synced", ids)
+	}
+	list, err := f.Issues(t.Context(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 1 {
+		t.Fatalf("the forge has %d issues, want its one", len(list))
+	}
+	st, err := loadState(s, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.links["100"] != is.ID {
+		t.Fatalf("links = %v", st.links)
+	}
+}
+
 // Two clones pull one forge comment, the forge editing it in between.
 // Merged, the issue keeps the first copy and seen the later text: the copy
 // came from the forge, so the forge's edit is pulled, never pushed over.
