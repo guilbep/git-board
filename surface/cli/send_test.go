@@ -368,7 +368,7 @@ func TestProjectAsks(t *testing.T) {
 	}
 	s.change("set", "@login", "status=doing")
 	for _, use := range []string{"push", "sync"} {
-		if out, errs, code := run(t, "project", use); code != 2 || !strings.HasPrefix(errs, "this sends:\n  the GitHub Project o/1\n    1 value changed\n") || len(p.Writes()) != 0 {
+		if out, errs, code := run(t, "project", use); code != 2 || !strings.HasPrefix(errs, "this sends:\n  The GitHub Project o/1\n    1 value changed\n") || len(p.Writes()) != 0 {
 			t.Errorf("project %s: %d %q %q, wrote %q", use, code, out, errs, p.Writes())
 		}
 	}

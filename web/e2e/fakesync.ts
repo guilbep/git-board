@@ -18,7 +18,7 @@ export function summary(id = 'SUMMARY1'): Json {
           writes: ['"Export the board as CSV": create it, with the text "The people who plan want the list in a spreadsheet."', '"Login fails after a restart": status "open" → "closed"', '"Login fails after a restart": comment "Fixed: the session file is read again when the server starts."'],
         },
         { where: 'backup · GitLab · team/board', readers: 'private', more: 0, says: ['1 issue changed'], writes: ['"Login fails after a restart": status "open" → "closed"'] },
-        { where: 'the GitHub Project guilbep/4', readers: '', more: 0, says: ['2 values changed'], writes: [], note: 'git board project push --check lists its values' },
+        { where: 'The GitHub Project guilbep/4', readers: '', more: 0, says: ['2 values changed'], writes: [], note: 'git board project push --check lists its values' },
       ],
       left: ['"old" can\'t be read, so nothing goes there (github: 404 Not Found)'],
       git: { where: 'Then git push to origin', readers: 'public, everyone can read it', more: 0, says: ['2 issues, with their comments'], writes: [] },

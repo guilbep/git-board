@@ -65,7 +65,6 @@ watch(() => props.asks.run, () => (open.value = false));
 .sd-places, .sd-writes { display: grid; margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
 .sd-places { gap: 1rem; }
 .sd-places > li { display: grid; gap: .25rem; padding-left: .75rem; border-left: 4px solid var(--border-strong); }
-.sd-where::first-letter { text-transform: uppercase; }
 .sd-says { font-size: .875rem; }
 .sd-writes { gap: .375rem; margin-top: .25rem; font-size: .8125rem; line-height: 1.45; }
 .sd .gb-dialog-foot { justify-content: flex-end; }

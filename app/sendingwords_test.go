@@ -43,7 +43,7 @@ func TestSendingWords(t *testing.T) {
 		"  gl · GitLab · team/app · internal, everyone signed in there can read it",
 		"    1 issue created, 2 comments posted, 2 comments edited, 1 release published",
 		"    3 issues to create wait for --allow-create",
-		"  the GitHub Project o/1", "    2 values changed",
+		"  The GitHub Project o/1", "    2 values changed",
 		`  "gh" can't be read, so nothing goes there (visibility: https://example.com says 403)`,
 		"  Then git push to origin · public, everyone can read it", "    4 issues, with their comments"}
 	want[2] = strings.Replace(want[2], "2 comments posted", "1 comment posted", 1)
@@ -56,7 +56,7 @@ func TestSendingWords(t *testing.T) {
 		`    "Save works": comment "hello you"`, `    "Save works": edit a comment, "hello" → "bye"`,
 		`    "Save works": update what the comment "bye" carries`, `    "Save works": close it, as it is deleted here, with the note "gone"`,
 		`    release "v1": publish it, with the text "first"`,
-		"  the GitHub Project o/1: git board project push --check lists its values"}
+		"  The GitHub Project o/1: git board project push --check lists its values"}
 	if got := s.Details(); !slices.Equal(got, want) {
 		t.Errorf("details:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}

@@ -27,7 +27,7 @@ test('a board that can not be listed asks its whole question, with no details', 
 test('no word names a command', () => {
   const held = '3 issues to create wait for --allow-create';
   const note = 'git board project push --check lists its values';
-  const a = askedOf({ sending: { words: words({ places: [{ ...forge, says: [held] }, { where: 'the GitHub Project o/1', readers: '', says: ['2 values changed'], writes: [], more: 0, note }] }) } });
+  const a = askedOf({ sending: { words: words({ places: [{ ...forge, says: [held] }, { where: 'The GitHub Project o/1', readers: '', says: ['2 values changed'], writes: [], more: 0, note }] }) } });
   assert.deepEqual(a.places[0]!.says, ['3 issues to create wait until the box that creates issues is ticked, in Settings › Sync']);
   assert.equal(a.places[1]!.note, 'Check, in Settings › Sync, lists its values');
   const server = readFileSync(new URL('../../app/sendingwords.go', import.meta.url), 'utf8');

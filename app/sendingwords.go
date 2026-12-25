@@ -52,7 +52,7 @@ func (s *Sending) Words() SendingWords {
 		out.Places = append(out.Places, p)
 	}
 	if s.Project != nil {
-		out.Places = append(out.Places, SendingPlace{Where: theProject + " " + PlainLine(s.Project.Name), Says: []string{count(s.Project.Edits, "value", "values") + " changed"}, Writes: []string{},
+		out.Places = append(out.Places, SendingPlace{Where: "The GitHub Project " + PlainLine(s.Project.Name), Says: []string{count(s.Project.Edits, "value", "values") + " changed"}, Writes: []string{},
 			Note: "git board project push --check lists its values"})
 	}
 	for _, l := range s.Left {
