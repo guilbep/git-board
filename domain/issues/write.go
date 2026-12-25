@@ -168,6 +168,39 @@ func (s *Service) CommentMeta(ctx context.Context, name, body string, meta map[s
 	return st.Comments[len(st.Comments)-1].ID, st.ID, nil
 }
 
+// Past is a comment written before, elsewhere, with the person and the time
+// it has.
+type Past struct {
+	Author kernel.ID
+	At     time.Time
+	Body   string
+	Meta   map[string]string
+}
+
+// AddPast adds comments with the author and the time they have, all in one
+// write or none, in their order. has says that a comment of the issue is
+// one of them already, so that a second try adds it once.
+func (s *Service) AddPast(ctx context.Context, name string, past []Past, has func(Past, Comment) bool) error {
+	ctx, done, werr := s.writing(ctx)
+	if werr != nil {
+		return werr
+	}
+	defer done()
+	_, err := s.do(ctx, name, func(_ kernel.ID, st *State) ([]kernel.Op, error) {
+		var ops []kernel.Op
+		for _, p := range past {
+			if slices.ContainsFunc(st.Comments, func(c Comment) bool { return has(p, c) }) {
+				continue
+			}
+			o := op("comment", p.Author, map[string]any{"body": p.Body, "meta": p.Meta})
+			o.Time = p.At.Unix()
+			ops = append(ops, o)
+		}
+		return ops, nil
+	})
+	return err
+}
+
 // CommentMetaOf is a text's metadata, the body's or a comment's, by id.
 func (s *Service) CommentMetaOf(ctx context.Context, name string, id kernel.OpID) (map[string]string, error) {
 	rid, err := s.Resolve(ctx, name)

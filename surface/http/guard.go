@@ -10,8 +10,11 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"sync"
+
+	"github.com/guilbep/git-board/app"
 )
 
 // The checks of ADR 0013, ported from v1's internal/server/cors.go: the
@@ -51,7 +54,7 @@ func withCORS(next http.Handler) http.Handler {
 		}
 		if r.Method == http.MethodOptions {
 			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, If-Match, If-None-Match, X-Git-Board-Upload, X-Git-Board-Client, traceparent")
+			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, If-Match, If-None-Match, X-Git-Board-Upload, X-Git-Board-Client, X-Git-Board-Publish, traceparent")
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
@@ -187,15 +190,26 @@ func loopbackOnly(next http.Handler) http.Handler {
 
 type loopbackKey struct{}
 
+// forwarded are the headers a proxy adds for who asked it: a request with
+// one comes from another machine, whoever hands it over.
+// ponytail: a tunnel or a proxy on this machine that adds none is not seen,
+// and its visitors count as this machine.
+var forwarded = []string{"Forwarded", "X-Forwarded-For", "X-Real-Ip"}
+
 // markLoopback tells the route behind it whether the request came over
 // loopback (fromLoopback), for a route that refuses only some requests
-// elsewhere.
+// elsewhere, and the board, which tells the others nothing of the security
+// findings of this clone.
 func markLoopback(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host, _, err := net.SplitHostPort(r.RemoteAddr)
 		ip := net.ParseIP(host)
-		ok := err == nil && ip != nil && ip.IsLoopback()
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), loopbackKey{}, ok)))
+		ok := err == nil && ip != nil && ip.IsLoopback() && !slices.ContainsFunc(forwarded, func(h string) bool { return len(r.Header.Values(h)) > 0 })
+		ctx := context.WithValue(r.Context(), loopbackKey{}, ok)
+		if !ok {
+			ctx = app.Elsewhere(ctx)
+		}
+		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
 

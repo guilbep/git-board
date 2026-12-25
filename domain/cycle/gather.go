@@ -26,6 +26,9 @@ type Sources struct {
 	Branches []Branch // the branches naming the issue, against Base
 	Repo     Repo     // their files and the plan file; nil reads none
 	Pulls    Pulls    // nil: no PRs
+	// Here are the security step's entries kept in this clone, not in the
+	// board, as the comments they may become. The step alone reads them.
+	Here []issues.Event
 	// Render is the plan's Markdown as HTML (Plan.HTML); nil leaves it "".
 	Render func(markdown string) string
 }
@@ -117,6 +120,13 @@ func Gather(th issues.Thread, src Sources) (Input, error) {
 		return in, err
 	}
 
+	security := func(e issues.Event, here bool) {
+		if in.Security == nil {
+			in.Security = &SecurityWork{}
+		}
+		p, by := in.People[Security], login(e.Author)
+		in.Security.security(e, by, p == "" || strings.EqualFold(p, by), here)
+	}
 	for _, e := range th.Events {
 		m, by, at := e.Meta, login(e.Author), e.At
 		if r := e.Review; r != nil && r.State != "" && r.Path == "" {
@@ -141,11 +151,7 @@ func Gather(th issues.Thread, src Sources) (Input, error) {
 				in.Signoffs, in.Runs, in.Checks = nil, nil, nil
 			}
 		case stages.Lists(Security) && (m["security:look"] != "" || m["security:severity"] != "" || m["security:of"] != ""):
-			if in.Security == nil {
-				in.Security = &SecurityWork{}
-			}
-			p := in.People[Security]
-			in.Security.security(e, by, p == "" || strings.EqualFold(p, by))
+			security(e, false)
 		case m["verify:run"] != "":
 			in.Runs = append(in.Runs, Run{By: by, Agent: AgentOf(m), Commit: m["verify:commit"], At: at})
 		case m["intent:criteria"] == "none":
@@ -154,6 +160,12 @@ func Gather(th issues.Thread, src Sources) (Input, error) {
 			if i, err := strconv.Atoi(m["verify:criterion"]); err == nil {
 				in.Checks = append(in.Checks, Check{Index: i, By: by, Agent: AgentOf(m), Commit: m["verify:commit"], At: at})
 			}
+		}
+	}
+
+	if stages.Lists(Security) {
+		for _, e := range NotIn(th, src.Here) {
+			security(e, true)
 		}
 	}
 

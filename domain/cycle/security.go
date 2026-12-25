@@ -1,6 +1,7 @@
 package cycle
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -34,6 +35,7 @@ type Look struct {
 	Commit string    `json:"commit,omitempty"`
 	At     time.Time `json:"at"`
 	Body   string    `json:"body"`
+	Here   bool      `json:"only_here,omitempty"` // kept in this clone, not in the board (Sources.Here)
 }
 
 // Finding is a security:severity comment, with what the security:of ones
@@ -58,6 +60,14 @@ type Finding struct {
 	SettledAgent *Agent    `json:"settled_agent,omitempty"`
 	SettledAt    time.Time `json:"settled_at,omitzero"`
 	Why          string    `json:"why,omitempty"`
+
+	Here bool `json:"only_here,omitempty"` // kept in this clone, not in the board (Sources.Here)
+	// AnswerHere says that this one is in the board, and what became of it
+	// is kept in this clone alone.
+	AnswerHere bool `json:"answer_here,omitempty"`
+	// Waits says, in a sentence, that a sync holds it back until a person
+	// publishes it. The app fills it.
+	Waits string `json:"waits,omitempty"`
 }
 
 // SecurityWork is the step's evidence.
@@ -81,20 +91,39 @@ func FindingText(severity, path string, line int, text string) string {
 
 // security reads one comment of the step into w. byRole says its author
 // holds the step's role, or nobody does: only their looks count, and
-// their acceptances.
-func (w *SecurityWork) security(e issues.Event, by string, byRole bool) {
+// their acceptances. here says it is kept in this clone alone.
+func (w *SecurityWork) security(e issues.Event, by string, byRole, here bool) {
 	m := e.Meta
+	id := SecurityID(e)
 	switch {
 	case m["security:look"] != "":
 		if byRole {
-			w.Looks = append(w.Looks, Look{By: by, Agent: AgentOf(m), Commit: m["security:commit"], At: e.At, Body: e.Body})
+			w.Looks = append(w.Looks, Look{By: by, Agent: AgentOf(m), Commit: m["security:commit"], At: e.At, Body: e.Body, Here: here})
 		}
 	case slices.Contains(Severities, m["security:severity"]):
-		f := Finding{ID: e.ID, Severity: m["security:severity"], State: "open", Path: m["security:path"], Commit: m["security:commit"], By: by, Agent: AgentOf(m), At: e.At, Text: e.Body}
+		same := slices.IndexFunc(w.Findings, func(f Finding) bool { return f.ID == id })
+		f := Finding{ID: id, Here: here, Severity: m["security:severity"], State: "open", Path: m["security:path"], Commit: m["security:commit"], By: by, Agent: AgentOf(m), At: e.At, Text: e.Body}
 		if _, text, ok := strings.Cut(e.Body, "\n\n"); ok && strings.HasPrefix(e.Body, "**Security finding") {
 			f.Text = text
 		}
 		_, _ = fmt.Sscan(m["security:line"], &f.Line)
+		if same >= 0 && !here {
+			if was := w.Findings[same]; was.Severity == f.Severity && was.Text == f.Text && was.By == f.By && was.Path == f.Path {
+				return // published twice
+			}
+			f.ID = e.ID // another finding that took the id: it is one more, and hides none
+			w.Findings = append(w.Findings, f)
+			return
+		}
+		if same >= 0 {
+			// another comment took the id of the one kept here: this one
+			// stands, open until its own answers, at the worse severity
+			if slices.Index(Severities, w.Findings[same].Severity) < slices.Index(Severities, f.Severity) {
+				f.Severity = w.Findings[same].Severity
+			}
+			w.Findings[same] = f
+			return
+		}
 		w.Findings = append(w.Findings, f)
 	case slices.Contains(Settled, m["security:state"]):
 		i := slices.IndexFunc(w.Findings, func(f Finding) bool { return f.ID == m["security:of"] })
@@ -103,7 +132,74 @@ func (w *SecurityWork) security(e issues.Event, by string, byRole bool) {
 		}
 		f := &w.Findings[i]
 		f.State, f.SettledBy, f.SettledAgent, f.SettledAt, f.Why = m["security:state"], by, AgentOf(m), e.At, m["security:why"]
+		f.AnswerHere = f.AnswerHere || here && !f.Here
 	}
+}
+
+// SecurityID is an entry's id: the one it was given before it became a
+// comment of the board (security:id), else the comment's. A forge gives
+// none: what it says of ids is not taken.
+func SecurityID(e issues.Event) string {
+	if e.Pulled {
+		return e.ID
+	}
+	return cmp.Or(e.Meta["security:id"], e.ID)
+}
+
+// SamePublished says the board's comment c is the entry of this clone made
+// public: its id alone, which everyone reads once it is published, is no
+// proof. It has the same kind, author, text and marks, and no forge sent
+// it.
+func SamePublished(c, entry issues.Event) bool {
+	if c.Pulled || c.Meta["security:id"] != entry.ID || c.Author.ID != entry.Author.ID || c.Body != entry.Body {
+		return false
+	}
+	for _, k := range []string{"security:severity", "security:path", "security:line", "security:commit", "security:of", "security:state", "security:why", "security:look"} {
+		if c.Meta[k] != entry.Meta[k] {
+			return false
+		}
+	}
+	return true
+}
+
+// NotIn is here without the entries th's comments hold: the board wins.
+func NotIn(th issues.Thread, here []issues.Event) []issues.Event {
+	return slices.DeleteFunc(slices.Clone(here), func(e issues.Event) bool {
+		return slices.ContainsFunc(th.Events, func(c issues.Event) bool { return SamePublished(c, e) })
+	})
+}
+
+// Unpublished are, by id, the comments of an issue that tell of a security
+// finding nobody published: the finding itself, without the
+// security:published mark; an answer, unless each finding it names has the
+// mark; a look, while the issue has such a finding, as its text often says
+// what the finding does; and a reply to one of them.
+func Unpublished(comments []issues.Event) map[string]bool {
+	out := map[string]bool{}
+	findings, marked := map[string]bool{}, map[string]bool{} // by the id answers name
+	for _, e := range comments {
+		if e.Kind != "comment" || e.Meta["security:severity"] == "" {
+			continue
+		}
+		id := SecurityID(e)
+		if e.Meta["security:published"] != "" {
+			marked[id], marked[e.ID] = true, true
+			continue
+		}
+		out[e.ID], findings[id], findings[e.ID] = true, true, true
+	}
+	open := len(out) > 0
+	for _, e := range comments {
+		m := e.Meta
+		if e.Kind != "comment" || m["security:published"] != "" {
+			continue
+		}
+		of := m["security:of"]
+		if of != "" && (findings[of] || !marked[of]) || m["security:look"] != "" && open || m["thread:reply-to"] != "" && out[m["thread:reply-to"]] {
+			out[e.ID] = true
+		}
+	}
+	return out
 }
 
 // AsksSecurity says the project's list has the step, and asks for it at

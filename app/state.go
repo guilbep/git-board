@@ -36,7 +36,10 @@ type State struct {
 	Run       RunState       `json:"run"`
 	Issues    int            `json:"issues"` // how many the board shows
 	Cycle     bool           `json:"cycle"`  // the dev cycle is on ([cycle], [experimental])
-	Next      []Action       `json:"next"`   // in order: the first is the one to do first
+	// Findings are the security findings kept only in this clone, by
+	// issue; none for a request from another machine.
+	Findings []HereFindings `json:"findings_here,omitempty"`
+	Next     []Action       `json:"next"` // in order: the first is the one to do first
 }
 
 // FileState is .git-board.toml: "none" (the defaults hold), "current",
@@ -124,6 +127,9 @@ func (b *Board) State(ctx context.Context) (State, error) {
 	}
 	s.Issues = len(ids)
 	s.Cycle = b.CycleOn()
+	if s.Findings, err = b.stateFindings(ctx); err != nil {
+		return s, err
+	}
 
 	statuses, err := b.ForgeStatuses(ctx, false)
 	if err != nil {

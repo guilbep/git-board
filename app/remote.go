@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
+	"os/exec"
 	"slices"
 	"strings"
 	gosync "sync"
@@ -167,6 +169,9 @@ func (b *Board) Push(ctx context.Context, remote string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if note := b.pushWarns(ctx, g, remote); note != "" {
+		warn = strings.TrimPrefix(warn+"; "+note, "; ")
+	}
 	if err := g.Push(ctx, remote, Kinds...); err != nil {
 		if msg := err.Error(); strings.Contains(msg, "non-fast-forward") || strings.Contains(msg, "fetch first") {
 			return "", fmt.Errorf("%s has changes this repository doesn't have: git board pull first", remote)
@@ -266,12 +271,12 @@ func (b *Board) publishGuard(ctx context.Context, remote string, issues bool) (w
 	if err != nil || (!issues || len(synced) == 0) && len(recorded) == 0 {
 		return "", err
 	}
-	dests, skips := b.pushForges(ctx, remote)
-	if len(skips) > 0 {
-		warn = "pushed to a host that names no forge, its visibility unread: " + strings.Join(skips, "; ")
+	goes := b.pushPlaces(ctx, remote)
+	if len(goes.odd) > 0 {
+		warn = "pushed to a host that names no forge, its visibility unread: " + strings.Join(goes.odd, "; ")
 	}
 	var origins, public map[string]bool
-	for _, t := range dests {
+	for _, t := range goes.forges {
 		f, err := OpenForge(ctx, t)
 		var vis forge.Visibility
 		if err == nil {
@@ -304,48 +309,132 @@ func (b *Board) publishGuard(ctx context.Context, remote string, issues bool) (w
 	return warn, nil
 }
 
-// pushForges are the forges a push to remote reaches, and why each other
-// URL of it names none.
-func (b *Board) pushForges(ctx context.Context, remote string) (dests []forge.Table, skips []string) {
+// pushGoes is where a push to a remote goes, every URL of it told: none is
+// left out in silence, as the place left out is the one to tell a person.
+type pushGoes struct {
+	forges  []forge.Table
+	folders []string // paths and file:// URLs: who reads them, no one can say
+	odd     []string // the URLs that name no forge, and why
+	ports   []string // the URLs whose port no forge of the settings names: another server than the one asked may answer there
+}
+
+// pushPlaces are where a push to remote goes, by every push URL: as
+// resolved (insteadOf, pushInsteadOf) and as written, so that an alias is
+// checked both ways, failing closed; the fetch URL only with no pushurl.
+func (b *Board) pushPlaces(ctx context.Context, remote string) pushGoes {
 	read := func(args ...string) []string {
 		out, _ := gitRun(ctx, b.Dir, args...) // no pushurl is no error of the push's
-		return strings.Fields(out)
+		return slices.DeleteFunc(strings.Split(out, "\n"), func(l string) bool { return strings.TrimSpace(l) == "" })
 	}
-	// the push URLs as resolved and as written: an insteadOf alias is
-	// checked both ways, failing closed; the fetch URL only with no pushurl
+	var g pushGoes
+	resolved := read("remote", "get-url", "--push", "--all", remote)
+	if len(resolved) == 0 {
+		g.odd = append(g.odd, remote+": git does not say its URL")
+	}
 	written := read("config", "--get-all", "remote."+remote+".pushurl")
 	if len(written) == 0 {
 		written = read("config", "--get-all", "remote."+remote+".url")
 	}
-	var urls []string
-	for _, u := range append(read("remote", "get-url", "--push", "--all", remote), written...) {
-		urls = append(urls, NoCredentials(u))
+	var hosts []string
+	for _, u := range append(resolved, written...) {
+		f, skip := forge.FromRemote(u)
+		port, on := b.portOf(u)
+		switch {
+		case f.Kind != "" && on != "":
+			f.Name, f.Host = f.Kind, on
+			if !slices.ContainsFunc(g.forges, func(t forge.Table) bool { return sameProject(t, f) }) {
+				g.forges = append(g.forges, f)
+			}
+			continue
+		case f.Kind != "" && port:
+			g.ports = append(g.ports, NoCredentials(u))
+		}
+		switch {
+		case f.Kind != "" || skip != "":
+			hosts = append(hosts, NoCredentials(u))
+		case strings.Contains(u, "://") && !strings.HasPrefix(u, "file://"):
+			g.odd = append(g.odd, NoCredentials(u)+": not a URL git-board can read")
+		case !slices.Contains(g.folders, u):
+			g.folders = append(g.folders, u)
+		}
 	}
-	return forge.Discover(urls)
+	found, skips := forge.Discover(hosts)
+	g.forges = append(g.forges, found...)
+	g.odd = append(g.odd, skips...)
+	return g
+}
+
+// portOf says that a remote URL has a port that is not its scheme's own,
+// and the host with it that a forge of the settings names, "" for none. An
+// SSH port says nothing of the web's: a forge with that host names it.
+func (b *Board) portOf(raw string) (port bool, named string) {
+	u, err := url.Parse(raw)
+	if err != nil || !strings.Contains(raw, "://") || u.Port() == "" || u.Port() == map[string]string{"https": "443", "ssh": "22"}[u.Scheme] {
+		return false, ""
+	}
+	host := strings.ToLower(u.Hostname())
+	if host == "ssh.github.com" || host == "altssh.gitlab.com" { // the forges' own SSH over 443
+		return false, ""
+	}
+	for _, t := range b.Config.Forges.List {
+		th := strings.ToLower(t.Host)
+		bare, _, _ := strings.Cut(th, ":")
+		if u.Scheme == "https" && th == host+":"+u.Port() || u.Scheme == "ssh" && bare == host {
+			return true, th
+		}
+	}
+	return true, ""
 }
 
 // remoteVisibility is who may read what a push to remote sends, the widest
-// of its forges; "" when one doesn't say, or a URL's host names no forge.
+// of its forges; "" when one doesn't say, or a URL of it names no forge,
+// unless another is public: no place is wider.
 func (b *Board) remoteVisibility(ctx context.Context, remote string) forge.Visibility {
-	dests, skips := b.pushForges(ctx, remote)
-	if len(dests) == 0 || len(skips) > 0 {
-		return ""
-	}
-	widest := forge.Private
-	for _, t := range dests {
+	goes := b.pushPlaces(ctx, remote)
+	widest, known := forge.Private, len(goes.forges) > 0 && len(goes.folders)+len(goes.odd)+len(goes.ports) == 0
+	for _, t := range goes.forges {
 		f, err := OpenForge(ctx, t)
-		if err != nil {
-			return ""
+		var vis forge.Visibility
+		if err == nil {
+			vis, err = f.Visibility(ctx)
 		}
-		vis, err := f.Visibility(ctx)
-		if err != nil {
-			return ""
-		}
-		if width(vis) > width(widest) {
+		switch {
+		case err != nil:
+			known = false
+		case vis == forge.Public:
+			return vis
+		case width(vis) > width(widest):
 			widest = vis
 		}
 	}
+	if !known {
+		return ""
+	}
 	return widest
+}
+
+// strayPushes are the git config keys that send a push to a place which is
+// no named remote: a URL written there is in no remote's list.
+func (b *Board) strayPushes(ctx context.Context, remotes []string) ([]string, error) {
+	out, err := gitRun(ctx, b.Dir, "config", "-z", "--get-regexp", `^(remote\.pushdefault|branch\..*\.(pushremote|remote)|remotes\..*)$`)
+	if ee := (*exec.ExitError)(nil); errors.As(err, &ee) && ee.ExitCode() == 1 {
+		return nil, nil // none is set
+	}
+	if err != nil {
+		return nil, err
+	}
+	var keys []string
+	for entry := range strings.SplitSeq(strings.TrimSuffix(out, "\x00"), "\x00") {
+		key, v, _ := strings.Cut(entry, "\n")
+		names := []string{v}
+		if strings.HasPrefix(key, "remotes.") { // a group of them
+			names = strings.Fields(v)
+		}
+		if slices.ContainsFunc(names, func(n string) bool { return n != "" && n != "." && !slices.Contains(remotes, n) }) && !slices.Contains(keys, key) {
+			keys = append(keys, key)
+		}
+	}
+	return keys, nil
 }
 
 // originForges are the forges the board's releases' operations came

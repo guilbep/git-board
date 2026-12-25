@@ -230,6 +230,16 @@ func TestPushGuard(t *testing.T) {
 			t.Fatalf("note %q, err %v, %d forge calls", note, err, calls)
 		}
 	})
+	t.Run("a URL that does not parse beside a private one: a warning", func(t *testing.T) {
+		open(forge.Private, false)
+		b := pushBoard(t, ghURL, secret)
+		if out, err := exec.Command("git", "-C", b.Dir, "config", "--add", "remote.pub.url", "https://git.example.com/a%zz.git").CombinedOutput(); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		if warn, err := b.publishGuard(t.Context(), "pub", true); err != nil || !strings.Contains(warn, "names no forge") {
+			t.Fatalf("warn %q, err %v", warn, err)
+		}
+	})
 	t.Run("unreadable visibility: refused", func(t *testing.T) {
 		open(forge.Public, true)
 		b := pushBoard(t, ghURL, secret)

@@ -501,6 +501,8 @@ function writing(): boolean {
   return [...el.querySelectorAll('textarea')].some((t) => t.value.trim() !== '');
 }
 const offLive = onLive((e) => {
+  // the security step's entries of this clone move no version of the issue
+  if (e.kind === 'cycle' && e.id === thread.value?.id) return void readCycle();
   if (e.kind !== 'issue' && e.kind !== 'resync') return;
   if (e.id && !props.id.startsWith(e.id) && !e.id.startsWith(props.id)) return;
   if (e.version && e.version === thread.value?.version) return; // what this page shows

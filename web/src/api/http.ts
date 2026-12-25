@@ -21,6 +21,7 @@ export interface Call {
   body?: unknown;
   ifMatch?: string | undefined; // a version, unquoted
   ifNoneMatch?: string | undefined;
+  publish?: boolean | undefined; // a person read a security finding and pressed Publish (X-Git-Board-Publish)
   signal?: AbortSignal | undefined;
   // keep: a GET's answer serves the same GET for this many ms, unless a
   // write or a change event came between (forgetPending): what a page
@@ -69,6 +70,7 @@ async function fetchRaw(method: string, path: string, c: Call): Promise<Raw> {
   }
   if (c.ifMatch) headers['If-Match'] = `"${c.ifMatch}"`;
   if (c.ifNoneMatch) headers['If-None-Match'] = `"${c.ifNoneMatch}"`;
+  if (c.publish) headers['X-Git-Board-Publish'] = '1';
   headers['traceparent'] = traceparent(); // the interaction's trace: the server's spans line up under it
   const init: RequestInit = { method, headers };
   if (method !== 'GET' && method !== 'DELETE') init.body = JSON.stringify(c.body ?? {});

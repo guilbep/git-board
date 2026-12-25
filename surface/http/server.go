@@ -25,6 +25,7 @@ type Server struct {
 	events     broker
 	changes    *changeRing // the issues' changes, numbered (changes.go)
 	seen       seen
+	here       map[string]string // the stamps of this clone's security entries, as last told (events.go, findings)
 	configPath string
 	own        ownConfig // the server's own writes of .git-board.toml
 	gitDir     string
@@ -137,7 +138,7 @@ func (s *Server) Handler() http.Handler {
 	if s.static != nil {
 		mux.Handle("/", static(s.static))
 	}
-	return withLog(s.log, withCORS(withGuard(s.log, s.exposed, s.withBoard(withConditional(mux)))))
+	return withLog(s.log, withCORS(withGuard(s.log, s.exposed, markLoopback(s.withBoard(withConditional(mux))))))
 }
 
 // withBoard holds the board for the request, and makes the request one

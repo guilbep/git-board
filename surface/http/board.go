@@ -63,9 +63,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	Route(mux, "PATCH /api/config", s.patchConfig)
 	// a template's path or URL reads this machine's files or the network:
 	// on loopback alone (initConfig)
-	initMux := http.NewServeMux()
-	Route(initMux, "POST /api/config/init", s.initConfig)
-	mux.Handle("POST /api/config/init", markLoopback(initMux))
+	Route(mux, "POST /api/config/init", s.initConfig)
 
 	Route(mux, "GET /api/datastore", datastore)
 	// what writes a secret, or says where the board goes, answers on
@@ -123,9 +121,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	// update-branch, push-branch and deliver-plan run git in a checkout of this machine
 	// (its hooks too): on loopback alone (cycleAct). The other actions
 	// answer anywhere.
-	actMux := http.NewServeMux()
-	Route(actMux, "POST /api/issues/{id}/cycle/{action}", cycleAct)
-	mux.Handle("POST /api/issues/{id}/cycle/{action}", markLoopback(actMux))
+	Route(mux, "POST /api/issues/{id}/cycle/{action}", cycleAct)
 	Route(mux, "GET /api/cycle", workRows)
 	Route(mux, "GET /api/cycle/setup", cycleSetup)
 	Route(mux, "POST /api/cycle/setup", s.writeCycleSetup)

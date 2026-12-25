@@ -8,9 +8,9 @@ import (
 	"slices"
 
 	"github.com/guilbep/git-board/domain/issues/issuesync"
-	"github.com/guilbep/git-board/tools/ghproject"
-
 	"github.com/guilbep/git-board/obs"
+	"github.com/guilbep/git-board/store/git"
+	"github.com/guilbep/git-board/tools/ghproject"
 )
 
 // The whole sync (git board sync): a git pull from the remote, the forges'
@@ -132,6 +132,9 @@ func (b *Board) SyncWhole(ctx context.Context, w Whole) error {
 				waits, note, err := b.pullCheck(ctx, w.Remote, w.Receive)
 				if w.Sending != nil && !w.Receive && waits.Issues.Send > 0 {
 					w.Sending.Git = &SendingGit{Remote: w.Remote, Visibility: b.remoteVisibility(ctx, w.Remote), Issues: waits.Issues.Send}
+					if g, ok := b.Kernel.Store().(*git.Store); ok {
+						w.Sending.Git.findings, _, _ = b.pushedFindings(ctx, g, w.Remote)
+					}
 				}
 				return note, err
 			}

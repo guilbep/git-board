@@ -83,6 +83,13 @@ type CycleView struct {
 	Threads []CycleThread `json:"threads,omitempty"`
 	// Reviews are each reviewer's last verdict on the whole change.
 	Reviews []CycleReview `json:"reviews,omitempty"`
+	// KeptHere is where the action just done kept what it recorded, and
+	// why; none when it went to the board.
+	KeptHere *KeptHere `json:"kept_here,omitempty"`
+	// Publish is what can be published of the findings that are only in
+	// this clone, as a person reads it before: each finding, and all of the
+	// issue's when that is more.
+	Publish []Publishing `json:"publish,omitempty"`
 }
 
 // SuiteStatus is a suite's verdict at the head; CI marks a where = "ci"
@@ -159,6 +166,12 @@ func (b *Board) cycleRead(ctx context.Context, name, me string, force bool) (Cyc
 		v.Branches = &l
 	}
 	b.placeFindings(ctx, v.Evidence)
+	if err := b.waitingFindings(ctx, th, v.Evidence); err != nil {
+		return CycleView{}, err
+	}
+	if v.Publish, err = b.publishable(ctx, th, v.Evidence); err != nil {
+		return CycleView{}, err
+	}
 	v.Threads, v.Reviews = b.cycleThreads(ctx, th, in.Head), cycleReviews(th, in.Commits)
 	if i := slices.IndexFunc(in.Lanes, func(l cycle.Lane) bool { return l.Branch == in.Branch }); i >= 0 {
 		if !in.Lanes[i].Done { // merged work is not updated
@@ -257,17 +270,32 @@ func (b *Board) statusGate(ctx context.Context, is issues.Issue, from, to string
 	if err != nil {
 		return err
 	}
-	why := cycle.Held(in, from, to, func() (bool, string) {
-		g, err := b.gate(ctx, in.Base, in.Head)
-		if err != nil {
-			return false, err.Error()
+	held := func(in cycle.Input) string {
+		return cycle.Held(in, from, to, func() (bool, string) { return b.provenAt(ctx, in) })
+	}
+	why := held(in)
+	if elsewhere(ctx) {
+		// this clone's findings decide too, and it is not told more
+		if in, err = b.Evidence(withHere(ctx), th, "", b.cachedPRs(), nil); err == nil && held(in) == "" {
+			why = ""
+		} else {
+			why = cmp.Or(why, "it waits for the security step")
 		}
-		return g.Proven, "checks not proven" + at(in.Head) + ": " + g.Reason
-	})
+	}
 	if why == "" {
 		return nil
 	}
 	return &Error{Class: Usage, Code: "gated", Err: fmt.Errorf("the cycle holds the move to %s: %s", to, why)}
+}
+
+// provenAt says whether the base's checks are proven at the head, and why
+// not.
+func (b *Board) provenAt(ctx context.Context, in cycle.Input) (bool, string) {
+	g, err := b.gate(ctx, in.Base, in.Head)
+	if err != nil {
+		return false, err.Error()
+	}
+	return g.Proven, "checks not proven" + at(in.Head) + ": " + g.Reason
 }
 
 // suites are the verdicts of the suites the base declares at commit, by
@@ -362,7 +390,13 @@ func (b *Board) Work(ctx context.Context, me string, team bool) (work.Groups, er
 	if err != nil {
 		return work.Groups{}, err
 	}
-	return work.Group(rows, m.Login, team), nil
+	g := work.Group(rows, m.Login, team)
+	if !elsewhere(ctx) && b.stages().Lists(cycle.Security) {
+		if _, err := b.hereFindings().Stamps(ctx); err != nil {
+			g.Problem = err.Error()
+		}
+	}
+	return g, nil
 }
 
 // cachedPRs are the PRs as last read, asking the forge nothing: the Work

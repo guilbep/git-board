@@ -88,7 +88,7 @@ that gives the CLI its exit code.
 | `not-found` | 404 | NotFound | 3 | no such issue, comment, person or route, or a prefix naming several |
 | `experimental` | 404 | Off | 1 | a feature behind `[experimental]` that is off |
 | `no-identity` | 409 | NoMe | 4 | no one chosen to write as |
-| `changed` | 409 | Changed | 5 | a comment's text changed since the edit started (its `base`) |
+| `changed` | 409 | Changed | 5 | a comment's text changed since the edit started (its `base`); the security findings changed since they were shown (`publish-findings`) |
 | `stale` | 412 | Stale | 5 | `If-Match` names a version the entity has moved from |
 | `busy` | 409 | Busy | 1 | a sync, a copy or a release runs; try again |
 | `ask` | 409 | | | a sync's `confirm` names a summary that no longer holds: nothing was sent, ask for a new one (31) |
@@ -108,6 +108,9 @@ machine (`localhost`, `127.0.0.1`, `[::1]`, or what `--addr` exposes).
 A write's `Origin`, when sent, must be this server's own (or the dev
 server's, `localhost:9000`). Both answer 403 `forbidden`, and are logged
 as warnings. Clients without an `Origin` (curl, scripts) are the user's.
+For the security findings kept in the clone, a request with `Forwarded`,
+`X-Forwarded-For` or `X-Real-Ip` counts as another machine's, as a proxy
+sent it. A tunnel that adds no header is not seen.
 
 **The code gate** (ADR 0013, Amendment 2026-11-05). Reaching the port
 writes the board; it must not run code as the user. A request that makes
@@ -360,7 +363,7 @@ page and the Start page download it.
 | | Route | Request | Response |
 |---|---|---|---|
 | 30 | `GET /api/sync` | | `{forges, remotes, run}` |
-| 60 | `GET /api/state` | | the board's state, as `git board state --json` |
+| 60 | `GET /api/state` | | the board's state, as `git board state --json`. `findings_here` lists the issues with security findings that are only in this clone, `[{issue, number, findings, notes, gone, problem}]` (`notes`, the answers and looks there about findings of the board), left out for none and for a request from another machine |
 | 31 | `POST /api/sync` | `{scope, way, forges, remote, dry_run, allow_create, only, issue, confirm, yes}` | 202, the run |
 | 67 | `DELETE /api/sync` | | 202; 409 `busy` when no run of this server's runs |
 | 32 | `POST /api/remotes/{name}/{action}?quiet=` | `action`: `fetch`, `pull`, `push` | `{remote, action, note, issues, people, releases}` |
@@ -433,7 +436,12 @@ and `held`, the creations that wait for `allow_create`. `unknown` says why
 the server can't list what it sends, on a board kept outside plain git: a
 confirm then sends all. `words` is the same for a person, as `git board
 sync` prints it: `{places, left, git, question}`, a place being `{where,
-readers, says, writes, more, note}`.
+readers, says, writes, more, note}`. `says` warns of the security findings
+among the comments, when others than the team can read the place.
+
+A security finding in the board that nobody published is not sent to a forge
+that is not private, whatever `confirm` or `yes` says. A step of the run
+says it, `what: "findings"`, with its `line`; `unsent` does not count it.
 
 A summary's `id` is random, and good once. The server keeps the last eight,
 in memory. It drops them when the board opens again (another datastore,
@@ -579,7 +587,7 @@ Until then they answer 404 `not-found`.
 | 47 | `POST /api/releases/{tag}/comments` | `{body}`: a comment on its record (built) |
 | 48 | `POST /api/environments/{env}/deploy` | `{tag}` (none: the trunk's head, to the followed environment); a rollback is a deploy of an older tag with `reason`; 202, the job (built) |
 | 69 | `GET /api/deployments` | what Argo CD says of each overlay, `{configured, problem, targets: [{env, target, app, sync, health, behind}]}`: read-only, from the server of `[release] argocd` with the token of `ARGOCD_AUTH_TOKEN`, sent only when `ARGOCD_SERVER` names that server; a server not reached is `problem`, never an error (built) |
-| 49 | `GET /api/issues/{id}/cycle` | the cycle (experimental): its step, gate and evidence (branches, plan, tests, PRs), and the environments, as one read (built); its list, `GET /api/cycle` (`who`: `me`, `team`), is the Work page's `{needs, waiting}` (built) |
+| 49 | `GET /api/issues/{id}/cycle` | the cycle (experimental): its step, gate and evidence (branches, plan, tests, PRs), and the environments, as one read (built); its list, `GET /api/cycle` (`who`: `me`, `team`), is the Work page's `{needs, waiting}` (built). A row whose security findings don't read has a `problem`, and its step is not known; the `problem` beside the groups says why no issue's findings read |
 | 50 | `POST /api/issues/{id}/cycle/{action}` | a step's action: the risk, a status move, approve the plan, the spec's verdict, review and resolve, open, edit or merge a pull, verify, check, sign off (built; below) |
 | 51 | `GET /api/insights` | `field`, `days`, `view`: flow, throughput, cycle time, burn-up, as `insights --json` (built); `sprint` (`@current` or a slug): `{sprint, title, markdown}`, its report |
 | 52 | `GET /api/github-project` | the GitHub Project bridge: its last check or run, a whole sync's Project step, and where each field lives (*built*) |
@@ -659,8 +667,25 @@ whole change, `[{state, by, agent, at, commit, body, after, on_branch}]`:
 With the security step in the list, `evidence.security` is `{looks: [{by,
 agent, commit, at, body}], findings: [{id, severity, state, text, path,
 line, commit, by, agent, at, head_line, changed, settled_by, settled_agent,
-settled_at, why}]}`, and `security_left` says what the step still waits for,
-left out for nothing.
+settled_at, why, only_here}]}`, and `security_left` says what the step still
+waits for, left out for nothing. `only_here`, on a finding or a look, says
+that it is kept in this clone and not in the board (ADR 0025). A request
+from another machine is told none of those, and its `security_left` says
+only what the board holds: its merge is refused all the same.
+
+`waits`, on a finding in the board that nobody published, is a sentence: a
+sync holds it back, and from which forges. It is there when a sync sends to
+a forge. No forge is asked who reads it, so it is there for a private one
+too, and says so. `answer_here` says that a finding is in the board, and
+what became of it in this clone alone.
+
+`publish` is what can be published of the findings that wait for a person,
+those `only_here`, and those with `waits` or `answer_here`, each and then all of them: `[{finding, question, open, warnings, entries: [{by, at, text,
+also}], shown}]`. The words are those of the terminal, `finding` is left out
+for all of them, and `open` says that one is not fixed yet. `kept_here`,
+`{path, why, says}`, is in the answer to an action that kept what it
+recorded in this clone: the file, each reason, and the reasons as a
+sentence.
 
 **The PRs** are read through the forge layer (`forge.Puller`: GitHub's
 GraphQL and REST, GitLab's merge requests) on origin's forge, with the
@@ -686,9 +711,10 @@ action reads. It answers the read (49) after it, and its `ETag`.
 | `ready-for-review` | | the status to in-review, when the signed check results at the head prove it (ADR 0001; `invalid` with the reason when not) |
 | `review` | `{state: APPROVE, REQUEST_CHANGES or COMMENT, body}`, or a line comment `{path, line, side: old or new, body}`, or a reply `{reply_to, body}`; `commit` (the head by default; none without a branch) | a comment with `review:*` metadata, `review:pr` the PR's, which the sync mirrors |
 | `resolve` | `{comment, resolved}` | `review:resolved` on a thread's first line comment |
-| `security-finding` | `{severity: high, medium or low, body, path, line}`; `commit` | a finding of the security step (`security:severity`, `security:path`, `security:line`, `security:commit`). `path` and `line` are optional. Without the step in `[cycle] steps`, this and the next two are `invalid` |
+| `security-finding` | `{severity: high, medium or low, body, path, line}`; `commit` | a finding of the security step (`security:severity`, `security:path`, `security:line`, `security:commit`). `path` and `line` are optional. Without the step in `[cycle] steps`, this and the next two are `invalid`. It is a comment when every place the board can go to is private, else an entry in this clone (`kept_here`). From another machine, this and the next two are `forbidden` |
 | `settle-finding` | `{comment, state: fixed, accepted or open, body}` | what became of a finding (`security:of`, `security:state`, `security:why`). `accepted` needs a reason, is by the `security` role, and a person's as a sign-off is |
 | `security-look` | `{body}`; `commit` | the branch looked at for security problems (`security:look`), by the `security` role. `forbidden` to an agent that wrote one of its commits |
+| `publish-findings` | `{shown, comment}` | the findings that wait for a person, marked `security:published`; those kept in this clone are made comments with their author and date: the one `comment` names with its answers, or all. `shown` is the `publish` entry's: when the findings changed since, 409 `changed` and nothing is written. `forbidden` to an agent, from another machine, and without `X-Git-Board-Publish`, which the page's Publish button alone sends: a guard against accidents, not a proof |
 | `open-pull` | `{branch}` | a pull request from one of the issue's branches on origin into its base, titled from the issue, `Refs: <number>` |
 | `edit-pull` | `{number, title, body}` | one of the issue's PRs' title and description |
 | `merge` | `{number, sha}` | merges it with a merge commit if its head is still `sha`. `invalid` while the security step waits for something at `sha` |
@@ -771,6 +797,7 @@ data: {"kind":"issue","id":"a9f3…","version":"5c1e…","by":"k3j2h1"}
 |---|---|---|
 | `issue` | an issue was written (a delete too: a tombstone is a version), here or by anyone else (a command, a fetch, a sync) | the issue, with its `version`; none when its ref is gone; `cursor`, the changes' after it (65) |
 | `person` | a person was written | the person |
+| `cycle` | what this clone keeps of an issue's security step changed (a finding, an answer, a look, a publish). Told only to the pages of this machine: no version of the issue moves | the issue |
 | `config` | `.git-board.toml` changed | |
 | `config-error` | `.git-board.toml` was edited by hand and does not open: the board keeps the last file that opened, and `error` says why | |
 | `me` | who writes, or `board.avatars`, changed | |

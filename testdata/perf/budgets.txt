@@ -85,3 +85,5 @@
 5k/web/InteractionPostCommentWorst    100ms   (72 ms)
 5k/web/InteractionAskWhatASyncSendsDesk  80ms   Sync clicked to its question, the look answered at once: two requests in turn (60 ms there: a slow machine)
 5k/web/InteractionAskWhatASyncSendsWorst 200ms  (138 ms, the same machine)
+5k/web/InteractionPublishAFindingDesk   50ms    Publish clicked to the finding published, answered at once (36 ms)
+5k/web/InteractionPublishAFindingWorst  200ms   (177 ms: one round trip, then the comments)

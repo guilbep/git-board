@@ -104,6 +104,8 @@ A write on a forge can email everyone who watches the project, and on a public p
 
 With nothing to send, there is no box: the sync runs at once. When the box waited too long, or another tab used the same summary, Send sends nothing and the box comes back with what the sync sends now. A board kept outside plain git can't be looked at first, and the box says so. The command line [asks the same](cli.md#sync-git-the-forges-the-github-project), in the same words.
 
+**Security findings.** On a public repository a finding stays in your clone, so a sync does not see it ([where a finding is kept](configuration.md#the-security-step)). Once a person published it, it goes, and the box says "1 security finding among them: everyone who can read it there will read what is wrong". A finding that the board has from before, and that nobody published, does not go to a forge that is not private. The sync says "2 security findings in the board wait", why, and on which issues. This holds with `--yes` too. The git push is not held: it sends them, and says "This push sends 2 security findings, and everyone can read origin."
+
 ## One issue
 
 In the header of an issue, the icon of each forge opens a box. The box lists each forge the issue is on, and the changes that did not reach a forge yet. You can sync this one issue from there:

@@ -180,6 +180,7 @@ func inverse(me, id kernel.ID, log []kernel.Entry, force bool, whom func(kernel.
 		var d struct {
 			Title, Body, Target, Status string
 			Add, Remove                 []string
+			Meta                        map[string]string
 		}
 		_ = json.Unmarshal(e.Data, &d)
 		switch e.Kind {
@@ -229,6 +230,10 @@ func inverse(me, id kernel.ID, log []kernel.Entry, force bool, whom func(kernel.
 				u.What = append(u.What, what+" back to its previous version")
 			}
 		case "comment":
+			if d.Meta["security:published"] != "" {
+				// its text is nowhere else by now, and an open one holds the merge
+				return nil, u, fmt.Errorf("%w: your last change here is a published security finding, or a comment about one, and it stays. Say on the finding that it is fixed, or accept it", ErrCantUndo)
+			}
 			if slices.ContainsFunc(now.Comments, func(c Comment) bool { return c.ID == e.ID }) {
 				ops = append(ops, op("delete", me, map[string]any{"target": string(e.ID)}))
 				u.What = append(u.What, "comment "+shortRef(string(e.ID))+" deleted")

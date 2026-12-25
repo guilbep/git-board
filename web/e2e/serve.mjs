@@ -159,7 +159,8 @@ function fakeGitHub(of) {
       }
       const m = /^\/repos\/([^/]+)\/([^/]+)$/.exec(url);
       if (!m) return res.writeHead(404).end('{"message":"Not Found"}');
-      res.end(JSON.stringify({ id: 1, full_name: `${m[1]}/${m[2]}`, private: false }));
+      if (s && req.method === 'PATCH') s.private = json.private; // a repository that turns public (cycle.spec.ts)
+      res.end(JSON.stringify({ id: 1, full_name: `${m[1]}/${m[2]}`, private: !!s?.private }));
     });
   });
 }

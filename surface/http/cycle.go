@@ -39,8 +39,9 @@ type actReq struct {
 	ID       string `path:"id"`
 	Action   string `path:"action"`
 	IfMatch  string `header:"If-Match"`
-	Agent    string `json:"agent"` // the agent that acts for the person, any action: its role
-	Model    string `json:"model"` // and its model
+	Publish  string `header:"X-Git-Board-Publish"` // publish-findings: sent by the page's own button
+	Agent    string `json:"agent"`                 // the agent that acts for the person, any action: its role
+	Model    string `json:"model"`                 // and its model
 	Risk     string `json:"risk"`
 	Verdict  string `json:"verdict"`
 	On       string `json:"on"`
@@ -62,6 +63,7 @@ type actReq struct {
 	Title    string `json:"title"`
 	SHA      string `json:"sha"`
 	Check    string `json:"check"`
+	Shown    string `json:"shown"`
 }
 
 // cycleAct is route 50: the issue's writes compare-and-swap from the
@@ -77,9 +79,14 @@ func cycleAct(ctx context.Context, r actReq) (Reply, error) {
 	if (r.Action == "update-branch" || r.Action == "push-branch" || r.Action == "deliver-plan") && !fromLoopback(ctx) {
 		return Reply{}, forbidden(errors.New("this action runs git in a checkout of the server's machine: it answers on localhost only"))
 	}
+	if r.Action == "publish-findings" && (!fromLoopback(ctx) || r.Publish == "") {
+		// the header is the page's button's: X-Git-Board-Client is no proof of
+		// a page, as other programs send it (contrib/board-agents)
+		return Reply{}, forbidden(errors.New("a person publishes a security finding, on the page or in a terminal of the machine that holds the clone"))
+	}
 	v, err := board(ctx).Act(withPlanRender(ctx), app.CycleAct{Name: id, Action: r.Action, Agent: r.Agent, Model: r.Model, Risk: r.Risk, Verdict: r.Verdict, On: r.On, Body: r.Body,
 		Output: r.Output, Commit: r.Commit, Index: r.Index, Why: r.Why, Severity: r.Severity, State: r.State, Path: r.Path, Line: r.Line, Side: r.Side,
-		ReplyTo: r.ReplyTo, Comment: r.Comment, Resolved: r.Resolved, Branch: r.Branch, Number: r.Number, Title: r.Title, SHA: r.SHA, Check: r.Check})
+		ReplyTo: r.ReplyTo, Comment: r.Comment, Resolved: r.Resolved, Branch: r.Branch, Number: r.Number, Title: r.Title, SHA: r.SHA, Check: r.Check, Shown: r.Shown})
 	if err != nil {
 		return Reply{}, err
 	}

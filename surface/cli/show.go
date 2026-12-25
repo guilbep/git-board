@@ -12,6 +12,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/guilbep/git-board/app"
 	"github.com/guilbep/git-board/domain/issues"
 	"github.com/guilbep/git-board/domain/people"
 )
@@ -73,6 +74,15 @@ func newShow() *cobra.Command {
 				writeThreadMarkdown(out, th, b.issues.Schema, !noComments)
 			default:
 				writeThread(out, th, b.issues.Schema, !noComments)
+				if then.IsZero() {
+					n, notes, err := b.FindingsOnlyHere(ctx, th)
+					if err != nil { // the issue shows all the same
+						fmt.Fprintf(cmd.ErrOrStderr(), "warning: %v\n", err)
+					}
+					if n+notes > 0 {
+						fmt.Fprintf(out, "\n%s (git board cycle %s)\n", app.OnlyHereWords(n, notes), shortID(th.ID))
+					}
+				}
 			}
 			return nil
 		},

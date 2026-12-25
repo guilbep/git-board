@@ -32,6 +32,8 @@ type Event struct {
 	Tallies []Tally `json:"tallies,omitempty"` // progress: the run's tallies so far
 	Error   string  `json:"error,omitempty"`   // config-error: why the file edited by hand does not open
 	Cursor  string  `json:"cursor,omitempty"`  // issue: the changes' cursor after it (GET /api/changes)
+
+	here bool // told to the pages on this machine alone
 }
 
 // subBuffer is how many events a page may fall behind before it is
@@ -40,21 +42,21 @@ const subBuffer = 64
 
 type broker struct {
 	mu   sync.Mutex
-	subs map[chan []byte]bool
+	subs map[chan []byte]bool // true: the page is on this machine
 }
 
-func (b *broker) subscribe() (<-chan []byte, func()) {
+func (b *broker) subscribe(here bool) (<-chan []byte, func()) {
 	ch := make(chan []byte, subBuffer)
 	b.mu.Lock()
 	if b.subs == nil {
 		b.subs = map[chan []byte]bool{}
 	}
-	b.subs[ch] = true
+	b.subs[ch] = here
 	b.mu.Unlock()
 	return ch, func() {
 		b.mu.Lock()
 		defer b.mu.Unlock()
-		if b.subs[ch] {
+		if _, ok := b.subs[ch]; ok {
 			delete(b.subs, ch)
 			close(ch)
 		}
@@ -68,11 +70,16 @@ func (b *broker) listened() bool {
 	return len(b.subs) > 0
 }
 
+// publish sends e to every page; one about this clone's own entries, to
+// the pages on this machine.
 func (b *broker) publish(e Event) {
 	data, _ := json.Marshal(e)
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	for ch := range b.subs {
+	for ch, here := range b.subs {
+		if e.here && !here {
+			continue
+		}
 		select {
 		case ch <- data:
 		default: // too slow: dropped, it reconnects
@@ -104,7 +111,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("X-Accel-Buffering", "no") // a proxy in front must not hold the stream
-	ch, cancel := s.events.subscribe()
+	ch, cancel := s.events.subscribe(fromLoopback(r.Context()))
 	defer cancel()
 	fmt.Fprint(w, "retry: 3000\n\n")
 	fl.Flush()
@@ -183,6 +190,7 @@ var watchedKinds = []string{"issue", "person"}
 // changed file opens the board again: its config, its schema.
 func (s *Server) watch(ctx context.Context, interval time.Duration) {
 	s.heads(ctx, false)
+	s.findings(ctx, false)
 	s.own.mu.Lock()
 	s.own.sum = s.fileSum()
 	s.own.mu.Unlock()
@@ -209,6 +217,7 @@ func (s *Server) watch(ctx context.Context, interval time.Duration) {
 		// first (refsStamp's way) if many boards serve idle pages
 		if s.events.listened() {
 			s.heads(ctx, true)
+			s.findings(ctx, true)
 		}
 	}
 }
@@ -265,6 +274,35 @@ func (s *Server) heads(ctx context.Context, tell bool) {
 	for _, k := range gone {
 		kind, id, _ := cut(k, "/")
 		s.publish(ctx, Event{Kind: kind, ID: id})
+	}
+}
+
+// findings tells the pages of this machine which issues' security entries
+// of this clone moved, whoever wrote them: they read the cycle again.
+// Without tell, it takes them as told: the start. The watcher alone calls
+// it.
+func (s *Server) findings(ctx context.Context, tell bool) {
+	h := s.boards.get()
+	defer s.boards.release(h)
+	now, err := h.b.HereStamps(ctx)
+	if err != nil {
+		s.log.Debug("reading the stamps of the security findings", "error", err)
+		return
+	}
+	was := s.here
+	s.here = now
+	if !tell {
+		return
+	}
+	for id := range now {
+		if was[id] != now[id] {
+			s.publish(ctx, Event{Kind: "cycle", ID: id, here: true})
+		}
+	}
+	for id := range was {
+		if _, ok := now[id]; !ok {
+			s.publish(ctx, Event{Kind: "cycle", ID: id, here: true})
+		}
 	}
 }
 

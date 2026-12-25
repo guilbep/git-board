@@ -47,7 +47,7 @@ func (b *Board) keptCode(ctx context.Context) *branches.Ancestry {
 }
 
 // CodeStamp names where the branches are (refsStamp), and the PRs read
-// (PullCache's generation): what the Work page's rows read beside the
+// (PullCache's generation), and the security entries of this clone: what the Work page's rows read beside the
 // board; "" when it can't be told.
 func (b *Board) CodeStamp(ctx context.Context) string {
 	common := b.forges.commonDir(ctx, b.Dir)
@@ -58,7 +58,11 @@ func (b *Board) CodeStamp(ctx context.Context) string {
 	if b.PRs != nil {
 		gen = b.PRs.Gen()
 	}
-	return fmt.Sprintf("%s\nprs %d", refsStamp(common), gen)
+	here, ok := b.hereStamp(ctx)
+	if !ok {
+		return ""
+	}
+	return fmt.Sprintf("%s\nprs %d\n%s", refsStamp(common), gen, here)
 }
 
 // refsStamp names where the branches are, from the files git keeps them
@@ -106,18 +110,19 @@ func (b *Board) EvidenceIn(ctx context.Context, anc *branches.Ancestry, th issue
 	// what the person git-board writes as wrote is the viewer's, with or
 	// without a login (--me names the viewer)
 	v := issues.InboxMe{ID: string(b.Issues.Me), Login: me}
-	var options []string
-	if cfg.Schema != nil {
-		options = cfg.Schema.Fields["status"].Options
-	}
 	src := cycle.Sources{
-		Stages: cfg.Cycle.Stages(options),
+		Stages: b.stages(),
 		Kind:   branches.Kind(cfg.Branches, th.AllLabels()),
 		Me:     v,
 		Base:   start,
 		Repo:   repo{ctx, anc.Repo()}, // its reads kept with the branches'
 		Pulls:  pulls,
 		Render: render,
+	}
+	if src.Stages.Lists(cycle.Security) {
+		if src.Here, err = b.hereEvents(ctx, th.ID); err != nil {
+			return cycle.Input{}, err
+		}
 	}
 	for _, br := range linked {
 		src.Branches = append(src.Branches, cycle.Branch{Name: br.Name, Remote: br.Remote, Head: br.LastCommit.SHA, At: br.LastCommit.Date,
@@ -128,6 +133,15 @@ func (b *Board) EvidenceIn(ctx context.Context, anc *branches.Ancestry, th issue
 		in.Solo = b.solo(ctx)
 	}
 	return in, err
+}
+
+// stages are the cycle's, from the settings.
+func (b *Board) stages() cycle.Stages {
+	var options []string
+	if b.Config.Schema != nil {
+		options = b.Config.Schema.Fields["status"].Options
+	}
+	return b.Config.Cycle.Stages(options)
 }
 
 // solo says the board has one person (its people, git-bug's identities,

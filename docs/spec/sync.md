@@ -561,6 +561,24 @@ deleted in git-board closes its forge copies.
   `publish-private` is set. Between two internal projects, nothing goes
   either. The cost, if that's too strict: private to internal needs
   `publish-private`.
+- **A security finding that nobody published goes to a private project
+  only** ([ADR 0025](../adr/0025-security-findings-stay-in-the-clone.md)).
+  A comment with `security:severity` and without `security:published` is
+  not sent to a public or an internal project. An answer to it
+  (`security:of`) and a reply to it wait with it, and so do the looks
+  (`security:look`) of an issue that has one. A new text of one that is
+  there already waits too. `publish-private` and `--yes` do not lift it:
+  `publish-findings` does, as it sets the mark. The run counts them for
+  each project, apart from the changes made since its summary. A finding
+  kept in the clone is no comment, and no sync sees it. The page and `git
+  board cycle` say of a finding that it waits when the settings have a forge
+  that a sync sends to. They ask no forge who reads it, and say so: "unless
+  the forge is private".
+- **A push of the board is not held by such a finding: it warns.** It reads
+  the issues that differ from this clone's copy of the remote's board, and
+  counts the findings that the copy lacks. With one, it asks who reads the
+  remote, and says "This push sends 1 security finding, and everyone can
+  read origin."
 - **A git remote is a destination too.** `git board push`, Sync's git
   step and `push --prune` send all of `refs/board/*`, so the rule applies
   to the whole push: when the board holds a sync entity, the forge behind

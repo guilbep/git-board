@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -360,6 +361,17 @@ func TestRemoteVisibility(t *testing.T) {
 	for _, u := range []string{"https://github.com/acme/secret.git", "https://example.com/mirror.git"} {
 		if _, err := gitRun(t.Context(), b.Dir, "remote", "set-url", "--add", "--push", "pub", u); err != nil {
 			t.Fatal(err)
+		}
+	}
+	folder := filepath.Join(t.TempDir(), "public.git")
+	for name, u := range map[string]string{"dir": folder, "file": "file://" + folder, "bad": "https://git.example.org/a%zz.git"} {
+		for _, args := range [][]string{{"remote", "add", name, "https://github.com/acme/secret.git"}, {"remote", "set-url", "--add", "--push", name, "https://github.com/acme/secret.git"}, {"remote", "set-url", "--add", "--push", name, u}} {
+			if _, err := gitRun(t.Context(), b.Dir, args...); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if v := b.remoteVisibility(t.Context(), name); v != "" {
+			t.Errorf("a private forge and %s: %q", u, v)
 		}
 	}
 	if v := b.remoteVisibility(t.Context(), "pub"); v != "" {

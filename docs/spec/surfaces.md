@@ -47,6 +47,7 @@ In a cell, **missing** is work to do. **None** is a choice, with its reason.
 | Feature | Page | Command | Terminal UI |
 |---|---|---|---|
 | The step of an issue, and each action | `GET /api/issues/{id}/cycle`, `POST /api/issues/{id}/cycle/{action}` | `cycle` | `y` |
+| Publish a security finding, kept in this clone or held back by a sync | `POST /api/issues/{id}/cycle/{action}` | `cycle` | |
 | Set up the checks, and who signs | `GET /api/cycle/setup`, `POST /api/cycle/setup`, `POST /api/cycle/signers`, `DELETE /api/cycle/signers` | `cycle setup`, `cycle signers` | |
 | Run the checks and suites | `POST /api/issues/{id}/tests/run` | `verify` | |
 | The changes of the issue's branch | `GET /api/issues/{id}/cycle/changes`, `GET /api/issues/{id}/cycle/changes/file` | none: `git diff` shows them, and `cycle` names the branch | |

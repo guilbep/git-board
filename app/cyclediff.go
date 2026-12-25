@@ -124,10 +124,20 @@ func (b *Board) changeRange(ctx context.Context, id, commit, since string) (Chan
 		i := slices.IndexFunc(th.Events, func(e issues.Event) bool {
 			return sha.MatchString(since) && strings.HasPrefix(readAt(e), since)
 		})
-		if i < 0 {
+		full := ""
+		if i >= 0 {
+			full = readAt(th.Events[i])
+		} else if w := in.Security; w != nil && sha.MatchString(since) { // a look kept in this clone
+			for _, l := range w.Looks {
+				if l.Here && strings.HasPrefix(l.Commit, since) {
+					full = l.Commit
+					break
+				}
+			}
+		}
+		if full == "" {
 			return Changes{}, usagef("since %q: the commit of one of the issue's reviews or security looks", since)
 		}
-		full := readAt(th.Events[i])
 		if !b.hasCommit(ctx, full) {
 			return Changes{}, &Error{Class: NotFound, Err: fmt.Errorf("the commit that review read, %s, is not here any more: the branch was written again", full[:7])}
 		}

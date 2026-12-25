@@ -29,7 +29,7 @@ import (
 // CycleActions are the actions, as route 50 names them.
 var CycleActions = []string{
 	"no-criteria", "spec-verdict", "set-risk", "move-ready", "approve-plan", "return-plan", "start",
-	"ready-for-review", "review", "resolve", "security-finding", "settle-finding", "security-look", "to-validation", "verify", "check", "signoff", "send-back",
+	"ready-for-review", "review", "resolve", "security-finding", "settle-finding", "security-look", "publish-findings", "to-validation", "verify", "check", "signoff", "send-back",
 	"open-pull", "edit-pull", "merge", "refresh", "update-branch", "push-branch", "deliver-plan", "rerun-check",
 }
 
@@ -63,7 +63,8 @@ type CycleAct struct {
 	Line     int    // review: its line
 	Side     string // review: old or new
 	ReplyTo  string // review: the line comment answered
-	Comment  string // resolve: the thread's first comment; settle-finding: the finding
+	Comment  string // resolve: the thread's first comment; settle-finding: the finding; publish-findings: the one, or none for all
+	Shown    string // publish-findings: what the person read (Publishing.Shown)
 	Resolved bool   // resolve: true resolves, false reopens
 	Branch   string // open-pull: the issue's branch on origin
 	Number   int    // edit-pull, merge: the PR
@@ -103,6 +104,9 @@ func (b *Board) Act(ctx context.Context, a CycleAct) (CycleView, error) {
 	if _, err := cycle.NewAgent(a.Agent, a.Model); err != nil {
 		return CycleView{}, usagef("%v", err)
 	}
+	if a.Action == "publish-findings" {
+		return b.publishFindings(ctx, a)
+	}
 	if a.Action == "refresh" {
 		return b.cycleRead(ctx, a.Name, a.Me, true)
 	}
@@ -124,15 +128,21 @@ func (b *Board) Act(ctx context.Context, a CycleAct) (CycleView, error) {
 				return CycleView{}, err
 			}
 			// at the commit merged: another branch's PR may be the one asked
-			if why := cycle.SecurityLeft(cur.Evidence, cmp.Or(a.SHA, cur.Evidence.Head)); why != "" {
-				return CycleView{}, errUnproven("the merge waits for the security step: %s", why)
+			if err := b.securityDone(ctx, cur, cmp.Or(a.SHA, cur.Evidence.Head)); err != nil {
+				return CycleView{}, fmt.Errorf("the merge %w", err)
 			}
 		}
 		err = b.pullAct(ctx, cur, a)
 	case "review", "resolve":
 		err = b.review(ctx, cur, a)
 	case "security-finding", "settle-finding", "security-look":
-		err = b.securityAct(ctx, cur, a)
+		kept, err := b.securityAct(ctx, cur, a)
+		if err != nil {
+			return CycleView{}, err
+		}
+		v, err := b.Cycle(ctx, id, a.Me)
+		v.KeptHere = kept
+		return v, err
 	default:
 		err = b.gateAct(ctx, cur, a)
 	}
@@ -338,8 +348,10 @@ func (b *Board) gateAct(ctx context.Context, cur CycleView, a CycleAct) error {
 		if err := b.signoffProof(ctx, ev, a.Why); err != nil {
 			return err
 		}
-		if cur.SecurityLeft != "" && strings.TrimSpace(a.Why) == "" {
-			return errUnproven("%s; sign off with a reason to override", cur.SecurityLeft)
+		if strings.TrimSpace(a.Why) == "" {
+			if err := b.securityDone(ctx, cur, ev.Head); err != nil {
+				return errUnproven("the sign-off %w; sign off with a reason to override. The reason goes to the board: do not describe the finding", err)
+			}
 		}
 		// every criterion checked, or a reason: as a run is asked for
 		if n := unchecked(ev); n > 0 && strings.TrimSpace(a.Why) == "" {

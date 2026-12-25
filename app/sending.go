@@ -63,8 +63,10 @@ type SendingForge struct {
 	Writes     []SendingWrite   `json:"writes"` // the first maxSendingWrites
 	Held       int              `json:"held"`   // creations that wait for --allow-create
 
-	key    string
-	writes int // how many, those past maxSendingWrites too
+	key      string
+	findings int    // the security findings among the comments posted
+	unsaid   string // what of the board's findings waits: findingRule.says
+	writes   int    // how many, those past maxSendingWrites too
 }
 
 // SendingLeft is a forge a run left out, or a step of a sync that failed,
@@ -111,6 +113,8 @@ type SendingGit struct {
 	Remote     string           `json:"remote"`
 	Visibility forge.Visibility `json:"visibility"`
 	Issues     int              `json:"issues"`
+
+	findings int // the security findings among their comments
 }
 
 // NewSending is an empty summary, for a check to fill.
@@ -195,6 +199,19 @@ func (s *Sending) hold(key string, n int) {
 	}
 }
 
+// keeps records what the check held off each forge: the findings nobody
+// published.
+func (s *Sending) keeps(r *findingRule) {
+	if s == nil {
+		return
+	}
+	for key := range r.held {
+		if !s.unread[key] {
+			s.forge(key).unsaid, _ = r.says(key)
+		}
+	}
+}
+
 // heldOn says the summary showed a forge's creations as waiting for
 // consent, all of them.
 func (s *Sending) heldOn(key string) bool {
@@ -237,6 +254,9 @@ func (s *Sending) wrote(w issuesync.Write) {
 		s.counted[on] = true
 	case issuesync.WriteComment, issuesync.WriteNote:
 		f.Counts.CommentsPosted++
+		if w.Meta["security:severity"] != "" {
+			f.findings++
+		}
 	case issuesync.WriteEdit:
 		f.Counts.CommentsEdited++
 	default:

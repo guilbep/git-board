@@ -54,7 +54,7 @@ func TestRunChecks(t *testing.T) {
 		t.Fatalf("no key: %+v", e)
 	}
 	gitRun(t, dir, "config", "user.signingkey", key)
-	events, stop := a.s.events.subscribe()
+	events, stop := a.s.events.subscribe(true)
 	defer stop()
 	res := want[checksRes](t, a.do("POST", path, map[string]any{}), 202)
 	if res.Commit != head || strings.Join(res.Running, ",") != "bad,good" {

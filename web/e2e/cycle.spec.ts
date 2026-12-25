@@ -6,7 +6,7 @@ import { expect, test } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { errors, identity, issue, showAll } from './board';
+import { errors, identity, issue, setPrivate, showAll } from './board';
 
 const repo = () => join(process.env.E2E_DIR ?? '', 'repo');
 const git = (...args: string[]) =>
@@ -280,6 +280,20 @@ test('the Security step: added in Settings, a finding, a look, and the merge tha
     await add.getByRole('button', { name: 'Add the finding' }).click();
     const found = panel.getByRole('list', { name: 'The findings' }).getByRole('listitem');
     await expect(found).toContainText('High, open, x_test.go:1');
+    // everyone can read this origin, so the finding stays in this clone, and no comment has it
+    await expect(found.getByTestId('only-here')).toHaveText('Only in this clone. Your team does not see it.');
+    await expect(panel.getByTestId('kept-here')).toContainText('Kept only in this clone, because origin is public. If the clone is deleted, the finding is lost.');
+    await expect(panel.getByTestId('kept-here')).toContainText('/board/security/');
+    await expect(panel.getByText('Others can merge without seeing this.')).toBeVisible();
+    const comments = async () => JSON.stringify(((await (await request.get(`/api/issues/${made.id}`)).json()) as { events: unknown }).events);
+    expect(await comments()).not.toContain('The package is empty.');
+    // a refused one keeps the text typed
+    await page.route('**/cycle/security-finding', (r) => r.fulfill({ status: 500, json: { error: { code: 'internal', message: 'the disk is full' } } }), { times: 1 });
+    await add.getByLabel('What is wrong').fill('A second one.');
+    await add.getByRole('button', { name: 'Add the finding' }).click();
+    await expect(panel.getByText('the disk is full')).toBeVisible();
+    await expect(add.getByLabel('What is wrong')).toHaveValue('A second one.');
+    await add.getByLabel('What is wrong').fill('');
     await found.getByRole('button', { name: 'x_test.go:1' }).click();
     await expect(panel.getByRole('region', { name: 'The diff of x_test.go' })).toContainText('package x');
     const look = panel.getByRole('form', { name: 'A security look' });
@@ -293,6 +307,15 @@ test('the Security step: added in Settings, a finding, a look, and the merge tha
     await expect(found).toContainText('High, accepted');
     await expect(panel.getByTestId('security-left')).toHaveText('Nothing left to do here.');
     await expect(panel.getByTestId('cycle-waits')).toContainText('merge the branch');
+
+    // the Start page counts it, and names its issue
+    const start = await page.context().newPage();
+    await start.goto('/#/start');
+    await expect(start.getByTestId('findings-here')).toContainText('1 security finding is only in this clone. If the clone goes, they go:');
+    await start.getByTestId('findings-here').getByRole('link').click();
+    await expect(start).toHaveURL(new RegExp(made.id));
+    await start.close();
+
     await page.setViewportSize({ width: 360, height: 800 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   } finally {
@@ -300,6 +323,194 @@ test('the Security step: added in Settings, a finding, a look, and the merge tha
     const back = await request.put('/api/config', { data: { text: before.text }, headers: { 'If-Match': `"${now.version}"` } });
     expect(back.ok(), await back.text()).toBeTruthy();
   }
+  expect(errs).toEqual([]);
+});
+
+test('a finding kept in this clone is published by a person who read it; Cancel publishes nothing', async ({ page, request }) => {
+  const errs = errors(page);
+  await identity(request);
+  const before = (await (await request.get('/api/config')).json()) as { text: string; version: string };
+  const set = { 'fields.status.options': ['backlog', 'ready', 'in-progress', 'in-review', 'qa', 'done'], 'cycle.steps': ['review', 'security'], 'cycle.security-risks': ['normal'] };
+  const on = await request.patch('/api/config', { data: { set }, headers: { 'If-Match': `"${before.version}"` } });
+  expect(on.ok(), await on.text()).toBeTruthy();
+  try {
+    const made = await issue(request, 'E2E publish a finding', ['status=in-review']);
+    pushedBranch(`feat/${made.id.slice(0, 7)}-publish`);
+    const act = async (action: string, data: object) => {
+      const r = await request.post(`/api/issues/${made.id}/cycle/${action}`, { data });
+      expect(r.ok(), await r.text()).toBeTruthy();
+    };
+    await act('review', { state: 'APPROVE', body: 'Read.' });
+    const text = 'The login page answers any name.\n\n  POST /login\n  name=' + 'x'.repeat(200);
+    await page.goto(`/#/issues/${made.id}`);
+    const panel = page.getByRole('region', { name: 'The cycle' });
+    await expect(panel.getByText('Step 2 · Security')).toBeVisible();
+    // recorded in another page: this one shows it at once (the cycle event)
+    await act('security-finding', { severity: 'high', body: text });
+    await expect(panel.getByTestId('only-here')).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'Publish all…' })).toHaveCount(0); // it is the only one
+    const events = async () => ((await (await request.get(`/api/issues/${made.id}`)).json()) as { events: { body?: string }[] }).events;
+    const count = (await events()).length;
+
+    const open = panel.getByRole('button', { name: 'Publish…', exact: true });
+    await open.click();
+    const d = page.getByRole('dialog', { name: 'Publish this security finding?' });
+    await expect(d).toContainText('This problem is not fixed yet. Publishing tells everyone.');
+    await expect(d).toContainText('It cannot be undone.');
+    await expect(d).toContainText('becomes a comment of the issue');
+    await expect(d.locator('pre')).toHaveText(/^Security finding, high\n/);
+    await expect(d.locator('pre')).toContainText(text);
+    for (const width of [1280, 360]) {
+      await page.setViewportSize({ width, height: 800 });
+      expect(await d.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+    }
+    await d.getByRole('button', { name: 'Cancel' }).click();
+    await expect(d).toHaveCount(0);
+    await expect(open).toBeFocused();
+    await open.click();
+    await page.keyboard.press('Escape');
+    await expect(d).toHaveCount(0);
+    expect(await events()).toHaveLength(count);
+
+    // it was fixed meanwhile, unseen by this page: refused, and shown again as it is now
+    await open.click();
+    await page.route('**/cycle/publish-findings', (r) => r.continue({ postData: { shown: 'what an older page showed' } }), { times: 1 });
+    await d.getByRole('button', { name: 'Publish', exact: true }).click();
+    await expect(d.getByRole('alert')).toContainText('Not published.');
+    expect(await events()).toHaveLength(count);
+    await d.getByRole('button', { name: 'Publish', exact: true }).click();
+    await expect(d).toHaveCount(0);
+    await expect(panel.getByRole('list', { name: 'The findings' })).toContainText('The login page answers any name.');
+    await expect(panel.getByTestId('only-here')).toHaveCount(0);
+    expect((await events()).filter((e) => e.body?.includes(text))).toHaveLength(1);
+  } finally {
+    const now = (await (await request.get('/api/config')).json()) as { version: string };
+    const back = await request.put('/api/config', { data: { text: before.text }, headers: { 'If-Match': `"${now.version}"` } });
+    expect(back.ok(), await back.text()).toBeTruthy();
+  }
+  expect(errs).toEqual([]);
+});
+
+test('what changes while the publish dialog is open is not published unread', async ({ page, request }) => {
+  const errs = errors(page);
+  await identity(request);
+  const before = (await (await request.get('/api/config')).json()) as { text: string; version: string };
+  const set = { 'fields.status.options': ['backlog', 'ready', 'in-progress', 'in-review', 'qa', 'done'], 'cycle.steps': ['review', 'security'], 'cycle.security-risks': ['normal'] };
+  const on = await request.patch('/api/config', { data: { set }, headers: { 'If-Match': `"${before.version}"` } });
+  expect(on.ok(), await on.text()).toBeTruthy();
+  try {
+    const made = await issue(request, 'E2E a moving dialog', ['status=in-review']);
+    pushedBranch(`feat/${made.id.slice(0, 7)}-moving`);
+    const act = async (action: string, data: object) => {
+      const r = await request.post(`/api/issues/${made.id}/cycle/${action}`, { data });
+      expect(r.ok(), await r.text()).toBeTruthy();
+      return (await r.json()) as { evidence: { security?: { findings?: { id: string; text: string }[] } } };
+    };
+    await act('review', { state: 'APPROVE', body: 'Read.' });
+    await act('security-finding', { severity: 'low', body: 'The first hole.' });
+    await act('security-finding', { severity: 'low', body: 'The second hole.' });
+    const comments = async () => JSON.stringify(((await (await request.get(`/api/issues/${made.id}`)).json()) as { events: unknown }).events);
+    await page.goto(`/#/issues/${made.id}`);
+    const found = page.getByRole('region', { name: 'The cycle' }).getByRole('list', { name: 'The findings' }).getByRole('listitem');
+
+    // all of them, and a third comes: the dialog shows the two that were read
+    await page.getByRole('button', { name: 'Publish all…' }).click();
+    const d = page.locator('section[role=dialog]'); // its title moves with what it shows
+    await expect(d.getByRole('heading')).toHaveText('Publish these 2 security findings?');
+    const c = await act('security-finding', { severity: 'high', body: 'The third hole.' });
+    await expect(found).toHaveCount(3); // the page under it has moved on
+    await expect(d.getByRole('heading')).toHaveText('Publish these 2 security findings?');
+    await expect(d.locator('pre')).toHaveCount(2);
+    const publish = d.getByRole('button', { name: 'Publish', exact: true });
+    await publish.click();
+    await expect(d.getByRole('alert')).toHaveText('Not published. The findings changed. Read them again.');
+    await expect(d.getByRole('heading')).toHaveText('Publish these 3 security findings?');
+    await expect(d).toContainText('The third hole.');
+    await expect(publish).toBeDisabled(); // a double click takes no new text
+    expect(await comments()).not.toContain('hole.');
+    await d.getByRole('button', { name: 'Cancel' }).click();
+
+    // a single one, answered meanwhile
+    await found.nth(0).getByRole('button', { name: 'Publish…' }).click();
+    await expect(d.locator('pre')).toHaveCount(1);
+    const id = c.evidence.security!.findings!.find((f) => f.text === 'The first hole.')!.id;
+    await act('settle-finding', { comment: id, state: 'accepted', body: 'The secret reason.' });
+    await expect(found.nth(0)).toContainText('The secret reason.');
+    await expect(d.locator('pre')).toHaveCount(1);
+    await publish.click();
+    await expect(d.getByRole('alert')).toContainText('The findings changed. Read them again.');
+    await expect(d.locator('pre')).toHaveCount(2);
+    expect(await comments()).not.toContain('The secret reason.');
+    await publish.click(); // read, and pressed again
+    await expect(d).toHaveCount(0);
+    await expect(found.nth(0).getByTestId('only-here')).toHaveCount(0);
+    expect(await comments()).toContain('The secret reason.');
+    expect(await comments()).not.toContain('The second hole.');
+  } finally {
+    const now = (await (await request.get('/api/config')).json()) as { version: string };
+    const back = await request.put('/api/config', { data: { text: before.text }, headers: { 'If-Match': `"${now.version}"` } });
+    expect(back.ok(), await back.text()).toBeTruthy();
+  }
+  expect(errs).toEqual([]);
+});
+
+test('a finding the board has from when it was private says that it waits, and is published from the page', async ({ page, request }) => {
+  const errs = errors(page);
+  await identity(request);
+  const before = (await (await request.get('/api/config')).json()) as { text: string; version: string };
+  const set = { 'fields.status.options': ['backlog', 'ready', 'in-progress', 'in-review', 'qa', 'done'], 'cycle.steps': ['review', 'security'], 'cycle.security-risks': ['normal'] };
+  const on = await request.patch('/api/config', { data: { set }, headers: { 'If-Match': `"${before.version}"` } });
+  expect(on.ok(), await on.text()).toBeTruthy();
+  try {
+    const made = await issue(request, 'E2E an old finding', ['status=in-review']);
+    pushedBranch(`feat/${made.id.slice(0, 7)}-old`);
+    const act = async (action: string, data: object) => {
+      const r = await request.post(`/api/issues/${made.id}/cycle/${action}`, { data });
+      expect(r.ok(), await r.text()).toBeTruthy();
+    };
+    await act('review', { state: 'APPROVE', body: 'Read.' });
+    await setPrivate(true);
+    await act('security-finding', { severity: 'high', body: 'An old hole.' });
+    await setPrivate(false);
+
+    await page.goto(`/#/issues/${made.id}`);
+    const found = page.getByRole('region', { name: 'The cycle' }).getByRole('list', { name: 'The findings' }).getByRole('listitem');
+    await expect(found.getByTestId('waits')).toHaveText('This finding is in the board. A sync holds it back from github until you publish it, unless the forge is private. A git push may have sent it already.');
+    await expect(found.getByTestId('only-here')).toHaveCount(0);
+    await expect(found.getByRole('button').last()).toHaveText('Publish…');
+    await found.getByRole('button', { name: 'Publish…' }).click();
+    const d = page.getByRole('dialog', { name: 'Publish this security finding?' });
+    await expect(d).toContainText('The text below is in the board already. The next sync sends it to the forges too, to everyone who can read it there.');
+    await expect(d.locator('pre')).toContainText('An old hole.');
+    await d.getByRole('button', { name: 'Publish', exact: true }).click();
+    await expect(d).toHaveCount(0);
+    await expect(found).toContainText('An old hole.');
+    await expect(found.getByTestId('waits')).toHaveCount(0);
+    await expect(found.getByRole('button', { name: 'Publish…' })).toHaveCount(0);
+  } finally {
+    await setPrivate(false);
+    const now = (await (await request.get('/api/config')).json()) as { version: string };
+    const back = await request.put('/api/config', { data: { text: before.text }, headers: { 'If-Match': `"${now.version}"` } });
+    expect(back.ok(), await back.text()).toBeTruthy();
+  }
+  expect(errs).toEqual([]);
+});
+
+test('the Work page says which issue has a findings file that does not read, and shows the others', async ({ page, request }) => {
+  const errs = errors(page);
+  await identity(request);
+  await page.route('**/api/cycle?*', async (route) => {
+    const g = (await (await route.fetch()).json()) as { needs: object[]; waiting: object[] };
+    const all = [...g.needs, ...g.waiting];
+    return route.fulfill({ json: { needs: [{ ...all[0], problem: 'its file is damaged' }, ...all.slice(1, 3)], waiting: [], problem: 'the folder does not open' } });
+  });
+  await issue(request, 'E2E work one', ['status=ready']);
+  await issue(request, 'E2E work two', ['status=ready']);
+  await page.goto('/#/work?who=team');
+  await expect(page.getByTestId('work-problem')).toHaveText('the folder does not open');
+  await expect(page.getByTestId('row-problem')).toHaveText(['its file is damaged']);
+  expect(await page.locator('.gb-work-action').count()).toBeGreaterThan(1);
+  await page.unrouteAll({ behavior: 'wait' });
   expect(errs).toEqual([]);
 });
 

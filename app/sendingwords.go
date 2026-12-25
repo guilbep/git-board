@@ -43,6 +43,12 @@ func (s *Sending) Words() SendingWords {
 		if n := f.Counts.words(); n != "" {
 			p.Says = append(p.Says, n)
 		}
+		if f.findings > 0 && f.Visibility != forge.Private {
+			p.Says = append(p.Says, findingsAmong(f.findings))
+		}
+		if f.unsaid != "" {
+			p.Says = append(p.Says, f.unsaid+": this does not send them")
+		}
 		if f.Held > 0 {
 			p.Says = append(p.Says, count(f.Held, "issue", "issues")+" to create wait for --allow-create")
 		}
@@ -60,8 +66,16 @@ func (s *Sending) Words() SendingWords {
 	}
 	if s.Git != nil {
 		out.Git = &SendingPlace{Where: "Then git push to " + PlainLine(s.Git.Remote), Readers: audience(s.Git.Visibility), Says: []string{count(s.Git.Issues, "issue, with its comments and any change made since", "issues, with their comments and any change made since")}, Writes: []string{}}
+		if s.Git.findings > 0 && s.Git.Visibility != forge.Private {
+			out.Git.Says = append(out.Git.Says, findingsAmong(s.Git.findings))
+		}
 	}
 	return out
+}
+
+// findingsAmong warns of the security findings among what is sent.
+func findingsAmong(n int) string {
+	return count(n, "security finding", "security findings") + " among them: everyone who can read it there will read what is wrong"
 }
 
 // theProject is the GitHub Project in a SendingLeft: words, not a name.
