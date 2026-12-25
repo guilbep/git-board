@@ -160,7 +160,9 @@ func TestRefused(t *testing.T) {
 		secret:                     "not JSON at byte",
 		`{"` + secret + `": 1`:     "not JSON at byte",
 		`{"` + secret + `": 1} {}`: "no version",
+
 		run(`"results":[]`) + ` {"` + secret + `":1}`: "more than one JSON value",
+
 		`"` + secret + `"`:                                                          "no SARIF file",
 		`["` + secret + `"]`:                                                        "no SARIF file",
 		`{"version":"` + secret + `","runs":[]}`:                                    "another version",
