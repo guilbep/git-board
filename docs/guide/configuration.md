@@ -997,6 +997,18 @@ registry = "quay.example.org/acme"
 
 A deploy edits the overlay's `kustomization.yaml` and nothing else (comments, key order and other entries stay): the `images[]` entry named `<registry>/<image>` gets `newTag` and `digest`; the `helmCharts[]` entry whose `repo` is the chart's `registry` gets `version`, and each `version_values` path under its `valuesInline` gets the version; `commonAnnotations` `git-board/commit` and `git-board/version` record what runs.
 
+**What a release carries.** The draft of a release finds its issues in the merges since the last final release. Three things name an issue:
+
+- the name of the merged branch, as `fix/222-…`;
+- the end of the first line of a commit, or of the merge request's title: `sync: it asks (#222)`;
+- a line of its own in the text of a commit or of the merge: `Refs: #222`, `Closes #222`.
+
+`#222` is the number on the forge that the release's remote points to. The board's own number has its prefix: `GB-12`. A number anywhere else in a text is only a mention, and is not listed. A commit made on the trunk without a merge is not read.
+
+An issue with the label `breaking` makes the next version a major one, and has a line at the top of the notes. Say what people must do in a commit that names the issue, and that text goes in the line: `BREAKING CHANGE: add --yes in your scripts`. Without it, the line sends the reader to the issue.
+
+**Cut a release** on the page, and `git board release cut --dry-run` in a terminal, show the draft before anything is written. Both say which issues are still open, as a merge can be only a part of the work, and which merges name no issue.
+
 **Argo CD.** The overlays say what must run. With `[release] argocd` set, the Releases page also shows what Argo CD says really runs. For each overlay, it finds the application whose source is the config repository and the overlay's path. Then it shows three facts: the sync (synced or out of sync), the health, and a note if Argo CD did not see the last deploy yet. Set `ARGOCD_AUTH_TOKEN` to a read-only token in the environment where git-board runs, and `ARGOCD_SERVER` to the host of that server. git-board sends the token only when the two servers are the same, because a branch can change the address in `.git-board.toml`. Never write the token in a file of the repository. git-board sends one `GET` request to that server, over https only, and waits five seconds at most. If the server does not answer, the page says so and shows the overlays as before.
 
 **The scan.** A build scans its image with trivy and refuses one that has a HIGH or CRITICAL finding with a fix. A cut scans each image again by digest, built or reused, and keeps the counts by severity on the record. That second scan stops nothing: a finding known since the build is recorded, and the release's page shows it as a warning. If trivy cannot read an image, the scan step says so and the record keeps the counts it had.

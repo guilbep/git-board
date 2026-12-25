@@ -382,7 +382,9 @@ A new entity type defined in git-board on git-bug's `entity/dag` (see
   commits and maps branch names to issues, with the same code as
   "merged" (`internal/branches`, `Issue.BareNumber`/`HasNumber` in
   `internal/gitbugio`). They are grouped by
-  `kind`, editable, and an agent can rewrite them, as the 1.4.19 notes
+  `kind`, after a line for each breaking change. Since #254 the commits of a
+  merge and its message name issues too (`tools/ship/named.go`). They are
+  editable, and an agent can rewrite them, as the 1.4.19 notes
   were.
 - **Attributed**: each operation carries its git-bug author. No signing in
   v1 (see Decisions).

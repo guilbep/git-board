@@ -452,6 +452,9 @@ type Merge struct {
 	Commit  string `json:"commit"`
 	Subject string `json:"subject"`
 	Branch  string `json:"branch"` // the branch its subject names, "" when none
+	// Title is the request's, which a forge puts under the subject; the
+	// draft alone reads it (Draft.Nameless).
+	Title string `json:"title,omitempty"`
 }
 
 var mergeSubject = regexp.MustCompile(`^Merge (?:branch '([^']+)'|pull request #\d+ from [^/\s]+/(\S+))`)

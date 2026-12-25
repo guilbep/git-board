@@ -131,7 +131,7 @@ func trunkName(base string) string { return cmp.Or(base, "dev") }
 
 func newCutCmd() *cobra.Command {
 	var version, commit, notesFile string
-	var final, hotfix, noDeploy, offline bool
+	var final, hotfix, noDeploy, offline, dryRun bool
 	cmd := &cobra.Command{
 		Use:   "cut [tag]",
 		Short: "Tag the next candidate (or the final), build it and deploy it; with a tag, finish that release",
@@ -139,8 +139,13 @@ func newCutCmd() *cobra.Command {
 
 With a tag that exists, make sure of its release: build what is missing,
 publish it, and record it. It makes no tag and deploys nowhere. A tag made
-on a forge's page, or a cut that stopped halfway, is finished this way.`,
+on a forge's page, or a cut that stopped halfway, is finished this way.
+
+--dry-run prints what the cut would make, as the page's dialog shows it: the
+tag, the issues it carries, the merges that name none, the checks and the
+notes. It writes nothing.`,
 		Example: `  git-board release cut
+  git-board release cut --dry-run
   git-board release cut --final
   git-board release cut --version 1.4.20 --no-deploy
   git-board release cut --offline --no-deploy
@@ -148,13 +153,26 @@ on a forge's page, or a cut that stopped halfway, is finished this way.`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 1 {
-				if version != "" || final || hotfix || commit != "" || notesFile != "" || offline {
+				if version != "" || final || hotfix || commit != "" || notesFile != "" || offline || dryRun {
 					return errors.New("a cut of an existing tag takes no other flag: it makes no tag and deploys nowhere")
 				}
 				return withRunner(cmd, func(ctx context.Context, r *ship.Runner, out io.Writer) error {
 					t, err := r.Finish(ctx, args[0])
 					if err == nil {
 						fmt.Fprintf(out, "finished %s\n", t.Name)
+					}
+					return err
+				})
+			}
+			if dryRun {
+				if version != "" || hotfix || commit != "" || notesFile != "" || noDeploy {
+					return errors.New("--dry-run takes --final and --offline alone: it prints the cut that is proposed")
+				}
+				return withRunner(cmd, func(ctx context.Context, r *ship.Runner, out io.Writer) error {
+					r.Offline = offline
+					d, err := r.Draft(ctx, final)
+					if err == nil {
+						printDraft(out, d)
 					}
 					return err
 				})
@@ -196,9 +214,49 @@ on a forge's page, or a cut that stopped halfway, is finished this way.`,
 	f.BoolVar(&hotfix, "hotfix", false, "may leave the line the last environment runs")
 	f.StringVar(&commit, "commit", "", "the commit to cut (default: what the followed environment runs)")
 	f.BoolVar(&noDeploy, "no-deploy", false, "tag and build, but deploy nowhere")
+	f.BoolVar(&dryRun, "dry-run", false, "print what it would make, and write nothing")
 	f.StringVar(&notesFile, "notes-file", "", "release notes from this file (default: drafted from the issues)")
 	f.BoolVar(&offline, "offline", false, "no network: tag locally, pushed and built by the next online cut, promote, rollback or deploy")
 	return cmd
+}
+
+// printDraft prints a draft as the page's Cut a release dialog shows it.
+func printDraft(out io.Writer, d ship.Draft) {
+	since := "the start"
+	if d.Previous != nil {
+		since = d.Previous.Name
+	}
+	fmt.Fprintf(out, "%s on %s, since %s\n", d.Tag, short(d.From), since)
+	if len(d.Issues) == 0 {
+		fmt.Fprintln(out, "\nno merge names an issue")
+	} else {
+		fmt.Fprintln(out, "\nissues")
+	}
+	for _, is := range d.Issues {
+		note := ""
+		if is.Breaking {
+			note += "  breaking"
+		}
+		if is.Open {
+			note += "  still open"
+		}
+		fmt.Fprintf(out, "  %s  %s  %s%s\n", short(is.Merge), is.Number, is.Title, note)
+	}
+	if len(d.Nameless) > 0 {
+		fmt.Fprintln(out, "\nmerges that name no issue")
+		for _, m := range d.Nameless {
+			fmt.Fprintf(out, "  %s  %s\n", short(m.Commit), cmp.Or(m.Title, m.Subject))
+		}
+	}
+	if len(d.Checks) > 0 {
+		fmt.Fprintln(out, "\nchecks")
+		for _, c := range d.Checks {
+			fmt.Fprintln(out, strings.TrimRight("  "+map[bool]string{true: "ok  ", false: "no  "}[c.OK]+c.Text+"  "+c.Detail, " "))
+		}
+	}
+	if d.Notes != "" {
+		fmt.Fprintf(out, "\nnotes\n\n%s\n", d.Notes)
+	}
 }
 
 func newPromoteCmd() *cobra.Command {

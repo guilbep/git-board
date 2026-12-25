@@ -154,6 +154,9 @@ export interface DraftIssue {
   title: string;
   kind: string;
   merge: string;
+  open?: boolean; // still open: a merge can be a part of the work
+  breaking?: boolean; // it has the label
+  toDo?: string; // a breaking one's, as its commits say
 }
 
 export interface Draft {
@@ -164,6 +167,7 @@ export interface Draft {
   proposed: ReleaseVersion;
   tag: string; // what a cut would push
   issues: DraftIssue[];
+  nameless: { commit: string; subject: string; title?: string }[]; // the merges that name no issue
   notes: string;
   checks: { ok: boolean; text: string; detail: string }[];
 }
@@ -255,7 +259,7 @@ export function getDeployments(): Promise<Deployments> {
 
 export async function getDraft(final = false): Promise<Draft> {
   const d = await get<Draft>(tagPath('next'), { query: { final: final || undefined } });
-  return { ...d, undeployed: d.undeployed ?? [], issues: d.issues ?? [], checks: d.checks ?? [] };
+  return { ...d, undeployed: d.undeployed ?? [], issues: d.issues ?? [], nameless: d.nameless ?? [], checks: d.checks ?? [] };
 }
 
 export async function getRelease(tag: string): Promise<ReleaseDetail> {

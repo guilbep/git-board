@@ -68,7 +68,7 @@ func TestDraftProposesPatchAndRC(t *testing.T) {
 	if d.Proposed != (releases.Version{Major: 1, Minor: 0, Patch: 1}) || d.Tag != "v1.0.1-rc.1" {
 		t.Errorf("proposed %v, tag %s; want 1.0.1, v1.0.1-rc.1", d.Proposed, d.Tag)
 	}
-	want := []ship.DraftIssue{{Number: "#12", Title: "a", Kind: "fix", Merge: m1}, {Number: "#13", Title: "b", Kind: "chore", Merge: m2}}
+	want := []ship.DraftIssue{{Number: "#12", Title: "a", Kind: "fix", Merge: m1, Open: true}, {Number: "#13", Title: "b", Kind: "chore", Merge: m2, Open: true}}
 	if !slices.Equal(d.Issues, want) || !strings.Contains(d.Notes, "#12") {
 		t.Errorf("issues %+v, notes %q", d.Issues, d.Notes)
 	}
@@ -162,7 +162,7 @@ func TestIssuesOfARelease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []ship.DraftIssue{{Number: "#12", Title: "a", Kind: "fix", Merge: m}}
+	want := []ship.DraftIssue{{Number: "#12", Title: "a", Kind: "fix", Merge: m, Open: true}}
 	for _, tag := range []releases.Tag{rc, final} {
 		if got, err := r.Issues(ctx, tag); err != nil || !slices.Equal(got, want) {
 			t.Errorf("%s: %+v, %v; want %+v", tag.Name, got, err, want)
@@ -171,5 +171,80 @@ func TestIssuesOfARelease(t *testing.T) {
 	first := shiptest.Git(t, fx.App, "rev-list", "--max-parents=0", "HEAD")
 	if got, err := r.Issues(ctx, releases.Tag{Name: "v1.0.0", Commit: first, Version: releases.Version{Major: 1}}); err != nil || len(got) != 0 {
 		t.Errorf("v1.0.0: %+v, %v; want none", got, err)
+	}
+}
+
+// A branch whose name a machine made names no issue: its commits do, and
+// the merge's own message. A number that a text only mentions names none.
+func TestDraftReadsTheCommitsOfAMerge(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
+	t.Parallel()
+	r, _, fx := shiptest.NewRunner(t)
+	released(t, fx)
+	issue(t, r, 12, "first", "kind:fix")
+	issue(t, r, 13, "second", "kind:fix")
+	issue(t, r, 14, "third", "kind:fix")
+	issue(t, r, 15, "fourth", "breaking")
+	for n := 90; n < 99; n++ {
+		issue(t, r, n, "only mentioned", "breaking")
+	}
+	const machine = "claude/dazzling-franklin-6k3c8d"
+	var numbers []string
+	read := func(want ...string) ship.Draft {
+		t.Helper()
+		onDev(t, fx, shiptest.Git(t, fx.App, "rev-parse", "dev"))
+		d := draft(t, r, false)
+		numbers = nil
+		for _, is := range d.Issues {
+			numbers = append(numbers, is.Number)
+		}
+		if !slices.Equal(numbers, want) {
+			t.Errorf("the draft names %q, want %q", numbers, want)
+		}
+		return d
+	}
+	a := fx.MergeOf(t, machine, "Merge pull request #91 from org/"+machine+"\n\nTitle of the pull request",
+		"sync: it asks (#12)\n\nAs #92 said. See (#93)\nFixes the crash of #94, closes #95 too.",
+		"undo #96 (as before)", `Revert "x (#97)"`, "docs: more\n\n(#98)")
+	if d := read("#12"); !d.Issues[0].Open || len(d.Nameless) != 0 || d.Issues[0].Merge != a || d.Proposed != (releases.Version{Major: 1, Minor: 0, Patch: 1}) {
+		t.Errorf("by its commit: %+v, proposed %v", d.Issues, d.Proposed)
+	}
+	// several merges name one: it is the first's
+	fx.MergeOf(t, machine, "Merge pull request #7 from org/"+machine+"\n\nMore of it (#13)", "sync: more (#12)", "docs: x\n\nRefs: #14, #12")
+	if d := read("#12", "#13", "#14"); d.Issues[0].Merge != a {
+		t.Errorf("not the first merge's: %+v", d.Issues)
+	}
+	fx.MergeOf(t, machine, "Merge branch 'x'\n\nCloses #15.", "nothing here", "BREAKING CHANGE: of no issue")
+	d := read("#12", "#13", "#14", "#15")
+	if d.Proposed != (releases.Version{Major: 2}) || d.Tag != "v2.0.0-rc.1" {
+		t.Errorf("breaking: proposed %v, tag %s", d.Proposed, d.Tag)
+	}
+	const others = "\n\n### fix\n\n- #12 first\n- #13 second\n- #14 third\n\n### other\n\n- #15 fourth"
+	if want := "### Breaking changes\n\n- #15 fourth: see the issue for what to do" + others; d.Notes != want {
+		t.Errorf("notes = %q\nwant %q", d.Notes, want)
+	}
+	// what to do, from a later merge; and one that names nothing is said
+	fx.MergeOf(t, machine, "Merge branch 'x'", "sync!: x (#15)\n\nBREAKING CHANGE: add --yes\nin your scripts.\nRefs: #15\n\nNot this.")
+	b := fx.MergeOf(t, machine, "Merge pull request #8 from org/"+machine+"\n\nA title", "no issue, but #90")
+	d = read("#12", "#13", "#14", "#15")
+	if want := "### Breaking changes\n\n- #15 fourth: add --yes in your scripts." + others; d.Notes != want {
+		t.Errorf("notes = %q\nwant %q", d.Notes, want)
+	}
+	if want := []ship.Merge{{Commit: b, Subject: "Merge pull request #8 from org/" + machine, Branch: machine, Title: "A title"}}; !slices.Equal(d.Nameless, want) {
+		t.Errorf("nameless: %+v, want %+v", d.Nameless, want)
+	}
+	// a direct commit on the trunk is no merge's, nor is the trunk merged into a branch
+	fx.Commit(t, "direct (#90)")
+	fx.MergeOf(t, machine, "Merge branch 'x'", "nothing")
+	read("#12", "#13", "#14", "#15")
+
+	// closed ones are not said open; one merge's come as its commits say them
+	shiptest.Close(t, r.B, shiptest.Issue(t, r.B, 80, "done"))
+	fx.MergeOf(t, machine, "Merge branch 'x'", "a (#98, #97)", "b (#96)", "c (#95, #94, #80)")
+	d = read("#12", "#13", "#14", "#15", "#98", "#97", "#96", "#95", "#94", "#80")
+	if last := d.Issues[len(d.Issues)-1]; last.Open || !d.Issues[4].Open {
+		t.Errorf("still open: %+v", d.Issues)
 	}
 }

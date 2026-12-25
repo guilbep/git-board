@@ -39,7 +39,14 @@ test('a release cut from the page, its page, its notes, a comment and a yank', a
     await expect(page.locator('.gb-env')).toHaveCount(2);
     await expect(page.getByText('No release tag yet.')).toBeVisible();
 
+    // the draft says which issues are open, and which merges name none
+    await page.route('**/api/releases/next*', async (route) => {
+      const res = await route.fetch();
+      const d = (await res.json()) as object;
+      await route.fulfill({ response: res, json: { ...d, issues: [{ number: '#12', title: 'Half done', kind: 'fix', merge: 'a', open: true }], nameless: [{ commit: '0123456789', subject: 'Merge x', title: 'A title' }] } });
+    });
     await page.getByRole('button', { name: 'Cut a release' }).click();
+    await expect(page.getByTestId('cut-gap')).toHaveText([/^\s*1 issue still open:\s*#12 Half done\s*$/, /^\s*1 merge names no issue, so the notes leave it out:\s*0123456 A title\s*$/]);
     const cut = page.locator('dialog[open]').getByRole('button', { name: /^Cut v/ });
     await expect(cut).toBeEnabled({ timeout: 10_000 });
     const tag = ((await cut.textContent()) ?? '').trim().replace(/^Cut /, '').split(' ')[0]!;

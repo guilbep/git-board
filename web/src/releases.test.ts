@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Draft, EnvState, ReleaseJob, ReleaseRow, ReleaseStep, TargetState } from './api/releases.ts';
-import { errorParts, behindText, bump, checkIcon, cutHint, cutLabel, groupReleases, jobTitle, markClass, nextTag, older, olderFinals, plural, promotion, registryName, releaseBadge, releaseSource, artifactLines, proofText, checkText, scanText, deploymentText, installSteps, releasePath, repoName, repoNames, sha7, splitParts, splitText, stepLabel, stepState, takenOf } from './releases.ts';
+import { errorParts, behindText, bump, checkIcon, cutHint, draftGaps, cutLabel, groupReleases, jobTitle, markClass, nextTag, older, olderFinals, plural, promotion, registryName, releaseBadge, releaseSource, artifactLines, proofText, checkText, scanText, deploymentText, installSteps, releasePath, repoName, repoNames, sha7, splitParts, splitText, stepLabel, stepState, takenOf } from './releases.ts';
 
 function row(name: string): ReleaseRow {
   const [, major, minor, patch, label, rc] = /^v(\d+)\.(\d+)\.(\d+)(?:-([a-z][a-z0-9]*)\.(\d+))?$/.exec(name)!;
@@ -145,13 +145,23 @@ test('older: a final after its pre-releases, labels by byte order', () => {
   }
 });
 
+test('draftGaps: the issues still open, and the merges that name none', () => {
+  const d = { issues: [{ number: '#1', title: 'a', kind: '', merge: 'm', open: true }, { number: '#2', title: 'b', kind: '', merge: 'm', open: false }],
+    nameless: [{ commit: '0123456789', subject: 'Merge x', title: 'A title' }, { commit: 'abcdef0123', subject: 'Merge y' }] } as unknown as Draft;
+  assert.deepEqual(draftGaps(d), [
+    { says: '1 issue still open:', items: ['#1 a'] },
+    { says: '2 merges name no issue, so the notes leave them out:', items: ['0123456 A title', 'abcdef0 Merge y'] },
+  ]);
+  assert.deepEqual(draftGaps({ ...d, issues: [], nameless: [] }), []);
+});
+
 test('cutHint: the proposal, then the tag and what is taken', () => {
   const v = (s: string) => row(s).tag;
   const issue = (kind: string) => ({ number: '#1', title: 't', kind, merge: 'm' });
   const d = { previous: v('v1.4.19'), proposed: { major: 1, minor: 4, patch: 20, rc: 0 }, issues: [1, 2, 3, 4, 5].map(() => issue('fix')) } as Draft;
   assert.deepEqual(cutHint(d, 'v1.4.20-rc.3', ['rc.1', 'rc.2'], false), ['Proposed: a patch, because none of the 5 issues is a feat. The tag will be', 'v1.4.20-rc.3', ': rc.1 and rc.2 are taken.']);
   assert.deepEqual(cutHint({ ...d, issues: [issue('fix')] }, 'v1.4.20-rc.1', [], false), ['Proposed: a patch, because its one issue isn’t a feat. The tag will be', 'v1.4.20-rc.1', '.']);
-  assert.equal(cutHint({ ...d, issues: [] }, 'v1.4.20', [], true)[0], 'Proposed: a patch, since no merged branch names an issue. The tag will be');
+  assert.equal(cutHint({ ...d, issues: [] }, 'v1.4.20', [], true)[0], 'Proposed: a patch, since no merge names an issue. The tag will be');
   assert.equal(cutHint({ ...d, proposed: { major: 1, minor: 5, patch: 0, rc: 0 } }, 'v1.5.0-rc.1', [], false)[0], 'Proposed: a minor, because one of the issues is a feat. The tag will be');
   assert.equal(cutHint({ ...d, proposed: { major: 2, minor: 0, patch: 0, rc: 0 } }, 'v2.0.0-rc.1', ['rc.1'], false)[2], ': rc.1 is taken.');
   assert.equal(cutHint({ ...d, proposed: { major: 2, minor: 0, patch: 0, rc: 0 } }, 'v2.0.0-rc.1', [], false)[0], 'Proposed: a major, because an issue is labelled breaking. The tag will be');
