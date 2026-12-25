@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -111,14 +112,68 @@ type findingFiles struct{ dir string }
 
 func (s findingFiles) Where(issue string) string { return filepath.Join(s.dir, issue+".json") }
 
+// maxFindings is how large an issue's file may be: far more than a scan's
+// whole report.
+const maxFindings = 32 << 20
+
+// there says the folder is there, a real one that only this user reads. A
+// link in its place is an error, dangling or not: what it points at is
+// another place, and a missing one would read as no findings.
+func (s findingFiles) there() (bool, error) {
+	st, err := os.Lstat(s.dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err == nil {
+		err = private(s.dir, st, true)
+	}
+	if err != nil {
+		return false, errFindings{fmt.Errorf("reading the security findings of this clone: %w", err)}
+	}
+	return true, nil
+}
+
+// private refuses what is no plain file, or folder, and takes the rights
+// others have on it: a file copied or restored by hand has some.
+func private(path string, st fs.FileInfo, dir bool) error {
+	kind, want := "file", fs.FileMode(0o600)
+	ok := st.Mode().IsRegular()
+	if dir {
+		kind, want, ok = "folder", 0o700, st.IsDir()
+	}
+	switch {
+	case !ok:
+		return fmt.Errorf("%s is no plain %s", path, kind)
+	case runtime.GOOS != "windows" && st.Mode().Perm()&0o077 != 0:
+		if err := os.Chmod(path, want); err != nil {
+			return fmt.Errorf("others on this machine can read %s: %w", path, err)
+		}
+	}
+	return nil
+}
+
 func (s findingFiles) Read(_ context.Context, issue string) ([]findingEntry, error) {
 	if !wholeIssue.MatchString(issue) {
 		return nil, fmt.Errorf("issue %q: not a whole id", issue)
 	}
 	path := s.Where(issue)
-	data, err := os.ReadFile(path)
+	there, err := s.there()
+	if !there {
+		return nil, err
+	}
+	st, err := os.Lstat(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
+	}
+	if err == nil {
+		err = private(path, st, false)
+	}
+	if err == nil && st.Size() > maxFindings {
+		err = fmt.Errorf("%s has %d MB, more than the %d MB git-board reads", path, st.Size()>>20, maxFindings>>20)
+	}
+	var data []byte
+	if err == nil {
+		data, err = os.ReadFile(path)
 	}
 	if err != nil {
 		return nil, errFindings{fmt.Errorf("reading the security findings of this clone: %w", err)}
@@ -147,11 +202,12 @@ func (s findingFiles) Take(ctx context.Context, issue string, ids ...string) err
 // change reads the issue's entries, changes them and writes them, as the
 // only writer of the folder: a crash leaves the old file or the new one.
 func (s findingFiles) change(ctx context.Context, issue string, change func([]findingEntry) []findingEntry) error {
-	if err := os.MkdirAll(s.dir, 0o700); err != nil {
+	if there, err := s.there(); err != nil {
 		return err
-	}
-	if err := os.Chmod(s.dir, 0o700); err != nil { // a folder something else made
-		return err
+	} else if !there {
+		if err := os.MkdirAll(s.dir, 0o700); err != nil {
+			return err
+		}
 	}
 	release, err := bsync.HoldFile(ctx, filepath.Join(s.dir, "lock"))
 	if err != nil {
@@ -178,6 +234,9 @@ func (s findingFiles) change(ctx context.Context, issue string, change func([]fi
 	if err != nil {
 		return err
 	}
+	if len(data) >= maxFindings {
+		return fmt.Errorf("%s would have more than the %d MB git-board reads", path, maxFindings>>20)
+	}
 	f, err := os.CreateTemp(s.dir, "*.tmp") // 0600
 	if err != nil {
 		return err
@@ -194,16 +253,22 @@ func (s findingFiles) change(ctx context.Context, issue string, change func([]fi
 	}
 	if err != nil {
 		_ = os.Remove(f.Name())
+		return err
 	}
-	return err
+	// the rename itself, on the disk; Windows opens no folder for that
+	if d, err := os.Open(s.dir); err == nil {
+		_ = d.Sync()
+		d.Close()
+	}
+	return nil
 }
 
 // Stamps are the files' sizes, times and rights.
 func (s findingFiles) Stamps(context.Context) (map[string]string, error) {
-	des, err := os.ReadDir(s.dir)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
+	if there, err := s.there(); !there {
+		return nil, err
 	}
+	des, err := os.ReadDir(s.dir)
 	out := map[string]string{}
 	for _, de := range des {
 		id, ok := strings.CutSuffix(de.Name(), ".json")

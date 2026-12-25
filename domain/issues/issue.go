@@ -185,6 +185,8 @@ type Event struct {
 	Was     string   `json:"was,omitempty"`    // title: the old one
 
 	Review *Review `json:"review,omitempty"` // comment: a line comment, a reply or a review
+
+	Pulled bool `json:"-"` // it came from a forge, not from someone's git-board
 }
 
 // Version is one text of an edited comment, oldest first.

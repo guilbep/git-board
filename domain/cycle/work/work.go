@@ -53,6 +53,9 @@ type Question struct {
 type Groups struct {
 	Needs   []Row `json:"needs"`
 	Waiting []Row `json:"waiting"`
+	// Problem says why no issue's security findings can be read: each row
+	// says it too.
+	Problem string `json:"problem,omitempty"`
 }
 
 // RowOf is the thread's row, from its computed cycle.

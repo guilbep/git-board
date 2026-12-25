@@ -111,7 +111,7 @@ func TestFindingsOfThisClone(t *testing.T) {
 	}
 	for _, tc := range []struct{ action, body, want string }{
 		{"merge", `{"number": 1, "sha": "abc"}`, "the merge waits for the security step"},
-		{"settle-finding", `{"state": "fixed", "comment": "` + find + `"}`, "no security finding"},
+		{"settle-finding", `{"state": "fixed", "comment": "` + find + `"}`, "Do not post it as a comment"},
 	} {
 		code, _, body := a.far("POST", "/api/issues/"+id+"/cycle/"+tc.action, tc.body)
 		if code < 400 || !strings.Contains(body, tc.want) || strings.Contains(body, secret) || strings.Contains(body, "high") {
@@ -161,14 +161,38 @@ func TestFindingsOfThisCloneAreTold(t *testing.T) {
 	}
 }
 
+// A proxy on this machine says that it hands over someone else's request:
+// that one comes from another machine.
+func TestAForwardedRequestIsFromElsewhere(t *testing.T) {
+	t.Parallel()
+	const secret = "sEcReT-text"
+	dir, id := secureBoard(t)
+	a := newAPI(t, dir)
+	keepFinding(t, dir, id, secret)
+	body := func(header ...string) string {
+		t.Helper()
+		data, err := io.ReadAll(a.do("GET", "/api/issues/"+id+"/cycle", nil, header...).Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	if !strings.Contains(body(), secret) {
+		t.Fatal("this machine does not see its own finding")
+	}
+	for _, h := range []string{"Forwarded", "X-Forwarded-For", "X-Real-IP"} {
+		if s := body(h, "192.0.2.7"); strings.Contains(s, secret) || !strings.Contains(s, `"step"`) {
+			t.Errorf("%s: %s", h, s)
+		}
+	}
+}
+
 // A finding, its answer and a look recorded on the page are in no answer
 // but the cycle's of this machine: no list, search, inbox, change, export
 // or run's summary, no log at its most verbose, no event, no write to the
 // forge. A plain comment's word is found where it should be.
 func TestNoFindingLeavesTheServer(t *testing.T) {
-	if testing.Short() {
-		t.Skip("slow: make ci-full runs it")
-	}
+	// in make ci too, short or not: what it guards can't be taken back
 	const secret, plain = "zqsecretqz", "zqplainqz"
 	old, f, ids := sendingAPI(t)
 	f.SetVisibility(forge.Public)
@@ -186,6 +210,8 @@ func TestNoFindingLeavesTheServer(t *testing.T) {
 	go a.s.Watch(watch, 10*time.Millisecond)
 	events, unsubscribe := a.s.events.subscribe(true)
 	defer unsubscribe()
+	far, unsubscribeFar := a.s.events.subscribe(false)
+	defer unsubscribeFar()
 	text := func(path string) string {
 		t.Helper()
 		res := a.do("GET", path, nil)
@@ -296,6 +322,17 @@ func TestNoFindingLeavesTheServer(t *testing.T) {
 		case <-deadline:
 			t.Fatalf("no event says that the cycle moved (%v), or the issue (%v)", told, wrote)
 		}
+	}
+	heard := false
+	for len(far) > 0 {
+		e := string(<-far)
+		heard = heard || strings.HasPrefix(e, `{"kind":"issue"`)
+		if strings.Contains(e, secret) || strings.Contains(e, `"kind":"cycle"`) {
+			t.Errorf("another machine is told %s", e)
+		}
+	}
+	if !heard {
+		t.Error("another machine is told nothing at all")
 	}
 	for len(events) > 0 {
 		if e := <-events; strings.Contains(string(e), secret) {

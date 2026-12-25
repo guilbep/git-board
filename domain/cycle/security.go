@@ -95,7 +95,8 @@ func (w *SecurityWork) security(e issues.Event, by string, byRole, here bool) {
 			w.Looks = append(w.Looks, Look{By: by, Agent: AgentOf(m), Commit: m["security:commit"], At: e.At, Body: e.Body, Here: here})
 		}
 	case slices.Contains(Severities, m["security:severity"]):
-		if slices.ContainsFunc(w.Findings, func(f Finding) bool { return f.ID == id }) {
+		same := slices.IndexFunc(w.Findings, func(f Finding) bool { return f.ID == id })
+		if same >= 0 && !here {
 			return // twice in the board: the first is the finding
 		}
 		f := Finding{ID: id, Here: here, Severity: m["security:severity"], State: "open", Path: m["security:path"], Commit: m["security:commit"], By: by, Agent: AgentOf(m), At: e.At, Text: e.Body}
@@ -103,6 +104,15 @@ func (w *SecurityWork) security(e issues.Event, by string, byRole, here bool) {
 			f.Text = text
 		}
 		_, _ = fmt.Sscan(m["security:line"], &f.Line)
+		if same >= 0 {
+			// another comment took the id of the one kept here: this one
+			// stands, open until its own answers, at the worse severity
+			if slices.Index(Severities, w.Findings[same].Severity) < slices.Index(Severities, f.Severity) {
+				f.Severity = w.Findings[same].Severity
+			}
+			w.Findings[same] = f
+			return
+		}
 		w.Findings = append(w.Findings, f)
 	case slices.Contains(Settled, m["security:state"]):
 		i := slices.IndexFunc(w.Findings, func(f Finding) bool { return f.ID == m["security:of"] })
@@ -115,19 +125,36 @@ func (w *SecurityWork) security(e issues.Event, by string, byRole, here bool) {
 }
 
 // SecurityID is an entry's id: the one it was given before it became a
-// comment of the board (security:id), else the comment's.
-func SecurityID(e issues.Event) string { return cmp.Or(e.Meta["security:id"], e.ID) }
+// comment of the board (security:id), else the comment's. A forge gives
+// none: what it says of ids is not taken.
+func SecurityID(e issues.Event) string {
+	if e.Pulled {
+		return e.ID
+	}
+	return cmp.Or(e.Meta["security:id"], e.ID)
+}
+
+// SamePublished says the board's comment c is the entry of this clone made
+// public: its id alone, which everyone reads once it is published, is no
+// proof. It has the same kind, author, text and marks, and no forge sent
+// it.
+func SamePublished(c, entry issues.Event) bool {
+	if c.Pulled || c.Meta["security:id"] != entry.ID || c.Author.ID != entry.Author.ID || c.Body != entry.Body {
+		return false
+	}
+	for _, k := range []string{"security:severity", "security:path", "security:line", "security:commit", "security:of", "security:state", "security:why", "security:look"} {
+		if c.Meta[k] != entry.Meta[k] {
+			return false
+		}
+	}
+	return true
+}
 
 // NotIn is here without the entries th's comments hold: the board wins.
 func NotIn(th issues.Thread, here []issues.Event) []issues.Event {
-	if len(here) == 0 {
-		return nil
-	}
-	has := make(map[string]bool, len(th.Events))
-	for _, e := range th.Events {
-		has[SecurityID(e)] = true
-	}
-	return slices.DeleteFunc(slices.Clone(here), func(e issues.Event) bool { return has[SecurityID(e)] })
+	return slices.DeleteFunc(slices.Clone(here), func(e issues.Event) bool {
+		return slices.ContainsFunc(th.Events, func(c issues.Event) bool { return SamePublished(c, e) })
+	})
 }
 
 // AsksSecurity says the project's list has the step, and asks for it at

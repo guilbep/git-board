@@ -90,6 +90,9 @@ steps = ["code", "review", "security"]
 	if _, errs, code := run(t, "cycle", id); code == 0 || !strings.Contains(errs, id+".json do not read") {
 		t.Errorf("a broken file: %d %s", code, errs)
 	}
+	if out, errs, code := run(t, "show", id); code != 0 || !strings.Contains(out, "Safe") || !strings.Contains(errs, "warning: ") || !strings.Contains(errs, id+".json do not read") {
+		t.Errorf("show with a broken file: %d %s\n%s", code, out, errs)
+	}
 	if out := ok("state"); !strings.Contains(out, id+".json do not read") {
 		t.Errorf("the state with a broken file:\n%s", out)
 	}

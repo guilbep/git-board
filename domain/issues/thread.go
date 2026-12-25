@@ -191,7 +191,7 @@ func (s *Service) thread(st *State, r *Row, log []kernel.Entry, dir people.Direc
 		if e.Kind != "created" && e.Kind != "comment" {
 			continue
 		}
-		e.Edited = len(e.History) > 1
+		e.Edited, e.Pulled = len(e.History) > 1, from[i] != nil
 		if !e.Edited {
 			e.History = nil
 		}

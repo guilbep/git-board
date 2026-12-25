@@ -3,13 +3,18 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/guilbep/git-board/domain/cycle"
 	"github.com/guilbep/git-board/domain/issues"
+	"github.com/guilbep/git-board/domain/issues/issuesync"
 	"github.com/guilbep/git-board/forge"
+	"github.com/guilbep/git-board/kernel"
 )
 
 const securitySteps = "\n[cycle]\nsteps = [\"code\", \"review\", \"security\", \"verify\"]\nvalidation = [\"qa\"]\n"
@@ -171,7 +176,7 @@ func TestHereFindingInBothPlaces(t *testing.T) {
 	f := keepHere(t, b, id, anEntry("high", "here"))
 	answer := keepHere(t, b, id, findingEntry{ID: newEntryID(), Time: f.Time, Body: "Mine.", Meta: map[string]string{"security:of": f.ID, "security:state": "accepted", "security:why": "ok"}})
 	for range 2 { // published twice, by a crash between the two writes
-		if _, _, err := b.Issues.CommentMeta(ctx, id, cycle.FindingText("high", "", 0, "board"), map[string]string{"security:severity": "high", "security:id": f.ID}); err != nil {
+		if _, _, err := b.Issues.CommentMeta(ctx, id, f.Body, map[string]string{"security:severity": "high", "security:id": f.ID}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -179,12 +184,12 @@ func TestHereFindingInBothPlaces(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if fs := v.Evidence.Security.Findings; len(fs) != 1 || fs[0].Text != "board" || fs[0].Here || fs[0].ID != f.ID || fs[0].State != "accepted" {
+	if fs := v.Evidence.Security.Findings; len(fs) != 1 || fs[0].Text != "here" || fs[0].Here || fs[0].ID != f.ID || fs[0].State != "accepted" {
 		t.Errorf("in both places: %+v", fs)
 	}
 	// its answer published too, then opened again: the old one here is not the last
-	for _, m := range []map[string]string{{"security:of": f.ID, "security:state": "accepted", "security:id": answer.ID}, {"security:of": f.ID, "security:state": "open"}} {
-		if _, _, err := b.Issues.CommentMeta(ctx, id, "x", m); err != nil {
+	for _, m := range []map[string]string{{"security:of": f.ID, "security:state": "accepted", "security:why": "ok", "security:id": answer.ID}, {"security:of": f.ID, "security:state": "open"}} {
+		if _, _, err := b.Issues.CommentMeta(ctx, id, "Mine.", m); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -342,5 +347,99 @@ func TestABrokenFileIsOneWorkRow(t *testing.T) {
 	}
 	if r := rows(ctx)[id]; r.Problem != "" || r.Waits.What != "fix the high security findings" {
 		t.Errorf("repaired: %+v", r)
+	}
+}
+
+// The id of a finding is known to all once it is published. A comment that
+// has it and is not the finding itself, by its author, text or severity, or
+// that a forge sent, takes nothing away: the one here stands, open, at the
+// worse severity. An answer's and a look's id do not stand for a finding's.
+func TestAnotherCommentTakesAFindingsID(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
+	t.Parallel()
+	ctx := t.Context()
+	_, b, _, head := secured(t)
+	bob, err := b.People.New(ctx, "Bob", "bob@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	me := b.Issues.Me
+	for name, c := range map[string]struct {
+		as     kernel.ID
+		forge  bool
+		body   string // "": the finding's
+		meta   map[string]string
+		stands bool
+	}{
+		"itself":            {me, false, "", map[string]string{"security:severity": "high"}, false},
+		"a lower severity":  {me, false, "", map[string]string{"security:severity": "low"}, true},
+		"another text":      {me, false, "Nothing.", map[string]string{"security:severity": "high"}, true},
+		"someone else's":    {bob.ID, false, "", map[string]string{"security:severity": "high"}, true},
+		"a look":            {me, false, "", map[string]string{"security:look": "1"}, true},
+		"an answer":         {me, false, "", map[string]string{"security:of": "x", "security:state": "fixed"}, true},
+		"no kind":           {me, false, "", map[string]string{}, true},
+		"sent by the forge": {me, true, "", map[string]string{"security:severity": "high"}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			is, err := b.Issues.New(ctx, issues.NewReq{Title: name, Assign: []string{"status=in-review", "risk=normal"}, Force: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, _, err := b.Issues.CommentMeta(ctx, is.ID, "Read a.go.", map[string]string{"security:look": "1", "security:commit": head}); err != nil {
+				t.Fatal(err)
+			}
+			f := keepHere(t, b, is.ID, anEntry("high", "The name goes to the shell."))
+			body := c.body
+			if body == "" {
+				body = f.Body
+			}
+			meta := maps.Clone(c.meta)
+			meta["security:id"] = f.ID
+			op := issuesync.NewCommentMeta(string(c.as), body, meta)
+			if c.forge {
+				op.Origin = &kernel.Origin{Forge: "github.com/o/r", Event: "comment:1"}
+			}
+			if _, err := issues.Kind.Do(ctx, b.Kernel, kernel.ID(is.ID), func(kernel.Entity[issues.State]) ([]kernel.Op, error) { return []kernel.Op{op}, nil }); err != nil {
+				t.Fatal(err)
+			}
+			th, err := b.Issues.Show(ctx, is.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			in, err := b.Evidence(ctx, th, "", nil, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			i := slices.IndexFunc(in.Security.Findings, func(x cycle.Finding) bool { return x.ID == f.ID })
+			if i < 0 || in.Security.Findings[i].Severity != "high" || in.Security.Findings[i].State != "open" || in.Security.Findings[i].Here != c.stands {
+				t.Errorf("stands %v, the findings: %+v", c.stands, in.Security.Findings)
+			}
+			if n, err := b.FindingsOnlyHere(ctx, th); err != nil || n != map[bool]int{true: 1}[c.stands] {
+				t.Errorf("%d are only here, %v", n, err)
+			}
+		})
+	}
+}
+
+// With the whole folder unreadable, the Work page says it once and on each
+// row.
+func TestAnUnreadableFolderOnTheWorkPage(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
+	t.Parallel()
+	ctx := t.Context()
+	_, b, id, _ := secured(t)
+	if err := os.WriteFile(filepath.Dir(b.hereFindings().Where(id)), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	g, err := b.Work(ctx, "", true)
+	if err != nil || !strings.Contains(g.Problem, "no plain folder") || len(g.Needs) != 1 || g.Needs[0].Problem == "" || g.Needs[0].Done {
+		t.Errorf("%+v, %v", g, err)
+	}
+	if g, err := b.Work(Elsewhere(ctx), "", true); err != nil || g.Problem != "" || g.Needs[0].Problem != "" {
+		t.Errorf("from another machine: %+v, %v", g, err)
 	}
 }

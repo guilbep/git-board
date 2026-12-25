@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 
@@ -189,6 +190,12 @@ func loopbackOnly(next http.Handler) http.Handler {
 
 type loopbackKey struct{}
 
+// forwarded are the headers a proxy adds for who asked it: a request with
+// one comes from another machine, whoever hands it over.
+// ponytail: a tunnel or a proxy on this machine that adds none is not seen,
+// and its visitors count as this machine.
+var forwarded = []string{"Forwarded", "X-Forwarded-For", "X-Real-Ip"}
+
 // markLoopback tells the route behind it whether the request came over
 // loopback (fromLoopback), for a route that refuses only some requests
 // elsewhere, and the board, which tells the others nothing of the security
@@ -197,7 +204,7 @@ func markLoopback(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host, _, err := net.SplitHostPort(r.RemoteAddr)
 		ip := net.ParseIP(host)
-		ok := err == nil && ip != nil && ip.IsLoopback()
+		ok := err == nil && ip != nil && ip.IsLoopback() && !slices.ContainsFunc(forwarded, func(h string) bool { return len(r.Header.Values(h)) > 0 })
 		ctx := context.WithValue(r.Context(), loopbackKey{}, ok)
 		if !ok {
 			ctx = app.Elsewhere(ctx)

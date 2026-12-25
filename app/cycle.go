@@ -380,7 +380,13 @@ func (b *Board) Work(ctx context.Context, me string, team bool) (work.Groups, er
 	if err != nil {
 		return work.Groups{}, err
 	}
-	return work.Group(rows, m.Login, team), nil
+	g := work.Group(rows, m.Login, team)
+	if !elsewhere(ctx) && b.stages().Lists(cycle.Security) {
+		if _, err := b.hereFindings().Stamps(ctx); err != nil {
+			g.Problem = err.Error()
+		}
+	}
+	return g, nil
 }
 
 // cachedPRs are the PRs as last read, asking the forge nothing: the Work

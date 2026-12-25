@@ -22,9 +22,7 @@ import (
 // written beside them, is found in each place looked at, so that a place
 // the test can't read fails it.
 func TestNoFindingLeavesTheClone(t *testing.T) {
-	if testing.Short() {
-		t.Skip("slow: make ci-full runs it")
-	}
+	// in make ci too, short or not: what it guards can't be taken back
 	const secret, plain = "zqsecretqz", "zqplainqz"
 	p := projectfake.New("o", 1)
 	p.AddField(projectfake.Field{ID: "F-status", Name: "Status", DataType: "SINGLE_SELECT", Choices: []projectfake.Choice{
@@ -55,7 +53,7 @@ func TestNoFindingLeavesTheClone(t *testing.T) {
 
 	got := ok("cycle", id, "security-finding", "--severity", "high", "--path", secret+".go", "-b", secret+": the name goes to the shell.\n\n"+secret)
 	kept := filepath.Join(s.dir, ".git", "board", "security")
-	if !strings.Contains(got, "Kept only in this clone: "+filepath.Join(kept, id+".json")+". If the clone goes, the finding goes.\nWhy: origin goes to a host that is no forge, so nobody can say who reads it; the forge gh is public, everyone can read it.\n") {
+	if !strings.Contains(got, "Kept only in this clone: "+filepath.Join(kept, id+".json")+". If the clone goes, the finding goes.\nWhy: origin goes to a folder, so nobody can say who reads it; the forge gh is public, everyone can read it.\n") {
 		t.Fatalf("not said to be kept:\n%s", got)
 	}
 	at := regexp.MustCompile(`finding   (\S+)`).FindStringSubmatch(got)[1]
@@ -108,6 +106,11 @@ func TestNoFindingLeavesTheClone(t *testing.T) {
 		return b.String()
 	}
 	tmp := t.TempDir()
+	temp := filepath.Join(t.TempDir(), "temp") // the system's folder for them, from here on
+	if err := os.Mkdir(temp, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TMPDIR", temp)
 	in := func(name string) string { return filepath.Join(tmp, name) }
 
 	ok("sync", "--yes", "--allow-create")
@@ -159,6 +162,14 @@ func TestNoFindingLeavesTheClone(t *testing.T) {
 	s.git("-C", in("backup"), "fetch", "-q", bundles[0], "refs/*:refs/*")
 	look("the backup's bundle", objects(in("backup")))
 	finding("started over")
+	ok("reset", "--hard") // to an empty board, then origin made the same
+	ok("push", "--prune")
+	look("origin, started over", objects(s.origin))
+	// what the commands left there, and a file of our own that shows it reads
+	if err := os.WriteFile(filepath.Join(temp, "own"), []byte(plain), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	look("the temporary folder", files(temp))
 	if text := said.String(); strings.Contains(strings.ReplaceAll(text, "$ [ls "+secret, ""), secret) {
 		t.Errorf("a command printed the finding:\n%s", text)
 	}

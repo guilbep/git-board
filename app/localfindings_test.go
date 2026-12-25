@@ -208,3 +208,73 @@ func TestLocalFindingsBroken(t *testing.T) {
 		t.Errorf("unreadable: %v", err)
 	}
 }
+
+// What stands in the place of the folder or of a file and is not one is an
+// error, never "no findings": a link, dangling or not, a folder, a file too
+// large. A folder or a file that others may read is closed when read.
+func TestLocalFindingsNoPlainFile(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS == "windows" {
+		t.Skip("links and rights are Unix's here")
+	}
+	ctx := t.Context()
+	fresh := func() findingFiles {
+		t.Helper()
+		s := findingFiles{filepath.Join(t.TempDir(), "security")}
+		if err := s.Add(ctx, entryIssue, anEntry("high", "one")); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, change := range map[string]func(s findingFiles){
+		"a file's dangling link": func(s findingFiles) {
+			must(os.Remove(s.Where(entryIssue)))
+			must(os.Symlink(filepath.Join(s.dir, "gone"), s.Where(entryIssue)))
+		},
+		"a file's link": func(s findingFiles) {
+			must(os.Rename(s.Where(entryIssue), filepath.Join(s.dir, "other")))
+			must(os.Symlink(filepath.Join(s.dir, "other"), s.Where(entryIssue)))
+		},
+		"a folder's dangling link": func(s findingFiles) {
+			must(os.RemoveAll(s.dir))
+			must(os.Symlink(s.dir+"-gone", s.dir))
+		},
+		"a folder's link": func(s findingFiles) {
+			must(os.Rename(s.dir, s.dir+"-other"))
+			must(os.Symlink(s.dir+"-other", s.dir))
+		},
+		"a file for the folder": func(s findingFiles) {
+			must(os.RemoveAll(s.dir))
+			must(os.WriteFile(s.dir, nil, 0o600))
+		},
+		"a file too large": func(s findingFiles) { must(os.Truncate(s.Where(entryIssue), 1<<30)) },
+	} {
+		s := fresh()
+		change(s)
+		if got, err := s.Read(ctx, entryIssue); err == nil || got != nil || !strings.Contains(err.Error(), s.dir) {
+			t.Errorf("%s: %v, %v", name, got, err)
+		}
+		if err := s.Add(ctx, entryIssue, anEntry("low", "two")); err == nil {
+			t.Errorf("%s: written", name)
+		}
+		if _, err := s.Stamps(ctx); err == nil && strings.Contains(name, "folder") {
+			t.Errorf("%s: no error from the stamps", name)
+		}
+	}
+
+	s := fresh()
+	must(os.Chmod(s.dir, 0o755))
+	must(os.Chmod(s.Where(entryIssue), 0o644))
+	entriesOf(t, s, entryIssue)
+	for path, want := range map[string]os.FileMode{s.dir: 0o700, s.Where(entryIssue): 0o600} {
+		if st, err := os.Stat(path); err != nil || st.Mode().Perm() != want {
+			t.Errorf("%s after a read: %v, %v", path, st.Mode(), err)
+		}
+	}
+}

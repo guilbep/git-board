@@ -159,12 +159,13 @@ func rowKey(ctx context.Context, c code.Repo, m issues.InboxMe, prs uint64) stri
 // (cycle.Gather, work.RowOf): the issue, its author, and each event's
 // kind, id, author, time, metadata and review; the bodies of the description
 // (the criteria) and of the comments a question can be (ending in ?, or
-// asking), no other text.
+// asking) and of a published security entry (cycle.SamePublished), no other
+// text.
 func slim(th issues.Thread) issues.Thread {
 	out := issues.Thread{Issue: th.Issue, Author: th.Author, Events: make([]issues.Event, len(th.Events))}
 	for i, e := range th.Events {
-		s := issues.Event{Kind: e.Kind, ID: e.ID, Author: e.Author, At: e.At, Meta: e.Meta, Review: e.Review}
-		if i == 0 || e.Meta["ask"] != "" || strings.HasSuffix(strings.TrimSpace(e.Body), "?") {
+		s := issues.Event{Kind: e.Kind, ID: e.ID, Author: e.Author, At: e.At, Meta: e.Meta, Review: e.Review, Pulled: e.Pulled}
+		if i == 0 || e.Meta["ask"] != "" || e.Meta["security:id"] != "" || strings.HasSuffix(strings.TrimSpace(e.Body), "?") {
 			s.Body = e.Body
 		}
 		out.Events[i] = s

@@ -75,8 +75,8 @@ func newShow() *cobra.Command {
 				writeThread(out, th, b.issues.Schema, !noComments)
 				if then.IsZero() {
 					n, err := b.FindingsOnlyHere(ctx, th)
-					if err != nil {
-						return err
+					if err != nil { // the issue shows all the same
+						fmt.Fprintf(cmd.ErrOrStderr(), "warning: %v\n", err)
 					}
 					if n > 0 {
 						fmt.Fprintf(out, "\n%s (git board cycle %s)\n", onlyHere(n), shortID(th.ID))

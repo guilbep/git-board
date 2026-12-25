@@ -110,12 +110,8 @@ func (b *Board) EvidenceIn(ctx context.Context, anc *branches.Ancestry, th issue
 	// what the person git-board writes as wrote is the viewer's, with or
 	// without a login (--me names the viewer)
 	v := issues.InboxMe{ID: string(b.Issues.Me), Login: me}
-	var options []string
-	if cfg.Schema != nil {
-		options = cfg.Schema.Fields["status"].Options
-	}
 	src := cycle.Sources{
-		Stages: cfg.Cycle.Stages(options),
+		Stages: b.stages(),
 		Kind:   branches.Kind(cfg.Branches, th.AllLabels()),
 		Me:     v,
 		Base:   start,
@@ -137,6 +133,15 @@ func (b *Board) EvidenceIn(ctx context.Context, anc *branches.Ancestry, th issue
 		in.Solo = b.solo(ctx)
 	}
 	return in, err
+}
+
+// stages are the cycle's, from the settings.
+func (b *Board) stages() cycle.Stages {
+	var options []string
+	if b.Config.Schema != nil {
+		options = b.Config.Schema.Fields["status"].Options
+	}
+	return b.Config.Cycle.Stages(options)
 }
 
 // solo says the board has one person (its people, git-bug's identities,

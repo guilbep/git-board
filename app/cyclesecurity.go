@@ -25,10 +25,17 @@ var SecuritySeverities = cycle.Severities
 // one, or a look at the branch's head. Each is a comment of the issue, or
 // an entry kept in this clone when the board can go where others than the
 // team read it (whyNotPrivate): kept then says where and why.
+// A request from another machine is refused: it would not see what is kept
+// here, and who thinks that a finding is lost types it again, in a public
+// place maybe.
 func (b *Board) securityAct(ctx context.Context, cur CycleView, a CycleAct) (kept *KeptHere, err error) {
 	ev := cur.Evidence
 	if !ev.Stages.Lists(cycle.Security) {
 		return nil, usagef("this project has no security step: add \"security\" after \"review\" in [cycle] steps")
+	}
+	if elsewhere(ctx) {
+		// whatever the board has or this clone keeps: the answer tells neither
+		return nil, &Error{Class: Forbidden, Err: errors.New("nothing was recorded: security findings, their answers and looks are recorded on the machine that holds the clone. Do not post it as a comment: everyone could read it")}
 	}
 	text := strings.TrimSpace(a.Body)
 	meta := map[string]string{"cycle:step": cycle.Security}
@@ -114,11 +121,15 @@ func (b *Board) securityAct(ctx context.Context, cur CycleView, a CycleAct) (kep
 		}
 		meta["security:look"], body = "1", text
 		// its text often says what the findings do: it stays with them
-		only, err := b.findingsHere(ctx, cur.ID)
+		th, err := b.Issues.Show(ctx, cur.ID)
 		if err != nil {
 			return nil, err
 		}
-		if only {
+		n, err := b.FindingsOnlyHere(ctx, th)
+		if err != nil {
+			return nil, err
+		}
+		if n > 0 {
 			here = []string{"the issue has a finding that is only here"}
 		}
 	}
@@ -128,24 +139,6 @@ func (b *Board) securityAct(ctx context.Context, cur CycleView, a CycleAct) (kep
 	}
 	_, _, err = b.Issues.CommentMeta(ctx, cur.ID, body, meta)
 	return nil, err
-}
-
-// errHere is what a request from another machine reads of an error about
-// this clone's entries.
-var errHere = errors.New("the server could not read its own security findings")
-
-// findingsHere says a finding of the issue is only in this clone, whoever
-// asks.
-func (b *Board) findingsHere(ctx context.Context, issue string) (bool, error) {
-	th, err := b.Issues.Show(ctx, issue)
-	if err != nil {
-		return false, err
-	}
-	n, err := b.FindingsOnlyHere(withHere(ctx), th)
-	if err != nil && elsewhere(ctx) {
-		err = errHere
-	}
-	return n > 0, err
 }
 
 // KeptHere is where an action kept what it recorded, when that is in this
@@ -160,13 +153,8 @@ func (k KeptHere) Lines() []string {
 	return []string{"Kept only in this clone: " + k.Path + ". If the clone goes, the finding goes.", "Why: " + strings.Join(k.Why, "; ") + "."}
 }
 
-// keepHere keeps an entry in this clone, by the person who writes. A
-// request from another machine is refused: it would not see it again, and
-// who thinks that a finding is lost types it again, in a public place maybe.
+// keepHere keeps an entry in this clone, by the person who writes.
 func (b *Board) keepHere(ctx context.Context, issue, body string, meta map[string]string, why []string) (*KeptHere, error) {
-	if elsewhere(ctx) {
-		return nil, &Error{Class: Forbidden, Err: errors.New("nothing was recorded: this security entry must stay in the clone that serves this page. Record it on the machine that holds the clone")}
-	}
 	if b.Issues.Me == "" {
 		return nil, people.ErrNoMe
 	}
@@ -211,16 +199,24 @@ func (b *Board) whyNotPrivate(ctx context.Context) []string {
 		moved = false
 	}
 	if moved {
-		remotes, err := gitRun(ctx, b.Dir, "remote")
-		if err != nil {
+		out, err := gitRun(ctx, b.Dir, "remote")
+		remotes := strings.Fields(out)
+		stray, serr := b.strayPushes(ctx, remotes)
+		if err != nil || serr != nil {
 			why = append(why, "the git remotes could not be read")
 		}
-		for _, r := range strings.Fields(remotes) {
-			dests, skips := b.pushForges(ctx, r)
-			if len(skips) > 0 || len(dests) == 0 {
+		for _, k := range stray {
+			why = append(why, "git can push to a place that is no named remote: "+k)
+		}
+		for _, r := range remotes {
+			goes := b.pushPlaces(ctx, r)
+			if len(goes.folders) > 0 {
+				why = append(why, r+" goes to a folder, so nobody can say who reads it")
+			}
+			if len(goes.odd) > 0 {
 				why = append(why, r+" goes to a host that is no forge, so nobody can say who reads it")
 			}
-			for _, t := range dests {
+			for _, t := range goes.forges {
 				add(r, t)
 			}
 		}
