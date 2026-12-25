@@ -33,10 +33,12 @@ type Server struct {
 	static     fs.FS
 	done       chan struct{} // closed when the server stops: the streams end
 
-	runMu sync.Mutex
-	run   *Run // the sync running, or the last one
-	runs  int
-	base  context.Context // the server's: a run outlives its request
+	runMu      sync.Mutex
+	run        *Run // the sync running, or the last one
+	runs       int
+	syncs      sync.WaitGroup  // the run's goroutine: Close waits for it
+	syncsEnded bool            // Close came: no run starts
+	base       context.Context // the server's: a run outlives its request
 
 	pulls   *app.PullCache // the cycle's PRs, for the server's life
 	project projectState   // the GitHub Project bridge's last run
@@ -116,6 +118,7 @@ func (s *Server) Close() error {
 		close(s.done)
 	}
 	s.endLooks()
+	s.endSyncs()
 	return s.boards.close()
 }
 

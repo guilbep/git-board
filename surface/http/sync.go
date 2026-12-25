@@ -245,6 +245,21 @@ func (s *Server) stopSync(ctx context.Context, _ none) (Reply, error) {
 	return Reply{Status: http.StatusAccepted}, nil
 }
 
+// endSyncs is Close's: no run starts after it, the one running stops,
+// and it waits for its end: a run writes to the repository until then.
+func (s *Server) endSyncs() {
+	s.runMu.Lock()
+	s.syncsEnded = true
+	if s.run != nil && s.run.State == "running" {
+		s.run.stopped = true
+		if s.run.stop != nil {
+			s.run.stop()
+		}
+	}
+	s.runMu.Unlock()
+	s.syncs.Wait()
+}
+
 func (s *Server) startSync(ctx context.Context, r syncReq) (Reply, error) {
 	if r.Scope == "" {
 		r.Scope = "forges"
@@ -281,11 +296,16 @@ func (s *Server) startSync(ctx context.Context, r syncReq) (Reply, error) {
 		return Reply{}, &app.Error{Class: app.Busy, Err: errors.New("a sync runs: try again once it ends")}
 	}
 	s.runMu.Lock()
+	if s.syncsEnded {
+		s.runMu.Unlock()
+		return Reply{}, &app.Error{Class: app.Busy, Err: errors.New("the server is closing")}
+	}
 	if s.run != nil && s.run.State == "running" {
 		s.runMu.Unlock()
 		return Reply{}, &app.Error{Class: app.Busy, Err: errors.New("a sync runs: try again once it ends")}
 	}
 
+	s.syncs.Add(1)
 	s.runs++
 	// the run's context: the server's, not the request's (it answered), cut
 	// by DELETE /api/sync
@@ -300,6 +320,7 @@ func (s *Server) startSync(ctx context.Context, r syncReq) (Reply, error) {
 	by := clientOf(ctx)
 	asked := ctx // its trace: the run's spans are the request's, after it answered
 	go func() {
+		defer s.syncs.Done()
 		defer s.boards.release(h)
 		defer stop()
 		ctx := context.WithValue(runCtx, clientKey{}, by)
