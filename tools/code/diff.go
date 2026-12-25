@@ -2,7 +2,9 @@ package code
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -132,6 +134,89 @@ func (r Repo) DiffStat(ctx context.Context, from, to string) ([]FileStat, error)
 		files[i].Generated = generated[files[i].Path]
 	}
 	return files, nil
+}
+
+// Touched is a file that a range of commits added, changed or renamed: its
+// lines that are new at the end of the range, as first and last ones. None
+// for a binary or an empty file, or one that only lost lines or its name.
+type Touched [][2]int
+
+// Has says that the range wrote one of the lines from first to last.
+func (t Touched) Has(first, last int) bool {
+	return slices.ContainsFunc(t, func(l [2]int) bool { return first <= l[1] && last >= l[0] })
+}
+
+// Touched are the files at to that the commits since from changed, by
+// path, with their lines: one git for all of them. A deleted file has none.
+func (r Repo) Touched(ctx context.Context, from, to string) (map[string]Touched, error) {
+	if err := rev(from, to); err != nil {
+		return nil, err
+	}
+	// each option is said, whatever the person's settings of git are
+	out, err := r.git(ctx, append(diffArgs, "--raw", "--no-abbrev", "-z", "--patch", "-U0", "--inter-hunk-context=0", "--submodule=short",
+		"--src-prefix=a/", "--dst-prefix=b/", from, to, "--")...)
+	if err != nil {
+		return nil, err
+	}
+	// the --raw entries as DiffStat reads them, one NUL more, then the patch
+	files, rest := map[string]Touched{}, string(out)
+	for strings.HasPrefix(rest, ":") {
+		head, more, _ := strings.Cut(rest, "\x00")
+		path, more, _ := strings.Cut(more, "\x00")
+		f := strings.Fields(head)
+		if len(f) < 5 {
+			return nil, fmt.Errorf("git diff --raw: an entry of %d fields", len(f))
+		}
+		if f[4][0] == 'R' || f[4][0] == 'C' {
+			path, more, _ = strings.Cut(more, "\x00")
+		}
+		if f[4][0] != 'D' {
+			files[path] = nil
+		}
+		rest = more
+	}
+	path, skip := "", 0 // skip: the hunk's lines still to come, which may look like a header
+	for l := range strings.SplitSeq(strings.TrimPrefix(rest, "\x00"), "\n") {
+		switch {
+		case strings.HasPrefix(l, "\\"): // "\ No newline at end of file"
+		case skip > 0:
+			skip--
+		case strings.HasPrefix(l, "diff --git "):
+			path = ""
+		case strings.HasPrefix(l, "+++ "):
+			path = strings.TrimSuffix(l[4:], "\t") // git ends a name that has a space with a tab
+			if strings.HasPrefix(path, `"`) {
+				if path, err = strconv.Unquote(path); err != nil {
+					return nil, fmt.Errorf("git diff: a name that does not read: %w", err)
+				}
+			}
+			path = strings.TrimPrefix(path, "b/")
+		case strings.HasPrefix(l, "@@ "):
+			var lost, first, n int
+			f := strings.Fields(l)
+			if len(f) < 3 || !hunkSide(f[1], "-", new(int), &lost) || !hunkSide(f[2], "+", &first, &n) {
+				return nil, errors.New("git diff: a hunk that does not read")
+			}
+			skip = lost + n
+			if _, ok := files[path]; ok && n > 0 {
+				files[path] = append(files[path], [2]int{first, first + n - 1})
+			}
+		}
+	}
+	return files, nil
+}
+
+// hunkSide reads a side of a hunk's header: "+12,3", or "+12" for one line.
+func hunkSide(s, sign string, first, n *int) bool {
+	s, ok := strings.CutPrefix(s, sign)
+	at, many, more := strings.Cut(s, ",")
+	*n = 1
+	var err, nerr error
+	*first, err = strconv.Atoi(at)
+	if more {
+		*n, nerr = strconv.Atoi(many)
+	}
+	return ok && err == nil && nerr == nil
 }
 
 // Line is one line of a hunk: kept (" "), removed ("-") or added ("+"),
