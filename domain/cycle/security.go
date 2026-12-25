@@ -72,8 +72,9 @@ type Finding struct {
 	Prints []string `json:"-"`
 	// Still says, in a sentence, that a scan reported it after an agent
 	// marked it fixed. A high one holds the merge until a person confirms.
-	Still string `json:"still,omitempty"`
-	again string // that sentence's end, from the tool's name; "" once a person answered
+	Still   string `json:"still,omitempty"`
+	ignored bool   // the scan was told to ignore it, or calls it no problem
+	again   string // that sentence's end, from the tool's name; "" once a person answered
 
 	Here bool `json:"only_here,omitempty"` // kept in this clone, not in the board (Sources.Here)
 	// AnswerHere says that this one is in the board, and what became of it
@@ -204,6 +205,7 @@ func (w *SecurityWork) security(e issues.Event, by string, byRole, person, here 
 			return // a person answered already
 		}
 		f.again = cmp.Or(m["security:tool"], "a scan") + StillWords(m["security:still"])
+		f.ignored = m["security:still"] != Reported
 		f.AnswerHere = f.AnswerHere || here && !f.Here
 		f.still()
 	}
@@ -332,10 +334,15 @@ func SecurityLeft(in Input, commit string) string {
 		return fmt.Sprintf("%d high security findings are open", n)
 	}
 	// the tool's name comes from a file: the finding says it, an error does not
-	if n := unconfirmed(in); n == 1 {
-		return "an agent marked 1 high security finding fixed, and a scan still reports it: a person confirms"
-	} else if n > 1 {
-		return fmt.Sprintf("agents marked %d high security findings fixed, and a scan still reports them: a person confirms", n)
+	if n := unconfirmed(in); n > 0 {
+		does := "reports"
+		if countHigh(in, func(f Finding) bool { return f.Still != "" && f.ignored }) > 0 {
+			does = "finds" // it does not report one that it was told to ignore
+		}
+		if n == 1 {
+			return "an agent marked 1 high security finding fixed, and a scan still " + does + " it: a person confirms"
+		}
+		return fmt.Sprintf("agents marked %d high security findings fixed, and a scan still %s them: a person confirms", n, does)
 	}
 	if in.Security != nil && slices.ContainsFunc(in.Security.Looks, func(l Look) bool { return commit == "" || l.Commit == commit }) {
 		return ""

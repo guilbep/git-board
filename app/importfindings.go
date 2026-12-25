@@ -23,7 +23,7 @@ import (
 	"github.com/guilbep/git-board/domain/cycle"
 	"github.com/guilbep/git-board/domain/issues"
 	"github.com/guilbep/git-board/domain/people"
-	bsync "github.com/guilbep/git-board/sync"
+	"github.com/guilbep/git-board/tools/code"
 	"github.com/guilbep/git-board/tools/sarif"
 	"github.com/guilbep/git-board/tools/ship"
 )
@@ -331,7 +331,11 @@ func (b *Board) placeResults(ctx context.Context, commit string, runs []sarif.Ru
 	for p := range read {
 		paths = append(paths, p)
 	}
-	texts, err := b.Code().ReadFiles(ctx, commit, paths)
+	sizes, err := b.Code().Sizes(ctx, commit, paths)
+	if err != nil {
+		return nil, err
+	}
+	texts, err := b.Code().ReadFiles(ctx, commit, slices.DeleteFunc(paths, func(p string) bool { return sizes[p] > code.MaxText }))
 	if err != nil {
 		return nil, err
 	}
@@ -339,32 +343,39 @@ func (b *Board) placeResults(ctx context.Context, commit string, runs []sarif.Ru
 	for p, t := range texts {
 		lines[p] = strings.Split(strings.TrimSuffix(string(t), "\n"), "\n")
 	}
+	type place struct {
+		path string
+		line int
+	}
+	at := map[place]lineText{} // many results can be on one long line
 	for i := range out {
 		x := &out[i]
-		file, kind, text := x.path, "text", ""
+		file, kind, text := x.path, "text", lineText{}
 		if x.path == "" {
 			x.Line, x.End = 0, 0
 			if len(x.Files) > 0 {
 				file = x.Files[0]
 			}
-		} else if ls := lines[x.path]; x.Line > len(ls) { // the file is another one than was scanned
+		} else if ls := lines[x.path]; sizes[x.path] > code.MaxText {
+			// not read: its line is what the scan says, and the message tells the finding
+		} else if x.Line > len(ls) { // the file is another one than was scanned
 			x.Line, x.End = 0, 0
 		} else if x.Line > 1 {
 			// the first line is often said of a whole file, as a lock file:
 			// the message alone tells two of those apart
-			text = strings.Join(strings.Fields(ls[x.Line-1]), "")
+			var ok bool
+			if text, ok = at[place{x.path, x.Line}]; !ok {
+				text = textOf(ls[x.Line-1])
+				at[place{x.path, x.Line}] = text
+			}
 		}
-		if text == "" {
-			kind, text = "message", x.Message
+		if text.hash == "" {
+			kind, text.hash = "message", hashed(x.Message)
 		}
-		x.prints = []string{hashed(kind, x.tool, x.Rule, file, text)[:32]}
+		x.prints = []string{hashed(kind, x.tool, x.Rule, file, text.hash)[:32]}
 		if kind == "text" && x.Skip != "" {
-			// the comment that tells the scanner to ignore it is often at the
-			// line's end, and the finding is of the line without it
-			for at := 1; at < len(text) && len(x.starts) < 10; at++ {
-				if slices.ContainsFunc([]string{"//", "#", "/*", "{/*", "--", "<!--", ";", "%"}, func(c string) bool { return strings.HasPrefix(text[at:], c) }) {
-					x.starts = append(x.starts, hashed(kind, x.tool, x.Rule, file, text[:at])[:32])
-				}
+			for _, h := range text.starts {
+				x.starts = append(x.starts, hashed(kind, x.tool, x.Rule, file, h)[:32])
 			}
 		}
 		for name, v := range x.Prints {
@@ -373,6 +384,30 @@ func (b *Board) placeResults(ctx context.Context, commit string, runs []sarif.Ru
 		slices.Sort(x.prints[1:])
 	}
 	return out, nil
+}
+
+// lineText is a line of code without its spaces, as hashes: of all of it
+// ("" for an empty line), and of what is before each thing that can begin a
+// comment, ten at most. The comment that tells the scanner to ignore a
+// problem is often at the line's end, and the finding is of the line
+// without it.
+type lineText struct {
+	hash   string
+	starts []string
+}
+
+func textOf(line string) (t lineText) {
+	text := strings.Join(strings.Fields(line), "")
+	if text == "" {
+		return t
+	}
+	t.hash = hashed(text)
+	for at := 1; at < len(text) && len(t.starts) < 10; at++ {
+		if slices.ContainsFunc([]string{"//", "#", "/*", "{/*", "--", "<!--", ";", "%"}, func(c string) bool { return strings.HasPrefix(text[at:], c) }) {
+			t.starts = append(t.starts, hashed(text[:at]))
+		}
+	}
+	return t
 }
 
 // roots are the folders of this clone's worktrees, the longest first: one
@@ -485,20 +520,30 @@ func (m *matcher) match(results []scanned) map[string]bool {
 		}
 		return bad(f.Severity)*4 + 3
 	}
-	for _, skipped := range []bool{false, true} {
+	// one of a check that passed takes a finding from no other
+	turn := func(x *scanned) int {
+		switch x.Skip {
+		case "":
+			return 0
+		case sarif.Passed:
+			return 2
+		}
+		return 1
+	}
+	for now := range 3 {
 		for _, find := range []func(x *scanned) []int{
 			func(x *scanned) []int { return m.same(x.prints[1:], false) },
 			func(x *scanned) []int { return m.same(x.prints[:1], true) },
 			func(x *scanned) []int { return m.same(x.starts, true) },
 		} {
 			for _, x := range order {
-				if x.known != nil || x.twice || (x.Skip != "") != skipped {
+				if x.known != nil || x.twice || turn(x) != now {
 					continue
 				}
 				best := -1
 				for _, j := range find(x) {
 					f := m.findings[j]
-					if !skipped && bad(f.Severity) > bad(x.Severity) {
+					if now == 0 && bad(f.Severity) > bad(x.Severity) {
 						x.worse, outdone[f.ID] = true, true
 						continue
 					}
@@ -526,42 +571,44 @@ func importID(issue, print string, n int) string {
 // hash is the same: what is kept to be published, and its id, are made
 // with this key, which never leaves the clone.
 func (b *Board) scanKey(ctx context.Context, create bool) ([]byte, error) {
-	dir := filepath.Join(b.Kernel.Store().Folder(), "security")
-	path := filepath.Join(dir, "scan.key")
+	files := b.securityFolder()
+	path := filepath.Join(files.dir, "scan.key")
 	read := func() ([]byte, error) {
-		key, err := os.ReadFile(path)
-		if err == nil && len(key) != 32 {
-			err = fmt.Errorf("%s does not read: move it away, and the next import makes another", path)
+		if there, err := files.there(); !there {
+			return nil, err
 		}
-		return key, err
+		st, err := os.Lstat(path)
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, nil
+		}
+		if err == nil {
+			err = private(path, st, false)
+		}
+		if err != nil {
+			return nil, err
+		}
+		if st.Size() != 32 {
+			return nil, fmt.Errorf("%s does not read: move it away, and the next import makes another", path)
+		}
+		return os.ReadFile(path)
 	}
 	key, err := read()
-	if !errors.Is(err, fs.ErrNotExist) || !create {
-		if errors.Is(err, fs.ErrNotExist) {
-			err = nil
-		}
+	if err != nil || key != nil || !create {
 		return key, err
 	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, err
-	}
-	release, err := bsync.HoldFile(ctx, filepath.Join(dir, "lock"))
+	release, err := files.hold(ctx)
 	if err != nil {
 		return nil, err
 	}
 	defer release()
-	if key, err = read(); !errors.Is(err, fs.ErrNotExist) {
+	if key, err = read(); err != nil || key != nil {
 		return key, err
 	}
 	key = make([]byte, 32)
 	if _, err := rand.Read(key); err != nil {
 		return nil, err
 	}
-	tmp := path + ".tmp" // what a crash leaves, the next writer takes away
-	if err := os.WriteFile(tmp, key, 0o600); err != nil {
-		return nil, err
-	}
-	return key, os.Rename(tmp, path)
+	return key, files.put(path, key)
 }
 
 // keyed is a print made with the clone's key; "" with none.
@@ -681,19 +728,19 @@ func says(runs []sarif.Run, results []scanned, seen map[string]bool, findings []
 	}
 	var why []string
 	for _, w := range []struct {
-		key, says string
-		all       bool
+		key, says, many string // many "": the same for one and for several
+		all             bool
 	}{
-		{"unchanged", "on lines this issue did not change", true},
-		{sarif.Suppressed, "suppressed in the file", false},
-		{sarif.NoProblem, "not a problem, as the scanner says", false},
-		{sarif.Passed, "a check that passed", false},
-		{"twice", "said by two scans of the file", false},
-		{"elsewhere", "not in this repository", true},
-		{"no file", "with no file", true},
+		{"unchanged", "on lines this issue did not change", "", true},
+		{sarif.Suppressed, "suppressed in the file", "", false},
+		{sarif.NoProblem, "not a problem, as the scanner says", "", false},
+		{sarif.Passed, "check that passed", "checks that passed", false},
+		{"twice", "said by two scans of the file", "", false},
+		{"elsewhere", "not in this repository", "", true},
+		{"no file", "with no file", "", true},
 	} {
 		if k := left[w.key]; k > 0 {
-			s := fmt.Sprintf("%d %s", k, w.says)
+			s := count(k, w.says, cmp.Or(w.many, w.says))
 			if w.all {
 				s += map[bool]string{true: " (--all takes it)", false: " (--all takes them)"}[k == 1]
 			}
