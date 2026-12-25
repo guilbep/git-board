@@ -702,6 +702,23 @@ held write is over an edit made on the forge (a conflict, or a backup's own
 edit), the run records no `run` for that project and no quiet start: only
 the listing shows that edit.
 
+**Values not sent.** A forge can fail to take a value over an edit made
+there: it refused the value, the value is private and the forge is not, or
+the forge is only read (`pull`). That run is recorded, so no later listing
+shows the edit. When the value here goes back to the one both agreed on, the
+forge's edit is the only change left, and the board must take it. So at its
+end a whole run records a `seen` for the field `unsent` of that issue. Its
+value is the issue's version here when the two were compared. A run compares
+it with the issue's version now, which asks the forge nothing:
+
+- the issue did not move here: nothing is read, however long the value waits;
+- it moved, by an edit, a fetch or another forge: the run reads that one
+  issue as if it were listed, and records the new version;
+- nothing waits any more: the value is `""`.
+
+It is in the sync entity, not in the journal, so another clone knows it too.
+A run that is cut records none: the next one lists the issue again.
+
 **Going on after a cut.** The lock file also holds the run's journal:
 - its first line is the run's own, with its process id and start;
 - then comes a line for each forge issue the pull finished, naming the forge, the issue's id, and the start of the run that read it, marked `same` when its pull wrote nothing;
