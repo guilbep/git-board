@@ -611,7 +611,7 @@ Each step's button moves the status, through the same edit as the status field:
 | Mark ready for review | the assignee, with a test, or at once when step 4 is skipped, once every check is proven at the branch's head (Tests and checks, below) | the first `in-review` |
 | Start verification | the assignee, once the PR is merged | the first `validation` |
 | Sign off | the status's role | the next `validation`, then the closing status |
-| Send back to in-progress | the status's role, at Verify, with a comment that says what is missing | the first `in-progress` |
+| Send back to in-progress | the status's role, at Verify, with a comment that says what is missing. The checks, runs and sign-offs from before count no more | the first `in-progress` |
 
 A move of the status outside these buttons (the status control on the issue's page, a card dragged on the board, `git board set <id> status=…`) goes through the same gates. When the move goes forward over a gate that is not passed, nothing moves, and the answer gives the reason of the cycle, for example `the cycle holds the move to in-progress: the plan is not approved`. The gates are these:
 

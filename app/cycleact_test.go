@@ -440,3 +440,50 @@ func TestSendBack(t *testing.T) {
 		t.Errorf("the comment: %v", err)
 	}
 }
+
+// A send back starts Verify again: the checks and the run from before
+// open no sign-off, with new work or with none, and the boxes are empty.
+func TestSendBackStartsVerifyAgain(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	_, b, _ := cycleBoard(t)
+	is, err := b.Issues.New(ctx, issues.NewReq{Title: "Not done", Body: "## Done when\n- [ ] one\n", Assign: []string{"status=in-progress", "risk=low"}, Force: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	toQA := func() {
+		t.Helper()
+		if _, err := b.Issues.Set(issues.Ungated(ctx), issues.SetReq{Name: is.ID, Assign: []string{"status=qa"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	act := func(a CycleAct) (CycleView, error) { a.Name = is.ID; return b.Act(ctx, a) }
+	zero := 0
+	check, run := CycleAct{Action: "check", Index: &zero}, CycleAct{Action: "verify", Output: "ok"}
+	toQA()
+	for _, a := range []CycleAct{check, run, {Action: "send-back", Body: "The file is empty."}} {
+		if _, err := act(a); err != nil {
+			t.Fatalf("%s: %v", a.Action, err)
+		}
+	}
+	th, err := b.Issues.Show(ctx, is.ID)
+	if err != nil || !strings.Contains(th.Events[0].Body, "- [ ] one") || BodyVersion(th) != 1 {
+		t.Fatalf("the box: %q, version %d, %v", th.Events[0].Body, BodyVersion(th), err)
+	}
+	toQA()
+	if _, err := act(CycleAct{Action: "signoff"}); Code(err) != "invalid" {
+		t.Fatalf("signed off on the run from before: %v", err)
+	}
+	if _, err := act(run); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := act(CycleAct{Action: "signoff"}); Code(err) != "invalid" {
+		t.Fatalf("signed off on the check from before: %v", err)
+	}
+	if _, err := act(check); err != nil {
+		t.Fatal(err)
+	}
+	if v, err := act(CycleAct{Action: "signoff"}); err != nil || !v.Done {
+		t.Fatalf("checked again: done %v, %v", v.Done, err)
+	}
+}

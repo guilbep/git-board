@@ -209,7 +209,7 @@ test('each risk class says what it skips, who approves the plan and who reviews'
   const c = cycle({});
   assert.equal(riskLine(c, 'low'), 'Skips the Plan step: nobody approves a plan. One review.');
   assert.equal(riskLine(c, 'normal'), 'Skips nothing. Anyone approves the plan here. One review.');
-  assert.equal(riskLine(c, 'structural'), 'Skips nothing. The plan is approved on its pull request, or here when the project has one person. A second person reviews.');
+  assert.equal(riskLine(c, 'structural'), 'Skips nothing. The plan is approved on its pull request, or here when the project has one person. Needs an independent review: another person, or another agent.');
   assert.match(riskLine(cycle({ stages: { ...stages, roles: { plan: 'lead-dev' } } }), 'normal'), /The lead-dev role approves the plan here/);
   const short = { ...stages, steps: [{ id: 'risk', kind: 'risk', name: 'Risk' }, { id: 'code', kind: 'code', name: 'Code' }] };
   assert.equal(riskLine(cycle({ stages: short }), 'normal'), 'This project has no Plan step.');

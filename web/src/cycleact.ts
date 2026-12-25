@@ -170,7 +170,7 @@ export function riskLine(c: Cycle, risk: (typeof RISKS)[number]): string {
   const has = (k: number) => listOf(c.stages).some((s) => kindOf(s) === k);
   const who = c.stages.roles?.plan ? `The ${c.stages.roles.plan} role` : 'Anyone';
   const plan = { low: 'Skips the Plan step: nobody approves a plan.', normal: `Skips nothing. ${who} approves the plan here.`, structural: 'Skips nothing. The plan is approved on its pull request, or here when the project has one person.' }[risk];
-  const review = risk === 'structural' ? 'A second person reviews.' : 'One review.';
+  const review = risk === 'structural' ? 'Needs an independent review: another person, or another agent.' : 'One review.';
   return [has(3) ? plan : 'This project has no Plan step.', ...(has(6) ? [review] : [])].join(' ');
 }
 

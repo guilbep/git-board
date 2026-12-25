@@ -129,6 +129,12 @@ func Gather(th issues.Thread, src Sources) (Input, error) {
 			}
 		case m["signoff:status"] != "":
 			in.Signoffs = append(in.Signoffs, Signoff{Status: m["signoff:status"], By: by, Commit: m["signoff:commit"], Why: m["signoff:why"], At: at})
+		case m["verify:return"] != "":
+			// sent back: what was checked, run and signed off before counts
+			// no more, the work that comes is looked at again
+			if p := in.People["signoff:"+m["verify:return"]]; p == "" || strings.EqualFold(p, by) {
+				in.Signoffs, in.Runs, in.Checks = nil, nil, nil
+			}
 		case m["verify:run"] != "":
 			in.Runs = append(in.Runs, Run{By: by, Commit: m["verify:commit"], At: at})
 		case m["intent:criteria"] == "none":

@@ -331,15 +331,24 @@ func (b *Board) gateAct(ctx context.Context, cur CycleView, a CycleAct) error {
 			return err
 		}
 	}
-	// a check ticks its box in the description too: a tick, not a version
-	if a.Action == "check" {
+	// a check ticks its box in the description too, and a send back empties
+	// those that were checked: a tick, not a version
+	if a.Action == "check" || a.Action == "send-back" && len(ev.Checks) > 0 {
 		th, err := b.Issues.Show(ctx, id)
 		if err != nil {
 			return err
 		}
 		if d := th.Events[0]; d.Kind == "created" {
-			if ticked, ok := cycle.TickCriterion(d.Body, stages.Criteria, *a.Index); ok {
-				if err := b.Issues.EditText(ctx, id, kernel.OpID(d.ID), ticked, d.Body); err != nil {
+			text := d.Body
+			if a.Action == "check" {
+				text, _ = cycle.TickCriterion(text, stages.Criteria, *a.Index)
+			} else {
+				for _, c := range ev.Checks {
+					text, _ = cycle.UntickCriterion(text, stages.Criteria, c.Index)
+				}
+			}
+			if text != d.Body {
+				if err := b.Issues.EditText(ctx, id, kernel.OpID(d.ID), text, d.Body); err != nil {
 					return err
 				}
 			}
