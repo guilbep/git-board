@@ -1,6 +1,6 @@
 ---
 issue: "#251"
-status: draft
+status: accepted
 summary: One command, and one button, turn a scanner's SARIF file into security findings of an issue, kept where a typed finding is kept.
 ---
 
@@ -10,7 +10,7 @@ summary: One command, and one button, turn a scanner's SARIF file into security 
 1. An import does what typing each finding would do. It has the same place, the same refusals and the same privacy (ADR 0025). It never publishes.
 2. All or nothing: a file that is refused writes nothing.
 3. It says what it left out, and why. Nothing is dropped in silence.
-4. It never closes, reopens or changes a finding that exists.
+4. It never closes, reopens or changes a finding that exists. It can record that a scan still reports one (decision 5).
 
 ## Decisions
 ### 1. The command and the page
@@ -70,10 +70,13 @@ Same tool name, same rule, same file, **and** the same line text or the same fin
 | The finding is | The scan reports it | The scan does not |
 |---|---|---|
 | open | known, nothing changes | counted "not in this scan", stays open |
-| fixed | stays fixed, **listed**: "marked fixed, and the scan still reports it" | nothing |
+| fixed by a person | stays fixed, **listed**: "marked fixed, and the scan still reports it" | nothing |
+| fixed by an agent | stays fixed, listed, and **a high one holds the merge until a person confirms** | nothing |
 | accepted | known, nothing changes | nothing |
 
 A result can be missing because another rule set ran, so a missing one is never closed. Only findings of the same tool are counted there.
+
+**Fixed by an agent, and still reported.** The import records it: an entry about the finding, with the tool and the commit scanned, kept where the finding is kept. While the last answer is an agent's "fixed" and a scan reported the finding at or after that answer, a high finding holds the merge: "An agent marked this fixed, and Semgrep still reports it. A person confirms." A person's answer, fixed or accepted, ends it. Another "fixed" by an agent does not. The page, the command and the Work page say it with the same words. A scan of a commit older than the one the finding was fixed at proves nothing, and records nothing.
 
 ### 6. What belongs to the issue
 A result belongs when its lines touch a line that the branch added or changed since it left its base: the range the page shows (`forkOf`, `app/cyclediff.go:88`), up to the commit scanned.
@@ -101,7 +104,7 @@ A result belongs when its lines touch a line that the branch added or changed si
 ## Steps
 1. **Read a SARIF file.** New `tools/sarif/`, its row in `layers_test.go`. No git, no board. Tests: short real-shaped samples of CodeQL, Semgrep, Trivy and gosec, and one written by hand; each tolerated and refused case; a fuzz test that runs its samples only.
 2. **The lines a branch changed.** `tools/code/diff.go`. Tests: added, changed, renamed, deleted, binary, a name with spaces.
-3. **The import in `app`.** New `app/importfindings.go`; `app/{cycleact,cycle,publishfindings}.go`, `domain/cycle/security.go`. The new keys join those a publish compares; the fingerprints join `quietMeta`. Tests: twice gives nothing new; lines moved; equal lines; settled ones; two imports at once; 101 results; private and not private; another machine; the fence. The leak test of #222 also gets an imported finding.
+3. **The import in `app`.** New `app/importfindings.go`; `app/{cycleact,cycle,publishfindings}.go`, `domain/cycle/security.go`. The new keys join those a publish compares; the fingerprints join `quietMeta`. Tests: twice gives nothing new; lines moved; equal lines; settled ones; fixed by an agent and by a person, then reported again, by a scan before and after the fix; an agent that confirms itself is refused; two imports at once; 101 results; private and not private; another machine; the fence. The leak test of #222 also gets an imported finding.
 4. **The command.** `surface/cli/cycleact.go`. Tests: file, stdin, too big, `--json`, `:` in the terminal UI.
 5. **The page.** `surface/http/cycle.go`, `SecurityStep.vue`, `web/src/api/cycletypes.ts`. One case in `cycle.spec.ts`, which is on the slow list; the click gets its line in `interactions.ts` and `budgets.txt`.
 6. **The docs.** `docs/guide/{cli,configuration}.md` with a line for each common scanner, `docs/rewrite/api.md`, a note in ADR 0025.
@@ -112,6 +115,10 @@ The short Go tests take about 26 of their 30 seconds. Steps 1 and 2 use almost n
 - **Severity comes from the tool.** One that says `error` for style problems holds the merge. A person accepts each, or the scan is run with security rules only.
 - **A line changed and still wrong gives a new finding,** and the old one stays open. Better twice than hidden.
 - **Real files differ from the samples.** Before the merge, the coder runs each scanner that is easy to install once, and corrects the samples.
+
+## The owner's answers, 2026-12-25
+1. An import does not count as a look.
+2. A finding that an agent marked fixed, and that a new scan still reports, holds the merge until a person confirms. When a person marked it fixed, git-board only warns.
 
 ## Not in this plan
 - Running a scanner, a shared place (#252), accepting many findings at once, writing SARIF.
