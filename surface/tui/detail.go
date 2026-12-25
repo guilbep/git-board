@@ -88,7 +88,7 @@ func renderDetail(issue issues.Issue, cfg *issues.Schema, status string) string 
 	if status != "" {
 		fmt.Fprintf(&b, "\n%s\n", status)
 	}
-	b.WriteString("\ne: edit field   esc/q: back\n")
+	b.WriteString("\ne: edit field   m: comment   y: cycle   :: any command   esc/q: back\n")
 	return b.String()
 }
 

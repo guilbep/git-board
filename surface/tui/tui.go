@@ -28,6 +28,9 @@ type Backend interface {
 	// answers its labels after and what was applied.
 	Set(id, field, value string) (labels []string, applied string, err error)
 	Labels(id string) ([]string, error)
+	// List is the issues a filter matches, as the board is now: what a
+	// command changed.
+	List(filter string) ([]issues.Issue, error)
 	Close() error
 }
 
@@ -102,6 +105,7 @@ const (
 	modeCatFilter
 	modeFilterInput
 	modeSortInput
+	modeCommand
 )
 
 // Model is the bubbletea model: the issue list, an optional detail view,
@@ -167,12 +171,18 @@ type Model struct {
 	// bridge is how "i" reads the Project and "o" applies it; nil: none
 	// configured.
 	bridge Bridge
+
+	// command is the ":" box: any git board command, "." the selected
+	// issue; exec runs one in the terminal; back is the view it opened from.
+	command textinput.Model
+	exec    Exec
+	back    mode
 }
 
 // New builds a Model over issues. title is shown as the list header (the
 // filter expression the caller ran, e.g. "is:open"). backend/cfg/me/today
 // are what field edits need to write through fields.Apply.
-func New(list_ []issues.Issue, title string, backend Backend, cfg *issues.Schema, bridge Bridge) Model {
+func New(list_ []issues.Issue, title string, backend Backend, cfg *issues.Schema, bridge Bridge, exec Exec) Model {
 	l := list.New(ToItems(list_), list.NewDefaultDelegate(), 0, 0)
 	l.Title = title
 	l.SetFilteringEnabled(true)
@@ -200,6 +210,10 @@ func New(list_ []issues.Issue, title string, backend Backend, cfg *issues.Schema
 	si.Placeholder = `prio asc`
 	si.Prompt = "sort: "
 
+	ci := textinput.New()
+	ci.Placeholder = `cycle .`
+	ci.Prompt = "git board "
+
 	return Model{
 		list:         l,
 		backend:      backend,
@@ -214,6 +228,8 @@ func New(list_ []issues.Issue, title string, backend Backend, cfg *issues.Schema
 		allIssues:    list_,
 		baseIssues:   list_,
 		bridge:       bridge,
+		command:      ci,
+		exec:         exec,
 	}
 }
 
@@ -237,6 +253,9 @@ func bridgePullCmd(b Bridge) tea.Cmd {
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case commandDoneMsg:
+		return m.commandDone(msg), nil
+
 	case bridgePullFinishedMsg:
 		m.bridgeBusy = false
 		if msg.err != nil {
@@ -273,6 +292,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.updateFilterInput(msg)
 		case modeSortInput:
 			return m.updateSortInput(msg)
+		case modeCommand:
+			return m.updateCommand(msg)
 		default:
 			return m.updateList(msg)
 		}
@@ -352,6 +373,10 @@ func (m Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		case "q", "ctrl+c":
 			return m, tea.Quit
+		default:
+			if next, cmd, ok := m.commandKey(msg.String()); ok {
+				return next, cmd
+			}
 		}
 	}
 	var cmd tea.Cmd
@@ -367,6 +392,10 @@ func (m Model) updateDetail(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "e":
 		m.fieldPicker.SetItems(fieldPickerItems(m.cfg, m.allIssues))
 		m.mode = modeFieldPicker
+	default:
+		if next, cmd, ok := m.commandKey(msg.String()); ok {
+			return next, cmd
+		}
 	}
 	return m, nil
 }
@@ -623,6 +652,8 @@ func (m Model) View() string {
 		return fmt.Sprintf(
 			"Current sort: %s\n\n%s\n\n\"field\" (ascending) or \"field desc\" — e.g. prio desc\nenter: apply   empty+enter: clear   esc: cancel\n",
 			current, m.sortInput.View())
+	case modeCommand:
+		return fmt.Sprintf("%s\n\nany git board command; . is the selected issue%s\nenter: run   esc: cancel\n%s\n", m.command.View(), m.dot(), m.status)
 	default:
 		view := m.list.View()
 		if m.status != "" {
@@ -634,8 +665,8 @@ func (m Model) View() string {
 
 // Run launches the interactive TUI over the issues until the user quits.
 // It owns backend for the run, and closes it when it returns.
-func Run(list_ []issues.Issue, title string, backend Backend, cfg *issues.Schema, bridge Bridge) error {
-	final, err := tea.NewProgram(New(list_, title, backend, cfg, bridge), tea.WithAltScreen()).Run()
+func Run(list_ []issues.Issue, title string, backend Backend, cfg *issues.Schema, bridge Bridge, exec Exec) error {
+	final, err := tea.NewProgram(New(list_, title, backend, cfg, bridge, exec), tea.WithAltScreen()).Run()
 	if fm, ok := final.(Model); ok && fm.backend != nil {
 		_ = fm.backend.Close()
 	}

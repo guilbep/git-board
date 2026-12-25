@@ -1,0 +1,103 @@
+# What each surface does
+
+The web page, the command line and the terminal UI are three ways to the
+same board. A person or an agent finds the same features in each. Every
+surface calls `app`, so a rule is written once ([How the data
+flows](data-flow.md)).
+
+This page lists each feature with its place on each surface. A test reads it
+(`TestSurfaces`, `surface/cli/surfaces_test.go`). It fails when:
+
+- a route of the server, or a command, is not in the tables;
+- the tables name a route, a command or a key that does not exist;
+- a feature has no page or no command, and the row does not say so;
+- the count of missing features is not the one in the test. The count only
+  goes down: a new feature comes on every surface.
+
+**The terminal UI** runs any command on the selected issue: `:`, then the
+command, with `.` for the issue (`: cycle . approve-plan`). So a feature with
+a command is in the terminal UI too. The last column names the keys that are
+quicker.
+
+In a cell, **missing** is work to do. **None** is a choice, with its reason.
+
+## Issues
+
+| Feature | Page | Command | Terminal UI |
+|---|---|---|---|
+| List and filter issues | `GET /api/issues`, `GET /api/issues/batch`, `GET /api/issues/ids`, `GET /api/labels`, `GET /api/fields` | `ls`, `view`, `labels` | `f`, `s`, `c` |
+| Read an issue | `GET /api/issues/{id}` | `show`, `get` | `enter` |
+| Its history | `GET /api/issues/{id}/log` | `log`, `diff` | |
+| Create | `POST /api/issues` | `new` | `n` |
+| Change its fields, title, text and status | `PATCH /api/issues/{id}` | `set`, `edit`, `move`, `close`, `reopen` | `e` |
+| Delete | `DELETE /api/issues/{id}` | `delete` | |
+| Undo the last change | `POST /api/issues/{id}/undo` | `undo` | |
+| Comment, edit and delete a comment | `POST /api/issues/{id}/comments`, `PATCH /api/issues/{id}/comments/{comment}`, `DELETE /api/issues/{id}/comments/{comment}` | `comment` | `m` |
+| Follow | `GET /api/issues/{id}/follow`, `PUT /api/issues/{id}/follow` | `follow`, `unfollow` | |
+| Attach a file | `GET /api/uploads`, `POST /api/uploads` | missing | |
+| Rename a value on every issue | `POST /api/fields/{name}/migrate` | `labels rename` | |
+| What needs you, and what changed | `GET /api/inbox`, `POST /api/inbox/seen` | `status` | |
+| What the inbox tells, and mark one issue read | `PUT /api/inbox/settings` | missing | |
+| Write the issues as files | `GET /api/export/markdown` | `export` | |
+| Read issues from files | missing | `import` | |
+| Insights | `GET /api/insights` | `insights` | |
+
+## The development cycle
+
+| Feature | Page | Command | Terminal UI |
+|---|---|---|---|
+| The step of an issue, and each action | `GET /api/issues/{id}/cycle`, `POST /api/issues/{id}/cycle/{action}` | `cycle` | `y` |
+| Run the checks and suites | `POST /api/issues/{id}/tests/run` | `verify` | |
+| The changes of the issue's branch | `GET /api/issues/{id}/cycle/changes`, `GET /api/issues/{id}/cycle/changes/file` | none: `git diff` shows them, and `cycle` names the branch | |
+| The Work page: every issue's step | `GET /api/cycle` | missing | |
+| Create the issue's branch | missing | `branch` | |
+
+## People
+
+| Feature | Page | Command | Terminal UI |
+|---|---|---|---|
+| Who you write as | `GET /api/me`, `PUT /api/me`, `GET /api/people`, `GET /api/people/all` | `me` | |
+| Link a forge account, and join two persons | `POST /api/people/{id}/accounts`, `DELETE /api/people/{id}/accounts/{server}/{account}`, `POST /api/people/{id}/same` | missing | |
+
+## Sync, forges and datastores
+
+| Feature | Page | Command | Terminal UI |
+|---|---|---|---|
+| Sync | `GET /api/sync`, `POST /api/sync`, `DELETE /api/sync` | `sync`, `forge pull`, `forge push`, `forge sync` | |
+| The git remote | `POST /api/remotes/{name}/{action}` | `fetch`, `pull`, `push` | |
+| Add a git remote | `POST /api/remotes/{name}` | none: `git remote add` does it | |
+| Start over | `POST /api/remotes/{name}/start-over` | `reset` | |
+| The logins | `GET /api/forges/auth`, `GET /api/forges/credentials`, `POST /api/forges/auth`, `POST /api/forges/auth/device`, `GET /api/forges/auth/device`, `POST /api/logins/check` | `forge login`, `forge status` | |
+| Let gh hold the login | `POST /api/forges/{name}/use-gh` | none: `gh auth setup-git` does it | |
+| Add, change and remove a forge | `POST /api/forges`, `PATCH /api/forges/{name}`, `DELETE /api/forges/{name}` | `forge backup`, `config set`, `config unset` | |
+| The GitHub Project | `GET /api/github-project`, `PUT /api/github-project`, `POST /api/github-project/fit`, `POST /api/github-project/resolve` | `project pull`, `project push`, `project sync`, `project configure`, `project fit`, `project resolve` | `i`, `o` |
+| Where the board is kept | `GET /api/datastore`, `PUT /api/datastore`, `POST /api/datastore/copy` | `datastore`, `datastore copy` | |
+| Throw a forge-only board's copy away | missing | `datastore drop` | |
+
+## The project
+
+| Feature | Page | Command | Terminal UI |
+|---|---|---|---|
+| Start a board | `GET /api/state`, `POST /api/config/init` | `state`, `init` | |
+| The project's file | `GET /api/config`, `PUT /api/config`, `PATCH /api/config` | `config`, `config get`, `config set`, `config unset`, `config list` | |
+| The file's schema version | none: an old file opens, and a newer one says so | `config schema`, `config upgrade`, `config downgrade` | |
+| Check the board against the file | missing | `lint` | |
+| Project numbers | `POST /api/numbers` | `numbers`, `numbers init` | |
+| Sprints | `GET /api/config`, `PATCH /api/config` | `sprint ls`, `sprint current`, `sprint next`, `sprint previous`, `sprint new` | |
+| A sprint's report | none: Insights shows it | `sprint report` | |
+
+## Releases
+
+| Feature | Page | Command | Terminal UI |
+|---|---|---|---|
+| What runs where | `GET /api/releases`, `GET /api/releases/{tag}`, `GET /api/deployments` | `release`, `release status`, `release notes` | |
+| Cut, promote, yank and adopt | `POST /api/releases`, `PATCH /api/releases/{tag}`, `GET /api/releases/discover` | `release cut`, `release promote`, `release yank`, `release adopt` | |
+| Edit a release's notes, and comment on it | `PATCH /api/releases/{tag}`, `POST /api/releases/{tag}/comments` | missing | |
+| Deploy, and roll back | `POST /api/environments/{env}/deploy` | `deploy`, `release rollback` | |
+
+## What only one surface needs
+
+| Feature | Page | Command | Terminal UI |
+|---|---|---|---|
+| The page's own reads: the board, its changes, its pictures, a preview of Markdown | `GET /api/board`, `GET /api/snapshot`, `GET /api/changes`, `GET /api/events`, `GET /api/media`, `POST /api/markdown`, `POST /api/slow` | none: a command reads the board itself | |
+| Open the page or the terminal UI | none: it is open | `serve`, `tui`, `completion` | `q` |

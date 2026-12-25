@@ -18,7 +18,8 @@ type board struct {
 }
 
 // Over is the Backend of an open board; me is what @me means ("": the
-// person who writes). The TUI closes the board when it quits.
+// person who writes). The TUI closes the board when it quits. ctx is no
+// snapshot (kernel.Board.Snapshot): each read is of the board as it is now.
 func Over(ctx context.Context, b *app.Board, me string) Backend { return &board{ctx, b, me} }
 
 func (o *board) Match(filter string, among []issues.Issue) ([]issues.Issue, error) {
@@ -45,6 +46,10 @@ func (o *board) Set(id, field, value string) ([]string, string, error) {
 func (o *board) Labels(id string) ([]string, error) {
 	th, err := o.b.Issues.Show(o.ctx, id)
 	return th.Labels, err
+}
+
+func (o *board) List(filter string) ([]issues.Issue, error) {
+	return o.b.Issues.List(o.ctx, issues.ListReq{Filter: filter, Me: o.me})
 }
 
 func (o *board) Close() error { return o.b.Close() }

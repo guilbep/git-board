@@ -803,10 +803,18 @@ git board tui "is:open prio:p1"
 | `c` | a quick filter on the `cat` field's options, when the file has one |
 | `i`, then `o` | preview `git board project pull`, then apply it, decided again from the issues as they are then |
 | `e` | in an issue: edit a field, from its options or as text (`+value`, `-value`, as `set`) |
+| `:` | any `git board` command, on the selected issue: `.` is its id |
+| `n` | a new issue, written in your editor |
+| `m` | a comment on the issue, written in your editor |
+| `y` | an action of the issue's [cycle](#cycle-an-issues-step-and-its-actions): `:` with `cycle .` typed |
 | `esc`, `q` | back; `q` or `ctrl+c` on the list quits |
 
-The TUI shows an issue's fields; its description and comments are the
-web app's and `show`'s.
+`:` does what the command line does, so the two never differ: `: show .`
+for the description and the comments, `: close .`, `: cycle . approve-plan`.
+The command has the terminal while it runs. Then `enter` goes back to the
+board, as the command left it. Quotes work as in a shell, and nothing else
+of a shell does. [What each surface does](../spec/surfaces.md) lists every
+feature and where it is.
 
 ## JSON output
 

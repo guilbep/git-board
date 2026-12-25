@@ -160,6 +160,10 @@ send. The per-issue sync touches only that issue.
 - Every bug fix ships with a regression test that fails without the fix.
   A crash fix lands on its own, the day it is found, not with the branch
   it was found on.
+- A new feature comes on every surface: the page, a command, and so the
+  terminal UI, whose `:` runs any command. [What each surface
+  does](docs/spec/surfaces.md) lists where each one is, and `TestSurfaces`
+  fails on a route or a command it does not name.
 - A new act a person does on a page (open, save, move, sort) adds its
   entry to `web/e2e/interactions.ts` (whether it shows before the server
   answers, how many requests it may make) and its budget line,

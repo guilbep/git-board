@@ -14,6 +14,10 @@ func newTui() *cobra.Command {
 		Short: "Interactive scrollable, searchable issue browser",
 		Long: `Interactive scrollable, searchable issue browser.
 
+: runs any git board command on the selected issue, named "." (": cycle .",
+": close ."), then shows the board as it is after. n writes a new issue, m
+comments, y opens the cycle's command.
+
 Keys: enter open detail, e edit a field (from detail), c quick-filter
 by category, f structured filter (same grammar as "ls"; empty input
 clears it), s sort by field e.g. "prio" or "prio desc" (same as --sort,
@@ -33,6 +37,7 @@ narrows what's loaded before you start browsing.`,
 			if len(args) > 0 {
 				filter = args[0]
 			}
+			fresh := cmd.Context() // before open makes the command one snapshot
 			b, err := open(cmd, true)
 			if err != nil {
 				return err
@@ -45,7 +50,7 @@ narrows what's loaded before you start browsing.`,
 				return err
 			}
 			// tui.Run owns the board from here, and closes it
-			return tui.Run(list, filter, tui.Over(cmd.Context(), b.Board, me), b.Config.Schema, bridge(cmd, b))
+			return tui.Run(list, filter, tui.Over(fresh, b.Board, me), b.Config.Schema, bridge(cmd, b), tui.Self(me))
 		},
 	}
 	meFlag(cmd, &me)
