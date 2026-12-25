@@ -86,6 +86,7 @@ export interface Cycle {
   version?: string; // the issue's version: an action's If-Match (v2)
   body_version?: number; // the description's version: spec-verdict's on (v2)
   environments?: IssueEnv[]; // [release]'s, and whether each runs the issue's merged work (v2)
+  reviews?: CycleReview[]; // each reviewer's last verdict, the latest last
   threads?: CycleThread[]; // the review's line comments
   pushed?: boolean; // origin has the evidence branch: Open a pull request needs it
   behind?: number; // the base's commits the evidence branch lacks: Update the branch merges them in
@@ -205,6 +206,18 @@ export interface CycleThread {
   resolved?: boolean;
   head_line?: number; // at the branch's head; none when it is not known
   changed?: boolean; // a commit since changed the line
+}
+
+// a reviewer's last verdict on the whole change (app.CycleReview)
+export interface CycleReview {
+  state: 'APPROVE' | 'REQUEST_CHANGES' | 'COMMENT';
+  by: string;
+  agent?: CycleAgent;
+  at: string;
+  commit?: string;
+  body: string;
+  after: number; // the branch's commits since
+  on_branch: boolean; // the branch still has the commit reviewed
 }
 
 export interface CycleSignoff {

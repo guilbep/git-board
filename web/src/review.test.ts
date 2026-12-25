@@ -1,7 +1,7 @@
 // Run with: node --test src/review.test.ts
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { editable, openThreads, placed, threadsOf, verbOf } from './review.ts';
+import { editable, openThreads, placed, ranges, threadsOf, verbOf } from './review.ts';
 import type { IssueEvent, Review } from './api/types.ts';
 import type { CycleThread } from './api/cycletypes.ts';
 
@@ -62,4 +62,20 @@ test('a thread is under its line where the branch has it now, and says why it is
   assert.deepEqual(placed(threads, now, 'c2c2c2c2').map((p) => [p.thread.root.id, p.line]), [['c', 'old:2'], ['d', 'new:4']]);
   assert.deepEqual(openThreads(now).map((t) => t.id), ['a', 'b', 'c']);
   assert.deepEqual(openThreads(undefined), []);
+});
+
+test('the ranges are since each reviewer, the latest first, then one commit', () => {
+  const r = (by: string, commit: string, after: number, more = {}) => ({ state: 'COMMENT' as const, by, at: '', commit, body: '', after, on_branch: true, ...more });
+  const got = ranges(
+    [r('ann', 'aaaaaaaa1', 3), r('bob', 'aaaaaaaa1', 3), r('ann', 'bbbbbbbb1', 1, { agent: { role: 'reviewer' } }), r('eve', 'cccccccc1', 0, { on_branch: false }), r('ann', 'dddddddd1', 0, { agent: { role: 'security' } })],
+    [{ sha: 'dddddddd1', subject: 'last', added: 1, removed: 0 }],
+    'dddddddd1',
+  );
+  assert.deepEqual(got.since.map((x) => [x.label, !!x.none]), [
+    ['Since the review by the security agent, for ann, ddddddd: nothing new', true],
+    ['Since the review by eve, ccccccc: the branch was written again', false],
+    ['Since the review by the reviewer agent, for ann, bbbbbbb: 1 commit', false],
+    ['Since the review by bob, aaaaaaa: 3 commits', false],
+  ]);
+  assert.deepEqual(got.commits, [{ key: 'commit:dddddddd1', label: 'ddddddd last' }]);
 });

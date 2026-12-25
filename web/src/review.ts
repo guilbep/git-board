@@ -1,7 +1,8 @@
 // A thread's review comments (the cycle's, M6: a line comment is a comment
 // with review metadata): grouped under their first comment, and what each
 // did, as a comment's header says it. Pure: node runs review.test.ts.
-import type { CycleActBody, CycleThread } from './api/cycletypes.ts';
+import type { CycleActBody, CycleEvidence, CycleReview, CycleThread } from './api/cycletypes.ts';
+import { byWhom, short } from './cycleact.ts';
 import type { IssueEvent } from './api/types.ts';
 
 export type ReviewThread = { root: IssueEvent; replies: IssueEvent[]; resolved: boolean };
@@ -70,3 +71,29 @@ export function placed(threads: ReviewThread[], now: CycleThread[], commit?: str
 
 // openThreads are those nobody resolved, in the order they were opened.
 export const openThreads = (now: CycleThread[] | undefined): CycleThread[] => (now ?? []).filter((t) => !t.resolved);
+
+// A range of the changes to look at: the whole branch (neither), what
+// came since a review, or one commit.
+export interface Range {
+  key: string; // "", "since:<sha>" or "commit:<sha>"
+  label: string;
+  none?: boolean; // nothing new there
+}
+
+// ranges are the picker's: the last review of each person and agent
+// first, the latest on top, then the branch's commits. head is the
+// branch's.
+export function ranges(reviews: CycleReview[], commits: NonNullable<CycleEvidence['commits']>, head?: string): { since: Range[]; commits: Range[] } {
+  const seen = new Set<string>();
+  const since = reviews
+    .filter((r) => r.commit)
+    .reverse()
+    .map((r) => {
+      const none = r.commit === head;
+      const n = none ? 'nothing new' : r.on_branch ? `${r.after} commit${r.after === 1 ? '' : 's'}` : 'the branch was written again';
+      return { key: `since:${r.commit}`, label: `Since the review by ${byWhom(r.by, r.agent)}, ${short(r.commit!)}: ${n}`, ...(none && { none }) };
+    })
+    // two who read the same commit are one range: the latest names it
+    .filter((r) => !seen.has(r.key) && seen.add(r.key));
+  return { since, commits: commits.map((c) => ({ key: `commit:${c.sha}`, label: `${short(c.sha)} ${c.subject}` })) };
+}

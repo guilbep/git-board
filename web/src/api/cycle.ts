@@ -26,10 +26,11 @@ export async function getWork(who: 'me' | 'team'): Promise<WorkGroups> {
 }
 
 // The Review's changes: the files the issue's branch changed since it
-// left its base, or one of its commits alone; then one file's diff, on a
+// left its base, one of its commits alone, or what came since the commit a
+// review read; then one file's diff, on a
 // click. The server answers 304 to a second read of the same range.
-export const getBranchChanges = (id: string, commit?: string): Promise<Changes> =>
-  get<Changes>(`/api/issues/${enc(id)}/cycle/changes`, { query: { commit } });
+export const getBranchChanges = (id: string, commit?: string, since?: string): Promise<Changes> =>
+  get<Changes>(`/api/issues/${enc(id)}/cycle/changes`, { query: { commit, since } });
 
-export const getFileDiff = (id: string, path: string, commit?: string): Promise<FileDiff> =>
-  get<FileDiff>(`/api/issues/${enc(id)}/cycle/changes/file`, { query: { path, commit } });
+export const getFileDiff = (id: string, path: string, commit?: string, since?: string): Promise<FileDiff> =>
+  get<FileDiff>(`/api/issues/${enc(id)}/cycle/changes/file`, { query: { path, commit, since } });

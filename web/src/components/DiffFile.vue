@@ -67,6 +67,7 @@ const props = defineProps<{
   id: string;
   file: ChangedFile;
   commit?: string | undefined; // one commit's changes, none for the branch's
+  since?: string | undefined; // what came after this commit
   line?: string | undefined; // a line to show: "new:12", "old:7"
   at?: string | undefined; // the commit the new lines are at: a comment's
   threads?: Placed[]; // the file's
@@ -81,10 +82,10 @@ async function load() {
   diff.value = null;
   error.value = '';
   if (props.file.binary) return;
-  const [id, path, commit] = [props.id, props.file.path, props.commit];
+  const [id, path, commit, since] = [props.id, props.file.path, props.commit, props.since];
   try {
-    const d = await getFileDiff(id, path, commit);
-    if (id !== props.id || path !== props.file.path || commit !== props.commit) return;
+    const d = await getFileDiff(id, path, commit, since);
+    if (id !== props.id || path !== props.file.path || commit !== props.commit || since !== props.since) return;
     diff.value = d;
     await nextTick();
     if (props.line) document.querySelector(`[data-file="${CSS.escape(path)}"] [data-line="${props.line}"]`)?.scrollIntoView({ block: 'center' });
@@ -92,7 +93,7 @@ async function load() {
     error.value = message(e);
   }
 }
-watch([() => props.id, () => props.file.path, () => props.commit], load, { immediate: true });
+watch([() => props.id, () => props.file.path, () => props.commit, () => props.since], load, { immediate: true });
 
 // each thread under its line, or above when this diff does not show it
 const keys = computed(() => new Set((diff.value?.hunks ?? []).flatMap((h) => h.lines.map(lineKey))));

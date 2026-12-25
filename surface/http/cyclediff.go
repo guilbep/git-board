@@ -14,6 +14,7 @@ import (
 type branchChangesReq struct {
 	ID          string `path:"id"`
 	Commit      string `query:"commit"` // one commit of the branch; none: the whole branch
+	Since       string `query:"since"`  // what changed since the commit a review read
 	Path        string `query:"path"`   // the file route's: one of the list's paths
 	IfNoneMatch string `header:"If-None-Match"`
 }
@@ -24,11 +25,14 @@ func changesTag(from, to string) string {
 }
 
 func cycleChanges(ctx context.Context, r branchChangesReq) (Reply, error) {
-	c, err := board(ctx).CycleChanges(ctx, r.ID, r.Commit)
+	c, err := board(ctx).CycleChanges(ctx, r.ID, r.Commit, r.Since)
 	if err != nil {
 		return Reply{}, err
 	}
 	tag := changesTag(c.From, c.To)
+	if c.Since != "" { // its files are the branch's alone, which its base decides
+		tag = changesTag(c.From, c.To) + "." + c.Base[:min(12, len(c.Base))]
+	}
 	if r.IfNoneMatch != "" && version(r.IfNoneMatch) == tag {
 		return Reply{Status: http.StatusNotModified, ETag: tag}, nil
 	}
@@ -39,7 +43,7 @@ func cycleFileDiff(ctx context.Context, r branchChangesReq) (Reply, error) {
 	if r.Path == "" {
 		return Reply{}, invalid("path", errNoPath)
 	}
-	d, err := board(ctx).CycleFileDiff(ctx, r.ID, r.Commit, r.Path)
+	d, err := board(ctx).CycleFileDiff(ctx, r.ID, r.Commit, r.Since, r.Path)
 	if err != nil {
 		return Reply{}, err
 	}

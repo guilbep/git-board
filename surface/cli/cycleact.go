@@ -252,6 +252,13 @@ func printCycle(out io.Writer, v app.CycleView) {
 			}
 		}
 	}
+	for _, r := range v.Reviews {
+		s := map[string]string{"APPROVE": "approved", "REQUEST_CHANGES": "changes requested", "COMMENT": "comment"}[r.State]
+		line("review    %s by %s: %s", s, byWhom(r.By, r.Agent), indented(r.Body))
+		if r.Commit != "" && ev.Head != "" && r.Commit != ev.Head {
+			line("          since then: git diff %s %s", r.Commit[:min(12, len(r.Commit))], ev.Head[:min(12, len(ev.Head))])
+		}
+	}
 	for _, t := range v.Threads {
 		if t.Resolved {
 			continue

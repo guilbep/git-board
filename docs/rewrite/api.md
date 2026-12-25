@@ -616,7 +616,9 @@ branches (the trunk's records, no fetch); `[]` without `[release]`.
 by, agent, at, body, replies, resolved, head_line, changed}]`: `line` at the
 commit it was written on, `head_line` where that line is at the branch's
 head, left out when a commit since changed it (`changed`) or when it is not
-known.
+known. `reviews` are the last verdict of each person and each agent on the
+whole change, `[{state, by, agent, at, commit, body, after, on_branch}]`:
+`after` counts the branch's commits since.
 
 **The PRs** are read through the forge layer (`forge.Puller`: GitHub's
 GraphQL and REST, GitLab's merge requests) on origin's forge, with the
@@ -671,7 +673,7 @@ read.
 
 | Route | Answers |
 |---|---|
-| `GET /api/issues/{id}/cycle/changes` | `{branch, base_name, base, head, commit, from, to, files}`: the files the issue's branch changed since it left its base (`base` is the merge base). Each file is `{path, from, status, added, deleted, binary, generated, large, blob}`: `status` is `added`, `changed`, `deleted` or `renamed` (`from` the old path), `generated` is `linguist-generated` in `.gitattributes` at the head, `large` is more than 3,000 lines added and removed. `?commit=<sha>` gives the changes of one commit of the branch alone (`from` its parent), and a commit that is not the branch's is `invalid`. The ETag is `from.to`: `If-None-Match` answers 304. No branch is `not-found` |
+| `GET /api/issues/{id}/cycle/changes` | `{branch, base_name, base, head, commit, from, to, files}`: the files the issue's branch changed since it left its base (`base` is the merge base). Each file is `{path, from, status, added, deleted, binary, generated, large, blob}`: `status` is `added`, `changed`, `deleted` or `renamed` (`from` the old path), `generated` is `linguist-generated` in `.gitattributes` at the head, `large` is more than 3,000 lines added and removed. `?commit=<sha>` gives the changes of one commit of the branch alone (`from` its parent), and a commit that is not the branch's is `invalid`. `?since=<sha>`, the commit one of the issue's reviews read, gives what came after it, without what a merge of the base brought (`not-found` when the branch was written again and the commit is gone). The ETag is `from.to`: `If-None-Match` answers 304. No branch is `not-found` |
 | `GET /api/issues/{id}/cycle/changes/file?path=` | `{path, from, hunks, truncated, command}`: one file's diff, each hunk `{header, lines}`, each line `{op, old, new, text}` with `op` one of ` `, `-`, `+`. Cut after 5,000 lines of git's output: `truncated` is then true, and `command` is the `git diff` that prints it whole. `commit` as above. A path the list does not have is `not-found`: no other file is read. A binary file has no hunks |
 
 A range's commits never change, so the server keeps both answers by

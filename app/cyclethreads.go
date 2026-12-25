@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"context"
+	"slices"
 	"time"
 
 	"github.com/guilbep/git-board/domain/cycle"
@@ -28,6 +29,42 @@ type CycleThread struct {
 	HeadLine int `json:"head_line,omitempty"`
 	// Changed says a commit since changed the line, or took it away.
 	Changed bool `json:"changed,omitempty"`
+}
+
+// CycleReview is a reviewer's last verdict on the whole change: one of
+// each person, and of each agent.
+type CycleReview struct {
+	State  string       `json:"state"`
+	By     string       `json:"by"`
+	Agent  *cycle.Agent `json:"agent,omitempty"`
+	At     time.Time    `json:"at"`
+	Commit string       `json:"commit,omitempty"`
+	Body   string       `json:"body"`
+	// After counts the branch's commits since, OnBranch when it still has
+	// the one reviewed.
+	After    int  `json:"after"`
+	OnBranch bool `json:"on_branch"`
+}
+
+// cycleReviews are the reviewers' last verdicts, the latest last; commits
+// are the branch's, newest first.
+func cycleReviews(th issues.Thread, commits []cycle.Commit) []CycleReview {
+	var out []CycleReview
+	for _, e := range th.Events {
+		r := e.Review
+		if r == nil || r.State == "" || r.Path != "" {
+			continue
+		}
+		x := CycleReview{State: r.State, By: cmp.Or(e.Author.Login, e.Author.Name), Agent: cycle.AgentOf(e.Meta), At: e.At, Commit: r.Commit, Body: e.Body}
+		if i := slices.IndexFunc(commits, func(c cycle.Commit) bool { return c.SHA == r.Commit }); i >= 0 {
+			x.After, x.OnBranch = i, true
+		}
+		out = slices.DeleteFunc(out, func(y CycleReview) bool {
+			return y.By == x.By && (y.Agent == nil) == (x.Agent == nil) && (x.Agent == nil || *y.Agent == *x.Agent)
+		})
+		out = append(out, x)
+	}
+	return out
 }
 
 // cycleThreads are the review's line threads in the order they were

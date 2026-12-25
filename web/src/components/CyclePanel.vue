@@ -92,7 +92,7 @@
         {{ open.length }} open comment{{ open.length === 1 ? '' : 's' }} on lines:
         <template v-for="(t, i) in open" :key="t.id"><template v-if="i">, </template><button type="button" class="gb-linkbtn gb-mono" @click="showLine(t.path, t.line, t.side)">{{ t.path }}:{{ t.head_line || t.line }}</button><template v-if="t.changed"> (the line changed since)</template></template>.
       </p>
-      <ChangesView v-if="kind === 6 && ev.head" :id="id" :focus="focus" :events="events" :threads="cycle.threads" :say="say" class="gb-cyc-diff" />
+      <ChangesView v-if="kind === 6 && ev.head" :id="id" :focus="focus" :picks="picks" :events="events" :threads="cycle.threads" :say="say" class="gb-cyc-diff" />
       <!-- the last verdict on the whole change, and what moved since -->
       <template v-if="kind === 6 && lastRev">
         <p data-testid="cycle-last-review">{{ reviewLine(lastRev, day(lastRev.at)) }}</p>
@@ -323,7 +323,7 @@ import type { IssueEvent } from '@/api/types';
 import { RISKS, agentName, byWhom, cells, controls, criteria, criteriaHow as criteriaHowOf, failed, forgeName, held, independence, kindAt, lastReview, reviewLine, needsUpdate, noteStep, notOpen, planParts, planPull, planToDeliver, prLine, ranAtHead, reason, returnMoved, riskBy, riskLine, short, stepHref, testRule, verifyLeft } from '@/cycleact';
 import { STEPS, kindOf, linesLabel, listOf } from '@/cycle';
 import { safeHref } from '@/links';
-import { openThreads, type Say } from '@/review';
+import { openThreads, ranges, type Say } from '@/review';
 import GbIcon from '@/components/GbIcon.vue';
 import ChangesView from '@/components/ChangesView.vue';
 
@@ -375,6 +375,7 @@ function showLine(path: string, line: number, side: 'old' | 'new' = 'new') {
   const now = props.cycle.threads?.find((t) => t.path === path && t.line === line && t.side === side)?.head_line;
   focus.value = { path, line: `${side}:${now || line}` };
 }
+const picks = computed(() => ranges(props.cycle.reviews ?? [], ev.value.commits ?? [], ev.value.head));
 const open = computed(() => openThreads(props.cycle.threads));
 defineExpose({ showLine });
 const noteAt = computed(() => noteStep(props.cycle));

@@ -69,7 +69,9 @@ plans = "plans"
 	at := strings.Fields(got[strings.Index(got, "comment   "):])[1]
 	commitIn(t, dir, map[string]string{"save.go": "package x\n\n// save\n\nfunc save() {}\n"})
 	ok("save.go:5 by the reviewer agent (m2), for ann, 1 reply: It saves", "cycle", id, "review", "--reply-to", at, "-b", "Soon.", "--agent", "coder")
+	ok("review    changes requested by the reviewer agent (m2), for ann: Not yet.", "cycle", id, "review", "--state", "request-changes", "-b", "Not yet.")
 	commitIn(t, dir, map[string]string{"save.go": "package x\n\n// save\n\nfunc save() { write() }\n"})
+	ok("since then: git diff ", "cycle", id)
 	ok("save.go:3 by the reviewer agent (m2), for ann, the line changed since, 1 reply", "cycle", id)
 	if got := ok("", "cycle", id, "resolve", "--comment", at); strings.Contains(got, "comment   ") {
 		t.Errorf("a resolved comment stays in the list:\n%s", got)

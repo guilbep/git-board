@@ -178,3 +178,37 @@ test('a comment on a line: written on its number, answered, followed as the bran
   if (process.env.SHOT) await panel.screenshot({ path: process.env.SHOT });
   expect(errs).toEqual([]);
 });
+
+test('what changed since the last review of the same agent, and one commit, from the picker', async ({ page, request }) => {
+  const errs = errors(page);
+  await identity(request);
+  const made = await issue(request, 'E2E since review', ['status=in-progress']);
+  const name = `feat/${made.id.slice(0, 7)}-since`;
+  const { second } = branch(name);
+  const at = await request.get(`/api/issues/${made.id}/cycle`);
+  const said = await request.post(`/api/issues/${made.id}/cycle/review`, { data: { state: 'COMMENT', body: 'First look.', agent: 'reviewer' }, headers: { 'If-Match': at.headers()['etag'] ?? '' } });
+  expect(said.ok(), await said.text()).toBeTruthy();
+  const third = commitFiles(name, second, { 'later.go': 'package x\n' }, 'a later file');
+  git({}, 'update-ref', `refs/heads/${name}`, third);
+  git({}, 'update-ref', `refs/remotes/origin/${name}`, third);
+  await page.goto(`/#/issues/${made.id}?step=review`);
+  const panel = page.getByRole('region', { name: 'The cycle' });
+  await panel.getByRole('button', { name: 'Show the changes' }).click();
+  const files = panel.getByRole('navigation', { name: 'The files' });
+  await expect(files.getByRole('button')).toHaveCount(3);
+  const pick = panel.getByLabel('Which changes');
+  await pick.selectOption({ value: `since:${second}` });
+  await expect(pick.locator('option:checked')).toContainText('the reviewer agent');
+  await expect(pick.locator('option:checked')).toContainText('1 commit');
+  await expect(files.getByRole('button')).toHaveCount(1);
+  await files.getByRole('button', { name: /later\.go/ }).click();
+  await expect(panel.getByRole('region', { name: 'The diff of later.go' })).toContainText('package x');
+  await pick.selectOption({ value: `commit:${second}` });
+  await expect(panel.getByTestId('changes-bar')).toContainText('alone');
+  await expect(panel.getByRole('button', { name: /^diffcase\.go/ })).toBeVisible();
+  await pick.selectOption('');
+  await expect(files.getByRole('button')).toHaveCount(3);
+  await page.setViewportSize({ width: 360, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  expect(errs).toEqual([]);
+});
