@@ -179,3 +179,20 @@ test('the Plan record: its title, and the pull request that holds it with its re
   await expect(plan.getByTestId('plan-pull')).toHaveText(/^The plan is in pull request #\d+ open, no reviews\.$/);
   expect(errs).toEqual([]);
 });
+
+test('the Review record names the agent that reviewed, and says if it is independent', async ({ page, request }) => {
+  const errs = errors(page);
+  await identity(request);
+  const made = await issue(request, 'E2E agents', ['status=in-review']);
+  const branch = `feat/${made.id.slice(0, 7)}-agents`;
+  const tree = git(['rev-parse', 'refs/remotes/origin/main^{tree}']);
+  const head = git(['commit-tree', tree, '-p', 'refs/remotes/origin/main', '-m', 'the work', '-m', 'Agent: coder (m1)']);
+  git(['update-ref', `refs/heads/${branch}`, head]);
+  await act(request, made.id, 'review', { state: 'APPROVE', body: 'I read the diff.', agent: 'reviewer', model: 'm2' });
+  await page.goto(`/#/issues/${made.id}?step=review`);
+  const panel = page.getByRole('region', { name: 'The cycle' });
+  await expect(panel.getByTestId('cycle-last-review')).toContainText('Approved by the reviewer agent (m2), for ');
+  await expect(panel.getByTestId('cycle-independence')).toHaveText('Independent: coder agent (m1) wrote the code.');
+  await expect(page.getByTestId('by-agent')).toHaveText('by the reviewer agent (m2)');
+  expect(errs).toEqual([]);
+});

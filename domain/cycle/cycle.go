@@ -32,11 +32,13 @@ type Plan struct {
 	Issue  string `json:"issue,omitempty"`  // its front matter issue
 	HTML   string `json:"html,omitempty"`   // rendered, below its front matter
 	By     string `json:"by,omitempty"`     // who first committed it on the branch, "" when it came with the base
+	Agent  *Agent `json:"agent,omitempty"`  // the agent that commit names, nil for none
 }
 
 // Approval is a plan:approve comment.
 type Approval struct {
 	By     string    `json:"by"`
+	Agent  *Agent    `json:"agent,omitempty"`
 	Commit string    `json:"commit,omitempty"`
 	Solo   bool      `json:"solo,omitempty"` // a structural plan approved in a project of one person: nobody else reviewed it
 	At     time.Time `json:"at"`
@@ -45,6 +47,7 @@ type Approval struct {
 // Return is a plan:return comment: the plan sent back with a comment.
 type Return struct {
 	By     string    `json:"by"`
+	Agent  *Agent    `json:"agent,omitempty"`
 	Commit string    `json:"commit,omitempty"` // the plan's head when it was sent back
 	At     time.Time `json:"at"`
 	Body   string    `json:"body"`
@@ -60,6 +63,7 @@ type TestFile struct {
 type Signoff struct {
 	Status string    `json:"status"`
 	By     string    `json:"by"`
+	Agent  *Agent    `json:"agent,omitempty"`
 	Commit string    `json:"commit,omitempty"`
 	Why    string    `json:"why,omitempty"` // an override's reason
 	At     time.Time `json:"at"`
@@ -68,6 +72,7 @@ type Signoff struct {
 // Run is a verify:run comment: someone ran it at a commit.
 type Run struct {
 	By     string    `json:"by"`
+	Agent  *Agent    `json:"agent,omitempty"`
 	Commit string    `json:"commit"`
 	At     time.Time `json:"at"`
 }
@@ -76,6 +81,7 @@ type Run struct {
 type Check struct {
 	Index  int       `json:"index"`
 	By     string    `json:"by"`
+	Agent  *Agent    `json:"agent,omitempty"`
 	Commit string    `json:"commit,omitempty"`
 	At     time.Time `json:"at"`
 }
@@ -138,19 +144,21 @@ type Input struct {
 type Commit struct {
 	SHA     string `json:"sha"`
 	Subject string `json:"subject"`
+	Agent   *Agent `json:"agent,omitempty"` // its Agent: trailer
 	Added   int    `json:"added"`
 	Removed int    `json:"removed"`
 }
 
 // Commits reads code.Repo's CommitLog: per commit a record separator, the
-// hash, a unit separator, the subject, then "added<TAB>removed<TAB>path"
+// hash, a unit separator, the subject, another, the Agent: trailer, then "added<TAB>removed<TAB>path"
 // lines, "-" for a binary file.
 func Commits(log string) []Commit {
 	var out []Commit
 	for _, rec := range strings.Split(log, "\x1e")[1:] {
 		head, stats, _ := strings.Cut(rec, "\n")
 		sha, subject, _ := strings.Cut(head, "\x1f")
-		c := Commit{SHA: sha, Subject: subject}
+		subject, agent, _ := strings.Cut(subject, "\x1f")
+		c := Commit{SHA: sha, Subject: subject, Agent: ParseAgent(agent)}
 		for _, l := range strings.Split(stats, "\n") {
 			if f := strings.SplitN(l, "\t", 3); len(f) == 3 {
 				a, _ := strconv.Atoi(f[0]) // "-": binary, 0
@@ -342,7 +350,7 @@ func gate(step int, risk, rule string) string {
 	case step == 4:
 		return "The touched suites green, each criterion names its test"
 	case step == 6 && risk == "structural":
-		return "Structural: a second human"
+		return "Structural: an independent review"
 	}
 	return [...]string{"", "No issue, no agent", "Class written on the issue", "Plan approved by the plan role",
 		"", "A human commits and asks for review", "A human who can explain the diff", "Green codes are not proof"}[step]

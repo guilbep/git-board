@@ -9,7 +9,7 @@
 // the older one's requests.
 import { ref, shallowRef, watch, type Ref } from 'vue';
 import { ApiError, batchIssues, getLabels, issueIDs, type Issue, type LabelCount } from '@/api';
-import { current, get, issues as kept, pull } from '@/local/store';
+import { catchUp, current, get, issues as kept } from '@/local/store';
 import { localIDs } from '@/local/query';
 import type { Bucket } from '@/bucket';
 import { configModel } from '@/configmodel';
@@ -154,24 +154,27 @@ export function useBoardLists(fields: Ref<Fields>) {
   // where its answer differs, it wins, and the console says so (a filter's
   // rule the page got wrong: local/query.ts)
   async function check(p: ListParams, filters: string[], mine: Bucket[], signal: AbortSignal, limit: number) {
+    // the lists are still the ones answered: a card shown as it is now (the
+    // watch below) keeps its list's ids, a page loaded or a card moved doesn't
+    const asAnswered = () => !signal.aborted && buckets.value?.length === mine.length && buckets.value.every((b, i) => b.ids === mine[i]!.ids);
     try {
       const r = await issueIDs({ f: filters, sort: p.sort || undefined, limit }, signal, true);
-      if (signal.aborted || buckets.value !== mine) return;
+      if (!asAnswered()) return;
       const same = (i: number, ids: string[], total: number) => ids.join() === (r.lists[i] ?? []).join() && total === (r.totals[i] ?? 0);
       const off = mine.map((b, i) => !same(i, b.ids ?? [], b.total ?? 0));
       if (!off.some(Boolean)) return;
       // a change the page hadn't caught up with yet (the server's answer is
       // newer): caught up, answered again; one that still differs is a
       // rule the page got wrong, and says so
-      await pull().catch(() => {});
+      await catchUp();
       const all = [...kept.value.values()];
       off.forEach((o, i) => {
         if (!o) return;
         const again = localIDs(all, filters[i]!, p.sort || '', limit);
         if (again && !same(i, again.ids, again.total)) console.warn(`git-board: the page's answer for ${filters[i]} differs from the server's; the server's shows`);
       });
-      if (signal.aborted || buckets.value !== mine) return;
-      buckets.value = mine.map((b, i) => (off[i] ? bucketOf(b.group, r.lists[i] ?? [], r.totals[i] ?? 0) : b));
+      if (!asAnswered()) return;
+      buckets.value = buckets.value!.map((b, i) => (off[i] ? bucketOf(b.group, r.lists[i] ?? [], r.totals[i] ?? 0) : b));
     } catch {
       // the page's answer stays
     }

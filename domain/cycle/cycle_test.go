@@ -106,7 +106,7 @@ func TestWalk(t *testing.T) {
 		}), step: 6, login: "carol", what: "review the branch", mine: true, note: "GitHub #41 is still a draft"},
 		{name: "in-progress, tests, the assignee", in: input("in-progress", func(in *Input) { approved("normal")(in); in.Tests = []TestFile{{Path: "a_test.go"}}; in.Me = "erin" }), step: 5, login: "erin", what: "commit and ask for review", mine: true, actions: []string{"ready-for-review"}},
 		{name: "in-review", in: input("in-review", approved("normal")), step: 6, login: "carol", what: "review the branch", gate: "A human who can explain the diff"},
-		{name: "in-review, structural", in: input("in-review", func(in *Input) { in.Risk = "structural"; in.Me = "carol" }), step: 6, login: "carol", what: "review the branch", mine: true, gate: "Structural: a second human", actions: []string{"review"}},
+		{name: "in-review, structural", in: input("in-review", func(in *Input) { in.Risk = "structural"; in.Me = "carol" }), step: 6, login: "carol", what: "review the branch", mine: true, gate: "Structural: an independent review", actions: []string{"review"}},
 		{name: "in-review, merged", in: input("in-review", func(in *Input) {
 			approved("normal")(in)
 			in.PR = &forge.PR{Number: 3082, State: "MERGED"}

@@ -161,3 +161,7 @@ func (g repo) Author(sha string) (string, error) {
 	c, err := g.r.ReadCommit(g.ctx, sha)
 	return c.Author, err
 }
+
+func (g repo) Agent(sha string) *cycle.Agent {
+	return cycle.ParseAgent(g.r.AgentTrailer(g.ctx, sha))
+}

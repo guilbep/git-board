@@ -7,6 +7,7 @@
       <GbAvatar :name="event.author.name" :src="event.author.avatar_url" small :dark="mine" />
       <b>{{ event.author.name }}</b>
       <span v-if="role" class="gb-role">{{ role }}</span>
+      <span v-if="agent" class="gb-time" data-testid="by-agent">by the {{ agentName(agent) }}</span>
       <span v-if="v" class="gb-time">wrote the description, <b class="gb-ver">v{{ v }}</b> · {{ on(event.at, true) }}</span>
       <span v-else class="gb-time">{{ verb }} {{ on(event.at, true) }}<template v-if="anchor"> · on <button type="button" class="gb-anchor" @click="emit('anchor')">{{ anchor }}</button></template></span>
       <span v-if="step" class="gb-time">· step {{ step }}</span>
@@ -84,6 +85,7 @@ import GbIcon from '@/components/GbIcon.vue';
 import MarkdownBody from '@/components/MarkdownBody.vue';
 import MarkdownEditor from '@/components/MarkdownEditor.vue';
 import { editable, verbOf } from '@/review';
+import { agentName, agentOf } from '@/cycleact';
 import { stepOf } from '@/flow';
 import { version } from '@/sections';
 
@@ -114,6 +116,8 @@ const shown = ref(0);
 // a line comment, a reply to one, or a review: on the pull request, not
 // the issue
 const review = computed(() => props.event.review);
+// the agent that wrote it for the person, when it says so
+const agent = computed(() => agentOf(props.event.meta));
 // the step the comment was written in, as its segment's divider numbers
 // it; an id the list lacks, as written
 const step = computed(() => {

@@ -487,3 +487,88 @@ func TestSendBackStartsVerifyAgain(t *testing.T) {
 		t.Fatalf("checked again: done %v, %v", v.Done, err)
 	}
 }
+
+// An action names the agent that did it for the person: kept in its
+// comment and read back as evidence. The agent that wrote the plan does
+// not approve it; another one does, and the plan was then reviewed.
+func TestAgentActs(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	dir, b, _ := cycleBoard(t)
+	is, err := b.Issues.New(ctx, issues.NewReq{Title: "Agents", Body: "## Done when\n- one\n", Assign: []string{"status=ready", "risk=structural"}, Force: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := "docs/src/implementation-plans/s.md"
+	if err := os.MkdirAll(filepath.Join(dir, filepath.Dir(path)), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, path), []byte("---\nissue: "+is.ID[:7]+"\nstatus: draft\n---\n# Plan\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitT(t, dir, "switch", "-q", "-c", "feat/"+is.ID[:7]+"-agents")
+	gitT(t, dir, "add", ".")
+	gitT(t, dir, "commit", "-q", "-m", "The plan\n\nAgent: planner (m1)")
+	act := func(a CycleAct) (CycleView, error) { a.Name = is.ID; return b.Act(ctx, a) }
+	if _, err := act(CycleAct{Action: "approve-plan", Agent: "Not a role"}); Code(err) != "invalid" {
+		t.Fatalf("a role with spaces: %v", err)
+	}
+	if _, err := act(CycleAct{Action: "approve-plan", Agent: "planner", Model: "m1"}); Code(err) != "forbidden" {
+		t.Fatalf("its own plan: %v", err)
+	}
+	v, err := act(CycleAct{Action: "approve-plan", Agent: "reviewer", Model: "m2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := v.Evidence.PlanApproval
+	if p == nil || p.Solo || p.Agent == nil || *p.Agent != (cycle.Agent{Role: "reviewer", Model: "m2"}) || p.By != "dev" {
+		t.Fatalf("approved by another agent: %+v", p)
+	}
+	if c := v.Evidence.Commits; len(c) != 1 || c[0].Agent == nil || c[0].Agent.Role != "planner" {
+		t.Errorf("the commit's agent: %+v", c)
+	}
+	if _, err = act(CycleAct{Action: "review", State: "APPROVE", Body: "Read it.", Agent: "reviewer", Model: "m2"}); err != nil {
+		t.Fatal(err)
+	}
+	th, err := b.Issues.Show(ctx, is.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(th.Events, func(e issues.Event) bool {
+		return e.Meta["review:state"] == "APPROVE" && e.Meta["agent:role"] == "reviewer" && e.Meta["agent:model"] == "m2"
+	}) {
+		t.Error("the review's comment does not name its agent")
+	}
+}
+
+// A sign-off is a person's, a reason given or not, unless the project
+// lets an agent sign off the risk class.
+func TestAgentSignoff(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	_, b, _ := cycleBoardWith(t, "\n[cycle]\nagent-signoff = [\"low\"]\n")
+	for risk, want := range map[string]string{"low": "", "normal": "forbidden", "": "forbidden"} {
+		assign := []string{"status=qa"}
+		if risk != "" {
+			assign = append(assign, "risk="+risk)
+		}
+		is, err := b.Issues.New(ctx, issues.NewReq{Title: "Sign off " + risk, Assign: assign, Force: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		// a merge is held the same way, before the forge is asked
+		if _, err := b.Act(ctx, CycleAct{Name: is.ID, Action: "merge", Number: 1, SHA: "x", Agent: "qa"}); (Code(err) == "forbidden") != (want != "") {
+			t.Errorf("merge, risk %q: %v", risk, err)
+		}
+		v, err := b.Act(ctx, CycleAct{Name: is.ID, Action: "signoff", Why: "looked at it", Agent: "qa"})
+		if want != "" {
+			if Code(err) != want {
+				t.Errorf("risk %q: %v, want %s", risk, err, want)
+			}
+			continue
+		}
+		if err != nil || !v.Done || v.Evidence.Signoffs[0].Agent == nil {
+			t.Errorf("risk %q: done %v, %v", risk, v.Done, err)
+		}
+	}
+}

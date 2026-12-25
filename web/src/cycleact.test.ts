@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cells, controls, criteria, criteriaHint, failed, planToDeliver, reviewLine, forgeName, held, kindAt, lastReview, needsUpdate, noteStep, notOpen, planParts, planPull, prLine, ranAtHead, reason, returnMoved, riskBy, riskLine, stepHref, testRule, verifyLeft } from './cycleact.ts';
+import { agentOf, byWhom, cells, controls, criteria, criteriaHint, failed, planToDeliver, reviewLine, forgeName, held, independence, kindAt, lastReview, needsUpdate, noteStep, notOpen, planParts, planPull, prLine, ranAtHead, reason, returnMoved, riskBy, riskLine, stepHref, testRule, verifyLeft } from './cycleact.ts';
 import type { Cycle, GatePR } from './api/cycletypes.ts';
 
 const stages = { ready: 'ready', in_progress: ['in-progress'], in_review: ['in-review'], validation: ['qa'], closing: 'done', criteria: ['Done when'], kinds: {}, guessed: false };
@@ -232,4 +232,28 @@ test('the plan’s title is its first heading, shown once', () => {
   assert.deepEqual(planParts('<h1 id="a">Save &amp; <code>load</code> &amp;lt;</h1>\n<p>Text</p>'), { title: 'Save & load &lt;', html: '<p>Text</p>' });
   assert.deepEqual(planParts('<p>Text</p><h1>Later</h1>'), { title: '', html: '<p>Text</p><h1>Later</h1>' });
   assert.deepEqual(planParts(undefined), { title: '', html: '' });
+});
+
+test('an action names its agent and the person it ran for', () => {
+  assert.equal(byWhom('ann'), 'ann');
+  assert.equal(byWhom('ann', { role: 'qa' }), 'the qa agent, for ann');
+  assert.equal(byWhom('ann', { role: 'reviewer', model: 'm2' }), 'the reviewer agent (m2), for ann');
+  assert.deepEqual(agentOf({ 'agent:role': 'qa' }), { role: 'qa' });
+  assert.equal(agentOf({ 'agent:model': 'm2' }), undefined);
+  assert.equal(agentOf(undefined), undefined);
+});
+
+test('a review is independent when another agent, or a person, reads what an agent wrote', () => {
+  const by = (...agents: ({ role: string; model?: string } | undefined)[]) =>
+    cycle({ evidence: { commits: agents.map((agent, i) => ({ sha: `c${i}`, subject: 's', added: 1, removed: 0, ...(agent ? { agent } : {}) })) } });
+  const review = (agent?: { role: string; model?: string }) => ({ by: 'ann', at: '', state: 'APPROVE' as const, body: '', after: 0, ...(agent ? { agent } : {}) });
+  const coder = { role: 'coder', model: 'm1' };
+  assert.equal(independence(by(coder, coder), review({ role: 'reviewer', model: 'm2' })), 'Independent: coder agent (m1) wrote the code.');
+  assert.equal(independence(by(undefined, coder), review(coder)), 'Not independent: the same agent wrote code on this branch.');
+  assert.equal(independence(by(coder), review()), 'Independent: coder agent (m1) wrote the code, a person reviewed it.');
+  assert.match(independence(by(undefined), review(coder)), /do not name the agent/);
+  // no agent named anywhere, or a person among the writers: nothing said
+  assert.equal(independence(by(undefined), review()), '');
+  assert.equal(independence(by(coder, undefined), review()), '');
+  assert.equal(independence(by(), review()), '');
 });

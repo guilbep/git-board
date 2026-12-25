@@ -1,0 +1,252 @@
+package cli
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"slices"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	"github.com/guilbep/git-board/app"
+)
+
+// beside are the actions a step takes besides the one it waits for: the
+// ways back, and the review's threads.
+var beside = map[string][]string{"approve-plan": {"return-plan"}, "review": {"resolve"}, "signoff": {"send-back"}}
+
+func newCycle() *cobra.Command {
+	var a app.CycleAct
+	var text textFlags
+	var criterion int
+	var reopen bool
+	var js *jsonOut
+	cmd := &cobra.Command{
+		Use:   "cycle <id> [action]",
+		Short: "Print an issue's step in the development cycle, or do one of its actions",
+		Long: `Prints the step an issue is at, what it waits for and from whom, and the
+actions open now. With an action, does it as the issue's page does, with
+the same rules, then prints the step after it.
+
+The actions: ` + strings.Join(app.CycleActions, ", ") + `.
+
+An agent names itself with --agent, its role, and --model; for a whole
+session, with GIT_BOARD_AGENT and GIT_BOARD_MODEL. The person it runs for
+stays the author. An agent does not sign off, nor merge, unless [cycle]
+agent-signoff names the issue's risk class.
+The development cycle is experimental, on with [experimental] features =
+["cycle"] in .git-board.toml.`,
+		Example: `  git board cycle 624a
+  git board cycle 624a set-risk --risk normal
+  git board cycle 624a approve-plan --agent reviewer --model my-model
+  git board cycle 624a return-plan -b "Step 2 forgets the empty file."
+  git board cycle 624a review --state request-changes -F review.md
+  git board cycle 624a review --path app/save.go --line 42 -b "This can be nil."
+  make ci 2>&1 | git board cycle 624a verify -F -
+  git board cycle 624a check --criterion 1
+  git board cycle 624a send-back -b "An empty file is lost."`,
+		Args:   cobra.RangeArgs(1, 2),
+		Hidden: true, // the cycle is experimental
+		ValidArgsFunction: func(_ *cobra.Command, args []string, _ string) ([]string, cobra.ShellCompDirective) {
+			if len(args) == 1 {
+				return app.CycleActions, cobra.ShellCompDirectiveNoFileComp
+			}
+			return nil, cobra.ShellCompDirectiveNoFileComp
+		},
+		RunE: func(cmd *cobra.Command, args []string) error {
+			f := cmd.Flags()
+			a.Name = args[0]
+			if len(args) == 1 {
+				var given []string
+				for _, name := range actFlags {
+					if f.Changed(name) {
+						given = append(given, "--"+name)
+					}
+				}
+				if len(given) > 0 {
+					return usageError{fmt.Errorf("%s goes with an action: git board cycle %s <action>", strings.Join(given, ", "), args[0])}
+				}
+			} else {
+				a.Action = args[1]
+			}
+			if text.editor {
+				return usageError{errors.New("a text comes from -b or -F here")}
+			}
+			body, err := text.read(cmd.InOrStdin())
+			if err != nil {
+				return err
+			}
+			if a.Action == "verify" {
+				a.Output = body
+			} else {
+				a.Body = body
+			}
+			if f.Changed("criterion") {
+				if criterion < 1 {
+					return usageError{fmt.Errorf("--criterion %d: they count from 1", criterion)}
+				}
+				i := criterion - 1
+				a.Index = &i
+			}
+			a.State = strings.ToUpper(strings.ReplaceAll(a.State, "-", "_"))
+			a.Resolved = !reopen
+			if a.Path != "" && a.Side == "" {
+				a.Side = "new"
+			}
+			if !f.Changed("agent") && !f.Changed("model") {
+				a.Agent, a.Model = os.Getenv("GIT_BOARD_AGENT"), os.Getenv("GIT_BOARD_MODEL")
+			}
+			b, err := open(cmd, true) // whose turn it is, too, depends on who reads
+			if err != nil {
+				return err
+			}
+			defer b.Close()
+			b.PRs = app.NewPullCache()
+			ctx := cmd.Context()
+			v, err := b.Cycle(ctx, a.Name, "")
+			if err != nil {
+				return err
+			}
+			if a.Action != "" {
+				a.Name = v.ID
+				if a.Action == "spec-verdict" && a.On == "" {
+					a.On = fmt.Sprintf("body@v%d", v.BodyVersion)
+				}
+				if v, err = b.Act(ctx, a); err != nil {
+					return err
+				}
+			}
+			if js.on() {
+				return js.write(cmd.OutOrStdout(), v)
+			}
+			printCycle(cmd.OutOrStdout(), v)
+			return nil
+		},
+	}
+	text.add(cmd, "action's text: a comment, a review, a run's output")
+	f := cmd.Flags()
+	f.StringVar(&a.Agent, "agent", "", "the agent that acts for you, by its role: reviewer (env GIT_BOARD_AGENT)")
+	f.StringVar(&a.Model, "model", "", "the agent's model (env GIT_BOARD_MODEL)")
+	f.StringVar(&a.Risk, "risk", "", "set-risk: "+strings.Join(app.RiskClasses, ", "))
+	f.StringVar(&a.Verdict, "verdict", "", "spec-verdict: approve or request-changes")
+	f.StringVar(&a.On, "on", "", "spec-verdict: the description's version read, body@v2 (default: the latest)")
+	f.StringVar(&a.State, "state", "", "review: approve, request-changes or comment")
+	f.StringVar(&a.Path, "path", "", "review: a line comment's file")
+	f.IntVar(&a.Line, "line", 0, "review: its line")
+	f.StringVar(&a.Side, "side", "", "review: its side of the diff, old or new (default new)")
+	f.StringVar(&a.ReplyTo, "reply-to", "", "review: the id of the line comment answered")
+	f.StringVar(&a.Comment, "comment", "", "resolve: the id of the thread's first comment")
+	f.BoolVar(&reopen, "reopen", false, "resolve: open the thread again")
+	f.IntVar(&criterion, "criterion", 0, "check: the criterion's number, as printed")
+	f.StringVar(&a.Why, "why", "", "signoff: the reason to sign off with something missing")
+	f.StringVar(&a.Commit, "commit", "", "review, verify, check: the commit looked at (default: the branch's head)")
+	f.StringVar(&a.Branch, "branch", "", "open-pull: the issue's branch on origin")
+	f.IntVar(&a.Number, "number", 0, "edit-pull, merge, rerun-check: the pull request")
+	f.StringVar(&a.Title, "title", "", "edit-pull: its title")
+	f.StringVar(&a.SHA, "sha", "", "merge: the head commit you read")
+	f.StringVar(&a.Check, "check", "", "rerun-check: the failed check's name")
+	js = addJSON(cmd, "print the step and its evidence as JSON, as the page reads it", jsonFields(app.CycleView{}), true)
+	return cmd
+}
+
+// actFlags are the flags an action reads: without one, they are a
+// mistake, never dropped in silence.
+var actFlags = []string{"body", "body-file", "risk", "verdict", "on", "state", "path", "line", "side", "reply-to", "comment", "reopen", "criterion", "why", "commit", "branch", "number", "title", "sha", "check"}
+
+// printCycle is the step in words: where the issue is, what it waits
+// for, and what an agent needs to act on it.
+func printCycle(out io.Writer, v app.CycleView) {
+	ev := v.Evidence
+	line := func(format string, args ...any) { fmt.Fprintf(out, format+"\n", args...) }
+	if v.Done {
+		line("%s  done", shortID(v.ID))
+	} else {
+		at := v.Name
+		if n := v.Position(); n > 0 {
+			at = fmt.Sprintf("step %d of %d, %s", n, v.Of, v.Name)
+		}
+		if ev.Status != "" {
+			at += ", status " + ev.Status
+		}
+		if v.Risk != "" {
+			at += ", risk " + v.Risk
+		}
+		line("%s  %s", shortID(v.ID), at)
+		who := "anyone"
+		if v.Waits.Login != "" {
+			who = v.Waits.Login
+			if v.Mine {
+				who += " (you)"
+			}
+		}
+		line("waits     %s, to %s", who, v.Waits.What)
+	}
+	if v.Note != "" {
+		line("note      %s", v.Note)
+	}
+	acts := slices.Clone(v.Actions)
+	for _, act := range v.Actions {
+		acts = append(acts, beside[act]...)
+	}
+	if len(acts) > 0 && !v.Done {
+		line("actions   %s", strings.Join(acts, ", "))
+	}
+	if p := ev.Plan; p != nil {
+		s := p.Path + " on " + p.Ref
+		if p.Status != "" {
+			s += ", " + p.Status
+		}
+		line("plan      %s", s)
+	}
+	if r := ev.PlanReturn; r != nil && ev.PlanApproval == nil {
+		line("sent back by %s: %s", byWhom(r.By, r.Agent), indented(r.Body))
+	}
+	if ev.Branch != "" {
+		s := ev.Branch
+		if ev.Head != "" {
+			s += " at " + ev.Head[:min(7, len(ev.Head))]
+		}
+		line("branch    %s", s)
+	}
+	if pr := ev.PR; pr != nil {
+		line("pull      #%d %s %s", pr.Number, strings.ToLower(pr.State), pr.URL)
+	}
+	if v.Proof != nil {
+		for _, c := range v.Proof.Checks {
+			if c.Name != "" {
+				verdict := "not run"
+				if c.Result != nil {
+					verdict = c.Verdict
+				}
+				line("check     %s: %s", c.Name, verdict)
+			}
+		}
+	}
+	for i, text := range ev.Criteria {
+		box, by := "[ ]", ""
+		for _, c := range ev.Checks {
+			if c.Index == i {
+				box, by = "[x]", ", by "+byWhom(c.By, c.Agent)
+			}
+		}
+		if i < len(ev.Marks) && ev.Marks[i].Proven {
+			box, by = "[x]", ", proved by "+ev.Marks[i].ProvedBy
+		}
+		line("%3d %s   %s%s", i+1, box, text, by)
+	}
+}
+
+// byWhom is who did an action: a person, or an agent for one.
+func byWhom(by string, agent *app.CycleAgent) string {
+	if agent == nil {
+		return by
+	}
+	return "the " + agent.Role + " agent" + strings.TrimPrefix(agent.String(), agent.Role) + ", for " + by
+}
+
+// indented keeps a text's lines after the first under it.
+func indented(s string) string {
+	return strings.ReplaceAll(strings.TrimSpace(s), "\n", "\n          ")
+}
