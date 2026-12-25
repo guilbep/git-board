@@ -21,6 +21,19 @@ import (
 // SecuritySeverities are a finding's, the worst first.
 var SecuritySeverities = cycle.Severities
 
+// securityHere refuses what the security step records, where the project
+// has no such step, and to another machine.
+func securityHere(ctx context.Context, ev cycle.Input) error {
+	if !ev.Stages.Lists(cycle.Security) {
+		return usagef("this project has no security step: add \"security\" after \"review\" in [cycle] steps")
+	}
+	if elsewhere(ctx) {
+		// whatever the board has or this clone keeps: the answer tells neither
+		return &Error{Class: Forbidden, Err: errors.New("nothing was recorded: security findings, their answers and looks are recorded on the machine that holds the clone. Do not post it as a comment: everyone could read it")}
+	}
+	return nil
+}
+
 // securityAct does the security step's actions: a finding, what became of
 // one, or a look at the branch's head. Each is a comment of the issue, or
 // an entry kept in this clone when the board can go where others than the
@@ -30,12 +43,8 @@ var SecuritySeverities = cycle.Severities
 // place maybe.
 func (b *Board) securityAct(ctx context.Context, cur CycleView, a CycleAct) (kept *KeptHere, err error) {
 	ev := cur.Evidence
-	if !ev.Stages.Lists(cycle.Security) {
-		return nil, usagef("this project has no security step: add \"security\" after \"review\" in [cycle] steps")
-	}
-	if elsewhere(ctx) {
-		// whatever the board has or this clone keeps: the answer tells neither
-		return nil, &Error{Class: Forbidden, Err: errors.New("nothing was recorded: security findings, their answers and looks are recorded on the machine that holds the clone. Do not post it as a comment: everyone could read it")}
+	if err := securityHere(ctx, ev); err != nil {
+		return nil, err
 	}
 	text := strings.TrimSpace(a.Body)
 	meta := map[string]string{"cycle:step": cycle.Security}
@@ -85,6 +94,15 @@ func (b *Board) securityAct(ctx context.Context, cur CycleView, a CycleAct) (kep
 		switch {
 		case f == nil:
 			return nil, &Error{Class: NotFound, Err: fmt.Errorf("no security finding %q on this issue", a.Comment)}
+		case state == "fixed" && f.Still != "":
+			// marked fixed by an agent, and a scan reports it: to believe the
+			// agent is a decision, as to accept the finding is
+			if err := role(); err != nil {
+				return nil, err
+			}
+			if err := personOnly(a, ev, "confirms that a finding is fixed when a scan still reports it"); err != nil {
+				return nil, err
+			}
 		case f.State == state:
 			return nil, usagef("the finding is %s already", state)
 		case state == "accepted":
@@ -103,9 +121,13 @@ func (b *Board) securityAct(ctx context.Context, cur CycleView, a CycleAct) (kep
 			here = []string{"its finding is only here"}
 		}
 		meta["security:of"], meta["security:state"], meta["security:why"] = f.ID, state, text
-		title, _, _ := strings.Cut(f.Text, "\n")
+		title := firstLine(f.Text)
+		if f.Tool != "" { // a file's words, never Markdown
+			title = "\n\n" + cycle.Quoted(title)
+		}
 		word := map[string]string{"fixed": "fixed" + at(meta["security:commit"]), "accepted": "accepted", "open": "open again"}[state]
 		body = strings.TrimSpace("**Security finding " + word + ":** " + title + "\n\n" + text)
+		body = strings.Replace(body, ":** \n\n", ":**\n\n", 1)
 	case "security-look":
 		if err := role(); err != nil {
 			return nil, err
@@ -158,8 +180,12 @@ func (b *Board) keepHere(ctx context.Context, issue, body string, meta map[strin
 	if err := s.Add(ctx, issue, findingEntry{ID: newEntryID(), Author: b.Issues.Me, Time: time.Now().UTC().Truncate(time.Second), Body: body, Meta: meta}); err != nil {
 		return nil, err
 	}
-	return &KeptHere{Path: s.Where(issue), Why: why,
-		Says: "Kept only in this clone, because " + strings.Join(why, ", and ") + ". If the clone is deleted, the finding is lost."}, nil
+	return b.keptHere(issue, why), nil
+}
+
+func (b *Board) keptHere(issue string, why []string) *KeptHere {
+	return &KeptHere{Path: b.hereFindings().Where(issue), Why: why,
+		Says: "Kept only in this clone, because " + strings.Join(why, ", and ") + ". If the clone is deleted, the finding is lost."}
 }
 
 // privateWait is how long the places the board can go to have to say who
@@ -291,13 +317,17 @@ func (p boardPlace) why(ctx context.Context) string {
 	return p.name + " does not say who can read it"
 }
 
-// placeFindings fills where each finding's line is at the head.
+// placeFindings fills where each finding's line is at the head, and who
+// found it, for one of a scan.
 func (b *Board) placeFindings(ctx context.Context, in cycle.Input) {
 	if in.Security == nil {
 		return
 	}
 	for i := range in.Security.Findings {
 		f := &in.Security.Findings[i]
+		if f.Tool != "" {
+			f.Found = "Found by " + f.Tool + ", imported by " + byAgent(f.By, "", f.Agent)
+		}
 		if f.Line > 0 {
 			f.HeadLine, f.Changed = b.lineAt(ctx, CycleThread{Path: f.Path, Side: "new", Line: f.Line, Commit: f.Commit}, in.Head)
 		}

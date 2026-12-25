@@ -86,6 +86,8 @@ type CycleView struct {
 	// KeptHere is where the action just done kept what it recorded, and
 	// why; none when it went to the board.
 	KeptHere *KeptHere `json:"kept_here,omitempty"`
+	// Import is what the import just done did.
+	Import *Imported `json:"import,omitempty"`
 	// Publish is what can be published of the findings that are only in
 	// this clone, as a person reads it before: each finding, and all of the
 	// issue's when that is more.

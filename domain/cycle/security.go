@@ -60,6 +60,20 @@ type Finding struct {
 	SettledAgent *Agent    `json:"settled_agent,omitempty"`
 	SettledAt    time.Time `json:"settled_at,omitzero"`
 	Why          string    `json:"why,omitempty"`
+	// SettledCommit is the commit the answer names: where it was fixed.
+	SettledCommit string `json:"-"`
+
+	// Tool and Rule are the scanner's that found it, for one that came from
+	// a scan (import-findings); Prints names it for the next scan.
+	Tool string `json:"tool,omitempty"`
+	// Found says who found it and who imported it. The app fills it.
+	Found  string   `json:"found,omitempty"`
+	Rule   string   `json:"rule,omitempty"`
+	Prints []string `json:"-"`
+	// Still says, in a sentence, that a scan reported it after an agent
+	// marked it fixed. A high one holds the merge until a person confirms.
+	Still string `json:"still,omitempty"`
+	again string // the tool that did; "" once a person answered
 
 	Here bool `json:"only_here,omitempty"` // kept in this clone, not in the board (Sources.Here)
 	// AnswerHere says that this one is in the board, and what became of it
@@ -80,19 +94,55 @@ type SecurityWork struct {
 func FindingText(severity, path string, line int, text string) string {
 	in := ""
 	if path != "" {
-		in = " in `" + path
 		if line > 0 {
-			in += fmt.Sprintf(":%d", line)
+			path += fmt.Sprintf(":%d", line)
 		}
-		in += "`"
+		ticks := ticksFor(path, 1)
+		if len(ticks) > 1 {
+			path = " " + path + " " // Markdown takes one space off each end
+		}
+		in = " in " + ticks + path + ticks
 	}
 	return "**Security finding, " + severity + in + "**\n\n" + text
 }
 
+// Quoted is a text that others wrote as a block of code: a comment is
+// Markdown, and none of theirs may show a picture, name a person or link
+// an issue there. Its fence is longer than any in the text.
+func Quoted(text string) string {
+	fence := ticksFor(text, 3)
+	return fence + "\n" + text + "\n" + fence
+}
+
+// unquoted is a Quoted text again; another one as it is.
+func unquoted(text string) string {
+	fence, rest, _ := strings.Cut(text, "\n")
+	if in, ok := strings.CutSuffix(rest, "\n"+fence); ok && len(fence) >= 3 && strings.Trim(fence, "`") == "" {
+		return in
+	}
+	return text
+}
+
+// ticksFor are backticks, n or more, that no run in the text is as long as.
+func ticksFor(text string, n int) string {
+	run := 0
+	for _, r := range text {
+		if r != '`' {
+			run = 0
+			continue
+		}
+		run++
+		n = max(n, run+1)
+	}
+	return strings.Repeat("`", n)
+}
+
 // security reads one comment of the step into w. byRole says its author
 // holds the step's role, or nobody does: only their looks count, and
-// their acceptances. here says it is kept in this clone alone.
-func (w *SecurityWork) security(e issues.Event, by string, byRole, here bool) {
+// their acceptances. person says besides that no agent wrote it, or one
+// that does a person's work here ([cycle] agent-signoff): only they end what
+// a scan still reports. here says it is kept in this clone alone.
+func (w *SecurityWork) security(e issues.Event, by string, byRole, person, here bool) {
 	m := e.Meta
 	id := SecurityID(e)
 	switch {
@@ -106,10 +156,16 @@ func (w *SecurityWork) security(e issues.Event, by string, byRole, here bool) {
 		if _, text, ok := strings.Cut(e.Body, "\n\n"); ok && strings.HasPrefix(e.Body, "**Security finding") {
 			f.Text = text
 		}
+		if f.Tool, f.Rule = m["security:tool"], m["security:rule"]; f.Tool != "" {
+			f.Text = unquoted(f.Text)
+			if !e.Pulled { // what a forge says must not pass for a known one
+				f.Prints = strings.Fields(m["security:prints"])
+			}
+		}
 		_, _ = fmt.Sscan(m["security:line"], &f.Line)
 		if same >= 0 && !here {
-			if was := w.Findings[same]; was.Severity == f.Severity && was.Text == f.Text && was.By == f.By && was.Path == f.Path {
-				return // published twice
+			if was := w.Findings[same]; was.Severity == f.Severity && was.Text == f.Text && was.Path == f.Path && was.Tool == f.Tool && (was.By == f.By || f.Tool != "") {
+				return // published twice, or imported twice, by two people
 			}
 			f.ID = e.ID // another finding that took the id: it is one more, and hides none
 			w.Findings = append(w.Findings, f)
@@ -132,7 +188,35 @@ func (w *SecurityWork) security(e issues.Event, by string, byRole, here bool) {
 		}
 		f := &w.Findings[i]
 		f.State, f.SettledBy, f.SettledAgent, f.SettledAt, f.Why = m["security:state"], by, AgentOf(m), e.At, m["security:why"]
+		f.SettledCommit = m["security:commit"]
+		if person && f.State != "open" {
+			f.again = ""
+		}
 		f.AnswerHere = f.AnswerHere || here && !f.Here
+		f.still()
+	case m["security:still"] != "":
+		i := slices.IndexFunc(w.Findings, func(f Finding) bool { return f.ID == m["security:of"] })
+		if i < 0 {
+			return
+		}
+		f := &w.Findings[i]
+		if f.State != "open" && f.SettledAgent == nil {
+			return // a person answered already
+		}
+		f.again = cmp.Or(m["security:tool"], "a scan")
+		f.AnswerHere = f.AnswerHere || here && !f.Here
+		f.still()
+	}
+}
+
+// still says what a scan reports again, while the finding is marked fixed.
+func (f *Finding) still() {
+	f.Still = ""
+	if f.again != "" && f.State == "fixed" {
+		f.Still = "An agent marked this fixed, and " + f.again + " still reports it."
+		if f.Severity == "high" {
+			f.Still += " A person confirms."
+		}
 	}
 }
 
@@ -154,7 +238,7 @@ func SamePublished(c, entry issues.Event) bool {
 	if c.Pulled || c.Meta["security:id"] != entry.ID || c.Author.ID != entry.Author.ID || c.Body != entry.Body {
 		return false
 	}
-	for _, k := range []string{"security:severity", "security:path", "security:line", "security:commit", "security:of", "security:state", "security:why", "security:look"} {
+	for _, k := range []string{"security:severity", "security:path", "security:line", "security:commit", "security:of", "security:state", "security:why", "security:look", "security:tool", "security:rule", "security:prints", "security:still"} {
 		if c.Meta[k] != entry.Meta[k] {
 			return false
 		}
@@ -225,6 +309,12 @@ func SecurityLeft(in Input, commit string) string {
 	} else if n > 1 {
 		return fmt.Sprintf("%d high security findings are open", n)
 	}
+	// the tool's name comes from a file: the finding says it, an error does not
+	if n := unconfirmed(in); n == 1 {
+		return "an agent marked 1 high security finding fixed, and a scan still reports it: a person confirms"
+	} else if n > 1 {
+		return fmt.Sprintf("agents marked %d high security findings fixed, and a scan still reports them: a person confirms", n)
+	}
 	if in.Security != nil && slices.ContainsFunc(in.Security.Looks, func(l Look) bool { return commit == "" || l.Commit == commit }) {
 		return ""
 	}
@@ -235,10 +325,20 @@ func SecurityLeft(in Input, commit string) string {
 }
 
 func openHigh(in Input) int {
+	return countHigh(in, func(f Finding) bool { return f.State == "open" })
+}
+
+// unconfirmed counts the high findings that an agent marked fixed and a
+// scan still reports: each waits for a person.
+func unconfirmed(in Input) int {
+	return countHigh(in, func(f Finding) bool { return f.Still != "" })
+}
+
+func countHigh(in Input, is func(Finding) bool) int {
 	n := 0
 	if in.Security != nil {
 		for _, f := range in.Security.Findings {
-			if f.State == "open" && f.Severity == "high" {
+			if f.Severity == "high" && is(f) {
 				n++
 			}
 		}

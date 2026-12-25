@@ -544,6 +544,8 @@ func Compute(in Input) Cycle {
 			switch {
 			case openHigh(in) > 0:
 				w = Waits{Role: "assignee", Login: assignee, What: "fix the high security findings"}
+			case unconfirmed(in) > 0:
+				w = Waits{Role: Security, Login: in.People[Security], What: "confirm that the high security findings are fixed"}
 			case c.SecurityLeft != "":
 				w = Waits{Role: Security, Login: in.People[Security], What: "look for security problems"}
 			default:
@@ -608,8 +610,8 @@ func Compute(in Input) Cycle {
 	open := act == "no-criteria" && (spec == "" || (in.Me != "" && strings.EqualFold(spec, in.Me)))
 	switch {
 	case act == Security:
-		// anyone adds a finding or says it is fixed; the role looks
-		c.Actions = []string{"security-finding", "settle-finding"}
+		// anyone adds a finding, or a scan of them, or says one is fixed; the role looks
+		c.Actions = []string{"security-finding", "settle-finding", "import-findings"}
 		if p := in.People[Security]; p == "" || in.Me != "" && strings.EqualFold(p, in.Me) {
 			c.Actions = append(c.Actions, "security-look")
 		}

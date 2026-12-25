@@ -44,12 +44,12 @@ func TestSecurityStep(t *testing.T) {
 	}{
 		{"not reviewed yet", base(func(in *Input) { in.verdict = Verdict{} }), "review", "review the branch", "nobody looked for security problems at 1234567", "review"},
 		{"an old approval", base(func(in *Input) { in.verdict.Commit = "0" }), "review", "review the branch", "nobody looked for security problems at 1234567", "review"},
-		{"nobody looked", base(), "security", "look for security problems", "nobody looked for security problems at 1234567", "security-finding security-look settle-finding"},
-		{"someone else's", base(func(in *Input) { in.Me = "bob" }), "security", "look for security problems", "nobody looked for security problems at 1234567", "security-finding settle-finding"},
-		{"looked before a commit", base(look("0")), "security", "look for security problems", "nobody looked for security problems at 1234567", "security-finding security-look settle-finding"},
-		{"a high one open", base(look(head, Finding{Severity: "high", State: "open"})), "security", "fix the high security findings", "1 high security finding is open", "security-finding security-look settle-finding"},
-		{"none left", base(look(head, Finding{Severity: "high", State: "accepted"}, Finding{Severity: "low", State: "open"})), "security", "merge the branch", "", "security-finding security-look settle-finding"},
-		{"merged without a look", base(merged), "security", "look for security problems", "nobody looked for security problems at 1234567", "security-finding security-look settle-finding"},
+		{"nobody looked", base(), "security", "look for security problems", "nobody looked for security problems at 1234567", "import-findings security-finding security-look settle-finding"},
+		{"someone else's", base(func(in *Input) { in.Me = "bob" }), "security", "look for security problems", "nobody looked for security problems at 1234567", "import-findings security-finding settle-finding"},
+		{"looked before a commit", base(look("0")), "security", "look for security problems", "nobody looked for security problems at 1234567", "import-findings security-finding security-look settle-finding"},
+		{"a high one open", base(look(head, Finding{Severity: "high", State: "open"})), "security", "fix the high security findings", "1 high security finding is open", "import-findings security-finding security-look settle-finding"},
+		{"none left", base(look(head, Finding{Severity: "high", State: "accepted"}, Finding{Severity: "low", State: "open"})), "security", "merge the branch", "", "import-findings security-finding security-look settle-finding"},
+		{"merged without a look", base(merged), "security", "look for security problems", "nobody looked for security problems at 1234567", "import-findings security-finding security-look settle-finding"},
 		{"merged after it", base(merged, look(head)), "security", "move the status to qa", "", ""},
 	} {
 		c := Compute(tc.in)
