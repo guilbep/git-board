@@ -6,7 +6,7 @@
     <p v-if="cycle.security_left" data-testid="security-left">Left to do: {{ cycle.security_left }}.</p>
     <p v-else-if="looks.length" data-testid="security-left">Nothing left to do here.</p>
     <ul v-if="looks.length" class="gb-sec-list" aria-label="Who looked">
-      <li v-for="l in looks" :key="l.at + l.by">Looked at by {{ byWhom(l.by, l.agent) }}<template v-if="l.commit"> at <code>{{ short(l.commit) }}</code></template> on {{ new Date(l.at).toLocaleString() }}: {{ l.body }}<span v-if="l.only_here" class="gb-hint"> (only in this clone)</span></li>
+      <li v-for="(l, i) in looks" :key="i">Looked at by {{ byWhom(l.by, l.agent) }}<template v-if="l.commit"> at <code>{{ short(l.commit) }}</code></template> on {{ new Date(l.at).toLocaleString() }}: {{ l.body }}<span v-if="l.only_here" class="gb-hint"> (only in this clone)</span></li>
     </ul>
     <ul v-if="findings.length" class="gb-sec-list" aria-label="The findings">
       <li v-for="f in shown" :key="f.id" :data-finding="f.id">
@@ -37,7 +37,7 @@
     <p v-if="here && cycle.evidence.pr?.state !== 'OPEN'" class="gb-hint">Others can merge without seeing this.</p>
     <button v-if="publishable(cycle, '')" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm gb-sec-all" :disabled="busy" @click="ask('')">Publish all…</button>
     <div v-if="done" class="epfl-alert epfl-alert-info gb-sec-kept" role="status" data-testid="imported">
-      <p v-for="l in done.says" :key="l">{{ forPage(l) }}</p>
+      <p v-for="(l, i) in done.says" :key="i">{{ forPage(l) }}</p>
     </div>
     <div v-if="kept" class="epfl-alert epfl-alert-warning gb-sec-kept" role="status" data-testid="kept-here">
       <p>{{ kept.says }}</p>

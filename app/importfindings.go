@@ -3,11 +3,17 @@ package app
 import (
 	"cmp"
 	"context"
+	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,6 +23,7 @@ import (
 	"github.com/guilbep/git-board/domain/cycle"
 	"github.com/guilbep/git-board/domain/issues"
 	"github.com/guilbep/git-board/domain/people"
+	bsync "github.com/guilbep/git-board/sync"
 	"github.com/guilbep/git-board/tools/sarif"
 	"github.com/guilbep/git-board/tools/ship"
 )
@@ -44,8 +51,11 @@ type scanned struct {
 	tool   string
 	path   string   // its file's name here; "" for none
 	prints []string // its line's text first, then its fingerprints
-	starts []string // for a suppressed one, what its line's text starts with, the longest first
+	starts []string // for a skipped one, its line's text without a comment at its end, a print for each way to read it
+	twice  bool     // another run of the file says it too
+	hidden bool     // its file's name has characters that are not shown: path is only compared
 	known  *cycle.Finding
+	worse  bool // no finding is this one, but one that is less bad
 }
 
 // repeated is a finding marked fixed that the scan has again, and in which
@@ -98,10 +108,15 @@ func (b *Board) importFindings(ctx context.Context, cur CycleView, a CycleAct) (
 	if ev.Security != nil {
 		findings = ev.Security.Findings
 	}
-	matchKnown(results, findings)
+	key, err := b.scanKey(ctx, false)
+	if err != nil {
+		return nil, nil, err
+	}
+	outdone := newMatcher(key, cur.ID, findings).match(results)
 
 	var fresh []*scanned
-	var again []repeated // marked fixed, and reported again by a scan that is not older
+	var again []repeated     // marked fixed, and reported again by a scan that is not older
+	var late []cycle.Finding // marked fixed, and reported by a scan that is
 	left := map[string]int{}
 	out := &Imported{}
 	older := map[string]bool{}
@@ -109,17 +124,28 @@ func (b *Board) importFindings(ctx context.Context, cur CycleView, a CycleAct) (
 		x := &results[i]
 		why := ""
 		switch {
-		case x.Skip == sarif.Suppressed && x.known != nil && x.known.State == "fixed" && x.known.SettledAgent != nil && !b.olderScan(ctx, older, commit, ev.Head, x.known.SettledCommit):
-			// to tell the scanner to ignore it is no fix
+		case x.twice:
+			why = "twice"
+		case x.Skip != "" && x.Skip != sarif.Passed && x.known != nil && x.known.State == "fixed" && x.known.SettledAgent != nil && !b.olderScan(ctx, older, commit, ev.Head, x.known.SettledCommit):
+			// the scanner found it. To tell it to ignore that, or to call it no
+			// problem, is no fix. One that passed is not there any more
 			out.Known++
-			again = append(again, repeated{*x.known, map[bool]string{true: cycle.IgnoredInCode, false: cycle.Ignored}[x.InCode]})
+			way := cycle.Harmless
+			if x.Skip == sarif.Suppressed {
+				way = map[bool]string{true: cycle.IgnoredInCode, false: cycle.Ignored}[x.InCode]
+			}
+			again = append(again, repeated{*x.known, way})
 			continue
 		case x.Skip != "":
 			why = x.Skip
 		case x.known != nil:
 			out.Known++
-			if x.known.State == "fixed" && !b.olderScan(ctx, older, commit, ev.Head, x.known.SettledCommit) {
-				again = append(again, repeated{*x.known, cycle.Reported})
+			if x.known.State == "fixed" {
+				if b.olderScan(ctx, older, commit, ev.Head, x.known.SettledCommit) {
+					late = append(late, *x.known)
+				} else {
+					again = append(again, repeated{*x.known, cycle.Reported})
+				}
 			}
 			continue
 		case a.All:
@@ -159,6 +185,15 @@ func (b *Board) importFindings(ctx context.Context, cur CycleView, a CycleAct) (
 		to := &board
 		if why := b.whyNotPrivate(ctx); len(why) > 0 {
 			to, kept = &here, b.keptHere(cur.ID, why)
+			// these can be published one day
+			if key, err = b.scanKey(ctx, true); err != nil {
+				return nil, nil, err
+			}
+			for _, x := range fresh {
+				for i, p := range x.prints {
+					x.prints[i] = keyed(key, p)
+				}
+			}
 		}
 		slices.SortStableFunc(fresh, func(x, y *scanned) int {
 			return slices.Index(cycle.Severities, x.Severity) - slices.Index(cycle.Severities, y.Severity)
@@ -168,14 +203,13 @@ func (b *Board) importFindings(ctx context.Context, cur CycleView, a CycleAct) (
 			ids[f.ID] = true
 		}
 		for _, x := range fresh {
-			// the place in the count of those with the same line's text:
-			// two imports at once give the same id to the same result
-			id := ""
+			id := "" // n is its place in the count of those with the same line's text
 			for n := 0; id == "" || ids[id]; n++ {
-				id = hashed(cur.ID, x.prints[0], strconv.Itoa(n))[:40] + ":0"
+				id = importID(cur.ID, x.prints[0], n)
 			}
 			ids[id] = true
-			*to = append(*to, entry(id, cycle.FindingText(x.Severity, x.path, x.Line, cycle.Quoted(x.text())), x.meta()))
+			path, line := x.where()
+			*to = append(*to, entry(id, cycle.FindingText(x.Severity, path, line, cycle.Quoted(x.text())), x.meta()))
 		}
 	}
 	for _, f := range again {
@@ -209,7 +243,7 @@ func (b *Board) importFindings(ctx context.Context, cur CycleView, a CycleAct) (
 			return nil, nil, err
 		}
 	}
-	out.Says = says(runs, results, findings, fresh, again, left, out)
+	out.Says = says(runs, results, outdone, findings, fresh, again, late, left, out)
 	return out, kept, nil
 }
 
@@ -262,9 +296,7 @@ func (b *Board) placeResults(ctx context.Context, commit string, runs []sarif.Ru
 	}
 	there := make(map[string]bool, len(names))
 	for _, n := range names {
-		if !strings.ContainsFunc(n, unicode.IsControl) { // such a name could write lines of its own
-			there[n] = true
-		}
+		there[n] = true
 	}
 	roots, err := b.roots(ctx)
 	if err != nil {
@@ -275,10 +307,24 @@ func (b *Board) placeResults(ctx context.Context, commit string, runs []sarif.Ru
 	for _, r := range runs {
 		for _, x := range r.Results {
 			s := scanned{Result: x, tool: r.Tool, path: hereName(x.Files, roots, there)}
-			if s.path != "" && !read[s.path] {
+			s.hidden = hides(s.path) || strings.ContainsFunc(s.path, unicode.IsControl)
+			if s.path != "" && !strings.Contains(s.path, "\n") { // git is asked for a name on a line
 				read[s.path] = true
 			}
 			out = append(out, s)
+		}
+	}
+	said, run := map[string]int{}, map[string]int{} // a problem -> how often one run says it, and this one
+	i := 0
+	for _, r := range runs {
+		clear(run)
+		for range r.Results {
+			x := &out[i]
+			i++
+			k := hashed(x.tool, x.Rule, x.path, strings.Join(x.Files, "\x00"), strconv.Itoa(x.Line), x.Message, x.Severity, x.Skip)
+			run[k]++
+			x.twice = run[k] <= said[k] // an earlier run said it
+			said[k] = max(said[k], run[k])
 		}
 	}
 	paths := make([]string, 0, len(read))
@@ -303,18 +349,22 @@ func (b *Board) placeResults(ctx context.Context, commit string, runs []sarif.Ru
 			}
 		} else if ls := lines[x.path]; x.Line > len(ls) { // the file is another one than was scanned
 			x.Line, x.End = 0, 0
-		} else if x.Line > 0 {
+		} else if x.Line > 1 {
+			// the first line is often said of a whole file, as a lock file:
+			// the message alone tells two of those apart
 			text = strings.Join(strings.Fields(ls[x.Line-1]), "")
 		}
 		if text == "" {
 			kind, text = "message", x.Message
 		}
 		x.prints = []string{hashed(kind, x.tool, x.Rule, file, text)[:32]}
-		if line := []rune(text); kind == "text" && x.Skip == sarif.Suppressed {
+		if kind == "text" && x.Skip != "" {
 			// the comment that tells the scanner to ignore it is often at the
 			// line's end, and the finding is of the line without it
-			for n := min(len(line), 500) - 1; n > 0; n-- {
-				x.starts = append(x.starts, hashed(kind, x.tool, x.Rule, file, string(line[:n]))[:32])
+			for at := 1; at < len(text) && len(x.starts) < 10; at++ {
+				if slices.ContainsFunc([]string{"//", "#", "/*", "{/*", "--", "<!--", ";", "%"}, func(c string) bool { return strings.HasPrefix(text[at:], c) }) {
+					x.starts = append(x.starts, hashed(kind, x.tool, x.Rule, file, text[:at])[:32])
+				}
 			}
 		}
 		for name, v := range x.Prints {
@@ -363,57 +413,165 @@ func hereName(names, roots []string, there map[string]bool) string {
 	return ""
 }
 
-// matchKnown gives each result the finding that is the same: a fingerprint
-// says so, else the text of its line. A finding is one result's only, so
-// equal lines are matched by their count. The suppressed ones come last, and
-// theirs can be a line that only starts as the finding's does.
-func matchKnown(results []scanned, findings []cycle.Finding) {
-	by := map[string][]int{} // the findings with a print
+// matcher finds which findings a scan's results are.
+type matcher struct {
+	key      []byte // this clone's (scanKey): nil for none
+	issue    string
+	findings []cycle.Finding
+	by       map[string][]int // a print, or "id:" and an id -> the findings that have it
+	taken    []bool
+}
+
+func newMatcher(key []byte, issue string, findings []cycle.Finding) *matcher {
+	m := &matcher{key: key, issue: issue, findings: findings, by: map[string][]int{}, taken: make([]bool, len(findings))}
 	for i, f := range findings {
-		for _, p := range f.Prints {
-			by[p] = append(by[p], i)
+		if f.Tool == "" {
+			continue
+		}
+		for _, p := range append([]string{"id:" + f.ID}, f.Prints...) {
+			m.by[p] = append(m.by[p], i)
 		}
 	}
-	// of several, one that is open explains the result best; then one that
-	// an agent marked fixed, as it may not be
+	return m
+}
+
+// same are the findings that have one of a result's prints: as the board
+// keeps them, as this clone does (keyed), or in an id, which is what a
+// published finding still has.
+func (m *matcher) same(prints []string, ids bool) (out []int) {
+	for _, p := range prints {
+		for _, p := range []string{p, keyed(m.key, p)} {
+			if p == "" { // no key
+				continue
+			}
+			out = append(out, m.by[p]...)
+			for n := 0; ids; n++ { // they are given in this order, with no hole
+				is := m.by["id:"+importID(m.issue, p, n)]
+				if len(is) == 0 {
+					break
+				}
+				out = append(out, is...)
+			}
+		}
+	}
+	return out
+}
+
+// match gives each result the finding that is the same: a fingerprint says
+// so, else the text of its line. A finding is one result's only, so equal
+// lines are matched by their count. A finding less bad than the result is
+// not the same: who marked it so did not know (scanned.worse). The skipped
+// ones come last, whatever their severity, and theirs can be a line that
+// only starts as the finding's does. It returns the ids of the findings that
+// a result is worse than.
+func (m *matcher) match(results []scanned) map[string]bool {
+	outdone := map[string]bool{}
+	order := make([]*scanned, len(results)) // the worst first: it has fewer to choose from
+	for i := range results {
+		order[i] = &results[i]
+	}
+	bad := func(severity string) int { return slices.Index(cycle.Severities, severity) }
+	slices.SortStableFunc(order, func(x, y *scanned) int { return bad(x.Severity) - bad(y.Severity) })
+	// of several, the worst; then one that is open explains the result best;
+	// then one that an agent marked fixed, as it may not be
 	rank := func(f cycle.Finding) int {
 		switch {
 		case f.State == "open":
-			return 0
+			return bad(f.Severity) * 4
 		case f.State == "fixed" && f.SettledAgent != nil:
-			return 1
+			return bad(f.Severity)*4 + 1
 		case f.State == "accepted":
-			return 2
+			return bad(f.Severity)*4 + 2
 		}
-		return 3
-	}
-	taken := make([]bool, len(findings))
-	match := func(x *scanned, prints []string) {
-		best := -1
-		for _, p := range prints {
-			for _, j := range by[p] {
-				if !taken[j] && (best < 0 || rank(findings[j]) < rank(findings[best])) {
-					best = j
-				}
-			}
-		}
-		if best >= 0 {
-			taken[best], x.known = true, &findings[best]
-		}
+		return bad(f.Severity)*4 + 3
 	}
 	for _, skipped := range []bool{false, true} {
-		for _, prints := range []func(x *scanned) []string{
-			func(x *scanned) []string { return x.prints[1:] },
-			func(x *scanned) []string { return x.prints[:1] },
-			func(x *scanned) []string { return x.starts },
+		for _, find := range []func(x *scanned) []int{
+			func(x *scanned) []int { return m.same(x.prints[1:], false) },
+			func(x *scanned) []int { return m.same(x.prints[:1], true) },
+			func(x *scanned) []int { return m.same(x.starts, true) },
 		} {
-			for i := range results {
-				if x := &results[i]; x.known == nil && (x.Skip != "") == skipped {
-					match(x, prints(x))
+			for _, x := range order {
+				if x.known != nil || x.twice || (x.Skip != "") != skipped {
+					continue
+				}
+				best := -1
+				for _, j := range find(x) {
+					f := m.findings[j]
+					if !skipped && bad(f.Severity) > bad(x.Severity) {
+						x.worse, outdone[f.ID] = true, true
+						continue
+					}
+					if !m.taken[j] && (best < 0 || rank(f) < rank(m.findings[best])) {
+						best = j
+					}
+				}
+				if best >= 0 {
+					m.taken[best], x.known, x.worse = true, &m.findings[best], false
 				}
 			}
 		}
 	}
+	return outdone
+}
+
+// importID is the id of the n-th finding of a print. Two imports at once
+// give the same one to the same result.
+func importID(issue, print string, n int) string {
+	return hashed(issue, print, strconv.Itoa(n))[:40] + ":0"
+}
+
+// scanKey is a secret of this clone, made when there is none and create
+// says so. A print is a hash of a line of code, which can be guessed until the
+// hash is the same: what is kept to be published, and its id, are made
+// with this key, which never leaves the clone.
+func (b *Board) scanKey(ctx context.Context, create bool) ([]byte, error) {
+	dir := filepath.Join(b.Kernel.Store().Folder(), "security")
+	path := filepath.Join(dir, "scan.key")
+	read := func() ([]byte, error) {
+		key, err := os.ReadFile(path)
+		if err == nil && len(key) != 32 {
+			err = fmt.Errorf("%s does not read: move it away, and the next import makes another", path)
+		}
+		return key, err
+	}
+	key, err := read()
+	if !errors.Is(err, fs.ErrNotExist) || !create {
+		if errors.Is(err, fs.ErrNotExist) {
+			err = nil
+		}
+		return key, err
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	release, err := bsync.HoldFile(ctx, filepath.Join(dir, "lock"))
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	if key, err = read(); !errors.Is(err, fs.ErrNotExist) {
+		return key, err
+	}
+	key = make([]byte, 32)
+	if _, err := rand.Read(key); err != nil {
+		return nil, err
+	}
+	tmp := path + ".tmp" // what a crash leaves, the next writer takes away
+	if err := os.WriteFile(tmp, key, 0o600); err != nil {
+		return nil, err
+	}
+	return key, os.Rename(tmp, path)
+}
+
+// keyed is a print made with the clone's key; "" with none.
+func keyed(key []byte, print string) string {
+	if key == nil {
+		return ""
+	}
+	h := hmac.New(sha256.New, key)
+	h.Write([]byte(print))
+	return hex.EncodeToString(h.Sum(nil))[:32]
 }
 
 // olderScan says that the scan's commit is before the one the finding was
@@ -442,10 +600,22 @@ func (x *scanned) text() string {
 	if about := plainName(x.About); about != "" && about != PlainLine(x.Message) {
 		from += ": " + about
 	}
-	if x.path == "" && len(x.Files) > 0 {
+	switch {
+	case x.hidden:
+		from = "In " + plainName(x.path) + ", whose name has characters that are not shown here.\n\n" + from
+	case x.path == "" && len(x.Files) > 0:
 		from = "In " + plainName(x.Files[0]) + ", which is not in this repository.\n\n" + from
 	}
 	return cut(plainLines(x.Message), 4000-len([]rune(from))-2) + "\n\n" + from
+}
+
+// where is the file and the line that the finding says. A name that turns
+// the text around it is not one of them.
+func (x *scanned) where() (path string, line int) {
+	if x.hidden {
+		return "", 0
+	}
+	return x.path, x.Line
 }
 
 func (x *scanned) meta() map[string]string {
@@ -453,17 +623,18 @@ func (x *scanned) meta() map[string]string {
 	if x.Rule != "" {
 		meta["security:rule"] = plainName(x.Rule)
 	}
-	if x.path != "" {
-		meta["security:path"] = x.path
+	path, line := x.where()
+	if path != "" {
+		meta["security:path"] = path
 	}
-	if x.Line > 0 {
-		meta["security:line"] = strconv.Itoa(x.Line)
+	if line > 0 {
+		meta["security:line"] = strconv.Itoa(line)
 	}
 	return meta
 }
 
 // says is the import's answer: the counts, then what needs a person.
-func says(runs []sarif.Run, results []scanned, findings []cycle.Finding, fresh []*scanned, again []repeated, left map[string]int, n *Imported) []string {
+func says(runs []sarif.Run, results []scanned, seen map[string]bool, findings []cycle.Finding, fresh []*scanned, again []repeated, late []cycle.Finding, left map[string]int, n *Imported) []string {
 	var out []string
 	in, lost := false, ""
 	for _, x := range results {
@@ -497,6 +668,17 @@ func says(runs []sarif.Run, results []scanned, findings []cycle.Finding, fresh [
 	} else if k > 1 {
 		out = append(out, "The high ones hold the merge until they are fixed or accepted.")
 	}
+	worse := 0
+	for _, x := range fresh {
+		if x.worse {
+			worse++
+		}
+	}
+	if worse == 1 {
+		out = append(out, "1 of them was known as less bad. This scan says it is worse, so it is a new finding.")
+	} else if worse > 1 {
+		out = append(out, fmt.Sprintf("%d of them were known as less bad. This scan says they are worse, so they are new findings.", worse))
+	}
 	var why []string
 	for _, w := range []struct {
 		key, says string
@@ -505,6 +687,8 @@ func says(runs []sarif.Run, results []scanned, findings []cycle.Finding, fresh [
 		{"unchanged", "on lines this issue did not change", true},
 		{sarif.Suppressed, "suppressed in the file", false},
 		{sarif.NoProblem, "not a problem, as the scanner says", false},
+		{sarif.Passed, "a check that passed", false},
+		{"twice", "said by two scans of the file", false},
 		{"elsewhere", "not in this repository", true},
 		{"no file", "with no file", true},
 	} {
@@ -519,7 +703,7 @@ func says(runs []sarif.Run, results []scanned, findings []cycle.Finding, fresh [
 	if len(why) > 0 {
 		out = append(out, "Left out: "+strings.Join(why, ", ")+".")
 	}
-	for _, f := range again {
+	refOf := func(f cycle.Finding) string {
 		at := ""
 		if f.Path != "" {
 			at = " " + f.Path
@@ -528,11 +712,18 @@ func says(runs []sarif.Run, results []scanned, findings []cycle.Finding, fresh [
 			}
 		}
 		id, place, _ := strings.Cut(f.ID, ":")
-		ref := id[:min(7, len(id))] + ":" + place + at
+		return id[:min(7, len(id))] + ":" + place + at
+	}
+	for _, f := range late {
+		out = append(out, "Marked fixed at a later commit than the one scanned, so this scan says nothing of the fix: "+refOf(f))
+	}
+	for _, f := range again {
+		ref := refOf(f.Finding)
 		out = append(out, map[string]string{
 			cycle.Reported:      "Marked fixed, and the scan still reports it: " + ref,
 			cycle.IgnoredInCode: "Marked fixed, and the scan still finds it: " + ref + ". The code tells the scanner to ignore it.",
 			cycle.Ignored:       "Marked fixed, and the scan still finds it: " + ref + ". The scanner was told to ignore it.",
+			cycle.Harmless:      "Marked fixed, and the scan still finds it: " + ref + ". It calls it no problem now.",
 		}[f.way])
 		if f.SettledAgent != nil && f.Severity == "high" {
 			out = append(out, "An agent marked it fixed: it holds the merge until a person confirms.")
@@ -549,7 +740,6 @@ func says(runs []sarif.Run, results []scanned, findings []cycle.Finding, fresh [
 			tools = append(tools, t)
 		}
 	}
-	seen := map[string]bool{}
 	for _, x := range results {
 		if x.known != nil {
 			seen[x.known.ID] = true

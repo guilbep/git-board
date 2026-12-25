@@ -68,6 +68,11 @@ reports, holds the merge until a person confirms. That is recorded beside
 the finding, in the same place, and is published with it. The gate believes
 the scan more than the agent, and a person more than both.
 
+A hash of a line of code tells the line to someone who can guess it, as a
+password. So what is kept in the clone, the finding's id too, is made with a
+key of this clone, and a publish leaves the hashes out. The price: after a
+publish, another clone sees the same result as a new finding.
+
 ## Consequences
 
 - **It guards against accidents. It is no protection against someone who

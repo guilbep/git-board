@@ -2,6 +2,7 @@ package code_test
 
 import (
 	"maps"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -41,11 +42,19 @@ func TestTouched(t *testing.T) {
 	}
 	git(t, dir, "init", "-q", "-b", "main")
 	// what a person's settings could turn around
+	git(t, dir, "config", "diff.relative", "true")
+	git(t, dir, "config", "diff.odd.command", "false")
+	git(t, dir, "config", "diff.odd.textconv", "false")
+	git(t, dir, "config", "diff.odd.binary", "true")
+	write(".gitattributes", "hidden.go -diff\nbinary.go binary\nodd.go diff=odd\n")
 	for _, kv := range []string{"diff.noprefix", "diff.mnemonicPrefix", "diff.interHunkContext"} {
 		git(t, dir, "config", kv, "9")
 	}
 	ten := "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n"
 	write("changed.go", ten)
+	write("hidden.go", ten)
+	write("binary.go", ten)
+	write("odd.go", ten)
 	write("moved.go", ten)
 	write("moved and changed.go", ten)
 	write("lost.go", ten)
@@ -57,6 +66,9 @@ func TestTouched(t *testing.T) {
 	write("a dir/new file.go", "a\nb\n")
 	write("tab\tand \"é\".go", "a\n")
 	write("empty.go", "")
+	for _, f := range []string{"hidden.go", "binary.go", "odd.go"} { // what .gitattributes takes out of a diff
+		write(f, strings.Replace(ten, "3\n", "three\n", 1))
+	}
 	write("picture.png", "\x00\x01\n\x02")
 	write("shorter.go", "1\n2\n10\n")
 	write("like a diff", "++ b/same.go\n2\n3\n4\n5\nsix\n7\n8\n9\n10\n")
@@ -66,17 +78,21 @@ func TestTouched(t *testing.T) {
 	git(t, dir, "rm", "-q", "lost.go")
 	to := commit()
 
-	r := code.Repo{Dir: dir}
+	r := code.Repo{Dir: filepath.Join(dir, "a dir")} // from a folder inside it
 	got, err := r.Touched(t.Context(), from, to)
+	all := code.Touched{{1, math.MaxInt}} // git names none of its lines
 	want := map[string]code.Touched{
 		"changed.go": {{1, 1}, {6, 7}, {11, 11}}, "a dir/new file.go": {{1, 2}}, "tab\tand \"é\".go": {{1, 1}},
-		"empty.go": nil, "picture.png": nil, "shorter.go": nil, "sub.go": nil, "both.go": {{3, 3}}, "like a diff": {{1, 1}, {6, 6}},
+		"empty.go": all, "picture.png": {{1, 2}}, "hidden.go": {{3, 3}}, "binary.go": {{3, 3}}, "odd.go": {{3, 3}}, "shorter.go": nil, "sub.go": nil, "both.go": {{3, 3}}, "like a diff": {{1, 1}, {6, 6}},
 	}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("%v\n got %v\nwant %v", err, got, want)
 	}
 	if l := got["changed.go"]; !l.Has(6, 6) || !l.Has(2, 6) || !l.Has(7, 20) || l.Has(2, 5) || l.Has(8, 10) || code.Touched(nil).Has(1, 9) {
 		t.Errorf("Has: %v", l)
+	}
+	if !got["empty.go"].Has(4, 4) {
+		t.Error("a changed file with no known lines has none")
 	}
 	if none, err := r.Touched(t.Context(), to, to); err != nil || len(none) != 0 {
 		t.Errorf("no commit: %v, %v", none, err)
@@ -86,7 +102,7 @@ func TestTouched(t *testing.T) {
 	}
 
 	names, err := r.Files(t.Context(), to)
-	if err != nil || len(names) != len(want)+1 || !slices.Contains(names, "same.go") || !slices.Contains(names, "tab\tand \"é\".go") {
+	if err != nil || len(names) != len(want)+2 || !slices.Contains(names, "same.go") || !slices.Contains(names, "tab\tand \"é\".go") {
 		t.Errorf("the files: %q, %v", names, err)
 	}
 	texts, err := r.ReadFiles(t.Context(), to, []string{"empty.go", "not there.go", "a dir", "picture.png", "a dir/new file.go"})
@@ -100,5 +116,27 @@ func TestTouched(t *testing.T) {
 	}
 	if _, err := r.ReadFiles(t.Context(), to, []string{"a\nb"}); err == nil {
 		t.Error("a name with a line break is asked")
+	}
+}
+
+// GIT_DIFF_OPTS asks for lines around the changes, over what git board
+// says: they are no lines of the branch, and what follows still reads.
+func TestTouchedWithContext(t *testing.T) { // sets the environment: serial
+	t.Setenv("GIT_DIFF_OPTS", "-u3")
+	dir := t.TempDir()
+	git(t, dir, "init", "-q", "-b", "main")
+	for i, text := range []string{"1\n2\n3\n4\n5\n", "1\n2\nthree\n4\n5\nsix\n"} {
+		for _, f := range []string{"a.go", "b.go"} {
+			if err := os.WriteFile(filepath.Join(dir, f), []byte(text), 0o644); err != nil {
+				t.Fatal(i, err)
+			}
+		}
+		git(t, dir, "add", ".")
+		git(t, dir, "commit", "-q", "-m", "x")
+	}
+	got, err := code.Repo{Dir: dir}.Touched(t.Context(), "HEAD^", "HEAD")
+	lines := code.Touched{{3, 3}, {6, 6}}
+	if want := (map[string]code.Touched{"a.go": lines, "b.go": lines}); err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("%v, %v", got, err)
 	}
 }

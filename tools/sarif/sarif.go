@@ -6,16 +6,20 @@ package sarif
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // Max is how large a file may be.
@@ -24,10 +28,22 @@ const Max = 10 << 20
 // ErrTooBig is a file larger than Max.
 var ErrTooBig = fmt.Errorf("the scan has more than %d MB: scan with fewer rules, or fewer folders", Max>>20)
 
+// What a file can hold at most. It is small, and says how much memory it
+// takes: a few bytes can name a long text many times.
+const (
+	maxParts  = 400_000 // its objects
+	maxListed = 1000    // the runs, and a run's tools and commits
+	maxText   = 16 << 10
+	maxName   = 1000
+	maxFile   = 4096
+	maxPrints = 10 // of one result
+)
+
 // Why a result is no finding (Result.Skip).
 const (
-	Suppressed = "suppressed"
-	NoProblem  = "no problem"
+	Suppressed = "suppressed" // the scanner found it, and was told to ignore it
+	NoProblem  = "no problem" // it found it, and calls it no problem
+	Passed     = "passed"     // it looked, and found nothing
 )
 
 // Run is one scan of one tool.
@@ -50,7 +66,7 @@ type Result struct {
 	Line, End int // the lines, from 1; 0 for none
 	// Prints are its fingerprints that can tell it from the others.
 	Prints map[string]string
-	Skip   string // Suppressed, NoProblem, or "" for a finding
+	Skip   string // Suppressed, NoProblem, Passed, or "" for a finding
 	InCode bool   // suppressed by a comment in the code
 }
 
@@ -171,6 +187,9 @@ func Read(r io.Reader) ([]Run, error) {
 		return nil, ErrTooBig
 	}
 	data = bytes.TrimPrefix(data, []byte("\ufeff"))
+	if bytes.Count(data, []byte("{"))+bytes.Count(data, []byte("null")) > maxParts {
+		return nil, errors.New("the scan has too many parts: scan with fewer rules, or fewer folders")
+	}
 	var log struct {
 		Version *string `json:"version"`
 		Runs    *[]run  `json:"runs"`
@@ -192,6 +211,9 @@ func Read(r io.Reader) ([]Run, error) {
 	}
 	out := make([]Run, len(*log.Runs))
 	for i, r := range *log.Runs {
+		if len(*log.Runs) > maxListed || len(r.Tool.Extensions) > maxListed || len(r.Versions) > maxListed {
+			return nil, fmt.Errorf("the scan has more than %d runs, or one of its runs as many tool.extensions or versionControlProvenance: give one scan at a time", maxListed)
+		}
 		if r.Tool.Driver == nil || strings.TrimSpace(r.Tool.Driver.Name) == "" {
 			return nil, fmt.Errorf("runs[%d] has no tool.driver.name: write the scanner's name there", i)
 		}
@@ -239,7 +261,7 @@ func broken(err error, read int64) error {
 }
 
 func (r run) read() Run {
-	out := Run{Tool: strings.TrimSpace(r.Tool.Driver.Name), Unfinished: r.Results == nil}
+	out := Run{Tool: named(r.Tool.Driver.Name), Unfinished: r.Results == nil}
 	for _, v := range r.Versions {
 		if v.Commit != "" && !slices.Contains(out.Commits, v.Commit) {
 			out.Commits = append(out.Commits, v.Commit)
@@ -252,12 +274,19 @@ func (r run) read() Run {
 		return out
 	}
 	tools := append([]tool{*r.Tool.Driver}, r.Tool.Extensions...)
-	rules := make([]map[string]*rule, len(tools)) // by id
+	at := ruleIndex{byID: map[ruleKey]*rule{}, in: map[string]int{}, tool: map[string]int{}}
 	for i, t := range tools {
-		rules[i] = map[string]*rule{}
+		if _, ok := at.tool[t.Name]; !ok {
+			at.tool[t.Name] = i
+		}
 		for j := range t.Rules {
-			if id := t.Rules[j].ID; rules[i][id] == nil {
-				rules[i][id] = &t.Rules[j]
+			ru := &t.Rules[j]
+			ru.ID, ru.Short.Text = named(ru.ID), clip(ru.Short.Text, maxName)
+			if k := (ruleKey{i, ru.ID}); at.byID[k] == nil {
+				at.byID[k] = ru
+			}
+			if _, ok := at.in[ru.ID]; !ok {
+				at.in[ru.ID] = i
 			}
 		}
 	}
@@ -271,7 +300,8 @@ func (r run) read() Run {
 		if x.Baseline == "absent" { // of an older scan
 			continue
 		}
-		about, from := x.rule(tools, rules)
+		x.RuleID, x.Rule.ID = named(x.RuleID), named(x.Rule.ID)
+		about, from := x.rule(tools, at)
 		o := Result{Rule: first(x.RuleID, x.Rule.ID, about.ID), About: about.Short.Text}
 		o.Severity, o.Skip = x.severity(about)
 		o.InCode = o.Skip == Suppressed && slices.ContainsFunc(x.Suppressions, func(s suppression) bool { return s.holds() && s.Kind == "inSource" })
@@ -283,12 +313,13 @@ func (r run) read() Run {
 				o.Line, o.End = at.Region.Start, max(at.Region.Start, at.Region.End)
 			}
 		}
-		for k, v := range x.prints() {
-			if seen[k+"\x00"+v] == 1 {
+		mine := x.prints()
+		for _, k := range slices.Sorted(maps.Keys(mine)) {
+			if seen[k+"\x00"+mine[k]] == 1 && len(o.Prints) < maxPrints {
 				if o.Prints == nil {
 					o.Prints = map[string]string{}
 				}
-				o.Prints[k] = v
+				o.Prints[k] = mine[k]
 			}
 		}
 		out.Results = append(out.Results, o)
@@ -296,9 +327,21 @@ func (r run) read() Run {
 	return out
 }
 
+// ruleIndex finds a rule, however many tools and results there are.
+type ruleIndex struct {
+	byID map[ruleKey]*rule
+	in   map[string]int // a rule's id -> the first part that has it
+	tool map[string]int // a part's name -> the first of that name
+}
+
+type ruleKey struct {
+	tool int
+	id   string
+}
+
 // rule is the rule a result names, and the part of the tool that has it;
 // empty ones for a rule the file does not describe.
-func (x result) rule(tools []tool, byID []map[string]*rule) (rule, tool) {
+func (x result) rule(tools []tool, at ruleIndex) (rule, tool) {
 	id, index := first(x.RuleID, x.Rule.ID), x.RuleIndex
 	if index == nil {
 		index = x.Rule.Index
@@ -307,7 +350,9 @@ func (x result) rule(tools []tool, byID []map[string]*rule) (rule, tool) {
 	if i := x.Rule.Tool.Index; i != nil && *i >= 0 && *i+1 < len(tools) {
 		in = *i + 1
 	} else if n := x.Rule.Tool.Name; n != "" {
-		in = slices.IndexFunc(tools, func(t tool) bool { return t.Name == n })
+		if i, ok := at.tool[n]; ok {
+			in = i
+		}
 	}
 	if index != nil && *index >= 0 {
 		if t := tools[max(in, 0)]; *index < len(t.Rules) {
@@ -319,10 +364,12 @@ func (x result) rule(tools []tool, byID []map[string]*rule) (rule, tool) {
 		}
 	}
 	for id != "" {
-		for i, t := range tools {
-			if ru := byID[i][id]; ru != nil && (in < 0 || in == i) {
-				return *ru, t
-			}
+		i, ok := at.in[id]
+		if in >= 0 {
+			i, ok = in, true
+		}
+		if ru := at.byID[ruleKey{i, id}]; ok && ru != nil {
+			return *ru, tools[i]
 		}
 		id = id[:max(strings.LastIndex(id, "/"), 0)]
 	}
@@ -352,10 +399,12 @@ func (x result) severity(of rule) (severity, skip string) {
 		severity = "low"
 	}
 	switch {
-	case slices.Contains([]string{"pass", "notApplicable", "informational"}, x.Kind) || level == "none":
-		skip = NoProblem
+	case x.Kind == "pass" || x.Kind == "notApplicable":
+		skip = Passed
 	case slices.ContainsFunc(x.Suppressions, suppression.holds):
 		skip = Suppressed
+	case x.Kind == "informational" || level == "none":
+		skip = NoProblem
 	}
 	return severity, skip
 }
@@ -375,18 +424,50 @@ func (m message) say(in ...texts) string {
 			text = t[m.ID].Text
 		}
 	}
+	text = clip(text, maxText)
 	if len(m.Arguments) > 0 {
-		text = placeholder.ReplaceAllStringFunc(text, func(p string) string {
+		var b strings.Builder
+		done := 0
+		for _, at := range placeholder.FindAllStringIndex(text, -1) {
+			p := text[at[0]:at[1]]
 			if p == "{{" || p == "}}" {
-				return p[:1]
+				p = p[:1]
+			} else if n, err := strconv.Atoi(p[1 : len(p)-1]); err == nil && n < len(m.Arguments) {
+				p = m.Arguments[n]
 			}
-			if n, err := strconv.Atoi(p[1 : len(p)-1]); err == nil && n < len(m.Arguments) {
-				return m.Arguments[n]
+			b.WriteString(text[done:at[0]])
+			b.WriteString(clip(p, maxText-min(b.Len(), maxText)))
+			done = at[1]
+			if b.Len() >= maxText {
+				done = len(text) // full: a short text can ask for a long one many times
+				break
 			}
-			return p
-		})
+		}
+		b.WriteString(text[done:])
+		text = clip(b.String(), maxText)
 	}
 	return strings.TrimSpace(link.ReplaceAllString(text, "$1"))
+}
+
+// clip is no more than n bytes of a text, whole characters.
+func clip(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
+}
+
+// named is a name without spaces around it. A very long one is cut, and
+// two of them stay apart.
+func named(s string) string {
+	if s = strings.TrimSpace(s); len(s) > maxName {
+		h := sha256.Sum256([]byte(s))
+		s = clip(s, maxName-20) + "…" + hex.EncodeToString(h[:8])
+	}
+	return s
 }
 
 // prints are the result's fingerprints that may be real ones: some tools
@@ -408,7 +489,7 @@ func (r run) files(p place) []string {
 	if p.URI == "" && p.Index != nil && *p.Index >= 0 && *p.Index < len(r.Artifacts) {
 		p = r.Artifacts[*p.Index].File
 	}
-	if p.URI == "" {
+	if p.URI == "" || len(p.URI) > maxFile { // no file has such a name
 		return nil
 	}
 	var out []string
@@ -425,11 +506,13 @@ func (r run) files(p place) []string {
 	}
 	if !strings.HasPrefix(p.URI, "/") && !strings.Contains(p.URI, "://") {
 		uri, base := p.URI, p.Base
-		for range 8 { // a base can be in another one, and a file could turn in a circle
+		seen := map[string]bool{}
+		for { // a base can be in another one, or in itself
 			b, ok := r.Bases[base]
-			if !ok || b.URI == "" {
+			if !ok || b.URI == "" || seen[base] || len(b.URI)+len(uri) > maxFile {
 				break
 			}
+			seen[base] = true
 			uri, base = strings.TrimSuffix(b.URI, "/")+"/"+uri, b.Base
 		}
 		if uri != p.URI {

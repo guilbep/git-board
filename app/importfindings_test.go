@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -165,10 +166,11 @@ func TestImportFindings(t *testing.T) {
 		return v
 	}
 	left("")
-	pkg := hit{rule: "go/pkg", level: "note", uri: "a.go", line: 1, text: "No package comment."}
-	i.says(i.act(CycleAct{Action: "import-findings", Scan: scanOf(t, "Semgrep", shell, shell2, pkg), Commit: second}), "No new finding, 3 already known.")
-	left("")
 	short := f.ID[:7] + ":0"
+	pkg := hit{rule: "go/pkg", level: "note", uri: "a.go", line: 1, text: "No package comment."}
+	i.says(i.act(CycleAct{Action: "import-findings", Scan: scanOf(t, "Semgrep", shell, shell2, pkg), Commit: second}), "No new finding, 3 already known.",
+		"Marked fixed at a later commit than the one scanned, so this scan says nothing of the fix: "+short+" a.go:3")
+	left("")
 	listed := []string{"No new finding, 2 already known.", "Marked fixed, and the scan still reports it: " + short + " a.go:3", "An agent marked it fixed: it holds the merge until a person confirms."}
 	again := CycleAct{Action: "import-findings", Scan: scanOf(t, "Semgrep", shell, pkg), Agent: "scanner"}
 	i.says(i.act(again), listed...)
@@ -324,8 +326,11 @@ func TestImportIdentity(t *testing.T) {
 		{"another line", "T", []hit{eq(1, mark)}, 1, 0},
 		{"another line, the same fingerprint", "T", []hit{eq(2, mark)}, 0, 1},
 		{"another line, another fingerprint", "T", []hit{eq(2, mark2)}, 1, 0},
-		{"a line past the end, by its message", "T", []hit{eq(99, "")}, 1, 0},
-		{"the same", "T", []hit{eq(98, "")}, 0, 1},
+		{"a line past the end, by its message, as the first line", "T", []hit{eq(99, "")}, 0, 1},
+		{"another message there", "T", []hit{{rule: "r", uri: "eq.go", line: 99, text: "m3"}}, 1, 0},
+		{"the same", "T", []hit{{rule: "r", uri: "eq.go", line: 98, text: "m3"}}, 0, 1},
+		{"the first line of a lock file", "T", []hit{{rule: "dep", uri: "eq.go", line: 1, text: "left-pad"}}, 1, 0},
+		{"another package there", "T", []hit{{rule: "dep", uri: "eq.go", line: 1, text: "openssl"}, {rule: "dep", uri: "eq.go", line: 1, text: "left-pad"}}, 1, 1},
 		{"no file, by its message", "T", []hit{{rule: "r", text: "m"}, {rule: "r", text: "m2"}}, 2, 0},
 		{"the same with a file that is not here", "T", []hit{{rule: "r", text: "m"}, {rule: "r", uri: "/src/gone.go", line: 3, text: "m"}}, 1, 1},
 		{"it again", "T", []hit{{rule: "r", uri: "/src/gone.go", line: 7, text: "m"}}, 0, 1},
@@ -458,6 +463,184 @@ func TestImportOfAnIgnoredResult(t *testing.T) {
 	settle(1, "fixed", "")
 	if v, err := b.Cycle(ctx, id, ""); err != nil || v.SecurityLeft != "" {
 		t.Errorf("confirmed, the merge waits for %q, %v", v.SecurityLeft, err)
+	}
+}
+
+// scans are the runs of several files' texts in one.
+func scans(files ...string) string {
+	var runs []string
+	for _, f := range files {
+		_, r, _ := strings.Cut(f, `"runs":[`)
+		runs = append(runs, r[:strings.LastIndex(r, "]")])
+	}
+	return `{"version":"2.1.0","runs":[` + strings.Join(runs, ",") + `]}`
+}
+
+// A result worse than what is known of it is a new finding, which holds the
+// merge, whatever was said of the other; one less bad changes nothing.
+func TestImportOfAWorseResult(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
+	t.Parallel()
+	_, b, id, _ := secured(t)
+	i := importing{t, b, id}
+	at := func(level string) string {
+		return scanOf(t, "Semgrep", hit{rule: "r", level: level, uri: "a.go", line: 2, text: "m"})
+	}
+	i.act(CycleAct{Action: "security-look", Body: "Read."})
+	const again = "1 of them was known as less bad. This scan says it is worse, so it is a new finding."
+	v := i.act(CycleAct{Action: "import-findings", Scan: at("note")})
+	low := findingAt(t, v, "a.go", 2).ID
+	i.act(CycleAct{Action: "settle-finding", Comment: low, State: "accepted", Body: "ok"})
+	v = i.act(CycleAct{Action: "import-findings", Scan: at("warning")})
+	i.says(v, "1 new finding (1 medium).", again)
+	v = i.act(CycleAct{Action: "import-findings", Scan: at("error")})
+	i.says(v, "1 new finding (1 high).", "The high one holds the merge until it is fixed or accepted.", again)
+	if v.SecurityLeft != "1 high security finding is open" || findingOf(v, low).State != "accepted" {
+		t.Errorf("the merge waits for %q", v.SecurityLeft)
+	}
+	for _, level := range []string{"error", "note"} {
+		if v = i.act(CycleAct{Action: "import-findings", Scan: at(level)}); v.Import.New != 0 || v.Import.Known != 1 || v.SecurityLeft != "1 high security finding is open" {
+			t.Errorf("%s again: %+v, %q", level, v.Import, v.SecurityLeft)
+		}
+	}
+}
+
+// What a run says is told once, though two runs of the file say it; and a
+// file that .gitattributes keeps out of diffs has its lines all the same.
+func TestImportOfTwoRunsAndAHiddenFile(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
+	t.Parallel()
+	dir, b, id, _ := secured(t)
+	i := importing{t, b, id}
+	const odd = "a\u202eog.b"
+	commitFile(t, dir, ".gitattributes", "*.go -diff\n")
+	commitFile(t, dir, odd, "x\nrun(b)\n")
+	one := scanOf(t, "T", hit{rule: "r", level: "error", uri: "a.go", line: 2, text: "m"}, hit{rule: "r", uri: url.PathEscape(odd), line: 2, text: "m"})
+	v := i.act(CycleAct{Action: "import-findings", Scan: scans(one, one)})
+	i.says(v, "2 new findings (1 high, 1 medium), 2 left out.", "The high one holds the merge until it is fixed or accepted.", "Left out: 2 said by two scans of the file.")
+	f := findingAt(t, v, "", 0)
+	if strings.Contains(fmt.Sprintf("%+v", f), "\u202e") || !strings.Contains(f.Text, "whose name has characters that are not shown here") {
+		t.Errorf("the odd name: %+v", f)
+	}
+	if v = i.act(CycleAct{Action: "import-findings", Scan: scans(one, one)}); v.Import.New != 0 || v.Import.Known != 2 {
+		t.Errorf("again: %+v", v.Import)
+	}
+}
+
+// A result that the scanner calls no problem is still found; one of a check
+// that passed is not.
+func TestImportOfASkippedResult(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
+	t.Parallel()
+	dir, b, id, _ := secured(t)
+	i := importing{t, b, id}
+	commitFile(t, dir, "k.go", "x\nrun(a)\nrun(b)\nrun(c)\nrun(d)\n")
+	more := []string{`,"kind":"informational"`, "", `,"kind":"pass"`, `,"kind":"notApplicable"`}
+	hits := func(skipped bool) (out []hit) {
+		for n, m := range more {
+			h := hit{rule: "r", level: "error", uri: "k.go", line: n + 2, text: "m"}
+			if skipped {
+				if h.more = m; m == "" {
+					h.level = "none"
+				}
+			}
+			out = append(out, h)
+		}
+		return out
+	}
+	v := i.act(CycleAct{Action: "import-findings", Scan: scanOf(t, "T", hits(false)...)})
+	var ids []string
+	for n := range more {
+		ids = append(ids, findingAt(t, v, "k.go", n+2).ID)
+		i.act(CycleAct{Action: "settle-finding", Comment: ids[n], State: "fixed", Agent: "coder"})
+	}
+	v = i.act(CycleAct{Action: "import-findings", Scan: scanOf(t, "T", hits(true)...)})
+	if v.Import.Known != 2 || v.Import.Left != 2 {
+		t.Errorf("%+v", v.Import)
+	}
+	for n, id := range ids {
+		want := ""
+		if n < 2 {
+			want = "An agent marked this fixed, and T still finds it, and calls it no problem now. A person confirms."
+		}
+		if f := findingOf(v, id); f.Still != want {
+			t.Errorf("%s: %q", hits(true)[n].more, f.Still)
+		}
+	}
+}
+
+// What is published has no hash that a guess of the line would give, and
+// this clone still knows the finding. An import cut between its two places
+// is repaired by the next one.
+func TestImportAfterPublishing(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
+	t.Parallel()
+	ctx := t.Context()
+	dir, b, id, _ := secured(t)
+	i := importing{t, b, id}
+	hits := []hit{{rule: "r", level: "error", uri: "a.go", line: 2, text: "m", print: "0123456789abcdef"}}
+	v := i.act(CycleAct{Action: "import-findings", Scan: scanOf(t, "T", hits...)})
+	f := findingAt(t, v, "a.go", 2)
+	plain := hashed("text", "T", "r", "a.go", "run(name)")[:32]
+	print := hashed("print", "T", "r", "a.go", "line/v1", "0123456789abcdef")[:32]
+	noGuess := func(where, text string) {
+		t.Helper()
+		for _, g := range []string{plain, print, importID(id, plain, 0)[:40]} {
+			if strings.Contains(text, g) {
+				t.Errorf("%s has a hash of the line", where)
+			}
+		}
+	}
+	noGuess("this clone's file", fmt.Sprintf("%+v", entriesOf(t, b.hereFindings(), id)))
+	p, err := b.WhatToPublish(ctx, id, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	i.act(CycleAct{Action: "publish-findings", Shown: p.Shown})
+	th, err := b.Issues.Show(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	board := fmt.Sprintf("%+v", th)
+	noGuess("the board", board)
+	if !strings.Contains(board, "security:tool") || strings.Contains(board, "security:prints") {
+		t.Error("the board has the prints, or not the finding")
+	}
+	i.act(CycleAct{Action: "settle-finding", Comment: f.ID, State: "fixed", Agent: "coder"})
+
+	// the finding here is written, the word on the published one is not
+	commitFile(t, dir, "c.go", "x\nrun(c)\n")
+	hits = append(hits, hit{rule: "r", uri: "c.go", line: 2, text: "m"})
+	scan := CycleAct{Name: id, Action: "import-findings", Scan: scanOf(t, "T", hits...)}
+	lock := filepath.Join(dir, ".git", "refs", "board", "issue", id+".lock")
+	if err := os.MkdirAll(filepath.Dir(lock), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(lock, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Act(ctx, scan); err == nil {
+		t.Fatal("the board took a write")
+	}
+	if err := os.Remove(lock); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(entriesOf(t, b.hereFindings(), id)); n != 1 {
+		t.Fatalf("%d entries are kept here", n)
+	}
+	for range 2 {
+		v = i.act(scan)
+		if v.Import.New != 0 || v.Import.Known != 2 || findingOf(v, f.ID).Still == "" {
+			t.Errorf("repaired: %+v, %+v", v.Import, findingOf(v, f.ID))
+		}
 	}
 }
 

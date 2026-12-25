@@ -6,8 +6,10 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func sample(t testing.TB, name string) []byte {
@@ -85,7 +87,10 @@ func TestTolerated(t *testing.T) {
 		`{"level":"error","message":{"text":"x"},"properties":{"security-severity":"NaN"}}`:                       {Severity: "high", Message: "x"},
 		`{"level":"error","message":{"text":"x"},"properties":{"security-severity":"bad"}}`:                       {Severity: "high", Message: "x"},
 		`{"level":"none","message":{"text":"x"}}`:                                                                 {Severity: "low", Message: "x", Skip: NoProblem},
-		`{"kind":"pass","message":{"text":"x"}}`:                                                                  {Severity: "medium", Message: "x", Skip: NoProblem},
+		`{"kind":"informational","message":{"text":"x"}}`:                                                         {Severity: "medium", Message: "x", Skip: NoProblem},
+		`{"kind":"pass","level":"error","message":{"text":"x"}}`:                                                  {Severity: "high", Message: "x", Skip: Passed},
+		`{"kind":"notApplicable","message":{"text":"x"}}`:                                                         {Severity: "medium", Message: "x", Skip: Passed},
+		`{"level":"none","message":{"text":"x"},"suppressions":[{}]}`:                                             {Severity: "low", Message: "x", Skip: Suppressed},
 		`{"kind":"open","message":{"text":"x"}}`:                                                                  {Severity: "medium", Message: "x"},
 		`{"message":{"text":"x"},"suppressions":[{"kind":"external","status":"underReview"}]}`:                    {Severity: "medium", Message: "x"},
 		`{"message":{"text":"x"},"suppressions":[{"kind":"inSource","status":"rejected"},{"status":"accepted"}]}`: {Severity: "medium", Message: "x", Skip: Suppressed},
@@ -124,7 +129,7 @@ func TestFiles(t *testing.T) {
 		`{"uri":"file://host/r/a.go"}`:        {"/r/a.go"},
 		`{"uri":"../../etc/passwd"}`:          {"../../etc/passwd"},
 		`{"uri":"a.go","uriBaseId":"SUB"}`:    {"/r/sub/a.go", "a.go"},
-		`{"uri":"a.go","uriBaseId":"LOOP"}`:   {"l/l/l/l/l/l/l/l/a.go", "a.go"},
+		`{"uri":"a.go","uriBaseId":"LOOP"}`:   {"l/a.go", "a.go"},
 		`{"uri":"/r/a.go","uriBaseId":"SUB"}`: {"/r/a.go"},
 		`{"index":0}`:                         {"kept.go"},
 		`{"index":5}`:                         nil,
@@ -187,6 +192,59 @@ func TestRefused(t *testing.T) {
 	}
 	if _, err := Read(bytes.NewReader(big[:Max])); errors.Is(err, ErrTooBig) {
 		t.Errorf("as big as it may be: %v", err)
+	}
+}
+
+// A small file can't ask for much memory, or time: what each of these
+// takes is counted, and those with too many parts are refused. Not
+// parallel, as it counts what the whole process takes.
+func TestSmallFileTakesLittle(t *testing.T) {
+	many := func(one string, n int) string { return strings.TrimSuffix(strings.Repeat(one+",", n), ",") }
+	run := func(s string) string {
+		return `{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"T"}},` + s + `}]}`
+	}
+	long := strings.Repeat("a", 60_000)
+	for name, file := range map[string]string{
+		"a long argument, many times": run(`"results":[{"message":{"text":"` + strings.Repeat("{0}", 20_000) + `","arguments":["` + long + `"]}}]`),
+		"a rule's long text, many times": `{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"T","rules":[{"id":"` + long + `","shortDescription":{"text":"` + long + `"},"messageStrings":{"m":{"text":"` + long + `"}}}]}},` +
+			`"results":[` + many(`{"ruleIndex":0,"message":{"id":"m"}}`, 2000) + `]}]}`,
+		"a base in itself":          run(`"originalUriBaseIds":{"B":{"uri":"` + long[:4000] + `","uriBaseId":"B"}},"results":[` + many(`{"locations":[{"physicalLocation":{"artifactLocation":{"uri":"a","uriBaseId":"B"}}}]}`, 1000) + `]`),
+		"one long file, many times": run(`"artifacts":[{"location":{"uri":"` + long + `"}}],"results":[` + many(`{"locations":[{"physicalLocation":{"artifactLocation":{"index":0}}}]}`, 2000) + `]`),
+		"many tools and results":    `{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"T"},"extensions":[` + many(`{"name":"e"}`, 1000) + `]},"results":[` + many(`{"ruleId":"x/y/z","rule":{"toolComponent":{"name":"none"}}}`, 20_000) + `]}]}`,
+		"many fingerprints":         run(`"results":[{"fingerprints":{` + many(`"a":"0123456789abcdef"`, 1000) + `}}]`),
+	} {
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		got, err := Read(strings.NewReader(file))
+		runtime.ReadMemStats(&after)
+		if took := (after.TotalAlloc - before.TotalAlloc) >> 20; err != nil || took > 200 {
+			t.Errorf("%s: %d MB for %d KB, %v", name, took, len(file)>>10, err)
+			continue
+		}
+		for _, x := range got[0].Results {
+			if len(x.Message) > maxText || len(x.Rule) > maxName+10 || len(x.About) > maxName {
+				t.Errorf("%s: a text of %d, a rule of %d, about it %d", name, len(x.Message), len(x.Rule), len(x.About))
+				break
+			}
+		}
+	}
+	for name, file := range map[string]string{
+		"tools":   `{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"T"},"extensions":[` + many(`{}`, 1001) + `]},"results":[]}]}`,
+		"commits": run(`"results":[],"versionControlProvenance":[` + many(`{"revisionId":"a"}`, 1001) + `]`),
+		"runs":    `{"version":"2.1.0","runs":[` + many(`{"tool":{"driver":{"name":"T"}}}`, 1001) + `]}`,
+		"parts":   run(`"results":[` + many(`{}`, maxParts) + `]`),
+		"nulls":   run(`"results":[` + many(`null`, maxParts) + `]`),
+	} {
+		if _, err := Read(strings.NewReader(file)); err == nil {
+			t.Errorf("too many %s are read", name)
+		}
+	}
+	// two names that differ after the cut stay two
+	if a, b := named(long+"a"), named(long+"b"); a == b || len(a) > maxName+10 {
+		t.Error("two long names are one")
+	}
+	if got := (message{Text: "{0}é{0}", Arguments: []string{strings.Repeat("é", maxText)}}).say(); len(got) > maxText || !utf8.ValidString(got) {
+		t.Errorf("a cut character: %d bytes", len(got))
 	}
 }
 

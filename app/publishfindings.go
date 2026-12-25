@@ -272,6 +272,7 @@ func (b *Board) publishFindings(ctx context.Context, a CycleAct) (CycleView, err
 			continue
 		}
 		meta := maps.Clone(e.Meta)
+		delete(meta, "security:prints") // for this clone's next import alone
 		meta["security:id"], meta["security:published"] = e.ID, string(b.Issues.Me)
 		past = append(past, issues.Past{Author: e.Author, At: e.Time, Body: e.Body, Meta: meta})
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -138,7 +139,8 @@ func (r Repo) DiffStat(ctx context.Context, from, to string) ([]FileStat, error)
 
 // Touched is a file that a range of commits added, changed or renamed: its
 // lines that are new at the end of the range, as first and last ones. None
-// for a binary or an empty file, or one that only lost lines or its name.
+// for one that only lost lines, or its name; all of them for one that changed
+// while git tells no line of it.
 type Touched [][2]int
 
 // Has says that the range wrote one of the lines from first to last.
@@ -154,12 +156,13 @@ func (r Repo) Touched(ctx context.Context, from, to string) (map[string]Touched,
 	}
 	// each option is said, whatever the person's settings of git are
 	out, err := r.git(ctx, append(diffArgs, "--raw", "--no-abbrev", "-z", "--patch", "-U0", "--inter-hunk-context=0", "--submodule=short",
+		"--text", "--no-relative", // a file that .gitattributes keeps out of diffs has lines too
 		"--src-prefix=a/", "--dst-prefix=b/", from, to, "--")...)
 	if err != nil {
 		return nil, err
 	}
 	// the --raw entries as DiffStat reads them, one NUL more, then the patch
-	files, rest := map[string]Touched{}, string(out)
+	files, changed, rest := map[string]Touched{}, map[string]bool{}, string(out)
 	for strings.HasPrefix(rest, ":") {
 		head, more, _ := strings.Cut(rest, "\x00")
 		path, more, _ := strings.Cut(more, "\x00")
@@ -171,16 +174,30 @@ func (r Repo) Touched(ctx context.Context, from, to string) (map[string]Touched,
 			path, more, _ = strings.Cut(more, "\x00")
 		}
 		if f[4][0] != 'D' {
-			files[path] = nil
+			files[path], changed[path] = nil, f[2] != f[3]
 		}
 		rest = more
 	}
-	path, skip := "", 0 // skip: the hunk's lines still to come, which may look like a header
+	path, lost, kept, line := "", 0, 0, 0 // a hunk's lines still to come, which may look like a header, and the next one's number
+	known := map[string]bool{}            // the files git told the changes of
 	for l := range strings.SplitSeq(strings.TrimPrefix(rest, "\x00"), "\n") {
 		switch {
 		case strings.HasPrefix(l, "\\"): // "\ No newline at end of file"
-		case skip > 0:
-			skip--
+		case lost+kept > 0:
+			if !strings.HasPrefix(l, "+") {
+				lost--
+			}
+			if strings.HasPrefix(l, "-") {
+				continue
+			}
+			if kept--; strings.HasPrefix(l, "+") {
+				if t := files[path]; len(t) > 0 && t[len(t)-1][1] == line-1 {
+					t[len(t)-1][1] = line
+				} else {
+					files[path] = append(t, [2]int{line, line})
+				}
+			}
+			line++
 		case strings.HasPrefix(l, "diff --git "):
 			path = ""
 		case strings.HasPrefix(l, "+++ "):
@@ -192,15 +209,17 @@ func (r Repo) Touched(ctx context.Context, from, to string) (map[string]Touched,
 			}
 			path = strings.TrimPrefix(path, "b/")
 		case strings.HasPrefix(l, "@@ "):
-			var lost, first, n int
 			f := strings.Fields(l)
-			if len(f) < 3 || !hunkSide(f[1], "-", new(int), &lost) || !hunkSide(f[2], "+", &first, &n) {
+			if len(f) < 3 || !hunkSide(f[1], "-", new(int), &lost) || !hunkSide(f[2], "+", &line, &kept) {
 				return nil, errors.New("git diff: a hunk that does not read")
 			}
-			skip = lost + n
-			if _, ok := files[path]; ok && n > 0 {
-				files[path] = append(files[path], [2]int{first, first + n - 1})
-			}
+			known[path] = true
+		}
+	}
+	delete(files, "/dev/null") // a deleted file's new name
+	for p := range files {
+		if changed[p] && !known[p] {
+			files[p] = Touched{{1, math.MaxInt}}
 		}
 	}
 	return files, nil

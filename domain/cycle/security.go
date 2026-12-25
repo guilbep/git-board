@@ -215,6 +215,7 @@ const (
 	Reported      = "1"
 	IgnoredInCode = "ignored-in-code"
 	Ignored       = "ignored"
+	Harmless      = "no-problem"
 )
 
 // StillWords are what a tool does in that way, after its name.
@@ -224,6 +225,8 @@ func StillWords(way string) string {
 		return " still finds it: the code tells the scanner to ignore it."
 	case Ignored:
 		return " still finds it: the scanner was told to ignore it."
+	case Harmless:
+		return " still finds it, and calls it no problem now."
 	}
 	return " still reports it."
 }
@@ -257,7 +260,7 @@ func SamePublished(c, entry issues.Event) bool {
 	if c.Pulled || c.Meta["security:id"] != entry.ID || c.Author.ID != entry.Author.ID || c.Body != entry.Body {
 		return false
 	}
-	for _, k := range []string{"security:severity", "security:path", "security:line", "security:commit", "security:of", "security:state", "security:why", "security:look", "security:tool", "security:rule", "security:prints", "security:still"} {
+	for _, k := range []string{"security:severity", "security:path", "security:line", "security:commit", "security:of", "security:state", "security:why", "security:look", "security:tool", "security:rule", "security:still"} {
 		if c.Meta[k] != entry.Meta[k] {
 			return false
 		}
