@@ -12,6 +12,8 @@ import (
 	"os"
 	"strings"
 	"sync"
+
+	"github.com/guilbep/git-board/app"
 )
 
 // The checks of ADR 0013, ported from v1's internal/server/cors.go: the
@@ -189,13 +191,18 @@ type loopbackKey struct{}
 
 // markLoopback tells the route behind it whether the request came over
 // loopback (fromLoopback), for a route that refuses only some requests
-// elsewhere.
+// elsewhere, and the board, which tells the others nothing of the security
+// findings of this clone.
 func markLoopback(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host, _, err := net.SplitHostPort(r.RemoteAddr)
 		ip := net.ParseIP(host)
 		ok := err == nil && ip != nil && ip.IsLoopback()
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), loopbackKey{}, ok)))
+		ctx := context.WithValue(r.Context(), loopbackKey{}, ok)
+		if !ok {
+			ctx = app.Elsewhere(ctx)
+		}
+		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
 

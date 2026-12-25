@@ -193,7 +193,7 @@ func TestAWriteHoldsTheWatcher(t *testing.T) {
 func TestBrokerDropsTheSlow(t *testing.T) {
 	t.Parallel()
 	var b broker
-	ch, cancel := b.subscribe()
+	ch, cancel := b.subscribe(true)
 	defer cancel()
 	for range subBuffer + 1 {
 		b.publish(Event{Kind: "issue"})
@@ -232,7 +232,7 @@ func TestEventsNoGhostGone(t *testing.T) {
 	dir, _ := newBoard(t)
 	a := newAPI(t, dir)
 	a.s.heads(ctx, false) // the start: what is there, known
-	sub, cancel := a.s.events.subscribe()
+	sub, cancel := a.s.events.subscribe(true)
 	defer cancel()
 	a.s.observe(ctx, []kernel.Change{{Kind: "release", ID: "abc", Version: "v1"}, {Kind: "sync", ID: "st", Version: "v1"}})
 	a.s.heads(ctx, true)

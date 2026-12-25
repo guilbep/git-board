@@ -1,0 +1,96 @@
+package cli
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// The commands say what is only in this clone: cycle shows each finding
+// and finds it by a short id, show and state count them, and nothing else
+// of the issue has their text.
+func TestFindingsOfThisClone(t *testing.T) {
+	dir := t.TempDir()
+	gitIn(t, dir, "init", "-q", "-b", "main")
+	for _, kv := range [][2]string{{"user.name", "ann"}, {"user.email", "ann@example.com"}, {"commit.gpgsign", "false"}} {
+		gitIn(t, dir, "config", kv[0], kv[1])
+	}
+	commitIn(t, dir, map[string]string{".git-board.toml": `[experimental]
+features = ["cycle"]
+[fields.status]
+single = true
+options = ["ready", "in-progress", "in-review", "done"]
+[cycle]
+steps = ["code", "review", "security"]
+`})
+	t.Chdir(dir)
+	t.Setenv("GIT_BOARD_AGENT", "")
+	t.Setenv("GIT_BOARD_MODEL", "")
+	ok := func(args ...string) string {
+		t.Helper()
+		out, errs, code := run(t, args...)
+		if code != 0 {
+			t.Fatalf("%v: exit %d\n%s%s", args, code, out, errs)
+		}
+		return out
+	}
+	ok("me", "--new")
+	var made struct{ ID string }
+	if err := json.Unmarshal([]byte(ok("new", "Safe", "status=in-review", "--json")), &made); err != nil {
+		t.Fatal(err)
+	}
+	id := made.ID
+	if out := ok("show", id) + ok("state"); strings.Contains(out, "only in this clone") {
+		t.Fatalf("with none:\n%s", out)
+	}
+	entry := func(n, sev string) map[string]any {
+		return map[string]any{"id": strings.Repeat(n, 40) + ":0", "author": "a1", "time": time.Now(), "body": "sEcReT " + n, "meta": map[string]string{"security:severity": sev}}
+	}
+	folder := filepath.Join(dir, ".git", "board", "security")
+	if err := os.MkdirAll(folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	keep := func(issue string, entries ...map[string]any) {
+		t.Helper()
+		data, _ := json.Marshal(entries)
+		if err := os.WriteFile(filepath.Join(folder, issue+".json"), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	keep(id, entry("a", "high"), entry("b", "low"))
+	gone := strings.Repeat("c", 40)
+	keep(gone, entry("d", "low"))
+
+	ok("cycle", id, "review", "--state", "approve", "-b", "Read.")
+	out := ok("cycle", id)
+	for _, has := range []string{"finding   aaaaaaa:0 high, open: sEcReT a\n          Only in this clone. Your team does not see it.\n", "finding   bbbbbbb:0 low", "merge     Others can merge without seeing this."} {
+		if !strings.Contains(out, has) {
+			t.Errorf("cycle: no %q in\n%s", has, out)
+		}
+	}
+	// a short id finds the entry: the refusal is about its state
+	if _, errs, code := run(t, "cycle", id, "settle-finding", "--comment", "bbbbbbb", "--state", "open"); code == 0 || !strings.Contains(errs, "open already") {
+		t.Errorf("by a short id: %d %s", code, errs)
+	}
+	if out := ok("show", id); !strings.Contains(out, "\n2 security findings are only in this clone (git board cycle "+id[:8]+")\n") || strings.Contains(out, "sEcReT") {
+		t.Errorf("show:\n%s", out)
+	}
+	if out := ok("state"); !strings.Contains(out, "findings   3 security findings are only in this clone (cccccccc: an issue the board no longer has, "+id[:8]+")\n") &&
+		!strings.Contains(out, "findings   3 security findings are only in this clone ("+id[:8]+", cccccccc: an issue the board no longer has)\n") || strings.Contains(out, "sEcReT") {
+		t.Errorf("state:\n%s", out)
+	}
+	if out := ok("show", id, "--json") + ok("show", id, "--md"); strings.Contains(out, "sEcReT") {
+		t.Errorf("show --json, --md:\n%s", out)
+	}
+
+	keep(id)
+	if _, errs, code := run(t, "cycle", id); code == 0 || !strings.Contains(errs, id+".json do not read") {
+		t.Errorf("a broken file: %d %s", code, errs)
+	}
+	if out := ok("state"); !strings.Contains(out, id+".json do not read") {
+		t.Errorf("the state with a broken file:\n%s", out)
+	}
+}

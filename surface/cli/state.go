@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"strings"
@@ -105,6 +106,25 @@ func printState(out io.Writer, s app.State) {
 		line("run", s.Run.State, s.Run.Problem)
 	}
 	line("issues", fmt.Sprint(s.Issues))
+	n, of := 0, []string{}
+	for _, f := range s.Findings {
+		n += f.Findings
+		name := cmp.Or(f.Number, shortID(f.Issue))
+		if f.Gone {
+			name += ": an issue the board no longer has"
+		}
+		if f.Problem == "" {
+			of = append(of, name)
+		}
+	}
+	if n > 0 {
+		line("findings", onlyHere(n), of...)
+	}
+	for _, f := range s.Findings {
+		if f.Problem != "" {
+			line("findings", f.Problem)
+		}
+	}
 	if len(s.Next) == 0 {
 		return
 	}

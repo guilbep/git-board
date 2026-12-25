@@ -124,8 +124,8 @@ func (b *Board) Act(ctx context.Context, a CycleAct) (CycleView, error) {
 				return CycleView{}, err
 			}
 			// at the commit merged: another branch's PR may be the one asked
-			if why := cycle.SecurityLeft(cur.Evidence, cmp.Or(a.SHA, cur.Evidence.Head)); why != "" {
-				return CycleView{}, errUnproven("the merge waits for the security step: %s", why)
+			if err := b.securityDone(ctx, cur, cmp.Or(a.SHA, cur.Evidence.Head)); err != nil {
+				return CycleView{}, fmt.Errorf("the merge %w", err)
 			}
 		}
 		err = b.pullAct(ctx, cur, a)
@@ -338,8 +338,10 @@ func (b *Board) gateAct(ctx context.Context, cur CycleView, a CycleAct) error {
 		if err := b.signoffProof(ctx, ev, a.Why); err != nil {
 			return err
 		}
-		if cur.SecurityLeft != "" && strings.TrimSpace(a.Why) == "" {
-			return errUnproven("%s; sign off with a reason to override", cur.SecurityLeft)
+		if strings.TrimSpace(a.Why) == "" {
+			if err := b.securityDone(ctx, cur, ev.Head); err != nil {
+				return errUnproven("the sign-off %w; sign off with a reason to override. The reason goes to the board: do not describe the finding", err)
+			}
 		}
 		// every criterion checked, or a reason: as a run is asked for
 		if n := unchecked(ev); n > 0 && strings.TrimSpace(a.Why) == "" {

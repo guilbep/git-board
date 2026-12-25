@@ -257,17 +257,32 @@ func (b *Board) statusGate(ctx context.Context, is issues.Issue, from, to string
 	if err != nil {
 		return err
 	}
-	why := cycle.Held(in, from, to, func() (bool, string) {
-		g, err := b.gate(ctx, in.Base, in.Head)
-		if err != nil {
-			return false, err.Error()
+	held := func(in cycle.Input) string {
+		return cycle.Held(in, from, to, func() (bool, string) { return b.provenAt(ctx, in) })
+	}
+	why := held(in)
+	if elsewhere(ctx) {
+		// this clone's findings decide too, and it is not told more
+		if in, err = b.Evidence(withHere(ctx), th, "", b.cachedPRs(), nil); err == nil && held(in) == "" {
+			why = ""
+		} else {
+			why = cmp.Or(why, "it waits for the security step")
 		}
-		return g.Proven, "checks not proven" + at(in.Head) + ": " + g.Reason
-	})
+	}
 	if why == "" {
 		return nil
 	}
 	return &Error{Class: Usage, Code: "gated", Err: fmt.Errorf("the cycle holds the move to %s: %s", to, why)}
+}
+
+// provenAt says whether the base's checks are proven at the head, and why
+// not.
+func (b *Board) provenAt(ctx context.Context, in cycle.Input) (bool, string) {
+	g, err := b.gate(ctx, in.Base, in.Head)
+	if err != nil {
+		return false, err.Error()
+	}
+	return g.Proven, "checks not proven" + at(in.Head) + ": " + g.Reason
 }
 
 // suites are the verdicts of the suites the base declares at commit, by

@@ -1,6 +1,7 @@
 package cycle
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -34,6 +35,7 @@ type Look struct {
 	Commit string    `json:"commit,omitempty"`
 	At     time.Time `json:"at"`
 	Body   string    `json:"body"`
+	Here   bool      `json:"only_here,omitempty"` // kept in this clone, not in the board (Sources.Here)
 }
 
 // Finding is a security:severity comment, with what the security:of ones
@@ -58,6 +60,8 @@ type Finding struct {
 	SettledAgent *Agent    `json:"settled_agent,omitempty"`
 	SettledAt    time.Time `json:"settled_at,omitzero"`
 	Why          string    `json:"why,omitempty"`
+
+	Here bool `json:"only_here,omitempty"` // kept in this clone, not in the board (Sources.Here)
 }
 
 // SecurityWork is the step's evidence.
@@ -81,16 +85,20 @@ func FindingText(severity, path string, line int, text string) string {
 
 // security reads one comment of the step into w. byRole says its author
 // holds the step's role, or nobody does: only their looks count, and
-// their acceptances.
-func (w *SecurityWork) security(e issues.Event, by string, byRole bool) {
+// their acceptances. here says it is kept in this clone alone.
+func (w *SecurityWork) security(e issues.Event, by string, byRole, here bool) {
 	m := e.Meta
+	id := SecurityID(e)
 	switch {
 	case m["security:look"] != "":
 		if byRole {
-			w.Looks = append(w.Looks, Look{By: by, Agent: AgentOf(m), Commit: m["security:commit"], At: e.At, Body: e.Body})
+			w.Looks = append(w.Looks, Look{By: by, Agent: AgentOf(m), Commit: m["security:commit"], At: e.At, Body: e.Body, Here: here})
 		}
 	case slices.Contains(Severities, m["security:severity"]):
-		f := Finding{ID: e.ID, Severity: m["security:severity"], State: "open", Path: m["security:path"], Commit: m["security:commit"], By: by, Agent: AgentOf(m), At: e.At, Text: e.Body}
+		if slices.ContainsFunc(w.Findings, func(f Finding) bool { return f.ID == id }) {
+			return // twice in the board: the first is the finding
+		}
+		f := Finding{ID: id, Here: here, Severity: m["security:severity"], State: "open", Path: m["security:path"], Commit: m["security:commit"], By: by, Agent: AgentOf(m), At: e.At, Text: e.Body}
 		if _, text, ok := strings.Cut(e.Body, "\n\n"); ok && strings.HasPrefix(e.Body, "**Security finding") {
 			f.Text = text
 		}
@@ -104,6 +112,22 @@ func (w *SecurityWork) security(e issues.Event, by string, byRole bool) {
 		f := &w.Findings[i]
 		f.State, f.SettledBy, f.SettledAgent, f.SettledAt, f.Why = m["security:state"], by, AgentOf(m), e.At, m["security:why"]
 	}
+}
+
+// SecurityID is an entry's id: the one it was given before it became a
+// comment of the board (security:id), else the comment's.
+func SecurityID(e issues.Event) string { return cmp.Or(e.Meta["security:id"], e.ID) }
+
+// NotIn is here without the entries th's comments hold: the board wins.
+func NotIn(th issues.Thread, here []issues.Event) []issues.Event {
+	if len(here) == 0 {
+		return nil
+	}
+	has := make(map[string]bool, len(th.Events))
+	for _, e := range th.Events {
+		has[SecurityID(e)] = true
+	}
+	return slices.DeleteFunc(slices.Clone(here), func(e issues.Event) bool { return has[SecurityID(e)] })
 }
 
 // AsksSecurity says the project's list has the step, and asks for it at

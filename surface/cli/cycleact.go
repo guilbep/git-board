@@ -172,6 +172,11 @@ func (b *board) wholeComments(ctx context.Context, id string, refs ...*string) e
 	if err != nil {
 		return err
 	}
+	here, err := b.OnlyHere(ctx, th) // a finding kept in this clone has an id too
+	if err != nil {
+		return err
+	}
+	th.Events = append(slices.Clip(th.Events), here...)
 	for _, r := range refs {
 		if *r == "" {
 			continue
@@ -295,6 +300,7 @@ func printCycle(out io.Writer, v app.CycleView) {
 			}
 			line("looked    %s%s: %s", byWhom(l.By, l.Agent), s, indented(l.Body))
 		}
+		here := false
 		for _, x := range w.Findings {
 			in, more := "", ""
 			if x.Path != "" {
@@ -313,6 +319,13 @@ func printCycle(out io.Writer, v app.CycleView) {
 				}
 			}
 			line("finding   %s %s, %s%s%s: %s", commentRef(x.ID), x.Severity, x.State, more, in, indented(x.Text))
+			if x.Here {
+				here = true
+				line("          Only in this clone. Your team does not see it.")
+			}
+		}
+		if here && v.At == "security" { // where the merge is
+			line("merge     Others can merge without seeing this.")
 		}
 	}
 	for i, text := range ev.Criteria {

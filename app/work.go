@@ -20,9 +20,9 @@ import (
 
 // The Work page's rows, every open issue's step. An issue's row is a
 // function of its thread, the viewer, the code's refs and the config
-// (a Board's own): each is kept by issue with what it was computed
-// from, its version, the threads' mark (issues.ThreadsMark), the viewer
-// and the refs, and computed again when one of them moved. A thread is
+// (a Board's own), and of the security entries of this clone: each is
+// kept by issue with what it was computed from, its version, the threads'
+// mark (issues.ThreadsMark), the viewer, the refs and those entries, and computed again when one of them moved. A thread is
 // kept slimmed to what the cycle reads, by its version and the mark. A
 // source the evidence reads one day besides these (the forge's PRs)
 // joins the row's key.
@@ -40,7 +40,7 @@ type workKept struct {
 type workIssue struct {
 	v   kernel.Version
 	th  issues.Thread // slim
-	key string        // the row's: the viewer and the refs; "" for none
+	key string        // the row's: the viewer, the refs and this clone's security entries; "" for none
 	row work.Row
 }
 
@@ -55,6 +55,11 @@ func (b *Board) workRows(ctx context.Context, list []issues.Issue, m issues.Inbo
 	c.Kept = code.NewKept()
 	anc := branches.NewAncestry(c)
 	key := rowKey(ctx, c, m, b.PRs.Gen())
+	if here, ok := b.hereStamp(ctx); !ok {
+		key = ""
+	} else if key != "" {
+		key += here
+	}
 
 	b.work.mu.Lock()
 	had := b.work.by
@@ -143,13 +148,13 @@ func rowKey(ctx context.Context, c code.Repo, m issues.InboxMe, prs uint64) stri
 
 // slim is a thread as the cycle and the Work page's row read it
 // (cycle.Gather, work.RowOf): the issue, its author, and each event's
-// kind, id, author, time and metadata; the bodies of the description
+// kind, id, author, time, metadata and review; the bodies of the description
 // (the criteria) and of the comments a question can be (ending in ?, or
 // asking), no other text.
 func slim(th issues.Thread) issues.Thread {
 	out := issues.Thread{Issue: th.Issue, Author: th.Author, Events: make([]issues.Event, len(th.Events))}
 	for i, e := range th.Events {
-		s := issues.Event{Kind: e.Kind, ID: e.ID, Author: e.Author, At: e.At, Meta: e.Meta}
+		s := issues.Event{Kind: e.Kind, ID: e.ID, Author: e.Author, At: e.At, Meta: e.Meta, Review: e.Review}
 		if i == 0 || e.Meta["ask"] != "" || strings.HasSuffix(strings.TrimSpace(e.Body), "?") {
 			s.Body = e.Body
 		}
