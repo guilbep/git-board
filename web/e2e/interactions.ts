@@ -136,4 +136,16 @@ export const interactions: Interaction[] = [
       await expect(page.getByTestId('only-here')).toHaveCount(0);
     },
   },
+  {
+    // the page's side of it, as above: 20 findings that show
+    name: 'ImportAScan',
+    maxRequests: 2, // the POST; the thread again, whose comments it may add
+    arrange: async (page, g) => {
+      await fakeFinding(page, g.issue.id);
+      await page.goto(`/#/issues/${g.issue.id}`, { waitUntil: 'networkidle' });
+      await expect(page.getByRole('button', { name: 'Import a scan…' })).toBeEnabled();
+    },
+    act: (page) => page.getByLabel('The scan\'s file').setInputFiles({ name: 'scan.sarif', mimeType: 'application/json', buffer: Buffer.from('{}') }),
+    done: (page) => expect(page.getByTestId('imported')).toContainText('20 new findings'),
+  },
 ];

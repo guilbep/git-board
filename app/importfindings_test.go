@@ -6,10 +6,15 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/extension"
+	"github.com/yuin/goldmark/renderer/html"
 
 	"github.com/guilbep/git-board/domain/cycle"
 	"github.com/guilbep/git-board/domain/issues"
@@ -443,7 +448,7 @@ func TestImportIntoAPrivateBoard(t *testing.T) { // swaps OpenForge: serial
 				continue
 			}
 			n++
-			if out := outsideCode(e.Body); strings.ContainsAny(out, "@!<#[") || strings.Contains(out, "ok") {
+			if out := outsideCode(e.Body); regexp.MustCompile(`[@!#\[]|<[^>]*(img|script|href|h\d)|ok|evil`).MatchString(out) {
 				t.Errorf("out of its block:\n%s\nis in\n%s", out, e.Body)
 			}
 		}
@@ -480,21 +485,12 @@ func TestImportIntoAPrivateBoard(t *testing.T) { // swaps OpenForge: serial
 	fenced()
 }
 
-// outsideCode is the Markdown without its blocks and spans of code, as
-// CommonMark finds them: a fence ends at one as long or longer.
+// outsideCode is what a comment shows besides its code, as HTML: written
+// with links for what looks like one, and with the HTML of the text left in.
 func outsideCode(md string) string {
-	var out []string
-	fence := ""
-	for l := range strings.SplitSeq(md, "\n") {
-		run := l[:len(l)-len(strings.TrimLeft(l, "`"))]
-		switch {
-		case fence == "" && len(run) >= 3:
-			fence = run
-		case fence == "":
-			out = append(out, l)
-		case len(run) >= len(fence) && strings.TrimSpace(l[len(run):]) == "":
-			fence = ""
-		}
+	var b strings.Builder
+	if err := goldmark.New(goldmark.WithExtensions(extension.GFM), goldmark.WithRendererOptions(html.WithUnsafe())).Convert([]byte(md), &b); err != nil {
+		return err.Error()
 	}
-	return strings.Join(out, "\n")
+	return regexp.MustCompile(`(?s)<code>.*?</code>`).ReplaceAllString(b.String(), "")
 }

@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -112,6 +113,7 @@ func TestFindingsOfThisClone(t *testing.T) {
 	for _, tc := range []struct{ action, body, want string }{
 		{"merge", `{"number": 1, "sha": "abc"}`, "the merge waits for the security step"},
 		{"settle-finding", `{"state": "fixed", "comment": "` + find + `"}`, "Do not post it as a comment"},
+		{"import-findings", `{"scan": "` + secret + `"}`, "Do not post it as a comment"},
 	} {
 		code, _, body := a.far("POST", "/api/issues/"+id+"/cycle/"+tc.action, tc.body)
 		if code < 400 || !strings.Contains(body, tc.want) || strings.Contains(body, secret) || strings.Contains(body, "high") {
@@ -228,9 +230,10 @@ func TestNoFindingLeavesTheServer(t *testing.T) {
 
 	post := func(action string, body map[string]any) (v struct {
 		KeptHere *app.KeptHere `json:"kept_here"`
+		Import   *app.Imported `json:"import"`
 		Evidence struct {
 			Security struct {
-				Findings []struct{ ID, State, Why string }
+				Findings []struct{ ID, State, Why, Still string }
 				Looks    []struct{ Body string }
 			}
 		}
@@ -255,6 +258,24 @@ func TestNoFindingLeavesTheServer(t *testing.T) {
 	}
 	// refused: what was typed is not repeated in the log
 	a.do("POST", "/api/issues/"+id+"/cycle/security-finding", map[string]any{"severity": "none", "body": secret})
+	// a scan's, on a branch of the issue; and one that is refused
+	for _, args := range [][]string{{"switch", "-q", "-C", "main"}, {"commit", "-q", "--allow-empty", "-m", "base"}, {"switch", "-q", "-c", "feat/" + id[:7] + "-x"}, {"commit", "-q", "--allow-empty", "-m", "work"}} {
+		if out, err := exec.Command("git", append([]string{"-C", a.dir, "-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	scan := `{"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "` + secret + ` tool"}}, "results": [{"ruleId": "` + secret + `", "level": "error", "message": {"text": "` + secret + `"}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "` + secret + `.go"}}}]}]}]}`
+	v = post("import-findings", map[string]any{"scan": scan, "all": true})
+	if v.Import == nil || v.Import.New != 1 || len(v.Evidence.Security.Findings) != 2 {
+		t.Errorf("imported: %+v", v.Import)
+	}
+	post("settle-finding", map[string]any{"comment": v.Evidence.Security.Findings[1].ID, "state": "fixed", "agent": "coder"})
+	if v = post("import-findings", map[string]any{"scan": scan, "all": true}); v.Evidence.Security.Findings[1].Still == "" {
+		t.Errorf("still reported: %+v", v.Import)
+	}
+	if res := a.do("POST", "/api/issues/"+id+"/cycle/import-findings", map[string]any{"scan": `{"version": "` + secret + `"}`}); res.StatusCode != 400 {
+		t.Errorf("a scan that does not read: %d", res.StatusCode)
+	}
 	a.comment(t, ids[1], plain)
 	// and someone else's, who writes on this machine too: what an inbox tells
 	b, err := app.Open(ctx, a.dir, app.Options{})

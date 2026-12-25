@@ -97,6 +97,7 @@ export interface Cycle {
   ahead?: number; // the evidence branch's commits here that origin lacks: Push the branch sends them
   publish?: Publishing[]; // what can be published of the findings that wait for a person, only in this clone or held back by a sync: each, and all of them
   kept_here?: { path: string; why: string[]; says: string }; // where the action just done kept what it recorded, when not in the board
+  import?: { new: number; known: number; left_out: number; says: string[] }; // what the import just done did: its counts, and the lines that say so
 }
 
 export interface IssueEnv {
@@ -130,6 +131,8 @@ export interface CycleActBody {
   sha?: string;
   check?: string; // rerun-check: the failed check's name
   shown?: string; // publish-findings: the Publishing's
+  scan?: string; // import-findings: the scanner's SARIF file, its text
+  all?: boolean; // import-findings: what the issue did not change too
 }
 
 export interface CycleStages {
@@ -240,6 +243,9 @@ export interface SecurityFinding {
   why?: string;
   only_here?: boolean; // kept in this clone, not in the board
   answer_here?: boolean; // in the board, and what became of it is kept in this clone alone
+  tool?: string; // the scanner's that found it, for one of a scan
+  found?: string; // the sentence that says who found it and who imported it
+  still?: string; // a scan reported it after an agent marked it fixed: the sentence that says so. A high one waits for a person
   waits?: string; // in the board, and a sync holds it back until a person publishes it: the sentence that says so
 }
 // what one yes publishes of the findings that wait for a person (app.Publishing): the words are the server's, the terminal's too
