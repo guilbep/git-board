@@ -42,6 +42,9 @@ func TestSyncHoldsBoardFindings(t *testing.T) {
 	t.Parallel()
 	for _, vis := range []forge.Visibility{forge.Public, forge.Internal, forge.Private} {
 		for _, asked := range []bool{true, false} {
+			if testing.Short() && (vis != forge.Public || asked) {
+				continue // slow: a pull request runs the worst case, public and unasked, and make ci-full the six
+			}
 			b := sendingBoard(t)
 			is := boardFinding(t, b)
 			f := fake.New("example.com/p")
