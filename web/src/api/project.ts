@@ -107,7 +107,7 @@ export interface Fitted {
 // answers the diff alone. Written, the check it fitted from is dropped
 // (last is null): the next Check reads the new file.
 export function fitProject(take: string[], answers: Record<string, string>, dryRun = false): Promise<ProjectStatus & { fitted: Fitted }> {
-  return send('POST', '/api/github-project/fit', { body: { take, answers }, query: { dry_run: dryRun ? 1 : undefined } });
+  return send('POST', '/api/github-project/fit', { reads: dryRun, body: { take, answers }, query: { dry_run: dryRun ? 1 : undefined } });
 }
 
 // issue: owner/repo#n, its number alone when one repository has it

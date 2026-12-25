@@ -316,7 +316,7 @@ function reset() {
   if (configModel.value) draft.reset(configModel.value);
 }
 
-onMounted(() => void draft.load());
+onMounted(() => void draft.open());
 </script>
 
 <style scoped>

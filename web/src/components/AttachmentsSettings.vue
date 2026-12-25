@@ -103,7 +103,7 @@ function reset() {
 const status = ref<UploadStatus | null>(null);
 
 onMounted(() => {
-  void draft.load();
+  void draft.open();
   getUploads()
     .then((s) => (status.value = s))
     .catch(() => {}); // no status line without it

@@ -244,9 +244,9 @@ function reload() {
   loadConfigModel().catch((e: unknown) => (error.value = message(e)));
 }
 
+void loadConfigModel(); // before the tabs mount: they wait for this read, not for what another page read before
 onMounted(() => {
   if (!me.value) void loadMe();
-  void loadConfigModel();
   void loadSync();
   void loadDatastore();
   loadUploadStatus();

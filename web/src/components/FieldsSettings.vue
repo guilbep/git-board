@@ -1034,7 +1034,7 @@ async function start() {
 
 onMounted(() => {
   void loadProject();
-  void draft.load();
+  void draft.open();
   // how many issues carry each field's values (GET /api/labels): a value
   // counted once each, so an issue with two of a field's counts twice
   getLabels('')

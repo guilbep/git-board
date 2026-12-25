@@ -3,7 +3,7 @@ import { API_BASE, ApiError, errorOf, get, send } from './http.ts';
 import type { UploadStatus } from './types.ts';
 
 export function renderMarkdown(body: string): Promise<{ html: string }> {
-  return send('POST', '/api/markdown', { body: { body } });
+  return send('POST', '/api/markdown', { reads: true, body: { body } });
 }
 
 // whether files can be attached (ADR 0015); a server without the route

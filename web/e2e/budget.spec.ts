@@ -73,3 +73,28 @@ test('each page asks for no more than its budget, nothing twice, its files compr
     expect.soft(Math.round(got.assets / 1024), `${path}: JS and CSS, KB`).toBeLessThanOrEqual(MAX_KB);
   }
 });
+
+// Settings asks once whichever answer comes last: a part that waits for
+// one (the Cycle tab for the board, the forges' names for the sync) asks
+// nothing again of what the page has read. A slow machine did it one time
+// in ten; here the answer is held back, so it is every time.
+for (const late of ['board', 'me', 'people', 'sync', 'docs/configuration'])
+  test(`Settings asks nothing twice when ${late} answers late`, async ({ browser, baseURL }) => {
+    const ctx = await browser.newContext({ baseURL: baseURL! });
+    const page = await ctx.newPage();
+    const asked: string[] = [];
+    page.on('request', (r) => {
+      const u = new URL(r.url());
+      if (u.pathname.startsWith('/api/') && r.method() === 'GET') asked.push(u.pathname + u.search);
+    });
+    await page.route(`**/api/${late}`, async (route) => {
+      await new Promise((done) => setTimeout(done, 700)); // past the header's own second look, 600 ms after it shows
+      await route.continue();
+    });
+    await page.goto('/#/settings');
+    await page.waitForLoadState('networkidle');
+    await page.waitForTimeout(800);
+    await ctx.close();
+    expect(asked).toContain(`/api/${late}`);
+    expect(asked.filter((a, i) => asked.indexOf(a) !== i)).toEqual([]);
+  });

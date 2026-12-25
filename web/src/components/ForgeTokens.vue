@@ -109,6 +109,9 @@ import { useDeviceLogin } from '@/devicelogin';
 import ForgesGuide from '@/components/ForgesGuide.vue';
 import GbIcon from '@/components/GbIcon.vue';
 
+// forges: the forges' names, undefined until the page has read them. One
+// added or removed later is a reason to read the tokens again.
+const props = defineProps<{ forges?: string | undefined }>();
 const emit = defineEmits<{ changed: [] }>();
 
 const items = ref<ForgeAuth[]>([]);
@@ -201,6 +204,9 @@ async function loginInBrowser(forge: string, packages = false) {
 }
 
 onMounted(() => void load());
+watch(() => props.forges, (now, was) => {
+  if (now !== undefined && was !== undefined) void load();
+});
 </script>
 
 <style scoped>
