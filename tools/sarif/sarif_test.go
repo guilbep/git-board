@@ -1,0 +1,211 @@
+package sarif
+
+import (
+	"bytes"
+	"errors"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func sample(t testing.TB, name string) []byte {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("testdata", name+".sarif"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+// What each scanner writes: semgrep, gosec and trivy as they wrote it for
+// a tiny repository, cut by hand; codeql after its documentation; and one
+// written by hand.
+func TestSamples(t *testing.T) {
+	t.Parallel()
+	for name, want := range map[string]Run{
+		"semgrep": {Tool: "Semgrep OSS", Results: []Result{
+			{Rule: "shell-true", About: "Semgrep Finding: shell-true", Severity: "high", Message: `The command "echo " + name goes to a shell`, Files: []string{"app.py"}, Line: 3, End: 3},
+			{Rule: "shell-true", About: "Semgrep Finding: shell-true", Severity: "high", Message: `The command "echo " + name goes to a shell`, Files: []string{"app.py"}, Line: 4, End: 4, Skip: Suppressed},
+			{Rule: "md5", About: "Semgrep Finding: md5", Severity: "medium", Message: "md5 is weak", Files: []string{"main.go"}, Line: 13, End: 13}}},
+		"gosec": {Tool: "gosec", Results: []Result{
+			{Rule: "G703", About: "Path traversal via taint analysis", Severity: "high", Message: "Path traversal via taint analysis: os.WriteFile", Files: []string{"main.go"}, Line: 14, End: 14},
+			{Rule: "G104", About: "Errors unhandled", Severity: "medium", Message: "Errors unhandled", Files: []string{"main.go"}, Line: 14, End: 14}}},
+		"trivy": {Tool: "Trivy", Results: []Result{
+			{Rule: "CVE-2020-14040", About: "golang.org/x/text: possibility to trigger an infinite loop in encoding/unicode could lead to crash", Severity: "high",
+				Message: "Package: golang.org/x/text\nInstalled Version: v0.3.0\nVulnerability CVE-2020-14040\nSeverity: HIGH\nFixed Version: 0.3.3\nLink: [CVE-2020-14040](https://avd.aquasec.com/nvd/cve-2020-14040)",
+				Files:   []string{"/src/tiny/go.mod", "go.mod"}, Line: 1, End: 1},
+			{Rule: "DS-0026", About: "No HEALTHCHECK defined", Severity: "low", Message: "Artifact: Dockerfile\nType: dockerfile\nVulnerability DS-0026\nSeverity: LOW", Files: []string{"/src/tiny/Dockerfile", "Dockerfile"}, Line: 1, End: 1}}},
+		"codeql": {Tool: "CodeQL", Commits: []string{"0123456789abcdef0123456789abcdef01234567"}, Results: []Result{
+			{Rule: "go/command-injection", About: "Command built from user-controlled sources", Severity: "high", Message: "This command depends on a user-provided value.",
+				Files: []string{"cmd/my%20tool/main.go", "cmd/my tool/main.go"}, Line: 12, End: 12, Prints: map[string]string{"partial primaryLocationLineHash": "39fa2ee980eb94b0:1"}}}},
+		"hand": {Tool: "agent review", Results: []Result{
+			{Severity: "medium", Message: "The token is written to the log.", Files: []string{"log.go"}, Line: 7, End: 7},
+			{Rule: "no-limit", Severity: "medium", Message: "A request has no size limit."}}},
+	} {
+		got, err := Read(bytes.NewReader(sample(t, name)))
+		if err != nil || len(got) != 1 || !reflect.DeepEqual(got[0], want) {
+			t.Errorf("%s: %v\n got %+v\nwant %+v", name, err, got, want)
+		}
+	}
+}
+
+// one is the only result of a run with these parts.
+func one(t *testing.T, run string) (Run, Result) {
+	t.Helper()
+	got, err := Read(strings.NewReader("\ufeff" + `{"version":"2.1.0","runs":[{` + run + `}]}` + "\n"))
+	if err != nil {
+		t.Fatalf("%s: %v", run, err)
+	}
+	if len(got[0].Results) == 0 {
+		return got[0], Result{}
+	}
+	return got[0], got[0].Results[0]
+}
+
+func TestTolerated(t *testing.T) {
+	t.Parallel()
+	const driver = `"tool":{"driver":{"name":"T","globalMessageStrings":{"g":{"text":"Global {0}"}},"rules":[{"id":"r","defaultConfiguration":{"level":"note"},"messageStrings":{"m":{"text":"{{Use}} {1} of {0}, {7}"}}}]}},`
+	for result, want := range map[string]Result{
+		`{}`: {Severity: "medium", Message: "The scanner gives no message."},
+		`{"ruleId":"r","message":{"id":"m","arguments":["a","b"]}}`:                                              {Rule: "r", Severity: "low", Message: "{Use} b of a, {7}"},
+		`{"ruleId":"r","message":{"id":"g","arguments":["a"]}}`:                                                  {Rule: "r", Severity: "low", Message: "Global a"},
+		`{"ruleIndex":0,"message":{"text":"x"}}`:                                                                 {Rule: "r", Severity: "low", Message: "x"},
+		`{"rule":{"index":0},"message":{"text":"x"}}`:                                                            {Rule: "r", Severity: "low", Message: "x"},
+		`{"ruleId":"r/part","message":{"text":"x"}}`:                                                             {Rule: "r/part", Severity: "low", Message: "x"},
+		`{"ruleId":"other","ruleIndex":0,"message":{"text":"x"}}`:                                                {Rule: "other", Severity: "medium", Message: "x"},
+		`{"ruleId":"r","ruleIndex":99,"message":{"text":"x"}}`:                                                   {Rule: "r", Severity: "low", Message: "x"},
+		`{"ruleIndex":-1,"message":{"text":"x"}}`:                                                                {Severity: "medium", Message: "x"},
+		`{"level":"HUGE","message":{"text":"x"}}`:                                                                {Severity: "medium", Message: "x"},
+		`{"level":"note","message":{"text":"x"},"properties":{"security-severity":"9.1"}}`:                       {Severity: "high", Message: "x"},
+		`{"level":"note","message":{"text":"x"},"properties":{"security-severity":7}}`:                           {Severity: "high", Message: "x"},
+		`{"level":"error","message":{"text":"x"},"properties":{"security-severity":4.0}}`:                        {Severity: "medium", Message: "x"},
+		`{"level":"error","message":{"text":"x"},"properties":{"security-severity":"3.9"}}`:                      {Severity: "low", Message: "x"},
+		`{"level":"error","message":{"text":"x"},"properties":{"security-severity":"NaN"}}`:                      {Severity: "high", Message: "x"},
+		`{"level":"error","message":{"text":"x"},"properties":{"security-severity":"bad"}}`:                      {Severity: "high", Message: "x"},
+		`{"level":"none","message":{"text":"x"}}`:                                                                {Severity: "low", Message: "x", Skip: NoProblem},
+		`{"kind":"pass","message":{"text":"x"}}`:                                                                 {Severity: "medium", Message: "x", Skip: NoProblem},
+		`{"kind":"open","message":{"text":"x"}}`:                                                                 {Severity: "medium", Message: "x"},
+		`{"message":{"text":"x"},"suppressions":[{"kind":"external","status":"underReview"}]}`:                   {Severity: "medium", Message: "x"},
+		`{"message":{"text":"x"},"suppressions":[{"status":"rejected"},{"status":"accepted"}]}`:                  {Severity: "medium", Message: "x", Skip: Suppressed},
+		`{"message":{"text":"x"},"locations":[{"physicalLocation":{"region":{"startLine":3}}}]}`:                 {Severity: "medium", Message: "x"},
+		`{"message":{"text":"x"},"fingerprints":{"a":"0000000000000000000","c":"12:34","b":"0123456789abcdef"}}`: {Severity: "medium", Message: "x", Prints: map[string]string{"b": "0123456789abcdef"}},
+		`{"message":{"text":"x"},"fingerprints":{"a":"a b c d e f g h i j k"},"partialFingerprints":{}}`:         {Severity: "medium", Message: "x"},
+	} {
+		if _, got := one(t, driver+`"results":[`+result+`]`); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s:\n got %+v\nwant %+v", result, got, want)
+		}
+	}
+	// a fingerprint that two results share tells neither
+	r, _ := one(t, driver+`"results":[{"fingerprints":{"a":"0123456789abcdef"}},{"fingerprints":{"a":"0123456789abcdef"}},{"baselineState":"absent"}]`)
+	if len(r.Results) != 2 || r.Results[0].Prints != nil || r.Results[1].Prints != nil {
+		t.Errorf("shared fingerprints, and one that is absent: %+v", r.Results)
+	}
+	for run, want := range map[string]bool{
+		`"results":[]`:    false,
+		`"results":null`:  true,
+		`"columnKind":""`: true,
+		`"results":[],"invocations":[{"executionSuccessful":false}]`: true,
+		`"results":[],"invocations":[{}]`:                            false,
+	} {
+		if r, _ := one(t, driver+run); r.Unfinished != want {
+			t.Errorf("%s: unfinished %v", run, r.Unfinished)
+		}
+	}
+}
+
+func TestFiles(t *testing.T) {
+	t.Parallel()
+	for place, want := range map[string][]string{
+		`{"uri":"a b.go"}`:                    {"a b.go"},
+		`{"uri":"a%20b%zz.go"}`:               {"a%20b%zz.go"},
+		`{"uri":"file:///r/a%20b.go"}`:        {"/r/a%20b.go", "/r/a b.go"},
+		`{"uri":"file://host/r/a.go"}`:        {"/r/a.go"},
+		`{"uri":"../../etc/passwd"}`:          {"../../etc/passwd"},
+		`{"uri":"a.go","uriBaseId":"SUB"}`:    {"/r/sub/a.go", "a.go"},
+		`{"uri":"a.go","uriBaseId":"LOOP"}`:   {"l/l/l/l/l/l/l/l/a.go", "a.go"},
+		`{"uri":"/r/a.go","uriBaseId":"SUB"}`: {"/r/a.go"},
+		`{"index":0}`:                         {"kept.go"},
+		`{"index":5}`:                         nil,
+		`{"index":-1}`:                        nil,
+	} {
+		_, got := one(t, `"tool":{"driver":{"name":"T"}},"artifacts":[{"location":{"uri":"kept.go"}}],
+			"originalUriBaseIds":{"ROOT":{"uri":"file:///r/"},"SUB":{"uri":"sub","uriBaseId":"ROOT"},"LOOP":{"uri":"l","uriBaseId":"LOOP"}},
+			"results":[{"locations":[{"physicalLocation":{"artifactLocation":`+place+`,"region":{"startLine":9,"endLine":2}}}]}]`)
+		line := 9
+		if want == nil {
+			line = 0
+		}
+		if !reflect.DeepEqual(got.Files, want) || got.Line != line || got.End != line {
+			t.Errorf("%s: %+v, want %q", place, got, want)
+		}
+	}
+}
+
+// A refused file is told its place and never its words: secret is in each.
+func TestRefused(t *testing.T) {
+	t.Parallel()
+	const secret = "zqsecretqz"
+	run := func(s string) string {
+		return `{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"T"}},` + s + `}]}`
+	}
+	for file, want := range map[string]string{
+		"":                         "not JSON at byte 0",
+		secret:                     "not JSON at byte",
+		`{"` + secret + `": 1`:     "not JSON at byte",
+		`{"` + secret + `": 1} {}`: "no version",
+		run(`"results":[]`) + ` {"` + secret + `":1}`: "more than one JSON value",
+		`"` + secret + `"`:                                                          "no SARIF file",
+		`["` + secret + `"]`:                                                        "no SARIF file",
+		`{"version":"` + secret + `","runs":[]}`:                                    "another version",
+		`{"version":"2.0.0","runs":[{}]}`:                                           "another version",
+		`{"version":"2.1.0"}`:                                                       "no runs",
+		`{"version":"2.1.0","runs":[]}`:                                             "no runs",
+		`{"version":"2.1.0","runs":[{"x":"` + secret + `"}]}`:                       "runs[0] has no tool.driver.name",
+		run(`"results":[{"message":"` + secret + `"}]`):                             "runs[0].results[0].message has the wrong type",
+		run(`"results":[{"ruleId":12345678}]`):                                      "runs[0].results[0].ruleId has the wrong type",
+		run(`"results":[{"fingerprints":{"` + secret + `":{"` + secret + `":1}}}]`): "fingerprints has the wrong type",
+		run(`"results":[{"fingerprints":{"12345678":{}}}]`):                         "runs[0].results[0].fingerprints has the wrong type",
+		run(`"results":"` + secret + `"`):                                           "results has the wrong type",
+	} {
+		_, err := Read(strings.NewReader(file))
+		if file == `{"`+secret+`": 1} {}` { // the second value is found first
+			want = "more than one JSON value"
+		}
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v, want %q", file, err, want)
+			continue
+		}
+		if s := err.Error(); strings.Contains(s, secret) || strings.Contains(s, "12345678") {
+			t.Errorf("%s: the error has the file's words: %v", file, err)
+		}
+	}
+	big := bytes.Repeat([]byte(" "), Max+1)
+	if _, err := Read(bytes.NewReader(big)); !errors.Is(err, ErrTooBig) {
+		t.Errorf("too big: %v", err)
+	}
+	if _, err := Read(bytes.NewReader(big[:Max])); errors.Is(err, ErrTooBig) {
+		t.Errorf("as big as it may be: %v", err)
+	}
+}
+
+func FuzzRead(f *testing.F) {
+	for _, name := range []string{"semgrep", "gosec", "trivy", "codeql", "hand"} {
+		f.Add(sample(f, name))
+	}
+	f.Add([]byte(`{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"T"},"extensions":[{}]},"results":[{"ruleId":"/","rule":{"index":0,"toolComponent":{"index":9}},"locations":[{}],"level":"none"}]}]}`))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		runs, err := Read(bytes.NewReader(data))
+		if err != nil {
+			return
+		}
+		for _, r := range runs {
+			for _, x := range r.Results {
+				if x.Message == "" || x.Severity != "high" && x.Severity != "medium" && x.Severity != "low" || x.Line < 0 || x.End < x.Line {
+					t.Errorf("%+v", x)
+				}
+			}
+		}
+	})
+}
