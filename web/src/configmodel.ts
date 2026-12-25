@@ -95,6 +95,16 @@ export class SectionDraft<T> {
       (d) => setDirty(section, d),
       { immediate: true },
     );
+    // the file changed elsewhere (an agent, a command): a draft nobody
+    // touched takes it, else it would count as unsaved and hold the page
+    watch(
+      configModel,
+      (m, was) => {
+        if (!m || !was || m === was || this.saving.value || this.value.value === undefined) return;
+        if (!this.removed.value.length && !this.dirtyOf(this.from(was), this.value.value)) this.reset(m);
+      },
+      { flush: 'sync' },
+    );
   }
 
   reset(m: ConfigModel) {

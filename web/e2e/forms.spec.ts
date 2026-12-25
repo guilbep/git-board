@@ -40,6 +40,28 @@ test('Cycle keeps test-files, criteria and plans-in-pr', async ({ page }) => {
   expect(errs).toEqual([]);
 });
 
+test('a Settings tab nobody touched follows a change made elsewhere, and lets the page go', async ({ page, request }) => {
+  await page.goto('/#/settings/fields');
+  await expect(page.getByRole('heading', { name: 'Fields', exact: true })).toBeVisible();
+  const before = (await (await request.get('/api/config')).json()) as { text: string; version: string };
+  const on = await request.patch('/api/config', { data: { set: { 'fields.status.options': ['todo', 'elsewhere', 'done'] } }, headers: { 'If-Match': `"${before.version}"` } });
+  expect(on.ok(), await on.text()).toBeTruthy();
+  try {
+    const nav = page.getByRole('navigation', { name: 'Settings' });
+    // a save of another tab reads the file as it is now
+    await nav.getByRole('link', { name: /^Cycle/ }).click();
+    await page.getByRole('textbox', { name: 'Where the plans live' }).fill('docs/elsewhere');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect.poll(boardFile).toContain('plans = "docs/elsewhere"');
+    await expect(page.locator('option', { hasText: 'unsaved changes' })).toHaveCount(0);
+    await page.goto('/#/work');
+    await expect(page.getByRole('heading', { name: 'What needs a person' })).toBeVisible();
+  } finally {
+    const now = (await (await request.get('/api/config')).json()) as { version: string };
+    await request.put('/api/config', { data: { text: before.text }, headers: { 'If-Match': `"${now.version}"` } });
+  }
+});
+
 test('Cycle turned off can be saved', async ({ page }) => {
   await page.goto('/#/settings/cycle');
   await page.getByRole('checkbox').first().uncheck();
