@@ -55,7 +55,8 @@ type PublishEntry struct {
 
 // quietMeta are the keys of an entry that tell nothing its text or its
 // head does not.
-var quietMeta = []string{"cycle:step", "security:commit", "security:severity", "security:of", "security:state", "security:look", cycle.AgentRole, cycle.AgentModel}
+var quietMeta = []string{"cycle:step", "security:commit", "security:severity", "security:of", "security:state", "security:look",
+	"security:still", "security:id", "security:prints", cycle.AgentRole, cycle.AgentModel}
 
 // alsoSays are the entry's metadata that its text does not have: they are
 // published with it.
@@ -271,6 +272,7 @@ func (b *Board) publishFindings(ctx context.Context, a CycleAct) (CycleView, err
 			continue
 		}
 		meta := maps.Clone(e.Meta)
+		delete(meta, "security:prints") // for this clone's next import alone
 		meta["security:id"], meta["security:published"] = e.ID, string(b.Issues.Me)
 		past = append(past, issues.Past{Author: e.Author, At: e.Time, Body: e.Body, Meta: meta})
 	}

@@ -326,6 +326,72 @@ test('the Security step: added in Settings, a finding, a look, and the merge tha
   expect(errs).toEqual([]);
 });
 
+test('a scan is imported from the page, and what an agent marked fixed and a scan still reports waits for a person', async ({ page, request }) => {
+  const errs = errors(page);
+  await identity(request);
+  const before = (await (await request.get('/api/config')).json()) as { text: string; version: string };
+  const set = { 'fields.status.options': ['backlog', 'ready', 'in-progress', 'in-review', 'qa', 'done'], 'cycle.steps': ['review', 'security'], 'cycle.security-risks': ['normal'] };
+  const on = await request.patch('/api/config', { data: { set }, headers: { 'If-Match': `"${before.version}"` } });
+  expect(on.ok(), await on.text()).toBeTruthy();
+  try {
+    const made = await issue(request, 'E2E import a scan', ['status=in-review']);
+    pushedBranch(`feat/${made.id.slice(0, 7)}-scan`);
+    const act = async (action: string, data: object) => {
+      const r = await request.post(`/api/issues/${made.id}/cycle/${action}`, { data });
+      expect(r.ok(), await r.text()).toBeTruthy();
+    };
+    await act('review', { state: 'APPROVE', body: 'Read.' });
+    await act('security-look', { body: 'Read the test.' });
+    await page.goto(`/#/issues/${made.id}`);
+    const panel = page.getByRole('region', { name: 'The cycle' });
+    const bring = async (text: string) => {
+      const chosen = page.waitForEvent('filechooser');
+      await panel.getByRole('button', { name: 'Import a scan…' }).click();
+      await (await chosen).setFiles({ name: 'scan.sarif', mimeType: 'application/json', buffer: Buffer.from(text) });
+    };
+    const at = (uri: string) => [{ physicalLocation: { artifactLocation: { uri }, region: { startLine: 1 } } }];
+    const scan = JSON.stringify({ version: '2.1.0', runs: [{ tool: { driver: { name: 'Semgrep' } }, results: [
+      { ruleId: 'empty', level: 'error', message: { text: 'The <b>package</b> is empty.\n![x](https://example.com/x.png)' }, locations: at('x_test.go') },
+      { ruleId: 'old', message: { text: 'Elsewhere.' }, locations: at('/src/gone.go') },
+    ] }] });
+
+    await bring('no scan');
+    await expect(panel.getByText('the scan is not JSON at byte')).toBeVisible();
+    await bring(scan);
+    const says = panel.getByTestId('imported');
+    await expect(says).toContainText('1 new finding (1 high), 1 left out.');
+    await expect(says).toContainText('1 not in this repository (“Also take what this issue did not change” takes it)');
+    await expect(panel.getByTestId('kept-here')).toContainText('Kept only in this clone, because origin is public.');
+    const found = panel.getByRole('list', { name: 'The findings' }).getByRole('listitem');
+    await expect(found).toContainText('High, open, x_test.go:1. Found by Semgrep, imported by ');
+    await expect(found).toContainText('The <b>package</b> is empty.\n![x](https://example.com/x.png)\n\nSemgrep, rule empty');
+    await panel.getByLabel('Also take what this issue did not change').check();
+    await bring(scan);
+    await expect(says).toContainText('1 new finding (1 medium), 1 already known.');
+    await expect(found).toHaveCount(2);
+
+    // an agent marks it fixed, and the scan says it is not
+    const id = await found.first().getAttribute('data-finding');
+    await act('settle-finding', { comment: id, state: 'fixed', agent: 'coder' });
+    await expect(panel.getByTestId('security-left')).toHaveText('Nothing left to do here.');
+    await bring(scan);
+    await expect(says).toContainText('An agent marked it fixed: it holds the merge until a person confirms.');
+    await expect(panel.getByTestId('security-left')).toHaveText('Left to do: an agent marked 1 high security finding fixed, and a scan still reports it: a person confirms.');
+    await expect(found.first().getByTestId('still')).toHaveText('An agent marked this fixed, and Semgrep still reports it. A person confirms.');
+    if (process.env.SHOT) await panel.screenshot({ path: process.env.SHOT });
+    await page.setViewportSize({ width: 360, height: 800 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    await found.first().getByRole('button', { name: 'I confirm that it is fixed' }).click();
+    await expect(panel.getByTestId('still')).toHaveCount(0);
+    await expect(panel.getByTestId('security-left')).toHaveText('Nothing left to do here.');
+  } finally {
+    const now = (await (await request.get('/api/config')).json()) as { version: string };
+    const back = await request.put('/api/config', { data: { text: before.text }, headers: { 'If-Match': `"${now.version}"` } });
+    expect(back.ok(), await back.text()).toBeTruthy();
+  }
+  expect(errs).toEqual([]);
+});
+
 test('a finding kept in this clone is published by a person who read it; Cancel publishes nothing', async ({ page, request }) => {
   const errs = errors(page);
   await identity(request);
@@ -431,11 +497,12 @@ test('what changes while the publish dialog is open is not published unread', as
     await d.getByRole('button', { name: 'Cancel' }).click();
 
     // a single one, answered meanwhile
-    await found.nth(0).getByRole('button', { name: 'Publish…' }).click();
+    const first = found.filter({ hasText: 'The first hole.' });
+    await first.getByRole('button', { name: 'Publish…' }).click();
     await expect(d.locator('pre')).toHaveCount(1);
     const id = c.evidence.security!.findings!.find((f) => f.text === 'The first hole.')!.id;
     await act('settle-finding', { comment: id, state: 'accepted', body: 'The secret reason.' });
-    await expect(found.nth(0)).toContainText('The secret reason.');
+    await expect(first).toContainText('The secret reason.');
     await expect(d.locator('pre')).toHaveCount(1);
     await publish.click();
     await expect(d.getByRole('alert')).toContainText('The findings changed. Read them again.');
@@ -443,7 +510,7 @@ test('what changes while the publish dialog is open is not published unread', as
     expect(await comments()).not.toContain('The secret reason.');
     await publish.click(); // read, and pressed again
     await expect(d).toHaveCount(0);
-    await expect(found.nth(0).getByTestId('only-here')).toHaveCount(0);
+    await expect(first.getByTestId('only-here')).toHaveCount(0);
     expect(await comments()).toContain('The secret reason.');
     expect(await comments()).not.toContain('The second hole.');
   } finally {

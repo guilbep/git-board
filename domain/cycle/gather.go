@@ -125,7 +125,9 @@ func Gather(th issues.Thread, src Sources) (Input, error) {
 			in.Security = &SecurityWork{}
 		}
 		p, by := in.People[Security], login(e.Author)
-		in.Security.security(e, by, p == "" || strings.EqualFold(p, by), here)
+		byRole := p == "" || strings.EqualFold(p, by)
+		person := byRole && (AgentOf(e.Meta) == nil || slices.Contains(stages.AgentSignoff, in.Risk))
+		in.Security.security(e, by, byRole, person, here)
 	}
 	for _, e := range th.Events {
 		m, by, at := e.Meta, login(e.Author), e.At

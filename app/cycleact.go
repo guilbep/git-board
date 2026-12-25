@@ -29,7 +29,7 @@ import (
 // CycleActions are the actions, as route 50 names them.
 var CycleActions = []string{
 	"no-criteria", "spec-verdict", "set-risk", "move-ready", "approve-plan", "return-plan", "start",
-	"ready-for-review", "review", "resolve", "security-finding", "settle-finding", "security-look", "publish-findings", "to-validation", "verify", "check", "signoff", "send-back",
+	"ready-for-review", "review", "resolve", "security-finding", "settle-finding", "security-look", "import-findings", "publish-findings", "to-validation", "verify", "check", "signoff", "send-back",
 	"open-pull", "edit-pull", "merge", "refresh", "update-branch", "push-branch", "deliver-plan", "rerun-check",
 }
 
@@ -54,7 +54,7 @@ type CycleAct struct {
 	On       string // spec-verdict: the description's version, body@v<n>
 	Body     string // spec-verdict, review, return-plan, send-back: the comment; edit-pull: the PR's description
 	Output   string // verify: a run's output
-	Commit   string // verify, check, review: the commit (the evidence's head by default)
+	Commit   string // verify, check, review, import-findings: the commit (the evidence's head by default)
 	Index    *int   // check: the criterion, from 0
 	Why      string // signoff: the override's reason
 	Severity string // security-finding: high, medium or low; Path and Line, where
@@ -64,6 +64,8 @@ type CycleAct struct {
 	Side     string // review: old or new
 	ReplyTo  string // review: the line comment answered
 	Comment  string // resolve: the thread's first comment; settle-finding: the finding; publish-findings: the one, or none for all
+	Scan     string // import-findings: the scanner's SARIF file, its text (ReadScan)
+	All      bool   // import-findings: what the issue did not change too
 	Shown    string // publish-findings: what the person read (Publishing.Shown)
 	Resolved bool   // resolve: true resolves, false reopens
 	Branch   string // open-pull: the issue's branch on origin
@@ -135,6 +137,14 @@ func (b *Board) Act(ctx context.Context, a CycleAct) (CycleView, error) {
 		err = b.pullAct(ctx, cur, a)
 	case "review", "resolve":
 		err = b.review(ctx, cur, a)
+	case "import-findings":
+		done, kept, err := b.importFindings(ctx, cur, a)
+		if err != nil {
+			return CycleView{}, err
+		}
+		v, err := b.Cycle(ctx, id, a.Me)
+		v.Import, v.KeptHere = done, kept
+		return v, err
 	case "security-finding", "settle-finding", "security-look":
 		kept, err := b.securityAct(ctx, cur, a)
 		if err != nil {

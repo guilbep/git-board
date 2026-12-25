@@ -87,7 +87,7 @@ func (e findingEntry) valid() bool {
 	return entryID.MatchString(e.ID) && e.Author != "" && !e.Time.IsZero() &&
 		(m["security:look"] != "" ||
 			slices.Contains(cycle.Severities, m["security:severity"]) ||
-			m["security:of"] != "" && slices.Contains(cycle.Settled, m["security:state"]))
+			m["security:of"] != "" && (m["security:still"] != "" || slices.Contains(cycle.Settled, m["security:state"])))
 }
 
 // mergeEntries is had, then those of add whose id is not there yet.

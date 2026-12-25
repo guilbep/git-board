@@ -1,0 +1,29 @@
+{
+ "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+ "version": "2.1.0",
+ "runs": [{
+  "tool": {
+   "driver": {"name": "CodeQL", "organization": "GitHub", "semanticVersion": "2.20.1", "rules": []},
+   "extensions": [
+    {"name": "codeql/util", "semanticVersion": "2.0.4"},
+    {"name": "codeql/go-queries", "semanticVersion": "1.1.5", "rules": [
+     {"id": "go/command-injection", "name": "go/command-injection", "shortDescription": {"text": "Command built from user-controlled sources"},
+      "defaultConfiguration": {"enabled": true, "level": "error"},
+      "properties": {"tags": ["security", "external/cwe/cwe-078"], "kind": "path-problem", "precision": "high", "security-severity": "9.8"}}
+    ]}
+   ]
+  },
+  "artifacts": [{"location": {"uri": "cmd/my%20tool/main.go", "uriBaseId": "%SRCROOT%", "index": 0}}],
+  "results": [{
+   "ruleId": "go/command-injection", "ruleIndex": 0,
+   "rule": {"id": "go/command-injection", "index": 0, "toolComponent": {"index": 1}},
+   "message": {"text": "This command depends on a [user-provided value](1)."},
+   "locations": [{"physicalLocation": {"artifactLocation": {"index": 0}, "region": {"startLine": 12, "startColumn": 25, "endColumn": 38}}}],
+   "partialFingerprints": {"primaryLocationLineHash": "39fa2ee980eb94b0:1", "primaryLocationStartColumnFingerprint": "22"},
+   "codeFlows": [{"threadFlows": [{"locations": []}]}],
+   "relatedLocations": [{"id": 1, "physicalLocation": {"artifactLocation": {"uri": "main.go"}}, "message": {"text": "user-provided value"}}]
+  }],
+  "columnKind": "utf16CodeUnits",
+  "versionControlProvenance": [{"repositoryUri": "https://github.com/o/r", "revisionId": "0123456789abcdef0123456789abcdef01234567", "branch": "refs/heads/main"}]
+ }]
+}

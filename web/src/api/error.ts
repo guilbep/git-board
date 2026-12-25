@@ -31,6 +31,8 @@ export const isNotFound = (e: unknown): e is ApiError => e instanceof ApiError &
 // ending becomes the page's own way, or goes.
 // the box of Settings › Sync that sets [forges] publish-private
 export const publishLabel = "Publish what came from a project that isn't public";
+// the box beside Import a scan…, in the Security step
+export const allLabel = 'Also take what this issue did not change';
 const publishBox = `“${publishLabel}”`;
 const pageWords: [RegExp, string][] = [
   [/: git board pull first$/, ': pull first, in Sync'],
@@ -54,6 +56,10 @@ const pageWords: [RegExp, string][] = [
   // push refusals): the page has a box for it
   [/\. publish-private under \[forges\] in the configuration sends it/g, `. Tick ${publishBox}, in Settings › Sync, to send it`],
   [/: set publish-private under \[forges\] in \.git-board\.toml to push it anyway/g, `: tick ${publishBox}, in Settings › Sync, to push it anyway`],
+  // the import of a scan (app/importfindings.go): the page has a box for one
+  // choice, and leaves the other to the command
+  [/--all takes (it|them)/g, `“${allLabel}” takes $1`],
+  [/: say which one was scanned with --commit$/, ': scan the branch as it is now, and import that'],
 ];
 export const forPage = (text: string): string => pageWords.reduce((t, [re, to]) => t.replace(re, to), text);
 

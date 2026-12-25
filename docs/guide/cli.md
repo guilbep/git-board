@@ -508,6 +508,7 @@ git board cycle a1b2c3d review --reply-to 1a2b3c4:0 -b "Fixed in 4e5f6a7."
 git board cycle a1b2c3d resolve --comment 1a2b3c4:0
 git board cycle a1b2c3d security-finding --severity high --path app/save.go --line 42 -b "The name goes to the shell."
 git board cycle a1b2c3d settle-finding --comment 5d6e7f8:0 --state fixed
+git board cycle a1b2c3d import-findings results.sarif
 git board cycle a1b2c3d security-look --agent security -b "Read the parser and the routes."
 git board cycle a1b2c3d publish-findings       # a person, in a terminal
 make ci 2>&1 | git board cycle a1b2c3d verify -F -
@@ -540,6 +541,31 @@ The next push or sync sends them. `git board state` counts the findings that
 are only in this clone, and `git board show` says it on the issue.
 [Where a finding is kept](configuration.md#the-security-step) also says what
 this does not protect.
+
+**A scanner's findings.** `import-findings` takes a file in the SARIF format,
+which most scanners write, or `-` for a pipe:
+
+```bash
+semgrep scan --config auto --sarif | git board cycle a1b2c3d import-findings -
+gosec -fmt sarif -out results.sarif ./...
+trivy fs --scanners vuln,misconfig --format sarif -o results.sarif .
+codeql database analyze db --format=sarif-latest --output=results.sarif
+git board cycle a1b2c3d import-findings results.sarif
+```
+
+```text
+3 new findings (1 high, 2 medium), 4 already known, 12 left out.
+  The high one holds the merge until it is fixed or accepted.
+  Left out: 9 on lines this issue did not change (--all takes them), 2 suppressed in the file, 1 not in this repository (--all takes it).
+  Marked fixed, and the scan still reports it: 5d6e7f8:0 app/save.go:42
+  Not in this scan, left as it is: 1 finding of Semgrep.
+```
+
+Commit first, then scan: the lines are read at the branch's head, or at the
+commit that the file names. `--commit` says another one. A file of more than
+10 MB, or with more than 100 new findings, is refused, and nothing is
+written. `--json` has the same answer in `import`.
+[What an import does](configuration.md#import-a-scan) says the rest.
 
 **Agents.** An agent names itself with `--agent <role>` and
 `--model <model>`, or for a whole session:

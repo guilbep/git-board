@@ -1,0 +1,12 @@
+{
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": { "driver": { "name": "agent review" } },
+      "results": [
+        { "message": { "text": "The token is written to the log." }, "locations": [ { "physicalLocation": { "artifactLocation": { "uri": "log.go" }, "region": { "startLine": 7 } } } ] },
+        { "ruleId": "no-limit", "level": "error", "message": { "text": "A request has no size limit." }, "properties": { "security-severity": 5 } }
+      ]
+    }
+  ]
+}

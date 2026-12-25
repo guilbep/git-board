@@ -64,6 +64,8 @@ type actReq struct {
 	SHA      string `json:"sha"`
 	Check    string `json:"check"`
 	Shown    string `json:"shown"`
+	Scan     string `json:"scan"` // import-findings: the scanner's file, its text
+	All      bool   `json:"all"`
 }
 
 // cycleAct is route 50: the issue's writes compare-and-swap from the
@@ -86,7 +88,7 @@ func cycleAct(ctx context.Context, r actReq) (Reply, error) {
 	}
 	v, err := board(ctx).Act(withPlanRender(ctx), app.CycleAct{Name: id, Action: r.Action, Agent: r.Agent, Model: r.Model, Risk: r.Risk, Verdict: r.Verdict, On: r.On, Body: r.Body,
 		Output: r.Output, Commit: r.Commit, Index: r.Index, Why: r.Why, Severity: r.Severity, State: r.State, Path: r.Path, Line: r.Line, Side: r.Side,
-		ReplyTo: r.ReplyTo, Comment: r.Comment, Resolved: r.Resolved, Branch: r.Branch, Number: r.Number, Title: r.Title, SHA: r.SHA, Check: r.Check, Shown: r.Shown})
+		ReplyTo: r.ReplyTo, Comment: r.Comment, Resolved: r.Resolved, Branch: r.Branch, Number: r.Number, Title: r.Title, SHA: r.SHA, Check: r.Check, Shown: r.Shown, Scan: r.Scan, All: r.All})
 	if err != nil {
 		return Reply{}, err
 	}

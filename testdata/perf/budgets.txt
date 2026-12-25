@@ -87,3 +87,5 @@
 5k/web/InteractionAskWhatASyncSendsWorst 200ms  (138 ms, the same machine)
 5k/web/InteractionPublishAFindingDesk   50ms    Publish clicked to the finding published, answered at once (36 ms)
 5k/web/InteractionPublishAFindingWorst  200ms   (177 ms: one round trip, then the comments)
+5k/web/InteractionImportAScanDesk       50ms    a scan chosen to its 20 findings shown, answered at once (31 ms)
+5k/web/InteractionImportAScanWorst      250ms   (204 ms: one round trip, then 20 findings drawn)

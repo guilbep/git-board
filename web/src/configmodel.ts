@@ -6,7 +6,7 @@
 // since: the tab offers to reload, or to overwrite. A tab that is dirty
 // says so in its row; leaving with a draft asks.
 import { computed, ref, shallowRef, watch } from 'vue';
-import { getConfig, isStale, message, patchConfig, putConfig, type ConfigFile } from '@/api';
+import { changesHeard, getConfig, isStale, message, patchConfig, putConfig, type ConfigFile } from '@/api';
 import { board } from '@/me';
 import { loadSync, syncStatus } from '@/sync';
 import { modelOf, type ConfigModel } from '@/configparse';
@@ -23,27 +23,35 @@ export const configModel = computed<ConfigModel | null>(() =>
 );
 const readError = ref('');
 export const configModelError = computed(() => readError.value || configModel.value?.error || (file.value?.problems ?? []).map((p) => `${p.table}: ${p.message}`).join('; '));
-let pending: Promise<void> | null = null;
+let pending: { read: Promise<void>; at: number } | null = null;
 
 // loadConfigModel reads the file; a save refreshes. The same promise for
-// everyone calling while the first is in the air.
+// everyone calling while the first is in the air, unless a change was
+// heard since it left: that read may have the file as it was before, so
+// the file is read again, and the older answer is dropped.
 export function loadConfigModel(): Promise<void> {
-  if (pending) return pending;
-  pending = getConfig().then(
+  const at = changesHeard();
+  if (pending?.at === at) return pending.read;
+  const mine = { at, read: Promise.resolve() };
+  pending = mine;
+  mine.read = getConfig().then(
     (f) => {
+      if (pending !== mine) return pending?.read;
       takeFile(f);
-      pending = null;
     },
     (e) => {
+      if (pending !== mine) return pending?.read;
       readError.value = message(e);
       pending = null;
     },
   );
-  return pending;
+  return mine.read;
 }
 
-// takeFile keeps the file a read or a write answered
+// takeFile keeps the file a read or a write answered: a read still in the
+// air is older than it
 export function takeFile(f: ConfigFile) {
+  pending = null;
   readError.value = '';
   file.value = f;
 }

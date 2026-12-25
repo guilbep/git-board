@@ -6,34 +6,39 @@
     <p v-if="cycle.security_left" data-testid="security-left">Left to do: {{ cycle.security_left }}.</p>
     <p v-else-if="looks.length" data-testid="security-left">Nothing left to do here.</p>
     <ul v-if="looks.length" class="gb-sec-list" aria-label="Who looked">
-      <li v-for="l in looks" :key="l.at + l.by">Looked at by {{ byWhom(l.by, l.agent) }}<template v-if="l.commit"> at <code>{{ short(l.commit) }}</code></template> on {{ new Date(l.at).toLocaleString() }}: {{ l.body }}<span v-if="l.only_here" class="gb-hint"> (only in this clone)</span></li>
+      <li v-for="(l, i) in looks" :key="i">Looked at by {{ byWhom(l.by, l.agent) }}<template v-if="l.commit"> at <code>{{ short(l.commit) }}</code></template> on {{ new Date(l.at).toLocaleString() }}: {{ l.body }}<span v-if="l.only_here" class="gb-hint"> (only in this clone)</span></li>
     </ul>
     <ul v-if="findings.length" class="gb-sec-list" aria-label="The findings">
-      <li v-for="f in findings" :key="f.id" :data-finding="f.id">
+      <li v-for="f in shown" :key="f.id" :data-finding="f.id">
         <b>{{ cap(f.severity) }}</b>, {{ f.state }}<template v-if="f.path">, <button type="button" class="gb-linkbtn gb-mono" @click="emit('show', f.path, f.head_line || f.line || 0)">{{ f.path }}{{ f.line ? `:${f.head_line || f.line}` : '' }}</button><template v-if="f.changed"> (the line changed since)</template></template>
-        <span class="gb-hint"> by {{ byWhom(f.by, f.agent) }}</span>
+        <span class="gb-hint"><template v-if="f.found">. {{ f.found }}</template><template v-else> by {{ byWhom(f.by, f.agent) }}</template></span>
         <p class="gb-sec-text">{{ f.text }}</p>
         <p v-if="f.state !== 'open'" class="gb-hint">{{ cap(f.state) }} by {{ byWhom(f.settled_by ?? '', f.settled_agent) }}{{ f.why ? `: ${f.why}` : '' }}</p>
+        <p v-if="f.still" class="gb-sec-here" data-testid="still">{{ f.still }}</p>
         <p v-if="f.only_here" class="gb-sec-here" data-testid="only-here">Only in this clone. Your team does not see it.</p>
         <p v-if="f.answer_here" class="gb-sec-here">What became of it is only in this clone. Your team does not see it.</p>
         <p v-if="f.waits" class="gb-hint" data-testid="waits">{{ f.waits }}</p>
         <div v-if="acting || publishable(cycle, f.id)" class="gb-sec-actions">
-          <template v-if="acting && f.state === 'open'">
-            <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy" @click="act('settle-finding', { comment: f.id, state: 'fixed' })">It is fixed</button>
+          <template v-if="acting && unsure(f)">
+            <button v-if="may || !f.still" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy" @click="act('settle-finding', { comment: f.id, state: 'fixed' })">{{ f.still ? 'I confirm that it is fixed' : 'It is fixed' }}</button>
             <button v-if="may" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :aria-expanded="accepting === f.id" :disabled="busy" @click="accepting = accepting === f.id ? '' : f.id">Accept with a reason</button>
           </template>
-          <button v-else-if="acting" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy" @click="act('settle-finding', { comment: f.id, state: 'open' })">Open again</button>
+          <button v-if="acting && f.state !== 'open'" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy" @click="act('settle-finding', { comment: f.id, state: 'open' })">Open again</button>
           <!-- last: it is for a problem that is dealt with -->
           <button v-if="publishable(cycle, f.id)" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy" @click="ask(f.id)">Publish…</button>
         </div>
-        <form v-if="acting && accepting === f.id && f.state === 'open'" class="gb-sec-form" aria-label="Accept the finding" @submit.prevent="accept(f.id)">
+        <form v-if="acting && accepting === f.id && unsure(f)" class="gb-sec-form" aria-label="Accept the finding" @submit.prevent="accept(f.id)">
           <input v-model="why" class="epfl-input" aria-label="Why it is accepted" placeholder="Why is it fine to leave it?" />
           <button type="submit" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy || !why.trim()">Accept</button>
         </form>
       </li>
     </ul>
+    <button v-if="findings.length > shown.length || unfolded" type="button" class="gb-linkbtn gb-sec-all" :aria-expanded="unfolded" @click="unfolded = !unfolded">{{ unfolded ? 'Hide the settled ones' : findings.length - shown.length === 1 ? 'Show the settled one' : `Show the ${findings.length - shown.length} settled ones` }}</button>
     <p v-if="here && cycle.evidence.pr?.state !== 'OPEN'" class="gb-hint">Others can merge without seeing this.</p>
     <button v-if="publishable(cycle, '')" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm gb-sec-all" :disabled="busy" @click="ask('')">Publish all…</button>
+    <div v-if="done" class="epfl-alert epfl-alert-info gb-sec-kept" role="status" data-testid="imported">
+      <p v-for="(l, i) in done.says" :key="i">{{ forPage(l) }}</p>
+    </div>
     <div v-if="kept" class="epfl-alert epfl-alert-warning gb-sec-kept" role="status" data-testid="kept-here">
       <p>{{ kept.says }}</p>
       <p class="gb-sec-path-line">{{ kept.path }}</p>
@@ -54,6 +59,13 @@
           <input v-model.number="line" class="epfl-input gb-sec-line" type="number" min="1" aria-label="The line in the file" placeholder="Line" :disabled="!path.trim()" />
           <button type="submit" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy || !text.trim()">Add the finding</button>
         </div>
+        <div class="gb-sec-actions">
+          <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy" @click="file?.click()">Import a scan…</button>
+          <input ref="file" type="file" hidden accept=".sarif,.json,application/sarif+json,application/json" aria-label="The scan's file" @change="bring" />
+          <label class="gb-sec-check"><input v-model="all" type="checkbox" /> {{ allLabel }}</label>
+        </div>
+        <span class="gb-hint">A file that a scanner wrote, in the SARIF format. Each problem on lines this issue changed becomes a finding.</span>
+        <p v-if="unread" class="gb-save-error" role="alert">{{ unread }}</p>
       </form>
       <form v-if="may" class="gb-sec-form" aria-label="A security look" @submit.prevent="look">
         <b>Say that you looked</b>
@@ -67,7 +79,8 @@
 
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue';
-import type { Cycle, CycleActBody, Publishing } from '@/api/cycletypes';
+import type { Cycle, CycleActBody, Publishing, SecurityFinding } from '@/api/cycletypes';
+import { allLabel, forPage } from '@/api/error';
 import { byWhom, publishable, short } from '@/cycleact';
 import PublishDialog from '@/components/PublishDialog.vue';
 
@@ -78,6 +91,36 @@ const looks = computed(() => props.cycle.evidence.security?.looks ?? []);
 const findings = computed(() => props.cycle.evidence.security?.findings ?? []);
 const may = computed(() => !!props.cycle.actions?.includes('security-look'));
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+// what needs someone comes first, the worst of it at the top, then what is
+// settled; many settled ones are folded
+const unsure = (f: SecurityFinding) => f.state === 'open' || !!f.still;
+const rank = (f: SecurityFinding) => (unsure(f) ? 0 : 3) + ['high', 'medium', 'low'].indexOf(f.severity);
+const sorted = computed(() => [...findings.value].sort((a, b) => rank(a) - rank(b)));
+const unfolded = ref(false);
+const shown = computed(() => (unfolded.value || findings.value.length <= 5 ? sorted.value : sorted.value.filter(unsure)));
+
+// the scan's file: read here and sent as text, so that no upload keeps it
+const file = ref<HTMLInputElement>();
+const all = ref(false);
+const unread = ref('');
+const done = ref<Cycle['import']>();
+watch(() => props.busy, (b) => b && (done.value = undefined));
+watch(() => props.cycle.import, (d) => d && (done.value = d));
+async function bring() {
+  const f = file.value?.files?.[0];
+  if (!f || !file.value) return;
+  unread.value = '';
+  if (f.size > 10 << 20) unread.value = 'The scan has more than 10 MB: scan with fewer rules, or fewer folders.';
+  else {
+    try {
+      await props.act('import-findings', { scan: await f.text(), ...(all.value && { all: true }) });
+    } catch {
+      unread.value = 'The browser could not read the file. Choose it again.';
+    }
+  }
+  file.value.value = ''; // the same file again is a change too
+}
 
 // what was just kept in this clone, and why: said until the next act, as the
 // cycle read again no longer has it
@@ -147,6 +190,7 @@ async function accept(id: string) {
 .gb-sec-form { justify-items: start; }
 .gb-sec-form > textarea, .gb-sec-form > input { width: 100%; }
 .gb-sec-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); max-width: 100%; }
+.gb-sec-check { display: inline-flex; align-items: baseline; gap: var(--space-1); }
 .gb-sec-small { width: auto; }
 .gb-sec-path { flex: 1 1 10rem; min-width: 0; }
 .gb-sec-line { width: 6rem; }

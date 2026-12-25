@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -351,14 +352,74 @@ func (r Repo) ReadFile(ctx context.Context, ref, path string) ([]byte, error) {
 	return r.git(ctx, "show", ref+":"+path)
 }
 
+// Files are the names of all the files at a commit.
+func (r Repo) Files(ctx context.Context, commit string) ([]string, error) {
+	if err := rev(commit); err != nil {
+		return nil, err
+	}
+	out, err := r.git(ctx, "ls-tree", "-r", "-z", "--full-tree", "--name-only", commit)
+	if err != nil {
+		return nil, err
+	}
+	return strings.FieldsFunc(string(out), func(c rune) bool { return c == 0 }), nil
+}
+
+// ReadFiles are the contents of files at a commit, by path, one git for
+// all; one that is not there, or is no file, is left out.
+func (r Repo) ReadFiles(ctx context.Context, commit string, paths []string) (map[string][]byte, error) {
+	out := map[string][]byte{}
+	if err := rev(commit); err != nil || len(paths) == 0 {
+		return out, err
+	}
+	var ask strings.Builder
+	for _, p := range paths {
+		if strings.Contains(p, "\n") { // git asks for a name on a line
+			return nil, errors.New("a file's name with a line break is not read")
+		}
+		ask.WriteString(commit + ":" + p + "\n")
+	}
+	got, err := r.gitIn(ctx, strings.NewReader(ask.String()), "cat-file", "--batch")
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range paths { // an answer for each, in order: "<id> <type> <size>\n<content>\n", or "… missing\n"
+		head, rest, _ := bytes.Cut(got, []byte("\n"))
+		got = rest
+		f, size := strings.Fields(string(head)), -1
+		if len(f) == 3 {
+			if n, err := strconv.Atoi(f[2]); err == nil {
+				size = n
+			}
+		}
+		if size < 0 && (bytes.HasSuffix(head, []byte(" missing")) || bytes.HasSuffix(head, []byte(" submodule"))) {
+			continue
+		}
+		if size < 0 || size >= len(rest) {
+			return nil, errors.New("git cat-file: an answer that does not read")
+		}
+		if f[1] == "blob" {
+			out[p] = rest[:size:size]
+		}
+		got = rest[size+1:]
+	}
+	return out, nil
+}
+
 // git runs git in the repository.
-func (r Repo) git(ctx context.Context, args ...string) (_ []byte, err error) {
+func (r Repo) git(ctx context.Context, args ...string) ([]byte, error) {
+	return r.gitIn(ctx, nil, args...)
+}
+
+// gitIn is git with something on its stdin.
+func (r Repo) gitIn(ctx context.Context, in io.Reader, args ...string) (_ []byte, err error) {
 	ctx, end := obs.Start(ctx, "git "+args[0])
 	defer func() { end(err) }()
 	if n, _ := ctx.Value(countingKey{}).(*atomic.Int64); n != nil {
 		n.Add(1)
 	}
-	return exec.CommandContext(ctx, "git", append([]string{"-C", r.Dir}, args...)...).Output()
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", r.Dir}, args...)...)
+	cmd.Stdin = in
+	return cmd.Output()
 }
 
 type countingKey struct{}

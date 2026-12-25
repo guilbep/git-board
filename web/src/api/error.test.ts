@@ -44,6 +44,15 @@ test('a server error that ends on a command says the page\'s way instead (GB-59)
   assert.equal(message(new Error('x: git board pull first')), 'x: pull first, in Sync');
 });
 
+test('what an import of a scan leaves out points to the page\'s box', async () => {
+  const { allLabel, forPage } = await import('./error.ts');
+  assert.equal(
+    forPage('Left out: 9 on lines this issue did not change (--all takes them), 1 not in this repository (--all takes it).'),
+    `Left out: 9 on lines this issue did not change (“${allLabel}” takes them), 1 not in this repository (“${allLabel}” takes it).`,
+  );
+  assert.doesNotMatch(forPage("the scan names a commit that is not on the issue's branch: say which one was scanned with --commit"), /--commit/);
+});
+
 test('a refusal or a note that names publish-private points to the page\'s box', async () => {
   const { forPage } = await import('./error.ts');
   const box = '“Publish what came from a project that isn\'t public”, in Settings › Sync';

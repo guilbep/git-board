@@ -1,0 +1,21 @@
+{
+ "runs": [{
+  "results": [
+   {"level": "error", "ruleId": "G703", "ruleIndex": 1, "message": {"text": "Path traversal via taint analysis: os.WriteFile"},
+    "locations": [{"physicalLocation": {"artifactLocation": {"uri": "main.go"},
+     "region": {"startLine": 14, "endLine": 14, "startColumn": 14, "endColumn": 14, "sourceLanguage": "go", "snippet": {"text": "os.WriteFile(\"/tmp/x\", out, 0o777)"}}}}]},
+   {"level": "warning", "ruleId": "G104", "ruleIndex": 0, "message": {"text": "Errors unhandled"},
+    "locations": [{"physicalLocation": {"artifactLocation": {"uri": "main.go"},
+     "region": {"startLine": 14, "endLine": 14, "startColumn": 2, "endColumn": 2, "sourceLanguage": "go"}}}]}
+  ],
+  "taxonomies": [{"name": "CWE", "taxa": [{"id": "22"}]}],
+  "tool": {"driver": {"guid": "8b518d5f-906d-39f9-894b-d327b1a421c5", "name": "gosec", "semanticVersion": "dev", "version": "dev", "rules": [
+   {"id": "G104", "name": "Improper Check or Handling of Exceptional Conditions", "defaultConfiguration": {"level": "warning"},
+    "properties": {"precision": "high", "tags": ["security", "LOW"]}, "shortDescription": {"text": "Errors unhandled"}},
+   {"id": "G703", "name": "Improper Limitation of a Pathname", "defaultConfiguration": {"level": "error"},
+    "properties": {"precision": "high", "tags": ["security", "HIGH"]}, "shortDescription": {"text": "Path traversal via taint analysis"}}
+  ]}}
+ }],
+ "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/main/sarif-2.1/schema/sarif-schema-2.1.0.json",
+ "version": "2.1.0"
+}
