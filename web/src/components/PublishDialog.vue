@@ -1,0 +1,55 @@
+<!-- Publishing the security findings kept in this clone (docs/plans/121): a
+     person reads the whole text, then presses Publish. The words are the
+     server's, the terminal's too. When the findings change meanwhile, the
+     server refuses, and the dialog shows them as they are now. Cancel, Esc
+     and the backdrop publish nothing. -->
+<template>
+  <GbDialog v-model="open" :persistent="busy">
+    <section v-if="publishing" class="gb-dialog pd" role="dialog" aria-modal="true" aria-labelledby="pd-title">
+      <header class="gb-dialog-head">
+        <h2 id="pd-title">{{ publishing.question }}</h2>
+        <button type="button" class="gb-icon-btn" aria-label="Close" :disabled="busy" @click="emit('cancel')"><GbIcon name="close" /></button>
+      </header>
+      <div class="gb-dialog-body">
+        <p v-for="(w, i) in publishing.warnings" :key="w" :class="{ 'epfl-alert epfl-alert-warning': !i && publishing.open }">{{ w }}</p>
+        <ul class="pd-entries" aria-label="What everyone will read">
+          <li v-for="(e, i) in publishing.entries" :key="i">
+            <span class="gb-hint">{{ e.by }}, {{ new Date(e.at).toLocaleString() }}</span>
+            <pre>{{ e.text }}</pre>
+            <span v-for="a in e.also ?? []" :key="a" class="gb-hint">{{ a }}</span>
+          </li>
+        </ul>
+        <p v-if="error" class="epfl-alert epfl-alert-danger" role="alert"><b>Not published.</b> {{ error }}</p>
+      </div>
+      <footer class="gb-dialog-foot">
+        <button type="button" class="epfl-btn epfl-btn-secondary" :disabled="busy" @click="emit('cancel')">Cancel</button>
+        <button type="button" class="epfl-btn epfl-btn-primary" :disabled="busy" @click="emit('publish', publishing.shown)">Publish</button>
+      </footer>
+    </section>
+  </GbDialog>
+</template>
+
+<script setup lang="ts">
+import { computed } from 'vue';
+import type { Publishing } from '@/api/cycletypes';
+import GbDialog from '@/components/GbDialog.vue';
+import GbIcon from '@/components/GbIcon.vue';
+
+const props = defineProps<{ publishing: Publishing | null; busy: boolean; error: string }>();
+const emit = defineEmits<{ cancel: []; publish: [shown: string] }>();
+const open = computed({ get: () => !!props.publishing, set: (on) => on || emit('cancel') });
+</script>
+
+<style scoped>
+.pd { width: min(42rem, calc(100vw - 2rem)); }
+.pd p { margin: 0; }
+.pd-entries { display: grid; gap: 1rem; margin: 0; padding: 0; list-style: none; }
+.pd-entries > li { display: grid; gap: .25rem; min-width: 0; padding-left: .75rem; border-left: 4px solid var(--border-strong); }
+.pd-entries pre { margin: 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pd .gb-dialog-foot { justify-content: flex-end; }
+@media (max-width: 30rem) {
+  .pd .gb-dialog-body, .pd .gb-dialog-foot { padding-left: 1rem; padding-right: 1rem; }
+  .pd .gb-dialog-head { padding-left: 1rem; }
+  .pd .gb-dialog-foot .epfl-btn { flex: 1 1 40%; }
+}
+</style>

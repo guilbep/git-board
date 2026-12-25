@@ -23,7 +23,7 @@ export async function cycleAct(id: string, action: string, version: string | und
 
 export async function getWork(who: 'me' | 'team'): Promise<WorkGroups> {
   const g = await get<WorkGroups>('/api/cycle', { query: { who: who === 'team' ? 'team' : undefined } });
-  return { needs: g.needs ?? [], waiting: g.waiting ?? [] };
+  return { needs: g.needs ?? [], waiting: g.waiting ?? [], ...(g.problem && { problem: g.problem }) };
 }
 
 // The Review's changes: the files the issue's branch changed since it

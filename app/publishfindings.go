@@ -33,9 +33,10 @@ const PublishWord = "publish"
 type Publishing struct {
 	Finding  string         `json:"finding,omitempty"` // the finding's id; "" for all of the issue's
 	Question string         `json:"question"`
-	Warnings []string       `json:"warnings"` // each a sentence, the worst first
-	Entries  []PublishEntry `json:"entries"`  // the texts, whole
-	Shown    string         `json:"shown"`    // names these entries: the yes is for them alone
+	Open     bool           `json:"open,omitempty"` // one is not fixed yet: the first warning says so
+	Warnings []string       `json:"warnings"`       // each a sentence, the worst first
+	Entries  []PublishEntry `json:"entries"`        // the texts, whole
+	Shown    string         `json:"shown"`          // names these entries: the yes is for them alone
 
 	ids []string
 }
@@ -119,6 +120,7 @@ func publishing(here []issues.Event, findings []cycle.Finding, finding string) P
 	if n > 1 {
 		p.Question = fmt.Sprintf("Publish these %d security findings?", n)
 	}
+	p.Open = open > 0
 	switch {
 	case open == 1 && n == 1:
 		p.Warnings = append(p.Warnings, "This problem is not fixed yet. Publishing tells everyone.")

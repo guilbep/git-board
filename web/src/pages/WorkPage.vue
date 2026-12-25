@@ -28,6 +28,7 @@
       <p v-else-if="error" class="gb-error">{{ error.message }}</p>
 
       <template v-if="data">
+        <p v-if="data.problem" class="gb-error" role="alert" data-testid="work-problem">{{ data.problem }}</p>
         <section class="gb-work-group" aria-labelledby="needs-h">
           <h2 id="needs-h" class="h5">Needs you <span class="gb-work-n">{{ data.needs.length }}</span></h2>
           <div v-if="data.needs.length" class="gb-table-wrap">
@@ -41,6 +42,7 @@
                 <tr v-for="r in shownRows(g)" :key="r.issue.id">
                   <td>
                     <router-link :to="`/issues/${r.issue.id}`"><span v-if="numberOf(r.issue)" class="gb-work-num">{{ numberOf(r.issue) }}</span> {{ r.issue.shown_title }}</router-link>
+                    <p v-if="r.problem" class="gb-error gb-work-problem" data-testid="row-problem">{{ r.problem }}</p>
                   </td>
                   <td class="gb-work-since">{{ ago(r.since) }}</td>
                   <td class="gb-work-action">
@@ -72,6 +74,7 @@
                 <tr v-for="r in data.waiting" :key="r.issue.id">
                   <td>
                     <router-link :to="`/issues/${r.issue.id}`"><span v-if="numberOf(r.issue)" class="gb-work-num">{{ numberOf(r.issue) }}</span> {{ r.issue.shown_title }}</router-link>
+                    <p v-if="r.problem" class="gb-error gb-work-problem" data-testid="row-problem">{{ r.problem }}</p>
                   </td>
                   <td class="gb-work-step">{{ stepLabel(r.step, r.name) }}</td>
                   <td>{{ waitsFor(r) }}</td>
@@ -228,7 +231,7 @@ watch(
 );
 let stopLive = () => {};
 onMounted(async () => {
-  stopLive = onLive((e) => (e.kind === 'issue' || e.kind === 'config' || e.kind === 'me' || e.kind === 'resync') && reloadSoon());
+  stopLive = onLive((e) => (e.kind === 'issue' || e.kind === 'cycle' || e.kind === 'config' || e.kind === 'me' || e.kind === 'resync') && reloadSoon());
   void loadConfigModel();
   try {
     fields.value = await getFields();
@@ -241,6 +244,7 @@ onBeforeUnmount(() => stopLive());
 </script>
 
 <style scoped>
+.gb-work-problem { margin: .25rem 0 0; overflow-wrap: anywhere; }
 .gb-work { display: flex; flex-wrap: wrap; gap: var(--space-5) var(--space-6); align-items: flex-start; }
 .gb-work-main { flex: 999 1 45rem; min-width: 0; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

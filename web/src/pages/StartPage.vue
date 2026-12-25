@@ -12,6 +12,14 @@
     <p class="gb-lead">Five steps, each one optional. You can change every choice later in Settings.</p>
     <p v-if="error" class="epfl-alert epfl-alert-danger" role="alert">{{ error }}</p>
 
+    <!-- what goes with this clone's folder: before a new clone, or a start over -->
+    <div v-if="st?.findings_here" class="epfl-alert epfl-alert-warning gb-start-here" data-testid="findings-here">
+      <p v-if="here">{{ onlyHere(here) }}. If the clone goes, they go:
+        <template v-for="(f, i) in st.findings_here.filter((f) => f.findings)" :key="f.issue"><template v-if="i">, </template><template v-if="f.gone">{{ f.issue.slice(0, 8) }}, an issue the board no longer has</template><router-link v-else :to="`/issues/${f.issue}`">{{ f.number || f.issue.slice(0, 8) }}</router-link></template>.
+      </p>
+      <p v-for="f in st.findings_here.filter((f) => f.problem)" :key="f.issue">{{ f.problem }}</p>
+    </div>
+
     <ol v-if="st" class="gb-start-steps">
       <!-- 1. who you are -->
       <li class="gb-start-step" :class="{ done: st.me.state === 'chosen' }">
@@ -123,6 +131,7 @@ import { configModel } from '@/configmodel';
 import { me } from '@/me';
 import { onLive } from '@/live';
 import { lookingWords } from '@/sending';
+import { onlyHere } from '@/cycleact';
 import { keptBack } from '@/forgestate';
 import { reportWords } from '@/ways';
 import AddForgeDialog from '@/components/AddForgeDialog.vue';
@@ -134,6 +143,7 @@ import SendDialog from '@/components/SendDialog.vue';
 const router = useRouter();
 const viewNames = computed(() => configModel.value?.view_order ?? []);
 const st = ref<BoardState | null>(null);
+const here = computed(() => (st.value?.findings_here ?? []).reduce((n, f) => n + f.findings, 0));
 const error = ref('');
 const busy = ref(false);
 const adding = ref(false);
@@ -271,6 +281,7 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.gb-start-here p { margin: 0; overflow-wrap: anywhere; }
 .gb-start { max-width: 52rem; }
 .gb-start-steps { display: grid; gap: var(--space-4); margin: var(--space-4) 0; padding: 0; list-style: none; }
 .gb-start-step { display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-4); border: var(--border-w) solid var(--border); border-left: 4px solid var(--border-strong); }

@@ -235,6 +235,10 @@ export function noteStep(c: Cycle): string {
   return k ? (listOf(c.stages).find((s) => kindOf(s) === k)?.id ?? '') : '';
 }
 
+// onlyHere counts the security findings that are only in this clone, as
+// git board state says it.
+export const onlyHere = (n: number): string => (n === 1 ? '1 security finding is only in this clone' : `${n.toLocaleString()} security findings are only in this clone`);
+
 // testRule is step 4's rule for the issue's kind, in one sentence.
 export function testRule(c: Cycle): string {
   const kind = c.evidence.kind;

@@ -5,6 +5,7 @@
 // each one on the 5,000-issue board (web/perf/interactions.mjs), a
 // `5k/web/Interaction<Name>` line of testdata/perf/budgets.txt its budget.
 import { expect, type Page } from '@playwright/test';
+import { fakeFinding } from './fakefinding';
 import { fakeSync, summary } from './fakesync';
 
 // the board an act runs on: an issue the runner made or found
@@ -116,5 +117,23 @@ export const interactions: Interaction[] = [
     },
     act: (page) => page.locator('.sy-run').getByRole('button', { name: 'Sync', exact: true }).click(),
     done: (page) => expect(page.getByRole('dialog', { name: 'Send these changes?' }).getByRole('button', { name: 'Send', exact: true })).toBeVisible(),
+  },
+  {
+    // the page's side of it, the server's answer the test's (fakefinding.ts):
+    // a kept board publishes nothing
+    name: 'PublishAFinding',
+    maxRequests: 2, // the POST; the thread again, whose comments it adds
+    arrange: async (page, g) => {
+      await fakeFinding(page, g.issue.id);
+      await page.goto(`/#/issues/${g.issue.id}`, { waitUntil: 'networkidle' });
+      await page.getByTestId('only-here').waitFor();
+      await page.getByRole('button', { name: 'Publish…', exact: true }).click();
+      await expect(page.getByRole('dialog', { name: 'Publish this security finding?' })).toBeVisible();
+    },
+    act: (page) => page.getByRole('dialog').getByRole('button', { name: 'Publish', exact: true }).click(),
+    done: async (page) => {
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(page.getByTestId('only-here')).toHaveCount(0);
+    },
   },
 ];

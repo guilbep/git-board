@@ -87,7 +87,7 @@
         <li v-for="r in ev.runs ?? []" :key="'run' + r.at">Run by {{ byWhom(r.by, r.agent) }}<template v-if="r.commit"> at <code>{{ short(r.commit) }}</code></template> on {{ day(r.at) }}</li>
         <li v-for="o in signoffs" :key="'so' + o.at">{{ o.status }} signed off by {{ byWhom(o.by, o.agent) }} on {{ day(o.at) }}<template v-if="o.why">: {{ o.why }}</template></li>
       </ul>
-      <SecurityStep v-if="kind === SECURITY" :cycle="cycle" :acting="acting" :busy="busy" :act="act" @show="showFinding" />
+      <SecurityStep v-if="kind === SECURITY" :cycle="cycle" :acting="acting" :busy="busy" :act="act" :error="error" @show="showFinding" />
       <!-- the change to review: the branch's files, each file's diff on a click -->
       <p v-if="kind === 6 && open.length" data-testid="cycle-threads">
         {{ open.length }} open comment{{ open.length === 1 ? '' : 's' }} on lines:
@@ -174,6 +174,7 @@
         <button v-if="pr.state === 'OPEN'" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :aria-expanded="editing" :disabled="busy" @click="startEdit">Edit</button>
         <button type="button" class="gb-linkbtn" :disabled="busy" @click="act('refresh')">Check again</button>
         <span v-if="pr.state === 'OPEN' && cycle.security_left" class="gb-hint" data-testid="merge-security">The merge waits for the security step: {{ cycle.security_left }}.</span>
+        <span v-if="pr.state === 'OPEN' && hereOnly" class="gb-hint" data-testid="merge-here">Others can merge without seeing this.</span>
         <span v-if="cycle.pr_checked_at" class="gb-hint">read {{ new Date(cycle.pr_checked_at).toLocaleTimeString() }}</span>
       </div>
       <form v-if="acting && editing" class="gb-cyc-form" @submit.prevent="act('edit-pull', { number: pr.number, title: prTitle, body: prBody }).then((ok) => ok && (editing = false))">
@@ -298,6 +299,7 @@
         <form class="gb-cyc-form gb-cyc-signoff" @submit.prevent="act('signoff', left.length && why.trim() ? { why: why.trim() } : {})">
           <!-- the server asks for the proofs and every criterion checked, or a reason -->
           <input v-if="left.length && anyway" v-model="why" class="epfl-input" aria-label="Why sign off all the same" placeholder="The reason is kept on the issue" />
+          <p v-if="left.length && anyway && cycle.security_left" class="gb-hint">The reason goes to the board: do not describe the finding.</p>
           <div class="gb-cyc-actions">
             <button type="submit" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy || (left.length > 0 && !why.trim())">Sign off {{ ev.status }}</button>
             <button v-if="left.length && !anyway" type="button" class="gb-linkbtn" @click="anyway = true">Sign off anyway, and say why</button>
@@ -368,6 +370,7 @@ function openStep(e: MouseEvent, id: string) {
   e.preventDefault();
   view(id);
 }
+const hereOnly = computed(() => !!ev.value.security?.findings?.some((f) => f.only_here));
 const closed = computed(() => (shown.value ? notOpen(props.cycle, shown.value, waits.value) : ''));
 const plan = computed(() => planParts(ev.value.plan?.html));
 const planPr = computed(() => planPull(props.cycle));

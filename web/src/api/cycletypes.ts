@@ -95,6 +95,8 @@ export interface Cycle {
   pushed?: boolean; // origin has the evidence branch: Open a pull request needs it
   behind?: number; // the base's commits the evidence branch lacks: Update the branch merges them in
   ahead?: number; // the evidence branch's commits here that origin lacks: Push the branch sends them
+  publish?: Publishing[]; // what can be published of the findings only in this clone: each, and all of them
+  kept_here?: { path: string; why: string[]; says: string[] }; // where the action just done kept what it recorded, when not in the board
 }
 
 export interface IssueEnv {
@@ -127,6 +129,7 @@ export interface CycleActBody {
   title?: string;
   sha?: string;
   check?: string; // rerun-check: the failed check's name
+  shown?: string; // publish-findings: the Publishing's
 }
 
 export interface CycleStages {
@@ -215,7 +218,7 @@ export interface CycleThread {
 
 // the security step's evidence (domain/cycle SecurityWork)
 export interface SecurityWork {
-  looks?: { by: string; agent?: CycleAgent; commit?: string; at: string; body: string }[];
+  looks?: { by: string; agent?: CycleAgent; commit?: string; at: string; body: string; only_here?: boolean }[];
   findings?: SecurityFinding[];
 }
 export interface SecurityFinding {
@@ -235,6 +238,16 @@ export interface SecurityFinding {
   settled_agent?: CycleAgent;
   settled_at?: string;
   why?: string;
+  only_here?: boolean; // kept in this clone, not in the board
+}
+// what one yes publishes of the findings kept in this clone (app.Publishing): the words are the server's, the terminal's too
+export interface Publishing {
+  finding?: string; // its id; none for all of the issue's
+  question: string;
+  open?: boolean; // one is not fixed yet: the first warning says so
+  warnings: string[];
+  entries: { by: string; at: string; text: string; also?: string[] }[];
+  shown: string; // names what was shown: the yes is for it alone
 }
 
 // an issue's branches (app.IssueBranches), with the cycle on or off
@@ -316,10 +329,12 @@ export interface WorkRow {
   involved: boolean;
   question?: { id: string; body: string; by: Person; at: string };
   branch?: string;
+  problem?: string; // what of the issue does not read: its step is not known
 }
 
 // Needs you, and Waiting on others, oldest wait first.
 export interface WorkGroups {
   needs: WorkRow[];
   waiting: WorkRow[];
+  problem?: string; // why no issue's security findings can be read
 }

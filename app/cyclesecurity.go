@@ -145,12 +145,8 @@ func (b *Board) securityAct(ctx context.Context, cur CycleView, a CycleAct) (kep
 // clone and not in the board.
 type KeptHere struct {
 	Path string   `json:"path"`
-	Why  []string `json:"why"` // each reason
-}
-
-// Lines say it, one source for the terminal and the page.
-func (k KeptHere) Lines() []string {
-	return []string{"Kept only in this clone: " + k.Path + ". If the clone goes, the finding goes.", "Why: " + strings.Join(k.Why, "; ") + "."}
+	Why  []string `json:"why"`  // each reason
+	Says []string `json:"says"` // it in words: the terminal's lines, and the page's
 }
 
 // keepHere keeps an entry in this clone, by the person who writes.
@@ -162,7 +158,11 @@ func (b *Board) keepHere(ctx context.Context, issue, body string, meta map[strin
 	if err := s.Add(ctx, issue, findingEntry{ID: newEntryID(), Author: b.Issues.Me, Time: time.Now().UTC().Truncate(time.Second), Body: body, Meta: meta}); err != nil {
 		return nil, err
 	}
-	return &KeptHere{Path: s.Where(issue), Why: why}, nil
+	path := s.Where(issue)
+	return &KeptHere{Path: path, Why: why, Says: []string{
+		"Kept only in this clone: " + path + ". If the clone goes, the finding goes.",
+		"Why: " + strings.Join(why, "; ") + ".",
+	}}, nil
 }
 
 // privateWait is how long the places the board can go to have to say who
