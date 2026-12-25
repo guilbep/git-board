@@ -45,17 +45,21 @@ git-board waits for git board project push.`),
 		newProjectWay("push", ghproject.OnGH, "Write git-board's changes to the Project, and take nothing",
 			`Write git-board's changes to the Project: the fields changed in git-board
 since both sides agreed, with write = true under [github-project]. No label
-changes: a field changed on the Project waits for git board project pull.`),
+changes: a field changed on the Project waits for git board project pull.
+
+`+asksHelp),
 		newProjectWay("sync", ghproject.Both, "Take the Project's changes, and write git-board's",
 			`Both ways, as git board sync's Project step: the Project's changes reach
-the labels, git-board's reach the Project.`),
+the labels, git-board's reach the Project.
+
+`+asksHelp),
 		newProjectResolve(), newProjectConfigure(), newProjectFit(),
 	)
 	return cmd
 }
 
 func newProjectWay(use string, side ghproject.Side, short, long string) *cobra.Command {
-	var check bool
+	var check, yes bool
 	var limit int
 	cmd := &cobra.Command{
 		Use:   use,
@@ -63,17 +67,28 @@ func newProjectWay(use string, side ghproject.Side, short, long string) *cobra.C
 		Long:  long,
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			out := cmd.OutOrStdout()
+			out, ctx := cmd.OutOrStdout(), cmd.Context()
 			b, err := open(cmd, true)
 			if err != nil {
 				return err
 			}
 			defer b.Close()
-			r, err := b.ProjectRun(cmd.Context(), side, !check, limit)
+			side := side
+			var sending *app.Sending
+			if side != ghproject.Labels && !check && !yes {
+				if side, sending, err = askProject(cmd, b.Board, side, limit); err != nil {
+					return err
+				}
+				cmd.SetContext(b.Kernel.Snapshot(ctx)) // the board as it is after the answer
+			}
+			r, err := b.ProjectSend(cmd.Context(), side, !check, limit, sending)
 			if err != nil {
 				return err
 			}
 			printReport(out, r)
+			for _, l := range app.EndWords(sending, nil) {
+				fmt.Fprintln(out, l)
+			}
 			if check {
 				fmt.Fprintln(out, "checked: nothing written")
 			}
@@ -82,7 +97,31 @@ func newProjectWay(use string, side ghproject.Side, short, long string) *cobra.C
 	}
 	cmd.Flags().BoolVar(&check, "check", false, "the dry run: say what it would change, write nothing")
 	cmd.Flags().IntVar(&limit, "limit", ghproject.DefaultLimit, "max Project items to read")
+	if side != ghproject.Labels {
+		cmd.Flags().BoolVarP(&yes, "yes", "y", false, yesUsage)
+	}
 	return cmd
+}
+
+// askProject checks what a run writes to the Project, and asks. It answers
+// the side the person chose, and the summary the run keeps to.
+func askProject(cmd *cobra.Command, b *app.Board, side ghproject.Side, limit int) (ghproject.Side, *app.Sending, error) {
+	asker, s := newSendAsker(cmd), app.NewSending()
+	err := asker.look("", func(ctx context.Context) error {
+		_, err := b.ProjectSend(ctx, side, false, limit, s)
+		return err
+	})
+	if err != nil {
+		return side, nil, err
+	}
+	if s.Nothing() {
+		return side, s, nil // no question; the run still sends nothing newer
+	}
+	a, err := asker.ask(s, "", side == ghproject.Both)
+	if a == receiveOnly {
+		return ghproject.Labels, nil, err
+	}
+	return side, s, err
 }
 
 func newProjectResolve() *cobra.Command {

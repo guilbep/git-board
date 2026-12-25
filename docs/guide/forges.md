@@ -11,7 +11,7 @@ Your issues travel with git, like your code. Forges and the GitHub Project are m
 
 A failed pull stops the steps after it. A check writes nothing, so it goes on past a failed fetch. A forge or the Project that fails is told, and the push still runs: what the forge step linked must reach origin, or another clone creates it again. A forge that can't be read is left out of the run, told, and the others go on. Without an `origin`, the git steps are skipped.
 
-**Check** runs the same steps and writes nothing: a fetch from origin and a compare, the forges' dry run, the Project's check. **Sync** needs a clean check of the last 15 minutes, and asks first, with the check's counts. On one issue, in its panel: Send now and Refresh.
+**Check** runs the same steps and writes nothing: a fetch from origin and a compare, the forges' dry run, the Project's check. **Sync** first looks at what it would write on the forges and on the Project, and [asks](#it-asks-before-it-sends). On one issue, in its panel: Send now and Refresh.
 
 A forge doesn't replace a remote: the people who use git-board pull and push the issues with git; a forge is for the people who stay on GitHub or GitLab.
 
@@ -78,7 +78,7 @@ The command reads the kind from the host's name (a host that names gitlab is Git
 
 With sync on, the forge takes part in the sync's forge step: each forge is read first, then every change is sent to each, so an issue, comment or change made on one forge reaches the others in one run. Reviews, line comments and their replies stay in git-board: they never go to a forge.
 
-The check runs the forge sync on a copy of the repository, and answers the forges' writes without making them: it first merges what the pull brings in, so what it counts is what the run then does. A real run needs a check of the last 15 minutes, and syncs only the forges that check read. The Work page's Send all sends alone, after a check.
+The check runs the forge sync on a copy of the repository, and answers the forges' writes without making them: it first merges what the pull brings in, so what it counts is what the run then does. No check is needed first: a sync that sends looks, and [asks](#it-asks-before-it-sends). The Work page's Send all sends alone, after a check.
 
 Each run, the check too, also asks each forge who can be assigned on its project, and says how many it found. The assignee boxes (every person field) then offer them, with the people git-board knows. A forge that doesn't answer is a warning: the boxes keep its last list.
 
@@ -88,6 +88,22 @@ Off (`sync = false`), the forge is kept but stays out of it, until you switch it
 
 **Remove**, in Settings › Sync, drops the forge's table from `.git-board.toml`. The issues it brought stay, still linked to it, and so does the token in git's credential helper (`git credential reject` removes it).
 
+## It asks before it sends
+
+A write on a forge can email everyone who watches the project, and on a public project everyone can read it. So **Sync**, **Send now**, **Put it on the forges** and the Start page's **Run it** first look at what they would write, and nothing is written meanwhile. **Stop** ends the look. With something to send, a box says:
+
+- where it goes, and who can read it there: the forge, the project, and *public, everyone can read it*, for example;
+- how much: the issues created and changed, the comments, the releases, the values of the GitHub Project, then the git push, which carries the issues with their comments, and any change made since;
+- what can't be read: nothing goes there.
+
+**See the details** lists each write, the old value and the new one. Then:
+
+- **Send** sends what the box shows, and nothing else. A change made since waits for the next sync, and the end of the run says so.
+- **Only receive** takes the changes of the others, and sends nothing. An issue on no forge has nothing to receive.
+- **Cancel** writes nothing at all.
+
+With nothing to send, there is no box: the sync runs at once. When the box waited too long, or another tab used the same summary, Send sends nothing and the box comes back with what the sync sends now. A board kept outside plain git can't be looked at first, and the box says so. The command line [asks the same](cli.md#sync-git-the-forges-the-github-project), in the same words.
+
 ## One issue
 
 In the header of an issue, the icon of each forge opens a box. The box lists each forge the issue is on, and the changes that did not reach a forge yet. You can sync this one issue from there:
@@ -96,7 +112,7 @@ In the header of an issue, the icon of each forge opens a box. The box lists eac
 - **Refresh** gets the changes that were made to this issue on the forges.
 - **Put it on the forges** creates the issue on the forges that sync. When the issue is on no forge yet, the upload icon shows this button.
 
-The run touches this issue alone, on every forge whose sync is on. Nothing of another issue moves. The guards of a whole sync apply: a login that a forge refused stops the run, a held field stays here, and nothing private goes to a public project. A forge that git-board never synced with gets no new issue without consent: a Sync in Settings › Sync asks for it. While the run goes, the button says so. When it ends, the box says what was sent or why not. The waiting changes also go out at the next Sync.
+**Send now** and **Put it on the forges** say what they send and who can read it, and [ask first](#it-asks-before-it-sends). The run touches this issue alone, on every forge whose sync is on. Nothing of another issue moves. The guards of a whole sync apply: a login that a forge refused stops the run, a held field stays here, and nothing private goes to a public project. A forge that git-board never synced with gets no new issue without consent: a Sync in Settings › Sync asks for it. While the run goes, the button says so. When it ends, the box says what was sent or why not. The waiting changes also go out at the next Sync.
 
 An issue is linked to a forge issue once, by the sync, and stays so: linking by hand, unlinking and taking a forge's version are out of git-board's first version.
 
@@ -110,9 +126,9 @@ A sync moves your issues to three places, and each has its own commands with git
 | The forges | a translation of it, both ways: a write there emails people | `git board forge pull`, `push`, `sync`, `status`, `login`, `backup` |
 | The GitHub Project | field values, matched to labels | `git board project pull`, `push`, `sync`, `resolve`, `configure` |
 
-Each acts at once and takes `--check`, which says what it would do and writes nothing. `pull` takes the other side's changes, `push` sends this clone's, `sync` does both.
+Each takes `--check`, which says what it would do and writes nothing. The ones that write on a forge or on the Project say what they send and ask first; `--yes` sends without a question, which a script needs ([It asks before it sends](cli.md#sync-git-the-forges-the-github-project)). `pull` takes the other side's changes, `push` sends this clone's, `sync` does both.
 
-`git board sync` runs the whole sync, as Settings › Sync does, each step in a line; `--check` is its dry run, which does what the sync would, `--allow-create` included, and says it as counts, and `--git` syncs with git alone: a pull, then a push. It has no check to wait for: `--check` first is yours to run. Creations wait for consent all the same: on a forge never synced with, or 50 or more on one in a run, none is made without `--allow-create`, and the sync says how many wait. It prints the forges found in the remotes, one line each: name, host and project, a GitLab one's with its id, and each URL they skip.
+`git board sync` runs the whole sync, as Settings › Sync does, each step in a line; `--check` is its dry run, which does what the sync would, `--allow-create` included, and says it as counts, and `--git` syncs with git alone: a pull, then a push. `--receive` takes the changes of the others and sends nothing. It shows what it sends on the forges and the Project, and asks; with no terminal to ask at, it refuses unless `--yes`. Creations wait for consent all the same: on a forge never synced with, or 50 or more on one in a run, none is made without `--allow-create`, and the sync says how many wait. It prints the forges found in the remotes, one line each: name, host and project, a GitLab one's with its id, and each URL they skip.
 
 Otherwise the forges are `.git-board.toml`'s, edited in Settings or by hand:
 

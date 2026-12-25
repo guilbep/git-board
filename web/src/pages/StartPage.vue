@@ -96,10 +96,12 @@
             <input v-model="allowCreate" type="checkbox" />
             <span>Create the board's issues on the forges that do not have them yet</span>
           </label>
-          <button type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="running" data-testid="run" @click="go(false)">{{ running && !run?.dry_run ? 'Running…' : 'Run it' }}</button>
+          <button type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="running" data-testid="run" @click="go(false)">{{ running && !run?.dry_run ? (run?.checking ? lookingWords : 'Running…') : 'Run it' }}</button>
+          <button v-if="running && run?.checking" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" @click="stop">Stop</button>
           <p v-if="run && !run.dry_run && run.state !== 'running'" class="gb-start-report" role="status">
-            {{ run.state === 'failed' ? `The run stopped: ${run.error ?? ''}` : `Done: ${reportWords(run.report)}.` }}
+            {{ endWords }}
           </p>
+          <SendDialog :asks="asks" />
         </template>
         <p v-else class="gb-hint">Nothing to run yet.</p>
       </li>
@@ -114,15 +116,20 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import { getState, getSync, initConfig, markdownExportURL, message, setForgeWay, startSync, type BoardState, type ForgeWay, type SyncForge, type SyncRun } from '@/api';
+import { forPage, getState, getSync, initConfig, markdownExportURL, message, setForgeWay, startSync, type BoardState, type ForgeWay, type SyncForge, type SyncRun } from '@/api';
+import { stopSync } from '@/api/sync';
+import { useAsks } from '@/asks';
 import { configModel } from '@/configmodel';
 import { me } from '@/me';
 import { onLive } from '@/live';
+import { lookingWords } from '@/sending';
+import { keptBack } from '@/forgestate';
 import { reportWords } from '@/ways';
 import AddForgeDialog from '@/components/AddForgeDialog.vue';
 import AppHeader from '@/components/AppHeader.vue';
 import ForgeTokens from '@/components/ForgeTokens.vue';
 import IdentityChooser from '@/components/IdentityChooser.vue';
+import SendDialog from '@/components/SendDialog.vue';
 
 const router = useRouter();
 const viewNames = computed(() => configModel.value?.view_order ?? []);
@@ -203,15 +210,38 @@ const template = ref<Template>('');
 const templateAt = ref('');
 const writeFile = () => act(() => initConfig(template.value === 'other' ? templateAt.value.trim() : template.value));
 
+// how the run ended, in words
+const endWords = computed(() => {
+  const r = run.value;
+  if (!r) return '';
+  if (r.state === 'asks') return 'Nothing was sent.';
+  if (r.state === 'stopped') return r.checking ? 'Stopped. Nothing was sent.' : 'Stopped. What it wrote stays.';
+  if (r.state === 'failed') return `The run stopped: ${forPage(r.error ?? '')}`;
+  return [`Done: ${reportWords(r.report)}.`, ...keptBack(r.steps, 'Tick the box above, then run it again.'), ...(r.unsent ?? []).map((l) => `${forPage(l)}.`)].join(' ');
+});
+
 let poll: ReturnType<typeof setInterval> | undefined;
+// the run says what it sends and asks; its answer goes on here
+const asks = useAsks((r) => follow(r));
 async function go(dry: boolean) {
   error.value = '';
   try {
-    run.value = await startSync({ scope: 'forges', dry_run: dry, allow_create: !dry && allowCreate.value });
+    if (dry) follow(await startSync({ scope: 'forges', dry_run: true, allow_create: false }));
+    else follow(await asks.start({ scope: 'forges', dry_run: false, allow_create: allowCreate.value }));
   } catch (e) {
     error.value = message(e);
-    return;
   }
+}
+async function stop() {
+  try {
+    await stopSync();
+  } catch (e) {
+    error.value = message(e);
+  }
+}
+// follow reads a run until it ends
+function follow(r: SyncRun) {
+  run.value = r;
   clearInterval(poll);
   poll = setInterval(async () => {
     const s = await getSync().catch(() => null);
@@ -219,6 +249,7 @@ async function go(dry: boolean) {
     run.value = s.run;
     if (s.run.state === 'running') return;
     clearInterval(poll);
+    if (asks.ended(s.run)) return;
     if (s.run.dry_run) checked.value = s.run;
     await reload();
   }, 400);

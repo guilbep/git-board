@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -15,7 +16,7 @@ import (
 func newSync() *cobra.Command {
 	var remote, migrate string
 	var only []string
-	var check, gitOnly, allowCreate bool
+	var check, gitOnly, allowCreate, receive, yes bool
 	cmd := &cobra.Command{
 		Use:   "sync [path...]",
 		Short: "Sync the issues: git, the forges, then git again",
@@ -28,6 +29,20 @@ Without the remote, the git steps are skipped. --git syncs with git
 alone: git board pull, then git board push. --check runs the same steps
 and writes nothing: a fetch and compare, the forges' dry run, the
 Project's check. A check goes on past a failed fetch.
+
+A sync that would write on a forge or on the GitHub Project first says
+what it sends, and who can read it there, then asks. Only what it
+showed goes there: a change made since waits for the next sync. The git
+push at the end sends the whole board, that change too. [r]eceive only is
+--receive. With nothing to send it asks nothing, and so does --git. --yes
+sends without a question. In a script, with no terminal to ask at, a sync
+with something to send writes nothing and exits 2: pass --yes. A board kept
+outside plain git can't be looked at first: it always asks, so a script
+there passes --yes even with nothing to send. --migrate never asks.
+
+--receive takes the changes of the others and sends nothing: a git pull,
+the forges' changes and the GitHub Project's. Nothing is written on a forge
+or on the Project, and nothing is pushed.
 
 --migrate <field> moves a field's values to the home its forge mappings
 now name, once a mapping changed and a sync ran: the old labels off the
@@ -56,21 +71,51 @@ none given), synced in turn: a failure on one doesn't stop the others.`,
 			if err != nil {
 				return err
 			}
-			var failed []string
+			if receive && migrate != "" {
+				return usageError{errors.New("--migrate writes on the forges: --receive sends nothing")}
+			}
+			if receive {
+				if err := app.ReceivesOnly(parts); err != nil {
+					return err
+				}
+			}
+			asker := newSendAsker(cmd)
+			if yes {
+				asker = nil
+			}
+			var failed, declined []string
+			refused := false
 			for _, path := range paths {
 				one := func() error {
-					return syncOne(cmd, out, path, remote, app.ForgeRun{AllowCreate: allowCreate, DryRun: check, Only: parts}, gitOnly)
+					return syncOne(cmd, out, path, remote, app.ForgeRun{AllowCreate: allowCreate, DryRun: check, Only: parts}, gitOnly, receive, asker)
 				}
 				if migrate != "" {
 					one = func() error { return migrateOne(cmd, out, path, migrate) }
 				}
-				if err := one(); err != nil {
-					fmt.Fprintf(out, "%s: %s\n", path, app.NoCredentials(err.Error()))
-					failed = append(failed, path)
+				err := one()
+				if err == nil {
+					continue
 				}
+				if errors.Is(err, errInterrupted) { // the paths after it too
+					return err
+				}
+				fmt.Fprintf(out, "%s: %s\n", path, app.NoCredentials(err.Error()))
+				if errors.Is(err, errNotConfirmed) {
+					declined = append(declined, path)
+					continue
+				}
+				refused = refused || errors.Is(err, errNoOneToAsk)
+				failed = append(failed, path)
 			}
-			if len(failed) > 0 {
-				return fmt.Errorf("sync failed for %d of %d repo(s): %v", len(failed), len(paths), failed)
+			switch {
+			case len(failed) > 0:
+				err := fmt.Errorf("sync failed for %d of %d repo(s): %v", len(failed), len(paths), failed)
+				if refused {
+					return usageError{fmt.Errorf("%w; --yes sends without a question", err)}
+				}
+				return err
+			case len(declined) > 0:
+				return fmt.Errorf("not synced, as you answered: %v", declined)
 			}
 			return nil
 		},
@@ -81,12 +126,15 @@ none given), synced in turn: a failure on one doesn't stop the others.`,
 	cmd.Flags().StringVar(&migrate, "migrate", "", "move one field's values to the home its forge mappings name: the old labels off the forge, the assignees set")
 	cmd.Flags().BoolVar(&allowCreate, "allow-create", false, "create issues on a forge never synced with, or 50 or more on one")
 	cmd.Flags().StringSliceVar(&only, "only", nil, "the parts the sync runs, the others left for the next: pull-changes, pull-new, create, send")
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, yesUsage)
+	cmd.Flags().BoolVar(&receive, "receive", false, "only receive: write nothing on a forge or the Project, push nothing")
 	return cmd
 }
 
 // syncOne is the whole sync of the repository at path, each step told.
-// run says the forges' run: its consent, its check and its parts.
-func syncOne(cmd *cobra.Command, out io.Writer, path, remote string, run app.ForgeRun, gitOnly bool) error {
+// run says the forges' run: its consent, its check and its parts; receive
+// sends nothing. asker asks before a sync that sends; nil doesn't.
+func syncOne(cmd *cobra.Command, out io.Writer, path, remote string, run app.ForgeRun, gitOnly, receive bool, asker *sendAsker) error {
 	check := run.DryRun
 	ctx := cmd.Context()
 	b, err := app.Open(ctx, path, app.Options{Who: true,
@@ -101,7 +149,7 @@ func syncOne(cmd *cobra.Command, out io.Writer, path, remote string, run app.For
 	if check {
 		labels[app.StepPull] = "git fetch from " + remote
 	}
-	w := app.Whole{Remote: remote, DryRun: check, NoProject: gitOnly, Only: run.Only, Step: func(name, state, note string) {
+	w := app.Whole{Remote: remote, DryRun: check, NoProject: gitOnly, Only: run.Only, Receive: receive, Step: func(name, state, note string) {
 		switch {
 		case state == "running":
 			say("%s...", labels[name])
@@ -121,17 +169,37 @@ func syncOne(cmd *cobra.Command, out io.Writer, path, remote string, run app.For
 		}
 	}
 	parts := map[app.Part]int{}
+	var left []app.SendingLeft
 	if hasSyncOn(tables) {
 		w.Forges = func(ctx context.Context) error {
 			fs, err := b.OpenForges(ctx, tables)
 			if err != nil {
 				return err
 			}
-			run.Forges = fs
-			return forgeWay(cmd, b, app.WaySync, run, say, func(e app.SyncEvent) { parts[e.Part]++ })
+			way := app.WaySync
+			if w.Receive {
+				way = app.WayPull
+			}
+			run.Forges, run.Only, run.Sending = fs, w.Only, w.Sending
+			return forgeWay(cmd, b, way, run, say, func(e app.SyncEvent) {
+				parts[e.Part]++
+				left = leftOut(left, e)
+			})
 		}
 	}
-	if err := b.SyncWhole(ctx, w); err != nil {
+	if asker != nil && b.MaySend(w) {
+		if err := askWhole(b, &w, tables, run, path+": ", asker); err != nil {
+			return err
+		}
+	}
+	err = b.SyncWhole(ctx, w)
+	end := func() {
+		for _, l := range app.EndWords(w.Sending, left) {
+			say("%s", l)
+		}
+	}
+	if err != nil {
+		end()
 		return err
 	}
 	if check {
@@ -140,10 +208,56 @@ func syncOne(cmd *cobra.Command, out io.Writer, path, remote string, run app.For
 				parts[app.Parts[0]], parts[app.Parts[1]], parts[app.Parts[2]], parts[app.Parts[3]])
 		}
 		say("checked: nothing written")
+	} else if w.Receive {
+		say("received: nothing sent")
 	} else {
 		say("synced")
 	}
+	end()
 	return nil
+}
+
+// askWhole checks what the whole sync w would send and asks; w is then the
+// sync the person chose: this summary's, or one that only receives.
+func askWhole(b *app.Board, w *app.Whole, tables []forge.Table, run app.ForgeRun, prefix string, asker *sendAsker) error {
+	s := app.NewSending()
+	check := *w
+	check.DryRun, check.Sending, check.Step = true, s, nil
+	if w.Forges != nil {
+		check.Forges = func(ctx context.Context) error {
+			fs, err := b.OpenForges(ctx, tables)
+			if err != nil {
+				return err
+			}
+			run.Forges, run.DryRun, run.Sending = fs, true, s
+			_, err = b.SyncForges(ctx, app.WaySync, run)
+			return err
+		}
+	}
+	if err := asker.look(prefix, func(ctx context.Context) error { return b.SyncWhole(ctx, check) }); err != nil {
+		return err
+	}
+	w.Sending = s
+	if s.Nothing() {
+		return nil // no question; the sync still sends nothing newer
+	}
+	pulls := app.Pulls(w.Only)
+	a, err := asker.ask(s, prefix, w.Only == nil || len(pulls) > 0)
+	if err != nil {
+		return err
+	}
+	if a == receiveOnly {
+		w.Receive, w.Only, w.Sending = true, pulls, nil
+	}
+	return nil
+}
+
+// leftOut adds the forge an event says the run left out.
+func leftOut(left []app.SendingLeft, e app.SyncEvent) []app.SendingLeft {
+	if e.What != "left" {
+		return left
+	}
+	return append(left, app.SendingLeft{Name: e.Forge, Why: e.Line})
 }
 
 // migrateOne is sync --migrate: the migration a forge mapping's change

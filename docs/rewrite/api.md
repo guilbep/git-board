@@ -91,6 +91,7 @@ that gives the CLI its exit code.
 | `changed` | 409 | Changed | 5 | a comment's text changed since the edit started (its `base`) |
 | `stale` | 412 | Stale | 5 | `If-Match` names a version the entity has moved from |
 | `busy` | 409 | Busy | 1 | a sync, a copy or a release runs; try again |
+| `ask` | 409 | | | a sync's `confirm` names a summary that no longer holds: nothing was sent, ask for a new one (31) |
 | `missing` | 409 | Missing | 1 | the datastore can't do it (ADR 0002 §3): numbers on a folder |
 | `forbidden` | 403 | Forbidden | 1 | the host or the origin checks (ADR 0013); a cycle's step that waits for someone else |
 | `internal` | 500 | Internal | 1 | anything else; v1 answered 400 |
@@ -360,7 +361,7 @@ page and the Start page download it.
 |---|---|---|---|
 | 30 | `GET /api/sync` | | `{forges, remotes, run}` |
 | 60 | `GET /api/state` | | the board's state, as `git board state --json` |
-| 31 | `POST /api/sync` | `{scope, way, forges, remote, dry_run, allow_create, only, issue}` | 202, the run |
+| 31 | `POST /api/sync` | `{scope, way, forges, remote, dry_run, allow_create, only, issue, confirm, yes}` | 202, the run |
 | 67 | `DELETE /api/sync` | | 202; 409 `busy` when no run of this server's runs |
 | 32 | `POST /api/remotes/{name}/{action}?quiet=` | `action`: `fetch`, `pull`, `push` | `{remote, action, note, issues, people, releases}` |
 | 57 | `POST /api/remotes/{name}` | `{url}`; loopback only | 204 |
@@ -403,23 +404,56 @@ the parts the run writes, empty for every one: `pull-changes`,
 `pull-new`, `create`, `send` (`sync --only`). A part left out is left for
 the next sync. The Project runs on the side the parts name (labels
 with a pull part, the Project with send). A whole sync goes
-both ways. `issue` (an id, or the start of one) limits a forge run to
+both ways, or with `way` `pull` only receives (`sync --receive`): the git
+pull, the forges' changes and the Project's. It writes on no forge and no
+Project, and pushes nothing to the git remote, the numbers neither. There,
+`push` answers 400 on field `way`, and a part that sends (`create`,
+`send`) with `pull`, 400 on field `only`. `issue` (an id, or the start of one) limits a forge run to
 that issue. Its waiting changes are sent. Its copy is created where
 creation is allowed. With `way` `pull`, the forges' side of it comes in. Nothing of another issue moves, and the releases wait for a
 whole run. It needs `scope` `forges` (400 on field `issue` with `all`),
 and an issue that is not on the board answers 404. The guards of a
 whole run apply: a login known bad answers 409 `login`. A run with
 `issue` carries it, as the full id. A run while another runs answers 409 `busy`.
+
+**A run says what it sends before it sends it.** A run that could write on
+a forge or on the GitHub Project looks first, as the command line does:
+
+| Request | What happens |
+|---|---|
+| `way: pull`, `dry_run`, or an `only` that only receives | it runs, with no question |
+| neither `confirm` nor `yes` | the server looks (`checking: true`, a stop works). With nothing to send, the run goes on at once. With something, it ends in the state `asks`, with `sending`: nothing is written, here or there |
+| `confirm: <id>`, alone | the run that `sending` was made for goes on, and sends what it showed. With another field beside it, 400 on field `confirm` |
+| `yes: true` | it sends all, with no summary: for a script |
+
+`sending` is `{id, unknown, forges, project, git, left, words}`. `forges`
+says for each forge its `name`, `kind`, `project`, `visibility`, `counts`,
+its first 200 `writes` (`{issue, title, what, field, old, new, comment}`)
+and `held`, the creations that wait for `allow_create`. `unknown` says why
+the server can't list what it sends, on a board kept outside plain git: a
+confirm then sends all. `words` is the same for a person, as `git board
+sync` prints it: `{places, left, git, question}`, a place being `{where,
+readers, says, writes, more, note}`.
+
+A summary's `id` is random, and good once. The server keeps the last eight,
+in memory. It drops them when the board opens again (another datastore,
+another person, a changed `.git-board.toml`). A confirm that comes too late
+answers 409 `ask`, and nothing is sent. A confirm while another sync runs
+answers 409 `busy`, and its summary still holds. After a yes, a change made
+since the look waits, and `unsent` says so, a line each. So does all of a
+forge that more people can read by then. When a forge fails halfway through
+the look, the run ends `failed`, and nothing is written.
 **Stopping one (67)** cuts this server's run at its next step: it ends
 `stopped`, with no error. What a sync wrote stays, and its journal lets
 the next run go on from there; a check wrote nothing, and its scratch
 copy goes. A run the CLI or another server started is theirs to stop.
-A run is `{id, scope, way, dry_run, only, issue, started_at, ended_at, state, steps,
-tallies, parts, report, error}`: `parts` are each part's issues, every
+A run is `{id, scope, way, dry_run, only, issue, started_at, ended_at, state,
+checking, sending, unsent, steps, tallies, parts, report, error}`: `parts` are each part's issues, every
 one, by part (`{forge, way, what, issue, title, part}`, `title` the
 forge number and title), in `GET /api/sync` alone, not in the progress
-events. `state` is `running`, `done`, `failed` or
-`stopped`; a
+events. `state` is `running`, `done`, `failed`,
+`stopped` or `asks`. `checking` says that the run is at its look, or ended
+there: nothing was written. A
 step is a whole sync's (`{name, state, line}`: `pull`, `forges`,
 `project`, `push`) or a forge's event a person reads whole (`{forge,
 way, what, line}`, `what` one of `waiting`, `left`, `held`, `kept`,

@@ -674,7 +674,10 @@ sync and leaves the others for the next one: `pull-changes` (the forge
 issues that changed), `pull-new` (the forge issues new here), `create`
 (the issues to create on a forge) and `send` (the changes to send). The
 Project pulls with a pull part, and is written to with `send`. A
-release is published with `send`. `--git` syncs with git alone, a pull then a push. With no path it syncs the current
+release is published with `send`. `--receive` takes the changes of the
+others and sends nothing: the git pull, the forges' changes and the
+Project's. It writes nothing on a forge or on the Project, and pushes
+nothing. `--git` syncs with git alone, a pull then a push. With no path it syncs the current
 directory; it goes on past a path that fails and reports every failure at
 the end. Each step has its own commands: `fetch`, `pull` and `push` (the
 git remote), `forge pull|push|sync` and `project pull|push|sync`
@@ -683,9 +686,53 @@ git remote), `forge pull|push|sync` and `project pull|push|sync`
 ```bash
 git board sync --check
 git board sync --only pull-changes,pull-new   # push nothing to the forges
+git board sync --receive                      # take what changed, send nothing
 git board sync
 git board sync --git ../co2-calculator ../git-time
+git board sync --yes                          # in a script: no question
 ```
+
+**It asks before it sends.** `sync`, `forge push`, `forge sync`, `project
+push` and `project sync` look first at what they would write on a forge or
+on the GitHub Project. With something to send, they say where it goes, who
+can read it there, and how much, then ask:
+
+```text
+.: this sends:
+.:   gh · GitHub · acme/app · public, everyone can read it
+.:     1 issue created, 2 issues changed, 1 comment posted
+.:   Then git push to origin · public, everyone can read it
+.:     3 issues, with their comments and any change made since
+.: Send? [y]es, [d]etails, [r]eceive only, [N]o:
+```
+
+- `d` lists each write, the old text and the new one, and asks again.
+- `r` takes the changes of the others and sends nothing, as `--receive`.
+  `forge push` and `project push` have nothing to receive, and don't offer it.
+- Any other answer writes nothing at all: no git pull, no git push. The exit
+  code is 1.
+- After a yes, only what was shown goes to the forges and the Project. A
+  change made since waits, and the end of the run says so. The git push at the
+  end is not held back: it sends the whole board, with any change made since.
+- A forge that can't be read is named in the summary, and again at the end.
+- A board kept outside plain git can't be looked at first: it asks "git-board
+  can't list what this sends. Send anyway?". It asks each time, so a script
+  there needs `--yes` even with nothing to send.
+- When a forge fails halfway through the look, nothing is asked and nothing
+  is written. The command says why.
+
+With nothing to send there is no question. `--check`, `--receive`, `--git`
+and the pulls never ask. With several paths, each has its question. The
+summary and the question go to stderr.
+
+**A change for scripts (breaking).** These five commands used to write at
+once. With no terminal to ask at (cron, CI, an agent) and something to send,
+they now print the summary, write nothing and exit 2. Add `--yes` to send
+without a question, as before. The same goes when stderr is not a terminal,
+as no one would see the question, and when `GIT_BOARD_NO_PROMPT` is set. An
+agent that runs in a terminal of its own (a pty) passes `--yes`, or sets that
+variable to never be asked. `--yes` has no effect on `sync --migrate`, which
+never asks.
 
 ## `project`: the GitHub Project
 
@@ -693,7 +740,8 @@ git board sync --git ../co2-calculator ../git-time
 `ns:value` labels in step, on the issues a sync already linked to their
 GitHub issue: `pull` takes the Project's changes into the labels, `push`
 writes git-board's to the Project (with `write = true`), `sync` does both,
-and is the third step of `git board sync`. Each takes `--check`. A field
+and is the third step of `git board sync`. Each takes `--check`, and `push`
+and `sync` [ask before they send](#sync-git-the-forges-the-github-project). A field
 is decided against the value both sides last agreed on: only one side
 changed, the other follows; both changed, it is a conflict, left alone
 until `resolve` takes a side. Assignees merge person by person. The

@@ -47,6 +47,18 @@ type Whole struct {
 	// Forges take them too. The Project pulls with a pull part, and is
 	// written to with send; create alone leaves it out (projectSide).
 	Only []Part
+	// Receive takes the changes of the others and sends nothing: the git
+	// pull without this clone's numbers, the Project's values into the
+	// labels, and no git push. The caller's Forges pull alone (WayPull):
+	// SyncForges refuses any other way under it.
+	Receive bool
+	// Sending is the sync's summary (Sending): a check writes in it what
+	// the Project's step and the push would send, a sync sends to the
+	// Project only what it showed. The caller's Forges take it too. Nil
+	// sends all, unasked. A check with one stops at a failed fetch, as the
+	// sync would, and at a forge step that fails: it may have shown some of
+	// its writes. A Project it can't read is in Sending.Left, and is no error.
+	Sending *Sending
 	// Project hears the Project step's report, nil none.
 	Project func(ghproject.Report)
 	Step    func(name, state, note string)
@@ -89,12 +101,20 @@ func (b *Board) SyncWhole(ctx context.Context, w Whole) error {
 		{StepProject, "no [github-project] in .git-board.toml", nil},
 		{StepPush, noRemote, nil},
 	}
+	if w.Receive {
+		if err := ReceivesOnly(w.Only); err != nil {
+			return err
+		}
+	}
 	side, ok := projectSide(w.Only)
+	if w.Receive {
+		side = ghproject.Labels
+	}
 	if gp, _ := b.Config.Tools.GithubProject.Get(); gp.Owner != "" && gp.Number != 0 && !w.NoProject && !ok {
 		steps[2].skip = "create alone writes nothing to the Project"
 	} else if gp.Owner != "" && gp.Number != 0 && !w.NoProject {
 		steps[2].do = func(ctx context.Context) (string, error) {
-			r, err := b.ProjectRun(ctx, side, !w.DryRun, 0)
+			r, err := b.ProjectSend(ctx, side, !w.DryRun, 0, w.Sending)
 			if w.Project != nil && err == nil {
 				w.Project(r)
 			}
@@ -102,16 +122,29 @@ func (b *Board) SyncWhole(ctx context.Context, w Whole) error {
 		}
 	}
 	if has {
-		steps[0].do = func(ctx context.Context) (string, error) { return b.Pull(ctx, w.Remote) }
+		steps[0].do = func(ctx context.Context) (string, error) { return b.pull(ctx, w.Remote, w.Receive) }
 		steps[3].do = func(ctx context.Context) (string, error) { return b.Push(ctx, w.Remote) }
+		if w.Receive {
+			steps[3].do, steps[3].skip = nil, "only receiving"
+		}
 		if w.DryRun {
-			steps[0].do = func(ctx context.Context) (string, error) { return b.pullCheck(ctx, w.Remote) }
+			steps[0].do = func(ctx context.Context) (string, error) {
+				waits, note, err := b.pullCheck(ctx, w.Remote, w.Receive)
+				if w.Sending != nil && !w.Receive && waits.Issues.Send > 0 {
+					w.Sending.Git = &SendingGit{Remote: w.Remote, Visibility: b.remoteVisibility(ctx, w.Remote), Issues: waits.Issues.Send}
+				}
+				return note, err
+			}
 			steps[3].do, steps[3].skip = nil, "a check pushes nothing: the fetch compared"
 		}
 	}
 	if w.Forges != nil { // past the pull: a failed one stops here, and with no remote there is no other clone
 		steps[1].do = func(ctx context.Context) (string, error) {
-			return "", w.Forges(context.WithValue(ctx, boardPulled{}, true))
+			ctx = context.WithValue(ctx, boardPulled{}, true)
+			if w.Receive {
+				ctx = context.WithValue(ctx, receiving{}, true)
+			}
+			return "", w.Forges(ctx)
 		}
 	}
 	var errs []error
@@ -129,10 +162,15 @@ func (b *Board) SyncWhole(ctx context.Context, w Whole) error {
 			continue
 		}
 		step(s.name, "failed", NoCredentials(err.Error()))
+		asks := w.DryRun && w.Sending != nil
+		if asks && s.name == StepProject && ctx.Err() == nil { // its edits are planned at once, or not at all
+			w.Sending.leave(theProject, err)
+			continue
+		}
 		errs = append(errs, fmt.Errorf("%s: %w", s.name, err))
 		// a check writes nothing: past a failed fetch it still says what
 		// the forges and the Project hold
-		if (s.name == StepPull && !w.DryRun) || ctx.Err() != nil {
+		if s.name == StepPull && !w.DryRun || asks || ctx.Err() != nil {
 			for _, rest := range steps[i+1:] {
 				step(rest.name, "skipped", s.name+" failed")
 			}
@@ -140,6 +178,37 @@ func (b *Board) SyncWhole(ctx context.Context, w Whole) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// MaySend says the sync could write on a forge or on the Project: then a
+// person is asked first. The git remote alone asks nothing.
+func (b *Board) MaySend(w Whole) bool {
+	if w.DryRun || w.Receive {
+		return false
+	}
+	sends := w.Only == nil || slices.Contains(w.Only, issuesync.Create) || slices.Contains(w.Only, issuesync.Send)
+	side, ok := projectSide(w.Only)
+	gp, _ := b.Config.Tools.GithubProject.Get()
+	project := gp.Owner != "" && gp.Number != 0 && gp.Write && !w.NoProject && ok && side != ghproject.Labels
+	return w.Forges != nil && sends || project
+}
+
+// Pulls are the parts of only that receive: nil for every one.
+func Pulls(only []Part) []Part {
+	if only == nil {
+		return nil
+	}
+	return slices.DeleteFunc(slices.Clone(only), func(p Part) bool { return ReceivesOnly([]Part{p}) != nil })
+}
+
+// ReceivesOnly refuses the parts that send, for a sync that only receives.
+func ReceivesOnly(only []Part) error {
+	for _, p := range only {
+		if p == issuesync.Create || p == issuesync.Send {
+			return usage(fmt.Errorf("part %q sends: a sync that only receives takes pull-changes and pull-new", p))
+		}
+	}
+	return nil
 }
 
 // projectSide is the Project's side for the parts a sync writes: its

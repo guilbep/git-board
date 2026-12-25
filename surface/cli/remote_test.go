@@ -15,6 +15,7 @@ func TestRemoteCommands(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow: make ci-full runs it")
 	}
+	t.Chdir(t.TempDir()) // and back after: -C leaves the process there
 	src, _ := newBoard(t)
 	root := t.TempDir()
 	origin := filepath.Join(root, "origin.git")

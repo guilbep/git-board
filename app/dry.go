@@ -32,7 +32,8 @@ type counted struct {
 	dry  bool
 	ids  *int // a dry run's made-up ids, shared by every account's view
 	see  func(SyncEvent)
-	made func(id string) // nil, or hears a dry run's made-up id for each issue it would create
+	vis  func(key string, v forge.Visibility) // nil, or hears who may read the project, once read
+	made func(id string)                      // nil, or hears a dry run's made-up id for each issue it would create
 }
 
 var _ forge.Forge = (*counted)(nil)
@@ -72,7 +73,11 @@ func (c *counted) Key() string                                   { return c.f.Ke
 func (c *counted) Server() string                                { return c.f.Server() }
 func (c *counted) Me(ctx context.Context) (forge.Account, error) { return c.f.Me(ctx) }
 func (c *counted) Visibility(ctx context.Context) (forge.Visibility, error) {
-	return c.f.Visibility(ctx)
+	v, err := c.f.Visibility(ctx)
+	if err == nil && c.vis != nil {
+		c.vis(c.Key(), v)
+	}
+	return v, err
 }
 
 func (c *counted) As(ctx context.Context, a forge.Account) (forge.Forge, error) {

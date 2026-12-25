@@ -61,13 +61,25 @@ type Mapper struct {
 	// Did hears each write, by the forge's key: created, edited or
 	// attached, and the tag. Nil hears nothing.
 	Did func(key, what, tag string)
+	// May is asked before a release is made or edited on a forge. False holds
+	// it: nothing is written, and the next run finds it again, as each run
+	// compares the two sides. Nil holds none.
+	May func(Write) bool
+	// Wrote hears each release made or edited, or that would be (Dry). Nil
+	// hears nothing.
+	Wrote func(Write)
 	// Report counts the last run's writes.
 	Report Report
 	kept   []string // Publish's: the files the release had already
 }
 
 // Report is what a run wrote: on the forges, and here, the records named.
-type Report struct{ Created, Edited, Attached, Named int }
+// Waiting counts the writes May held for a later run.
+type Report struct{ Created, Edited, Attached, Named, Waiting int }
+
+// Write is one write on a forge, as May and Wrote hear it: What is created
+// or edited, Old and New the release's text.
+type Write struct{ Forge, What, Tag, Old, New string }
 
 var _ bsync.Mapper = (*Mapper)(nil)
 
@@ -194,18 +206,33 @@ func (m *Mapper) publish(ctx context.Context, key string, f forge.Releaser, thei
 	if i >= 0 && want.Body == "" { // a record with no notes never erases the forge's text (ADR 0024)
 		want.Body = strings.TrimSpace(theirs[i].Body)
 	}
+	w := Write{Forge: key, What: "created", Tag: want.Tag, New: want.Body}
+	if i >= 0 {
+		w.What, w.Old = "edited", strings.TrimSpace(theirs[i].Body)
+	}
+	if m.May != nil && (i < 0 || !same(theirs[i], want)) && !m.May(w) {
+		m.Report.Waiting++
+		return nil
+	}
+	wrote := func() {
+		if m.Wrote != nil {
+			m.Wrote(w)
+		}
+	}
 	var got forge.Release
 	switch {
 	case i < 0:
 		m.Report.Created++
 		did("created")
 		if m.Dry {
+			wrote()
 			return nil
 		}
 		var err error
 		if got, err = f.CreateRelease(ctx, want); err != nil {
 			return err
 		}
+		wrote()
 	case same(theirs[i], want):
 		got = theirs[i]
 	default:
@@ -217,6 +244,7 @@ func (m *Mapper) publish(ctx context.Context, key string, f forge.Releaser, thei
 				return err
 			}
 		}
+		wrote()
 	}
 	for _, file := range files {
 		name := filepath.Base(file)

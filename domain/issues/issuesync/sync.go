@@ -60,7 +60,8 @@ type Options struct {
 	Quote func(issueID string, c Comment) string
 	// Published is the note sync posts after pushing a new body: before is
 	// the forge's last body, after git-board's; id names the version (an
-	// operation's id), posted once. id "" posts none.
+	// operation's id), posted once. id "" posts none. It goes with the body:
+	// May is asked of the body alone, and one held holds the note.
 	Published func(issueID, before, after string) (id, note string)
 	// ReplyTo is the comment a comment replies to, "" for none: on a forge
 	// with threads (forge.Replier), it is posted in its root's. Nil is none.
@@ -100,6 +101,14 @@ type Options struct {
 	// started with no sync entity for it (first). False creates none of
 	// them there, and the rest of the push goes on. Nil creates them.
 	Create func(key string, n int, first bool) bool
+	// May is asked before each write a push would make on a forge, once
+	// nothing else keeps it back. False holds it: it is not sent, and not
+	// recorded, as refused or as sent, so the next run finds it again. It is
+	// asked more than once for a write, so it answers the same each time and
+	// counts nothing: Report.Waiting counts those held. Nil holds none.
+	May func(Write) bool
+	// Wrote hears each write that landed. Nil hears nothing.
+	Wrote func(Write)
 	// Progress hears each forge issue the pull reaches, and each issue the
 	// push walks: done of total, the total known before the first, and the
 	// issue's name ("#43 Export CSV"). Nil hears nothing.
@@ -153,7 +162,8 @@ func (o Options) every() bool {
 // forge issues the push wrote to.
 // Restored counts the issues of a backup (a forge whose way is push)
 // that the run put back to the board's values: changed there, never taken.
-type Report struct{ Created, Updated, Unchanged, Posted, Pushed, Restored int }
+// Waiting counts the writes Options.May held for a later run.
+type Report struct{ Created, Updated, Unchanged, Posted, Pushed, Restored, Waiting int }
 
 // Sync pulls from every forge, then pushes to every forge, as sync.md's "A
 // run" says. A failed write stops it with the error; what was written stays
@@ -206,16 +216,22 @@ type project struct {
 	// forge's, both. Every step reads these, never the run's alone.
 	pull, push bool
 	putBack    map[string]bool // issue id -> a backup's own edit the push puts back
-	vis        forge.Visibility
-	me         forge.Account
-	st         *state
-	first      bool                     // no sync entity when the run started
-	list       []forge.Issue            // the pull's listing, read before any write
-	listed     map[string]forge.Issue   // forge id -> as read this run
-	tokens     map[string]forge.Forge   // account id -> its view, nil when it has no token
-	acc        map[string]forge.Account // person id -> their account on this server
-	kept       map[string]bool          // issue id -> something of it held back (blocked)
-	waits      map[string]bool          // forge id -> skipped: its marker names an id not here
+	// issue id -> Options.May held a write over an edit the forge made: only
+	// the listing shows that edit, so the next run lists it again
+	relist map[string]bool
+	// issue id -> the pull found an edit of the forge's older than
+	// git-board's: it takes nothing, and the push is to write over it
+	older  map[string]bool
+	vis    forge.Visibility
+	me     forge.Account
+	st     *state
+	first  bool                     // no sync entity when the run started
+	list   []forge.Issue            // the pull's listing, read before any write
+	listed map[string]forge.Issue   // forge id -> as read this run
+	tokens map[string]forge.Forge   // account id -> its view, nil when it has no token
+	acc    map[string]forge.Account // person id -> their account on this server
+	kept   map[string]bool          // issue id -> something of it held back (blocked)
+	waits  map[string]bool          // forge id -> skipped: its marker names an id not here
 }
 
 func start(ctx context.Context, s *kernel.Board, opt Options, forges []forge.Forge, pull, push bool) (_ Report, err error) {
@@ -275,7 +291,7 @@ func start(ctx context.Context, s *kernel.Board, opt Options, forges []forge.For
 			continue
 		}
 		way := wayOf(f)
-		p := &project{f: f, key: f.Key(), way: way, pull: pull && way.Pulls(), push: push && way.Pushes(), putBack: map[string]bool{}, vis: vis, listed: map[string]forge.Issue{}, tokens: map[string]forge.Forge{}, acc: map[string]forge.Account{}}
+		p := &project{f: f, key: f.Key(), way: way, pull: pull && way.Pulls(), push: push && way.Pushes(), putBack: map[string]bool{}, relist: map[string]bool{}, older: map[string]bool{}, vis: vis, listed: map[string]forge.Issue{}, tokens: map[string]forge.Forge{}, acc: map[string]forge.Account{}}
 		var merr error
 		if p.me, merr = f.Me(ctx); merr != nil {
 			if err := leave(p.key, fmt.Errorf("posting account: %w", merr)); err != nil {
@@ -348,6 +364,12 @@ func start(ctx context.Context, s *kernel.Board, opt Options, forges []forge.For
 	var recorded []string
 	defer func() { j.Drop(recorded) }() // listed from this run's start next time: what the journal says of them is older
 	for _, p := range r.projects {
+		if len(p.relist) > 0 {
+			// neither recorded nor quiet: the next run lists from the same time
+			// again. Without that, a value held then undone here would leave
+			// the forge's edit there, never seen
+			continue
+		}
 		if !p.st.wrote {
 			// a quiet run doesn't grow the entity: the journal says when it
 			// was, and the next lists from then. Not a first pull, which may
@@ -730,14 +752,16 @@ func (ra *readAhead) stop() { ra.cancel() }
 // pullReached pulls a listed forge issue (pullOne) and journals it once
 // pulled, for a run that goes on after this one is cut; same, when the
 // pull wrote nothing, neither to the issue nor to the sync entity: the
-// board held it as listed (bsync.Adopt hands those of a check on).
+// board held it as listed (bsync.Adopt hands those of a check on). One whose
+// edit the push is to write over isn't journaled: until it has, a run that
+// skips it would miss the edit if git-board's own value goes back.
 func (r *run) pullReached(p *project, fi forge.Issue, final bool) error {
 	writes := p.st.writes
 	reached, wrote, err := r.pullOne(p, fi, final)
 	if err != nil {
 		return err
 	}
-	if reached && r.opt.Issue == "" {
+	if reached && r.opt.Issue == "" && !p.older[p.st.links[fi.ID]] {
 		r.j.Reached(p.key, fi.ID, r.now, !wrote && p.st.writes == writes)
 	}
 	return nil
@@ -1091,7 +1115,7 @@ func (r *run) pushTo(p *project) error {
 			if err != nil {
 				return err
 			}
-			if len(pl.pushes()) == 0 {
+			if len(pl.pushes()) == 0 && pl.waits == 0 {
 				continue
 			}
 			got, err := p.f.Issue(r.ctx, forge.Ref{ID: l.ForgeID, Number: l.Number})
@@ -1106,7 +1130,7 @@ func (r *run) pushTo(p *project) error {
 		}
 		_, pushed, _, err := r.reconcile(p, id, fi, p.pull && r.opt.runs(PullChanges), true)
 		switch {
-		case pushed && p.putBack[id]:
+		case pushed && p.putBack[id] && !p.relist[id]:
 			r.report.Restored++
 			r.did(p.key, "restored", id, 0)
 		case pushed:
@@ -1148,6 +1172,11 @@ func (r *run) closeDeleted(p *project, is *Issue, l bsync.LinkData) error {
 		}
 		fi = got
 	}
+	says := writeOf(p, is, WriteClose, "", "", DeletedNote)
+	if !r.may(says) {
+		r.report.Waiting++
+		return nil
+	}
 	var err error
 	if fi.Status != "closed" {
 		err = p.f.SetStatus(r.ctx, fi.Ref(), "closed")
@@ -1166,6 +1195,7 @@ func (r *run) closeDeleted(p *project, is *Issue, l bsync.LinkData) error {
 		return err
 	}
 	r.report.Pushed++
+	r.wrote(says)
 	r.did(p.key, "pushed", is.ID, 0)
 	return record("closed")
 }
@@ -1189,7 +1219,7 @@ func (r *run) virtual(p *project, id string) forge.Issue {
 
 // mayCreate says whether an issue not linked to p goes there, as sync.md's
 // "A new forge issue" says. Its title and body go with it, so their
-// origins count as its create's.
+// origins count as its create's. One Options.May holds counts as waiting.
 func (r *run) mayCreate(p *project, is *Issue) bool {
 	if is.Deleted || p.st.anyLink[is.ID] || p.st.refused[[3]string{is.ID, "issue", ""}] {
 		return false
@@ -1204,8 +1234,18 @@ func (r *run) mayCreate(p *project, is *Issue) bool {
 			}
 		}
 	}
-	return !r.blocked(p, is.ID, is.Origin, is.Changes["title"].Origin, is.Changes["body"].Origin)
+	if r.blocked(p, is.ID, is.Origin, is.Changes["title"].Origin, is.Changes["body"].Origin) {
+		return false
+	}
+	if !r.may(creation(p, is)) {
+		r.report.Waiting++
+		return false
+	}
+	return true
 }
+
+// creation describes the issue's creation on p.
+func creation(p *project, is *Issue) Write { return writeOf(p, is, WriteCreate, "", "", is.Body) }
 
 // sent is what creating the issue on p sends: its title and body in p's
 // form, the body with its marker, and with a header unless its author
@@ -1229,6 +1269,7 @@ func (r *run) create(p *project, is *Issue) error {
 	if err != nil {
 		return err
 	}
+	r.wrote(creation(p, is))
 	ops := append([]kernel.Op{linkOp(is.Author, time.Now().Unix(), is.ID, fi.ID, fi.Number, fi.URL)},
 		createdSeen(is.Author, time.Now().Unix(), is.ID, title, body)...)
 	if err := p.st.write(r.ctx, r.s, p.key, ops); err != nil {

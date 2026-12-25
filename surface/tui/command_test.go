@@ -2,7 +2,10 @@ package tui
 
 import (
 	"io"
+	"os"
+	"os/exec"
 	"slices"
+	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -89,5 +92,43 @@ func TestKeysAnswer(t *testing.T) {
 		if !answers(m) && !answers(open) {
 			t.Errorf("%q does nothing", k)
 		}
+	}
+}
+
+// ": sync" runs the command as it is typed, with no --yes, in the terminal:
+// the question it asks reaches the person, and its answer comes from them.
+// The enter that brings the board back is the next line, not the answer.
+func TestCommandAsksInTheTerminal(t *testing.T) {
+	t.Parallel()
+	m, _ := model(t, map[string][]string{"alpha": nil})
+	var ran []string
+	m.exec = func(args []string) tea.ExecCommand { ran = args; return noCommand{} }
+	m = send(typed(send(m, key(':')), "sync"), enter)
+	if !slices.Equal(ran, []string{"sync"}) {
+		t.Fatalf("ran %q", ran)
+	}
+
+	in, person, err := os.Pipe() // a file, as the terminal is: the command reads it itself
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer in.Close()
+	if _, err := person.WriteString("y\n\n"); err != nil {
+		t.Fatal(err)
+	}
+	person.Close()
+	var out, asked strings.Builder
+	p := &paused{exec.Command("sh", "-c", `printf 'Send? ' >&2; read answer; echo "answered $answer"`)}
+	p.SetStdin(in)
+	p.SetStdout(&out)
+	p.SetStderr(&asked)
+	if err := p.Run(); err != nil {
+		t.Fatal(err)
+	}
+	if asked.String() != "Send? " || !strings.HasPrefix(out.String(), "answered y\n") {
+		t.Errorf("asked %q, said %q", asked.String(), out.String())
+	}
+	if left, _ := io.ReadAll(in); len(left) != 0 {
+		t.Errorf("the enter back to the board was not read: %q", left)
 	}
 }

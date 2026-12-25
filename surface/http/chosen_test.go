@@ -159,7 +159,7 @@ func TestTheChosenSync(t *testing.T) {
 	// One's status, which the pull took from the Project, changed here: a
 	// change the Project takes with send, and not with create
 	want[map[string]any](t, a.do("PATCH", "/api/issues/"+one.Items[0].ID, map[string]any{"labels": map[string]any{"add": []string{"status:done"}, "remove": []string{"status:doing"}}}), 200)
-	if sy := ran(t, a, map[string]any{"scope": "all", "only": []string{"create"}}); sy.State != "done" {
+	if sy := saidYes(t, a, map[string]any{"scope": "all", "only": []string{"create"}}); sy.State != "done" {
 		t.Fatalf("the sync of create: %s %s %+v", sy.State, sy.Error, sy.Steps)
 	}
 	if len(f.All()) != 5 {
@@ -178,7 +178,7 @@ func TestTheChosenSync(t *testing.T) {
 
 	// the changes alone, sent: One's title goes, and Two's, changed on
 	// the forge and not pulled, stays as the forge has it
-	if sy := ran(t, a, map[string]any{"scope": "all", "only": []string{"send"}}); sy.State != "done" {
+	if sy := saidYes(t, a, map[string]any{"scope": "all", "only": []string{"send"}}); sy.State != "done" {
 		t.Fatalf("the sync of send: %s %s %+v", sy.State, sy.Error, sy.Steps)
 	}
 	one1, _ := f.Get("1")
@@ -198,7 +198,7 @@ func TestTheChosenSync(t *testing.T) {
 	// a Project check, then a Project sync, stopped while the Project reads
 	for _, dry := range []bool{true, false} {
 		hold.Store(true)
-		want[Run](t, a.do("POST", "/api/sync", map[string]any{"scope": "all", "dry_run": dry}), 202)
+		want[Run](t, a.do("POST", "/api/sync", map[string]any{"scope": "all", "dry_run": dry, "yes": true}), 202)
 		select {
 		case <-held:
 		case <-time.After(10 * time.Second):

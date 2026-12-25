@@ -2,16 +2,17 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
 	"net/http"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/guilbep/git-board/app"
@@ -33,10 +34,19 @@ type Run struct {
 	Issue     string    `json:"issue,omitempty"` // the one issue it syncs, its full id
 	StartedAt time.Time `json:"started_at"`
 	EndedAt   time.Time `json:"ended_at,omitzero"`
-	State     string    `json:"state"` // running, done, failed, stopped
-	Steps     []Step    `json:"steps"`
-	Tallies   []Tally   `json:"tallies"`
-	Report    *report   `json:"report,omitempty"`
+	State     string    `json:"state"` // running, done, failed, stopped, or asks: nothing written, Sending waits for a yes
+	// Checking: the run is at the look at what it would send, or ended
+	// there. Nothing was written, here or there.
+	Checking bool `json:"checking,omitempty"`
+	// Sending is the summary a person says yes to (app.Sending, with its
+	// words), once the run ended in asks. Kept as sent: the run that
+	// confirms it goes on using the summary itself.
+	Sending json.RawMessage `json:"sending,omitempty"`
+	// Unsent says, a line each, what the run left for the next question.
+	Unsent  []string `json:"unsent,omitempty"`
+	Steps   []Step   `json:"steps"`
+	Tallies []Tally  `json:"tallies"`
+	Report  *report  `json:"report,omitempty"`
 	// Parts are the issues of each part (pull-changes, pull-new, create,
 	// send), every one: a check's lists, which the choice of parts reads.
 	// GET /api/sync answers them; the progress events, the tallies alone.
@@ -226,10 +236,44 @@ type syncReq struct {
 	// changes sent, its copy created where creation is allowed, the forge's
 	// side of it pulled. Nothing of another issue moves.
 	Issue string `json:"issue"`
+	// Confirm is the id of a summary a run ended with (asks): the run it
+	// was made for goes on, and sends what it shows. It goes alone.
+	Confirm string `json:"confirm"`
+	// Yes sends all, with no summary: a script's.
+	Yes bool `json:"yes"`
 }
 
-// startSync starts a run, which goes on after the request: it holds a
-// board of its own until it ends.
+// looks says the run could send, and no one said yes: it looks at what it
+// would send first. A check writes nothing, and a pull sends nothing.
+func (r syncReq) looks(only []app.Part) bool {
+	return !r.DryRun && !r.Yes && r.Way != string(app.WayPull) && (only == nil || app.ReceivesOnly(only) != nil)
+}
+
+// asked is a summary that waits for a yes, and the run it was made for.
+type asked struct {
+	sending *app.Sending
+	req     syncReq
+	board   *app.Board // the one it looked at: opened again, by another file or datastore, the summary no longer holds
+}
+
+// maxAsked is how many summaries wait at most: a page that never answers
+// leaves one, and the oldest goes.
+const maxAsked = 8
+
+// askedAt is where the summary of id waits, -1 for none. runMu is held.
+func (s *Server) askedAt(id string, b *app.Board) int {
+	return slices.IndexFunc(s.asked, func(a asked) bool { return a.sending.ID == id && a.board == b })
+}
+
+// errAsk refuses a confirm whose summary isn't there: used once already,
+// pushed out by newer ones, or of a server or a board opened again since.
+func errAsk() error {
+	return &coded{code: "ask", status: http.StatusConflict, err: errors.New("this summary no longer holds, and nothing was sent: look again at what the sync sends")}
+}
+
+// errWaits ends a run that looked, and waits for a yes.
+var errWaits = errors.New("the run waits for a yes")
+
 // stopSync is DELETE /api/sync: this server's run stops at its next
 // step. What a sync wrote stays, and the next run goes on from its journal;
 // a check wrote nothing. A run of the CLI's or another server's is not
@@ -260,7 +304,25 @@ func (s *Server) endSyncs() {
 	s.syncs.Wait()
 }
 
+// startSync starts a run, which goes on after the request: it holds a
+// board of its own until it ends. A run that could send looks first, and
+// ends in asks when it would (looks); confirm starts it again, once.
 func (s *Server) startSync(ctx context.Context, r syncReq) (Reply, error) {
+	confirm := r.Confirm
+	if confirm != "" {
+		if r.Confirm = ""; !reflect.DeepEqual(r, syncReq{}) {
+			return Reply{}, invalid("confirm", errors.New("confirm goes alone: it runs the sync its summary was made for"))
+		}
+		s.runMu.Lock()
+		i := s.askedAt(confirm, board(ctx))
+		if i >= 0 {
+			r = s.asked[i].req
+		}
+		s.runMu.Unlock()
+		if i < 0 {
+			return Reply{}, errAsk()
+		}
+	}
 	if r.Scope == "" {
 		r.Scope = "forges"
 	}
@@ -272,12 +334,17 @@ func (s *Server) startSync(ctx context.Context, r syncReq) (Reply, error) {
 		return Reply{}, invalid("scope", fmt.Errorf("scope %q: forges or all", r.Scope))
 	case r.Way != "sync" && r.Way != "pull" && r.Way != "push":
 		return Reply{}, invalid("way", fmt.Errorf("way %q: both (or sync), pull or push", r.Way))
-	case r.Scope == "all" && r.Way != "sync":
-		return Reply{}, invalid("way", errors.New("a whole sync goes both ways: --only chooses its parts"))
+	case r.Scope == "all" && r.Way == "push":
+		return Reply{}, invalid("way", errors.New("a whole sync goes both ways, or only receives (pull): only chooses its parts"))
 	}
 	only, err := app.ParseParts(r.Only)
 	if err != nil {
 		return Reply{}, invalid("only", err)
+	}
+	if r.Scope == "all" && r.Way == string(app.WayPull) {
+		if err := app.ReceivesOnly(only); err != nil {
+			return Reply{}, invalid("only", err)
+		}
 	}
 	if r.Issue != "" {
 		if r.Scope != "forges" {
@@ -295,6 +362,17 @@ func (s *Server) startSync(ctx context.Context, r syncReq) (Reply, error) {
 	if board(ctx).Syncing() { // this server's run, the CLI's, or another server's
 		return Reply{}, &app.Error{Class: app.Busy, Err: errors.New("a sync runs: try again once it ends")}
 	}
+	// the board it runs on is the one its summary is of: one opened again
+	// just now gets a new question
+	h, started := s.boards.get(), false
+	defer func() {
+		if !started {
+			s.boards.release(h)
+		}
+	}()
+	if confirm != "" && h.b != board(ctx) {
+		return Reply{}, errAsk()
+	}
 	s.runMu.Lock()
 	if s.syncsEnded {
 		s.runMu.Unlock()
@@ -305,29 +383,45 @@ func (s *Server) startSync(ctx context.Context, r syncReq) (Reply, error) {
 		return Reply{}, &app.Error{Class: app.Busy, Err: errors.New("a sync runs: try again once it ends")}
 	}
 
+	var sending *app.Sending
+	if confirm != "" { // taken here, where one run starts: two yeses send once
+		i := s.askedAt(confirm, board(ctx))
+		if i < 0 {
+			s.runMu.Unlock()
+			return Reply{}, errAsk()
+		}
+		sending = s.asked[i].sending
+		s.asked = slices.Delete(s.asked, i, i+1)
+	}
+
 	s.syncs.Add(1)
 	s.runs++
 	// the run's context: the server's, not the request's (it answered), cut
 	// by DELETE /api/sync
 	runCtx, stop := context.WithCancel(context.WithValue(s.base, logKey{}, s.log))
-	run := &Run{ID: strconv.Itoa(s.runs), Scope: r.Scope, Way: r.Way, DryRun: r.DryRun, Only: nonNil(r.Only), Issue: r.Issue, StartedAt: time.Now(), State: "running",
+	run := &Run{ID: strconv.Itoa(s.runs), Scope: r.Scope, Way: r.Way, DryRun: r.DryRun, Only: nonNil(r.Only), Issue: r.Issue, StartedAt: time.Now(), State: "running", Checking: sending == nil && r.looks(only),
 		Steps: []Step{}, Tallies: []Tally{}, Parts: map[string][]Step{}, stop: stop}
 	s.run = run
-	started := *run // the reply's: the run's own goes on changing as it runs
+	started = true
+	reply := *run // the reply's: the run's own goes on changing as it runs
 	s.runMu.Unlock()
 
-	h := s.boards.get()
 	by := clientOf(ctx)
-	asked := ctx // its trace: the run's spans are the request's, after it answered
+	from := ctx // its trace: the run's spans are the request's, after it answered
 	go func() {
 		defer s.syncs.Done()
 		defer s.boards.release(h)
 		defer stop()
 		ctx := context.WithValue(runCtx, clientKey{}, by)
-		ctx, end := obs.Start(obs.Carry(ctx, asked), "sync run", obs.String("scope", run.Scope), obs.String("way", run.Way), obs.Bool("dry_run", run.DryRun))
+		ctx, end := obs.Start(obs.Carry(ctx, from), "sync run", obs.String("scope", run.Scope), obs.String("way", run.Way), obs.Bool("dry_run", run.DryRun))
 		s.log.Info("sync started", "run", run.ID, "scope", run.Scope, "way", run.Way, "dry_run", run.DryRun)
-		rep, err := s.runSync(ctx, h.b, run, r, only)
-		end(err)
+		rep, sending, err := s.runSync(ctx, h.b, run, r, only, sending)
+		waits := errors.Is(err, errWaits)
+		if waits {
+			end(nil)
+		} else {
+			end(err)
+		}
 		s.runMu.Lock()
 		run.EndedAt, run.State = time.Now(), "done"
 		if rep != nil {
@@ -340,12 +434,25 @@ func (s *Server) startSync(ctx context.Context, r syncReq) (Reply, error) {
 		switch {
 		case stopped:
 			run.State = "stopped"
+		case waits:
+			run.State = "asks"
+			run.Sending, _ = json.Marshal(sendingRes{sending, sending.Words()}) // plain fields: it can't fail
+			if s.asked = append(s.asked, asked{sending, r, h.b}); len(s.asked) > maxAsked {
+				s.asked = slices.Delete(s.asked, 0, len(s.asked)-maxAsked)
+			}
 		case err != nil:
 			run.State, run.Error = "failed", app.NoCredentials(err.Error())
 		}
+		if !run.Checking {
+			run.Unsent = unsent(run, sending)
+		}
 		s.runMu.Unlock()
-		s.pulls.Stale() // the branches and the forge moved: each PR is read again
-		if stopped {
+		if !waits {
+			s.pulls.Stale() // the branches and the forge moved: each PR is read again
+		}
+		if waits {
+			s.log.Info("sync waits for a yes", "run", run.ID, "took", run.EndedAt.Sub(run.StartedAt).Round(time.Millisecond))
+		} else if stopped {
 			s.log.Info("sync stopped", "run", run.ID, "took", run.EndedAt.Sub(run.StartedAt).Round(time.Millisecond))
 		} else if err != nil {
 			s.log.Error("sync failed", "run", run.ID, "code", app.Code(err), "error", run.Error)
@@ -355,7 +462,7 @@ func (s *Server) startSync(ctx context.Context, r syncReq) (Reply, error) {
 		s.publish(ctx, Event{Kind: "sync", ID: run.ID, By: by})
 	}()
 	s.publish(ctx, Event{Kind: "sync", ID: run.ID, By: by})
-	return Reply{Status: http.StatusAccepted, Body: &started}, nil
+	return Reply{Status: http.StatusAccepted, Body: &reply}, nil
 }
 
 // progressEvery is how often a run's counts and tallies are told: a page
@@ -405,55 +512,131 @@ func (s *Server) step(ctx context.Context, run *Run, st Step) {
 	s.publish(ctx, e)
 }
 
-func (s *Server) runSync(ctx context.Context, b *app.Board, run *Run, r syncReq, only []app.Part) (*report, error) {
-	var mu sync.Mutex
-	var rep *report
-	see := func(e app.SyncEvent) {
-		if e.What == "held" || e.What == "kept" { // how many: the creations a check counts, left for consent, or the issues kept off
-			e.Line = e.Text(r.DryRun, "")
+// sendingRes is a summary on the wire: what a run sends, and the same in
+// words, those of the command line.
+type sendingRes struct {
+	*app.Sending
+	Words app.SendingWords `json:"words"`
+}
+
+// unsent says what a run that ended left for the next question. The forges
+// it left out are in its steps already.
+func unsent(run *Run, sending *app.Sending) []string {
+	var left []app.SendingLeft
+	for _, st := range run.Steps {
+		if st.What == "left" {
+			left = append(left, app.SendingLeft{Name: st.Forge, Why: st.Line})
 		}
-		s.step(ctx, run, Step{Forge: e.Forge, Way: e.Way, What: e.What, Issue: e.Issue, Line: e.Line, Done: e.Done, Total: e.Total,
-			Part: string(e.Part), Title: e.Name})
 	}
-	forges := func(ctx context.Context, tables []forge.Table) error {
-		fs, err := b.OpenForges(ctx, tables)
-		if err != nil {
-			return err
-		}
-		got, err := b.SyncForges(ctx, app.Way(r.Way), app.ForgeRun{Forges: fs, AllowCreate: r.AllowCreate, DryRun: r.DryRun, Only: only, Issue: r.Issue, See: see})
-		mu.Lock()
-		rep = &report{Created: got.Created, Updated: got.Updated, Unchanged: got.Unchanged, Posted: got.Posted, Pushed: got.Pushed, Restored: got.Restored}
-		mu.Unlock()
-		return err
-	}
-	say := func(line string) { s.step(ctx, run, Step{What: "note", Line: line}) }
-	tables, err := b.Forges(ctx, say)
+	return app.EndWords(sending, left)[len(left):]
+}
+
+// runSync is the run r. With no summary, one that looks says what it would
+// send first: with something to send it answers the summary and errWaits;
+// with nothing it goes on, and what is new since waits.
+func (s *Server) runSync(ctx context.Context, b *app.Board, run *Run, r syncReq, only []app.Part, sending *app.Sending) (*report, *app.Sending, error) {
+	tables, err := b.Forges(ctx, func(line string) { s.step(ctx, run, Step{What: "note", Line: line}) })
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if len(r.Forges) > 0 {
 		tables = slices.DeleteFunc(tables, func(t forge.Table) bool { return !slices.Contains(r.Forges, t.Name) })
 		if len(tables) == 0 {
-			return nil, errUsage(fmt.Errorf("no forge named %v", r.Forges))
+			return nil, nil, errUsage(fmt.Errorf("no forge named %v", r.Forges))
 		}
 	}
-	if r.Scope == "forges" {
-		if len(tables) == 0 {
-			return nil, errUsage(errors.New("no forge: name one in .git-board.toml [forges], or add a remote on one"))
-		}
-		return rep, forges(ctx, tables)
+	if r.Scope == "forges" && len(tables) == 0 {
+		return nil, nil, errUsage(errors.New("no forge: name one in .git-board.toml [forges], or add a remote on one"))
 	}
-	// the Project's check or run is the one its page shows, and fits from
-	w := app.Whole{Remote: cmpString(r.Remote, "origin"), DryRun: r.DryRun, Only: only, Project: s.project.keep, Step: func(name, state, note string) {
-		s.step(ctx, run, Step{Name: name, State: state, Line: note})
+	job := syncJob{s: s, b: b, run: run, req: r, only: only, tables: tables, sending: sending}
+	if sending == nil && r.looks(only) {
+		if r.Scope == "forges" || b.MaySend(job.whole(ctx)) {
+			job.sending = app.NewSending()
+			look := job
+			look.req.DryRun = true
+			if _, err := look.do(ctx); err != nil {
+				return nil, nil, fmt.Errorf("nothing written: %w", err)
+			}
+			if err := ctx.Err(); err != nil { // stopped at its very end: no question
+				return nil, nil, err
+			}
+			if !job.sending.Nothing() {
+				return nil, job.sending, errWaits
+			}
+		}
+		s.runMu.Lock()
+		run.Checking = false
+		s.runMu.Unlock()
+		s.publish(ctx, Event{Kind: "sync", ID: run.ID, By: clientOf(ctx)})
+	}
+	rep, err := job.do(ctx)
+	return rep, job.sending, err
+}
+
+// syncJob is a run on its forges: what it does, or with DryRun says it
+// would do.
+type syncJob struct {
+	s       *Server
+	b       *app.Board
+	run     *Run
+	req     syncReq
+	only    []app.Part
+	tables  []forge.Table
+	sending *app.Sending
+	rep     *report
+}
+
+// step tells a step of the job. Of a look, only how far it is: its summary
+// says the rest.
+func (j *syncJob) step(ctx context.Context, st Step) {
+	if j.looking() && st.What != "progress" {
+		return
+	}
+	j.s.step(ctx, j.run, st)
+}
+
+// looking: a look, not a check someone asked for.
+func (j *syncJob) looking() bool { return j.sending != nil && j.req.DryRun }
+
+// whole is the job as a whole sync.
+func (j *syncJob) whole(ctx context.Context) app.Whole {
+	w := app.Whole{Remote: cmpString(j.req.Remote, "origin"), DryRun: j.req.DryRun, Only: j.only, Receive: j.req.Way == string(app.WayPull), Sending: j.sending, Step: func(name, state, note string) {
+		j.step(ctx, Step{Name: name, State: state, Line: note})
 	}}
-	if slices.ContainsFunc(tables, func(t forge.Table) bool { return t.Sync }) {
-		w.Forges = func(ctx context.Context) error { return forges(ctx, tables) }
+	if !j.looking() { // the Project's check or run is the one its page shows, and fits from
+		w.Project = j.s.project.keep
 	}
-	err = b.SyncWhole(ctx, w)
-	mu.Lock()
-	defer mu.Unlock()
-	return rep, err
+	if slices.ContainsFunc(j.tables, func(t forge.Table) bool { return t.Sync }) {
+		w.Forges = j.forges
+	}
+	return w
+}
+
+// forges is the job's forge run.
+func (j *syncJob) forges(ctx context.Context) error {
+	see := func(e app.SyncEvent) {
+		if e.What == "held" || e.What == "kept" { // how many: the creations a check counts, left for consent, or the issues kept off
+			e.Line = e.Text(j.req.DryRun, "")
+		}
+		j.step(ctx, Step{Forge: e.Forge, Way: e.Way, What: e.What, Issue: e.Issue, Line: e.Line, Done: e.Done, Total: e.Total,
+			Part: string(e.Part), Title: e.Name})
+	}
+	fs, err := j.b.OpenForges(ctx, j.tables)
+	if err != nil {
+		return err
+	}
+	got, err := j.b.SyncForges(ctx, app.Way(j.req.Way), app.ForgeRun{Forges: fs, AllowCreate: j.req.AllowCreate, DryRun: j.req.DryRun, Only: j.only, Issue: j.req.Issue, Sending: j.sending, See: see})
+	j.rep = &report{Created: got.Created, Updated: got.Updated, Unchanged: got.Unchanged, Posted: got.Posted, Pushed: got.Pushed, Restored: got.Restored}
+	return err
+}
+
+func (j *syncJob) do(ctx context.Context) (*report, error) {
+	if j.req.Scope == "forges" {
+		err := j.forges(ctx) // it sets the report
+		return j.rep, err
+	}
+	err := j.b.SyncWhole(ctx, j.whole(ctx))
+	return j.rep, err
 }
 
 // remoteReq: quiet is the page's fetch on open (GB-42): a bounded look

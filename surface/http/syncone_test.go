@@ -78,8 +78,10 @@ func TestSyncOneIssue(t *testing.T) {
 	}
 
 	// the run of One sends One's comment, and nothing of Two
-	want[Run](t, a.do("POST", "/api/sync", map[string]any{"scope": "forges", "way": "push", "issue": one[:8]}), 202)
-	r := ended()
+	r := saidYes(t, a, map[string]any{"scope": "forges", "way": "push", "issue": one[:8]})
+	if r.Issue != one {
+		t.Fatalf("the confirmed run's issue = %q, want %q", r.Issue, one)
+	}
 	sent := writes()[before:]
 	if r.State != "done" || r.Report == nil || r.Report.Pushed != 1 || len(sent) != 1 || sent[0].Op != "create-comment" {
 		t.Fatalf("the run of One: %+v, writes %+v", r, sent)

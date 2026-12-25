@@ -33,7 +33,7 @@ test('a found forge whose token GitHub refuses: still listed, the pill, no sync'
   await expect(pill).toHaveText('GitHub: log in');
   await expect(pill).toHaveCSS('font-weight', '700');
   await page.locator('.sy-run').getByRole('button', { name: 'Sync', exact: true }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Sync', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Send these changes?' })).toHaveCount(0); // it stops before any look
   await expect(page.getByTestId('login-block')).toContainText('GitHub refused your token');
   // the server's side: no run, the login refused, the forge the remote's
   const st = await (await request.get(`${refused}/api/sync`)).json();

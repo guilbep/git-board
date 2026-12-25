@@ -44,7 +44,7 @@ async function parent() {
   const ports = Array.from({ length: workers }, (_, i) => port + 20 * i);
   // the fake GitHub, shared: the binary has its URL built in. A set's
   // GITHUB_TOKEN says whose repository and pull requests a request is about
-  const sets = new Map(ports.flatMap((p) => [[tokenOf(p), { work: dirOf(p), pulls: [] }], [tokenOf(p + 10), { work: dirOf(p), repo: 'verify', merges: true, pulls: [] }]]));
+  const sets = new Map(ports.flatMap((p) => [[tokenOf(p), { work: dirOf(p), pulls: [] }], [tokenOf(p + 10), { work: dirOf(p), repo: 'verify', merges: true, pulls: [] }], [tokenOf(p + 4), { work: dirOf(p), pulls: [], issues: [] }]]));
   const github = fakeGitHub((req) => sets.get((req.headers.authorization ?? '').split(' ').pop()));
   const api = `http://127.0.0.1:${port + 1}`;
   await new Promise((ok) => github.listen(port + 1, '127.0.0.1', ok));
@@ -126,6 +126,18 @@ function fakeGitHub(of) {
         const p = { number: s.pulls.length + 1, state: 'OPEN', title: json.title, body: json.body, base: json.base, head: json.head, sha };
         s.pulls.push(p);
         return res.end(JSON.stringify({ number: p.number, html_url: `https://github.com/o/r/pull/${p.number}` }));
+      }
+      // the found board's token (sendask.spec.ts): o/r takes issues, and keeps them
+      if (s?.issues) {
+        if (url === '/user') return res.end('{"id":9,"login":"e2e"}');
+        if (url === '/repos/o/r/releases') return res.end('[]');
+        if (url === '/repos/o/r/issues' && req.method === 'GET') return res.end(JSON.stringify(s.issues));
+        if (url === '/repos/o/r/issues' && req.method === 'POST') {
+          const n = s.issues.length + 1;
+          const at = new Date().toISOString();
+          s.issues.push({ id: n, node_id: `I_${n}`, number: n, title: json.title, body: json.body, state: 'open', html_url: `https://github.com/o/r/issues/${n}`, user: { id: 9, login: 'e2e' }, labels: [], assignees: [], comments: 0, created_at: at, updated_at: at });
+          return res.writeHead(201).end(JSON.stringify(s.issues[n - 1]));
+        }
       }
       const pm = /^\/repos\/o\/r\/pulls\/(\d+)(\/merge)?$/.exec(url);
       const pull = pm ? s?.pulls[Number(pm[1]) - 1] : undefined;
@@ -282,7 +294,7 @@ async function set() {
   const foundToml = '[fields.status]\nsingle = true\noptions = ["todo", "done"]\n';
   repo(join(work, 'found'), 'git@github.com:o/r.git', foundToml);
   repo(join(work, 'refused'), 'git@github.com:o/r.git', foundToml);
-  await Promise.all([serve(join(work, 'found'), port + 4), serve(join(work, 'refused'), port + 8, { GITHUB_TOKEN: 'e2e-refused' })]);
+  await Promise.all([serve(join(work, 'found'), port + 4, { GITHUB_TOKEN: tokenOf(port + 4) }), serve(join(work, 'refused'), port + 8, { GITHUB_TOKEN: 'e2e-refused' })]);
   await Promise.all([
     serve(join(work, 'markdown'), port + 5, {
       ACCESS_KEY_ID: 'e2e', ACCESS_KEY_SECRET: 'e2e-secret', BUCKET_NAME: 'e2e', UPLOADS_ENDPOINT: `http://127.0.0.1:${port + 2}`,

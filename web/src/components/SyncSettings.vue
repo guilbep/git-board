@@ -8,8 +8,9 @@
      (progress events). Check is the whole sync's dry run, the forges and
      the Project in one report, with what the file lacks for the Project;
      it counts each part, and the person picks the parts Sync runs
-     (docs/prd/config-fit.md, Part 2). Sync is confirmed first, with "allow
-     creating" for creations a forge holds. #/settings/sync?add=1 opens
+     (docs/prd/config-fit.md, Part 2). A Sync that sends says what and
+     who can read it, and asks first (SendDialog.vue), with "allow creating"
+     for creations a forge holds. #/settings/sync?add=1 opens
      "Add a forge", for one no remote names. Start over settles a board
      started over on one side with origin (POST
      /api/remotes/origin/start-over): take origin's, give it this
@@ -111,9 +112,9 @@
 
     <div class="sy-run">
       <button type="button" class="epfl-btn epfl-btn-secondary" :disabled="!st || starting || running" @click="start({ scope: 'all', dry_run: true, remote, allow_create: allowCreate })">{{ running && run?.dry_run ? 'Checking…' : 'Check' }}</button>
-      <button type="button" class="epfl-btn epfl-btn-primary" :disabled="!st || starting || running || only?.length === 0" @click="confirming = true">{{ running && !run?.dry_run ? 'Syncing…' : 'Sync' }}</button>
+      <button type="button" class="epfl-btn epfl-btn-primary" :disabled="!st || starting || running || only?.length === 0" @click="runReal">{{ running && !run?.dry_run ? (run?.checking ? lookingWords : 'Syncing…') : 'Sync' }}</button>
       <button v-if="running" type="button" class="epfl-btn epfl-btn-secondary" :disabled="stopping" @click="stop">{{ stopping ? 'Stopping…' : 'Stop' }}</button>
-      <span class="sy-note">Check says what Sync would do with the forges and the Project, part by part, and writes nothing. Sync pulls, syncs the forges and the Project, and pushes.</span>
+      <span class="sy-note">Check says what Sync would do with the forges and the Project, part by part, and writes nothing. Sync pulls, syncs the forges and the Project, and pushes. Before it sends to a forge or the Project, it says what, and asks.</span>
     </div>
     <label class="sy-check"><input v-model="allowCreate" type="checkbox" /> Create issues on a forge never synced with, or 50 or more at once (a forge may email everyone watching it, once per issue)</label>
     <p v-if="startError" class="epfl-alert epfl-alert-danger" role="alert"><b>Not started.</b> {{ startError }}</p>
@@ -128,12 +129,13 @@
     <section v-if="run" class="sy-report" aria-labelledby="sy-report">
       <div class="sy-report-head">
         <h3 id="sy-report" class="h5">{{ reportTitle }}</h3>
-        <span class="gb-hint">{{ run.dry_run ? 'A check: nothing was written.' : running ? 'Changes you make meanwhile are saved as you make them. It goes on if you leave this page.' : '' }}</span>
+        <span class="gb-hint">{{ run.dry_run ? 'A check: nothing was written.' : run.state === 'asks' ? 'Nothing was written. Sync looks again, and asks.' : running && run.checking ? 'Nothing is written yet. It asks before it sends.' : running ? 'Changes you make meanwhile are saved as you make them. It goes on if you leave this page.' : '' }}</span>
       </div>
       <SyncProgress v-if="running" :run="run" />
       <p v-if="run.state === 'failed'" class="epfl-alert epfl-alert-danger" role="alert"><b>{{ run.dry_run ? 'The check' : 'The sync' }} stopped.</b> {{ forPage(run.error ?? '') }}</p>
-      <p v-else-if="run.state === 'stopped'" class="gb-hint" role="status">{{ run.dry_run ? 'Stopped. Nothing was written.' : 'Stopped. What it wrote stays; the next sync goes on from there.' }}</p>
+      <p v-else-if="run.state === 'stopped'" class="gb-hint" role="status">{{ run.dry_run || run.checking ? 'Stopped. Nothing was written.' : 'Stopped. What it wrote stays; the next sync goes on from there.' }}</p>
       <p v-else-if="run.report" class="gb-hint">{{ reportWords(run.report) }}</p>
+      <p v-for="l in run.unsent ?? []" :key="l" class="epfl-alert epfl-alert-warning" data-testid="unsent">{{ forPage(l) }}.</p>
       <SyncParts v-if="wholeCheck" v-model="parts" :run="run" :disabled="starting" />
       <div v-for="g in groups" :key="g.forge" class="sy-forge">
         <h4 class="h6">{{ g.forge || 'The run' }}</h4>
@@ -210,28 +212,7 @@
       </section>
     </GbDialog>
 
-    <GbDialog v-model="confirming">
-      <section class="gb-dialog" role="dialog" aria-modal="true" aria-labelledby="sy-confirm-title">
-        <header class="gb-dialog-head">
-          <h2 id="sy-confirm-title" class="h5">Sync now?</h2>
-          <button type="button" class="gb-icon-btn" aria-label="Cancel" @click="confirming = false"><GbIcon name="close" /></button>
-        </header>
-        <div class="gb-dialog-body">
-          <ul class="gb-plain-list">
-            <li><span><b>git pull from {{ remote }}</b>{{ kept ? `: skipped, ${kept}` : '' }}</span></li>
-            <li v-for="f in forges.filter((x) => x.sync)" :key="f.name"><span><b>{{ f.name }}</b>: {{ wayWords(f.way) }}</span></li>
-            <li v-if="only"><span><b>Only</b>: {{ only.join(', ') }}. The other parts are left for the next sync.</span></li>
-            <li><span><b>git push to {{ remote }}</b>{{ kept ? `: skipped, ${kept}` : '' }}</span></li>
-          </ul>
-          <p class="gb-hint">{{ allowCreate ? 'Issues are created on a forge never synced with, or 50 or more at once.' : 'No issue is created on a forge never synced with, nor 50 or more at once: tick “Create issues” first.' }} A failed pull stops the sync; a forge that fails is told, and the push still runs. It goes on if you leave this page.</p>
-        </div>
-        <footer class="gb-dialog-foot">
-          <span class="gb-grow" />
-          <button type="button" class="epfl-btn epfl-btn-secondary" @click="confirming = false">Cancel</button>
-          <button type="button" class="epfl-btn epfl-btn-primary" :disabled="starting" @click="runReal">Sync</button>
-        </footer>
-      </section>
-    </GbDialog>
+    <SendDialog :asks="asks" />
 
     <ForgeTokens :key="forges.map((f) => f.name).join(',')" @changed="reload" />
 
@@ -247,13 +228,15 @@ import LoginFix from '@/components/LoginFix.vue';
 import { blockingLogin, blockWords } from '@/logins';
 import type { BadLogin } from '@/api';
 import { useRoute, useRouter } from 'vue-router';
-import { ApiError, forPage, message, patchConfig, publishLabel, remoteAction, startSync, type StartOverReport, type SyncPart, type SyncRequest, type SyncStatus } from '@/api';
+import { ApiError, forPage, message, patchConfig, publishLabel, remoteAction, type StartOverReport, type SyncPart, type SyncRequest, type SyncRun, type SyncStatus } from '@/api';
+import { useAsks } from '@/asks';
 import { configModel, loadConfigModel, takeFile } from '@/configmodel';
 import { keptIn, needsGit } from '@/datastore';
 import { placesSummary } from '@/fieldplaces';
 import { datastore, loadDatastore } from '@/kept';
 import { onLive } from '@/live';
 import { setForgeWay, addRemote, startOver, stopSync, type ForgeWay } from '@/api/sync';
+import { lookingWords } from '@/sending';
 import { loadSync, noteRemote, syncStatus, waiting } from '@/sync';
 import { onlyOf, reportWords, remoteWords, startOverWords, stepWords, syncParts, tallyGroups, tallyWords } from '@/ways';
 import { boardState, loadMe } from '@/me';
@@ -264,6 +247,7 @@ import GbIcon from '@/components/GbIcon.vue';
 import SyncProgress from '@/components/SyncProgress.vue';
 import SyncParts from '@/components/SyncParts.vue';
 import ProjectPanel from '@/components/ProjectPanel.vue';
+import SendDialog from '@/components/SendDialog.vue';
 
 // changed: the sync as it stands, for the menu's line
 const emit = defineEmits<{ changed: [st: SyncStatus] }>();
@@ -296,7 +280,6 @@ const startError = ref('');
 const busy = ref(''); // a forge being switched or removed
 const rowBusy = ref(''); // "origin fetch"
 const starting = ref(false);
-const confirming = ref(false);
 const confirmingRemove = ref('');
 const allowCreate = ref(false);
 const remoteLine = ref<Record<string, string>>({});
@@ -338,7 +321,8 @@ const remoteActs = [
 const reportTitle = computed(() => {
   const r = run.value!;
   const what = r.dry_run ? 'The check' : r.scope === 'all' ? 'The sync' : 'The forges’ sync';
-  if (r.state === 'running') return `${what}: so far`;
+  if (r.state === 'asks') return `${what} waits for a yes`;
+  if (r.state === 'running') return r.checking ? `${what}: before it sends` : `${what}: so far`;
   return `${what} ${r.state === 'failed' ? 'failed' : r.state === 'stopped' ? 'stopped' : 'finished'} ${new Date(r.ended_at ?? r.started_at).toLocaleString()}`;
 });
 
@@ -407,9 +391,7 @@ async function setPublishPrivate(on: boolean) {
 }
 const remove = (name: string) => writeForge(name, null);
 
-// the way of a mirror, in words, and set: push only sends, read only takes
-const wayWords = (way: string) => ({ push: 'push only, a backup', pull: 'read only', both: 'both ways' })[way] ?? way;
-
+// the way of a mirror: push only sends, read only takes
 async function setWay(name: string, way: ForgeWay) {
   busy.value = name;
   error.value = '';
@@ -437,6 +419,15 @@ watch(
   },
 );
 
+// a run that sends asks first: the question opens at the end of this
+// page's own run, and its answer starts the run
+const asks = useAsks((r) => void took(r));
+watch(run, (r) => r && asks.ended(r));
+async function took(r: SyncRun) {
+  if (st.value) st.value = { ...st.value, run: r };
+  await loadSync(); // a short run can end before this answer
+}
+
 // a run started: its buttons wait for the status (st), which holds the run
 async function start(r: SyncRequest) {
   startError.value = '';
@@ -448,7 +439,7 @@ async function start(r: SyncRequest) {
   starting.value = true;
   try {
     if (r.dry_run) parts.value = syncParts.map((p) => p.id); // a new check, every part ticked
-    if (st.value) st.value = { ...st.value, run: await startSync(r) };
+    await took(await asks.start(r));
   } catch (e) {
     startError.value = message(e);
     // the server knew a bad login the page did not yet: the box says it
@@ -483,7 +474,6 @@ const parts = ref<SyncPart[]>(syncParts.map((p) => p.id));
 const wholeCheck = computed(() => run.value?.scope === 'all' && run.value.dry_run && run.value.state === 'done');
 const only = computed(() => (wholeCheck.value ? onlyOf(parts.value) : undefined));
 async function runReal() {
-  confirming.value = false;
   await start({ scope: 'all', remote, allow_create: allowCreate.value, ...(only.value ? { only: only.value } : {}) });
 }
 

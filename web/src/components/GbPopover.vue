@@ -71,6 +71,9 @@ function fit() {
 let watcher: ResizeObserver | undefined;
 
 function outside(e: PointerEvent) {
+  // a click in the dialog its own button opened (what a sync sends) leaves
+  // it open; one in any other dialog closes it
+  if (e.target instanceof Element && e.target.closest('dialog')?.querySelector('[data-over-popover]')) return;
   if (root.value && e.target instanceof Node && !root.value.contains(e.target)) close(false);
 }
 async function show() {
