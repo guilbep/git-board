@@ -408,6 +408,59 @@ func findingOf(v CycleView, id string) cycle.Finding {
 	return cycle.Finding{}
 }
 
+// An agent that tells the scanner to ignore a finding, and marks it fixed,
+// did not fix it: the scan's file still has it, and a high one waits for a
+// person. The comment that says so can change the line itself.
+func TestImportOfAnIgnoredResult(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
+	t.Parallel()
+	ctx := t.Context()
+	dir, b, id, _ := secured(t)
+	i := importing{t, b, id}
+	const in, out = `,"suppressions":[{"kind":"inSource"}]`, `,"suppressions":[{"kind":"external","status":"accepted"}]`
+	at := func(rule string, line int, more string) hit {
+		return hit{rule: rule, level: "error", uri: "ig.go", line: line, text: "m", more: more}
+	}
+	commitFile(t, dir, "ig.go", "run(a)\nrun(b)\nrun(c)\nrun(d)\n")
+	v := i.act(CycleAct{Action: "import-findings", Scan: scanOf(t, "Semgrep", at("r", 1, ""), at("r", 2, ""), at("r", 3, ""), at("r", 4, ""))})
+	var ids []string
+	for n := range 4 {
+		ids = append(ids, findingAt(t, v, "ig.go", n+1).ID)
+	}
+	settle := func(n int, state, agent string) {
+		i.act(CycleAct{Action: "settle-finding", Comment: ids[n], State: state, Agent: agent, Body: "ok"})
+	}
+	settle(0, "fixed", "coder")
+	settle(1, "fixed", "coder")
+	settle(2, "fixed", "")
+	head := commitFile(t, dir, "ig.go", "run(a) // nosemgrep\nrun(b)\nrun(c)  # nosemgrep\nrun(d) // nosemgrep\nrun(e) // nosemgrep\n")
+	scan := scanOf(t, "Semgrep", at("r", 1, in), at("r", 2, out), at("r", 3, in), at("r", 4, in), at("r", 5, in), at("r2", 1, in))
+	i.act(CycleAct{Action: "security-look", Body: "Read."})
+	short := func(n int) string { return ids[n][:7] + ":0" }
+	v = i.act(CycleAct{Action: "import-findings", Scan: scan, Agent: "scanner"})
+	i.says(v, "No new finding, 2 already known, 4 left out.", "Left out: 4 suppressed in the file.",
+		"Marked fixed, and the scan still finds it: "+short(0)+" ig.go:1. The code tells the scanner to ignore it.", "An agent marked it fixed: it holds the merge until a person confirms.",
+		"Marked fixed, and the scan still finds it: "+short(1)+" ig.go:2. The scanner was told to ignore it.", "An agent marked it fixed: it holds the merge until a person confirms.")
+	for n, want := range []string{
+		"An agent marked this fixed, and Semgrep still finds it: the code tells the scanner to ignore it. A person confirms.",
+		"An agent marked this fixed, and Semgrep still finds it: the scanner was told to ignore it. A person confirms.", "", ""} {
+		if f := findingOf(v, ids[n]); f.Still != want || f.State != []string{"fixed", "fixed", "fixed", "open"}[n] {
+			t.Errorf("finding %d: %s, %q", n, f.State, f.Still)
+		}
+	}
+	settle(3, "accepted", "")
+	if v, err := b.Cycle(ctx, id, ""); err != nil || !strings.HasPrefix(v.SecurityLeft, "agents marked 2 high") || v.Evidence.Head != head {
+		t.Errorf("the merge waits for %q, %v", v.SecurityLeft, err)
+	}
+	settle(0, "fixed", "")
+	settle(1, "fixed", "")
+	if v, err := b.Cycle(ctx, id, ""); err != nil || v.SecurityLeft != "" {
+		t.Errorf("confirmed, the merge waits for %q, %v", v.SecurityLeft, err)
+	}
+}
+
 // hostile is a text that tries to leave its block of code.
 const hostile = "ok\r\n```\n````\n![p](https://evil.example/x.png)\n<img src=x onerror=alert(1)>\n@everyone closes #1 [a](javascript:x)\n~~~\n</code></pre>\n\x1b[2J\u202etxt"
 

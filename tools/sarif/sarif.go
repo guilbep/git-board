@@ -51,6 +51,7 @@ type Result struct {
 	// Prints are its fingerprints that can tell it from the others.
 	Prints map[string]string
 	Skip   string // Suppressed, NoProblem, or "" for a finding
+	InCode bool   // suppressed by a comment in the code
 }
 
 type message struct {
@@ -135,8 +136,11 @@ type result struct {
 }
 
 type suppression struct {
+	Kind   string `json:"kind"`
 	Status string `json:"status"` // none is accepted
 }
+
+func (s suppression) holds() bool { return s.Status != "rejected" && s.Status != "underReview" }
 
 type run struct {
 	Tool struct {
@@ -270,6 +274,7 @@ func (r run) read() Run {
 		about, from := x.rule(tools, rules)
 		o := Result{Rule: first(x.RuleID, x.Rule.ID, about.ID), About: about.Short.Text}
 		o.Severity, o.Skip = x.severity(about)
+		o.InCode = o.Skip == Suppressed && slices.ContainsFunc(x.Suppressions, func(s suppression) bool { return s.holds() && s.Kind == "inSource" })
 		o.Message = first(x.Message.say(about.Messages, from.Messages), o.About, "The scanner gives no message.")
 		if len(x.Locations) > 0 {
 			at := x.Locations[0].Physical
@@ -349,7 +354,7 @@ func (x result) severity(of rule) (severity, skip string) {
 	switch {
 	case slices.Contains([]string{"pass", "notApplicable", "informational"}, x.Kind) || level == "none":
 		skip = NoProblem
-	case slices.ContainsFunc(x.Suppressions, func(s suppression) bool { return s.Status != "rejected" && s.Status != "underReview" }):
+	case slices.ContainsFunc(x.Suppressions, suppression.holds):
 		skip = Suppressed
 	}
 	return severity, skip

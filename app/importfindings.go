@@ -44,7 +44,15 @@ type scanned struct {
 	tool   string
 	path   string   // its file's name here; "" for none
 	prints []string // its line's text first, then its fingerprints
+	starts []string // for a suppressed one, what its line's text starts with, the longest first
 	known  *cycle.Finding
+}
+
+// repeated is a finding marked fixed that the scan has again, and in which
+// way (cycle.Reported and the others).
+type repeated struct {
+	cycle.Finding
+	way string
 }
 
 // ReadScan reads a scan's text for CycleAct.Scan, no more than an import
@@ -93,7 +101,7 @@ func (b *Board) importFindings(ctx context.Context, cur CycleView, a CycleAct) (
 	matchKnown(results, findings)
 
 	var fresh []*scanned
-	var again []cycle.Finding // marked fixed, and reported again by a scan that is not older
+	var again []repeated // marked fixed, and reported again by a scan that is not older
 	left := map[string]int{}
 	out := &Imported{}
 	older := map[string]bool{}
@@ -101,12 +109,17 @@ func (b *Board) importFindings(ctx context.Context, cur CycleView, a CycleAct) (
 		x := &results[i]
 		why := ""
 		switch {
+		case x.Skip == sarif.Suppressed && x.known != nil && x.known.State == "fixed" && x.known.SettledAgent != nil && !b.olderScan(ctx, older, commit, ev.Head, x.known.SettledCommit):
+			// to tell the scanner to ignore it is no fix
+			out.Known++
+			again = append(again, repeated{*x.known, map[bool]string{true: cycle.IgnoredInCode, false: cycle.Ignored}[x.InCode]})
+			continue
 		case x.Skip != "":
 			why = x.Skip
 		case x.known != nil:
 			out.Known++
 			if x.known.State == "fixed" && !b.olderScan(ctx, older, commit, ev.Head, x.known.SettledCommit) {
-				again = append(again, *x.known)
+				again = append(again, repeated{*x.known, cycle.Reported})
 			}
 			continue
 		case a.All:
@@ -171,8 +184,8 @@ func (b *Board) importFindings(ctx context.Context, cur CycleView, a CycleAct) (
 			continue
 		}
 		e := entry(hashed(cur.ID, f.ID, commit, f.SettledAt.String())[:40]+":0",
-			"**Security finding, still reported"+at(commit)+":**\n\n"+cycle.Quoted(firstLine(f.Text)+"\n\n"+f.Tool+" still reports it, and an agent marked it fixed."),
-			map[string]string{"security:of": f.ID, "security:still": "1", "security:tool": f.Tool})
+			"**Security finding, still reported"+at(commit)+":**\n\n"+cycle.Quoted(firstLine(f.Text)+"\n\nAn agent marked this fixed, and "+f.Tool+cycle.StillWords(f.way)),
+			map[string]string{"security:of": f.ID, "security:still": f.way, "security:tool": f.Tool})
 		if f.Here { // it goes where its finding is
 			here = append(here, e)
 		} else {
@@ -297,6 +310,13 @@ func (b *Board) placeResults(ctx context.Context, commit string, runs []sarif.Ru
 			kind, text = "message", x.Message
 		}
 		x.prints = []string{hashed(kind, x.tool, x.Rule, file, text)[:32]}
+		if line := []rune(text); kind == "text" && x.Skip == sarif.Suppressed {
+			// the comment that tells the scanner to ignore it is often at the
+			// line's end, and the finding is of the line without it
+			for n := min(len(line), 500) - 1; n > 0; n-- {
+				x.starts = append(x.starts, hashed(kind, x.tool, x.Rule, file, string(line[:n]))[:32])
+			}
+		}
 		for name, v := range x.Prints {
 			x.prints = append(x.prints, hashed("print", x.tool, x.Rule, file, name, v)[:32])
 		}
@@ -345,7 +365,8 @@ func hereName(names, roots []string, there map[string]bool) string {
 
 // matchKnown gives each result the finding that is the same: a fingerprint
 // says so, else the text of its line. A finding is one result's only, so
-// equal lines are matched by their count; those left out come last.
+// equal lines are matched by their count. The suppressed ones come last, and
+// theirs can be a line that only starts as the finding's does.
 func matchKnown(results []scanned, findings []cycle.Finding) {
 	by := map[string][]int{} // the findings with a print
 	for i, f := range findings {
@@ -367,27 +388,28 @@ func matchKnown(results []scanned, findings []cycle.Finding) {
 		return 3
 	}
 	taken := make([]bool, len(findings))
+	match := func(x *scanned, prints []string) {
+		best := -1
+		for _, p := range prints {
+			for _, j := range by[p] {
+				if !taken[j] && (best < 0 || rank(findings[j]) < rank(findings[best])) {
+					best = j
+				}
+			}
+		}
+		if best >= 0 {
+			taken[best], x.known = true, &findings[best]
+		}
+	}
 	for _, skipped := range []bool{false, true} {
-		for _, text := range []bool{false, true} {
+		for _, prints := range []func(x *scanned) []string{
+			func(x *scanned) []string { return x.prints[1:] },
+			func(x *scanned) []string { return x.prints[:1] },
+			func(x *scanned) []string { return x.starts },
+		} {
 			for i := range results {
-				x := &results[i]
-				if x.known != nil || (x.Skip != "") != skipped {
-					continue
-				}
-				prints := x.prints[1:]
-				if text {
-					prints = x.prints[:1]
-				}
-				best := -1
-				for _, p := range prints {
-					for _, j := range by[p] {
-						if !taken[j] && (best < 0 || rank(findings[j]) < rank(findings[best])) {
-							best = j
-						}
-					}
-				}
-				if best >= 0 {
-					taken[best], x.known = true, &findings[best]
+				if x := &results[i]; x.known == nil && (x.Skip != "") == skipped {
+					match(x, prints(x))
 				}
 			}
 		}
@@ -441,7 +463,7 @@ func (x *scanned) meta() map[string]string {
 }
 
 // says is the import's answer: the counts, then what needs a person.
-func says(runs []sarif.Run, results []scanned, findings []cycle.Finding, fresh []*scanned, again []cycle.Finding, left map[string]int, n *Imported) []string {
+func says(runs []sarif.Run, results []scanned, findings []cycle.Finding, fresh []*scanned, again []repeated, left map[string]int, n *Imported) []string {
 	var out []string
 	in, lost := false, ""
 	for _, x := range results {
@@ -506,7 +528,12 @@ func says(runs []sarif.Run, results []scanned, findings []cycle.Finding, fresh [
 			}
 		}
 		id, place, _ := strings.Cut(f.ID, ":")
-		out = append(out, "Marked fixed, and the scan still reports it: "+id[:min(7, len(id))]+":"+place+at)
+		ref := id[:min(7, len(id))] + ":" + place + at
+		out = append(out, map[string]string{
+			cycle.Reported:      "Marked fixed, and the scan still reports it: " + ref,
+			cycle.IgnoredInCode: "Marked fixed, and the scan still finds it: " + ref + ". The code tells the scanner to ignore it.",
+			cycle.Ignored:       "Marked fixed, and the scan still finds it: " + ref + ". The scanner was told to ignore it.",
+		}[f.way])
 		if f.SettledAgent != nil && f.Severity == "high" {
 			out = append(out, "An agent marked it fixed: it holds the merge until a person confirms.")
 		}

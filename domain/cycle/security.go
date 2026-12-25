@@ -73,7 +73,7 @@ type Finding struct {
 	// Still says, in a sentence, that a scan reported it after an agent
 	// marked it fixed. A high one holds the merge until a person confirms.
 	Still string `json:"still,omitempty"`
-	again string // the tool that did; "" once a person answered
+	again string // that sentence's end, from the tool's name; "" once a person answered
 
 	Here bool `json:"only_here,omitempty"` // kept in this clone, not in the board (Sources.Here)
 	// AnswerHere says that this one is in the board, and what became of it
@@ -203,17 +203,36 @@ func (w *SecurityWork) security(e issues.Event, by string, byRole, person, here 
 		if f.State != "open" && f.SettledAgent == nil {
 			return // a person answered already
 		}
-		f.again = cmp.Or(m["security:tool"], "a scan")
+		f.again = cmp.Or(m["security:tool"], "a scan") + StillWords(m["security:still"])
 		f.AnswerHere = f.AnswerHere || here && !f.Here
 		f.still()
 	}
+}
+
+// The ways a scan can have a finding again (security:still): as a problem,
+// or marked as one to ignore, by the code or elsewhere.
+const (
+	Reported      = "1"
+	IgnoredInCode = "ignored-in-code"
+	Ignored       = "ignored"
+)
+
+// StillWords are what a tool does in that way, after its name.
+func StillWords(way string) string {
+	switch way {
+	case IgnoredInCode:
+		return " still finds it: the code tells the scanner to ignore it."
+	case Ignored:
+		return " still finds it: the scanner was told to ignore it."
+	}
+	return " still reports it."
 }
 
 // still says what a scan reports again, while the finding is marked fixed.
 func (f *Finding) still() {
 	f.Still = ""
 	if f.again != "" && f.State == "fixed" {
-		f.Still = "An agent marked this fixed, and " + f.again + " still reports it."
+		f.Still = "An agent marked this fixed, and " + f.again
 		if f.Severity == "high" {
 			f.Still += " A person confirms."
 		}
