@@ -556,6 +556,10 @@ func TestAgentSignoff(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		// a merge is held the same way, before the forge is asked
+		if _, err := b.Act(ctx, CycleAct{Name: is.ID, Action: "merge", Number: 1, SHA: "x", Agent: "qa"}); (Code(err) == "forbidden") != (want != "") {
+			t.Errorf("merge, risk %q: %v", risk, err)
+		}
 		v, err := b.Act(ctx, CycleAct{Name: is.ID, Action: "signoff", Why: "looked at it", Agent: "qa"})
 		if want != "" {
 			if Code(err) != want {

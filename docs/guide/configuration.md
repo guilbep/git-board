@@ -589,7 +589,7 @@ Every key has a default, so a project writes only what the guess got wrong, and 
 | `plans-in-pr` | `true` | The agent started at step 3 commits its plan and opens a draft PR holding it; Review opens once that PR is marked ready. `false` keeps plans out of PRs: the plan is committed on the branch and the PR opens at step 5. |
 | `test-files` | `*_test.go`, `*.test.ts`, `*.spec.ts`, `test_*.py`, `tests/**` | Which changed files are tests, by path or base name; `dir/**` is everything under `dir`. Before M4 this key was `tests`, which now names the suites (Tests and checks, below): a list there is refused. |
 | `structural-files` | none | Paths that make a change structural, in the same forms as `test-files`, for example `structural-files = ["db/migrations/**", "auth/**", ".github/workflows/*"]`. When an issue's risk class is `low` or `normal` and its branches change a file that matches, the step's note says so: `declared low, but the diff touches structural files: db/migrations/0042.sql`, with the first three paths and how many more. It is a flag. It blocks no button and approves nothing. A pattern that is not a glob is refused when the file is read. Without the key, nothing changes. |
-| `agent-signoff` | none | The risk classes that an agent may sign off, for example `agent-signoff = ["low"]` ([Agents](#agents-in-the-cycle)). Without the key, every sign-off is a person's. |
+| `agent-signoff` | none | The risk classes that an agent may sign off and merge, for example `agent-signoff = ["low"]` ([Agents](#agents-in-the-cycle)). Without the key, every sign-off and every merge is a person's. |
 | `spec` | none | The role (`[roles]`) that gives the description's verdict: its *Approve v*N moves the status to `ready`. Unset, the author moves it, and anyone but the author may approve. |
 | `risk` | none | The role (`[roles]`) that sets the risk class. |
 | `plan` | none | The role that approves the plan. |
@@ -663,7 +663,8 @@ The card writes:
 - **The code and the plan** name their agent in the commit, with a trailer: `Agent: coder (model)`. The model is optional.
 - **A review** says if it is independent: another agent, or a person, read what an agent wrote. When the commits name no agent, the page says that it cannot tell.
 - **A plan** is not approved by the agent that wrote it.
-- **A sign-off** is a person's, unless `agent-signoff` names the risk class.
+- **A sign-off and a merge** are a person's, unless `agent-signoff` names the risk class.
+- **From a terminal**, an agent does each action with [`git board cycle`](cli.md#cycle-an-issues-step-and-its-actions).
 
 The name is what the agent says of itself. It is not proof, and an agent that gives no name passes for the person. A signed check result is proof (Tests and checks, below). On a forge, the comment shows under the person's name, without the agent.
 

@@ -495,6 +495,33 @@ result with git's `user.signingkey`. It prints a line for each run on
 stderr. The development cycle must be on. See
 [Tests and checks](configuration.md#tests-and-checks).
 
+## `cycle`: an issue's step and its actions
+
+```bash
+git board cycle a1b2c3d                      # the step, what it waits for, the actions open now
+git board cycle a1b2c3d --json step,actions
+git board cycle a1b2c3d review --state request-changes -F review.md
+git board cycle a1b2c3d review --path app/save.go --line 42 -b "This can be nil."
+make ci 2>&1 | git board cycle a1b2c3d verify -F -
+git board cycle a1b2c3d send-back -b "An empty file is lost."
+```
+
+`cycle` does what the cycle's box on the issue's page does, with the same
+rules: an action that is refused exits with an error that says what is
+missing. A text comes from `-b`, or from a file with `-F` (`-` for
+standard input). `git board cycle --help` lists the actions and the flags
+each one reads. The development cycle must be on.
+
+**Agents.** An agent names itself with `--agent <role>` and
+`--model <model>`, or for a whole session:
+
+```bash
+export GIT_BOARD_AGENT=reviewer GIT_BOARD_MODEL=my-model
+```
+
+The person it runs for stays the author. What an agent may not do is in
+[Agents](configuration.md#agents-in-the-cycle).
+
 ## `log`: everything that happened to an issue
 
 ```bash
