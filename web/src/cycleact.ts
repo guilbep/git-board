@@ -235,6 +235,11 @@ export function noteStep(c: Cycle): string {
   return k ? (listOf(c.stages).find((s) => kindOf(s) === k)?.id ?? '') : '';
 }
 
+// plainHead is a security entry's text with the bold marks of its first
+// line gone, which git-board writes itself. The rest is the text exactly as
+// it is published: rendered, it would hide a comment in it, or a link's target.
+export const plainHead = (text: string): string => text.replace(/^\*\*(Security finding[^\n]*?)\*\*/, '$1');
+
 // onlyHere counts the security findings that are only in this clone, as
 // git board state says it.
 export const onlyHere = (n: number): string => (n === 1 ? '1 security finding is only in this clone' : `${n.toLocaleString()} security findings are only in this clone`);

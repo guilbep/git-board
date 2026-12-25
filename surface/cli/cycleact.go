@@ -143,9 +143,7 @@ The development cycle is experimental, on with [experimental] features =
 				fmt.Fprintln(cmd.OutOrStdout(), "Published here. The next push or sync sends it.")
 			}
 			if v.KeptHere != nil {
-				for _, l := range v.KeptHere.Says {
-					fmt.Fprintln(cmd.OutOrStdout(), l)
-				}
+				fmt.Fprintf(cmd.OutOrStdout(), "%s\n  %s\n", v.KeptHere.Says, v.KeptHere.Path)
 			}
 			return nil
 		},

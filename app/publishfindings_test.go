@@ -76,6 +76,9 @@ func TestPublishFindings(t *testing.T) {
 	if strings.Contains(text, "not fixed yet") || strings.Contains(text, "A long wait") || strings.Contains(text, "Read a.go") {
 		t.Errorf("a fixed one, alone:\n%s", text)
 	}
+	if !strings.Contains(text, "becomes comments of the issue. The next push or sync sends them") || !strings.Contains(strings.Join(v.Publish[1].Warnings, "\n"), "becomes a comment of the issue. The next push or sync sends it ") {
+		t.Errorf("two entries, then one:\n%s\n%q", text, v.Publish[1].Warnings)
+	}
 	if w := v.Publish[1].Warnings[0]; w != "This problem is not fixed yet. Publishing tells everyone." {
 		t.Errorf("an open one: %s", w)
 	}

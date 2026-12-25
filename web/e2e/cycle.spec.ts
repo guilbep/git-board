@@ -282,8 +282,8 @@ test('the Security step: added in Settings, a finding, a look, and the merge tha
     await expect(found).toContainText('High, open, x_test.go:1');
     // everyone can read this origin, so the finding stays in this clone, and no comment has it
     await expect(found.getByTestId('only-here')).toHaveText('Only in this clone. Your team does not see it.');
-    await expect(panel.getByTestId('kept-here')).toContainText(/Kept only in this clone: .*\/board\/security\/.*If the clone goes, the finding goes\./);
-    await expect(panel.getByTestId('kept-here')).toContainText('Why: ');
+    await expect(panel.getByTestId('kept-here')).toContainText('Kept only in this clone, because origin is public. If the clone is deleted, the finding is lost.');
+    await expect(panel.getByTestId('kept-here')).toContainText('/board/security/');
     await expect(panel.getByText('Others can merge without seeing this.')).toBeVisible();
     const comments = async () => JSON.stringify(((await (await request.get(`/api/issues/${made.id}`)).json()) as { events: unknown }).events);
     expect(await comments()).not.toContain('The package is empty.');
@@ -357,6 +357,8 @@ test('a finding kept in this clone is published by a person who read it; Cancel 
     const d = page.getByRole('dialog', { name: 'Publish this security finding?' });
     await expect(d).toContainText('This problem is not fixed yet. Publishing tells everyone.');
     await expect(d).toContainText('It cannot be undone.');
+    await expect(d).toContainText('becomes a comment of the issue');
+    await expect(d.locator('pre')).toHaveText(/^Security finding, high\n/);
     await expect(d.locator('pre')).toContainText(text);
     for (const width of [1280, 360]) {
       await page.setViewportSize({ width, height: 800 });

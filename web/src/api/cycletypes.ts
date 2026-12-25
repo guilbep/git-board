@@ -96,7 +96,7 @@ export interface Cycle {
   behind?: number; // the base's commits the evidence branch lacks: Update the branch merges them in
   ahead?: number; // the evidence branch's commits here that origin lacks: Push the branch sends them
   publish?: Publishing[]; // what can be published of the findings only in this clone: each, and all of them
-  kept_here?: { path: string; why: string[]; says: string[] }; // where the action just done kept what it recorded, when not in the board
+  kept_here?: { path: string; why: string[]; says: string }; // where the action just done kept what it recorded, when not in the board
 }
 
 export interface IssueEnv {

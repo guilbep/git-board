@@ -53,7 +53,7 @@ func TestNoFindingLeavesTheClone(t *testing.T) {
 
 	got := ok("cycle", id, "security-finding", "--severity", "high", "--path", secret+".go", "-b", secret+": the name goes to the shell.\n\n"+secret)
 	kept := filepath.Join(s.dir, ".git", "board", "security")
-	if !strings.Contains(got, "Kept only in this clone: "+filepath.Join(kept, id+".json")+". If the clone goes, the finding goes.\nWhy: origin goes to a folder, so nobody can say who reads it; the forge gh is public, everyone can read it.\n") {
+	if !strings.Contains(got, "Kept only in this clone, because origin goes to a folder, so nobody can say who reads it, and the forge gh is public. If the clone is deleted, the finding is lost.\n  "+filepath.Join(kept, id+".json")+"\n") {
 		t.Fatalf("not said to be kept:\n%s", got)
 	}
 	at := regexp.MustCompile(`finding   (\S+)`).FindStringSubmatch(got)[1]

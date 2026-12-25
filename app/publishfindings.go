@@ -152,7 +152,10 @@ func publishing(here []issues.Event, inBoard map[string]bool, findings []cycle.F
 		p.Warnings = append(p.Warnings, fmt.Sprintf("%d of these problems are not fixed yet. Publishing tells everyone.", open))
 	}
 	what := "The text below becomes comments of the issue. The next push or sync sends them to everyone who can read the board."
-	if len(p.ids) == 0 {
+	switch {
+	case len(p.ids) == 1 && len(p.marks) == 0:
+		what = "The text below becomes a comment of the issue. The next push or sync sends it to everyone who can read the board."
+	case len(p.ids) == 0:
 		what = "The text below is in the board already. The next sync sends it to the forges too, to everyone who can read it there."
 	}
 	p.Warnings = append(p.Warnings, what,

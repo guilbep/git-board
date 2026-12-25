@@ -15,7 +15,7 @@
         <ul class="pd-entries" aria-label="What everyone will read">
           <li v-for="(e, i) in publishing.entries" :key="i">
             <span class="gb-hint">{{ e.by }}, {{ new Date(e.at).toLocaleString() }}</span>
-            <pre>{{ e.text }}</pre>
+            <pre>{{ plainHead(e.text) }}</pre>
             <span v-for="a in e.also ?? []" :key="a" class="gb-hint">{{ a }}</span>
           </li>
         </ul>
@@ -32,6 +32,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { Publishing } from '@/api/cycletypes';
+import { plainHead } from '@/cycleact';
 import GbDialog from '@/components/GbDialog.vue';
 import GbIcon from '@/components/GbIcon.vue';
 

@@ -146,7 +146,7 @@ func (b *Board) securityAct(ctx context.Context, cur CycleView, a CycleAct) (kep
 type KeptHere struct {
 	Path string   `json:"path"`
 	Why  []string `json:"why"`  // each reason
-	Says []string `json:"says"` // it in words: the terminal's lines, and the page's
+	Says string   `json:"says"` // it in words, the terminal's and the page's; the path comes after
 }
 
 // keepHere keeps an entry in this clone, by the person who writes.
@@ -158,11 +158,8 @@ func (b *Board) keepHere(ctx context.Context, issue, body string, meta map[strin
 	if err := s.Add(ctx, issue, findingEntry{ID: newEntryID(), Author: b.Issues.Me, Time: time.Now().UTC().Truncate(time.Second), Body: body, Meta: meta}); err != nil {
 		return nil, err
 	}
-	path := s.Where(issue)
-	return &KeptHere{Path: path, Why: why, Says: []string{
-		"Kept only in this clone: " + path + ". If the clone goes, the finding goes.",
-		"Why: " + strings.Join(why, "; ") + ".",
-	}}, nil
+	return &KeptHere{Path: s.Where(issue), Why: why,
+		Says: "Kept only in this clone, because " + strings.Join(why, ", and ") + ". If the clone is deleted, the finding is lost."}, nil
 }
 
 // privateWait is how long the places the board can go to have to say who
@@ -283,7 +280,9 @@ func (p boardPlace) why(ctx context.Context) string {
 		return fmt.Sprintf("%s could not be checked: %s", p.name, PlainLine(NoCredentials(err.Error())))
 	case v == forge.Private:
 		return ""
-	case v == forge.Public, v == forge.Internal:
+	case v == forge.Public:
+		return p.name + " is public"
+	case v == forge.Internal:
 		return p.name + " is " + audience(v)
 	}
 	return p.name + " does not say who can read it"

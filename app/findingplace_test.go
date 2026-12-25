@@ -127,7 +127,7 @@ func TestWhyNotPrivate(t *testing.T) {
 		"a group of remotes":                    {"", origin("private"), "", "", []string{"remotes.all", "origin"}},
 		"PostgreSQL, pushDefault":               {"pg", nil, "", "", []string{"remote.pushDefault", at("public")}},
 		"private":                               {"", origin("private"), "", "", nil},
-		"public":                                {"", origin("public"), "", "origin is public, everyone can read it", nil},
+		"public":                                {"", origin("public"), "", "origin is public", nil},
 		"internal":                              {"", origin("internal"), "", "origin is internal, everyone signed in there can read it", nil},
 		"an answer nobody knows":                {"", origin("odd"), "", "origin does not say who can read it", nil},
 		"an error":                              {"", origin("fails"), "", "origin could not be checked: 404", nil},
@@ -137,28 +137,28 @@ func TestWhyNotPrivate(t *testing.T) {
 		"a host that is no forge":               {"", map[string]string{"origin": "https://git.example.org/o/r.git"}, "", "origin goes to a host that is no forge, so nobody can say who reads it", nil},
 		"a folder":                              {"", map[string]string{"origin": "/srv/r.git"}, "", folder, nil},
 		"two private remotes":                   {"", map[string]string{"origin": at("private"), "copy": at("private2")}, "", "", nil},
-		"a public remote beside":                {"", map[string]string{"origin": at("private"), "copy": at("public")}, "", "copy is public, everyone can read it", nil},
+		"a public remote beside":                {"", map[string]string{"origin": at("private"), "copy": at("public")}, "", "copy is public", nil},
 		"two reasons": {"", map[string]string{"origin": at("public"), "copy": at("nobody"), "disk": "/srv/r.git"}, "",
-			"disk goes to a folder, so nobody can say who reads it; copy could not be checked: no login for github.com; origin is public, everyone can read it", nil},
+			"disk goes to a folder, so nobody can say who reads it; copy could not be checked: no login for github.com; origin is public", nil},
 		"a folder beside":                        {"", map[string]string{"origin": at("private"), "copy": "/srv/r.git"}, "", "copy goes to a folder, so nobody can say who reads it", nil},
 		"a push URL that is no forge":            {"", map[string]string{"origin": at("private") + " " + at("private") + " https://git.example.org/o/r.git"}, "", "origin goes to a host that is no forge, so nobody can say who reads it", nil},
-		"a public push URL":                      {"", map[string]string{"origin": at("private") + " " + at("private") + " " + at("public")}, "", "origin is public, everyone can read it", nil},
+		"a public push URL":                      {"", map[string]string{"origin": at("private") + " " + at("private") + " " + at("public")}, "", "origin is public", nil},
 		"private remote and forge":               {"", origin("private"), ghTable("gh", "o/private2", on), "", nil},
-		"private remote, public forge":           {"", origin("private"), ghTable("gh", "o/public", on), "the forge gh is public, everyone can read it", nil},
-		"private remote, public forge, off":      {"", origin("private"), ghTable("gh", "o/public", off), "the forge gh is public, everyone can read it", nil},
+		"private remote, public forge":           {"", origin("private"), ghTable("gh", "o/public", on), "the forge gh is public", nil},
+		"private remote, public forge, off":      {"", origin("private"), ghTable("gh", "o/public", off), "the forge gh is public", nil},
 		"private remote, public forge read":      {"", origin("private"), ghTable("gh", "o/public", on+"way = \"pull\"\n"), "", nil},
-		"public remote, private forge":           {"", origin("public"), ghTable("gh", "o/private", on), "origin is public, everyone can read it", nil},
+		"public remote, private forge":           {"", origin("public"), ghTable("gh", "o/private", on), "origin is public", nil},
 		"no remote, private forge":               {"", nil, ghTable("gh", "o/private", on), "", nil},
 		"Markdown, private":                      {md, origin("private"), "", "", nil},
-		"Markdown, public":                       {md, origin("public"), "", "origin is public, everyone can read it", nil},
+		"Markdown, public":                       {md, origin("public"), "", "origin is public", nil},
 		"Markdown, no remote":                    {md, nil, "", "the board has no forge and no git remote, so nobody can say who will read it", nil},
 		"the forge alone, private":               {"forge", origin("public"), ghTable("gh", "o/private", on), "", nil},
-		"the forge alone, public":                {"forge", origin("private"), ghTable("gh", "o/public", on), "the forge gh is public, everyone can read it", nil},
+		"the forge alone, public":                {"forge", origin("private"), ghTable("gh", "o/public", on), "the forge gh is public", nil},
 		"the forge alone, none":                  {"forge", nil, "", "the board has no forge and no git remote, so nobody can say who will read it", nil},
 		"PostgreSQL, no forge":                   {"pg", nil, "", "", nil},
 		"PostgreSQL, public remote":              {"pg", map[string]string{"copy": at("public")}, "", "", nil},
-		"PostgreSQL, public forge":               {"pg", nil, ghTable("gh", "o/public", on), "the forge gh is public, everyone can read it", nil},
-		"PostgreSQL, public forge in origin":     {"pg", origin("public"), "", "the forge github is public, everyone can read it", nil},
+		"PostgreSQL, public forge":               {"pg", nil, ghTable("gh", "o/public", on), "the forge gh is public", nil},
+		"PostgreSQL, public forge in origin":     {"pg", origin("public"), "", "the forge github is public", nil},
 		"PostgreSQL, private forge":              {"pg", nil, ghTable("gh", "o/private", on), "", nil},
 		"PostgreSQL, forge that does not answer": {"pg", nil, ghTable("gh", "o/hangs", on), "the forge gh did not answer in time", nil},
 	} {
@@ -268,7 +268,7 @@ func TestWhereAFindingGoes(t *testing.T) {
 			if len(fs) != 2 || fs[0].Here || !fs[1].Here || fs[1].Text != "Two." || fs[1].By != fs[0].By {
 				t.Fatalf("%+v", fs)
 			}
-			if k := v.KeptHere; k.Path != b.hereFindings().Where(is.ID) || len(k.Why) != 1 || !strings.HasSuffix(k.Why[0], " is public, everyone can read it") {
+			if k := v.KeptHere; k.Path != b.hereFindings().Where(is.ID) || len(k.Why) != 1 || !strings.HasSuffix(k.Why[0], " is public") {
 				t.Errorf("kept %+v", k)
 			}
 			v = act(CycleAct{Action: "security-look", Body: "Read."})

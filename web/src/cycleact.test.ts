@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { agentOf, byWhom, cells, controls, criteria, criteriaHint, failed, planToDeliver, reviewLine, forgeName, held, independence, kindAt, lastReview, needsUpdate, noteStep, notOpen, onlyHere, planParts, planPull, prLine, ranAtHead, reason, returnMoved, riskBy, riskLine, stepHref, testRule, verifyLeft } from './cycleact.ts';
+import { agentOf, byWhom, cells, controls, criteria, criteriaHint, failed, planToDeliver, reviewLine, forgeName, held, independence, kindAt, lastReview, needsUpdate, noteStep, notOpen, onlyHere, planParts, plainHead, planPull, prLine, ranAtHead, reason, returnMoved, riskBy, riskLine, stepHref, testRule, verifyLeft } from './cycleact.ts';
 import type { Cycle, GatePR } from './api/cycletypes.ts';
 
 const stages = { ready: 'ready', in_progress: ['in-progress'], in_review: ['in-review'], validation: ['qa'], closing: 'done', criteria: ['Done when'], kinds: {}, guessed: false };
@@ -261,4 +261,10 @@ test('a review is independent when another agent, or a person, reads what an age
 test('the findings only in this clone, counted as git board state counts them', () => {
   assert.equal(onlyHere(1), '1 security finding is only in this clone');
   assert.equal(onlyHere(3), '3 security findings are only in this clone');
+});
+
+test('a published text shows as it is, without the bold marks of git-board’s first line alone', () => {
+  assert.equal(plainHead('**Security finding, high in `a.go:4`**\n\n**Bold** <!-- x --> [a](https://b)'), 'Security finding, high in `a.go:4`\n\n**Bold** <!-- x --> [a](https://b)');
+  assert.equal(plainHead('**Security finding fixed at 1a2b3c4:** The login'), 'Security finding fixed at 1a2b3c4: The login');
+  assert.equal(plainHead('**A look** at it'), '**A look** at it');
 });
