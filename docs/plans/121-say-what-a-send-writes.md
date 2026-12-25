@@ -1,6 +1,6 @@
 ---
 issue: GB-121
-status: draft
+status: accepted
 summary: Before a run writes to a forge, git-board says what it will send and asks. It then sends only what it showed.
 ---
 
@@ -52,7 +52,7 @@ Sending { id, unknown, forges[], project, git, findings }
 - What the git pull is about to bring. The check fetches and compares, but does not merge (`app/origin.go:112`). Rule 2 covers this: a teammate's change that arrives with the pull waits for the next question.
 - What the forge will refuse, and whether its rights have changed.
 - The exact Project edits, as they depend on what the forges bring in. Rule 2 covers this too.
-- Anything, on a board not kept in plain git. The dry run refuses PostgreSQL, Markdown and forge-only boards (`app/forges.go:568`). There, `unknown` says why, and the question is "git-board can't list what this sends. Send anyway?" Findings still wait, because rule 3 is in the engine. See question 4.
+- Anything, on a board not kept in plain git. The dry run refuses PostgreSQL, Markdown and forge-only boards (`app/forges.go:568`). There, `unknown` says why, and the question is "git-board can't list what this sends. Send anyway?" Findings still wait, because rule 3 is in the engine. See the owner's fourth answer.
 
 **Comments deleted** are not in the counts, because it never happens: a comment deleted here stays on the forge (ADR 0019, `plan.go:251`). A deleted issue is shown as "closed, with a note".
 
@@ -118,7 +118,7 @@ It has no sync key. `: sync` runs the command in the real terminal (`surface/tui
 |---|---|
 | Project step of a sync, `project push`, `project sync` | Yes |
 | Releases published by a sync | Yes |
-| `git push` of the board, alone or in a sync | Findings only: see question 1 |
+| `git push` of the board, alone or in a sync | Findings only: see step 7 |
 | Cycle: open, edit or merge a pull request, rerun a check | No: one named act that a person pressed. The text is the issue's number and title, or what they typed |
 | `release cut`, promote, yank, deploy | No: each names what it does. No issue text goes out |
 | `project resolve --ours` | No: one value, named by the person |
@@ -139,7 +139,7 @@ Each step is one commit with its tests. A Go test over half a second gets the `t
    - Web unit: `sending.test.ts`, `forgestate.test.ts`.
    - Browser: change `sendone.spec.ts` (its exact POST body changes), check `start`, `synccheck`, `publishprivate` and `foundforge`; new `sendask.spec.ts`: Send, details, Only receive, Cancel, the findings box, nothing to send. Under 5 s, or on the `slow` list.
    - `budget.spec.ts` keeps its numbers: opening a page asks nothing new. The click that opens the dialog gets its entry in `web/e2e/interactions.ts` and `testdata/perf/budgets.txt`.
-7. **The git push stops on findings too** (only if question 1 is yes). `app/remote.go`: a check at the top of `publishGuard`, before its early exits, so that `publish-private` does not switch it off. `Push` and `push --prune` both call it. It looks for findings that the remote's copy lacks, and reads the visibility only when there are some. Tests beside `TestPushGuard`.
+7. **The git push stops on findings too** (the first answer below). `app/remote.go`: a check at the top of `publishGuard`, before its early exits, so that `publish-private` does not switch it off. `Push` and `push --prune` both call it. It looks for findings that the remote's copy lacks, and reads the visibility only when there are some. Tests beside `TestPushGuard`.
 8. **The docs.** `docs/guide/{cli,forges}.md`, `docs/rewrite/api.md` (routes 30, 31), `docs/spec/{sync,surfaces}.md`; the breaking change in the release's notes. `TestSurfaces` stays green: no new route or command.
 
 Then `make ci` and `make web-e2e`, once.
@@ -151,12 +151,16 @@ Then `make ci` and `make web-e2e`, once.
 - **Scripts stop sending** until they get `--yes`. They fail with exit code 2, not in silence.
 - **People may click Send without reading.** Counts come first and findings have their own box for this reason.
 
-## Questions for the owner
+## The owner's answers, 2026-12-25
 
-1. **Should the git push of the board stop on findings too?** The last step of a sync pushes `refs/board/*` to origin, comments included. This repository is public, so anyone can fetch them, even when the forge step held the finding. **Recommended: yes** (step 7). The price: with a new finding on a public repository, an agent cannot push the board at all until a person confirms, because a push cannot leave one comment out.
-2. **A script without `--yes` that has something to send: refuse, or send with a warning?** **Recommended: refuse.** Sending is what the issue wants to stop, and the fix is one flag.
-3. **Does "internal" count as public for findings?** On GitLab at EPFL, that is every signed-in user. **Recommended: yes,** as git-board already does for private content.
-4. **Boards kept outside plain git have no dry run. Ask without a list, or build the dry run for them first?** **Recommended: ask without a list now,** and open an issue for the rest.
+The owner approved the plan with these answers.
+
+1. **The git push of the board stops on findings too.** The last step of a sync pushes `refs/board/*` to origin, comments included, and a push cannot leave one comment out.
+2. **A script without `--yes` that has something to send is refused.**
+3. **"Internal" counts as public for findings.**
+4. **Boards kept outside plain git ask without a list for now.** An issue is opened for the rest.
+
+Still open: where a finding is kept before a person publishes it. The answer can change steps 3 and 7. Steps 1, 2 and 4 do not depend on it.
 
 ## Not in this plan
 
