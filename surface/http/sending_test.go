@@ -234,10 +234,18 @@ func TestSyncSummariesAreFewAndUsedOnce(t *testing.T) {
 
 	a.comment(t, ids[0], "second")
 	id := ask()
+	old := a.s.boards.get() // a request that began before the board opened again
+	defer a.s.boards.release(old)
 	if err := a.s.boards.reopen(ctx); err != nil {
 		t.Fatal(err)
 	}
 	refused(id, "ask")
+	before = len(f.Writes())
+	_, err := a.s.startSync(context.WithValue(ctx, boardKey{}, old.b), syncReq{Confirm: id})
+	a.s.syncs.Wait()
+	if err == nil || len(f.Writes()) != before {
+		t.Errorf("a summary of the board before went out on the one opened again: %v, %d writes", err, len(f.Writes())-before)
+	}
 }
 
 // Stop, and the server's Close, during the look: the run ends stopped,

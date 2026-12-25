@@ -8,7 +8,7 @@
      why. -->
 <template>
   <GbDialog v-model="asking" :persistent="asks.busy">
-    <section v-if="shown" class="gb-dialog sd" role="dialog" aria-modal="true" aria-labelledby="sd-title">
+    <section v-if="shown" class="gb-dialog sd" data-over-popover role="dialog" aria-modal="true" aria-labelledby="sd-title">
       <header class="gb-dialog-head">
         <h2 id="sd-title">Send these changes?</h2>
         <button type="button" class="gb-icon-btn" aria-label="Close" :disabled="asks.busy" @click="asks.cancel()"><GbIcon name="close" /></button>
@@ -31,7 +31,7 @@
         </ul>
         <p v-for="l in shown.left" :key="l" class="epfl-alert epfl-alert-warning">{{ l }}</p>
         <p v-if="shown.only" class="gb-note">{{ shown.only }}</p>
-        <p v-if="!shown.unknown" class="gb-note">Only this is sent. A change made since waits for the next sync.</p>
+        <p v-if="!shown.unknown" class="gb-note">{{ shown.since }}</p>
         <!-- a further question about some of the writes goes here -->
         <p v-if="asks.error" class="epfl-alert epfl-alert-danger" role="alert"><b>Not started.</b> {{ asks.error }}</p>
       </div>

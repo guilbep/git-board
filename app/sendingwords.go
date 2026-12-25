@@ -59,7 +59,7 @@ func (s *Sending) Words() SendingWords {
 		out.Left = append(out.Left, fmt.Sprintf("%s can't be read, so nothing goes there (%s)", l.named(), PlainLine(l.Why)))
 	}
 	if s.Git != nil {
-		out.Git = &SendingPlace{Where: "Then git push to " + PlainLine(s.Git.Remote), Readers: audience(s.Git.Visibility), Says: []string{count(s.Git.Issues, "issue, with its comments", "issues, with their comments")}, Writes: []string{}}
+		out.Git = &SendingPlace{Where: "Then git push to " + PlainLine(s.Git.Remote), Readers: audience(s.Git.Visibility), Says: []string{count(s.Git.Issues, "issue, with its comments and any change made since", "issues, with their comments and any change made since")}, Writes: []string{}}
 	}
 	return out
 }

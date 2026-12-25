@@ -21,7 +21,7 @@ export function summary(id = 'SUMMARY1'): Json {
         { where: 'The GitHub Project guilbep/4', readers: '', more: 0, says: ['2 values changed'], writes: [], note: 'git board project push --check lists its values' },
       ],
       left: ['"old" can\'t be read, so nothing goes there (github: 404 Not Found)'],
-      git: { where: 'Then git push to origin', readers: 'public, everyone can read it', more: 0, says: ['2 issues, with their comments'], writes: [] },
+      git: { where: 'Then git push to origin', readers: 'public, everyone can read it', more: 0, says: ['2 issues, with their comments and any change made since'], writes: [] },
       question: 'Send?',
     },
   };

@@ -45,7 +45,7 @@ func TestSendingWords(t *testing.T) {
 		"    3 issues to create wait for --allow-create",
 		"  The GitHub Project o/1", "    2 values changed",
 		`  "gh" can't be read, so nothing goes there (visibility: https://example.com says 403)`,
-		"  Then git push to origin · public, everyone can read it", "    4 issues, with their comments"}
+		"  Then git push to origin · public, everyone can read it", "    4 issues, with their comments and any change made since"}
 	want[2] = strings.Replace(want[2], "2 comments posted", "1 comment posted", 1)
 	if got := s.Lines(); !slices.Equal(got, want) || s.Question() != "Send?" {
 		t.Errorf("lines:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

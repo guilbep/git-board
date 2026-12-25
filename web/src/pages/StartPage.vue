@@ -123,6 +123,7 @@ import { configModel } from '@/configmodel';
 import { me } from '@/me';
 import { onLive } from '@/live';
 import { lookingWords } from '@/sending';
+import { keptBack } from '@/forgestate';
 import { reportWords } from '@/ways';
 import AddForgeDialog from '@/components/AddForgeDialog.vue';
 import AppHeader from '@/components/AppHeader.vue';
@@ -216,7 +217,7 @@ const endWords = computed(() => {
   if (r.state === 'asks') return 'Nothing was sent.';
   if (r.state === 'stopped') return r.checking ? 'Stopped. Nothing was sent.' : 'Stopped. What it wrote stays.';
   if (r.state === 'failed') return `The run stopped: ${forPage(r.error ?? '')}`;
-  return [`Done: ${reportWords(r.report)}.`, ...(r.unsent ?? []).map((l) => `${forPage(l)}.`)].join(' ');
+  return [`Done: ${reportWords(r.report)}.`, ...keptBack(r.steps, 'Tick the box above, then run it again.'), ...(r.unsent ?? []).map((l) => `${forPage(l)}.`)].join(' ');
 });
 
 let poll: ReturnType<typeof setInterval> | undefined;

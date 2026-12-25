@@ -362,6 +362,17 @@ func (s *Server) startSync(ctx context.Context, r syncReq) (Reply, error) {
 	if board(ctx).Syncing() { // this server's run, the CLI's, or another server's
 		return Reply{}, &app.Error{Class: app.Busy, Err: errors.New("a sync runs: try again once it ends")}
 	}
+	// the board it runs on is the one its summary is of: one opened again
+	// just now gets a new question
+	h, started := s.boards.get(), false
+	defer func() {
+		if !started {
+			s.boards.release(h)
+		}
+	}()
+	if confirm != "" && h.b != board(ctx) {
+		return Reply{}, errAsk()
+	}
 	s.runMu.Lock()
 	if s.syncsEnded {
 		s.runMu.Unlock()
@@ -391,10 +402,10 @@ func (s *Server) startSync(ctx context.Context, r syncReq) (Reply, error) {
 	run := &Run{ID: strconv.Itoa(s.runs), Scope: r.Scope, Way: r.Way, DryRun: r.DryRun, Only: nonNil(r.Only), Issue: r.Issue, StartedAt: time.Now(), State: "running", Checking: sending == nil && r.looks(only),
 		Steps: []Step{}, Tallies: []Tally{}, Parts: map[string][]Step{}, stop: stop}
 	s.run = run
-	started := *run // the reply's: the run's own goes on changing as it runs
+	started = true
+	reply := *run // the reply's: the run's own goes on changing as it runs
 	s.runMu.Unlock()
 
-	h := s.boards.get()
 	by := clientOf(ctx)
 	from := ctx // its trace: the run's spans are the request's, after it answered
 	go func() {
@@ -451,7 +462,7 @@ func (s *Server) startSync(ctx context.Context, r syncReq) (Reply, error) {
 		s.publish(ctx, Event{Kind: "sync", ID: run.ID, By: by})
 	}()
 	s.publish(ctx, Event{Kind: "sync", ID: run.ID, By: by})
-	return Reply{Status: http.StatusAccepted, Body: &started}, nil
+	return Reply{Status: http.StatusAccepted, Body: &reply}, nil
 }
 
 // progressEvery is how often a run's counts and tallies are told: a page

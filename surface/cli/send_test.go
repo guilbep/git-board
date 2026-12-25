@@ -151,7 +151,7 @@ const wantAsk = `.: this sends:
 .:   gh · GitHub · o/r · public, everyone can read it
 .:     1 issue changed
 .:   Then git push to origin · who can read it isn't known
-.:     1 issue, with its comments
+.:     1 issue, with its comments and any change made since
 `
 
 // A sync with something to send says what, and asks. No terminal, or no

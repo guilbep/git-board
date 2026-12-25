@@ -48,6 +48,19 @@ export function forgeState(f: Forge, waiting: number, o: { kind?: string | undef
   return { ...base, badge: null, label: `${name}: in sync` };
 }
 
+// keptBack says what a run that ended done did not do, and why: a forge left
+// out, something kept private, creations held for consent (consent: how to
+// give it, from there).
+export function keptBack(steps: SyncRun['steps'], consent: string): string[] {
+  const said: string[] = [];
+  for (const st of steps) {
+    if (st.what === 'left') said.push(`${st.forge || 'A forge'} was left out: ${st.line ?? ''}.`);
+    if (st.what === 'kept') said.push(`Kept off ${st.forge || 'a forge'}: something of it came from a project that is not public. publish-private under [forges] sends it.`);
+    if (st.what === 'held') said.push(`Not put on ${st.forge || 'a forge'}: a first sync there, or many issues at once, needs consent. ${consent}`);
+  }
+  return said;
+}
+
 // oneRunWords says how one issue's run ended, in the forge popover: sent
 // (waiting: the changes that waited when it started), put on the forges,
 // refreshed, or why not. A run that ends done can still have left a forge
@@ -60,11 +73,7 @@ export function oneRunWords(run: Pick<SyncRun, 'state' | 'way' | 'error' | 'repo
   if (run.way === 'pull') said.push(r?.updated || r?.created ? 'Refreshed: the forges’ changes came in.' : 'Refreshed: nothing new on the forges.');
   else if (r?.posted) said.push(`Put on ${plural(r.posted, 'forge')}.`);
   else if (r?.pushed) said.push(waiting ? `Sent: ${plural(waiting, 'change')}.` : 'Sent.');
-  for (const st of run.steps) {
-    if (st.what === 'left') said.push(`${st.forge || 'A forge'} was left out: ${st.line ?? ''}.`);
-    if (st.what === 'kept') said.push(`Kept off ${st.forge || 'a forge'}: something of it came from a project that is not public. publish-private under [forges] sends it.`);
-    if (st.what === 'held') said.push(`Not put on ${st.forge || 'a forge'}: a first sync there, or many issues at once, needs consent. A Sync in Settings asks for it.`);
-  }
+  said.push(...keptBack(run.steps, 'A Sync in Settings asks for it.'));
   const refused = run.tallies.find((t) => t.what.startsWith('warning: '));
   if (refused) said.push(`Refused: ${refused.examples[0]?.line ?? refused.what.slice('warning: '.length)}.`);
   for (const line of run.unsent ?? []) said.push(`${forPage(line)}.`);

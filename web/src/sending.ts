@@ -14,6 +14,7 @@ export interface Asked {
   places: SendingPlace[]; // where it goes, the git push last
   left: string[]; // what couldn't be read: nothing goes there
   only: string; // the parts it runs, when not every one
+  since: string; // what becomes of a change made after this summary
   details: boolean; // there is more to see than the counts
 }
 
@@ -26,6 +27,8 @@ export function askedOf(run: Pick<SyncRun, 'only'> & { sending: Pick<Sending, 'u
     places,
     left: words.left.map(forPage),
     only: run.only?.length ? `Only: ${run.only.join(', ')}. The other parts are left for the next sync.` : '',
+    // the push sends the board as it is then: only the forges hold to the summary
+    since: words.git ? 'Only this goes to the forges. A change made since waits for the next sync there, but the git push sends the whole board.' : 'Only this is sent. A change made since waits for the next sync.',
     details: places.some((p) => p.writes.length > 0 || !!p.note),
   };
 }

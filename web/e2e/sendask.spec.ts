@@ -181,6 +181,9 @@ test('the Start page asks, then the issue is on GitHub', async ({ page, request 
   const made = await request.post(`${board}/api/issues`, { data: { title: 'To GitHub', body: 'The text.' } });
   expect(made.ok(), await made.text()).toBeTruthy();
   await page.goto(`${board}/#/start`);
+  await page.getByTestId('run').click(); // the box not ticked: it says why nothing went
+  await expect(page.getByText('needs consent. Tick the box above, then run it again.')).toBeVisible();
+  expect(await onGitHub()).toEqual([]);
   await page.getByLabel("Create the board's issues on the forges").check();
   await page.getByTestId('run').click();
   const d = dialog(page);

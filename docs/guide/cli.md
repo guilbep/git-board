@@ -702,7 +702,7 @@ can read it there, and how much, then ask:
 .:   gh · GitHub · acme/app · public, everyone can read it
 .:     1 issue created, 2 issues changed, 1 comment posted
 .:   Then git push to origin · public, everyone can read it
-.:     3 issues, with their comments
+.:     3 issues, with their comments and any change made since
 .: Send? [y]es, [d]etails, [r]eceive only, [N]o:
 ```
 
@@ -711,8 +711,9 @@ can read it there, and how much, then ask:
   `forge push` and `project push` have nothing to receive, and don't offer it.
 - Any other answer writes nothing at all: no git pull, no git push. The exit
   code is 1.
-- After a yes, only what was shown is sent. A change made since waits, and
-  the end of the run says so.
+- After a yes, only what was shown goes to the forges and the Project. A
+  change made since waits, and the end of the run says so. The git push at the
+  end is not held back: it sends the whole board, with any change made since.
 - A forge that can't be read is named in the summary, and again at the end.
 - A board kept outside plain git can't be looked at first: it asks "git-board
   can't list what this sends. Send anyway?". It asks each time, so a script

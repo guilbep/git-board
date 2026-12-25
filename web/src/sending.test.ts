@@ -15,11 +15,14 @@ test('what is asked: the places, the git push last, the parts chosen', () => {
   assert.equal(a.only, 'Only: send. The other parts are left for the next sync.');
   assert.equal(a.unknown, '');
   assert.equal(a.details, true);
+  assert.match(a.since, /git push sends the whole board/);
+  assert.equal(askedOf({ sending: { words: words({ places: [forge] }) } }).since, 'Only this is sent. A change made since waits for the next sync.');
 });
 
 test('a board that can not be listed asks its whole question, with no details', () => {
   const question = "git-board can't list what this sends: this board is kept in PostgreSQL. Send anyway?";
-  assert.deepEqual(askedOf({ sending: { unknown: 'this board is kept in PostgreSQL', words: words({ question }) } }), { unknown: question, places: [], left: [], only: '', details: false });
+  const { since: _, ...a } = askedOf({ sending: { unknown: 'this board is kept in PostgreSQL', words: words({ question }) } });
+  assert.deepEqual(a, { unknown: question, places: [], left: [], only: '', details: false });
 });
 
 // the words are the command line's: those that name a flag or a command

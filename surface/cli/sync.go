@@ -31,8 +31,9 @@ and writes nothing: a fetch and compare, the forges' dry run, the
 Project's check. A check goes on past a failed fetch.
 
 A sync that would write on a forge or on the GitHub Project first says
-what it sends, and who can read it there, then asks. It sends only what it
-showed: a change made since waits for the next sync. [r]eceive only is
+what it sends, and who can read it there, then asks. Only what it
+showed goes there: a change made since waits for the next sync. The git
+push at the end sends the whole board, that change too. [r]eceive only is
 --receive. With nothing to send it asks nothing, and so does --git. --yes
 sends without a question. In a script, with no terminal to ask at, a sync
 with something to send writes nothing and exits 2: pass --yes. A board kept

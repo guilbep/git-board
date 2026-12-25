@@ -93,7 +93,7 @@ Off (`sync = false`), the forge is kept but stays out of it, until you switch it
 A write on a forge can email everyone who watches the project, and on a public project everyone can read it. So **Sync**, **Send now**, **Put it on the forges** and the Start page's **Run it** first look at what they would write, and nothing is written meanwhile. **Stop** ends the look. With something to send, a box says:
 
 - where it goes, and who can read it there: the forge, the project, and *public, everyone can read it*, for example;
-- how much: the issues created and changed, the comments, the releases, the values of the GitHub Project, then the git push, which carries the issues with their comments;
+- how much: the issues created and changed, the comments, the releases, the values of the GitHub Project, then the git push, which carries the issues with their comments, and any change made since;
 - what can't be read: nothing goes there.
 
 **See the details** lists each write, the old value and the new one. Then:
