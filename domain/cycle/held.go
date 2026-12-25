@@ -47,6 +47,11 @@ func Held(in Input, from, to string, proven func() (bool, string)) string {
 			return why
 		}
 	}
+	if a < 4 && b >= 4 {
+		if why := SecurityLeft(in, in.Head); why != "" {
+			return why
+		}
+	}
 	// the statuses a sign-off leaves, each in the move's way
 	held := slices.Clone(s.Validation)
 	if len(held) == 0 && len(s.InReview) > 0 {

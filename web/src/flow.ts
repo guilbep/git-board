@@ -54,7 +54,7 @@ export function segments(events: IssueEvent[], stages: CycleStages | undefined, 
     const v = stages.validation.indexOf(s) + 1;
     const signoff = v ? list.findIndex((x) => x.kind === 'signoff' && x.status === s) + 1 || list.findIndex((x) => x.id === 'verify') + 1 : 0;
     if (signoff) return signoff;
-    const rank = (x: (typeof list)[number]) => [kindOf(x), x.kind === 'signoff' && x.id !== 'verify' ? stages.validation.indexOf(x.status ?? '') + 1 : 0] as const;
+    const rank = (x: (typeof list)[number]) => x.kind === 'security' ? [6, 1] as const : [kindOf(x), x.kind === 'signoff' && x.id !== 'verify' ? stages.validation.indexOf(x.status ?? '') + 1 : 0] as const;
     return list.findLastIndex((x) => rank(x)[0] < k || (rank(x)[0] === k && rank(x)[1] <= v)) + 1;
   };
   // the step a status opens, as domain/cycle's Compute: a kind the list

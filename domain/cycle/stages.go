@@ -33,8 +33,11 @@ type Stages struct {
 	StructuralFiles []string `json:"structural_files"`
 	Criteria        []string `json:"criteria"`
 	// AgentSignoff are the risk classes an agent may sign off.
-	AgentSignoff []string          `json:"agent_signoff,omitempty"`
-	Kinds        map[string]string `json:"kinds"`
+	AgentSignoff []string `json:"agent_signoff,omitempty"`
+	// SecurityRisks are the classes the security step is asked for, none
+	// for all.
+	SecurityRisks []string          `json:"security_risks,omitempty"`
+	Kinds         map[string]string `json:"kinds"`
 	// Guessed: a stage came from the status names, not the file.
 	Guessed bool `json:"guessed"`
 	// Roles is the role holding each gate, keyed as the evidence's people
@@ -49,7 +52,7 @@ type Stages struct {
 // has, all of them when it is alone, as today.
 type Step struct {
 	ID     string `json:"id"`
-	Kind   string `json:"kind"` // intent, risk, plan, tests, code, review, signoff
+	Kind   string `json:"kind"` // intent, risk, plan, tests, code, review, security, signoff
 	Name   string `json:"name"` // "Review"; a sign-off's is its id until M2
 	Status string `json:"status,omitempty"`
 }
@@ -63,7 +66,17 @@ var DefaultSteps = []Step{
 }
 
 // Builtins are the steps of a kind of their own, in the cycle's order.
-var Builtins = []string{"intent", "risk", "plan", "tests", "code", "review"}
+// security is in no default list: a project adds it.
+var Builtins = []string{"intent", "risk", "plan", "tests", "code", "review", Security}
+
+// builtin is id's place in Builtins, -1 for a sign-off: a project that
+// has a validation status or a sign-off named security keeps it.
+func builtin(id string, validation []string, signoffs map[string]string) int {
+	if _, ok := signoffs[id]; id == Security && (ok || slices.Contains(validation, id)) {
+		return -1
+	}
+	return slices.Index(Builtins, id)
+}
 
 // stepOf is the step an id of the list names: a built-in or verify, else
 // a sign-off at the status of that name.
@@ -81,7 +94,7 @@ func defaultSteps(validation []string, signoffs map[string]string) []Step {
 	if len(signoffs) == 0 {
 		return slices.Clone(DefaultSteps)
 	}
-	steps := slices.Clone(DefaultSteps[:len(Builtins)])
+	steps := slices.Clone(DefaultSteps[:len(DefaultSteps)-1])
 	for _, id := range slices.Concat(validation, slices.Sorted(maps.Keys(signoffs))) {
 		if !slices.ContainsFunc(steps, func(s Step) bool { return s.ID == id }) {
 			steps = append(steps, stepOf(id))
@@ -198,7 +211,7 @@ func (k Config) Stages(options []string) Stages {
 	if s.StructuralFiles == nil {
 		s.StructuralFiles = []string{}
 	}
-	s.AgentSignoff = k.AgentSignoff
+	s.AgentSignoff, s.SecurityRisks = k.AgentSignoff, k.SecurityRisks
 	s.Criteria = k.Criteria
 	if s.Criteria == nil {
 		s.Criteria = defaultCriteria
@@ -206,7 +219,7 @@ func (k Config) Stages(options []string) Stages {
 	// the file's kinds over the defaults: a project names only what differs
 	s.Kinds = maps.Clone(defaultKinds)
 	maps.Copy(s.Kinds, k.Kinds)
-	roles := map[string]string{"spec": k.Spec, "risk": k.Risk, "plan": k.Plan, "review": k.Review}
+	roles := map[string]string{"spec": k.Spec, "risk": k.Risk, "plan": k.Plan, "review": k.Review, Security: k.Security}
 	for status, role := range k.Signoffs {
 		roles["signoff:"+status] = role
 	}
@@ -218,6 +231,10 @@ func (k Config) Stages(options []string) Stages {
 	if k.Steps != nil {
 		s.Steps = []Step{}
 		for _, id := range k.Steps {
+			if id == Security && builtin(id, s.Validation, k.Signoffs) >= 0 {
+				s.Steps = append(s.Steps, Step{ID: id, Kind: id, Name: "Security"})
+				continue
+			}
 			s.Steps = append(s.Steps, stepOf(id))
 		}
 	}

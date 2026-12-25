@@ -54,6 +54,24 @@
               </label>
             </div>
 
+            <h3 class="h5">Security</h3>
+            <label v-if="!securityStatus" class="cs-on">
+              <input type="checkbox" :checked="draft.value.value.cycle.steps?.includes('security')" @change="setSecurity(($event.target as HTMLInputElement).checked)" />
+              <span>Add a Security step after Review</span>
+            </label>
+            <p v-else class="gb-hint">This project has a status named security: it stays a sign-off.</p>
+            <template v-if="!securityStatus && draft.value.value.cycle.steps?.includes('security')">
+              <p class="gb-hint">Someone, or an agent, looks for security problems in the branch. The merge waits for that look and for the high findings.</p>
+              <fieldset class="cs-risks">
+                <legend>For which risk classes? None checked means all.</legend>
+                <label v-for="r in ['low', 'normal', 'structural']" :key="r"><input type="checkbox" :checked="draft.value.value.cycle['security-risks'].includes(r)" @change="setSecurityRisk(r, ($event.target as HTMLInputElement).checked)" /> {{ r }}</label>
+              </fieldset>
+              <label class="cs-field">
+                <span>The security step is held by</span>
+                <input :value="draft.value.value.cycle.security" class="cs-input" placeholder="a role of [roles], else anyone" spellcheck="false" aria-label="The security step is held by" @input="set({ security: inputValue($event) })" />
+              </label>
+            </template>
+
             <h3 class="h5">Checks — they gate Mark ready for review</h3>
             <ConfigRows :rows="suiteRows('checks')" add-label="Add a check" @update="setSuites('checks', $event)" @add="addSuite('checks')">
               <template #row="{ row, set: setRow }">
@@ -130,6 +148,8 @@
 import { computed, onMounted, ref } from 'vue';
 import type { ConfigSuite } from '@/configparse';
 import { SectionDraft, configModel, configModelError, inputValue } from '@/configmodel';
+import { validationOf } from '@/configcheck';
+import { withSecurity } from '@/cycle';
 import { message } from '@/issue';
 import ConfigRefPanel from '@/components/configforms/ConfigRefPanel.vue';
 import ConfigRows from '@/components/configforms/ConfigRows.vue';
@@ -147,6 +167,9 @@ type Cycle = {
   plan: string;
   review: string;
   spec: string;
+  steps: string[] | undefined;
+  security: string;
+  'security-risks': string[];
   kinds: Pair[];
   tests: SuiteRow[];
   checks: SuiteRow[];
@@ -185,6 +208,9 @@ const draft = new SectionDraft<{ on: boolean; cycle: Cycle }>(
       plan: m.cycle.plan ?? '',
       review: m.cycle.review ?? '',
       spec: m.cycle.spec ?? '',
+      steps: m.cycle.steps ? [...m.cycle.steps] : undefined,
+      security: m.cycle.security ?? '',
+      'security-risks': [...(m.cycle['security-risks'] ?? [])],
       kinds: toPairs(m.cycle.kinds),
       tests: toSuiteRows(m.cycle.tests),
       checks: toSuiteRows(m.cycle.checks),
@@ -196,7 +222,7 @@ const draft = new SectionDraft<{ on: boolean; cycle: Cycle }>(
     const c = value.cycle;
     return {
       on: true,
-      // the keys this form doesn't show (test-files, criteria, steps,
+      // the keys this form doesn't show (test-files, criteria,
       // signoffs, signers, plans-in-pr) go back as the file has them: the
       // writer drops a key left out
       cycle: {
@@ -210,6 +236,9 @@ const draft = new SectionDraft<{ on: boolean; cycle: Cycle }>(
         plan: c.plan || undefined,
         review: c.review || undefined,
         spec: c.spec || undefined,
+        steps: c.steps,
+        security: c.security || undefined,
+        'security-risks': c['security-risks'].length ? c['security-risks'] : undefined,
         kinds: kvOf(c.kinds),
         tests: suitesOf(c.tests),
         checks: suitesOf(c.checks),
@@ -226,6 +255,22 @@ function set(patch: Partial<Cycle> & Record<string, unknown>) {
 
 function setOn(v: boolean) {
   if (draft.value.value) draft.value.value = { on: v, cycle: draft.value.value.cycle };
+}
+
+// the validation statuses: the table's, else those the names say
+const validation = computed(() => {
+  const own = (draft.value.value?.cycle.validation ?? []).filter((s) => s.trim());
+  return own.length ? own : validationOf({}, configModel.value?.fields.status?.options ?? []);
+});
+const signoffs = computed(() => Object.keys(configModel.value?.cycle.signoffs ?? {}));
+const securityStatus = computed(() => validation.value.includes('security') || signoffs.value.includes('security'));
+function setSecurity(v: boolean) {
+  const steps = withSecurity(draft.value.value?.cycle.steps, v, validation.value, signoffs.value);
+  set({ steps, ...(v ? {} : { security: '', 'security-risks': [] }) });
+}
+function setSecurityRisk(r: string, v: boolean) {
+  const has = draft.value.value?.cycle['security-risks'] ?? [];
+  set({ 'security-risks': ['low', 'normal', 'structural'].filter((x) => (x === r ? v : has.includes(x))) });
 }
 
 // list reads a comma-separated input back
@@ -288,6 +333,8 @@ h2, h3, p { margin: 0; }
 .cs-field > span { color: var(--fg-muted); }
 .cs-input { padding: .375rem .625rem; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font: inherit; }
 .cs-input:focus { outline: 2px solid var(--fg); outline-offset: 2px; border-color: var(--fg); }
+.cs-risks { display: flex; flex-wrap: wrap; gap: .25rem .75rem; margin: 0; padding: 0; border: 0; font-size: .9375rem; }
+.cs-risks legend { padding: 0; font-size: .8125rem; color: var(--fg-muted); }
 .cs-tools { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
 .cs-suite { display: flex; gap: .5rem; flex-wrap: wrap; }
 .cs-name { width: 10rem; }

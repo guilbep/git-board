@@ -122,12 +122,12 @@ func (b *Board) changeRange(ctx context.Context, id, commit, since string) (Chan
 			return Changes{}, usagef("commit or since, not both")
 		}
 		i := slices.IndexFunc(th.Events, func(e issues.Event) bool {
-			return sha.MatchString(since) && e.Review != nil && e.Review.State != "" && strings.HasPrefix(e.Review.Commit, since)
+			return sha.MatchString(since) && strings.HasPrefix(readAt(e), since)
 		})
 		if i < 0 {
-			return Changes{}, usagef("since %q: the commit of one of the issue's reviews", since)
+			return Changes{}, usagef("since %q: the commit of one of the issue's reviews or security looks", since)
 		}
-		full := th.Events[i].Review.Commit
+		full := readAt(th.Events[i])
 		if !b.hasCommit(ctx, full) {
 			return Changes{}, &Error{Class: NotFound, Err: fmt.Errorf("the commit that review read, %s, is not here any more: the branch was written again", full[:7])}
 		}
@@ -156,6 +156,18 @@ func (b *Board) changeRange(ctx context.Context, id, commit, since string) (Chan
 	}
 	c.Commit, c.From, c.To = full, parent, full
 	return c, nil
+}
+
+// readAt is the commit a review of the whole change, or a security look,
+// read; "" for any other event.
+func readAt(e issues.Event) string {
+	switch {
+	case e.Review != nil && e.Review.State != "":
+		return e.Review.Commit
+	case e.Meta["security:look"] != "":
+		return e.Meta["security:commit"]
+	}
+	return ""
 }
 
 // CycleChanges are the files the issue's branch changed since it left its

@@ -579,7 +579,7 @@ Every key has a default, so a project writes only what the guess got wrong, and 
 
 | Key | Default | What it does |
 | --- | --- | --- |
-| `steps` | `["intent", "risk", "plan", "tests", "code", "review", "verify"]` | The project's steps, in order: the step bar's cells and the discussion's segments. A step's id is its kind (`intent`, `risk`, `plan`, `tests`, `code`, `review`), `verify`, or a sign-off (a validation status or a `signoffs` key). The built-ins keep the cycle's order, then come the sign-offs and `verify` in any order, so a review has the PR that code opened and a sign-off the merge: `["code", "review"]` and `["intent", "risk", "code", "verify"]` read, `["review", "code"]` is refused when the file is read (`git board lint`, `serve`, the TUI, Settings' save) with the reason, as are an unknown id and one listed twice. A step left out holds nothing back: without `intent` no criteria, without `risk` no class, without `plan` no approval, without `tests` no test, as the rule `none`. Gates belong to the kind of step, so the list never changes what a step requires. An issue is at the last listed step it has reached; before the first, no cell is current. Before the first listed step, the cycle is named *Not started*. |
+| `steps` | `["intent", "risk", "plan", "tests", "code", "review", "verify"]` | The project's steps, in order: the step bar's cells and the discussion's segments. A step's id is its kind (`intent`, `risk`, `plan`, `tests`, `code`, `review`, `security`), `verify`, or a sign-off (a validation status or a `signoffs` key). The built-ins keep the cycle's order, then come the sign-offs and `verify` in any order, so a review has the PR that code opened and a sign-off the merge: `["code", "review"]` and `["intent", "risk", "code", "verify"]` read, `["review", "code"]` is refused when the file is read (`git board lint`, `serve`, the TUI, Settings' save) with the reason, as are an unknown id and one listed twice. A step left out holds nothing back: without `intent` no criteria, without `risk` no class, without `plan` no approval, without `tests` no test, as the rule `none`. Gates belong to the kind of step, so the list never changes what a step requires. An issue is at the last listed step it has reached; before the first, no cell is current. Before the first listed step, the cycle is named *Not started*. |
 | `ready` | guessed | The status an issue with acceptance criteria waits at: steps 1 to 3 (intent, risk class, plan). |
 | `in-progress` | guessed | Steps 4 and 5: the failing test, then the code and the PR. |
 | `in-review` | guessed | Step 6: the review. |
@@ -590,6 +590,8 @@ Every key has a default, so a project writes only what the guess got wrong, and 
 | `test-files` | `*_test.go`, `*.test.ts`, `*.spec.ts`, `test_*.py`, `tests/**` | Which changed files are tests, by path or base name; `dir/**` is everything under `dir`. Before M4 this key was `tests`, which now names the suites (Tests and checks, below): a list there is refused. |
 | `structural-files` | none | Paths that make a change structural, in the same forms as `test-files`, for example `structural-files = ["db/migrations/**", "auth/**", ".github/workflows/*"]`. When an issue's risk class is `low` or `normal` and its branches change a file that matches, the step's note says so: `declared low, but the diff touches structural files: db/migrations/0042.sql`, with the first three paths and how many more. It is a flag. It blocks no button and approves nothing. A pattern that is not a glob is refused when the file is read. Without the key, nothing changes. |
 | `agent-signoff` | none | The risk classes that an agent may sign off and merge, for example `agent-signoff = ["low"]` ([Agents](#agents-in-the-cycle)). Without the key, every sign-off and every merge is a person's. |
+| `security` | none | The role that looks for security problems, and accepts a finding ([Security](#the-security-step)). |
+| `security-risks` | none | The risk classes that the Security step is asked for, for example `security-risks = ["normal", "structural"]`. Without the key, it is asked for every issue. An issue with no class is asked too. |
 | `spec` | none | The role (`[roles]`) that gives the description's verdict: its *Approve v*N moves the status to `ready`. Unset, the author moves it, and anyone but the author may approve. |
 | `risk` | none | The role (`[roles]`) that sets the risk class. |
 | `plan` | none | The role that approves the plan. |
@@ -618,6 +620,7 @@ A move of the status outside these buttons (the status control on the issue's pa
 
 - **To in-progress:** the risk class is set, and the plan is approved (or the risk is low).
 - **To in-review:** the checks are proven at the head of the branch.
+- **Past in-review:** the Security step, when the project has it, waits for nothing.
 - **Out of a validation status:** that status is signed off. With no validation status, in-review is signed off before the closing status.
 
 A move backward, or between two statuses of one stage, is free. Close and Reopen, and a status pulled from a GitHub Project, are not held. With the cycle off, nothing is held.
@@ -667,6 +670,16 @@ The card writes:
 - **From a terminal**, an agent does each action with [`git board cycle`](cli.md#cycle-an-issues-step-and-its-actions).
 
 The name is what the agent says of itself. It is not proof, and an agent that gives no name passes for the person. A signed check result is proof (Tests and checks, below). On a forge, the comment shows under the person's name, without the agent.
+
+<a id="the-security-step"></a>**Security.** A project can add a Security step after Review: put `"security"` after `"review"` in `steps`, or check **Add a Security step after Review** in Settings › Cycle. Without it, nothing changes.
+
+- **It opens** when the last review approves the head of the branch.
+- **A finding** has a severity (high, medium or low), a text, and a file and a line when it has one. It is open, fixed, or accepted with a reason. Anyone can add one or say that it is fixed. To accept one is for the `security` role, and for a person, as a sign-off is.
+- **A look** says that someone read the branch at its head for security problems. A new commit asks for a new look. An agent does not look at code that it wrote.
+- **The step waits** while a high finding is open, or while nobody looked at the head. The merge from git-board waits too, and so does a move of the status past Review. A merge made on the forge itself is not held: the step then says that the branch merged without the look.
+- **Each finding and each look is a comment of the issue.** The sync takes it to the forge like any other comment. On a public repository, everyone can read it there.
+
+A project that has a status or a sign-off named `security` keeps it as a sign-off.
 
 A criterion can name the check or the suite that proves it. Put the marker at the end of its line, for example `- [ ] The login repairs itself (proved by: e2e)`. The name is a `[cycle.checks.<name>]` or a `[cycle.tests.<name>]` table on the base. A second marker tells a person how to test the criterion: `(how: open Settings, Sync)`. The page shows the criterion without its markers.
 

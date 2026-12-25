@@ -5,7 +5,7 @@
 // cycleact.test.ts.
 import type { Cycle, CycleAgent, GateCheck, GatePR } from './api/cycletypes.ts';
 import { proofChecks } from './checksrun.ts';
-import { kindOf, listOf } from './cycle.ts';
+import { SECURITY, kindOf, listOf } from './cycle.ts';
 
 export interface Cell {
   id: string;
@@ -150,7 +150,7 @@ export function prLine(pr: GatePR): string {
 // short is a commit as git shows it.
 export const short = (sha?: string) => (sha ?? '').slice(0, 7);
 
-// kindAt is the kind (1 to 7) of the list's step with this id: which
+// kindAt is the kind (1 to 8) of the list's step with this id: which
 // record the panel shows for it, 0 for none.
 export function kindAt(c: Cycle, id: string): number {
   const s = listOf(c.stages).find((x) => x.id === id);
@@ -161,7 +161,7 @@ export function kindAt(c: Cycle, id: string): number {
 // evidence already there. '' when there is nothing to say.
 export function reason(c: Cycle, cell: Cell): string {
   const k = kindAt(c, cell.id);
-  if (cell.state === 'skipped') return k === 3 ? 'Skipped: low risk' : k === 4 ? 'Skipped: no tests for this kind' : 'Skipped';
+  if (cell.state === 'skipped') return k === 3 ? 'Skipped: low risk' : k === 4 ? 'Skipped: no tests for this kind' : k === SECURITY ? 'Skipped: not asked for at this risk' : 'Skipped';
   const n = c.evidence.tests?.length ?? 0;
   if (k === 4 && n) return `${n} test file${n === 1 ? '' : 's'} on the branch`;
   return '';
@@ -221,6 +221,7 @@ export function held(c: Cycle, k: number): boolean {
     !!(ev.commits?.length || ev.pr || proofChecks(c).length),
     !!(ev.pr || ev.head), // the branch's changes read there
     !!(ev.signoffs?.length || ev.runs?.length),
+    !!(c.security_left || ev.security),
   ][k] ?? false;
 }
 

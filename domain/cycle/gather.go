@@ -104,7 +104,7 @@ func Gather(th issues.Thread, src Sources) (Input, error) {
 		}
 		return field(th.Issue, role)
 	}
-	for _, gate := range []string{"risk", "plan", "review", "spec"} {
+	for _, gate := range []string{"risk", "plan", "review", Security, "spec"} {
 		in.People[gate] = holder(stages.Roles[gate])
 	}
 	for gate, role := range stages.Roles {
@@ -119,6 +119,9 @@ func Gather(th issues.Thread, src Sources) (Input, error) {
 
 	for _, e := range th.Events {
 		m, by, at := e.Meta, login(e.Author), e.At
+		if r := e.Review; r != nil && r.State != "" && r.Path == "" {
+			in.verdict = Verdict{State: r.State, Commit: r.Commit}
+		}
 		switch {
 		case e.Kind != "comment" || m == nil:
 		case m["plan:approve"] != "":
@@ -137,6 +140,12 @@ func Gather(th issues.Thread, src Sources) (Input, error) {
 			if p := in.People["signoff:"+m["verify:return"]]; p == "" || strings.EqualFold(p, by) {
 				in.Signoffs, in.Runs, in.Checks = nil, nil, nil
 			}
+		case stages.Lists(Security) && (m["security:look"] != "" || m["security:severity"] != "" || m["security:of"] != ""):
+			if in.Security == nil {
+				in.Security = &SecurityWork{}
+			}
+			p := in.People[Security]
+			in.Security.security(e, by, p == "" || strings.EqualFold(p, by))
 		case m["verify:run"] != "":
 			in.Runs = append(in.Runs, Run{By: by, Agent: AgentOf(m), Commit: m["verify:commit"], At: at})
 		case m["intent:criteria"] == "none":

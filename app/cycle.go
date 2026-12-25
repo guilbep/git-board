@@ -148,6 +148,7 @@ func (b *Board) cycleRead(ctx context.Context, name, me string, force bool) (Cyc
 		}
 	}
 	v := CycleView{Cycle: cycle.Compute(in), ID: string(th.ID), Version: string(th.Version), BodyVersion: BodyVersion(th), PRCheckedAt: in.PRAt}
+	b.placeFindings(ctx, v.Evidence)
 	v.Threads, v.Reviews = b.cycleThreads(ctx, th, in.Head), cycleReviews(th, in.Commits)
 	if i := slices.IndexFunc(in.Lanes, func(l cycle.Lane) bool { return l.Branch == in.Branch }); i >= 0 {
 		if !in.Lanes[i].Done { // merged work is not updated

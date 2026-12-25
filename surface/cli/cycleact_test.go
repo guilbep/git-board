@@ -79,6 +79,21 @@ plans = "plans"
 	ok("comment   "+at, "cycle", id, "resolve", "--comment", at, "--reopen")
 	ok("", "cycle", id, "resolve", "--comment", at)
 
+	// the security step, once the project lists it
+	refused("[cycle] steps", "cycle", id, "security-look", "-b", "x")
+	toml, err := os.ReadFile(".git-board.toml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	with := strings.Replace(string(toml), "[cycle]\n", "[cycle]\nsteps = [\"risk\", \"plan\", \"tests\", \"code\", \"review\", \"security\", \"verify\"]\n", 1)
+	if err := os.WriteFile(".git-board.toml", []byte(with), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got = ok("high, open save.go:5: It writes anywhere.", "cycle", id, "security-finding", "--severity", "high", "--path", "save.go", "--line", "5", "-b", "It writes anywhere.")
+	at = strings.Fields(got[strings.Index(got, "finding   "):])[1]
+	ok("looked    the reviewer agent (m2), for ann at ", "cycle", id, "security-look", "-b", "Read save.go.")
+	refused("a person accepts a finding", "cycle", id, "settle-finding", "--comment", at, "--state", "accepted", "-b", "Fine.")
+	ok("high, fixed by the coder agent, for ann save.go:5", "cycle", id, "settle-finding", "--comment", at, "--state", "fixed", "--agent", "coder")
 	ok("", "set", id, "status=qa", "--force")
 	refused("a person signs off", "cycle", id, "signoff", "--why", "it is fine")
 	out := filepath.Join(t.TempDir(), "out.txt")

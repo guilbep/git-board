@@ -49,6 +49,7 @@ type actReq struct {
 	Commit   string `json:"commit"`
 	Index    *int   `json:"index"`
 	Why      string `json:"why"`
+	Severity string `json:"severity"`
 	State    string `json:"state"`
 	Path     string `json:"path"`
 	Line     int    `json:"line"`
@@ -77,7 +78,7 @@ func cycleAct(ctx context.Context, r actReq) (Reply, error) {
 		return Reply{}, forbidden(errors.New("this action runs git in a checkout of the server's machine: it answers on localhost only"))
 	}
 	v, err := board(ctx).Act(withPlanRender(ctx), app.CycleAct{Name: id, Action: r.Action, Agent: r.Agent, Model: r.Model, Risk: r.Risk, Verdict: r.Verdict, On: r.On, Body: r.Body,
-		Output: r.Output, Commit: r.Commit, Index: r.Index, Why: r.Why, State: r.State, Path: r.Path, Line: r.Line, Side: r.Side,
+		Output: r.Output, Commit: r.Commit, Index: r.Index, Why: r.Why, Severity: r.Severity, State: r.State, Path: r.Path, Line: r.Line, Side: r.Side,
 		ReplyTo: r.ReplyTo, Comment: r.Comment, Resolved: r.Resolved, Branch: r.Branch, Number: r.Number, Title: r.Title, SHA: r.SHA, Check: r.Check})
 	if err != nil {
 		return Reply{}, err

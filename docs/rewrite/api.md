@@ -620,6 +620,12 @@ known. `reviews` are the last verdict of each person and each agent on the
 whole change, `[{state, by, agent, at, commit, body, after, on_branch}]`:
 `after` counts the branch's commits since.
 
+With the security step in the list, `evidence.security` is `{looks: [{by,
+agent, commit, at, body}], findings: [{id, severity, state, text, path,
+line, commit, by, agent, at, head_line, changed, settled_by, settled_agent,
+settled_at, why}]}`, and `security_left` says what the step still waits for,
+left out for nothing.
+
 **The PRs** are read through the forge layer (`forge.Puller`: GitHub's
 GraphQL and REST, GitLab's merge requests) on origin's forge, with the
 token of the person who writes, and kept by the server for its life
@@ -644,9 +650,12 @@ action reads. It answers the read (49) after it, and its `ETag`.
 | `ready-for-review` | | the status to in-review, when the signed check results at the head prove it (ADR 0001; `invalid` with the reason when not) |
 | `review` | `{state: APPROVE, REQUEST_CHANGES or COMMENT, body}`, or a line comment `{path, line, side: old or new, body}`, or a reply `{reply_to, body}`; `commit` (the head by default; none without a branch) | a comment with `review:*` metadata, `review:pr` the PR's, which the sync mirrors |
 | `resolve` | `{comment, resolved}` | `review:resolved` on a thread's first line comment |
+| `security-finding` | `{severity: high, medium or low, body, path, line}`; `commit` | a finding of the security step (`security:severity`, `security:path`, `security:line`, `security:commit`). `path` and `line` are optional. Without the step in `[cycle] steps`, this and the next two are `invalid` |
+| `settle-finding` | `{comment, state: fixed, accepted or open, body}` | what became of a finding (`security:of`, `security:state`, `security:why`). `accepted` needs a reason, is by the `security` role, and a person's as a sign-off is |
+| `security-look` | `{body}`; `commit` | the branch looked at for security problems (`security:look`), by the `security` role. `forbidden` to an agent that wrote one of its commits |
 | `open-pull` | `{branch}` | a pull request from one of the issue's branches on origin into its base, titled from the issue, `Refs: <number>` |
 | `edit-pull` | `{number, title, body}` | one of the issue's PRs' title and description |
-| `merge` | `{number, sha}` | merges it with a merge commit if its head is still `sha` |
+| `merge` | `{number, sha}` | merges it with a merge commit if its head is still `sha`. `invalid` while the security step waits for something at `sha` |
 | any that writes a comment | `{agent, model}` | the agent that acts for the person: its role (`reviewer`) and its model, kept in the comment (`agent:role`, `agent:model`) and read back as `agent` in the evidence. A malformed one is `invalid`. `approve-plan` by the agent that wrote the plan, and `signoff` or `merge` by an agent for a risk class that `[cycle] agent-signoff` does not name, are `forbidden` |
 | `verify` | `{output, commit}` | a run's output, at the head by default (`verify:run`) |
 | `check` | `{index}` | one criterion checked (`verify:criterion`), its box ticked in the description |
@@ -673,7 +682,7 @@ read.
 
 | Route | Answers |
 |---|---|
-| `GET /api/issues/{id}/cycle/changes` | `{branch, base_name, base, head, commit, from, to, files}`: the files the issue's branch changed since it left its base (`base` is the merge base). Each file is `{path, from, status, added, deleted, binary, generated, large, blob}`: `status` is `added`, `changed`, `deleted` or `renamed` (`from` the old path), `generated` is `linguist-generated` in `.gitattributes` at the head, `large` is more than 3,000 lines added and removed. `?commit=<sha>` gives the changes of one commit of the branch alone (`from` its parent), and a commit that is not the branch's is `invalid`. `?since=<sha>`, the commit one of the issue's reviews read, gives what came after it, without what a merge of the base brought (`not-found` when the branch was written again and the commit is gone). The ETag is `from.to`: `If-None-Match` answers 304. No branch is `not-found` |
+| `GET /api/issues/{id}/cycle/changes` | `{branch, base_name, base, head, commit, from, to, files}`: the files the issue's branch changed since it left its base (`base` is the merge base). Each file is `{path, from, status, added, deleted, binary, generated, large, blob}`: `status` is `added`, `changed`, `deleted` or `renamed` (`from` the old path), `generated` is `linguist-generated` in `.gitattributes` at the head, `large` is more than 3,000 lines added and removed. `?commit=<sha>` gives the changes of one commit of the branch alone (`from` its parent), and a commit that is not the branch's is `invalid`. `?since=<sha>`, the commit one of the issue's reviews or security looks read, gives what came after it, without what a merge of the base brought (`not-found` when the branch was written again and the commit is gone). The ETag is `from.to`: `If-None-Match` answers 304. No branch is `not-found` |
 | `GET /api/issues/{id}/cycle/changes/file?path=` | `{path, from, hunks, truncated, command}`: one file's diff, each hunk `{header, lines}`, each line `{op, old, new, text}` with `op` one of ` `, `-`, `+`. Cut after 5,000 lines of git's output: `truncated` is then true, and `command` is the `git diff` that prints it whole. `commit` as above. A path the list does not have is `not-found`: no other file is read. A binary file has no hunks |
 
 A range's commits never change, so the server keeps both answers by

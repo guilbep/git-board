@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -47,6 +48,9 @@ The development cycle is experimental, on with [experimental] features =
   git board cycle 624a review --path app/save.go --line 42 -b "This can be nil."
   git board cycle 624a review --reply-to 1a2b3c4:0 -b "Fixed in 4e5f6a7."
   git board cycle 624a resolve --comment 1a2b3c4:0
+  git board cycle 624a security-finding --severity high --path app/save.go --line 42 -b "The name goes to the shell."
+  git board cycle 624a settle-finding --comment 5d6e7f8:0 --state fixed
+  git board cycle 624a security-look --agent security -b "Read the parser and the routes."
   make ci 2>&1 | git board cycle 624a verify -F -
   git board cycle 624a check --criterion 1
   git board cycle 624a send-back -b "An empty file is lost."`,
@@ -138,16 +142,17 @@ The development cycle is experimental, on with [experimental] features =
 	f.StringVar(&a.Risk, "risk", "", "set-risk: "+strings.Join(app.RiskClasses, ", "))
 	f.StringVar(&a.Verdict, "verdict", "", "spec-verdict: approve or request-changes")
 	f.StringVar(&a.On, "on", "", "spec-verdict: the description's version read, body@v2 (default: the latest)")
-	f.StringVar(&a.State, "state", "", "review: approve, request-changes or comment")
-	f.StringVar(&a.Path, "path", "", "review: a line comment's file")
-	f.IntVar(&a.Line, "line", 0, "review: its line")
+	f.StringVar(&a.State, "state", "", "review: approve, request-changes or comment; settle-finding: fixed, accepted or open")
+	f.StringVar(&a.Severity, "severity", "", "security-finding: "+strings.Join(app.SecuritySeverities, ", "))
+	f.StringVar(&a.Path, "path", "", "review, security-finding: the file")
+	f.IntVar(&a.Line, "line", 0, "review, security-finding: the line, as the branch has it")
 	f.StringVar(&a.Side, "side", "", "review: its side of the diff, old or new (default new)")
 	f.StringVar(&a.ReplyTo, "reply-to", "", "review: the id of the line comment answered")
-	f.StringVar(&a.Comment, "comment", "", "resolve: the id of the thread's first comment")
+	f.StringVar(&a.Comment, "comment", "", "resolve: the id of the thread's first comment; settle-finding: the finding's id")
 	f.BoolVar(&reopen, "reopen", false, "resolve: open the thread again")
 	f.IntVar(&criterion, "criterion", 0, "check: the criterion's number, as printed")
 	f.StringVar(&a.Why, "why", "", "signoff: the reason to sign off with something missing")
-	f.StringVar(&a.Commit, "commit", "", "review, verify, check: the commit looked at (default: the branch's head)")
+	f.StringVar(&a.Commit, "commit", "", "review, security-look, verify, check: the commit looked at (default: the branch's head)")
 	f.StringVar(&a.Branch, "branch", "", "open-pull: the issue's branch on origin")
 	f.IntVar(&a.Number, "number", 0, "edit-pull, merge, rerun-check: the pull request")
 	f.StringVar(&a.Title, "title", "", "edit-pull: its title")
@@ -181,7 +186,7 @@ func (b *board) wholeComments(ctx context.Context, id string, refs ...*string) e
 
 // actFlags are the flags an action reads: without one, they are a
 // mistake, never dropped in silence.
-var actFlags = []string{"body", "body-file", "risk", "verdict", "on", "state", "path", "line", "side", "reply-to", "comment", "reopen", "criterion", "why", "commit", "branch", "number", "title", "sha", "check"}
+var actFlags = []string{"body", "body-file", "risk", "verdict", "on", "severity", "state", "path", "line", "side", "reply-to", "comment", "reopen", "criterion", "why", "commit", "branch", "number", "title", "sha", "check"}
 
 // printCycle is the step in words: where the issue is, what it waits
 // for, and what an agent needs to act on it.
@@ -274,6 +279,34 @@ func printCycle(out io.Writer, v app.CycleView) {
 			more += fmt.Sprintf(", %d repl%s", t.Replies, map[bool]string{true: "y", false: "ies"}[t.Replies == 1])
 		}
 		line("comment   %s %s:%d by %s%s: %s", commentRef(t.ID), t.Path, at, byWhom(t.By, t.Agent), more, indented(t.Body))
+	}
+	if w := ev.Security; w != nil {
+		for _, l := range w.Looks {
+			s := ""
+			if l.Commit != "" {
+				s = " at " + l.Commit[:min(7, len(l.Commit))]
+			}
+			line("looked    %s%s: %s", byWhom(l.By, l.Agent), s, indented(l.Body))
+		}
+		for _, x := range w.Findings {
+			in, more := "", ""
+			if x.Path != "" {
+				in = " " + x.Path
+			}
+			if n := cmp.Or(x.HeadLine, x.Line); n > 0 {
+				in += fmt.Sprintf(":%d", n)
+			}
+			if x.Changed {
+				more = ", the line changed since"
+			}
+			if x.State != "open" {
+				more = " by " + byWhom(x.SettledBy, x.SettledAgent)
+				if x.Why != "" {
+					more += " (" + indented(x.Why) + ")"
+				}
+			}
+			line("finding   %s %s, %s%s%s: %s", commentRef(x.ID), x.Severity, x.State, more, in, indented(x.Text))
+		}
 	}
 	for i, text := range ev.Criteria {
 		box, by := "[ ]", ""

@@ -60,6 +60,7 @@ export interface CycleEvidence {
   signoffs?: CycleSignoff[];
   runs?: { by: string; agent?: CycleAgent; commit?: string; at: string }[];
   checks?: { index: number; by: string; agent?: CycleAgent; commit?: string; at: string }[];
+  security?: SecurityWork; // the security step's, when the project lists it
   commits?: { sha: string; subject: string; agent?: CycleAgent; added: number; removed: number }[]; // the evidence branch's, newest first
   lanes?: CycleLane[]; // the issue's branches, branched out (domain/cycle, PickLane)
 }
@@ -86,6 +87,7 @@ export interface Cycle {
   version?: string; // the issue's version: an action's If-Match (v2)
   body_version?: number; // the description's version: spec-verdict's on (v2)
   environments?: IssueEnv[]; // [release]'s, and whether each runs the issue's merged work (v2)
+  security_left?: string; // what the security step still waits for
   reviews?: CycleReview[]; // each reviewer's last verdict, the latest last
   threads?: CycleThread[]; // the review's line comments
   pushed?: boolean; // origin has the evidence branch: Open a pull request needs it
@@ -110,13 +112,14 @@ export interface CycleActBody {
   commit?: string;
   index?: number;
   why?: string;
-  state?: 'APPROVE' | 'REQUEST_CHANGES' | 'COMMENT';
+  state?: 'APPROVE' | 'REQUEST_CHANGES' | 'COMMENT' | 'fixed' | 'accepted' | 'open';
   path?: string;
   line?: number;
   side?: 'old' | 'new';
   reply_to?: string;
   comment?: string;
   resolved?: boolean;
+  severity?: 'high' | 'medium' | 'low';
   branch?: string;
   number?: number;
   title?: string;
@@ -206,6 +209,30 @@ export interface CycleThread {
   resolved?: boolean;
   head_line?: number; // at the branch's head; none when it is not known
   changed?: boolean; // a commit since changed the line
+}
+
+// the security step's evidence (domain/cycle SecurityWork)
+export interface SecurityWork {
+  looks?: { by: string; agent?: CycleAgent; commit?: string; at: string; body: string }[];
+  findings?: SecurityFinding[];
+}
+export interface SecurityFinding {
+  id: string;
+  severity: 'high' | 'medium' | 'low';
+  state: 'open' | 'fixed' | 'accepted';
+  text: string;
+  path?: string;
+  line?: number;
+  commit?: string;
+  by: string;
+  agent?: CycleAgent;
+  at: string;
+  head_line?: number;
+  changed?: boolean;
+  settled_by?: string;
+  settled_agent?: CycleAgent;
+  settled_at?: string;
+  why?: string;
 }
 
 // a reviewer's last verdict on the whole change (app.CycleReview)
