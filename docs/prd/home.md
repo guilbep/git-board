@@ -10,6 +10,24 @@ they want to see, in one place, who works on what and what waits for them.
 
 It is for one person and their agents first, then one lab, then several labs.
 
+## Before this: the hosted git-board
+
+GitHub #1 (2026-10-15, closed: a PRD and a plan, no code) planned one service
+for every repository of an organization, on a server, behind a login. It is the
+same view from the other end:
+
+| | Home | Hosted (#1) |
+|---|---|---|
+| Runs on | a person's computer | a server of the organization |
+| For | one person and their agents, then a lab | the whole organization |
+| Works offline | yes | no |
+| Who can read | what the person can clone | a login and roles |
+
+What both need is built once, for the home first: many repositories in one
+program, each opened on demand; the issues fetched without the code; an address
+that names the repository; lists over all of them. The hosted service then adds
+the login, the webhooks and the deployment. It is the "several labs" step below.
+
 ## Decided
 
 1. **Offline first.** Everything works from the disk. The network brings news,
@@ -53,6 +71,7 @@ It is for one person and their agents first, then one lab, then several labs.
   the repositories until links are not enough.
 - **Several labs.** A manager won't clone everything. A machine that keeps the
   boards up to date may be needed. It would run the same program.
+  That is the hosted git-board of #1.
 
 ## What to watch
 
