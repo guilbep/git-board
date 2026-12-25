@@ -98,7 +98,7 @@ func TestWhyNotPrivate(t *testing.T) {
 	was := privateWait
 	privateWait = 300 * time.Millisecond
 	t.Cleanup(func() { privateWait = was })
-	placesOf(t, map[string]forge.Visibility{"o/private": forge.Private, "o/private2": forge.Private, "o/public": forge.Public, "o/internal": forge.Internal, "o/fails": "", "o/hangs": "hangs", "o/odd": "odd"})
+	placesOf(t, map[string]forge.Visibility{"o/private": forge.Private, "o/private2": forge.Private, "o/public": forge.Public, "o/internal": forge.Internal, "o/fails": "", "o/hangs": "hangs", "o/odd": "odd", "42": forge.Private})
 	at := func(p string) string { return "https://github.com/o/" + p + ".git" }
 	origin := func(p string) map[string]string { return map[string]string{"origin": at(p)} }
 	const on, off = "sync = true\n", "sync = false\n"
@@ -143,6 +143,10 @@ func TestWhyNotPrivate(t *testing.T) {
 		"a folder beside":                        {"", map[string]string{"origin": at("private"), "copy": "/srv/r.git"}, "", "copy goes to a folder, so nobody can say who reads it", nil},
 		"a push URL that is no forge":            {"", map[string]string{"origin": at("private") + " " + at("private") + " https://git.example.org/o/r.git"}, "", "origin goes to a host that is no forge, so nobody can say who reads it", nil},
 		"a public push URL":                      {"", map[string]string{"origin": at("private") + " " + at("private") + " " + at("public")}, "", "origin is public", nil},
+		"a port nobody named":                    {"", map[string]string{"origin": "https://gitlab.corp:8443/o/private.git"}, "", "origin has a port that no forge in the settings names, so nobody can say who reads it", nil},
+		"an SSH port nobody named":               {"", map[string]string{"origin": "ssh://git@gitlab.corp:2222/o/private.git"}, "", "origin has a port that no forge in the settings names, so nobody can say who reads it", nil},
+		"a port the settings name":               {"", map[string]string{"origin": "https://gitlab.corp:8443/o/private.git"}, "[forges.lab]\nkind = \"gitlab\"\nhost = \"gitlab.corp:8443\"\nproject = \"42\"\nsync = true\n", "", nil},
+		"https's own port":                       {"", map[string]string{"origin": "https://github.com:443/o/private.git"}, "", "", nil},
 		"private remote and forge":               {"", origin("private"), ghTable("gh", "o/private2", on), "", nil},
 		"private remote, public forge":           {"", origin("private"), ghTable("gh", "o/public", on), "the forge gh is public", nil},
 		"private remote, public forge, off":      {"", origin("private"), ghTable("gh", "o/public", off), "the forge gh is public", nil},

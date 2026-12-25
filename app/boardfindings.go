@@ -34,12 +34,11 @@ func unpublished(st issues.State) map[string]bool {
 
 // findingRule holds, in one forge run, the writes that would put an
 // unpublished finding, its answers or a look at it on a forge that is not
-// private. It answers the same for a write however often it is asked.
+// private.
 type findingRule struct {
 	ctx  context.Context
 	b    *kernel.Board // the run's: a check's copy
 	vis  map[string]forge.Visibility
-	of   map[string]map[string]bool // issue -> its comments that wait
 	held map[string]map[string]heldEntry
 }
 
@@ -50,7 +49,7 @@ type heldEntry struct {
 }
 
 func newFindingRule(ctx context.Context, b *kernel.Board) *findingRule {
-	return &findingRule{ctx: ctx, b: b, vis: map[string]forge.Visibility{}, of: map[string]map[string]bool{}, held: map[string]map[string]heldEntry{}}
+	return &findingRule{ctx: ctx, b: b, vis: map[string]forge.Visibility{}, held: map[string]map[string]heldEntry{}}
 }
 
 // holds says the write waits for a person to publish what it sends.
@@ -58,16 +57,11 @@ func (r *findingRule) holds(w issuesync.Write) bool {
 	if r.vis[w.Forge] == forge.Private || !maybeSecurity(w.Meta) {
 		return false
 	}
-	waits, read := r.of[w.Issue]
-	if !read {
-		if e, err := issues.Kind.Get(r.ctx, r.b, kernel.ID(w.Issue)); err == nil {
-			waits = unpublished(e.State)
-		} else {
-			waits = nil // not known: held below
-		}
-		r.of[w.Issue] = waits
-	}
-	if waits != nil && !waits[w.Comment] {
+	// read each time: a finding can come, or be published, while the run
+	// goes on. An issue or a comment that is not known is held
+	if e, err := issues.Kind.Get(r.ctx, r.b, kernel.ID(w.Issue)); err == nil && !unpublished(e.State)[w.Comment] &&
+		slices.ContainsFunc(e.State.Comments, func(c issues.Comment) bool { return string(c.ID) == w.Comment }) {
+		delete(r.held[w.Forge], w.Comment)
 		return false
 	}
 	if r.held[w.Forge] == nil {

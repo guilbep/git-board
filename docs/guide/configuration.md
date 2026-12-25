@@ -684,11 +684,11 @@ The name is what the agent says of itself. It is not proof, and an agent that gi
 **Where a finding is kept.** When you record one, git-board asks each place that the board can go to (the git remotes and the forges) who can read it.
 
 - **All of them say "private":** the finding is a comment of the issue. A push and a sync take it to the team.
-- **Any other answer:** the finding stays in this clone, in `.git/board/security/<issue>.json`. This is the case when a place is public or internal, does not answer, has no login or is no forge, and when the board has no remote at all. No push, sync, export or copy of the board takes it. The page and the command say where it is and why. A board in PostgreSQL with no forge counts as private.
+- **Any other answer:** the finding stays in this clone, in `.git/board/security/<issue>.json`. This is the case when a place is public or internal, does not answer, has no login, is no forge, or has a port that no `[forges]` table names, and when the board has no remote at all. No push, sync, export or copy of the board takes it. The page and the command say where it is and why. A board in PostgreSQL with no forge counts as private.
 
 An answer goes where its finding is. A look stays in the clone while the issue has a finding there. The page and the commands show both places as one list, and say "Only in this clone. Your team does not see it."
 
-**To publish one,** press **Publish…** on the finding, or run `git board cycle <issue> publish-findings` in a terminal. A person reads the whole text and says yes. An agent and a script are refused. The finding, its answers and, with the last finding, the looks become comments with their author and date. The next push or sync sends them. It cannot be undone: a comment that you delete later stays in the board's history, and on the forge.
+**To publish one,** press **Publish…** on the finding, or run `git board cycle <issue> publish-findings` in a terminal. A person reads the whole text and says yes. An agent and a script are refused. The finding, its answers and, with the last finding, the looks become comments with their author and date. The next push or sync sends them. It cannot be undone, and `git board undo` refuses it: a comment that you delete later stays in the board's history, and on the forge.
 
 **Findings that the board has already,** from before or from an older git-board: a sync does not send them to a forge that is not private, and says that they wait. Each one says it too, on the page and in the terminal, when a sync sends to a forge. **Publish…** and `publish-findings` take these as well, and the next sync sends them. git-board does not ask the forge who reads it to show you this, so it says it on a private forge too: there the sync sends the finding, and you have nothing to do. A git push sends them, and says so.
 
@@ -698,6 +698,8 @@ An answer goes where its finding is. A look stays in the clone while the issue h
 - The finding is lost with the clone. A cloud machine that goes takes its findings with it. Before you delete a clone, `git board state` and the Start page say what is only there.
 - The merge waits in this clone only. A teammate does not see the finding, and their merge does not wait. A merge made on the forge's own site is not stopped, whoever makes it.
 - "Private" is asked when the finding is recorded, and not later. When a repository turns public, everyone can read the findings that its board has.
+- Only a sync to a forge holds back a finding that the board has already. `git board export` writes it in its files. On a board kept as Markdown files, it is in them, and a plain `git push` of the folder sends it.
+- git-board reads the remotes as `git remote` lists them. One that is defined only in the old `.git/remotes` or `.git/branches` folder is not seen, and is not asked who reads it.
 - What a person types elsewhere is not covered: a comment, a commit message, a pull request, the reason of a sign-off.
 - An older git-board on another machine still writes findings in the board, and sends them. Update it.
 - A page opened from another machine (`--addr`) is told nothing of these findings, and cannot record one. The server knows such a request by its address, or by the header that a proxy adds. A tunnel that adds no header is not seen, and its visitors can read the findings.

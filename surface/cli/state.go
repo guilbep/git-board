@@ -106,9 +106,10 @@ func printState(out io.Writer, s app.State) {
 		line("run", s.Run.State, s.Run.Problem)
 	}
 	line("issues", fmt.Sprint(s.Issues))
-	n, of := 0, []string{}
+	n, notes, of := 0, 0, []string{}
 	for _, f := range s.Findings {
 		n += f.Findings
+		notes += f.Notes
 		name := cmp.Or(f.Number, shortID(f.Issue))
 		if f.Gone {
 			name += ": an issue the board no longer has"
@@ -117,8 +118,8 @@ func printState(out io.Writer, s app.State) {
 			of = append(of, name)
 		}
 	}
-	if n > 0 {
-		line("findings", onlyHere(n), of...)
+	if n+notes > 0 {
+		line("findings", app.OnlyHereWords(n, notes), of...)
 	}
 	for _, f := range s.Findings {
 		if f.Problem != "" {

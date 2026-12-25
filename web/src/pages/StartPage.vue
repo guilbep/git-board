@@ -14,8 +14,8 @@
 
     <!-- what goes with this clone's folder: before a new clone, or a start over -->
     <div v-if="st?.findings_here" class="epfl-alert epfl-alert-warning gb-start-here" data-testid="findings-here">
-      <p v-if="here">{{ onlyHere(here) }}. If the clone goes, they go:
-        <template v-for="(f, i) in st.findings_here.filter((f) => f.findings)" :key="f.issue"><template v-if="i">, </template><template v-if="f.gone">{{ f.issue.slice(0, 8) }}, an issue the board no longer has</template><router-link v-else :to="`/issues/${f.issue}`">{{ f.number || f.issue.slice(0, 8) }}</router-link></template>.
+      <p v-if="here + notes">{{ onlyHere(here, notes) }}. If the clone goes, they go:
+        <template v-for="(f, i) in st.findings_here.filter((f) => f.findings || f.notes)" :key="f.issue"><template v-if="i">, </template><template v-if="f.gone">{{ f.issue.slice(0, 8) }}, an issue the board no longer has</template><router-link v-else :to="`/issues/${f.issue}`">{{ f.number || f.issue.slice(0, 8) }}</router-link></template>.
       </p>
       <p v-for="f in st.findings_here.filter((f) => f.problem)" :key="f.issue">{{ f.problem }}</p>
     </div>
@@ -144,6 +144,7 @@ const router = useRouter();
 const viewNames = computed(() => configModel.value?.view_order ?? []);
 const st = ref<BoardState | null>(null);
 const here = computed(() => (st.value?.findings_here ?? []).reduce((n, f) => n + f.findings, 0));
+const notes = computed(() => (st.value?.findings_here ?? []).reduce((n, f) => n + (f.notes ?? 0), 0));
 const error = ref('');
 const busy = ref(false);
 const adding = ref(false);

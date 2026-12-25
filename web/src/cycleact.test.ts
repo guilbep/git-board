@@ -260,6 +260,8 @@ test('a review is independent when another agent, or a person, reads what an age
 
 test('the findings only in this clone, counted as git board state counts them', () => {
   assert.equal(onlyHere(1), '1 security finding is only in this clone');
+  assert.equal(onlyHere(0, 1), '1 note about a security finding is only in this clone');
+  assert.equal(onlyHere(1, 2), '1 security finding and 2 notes about security findings are only in this clone');
   assert.equal(onlyHere(3), '3 security findings are only in this clone');
 });
 

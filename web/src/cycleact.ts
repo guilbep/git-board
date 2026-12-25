@@ -245,9 +245,13 @@ export const publishable = (c: Pick<Cycle, 'publish'>, finding: string): Publish
 // it is published: rendered, it would hide a comment in it, or a link's target.
 export const plainHead = (text: string): string => text.replace(/^\*\*(Security finding[^\n]*?)\*\*/, '$1');
 
-// onlyHere counts the security findings that are only in this clone, as
-// git board state says it.
-export const onlyHere = (n: number): string => (n === 1 ? '1 security finding is only in this clone' : `${n.toLocaleString()} security findings are only in this clone`);
+// onlyHere counts the security findings that are only in this clone, and the
+// notes there about others, as git board state says it.
+export function onlyHere(findings: number, notes = 0): string {
+  const of = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` : `${n.toLocaleString()} ${many}`);
+  const parts = [...(findings ? [of(findings, 'security finding', 'security findings')] : []), ...(notes ? [of(notes, 'note about a security finding', 'notes about security findings')] : [])];
+  return `${parts.join(' and ')} ${findings + notes === 1 ? 'is' : 'are'} only in this clone`;
+}
 
 // testRule is step 4's rule for the issue's kind, in one sentence.
 export function testRule(c: Cycle): string {

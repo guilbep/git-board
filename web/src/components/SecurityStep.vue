@@ -15,6 +15,7 @@
         <p class="gb-sec-text">{{ f.text }}</p>
         <p v-if="f.state !== 'open'" class="gb-hint">{{ cap(f.state) }} by {{ byWhom(f.settled_by ?? '', f.settled_agent) }}{{ f.why ? `: ${f.why}` : '' }}</p>
         <p v-if="f.only_here" class="gb-sec-here" data-testid="only-here">Only in this clone. Your team does not see it.</p>
+        <p v-if="f.answer_here" class="gb-sec-here">What became of it is only in this clone. Your team does not see it.</p>
         <p v-if="f.waits" class="gb-hint" data-testid="waits">{{ f.waits }}</p>
         <div v-if="acting || publishable(cycle, f.id)" class="gb-sec-actions">
           <template v-if="acting && f.state === 'open'">
@@ -37,7 +38,7 @@
       <p>{{ kept.says }}</p>
       <p class="gb-sec-path-line">{{ kept.path }}</p>
     </div>
-    <PublishDialog :publishing="asked" :busy="busy" :error="refused ? error : ''" @cancel="publishing = null" @publish="publish" />
+    <PublishDialog :publishing="asked" :busy="busy" :error="refused ? error : ''" :changed="changed" @cancel="asked = null" @publish="publish" />
 
     <template v-if="acting">
       <form class="gb-sec-form" aria-label="A security finding" @submit.prevent="find">
@@ -65,8 +66,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
-import type { Cycle, CycleActBody } from '@/api/cycletypes';
+import { computed, ref, shallowRef, watch } from 'vue';
+import type { Cycle, CycleActBody, Publishing } from '@/api/cycletypes';
 import { byWhom, publishable, short } from '@/cycleact';
 import PublishDialog from '@/components/PublishDialog.vue';
 
@@ -83,19 +84,35 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const kept = ref<Cycle['kept_here']>();
 watch(() => props.busy, (b) => b && (kept.value = undefined));
 watch(() => props.cycle.kept_here, (k) => k && (kept.value = k));
-// the publish dialog: the finding asked about, '' for all, null for none
 const here = computed(() => findings.value.some((f) => f.only_here));
-const publishing = ref<string | null>(null);
-const asked = computed(() => (publishing.value === null ? null : (publishable(props.cycle, publishing.value) ?? null)));
+// what the publish dialog shows, null for none: a copy, made when it opens.
+// The cycle moves on under it (another page records a finding), and a yes
+// is for the text the person has read alone
+const asked = shallowRef<Publishing | null>(null);
 const refused = ref(false); // error is this dialog's, not of an act before it
+const changed = ref(false); // it shows another text than the one refused
 function ask(id: string) {
+  refused.value = changed.value = false;
+  asked.value = publishable(props.cycle, id) ?? null;
+}
+async function publish() {
+  const p = asked.value;
+  if (!p) return;
+  refused.value = changed.value = false;
+  if (await props.act('publish-findings', { shown: p.shown, ...(p.finding && { comment: p.finding }) })) asked.value = null;
+  else refused.value = true;
+}
+// refused, the cycle is read again: when the text moved, the new one shows,
+// to be read before another yes
+watch([refused, () => props.cycle], () => {
+  const p = asked.value;
+  if (!refused.value || !p) return;
+  const now = publishable(props.cycle, p.finding ?? '') ?? null;
+  if (now?.shown === p.shown) return;
+  asked.value = now;
   refused.value = false;
-  publishing.value = id;
-}
-async function publish(shown: string) {
-  refused.value = !(await props.act('publish-findings', { shown, ...(publishing.value && { comment: publishing.value }) }));
-  if (!refused.value) publishing.value = null;
-}
+  changed.value = !!now;
+});
 
 const severity = ref<'high' | 'medium' | 'low'>('high');
 const text = ref('');

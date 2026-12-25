@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/guilbep/git-board/domain/cycle"
 	"github.com/guilbep/git-board/domain/issues"
@@ -70,12 +71,13 @@ func alsoSays(e issues.Event) []string {
 
 // publishable are the ways to publish the issue's findings that wait for a
 // person: those only in this clone, and those in the board that a sync
-// holds back (waitingFindings). Each finding with its answers, and all of
-// them when that is more than the one. None without any, or for another
+// holds back (waitingFindings), and what is kept here about one that is
+// published. Each finding with its answers, and all of them when that is
+// more than the one. None without any, or for another
 // machine.
 func (b *Board) publishable(ctx context.Context, th issues.Thread, in cycle.Input) ([]Publishing, error) {
-	waiting := func(f cycle.Finding) bool { return f.Here || f.Waits != "" }
-	if in.Security == nil || elsewhere(ctx) || !slices.ContainsFunc(in.Security.Findings, waiting) {
+	waiting := func(f cycle.Finding) bool { return f.Here || f.Waits != "" || f.AnswerHere }
+	if in.Security == nil || elsewhere(ctx) {
 		return nil, nil
 	}
 	here, err := b.OnlyHere(ctx, th)
@@ -99,7 +101,7 @@ func (b *Board) publishable(ctx context.Context, th issues.Thread, in cycle.Inpu
 			out = append(out, publishing(waits, inBoard, in.Security.Findings, f.ID))
 		}
 	}
-	if len(out) > 1 {
+	if len(out) > 1 || len(out) == 0 && len(waits) > 0 { // a look alone too
 		out = append(out, publishing(waits, inBoard, in.Security.Findings, ""))
 	}
 	return out, nil
@@ -117,7 +119,9 @@ func publishing(here []issues.Event, inBoard map[string]bool, findings []cycle.F
 	h := sha256.New()
 	n, open := 0, 0
 	for _, e := range here {
-		if !last && e.ID != finding && e.Meta["security:of"] != finding {
+		of := e.Meta["security:of"]
+		others := of != "" && of != finding && slices.ContainsFunc(findings, func(f cycle.Finding) bool { return f.ID == of })
+		if finding != "" && e.ID != finding && of != finding && (!last || others) {
 			continue
 		}
 		if e.Meta["security:severity"] != "" {
@@ -134,12 +138,17 @@ func publishing(here []issues.Event, inBoard map[string]bool, findings []cycle.F
 		} else {
 			p.ids = append(p.ids, e.ID)
 		}
-		fmt.Fprintf(h, "%s\n%q\n%q\n", e.ID, e.Body, also)
+		fmt.Fprintf(h, "%s\n%q\n%d\n%q\n%q\n", e.ID, by, e.At.Unix(), e.Body, also)
 	}
 	p.Shown = hex.EncodeToString(h.Sum(nil))
 	p.Question = "Publish this security finding?"
-	if n > 1 {
+	switch {
+	case n > 1:
 		p.Question = fmt.Sprintf("Publish these %d security findings?", n)
+	case n == 0 && len(p.Entries) == 1:
+		p.Question = "Publish this comment about a security finding?"
+	case n == 0:
+		p.Question = fmt.Sprintf("Publish these %d comments about security findings?", len(p.Entries))
 	}
 	p.Open = open > 0
 	switch {
@@ -177,6 +186,9 @@ func byAgent(login, name string, a *cycle.Agent) string {
 // Lines are what a person reads before the question, texts whole.
 func (p Publishing) Lines() []string {
 	out := slices.Clone(p.Warnings)
+	if slices.ContainsFunc(p.Entries, func(e PublishEntry) bool { return hides(e.By + e.Text + strings.Join(e.Also, "")) }) {
+		out = append(out, "Characters that can change what a terminal shows were removed from what you read here. They are published too.")
+	}
 	for _, e := range p.Entries {
 		out = append(out, "", "--- "+PlainLine(e.By)+", "+e.At.Local().Format("2006-01-02 15:04"))
 		for l := range strings.SplitSeq(e.Text, "\n") {
@@ -194,6 +206,13 @@ func (p Publishing) Lines() []string {
 func plainText(l string) string {
 	indent := l[:len(l)-len(strings.TrimLeft(l, " \t"))]
 	return strings.ReplaceAll(indent, "\t", "    ") + PlainLine(l)
+}
+
+// hides says that PlainLine takes something out of the text.
+func hides(s string) bool {
+	return strings.ContainsFunc(s, func(r rune) bool {
+		return unicode.IsControl(r) && !unicode.IsSpace(r) || unicode.Is(unicode.Bidi_Control, r)
+	})
 }
 
 // WhatToPublish is what a publish-findings of finding, or of all with "",

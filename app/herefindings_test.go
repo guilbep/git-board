@@ -200,7 +200,7 @@ func TestHereFindingInBothPlaces(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n, err := b.FindingsOnlyHere(ctx, th); n != 0 || err != nil {
+	if n, _, err := b.FindingsOnlyHere(ctx, th); n != 0 || err != nil {
 		t.Errorf("%d findings are only here, %v", n, err)
 	}
 
@@ -416,7 +416,7 @@ func TestAnotherCommentTakesAFindingsID(t *testing.T) {
 			if i < 0 || in.Security.Findings[i].Severity != "high" || in.Security.Findings[i].State != "open" || in.Security.Findings[i].Here != c.stands {
 				t.Errorf("stands %v, the findings: %+v", c.stands, in.Security.Findings)
 			}
-			if n, err := b.FindingsOnlyHere(ctx, th); err != nil || n != map[bool]int{true: 1}[c.stands] {
+			if n, _, err := b.FindingsOnlyHere(ctx, th); err != nil || n != map[bool]int{true: 1}[c.stands] {
 				t.Errorf("%d are only here, %v", n, err)
 			}
 		})

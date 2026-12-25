@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"os/exec"
 	"slices"
 	"strings"
@@ -314,6 +315,7 @@ type pushGoes struct {
 	forges  []forge.Table
 	folders []string // paths and file:// URLs: who reads them, no one can say
 	odd     []string // the URLs that name no forge, and why
+	ports   []string // the URLs whose port no forge of the settings names: another server than the one asked may answer there
 }
 
 // pushPlaces are where a push to remote goes, by every push URL: as
@@ -336,6 +338,17 @@ func (b *Board) pushPlaces(ctx context.Context, remote string) pushGoes {
 	var hosts []string
 	for _, u := range append(resolved, written...) {
 		f, skip := forge.FromRemote(u)
+		port, on := b.portOf(u)
+		switch {
+		case f.Kind != "" && on != "":
+			f.Name, f.Host = f.Kind, on
+			if !slices.ContainsFunc(g.forges, func(t forge.Table) bool { return sameProject(t, f) }) {
+				g.forges = append(g.forges, f)
+			}
+			continue
+		case f.Kind != "" && port:
+			g.ports = append(g.ports, NoCredentials(u))
+		}
 		switch {
 		case f.Kind != "" || skip != "":
 			hosts = append(hosts, NoCredentials(u))
@@ -345,10 +358,32 @@ func (b *Board) pushPlaces(ctx context.Context, remote string) pushGoes {
 			g.folders = append(g.folders, u)
 		}
 	}
-	var skips []string
-	g.forges, skips = forge.Discover(hosts)
+	found, skips := forge.Discover(hosts)
+	g.forges = append(g.forges, found...)
 	g.odd = append(g.odd, skips...)
 	return g
+}
+
+// portOf says that a remote URL has a port that is not its scheme's own,
+// and the host with it that a forge of the settings names, "" for none. An
+// SSH port says nothing of the web's: a forge with that host names it.
+func (b *Board) portOf(raw string) (port bool, named string) {
+	u, err := url.Parse(raw)
+	if err != nil || !strings.Contains(raw, "://") || u.Port() == "" || u.Port() == map[string]string{"https": "443", "ssh": "22"}[u.Scheme] {
+		return false, ""
+	}
+	host := strings.ToLower(u.Hostname())
+	if host == "ssh.github.com" || host == "altssh.gitlab.com" { // the forges' own SSH over 443
+		return false, ""
+	}
+	for _, t := range b.Config.Forges.List {
+		th := strings.ToLower(t.Host)
+		bare, _, _ := strings.Cut(th, ":")
+		if u.Scheme == "https" && th == host+":"+u.Port() || u.Scheme == "ssh" && bare == host {
+			return true, th
+		}
+	}
+	return true, ""
 }
 
 // remoteVisibility is who may read what a push to remote sends, the widest
@@ -356,7 +391,7 @@ func (b *Board) pushPlaces(ctx context.Context, remote string) pushGoes {
 // unless another is public: no place is wider.
 func (b *Board) remoteVisibility(ctx context.Context, remote string) forge.Visibility {
 	goes := b.pushPlaces(ctx, remote)
-	widest, known := forge.Private, len(goes.forges) > 0 && len(goes.folders)+len(goes.odd) == 0
+	widest, known := forge.Private, len(goes.forges) > 0 && len(goes.folders)+len(goes.odd)+len(goes.ports) == 0
 	for _, t := range goes.forges {
 		f, err := OpenForge(ctx, t)
 		var vis forge.Visibility

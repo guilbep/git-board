@@ -360,6 +360,9 @@ func printCycle(out io.Writer, v app.CycleView) {
 				here = true
 				line("          Only in this clone. Your team does not see it.")
 			}
+			if x.AnswerHere {
+				line("          What became of it is only in this clone. Your team does not see it.")
+			}
 			if x.Waits != "" {
 				line("          %s", x.Waits)
 			}

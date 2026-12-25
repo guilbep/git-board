@@ -391,6 +391,69 @@ test('a finding kept in this clone is published by a person who read it; Cancel 
   expect(errs).toEqual([]);
 });
 
+test('what changes while the publish dialog is open is not published unread', async ({ page, request }) => {
+  const errs = errors(page);
+  await identity(request);
+  const before = (await (await request.get('/api/config')).json()) as { text: string; version: string };
+  const set = { 'fields.status.options': ['backlog', 'ready', 'in-progress', 'in-review', 'qa', 'done'], 'cycle.steps': ['review', 'security'], 'cycle.security-risks': ['normal'] };
+  const on = await request.patch('/api/config', { data: { set }, headers: { 'If-Match': `"${before.version}"` } });
+  expect(on.ok(), await on.text()).toBeTruthy();
+  try {
+    const made = await issue(request, 'E2E a moving dialog', ['status=in-review']);
+    pushedBranch(`feat/${made.id.slice(0, 7)}-moving`);
+    const act = async (action: string, data: object) => {
+      const r = await request.post(`/api/issues/${made.id}/cycle/${action}`, { data });
+      expect(r.ok(), await r.text()).toBeTruthy();
+      return (await r.json()) as { evidence: { security?: { findings?: { id: string; text: string }[] } } };
+    };
+    await act('review', { state: 'APPROVE', body: 'Read.' });
+    await act('security-finding', { severity: 'low', body: 'The first hole.' });
+    await act('security-finding', { severity: 'low', body: 'The second hole.' });
+    const comments = async () => JSON.stringify(((await (await request.get(`/api/issues/${made.id}`)).json()) as { events: unknown }).events);
+    await page.goto(`/#/issues/${made.id}`);
+    const found = page.getByRole('region', { name: 'The cycle' }).getByRole('list', { name: 'The findings' }).getByRole('listitem');
+
+    // all of them, and a third comes: the dialog shows the two that were read
+    await page.getByRole('button', { name: 'Publish all…' }).click();
+    const d = page.locator('section[role=dialog]'); // its title moves with what it shows
+    await expect(d.getByRole('heading')).toHaveText('Publish these 2 security findings?');
+    const c = await act('security-finding', { severity: 'high', body: 'The third hole.' });
+    await expect(found).toHaveCount(3); // the page under it has moved on
+    await expect(d.getByRole('heading')).toHaveText('Publish these 2 security findings?');
+    await expect(d.locator('pre')).toHaveCount(2);
+    const publish = d.getByRole('button', { name: 'Publish', exact: true });
+    await publish.click();
+    await expect(d.getByRole('alert')).toHaveText('Not published. The findings changed. Read them again.');
+    await expect(d.getByRole('heading')).toHaveText('Publish these 3 security findings?');
+    await expect(d).toContainText('The third hole.');
+    await expect(publish).toBeDisabled(); // a double click takes no new text
+    expect(await comments()).not.toContain('hole.');
+    await d.getByRole('button', { name: 'Cancel' }).click();
+
+    // a single one, answered meanwhile
+    await found.nth(0).getByRole('button', { name: 'Publish…' }).click();
+    await expect(d.locator('pre')).toHaveCount(1);
+    const id = c.evidence.security!.findings!.find((f) => f.text === 'The first hole.')!.id;
+    await act('settle-finding', { comment: id, state: 'accepted', body: 'The secret reason.' });
+    await expect(found.nth(0)).toContainText('The secret reason.');
+    await expect(d.locator('pre')).toHaveCount(1);
+    await publish.click();
+    await expect(d.getByRole('alert')).toContainText('The findings changed. Read them again.');
+    await expect(d.locator('pre')).toHaveCount(2);
+    expect(await comments()).not.toContain('The secret reason.');
+    await publish.click(); // read, and pressed again
+    await expect(d).toHaveCount(0);
+    await expect(found.nth(0).getByTestId('only-here')).toHaveCount(0);
+    expect(await comments()).toContain('The secret reason.');
+    expect(await comments()).not.toContain('The second hole.');
+  } finally {
+    const now = (await (await request.get('/api/config')).json()) as { version: string };
+    const back = await request.put('/api/config', { data: { text: before.text }, headers: { 'If-Match': `"${now.version}"` } });
+    expect(back.ok(), await back.text()).toBeTruthy();
+  }
+  expect(errs).toEqual([]);
+});
+
 test('a finding the board has from when it was private says that it waits, and is published from the page', async ({ page, request }) => {
   const errs = errors(page);
   await identity(request);

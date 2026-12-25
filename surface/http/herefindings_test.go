@@ -357,13 +357,14 @@ func TestPublishFindingsRoute(t *testing.T) {
 	}
 	path, body := "/api/issues/"+id+"/cycle/publish-findings", map[string]any{"shown": v.Publish[0].Shown}
 	want[apiError](t, a.do("POST", path, body), 403)
+	want[apiError](t, a.do("POST", path, body, "X-Git-Board-Client", "git-board-agents"), 403) // contrib/board-agents sends that one
 	if code, _, answer := a.far("POST", path, `{"shown": "`+v.Publish[0].Shown+`"}`); code != 403 || strings.Contains(answer, "It is open") {
 		t.Errorf("another machine: %d %s", code, answer)
 	}
-	want[apiError](t, a.do("POST", path, map[string]any{"shown": v.Publish[0].Shown, "agent": "coder"}, "X-Git-Board-Client", "p1"), 403)
-	want[apiError](t, a.do("POST", path, map[string]any{}, "X-Git-Board-Client", "p1"), 400)
-	want[apiError](t, a.do("POST", path, map[string]any{"shown": "x"}, "X-Git-Board-Client", "p1"), 409)
-	if got := want[view](t, a.do("POST", path, body, "X-Git-Board-Client", "p1"), 200); len(got.Publish) != 0 {
+	want[apiError](t, a.do("POST", path, map[string]any{"shown": v.Publish[0].Shown, "agent": "coder"}, "X-Git-Board-Publish", "1"), 403)
+	want[apiError](t, a.do("POST", path, map[string]any{}, "X-Git-Board-Publish", "1"), 400)
+	want[apiError](t, a.do("POST", path, map[string]any{"shown": "x"}, "X-Git-Board-Publish", "1"), 409)
+	if got := want[view](t, a.do("POST", path, body, "X-Git-Board-Publish", "1"), 200); len(got.Publish) != 0 {
 		t.Errorf("after it: %+v", got)
 	}
 	if s := want[map[string]any](t, a.do("GET", "/api/issues/"+id, nil), 200); !strings.Contains(fmt.Sprint(s["events"]), "It is open.") {

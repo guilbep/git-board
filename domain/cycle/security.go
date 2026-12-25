@@ -62,6 +62,9 @@ type Finding struct {
 	Why          string    `json:"why,omitempty"`
 
 	Here bool `json:"only_here,omitempty"` // kept in this clone, not in the board (Sources.Here)
+	// AnswerHere says that this one is in the board, and what became of it
+	// is kept in this clone alone.
+	AnswerHere bool `json:"answer_here,omitempty"`
 	// Waits says, in a sentence, that a sync holds it back until a person
 	// publishes it. The app fills it.
 	Waits string `json:"waits,omitempty"`
@@ -129,6 +132,7 @@ func (w *SecurityWork) security(e issues.Event, by string, byRole, here bool) {
 		}
 		f := &w.Findings[i]
 		f.State, f.SettledBy, f.SettledAgent, f.SettledAt, f.Why = m["security:state"], by, AgentOf(m), e.At, m["security:why"]
+		f.AnswerHere = f.AnswerHere || here && !f.Here
 	}
 }
 

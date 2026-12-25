@@ -32,7 +32,7 @@ export interface BoardState {
   issues: number;
   cycle: boolean;
   next: StateAction[];
-  findings_here?: { issue: string; number?: string; findings: number; gone?: boolean; problem?: string }[]; // only in this clone, by issue
+  findings_here?: { issue: string; number?: string; findings: number; notes?: number; gone?: boolean; problem?: string }[]; // only in this clone, by issue
 }
 
 export function getState(): Promise<BoardState> {

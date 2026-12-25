@@ -309,8 +309,13 @@ func TestShownIsTheExactText(t *testing.T) {
 		return []issues.Event{{Kind: "comment", ID: id, Body: body, Meta: map[string]string{"security:severity": "low", "sarif:rule": rule}}}
 	}
 	shown := func(es []issues.Event) string { return publishing(es, nil, nil, "").Shown }
+	by := func(es []issues.Event, login string, at time.Time) []issues.Event {
+		es[0].Author.Login, es[0].At = login, at
+		return es
+	}
 	was := shown(entry("a", "one\n  two", "r1"))
-	for why, es := range map[string][]issues.Event{"the text": entry("a", "one\n two", "r1"), "the metadata": entry("a", "one\n  two", "r2"), "the entry": entry("b", "one\n  two", "r1")} {
+	for why, es := range map[string][]issues.Event{"the text": entry("a", "one\n two", "r1"), "the metadata": entry("a", "one\n  two", "r2"), "the entry": entry("b", "one\n  two", "r1"),
+		"the author": by(entry("a", "one\n  two", "r1"), "ann", time.Time{}), "the date": by(entry("a", "one\n  two", "r1"), "", time.Unix(9, 0))} {
 		if shown(es) == was {
 			t.Errorf("%s changed, and the yes still holds", why)
 		}
@@ -318,5 +323,89 @@ func TestShownIsTheExactText(t *testing.T) {
 	lines := strings.Join(publishing(entry("a", "one\x1b[2J\r\u202e\n  two", "r\x1b[1A"), nil, nil, "").Lines(), "\n")
 	if strings.ContainsAny(lines, "\x1b\r\u202e") || !strings.Contains(lines, "\n  two\n") {
 		t.Errorf("printed: %q", lines)
+	}
+	const removed = "were removed from what you read here. They are published too."
+	if plain := strings.Join(publishing(entry("a", "one\n\ttwo é", "r1"), nil, nil, "").Lines(), "\n"); !strings.Contains(lines, removed) || strings.Contains(plain, removed) {
+		t.Errorf("what was removed, said or not:\n%s\n%s", lines, plain)
+	}
+}
+
+// Undo never takes a published finding away: its file is gone, so an open
+// high one would vanish and the merge would go. An answer to it too.
+func TestUndoKeepsWhatIsPublished(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
+	t.Parallel()
+	ctx := t.Context()
+	b, id, _, _ := twoKept(t)
+	p, err := b.WhatToPublish(ctx, id, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Act(ctx, CycleAct{Name: id, Action: "publish-findings", Shown: p.Shown}); err != nil {
+		t.Fatal(err)
+	}
+	for _, force := range []bool{false, true} {
+		if _, err := b.Issues.Undo(ctx, id, force); !errors.Is(err, issues.ErrCantUndo) || !strings.Contains(err.Error(), "published security finding") {
+			t.Errorf("force %v: %v", force, err)
+		}
+	}
+	if n := len(publishedOf(t, b, id)); n != 4 {
+		t.Errorf("%d of 4 are left", n)
+	}
+}
+
+// An answer that got here while its finding was published, and a look, are
+// not stuck: they are counted, said, and can be published.
+func TestPublishALateAnswer(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
+	t.Parallel()
+	ctx := t.Context()
+	b, id, one, two := twoKept(t)
+	publish := func(finding string) CycleView {
+		t.Helper()
+		p, err := b.WhatToPublish(ctx, id, finding)
+		if err != nil {
+			t.Fatal(err)
+		}
+		v, err := b.Act(ctx, CycleAct{Name: id, Action: "publish-findings", Comment: finding, Shown: p.Shown})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	publish("")
+	note := func(body string, meta map[string]string) {
+		keepHere(t, b, id, findingEntry{ID: newEntryID(), Time: time.Now().UTC().Truncate(time.Second), Body: body, Meta: meta})
+	}
+	note("Fixed one.", map[string]string{"security:of": one.ID, "security:state": "accepted"})
+	note("Fixed two.", map[string]string{"security:of": two.ID, "security:state": "fixed"})
+	st, err := b.State(ctx)
+	if err != nil || len(st.Findings) != 1 || st.Findings[0].Findings != 0 || st.Findings[0].Notes != 2 {
+		t.Errorf("the state: %+v, %v", st.Findings, err)
+	}
+	v, err := b.Cycle(ctx, id, "")
+	if err != nil || len(v.Publish) != 3 || v.Publish[0].Finding != one.ID || len(v.Publish[0].Entries) != 1 || !v.Evidence.Security.Findings[0].AnswerHere {
+		t.Fatalf("%+v, %v", v.Publish, err)
+	}
+	if p := v.Publish[0]; p.Question != "Publish this comment about a security finding?" || p.Open {
+		t.Errorf("asked: %+v", p)
+	}
+	if v = publish(one.ID); len(v.Publish) != 1 || v.Publish[0].Finding != two.ID || v.Evidence.Security.Findings[0].AnswerHere {
+		t.Fatalf("one of them: %+v", v.Publish)
+	}
+	if v = publish(""); v.Publish != nil {
+		t.Fatalf("both: %+v", v.Publish)
+	}
+	note("I read it again.", map[string]string{"security:look": "1"})
+	if v, err = b.Cycle(ctx, id, ""); err != nil || len(v.Publish) != 1 || v.Publish[0].Finding != "" || len(v.Publish[0].Entries) != 1 {
+		t.Fatalf("a look alone: %+v, %v", v.Publish, err)
+	}
+	publish("")
+	if st, err := b.State(ctx); err != nil || st.Findings != nil {
+		t.Errorf("the state after it: %+v, %v", st.Findings, err)
 	}
 }

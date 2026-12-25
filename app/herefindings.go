@@ -65,16 +65,39 @@ func (b *Board) OnlyHere(ctx context.Context, th issues.Thread) ([]issues.Event,
 }
 
 // FindingsOnlyHere counts the issue's security findings that are only in
-// this clone.
-func (b *Board) FindingsOnlyHere(ctx context.Context, th issues.Thread) (int, error) {
+// this clone, and the notes there about those of the board: an answer that
+// was recorded while its finding was published, a look.
+func (b *Board) FindingsOnlyHere(ctx context.Context, th issues.Thread) (findings, notes int, err error) {
 	here, err := b.OnlyHere(ctx, th)
-	n := 0
+	ids := map[string]bool{}
 	for _, e := range here {
 		if e.Meta["security:severity"] != "" {
-			n++
+			ids[e.ID] = true
 		}
 	}
-	return n, err
+	for _, e := range here {
+		if !ids[e.ID] && !ids[e.Meta["security:of"]] && (e.Meta["security:look"] == "" || len(ids) == 0) {
+			notes++
+		}
+	}
+	return len(ids), notes, err
+}
+
+// OnlyHereWords say those counts: "2 security findings are only in this
+// clone".
+func OnlyHereWords(findings, notes int) string {
+	var parts []string
+	if findings > 0 {
+		parts = append(parts, count(findings, "security finding", "security findings"))
+	}
+	if notes > 0 {
+		parts = append(parts, count(notes, "note about a security finding", "notes about security findings"))
+	}
+	verb := " are"
+	if findings+notes == 1 {
+		verb = " is"
+	}
+	return strings.Join(parts, " and ") + verb + " only in this clone"
 }
 
 // hereStamp moves when a security entry of this clone does; false when it
@@ -126,11 +149,12 @@ func (b *Board) securityDone(ctx context.Context, cur CycleView, commit string) 
 }
 
 // HereFindings are an issue's security findings that are only in this
-// clone.
+// clone, and what is said there of others.
 type HereFindings struct {
 	Issue    string `json:"issue"`
 	Number   string `json:"number,omitempty"`
 	Findings int    `json:"findings"`
+	Notes    int    `json:"notes,omitempty"`   // answers and looks here whose finding is in the board
 	Gone     bool   `json:"gone,omitempty"`    // the board has no such issue any more
 	Problem  string `json:"problem,omitempty"` // why they don't read
 }
@@ -156,10 +180,10 @@ func (b *Board) stateFindings(ctx context.Context) ([]HereFindings, error) {
 			return nil, err
 		}
 		h.Number = th.Number
-		if h.Findings, err = b.FindingsOnlyHere(ctx, th); err != nil {
+		if h.Findings, h.Notes, err = b.FindingsOnlyHere(ctx, th); err != nil {
 			h.Problem = err.Error()
 		}
-		if h.Findings > 0 || h.Problem != "" {
+		if h.Findings+h.Notes > 0 || h.Problem != "" {
 			out = append(out, h)
 		}
 	}

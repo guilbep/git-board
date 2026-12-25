@@ -18,7 +18,7 @@ export async function getCycle(id: string, keep?: number): Promise<Cycle> {
 // cycleAct does one of a step's actions from the version read (If-Match:
 // a 412 stale writes nothing), and answers the cycle after it.
 export async function cycleAct(id: string, action: string, version: string | undefined, body: CycleActBody = {}): Promise<Cycle> {
-  return withStages(await send<Read>('POST', `/api/issues/${enc(id)}/cycle/${enc(action)}`, { body, ifMatch: version }));
+  return withStages(await send<Read>('POST', `/api/issues/${enc(id)}/cycle/${enc(action)}`, { body, ifMatch: version, publish: action === 'publish-findings' }));
 }
 
 export async function getWork(who: 'me' | 'team'): Promise<WorkGroups> {

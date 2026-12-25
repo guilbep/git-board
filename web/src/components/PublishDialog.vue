@@ -1,7 +1,7 @@
 <!-- Publishing the security findings kept in this clone (docs/plans/121): a
      person reads the whole text, then presses Publish. The words are the
      server's, the terminal's too. When the findings change meanwhile, the
-     server refuses, and the dialog shows them as they are now. Cancel, Esc
+     server refuses; the dialog then shows them as they are now, and says so. Cancel, Esc
      and the backdrop publish nothing. -->
 <template>
   <GbDialog v-model="open" :persistent="busy">
@@ -11,6 +11,7 @@
         <button type="button" class="gb-icon-btn" aria-label="Close" :disabled="busy" @click="emit('cancel')"><GbIcon name="close" /></button>
       </header>
       <div class="gb-dialog-body">
+        <p v-if="changed" class="epfl-alert epfl-alert-danger" role="alert"><b>Not published.</b> The findings changed. Read them again.</p>
         <p v-for="(w, i) in publishing.warnings" :key="w" :class="{ 'epfl-alert epfl-alert-warning': !i && publishing.open }">{{ w }}</p>
         <ul class="pd-entries" aria-label="What everyone will read">
           <li v-for="(e, i) in publishing.entries" :key="i">
@@ -23,22 +24,29 @@
       </div>
       <footer class="gb-dialog-foot">
         <button type="button" class="epfl-btn epfl-btn-secondary" :disabled="busy" @click="emit('cancel')">Cancel</button>
-        <button type="button" class="epfl-btn epfl-btn-primary" :disabled="busy" @click="emit('publish', publishing.shown)">Publish</button>
+        <button type="button" class="epfl-btn epfl-btn-primary" :disabled="busy || wait" @click="emit('publish')">Publish</button>
       </footer>
     </section>
   </GbDialog>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import type { Publishing } from '@/api/cycletypes';
 import { plainHead } from '@/cycleact';
 import GbDialog from '@/components/GbDialog.vue';
 import GbIcon from '@/components/GbIcon.vue';
 
-const props = defineProps<{ publishing: Publishing | null; busy: boolean; error: string }>();
-const emit = defineEmits<{ cancel: []; publish: [shown: string] }>();
+const props = defineProps<{ publishing: Publishing | null; busy: boolean; error: string; changed: boolean }>();
+const emit = defineEmits<{ cancel: []; publish: [] }>();
 const open = computed({ get: () => !!props.publishing, set: (on) => on || emit('cancel') });
+// a second click meant for the text before does not take the new one
+const wait = ref(false);
+watch(() => props.publishing?.shown, (_, was) => {
+  if (!was || !props.changed) return;
+  wait.value = true;
+  setTimeout(() => (wait.value = false), 1000);
+}, { flush: 'post' });
 </script>
 
 <style scoped>

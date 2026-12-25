@@ -239,6 +239,7 @@ export interface SecurityFinding {
   settled_at?: string;
   why?: string;
   only_here?: boolean; // kept in this clone, not in the board
+  answer_here?: boolean; // in the board, and what became of it is kept in this clone alone
   waits?: string; // in the board, and a sync holds it back until a person publishes it: the sentence that says so
 }
 // what one yes publishes of the findings that wait for a person (app.Publishing): the words are the server's, the terminal's too

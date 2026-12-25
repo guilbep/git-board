@@ -21,7 +21,8 @@ pushed can be taken back.
 When every place the board can go to answers "private", a finding is a
 comment of the board, as before. In every other case it stays in this
 clone: a place is public or internal, does not answer, has no login, is no
-forge, or there is no place at all. An answer goes where its finding is. A
+forge, has a port that the settings do not name, or there is no place at
+all. An answer goes where its finding is. A
 look stays in the clone while the issue has a finding there.
 
 ### 2. The second place is a file in the clone
@@ -69,6 +70,9 @@ before is public already, and to refuse the push would stop all the work.
   repository that turns public shows the findings its board has.
 - **An older git-board elsewhere still records findings in the board, and
   sends them.**
+- **Section 5 covers a sync to a forge, and nothing else.** An export, and
+  a plain git push of a board kept as Markdown files, carry the findings
+  that the board has already.
 - **What a person types elsewhere is not covered:** a comment, a commit, a
   pull request.
 - A proxy or a tunnel on this machine that adds no forwarding header looks

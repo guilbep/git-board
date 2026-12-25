@@ -211,6 +211,30 @@ func TestPublishBoardFindings(t *testing.T) {
 	}
 }
 
+// A finding that comes during the run is held as well, and so is the look
+// that says what it does.
+func TestSyncHoldsWhatComesMeanwhile(t *testing.T) {
+	t.Parallel()
+	b := sendingBoard(t)
+	me := string(b.Issues.Me)
+	is := newIssue(t, b, issuesync.NewCreate(me, "Safe", ""), issuesync.NewCommentMeta(me, "I read it.", map[string]string{"security:look": "1"}))
+	r := newFindingRule(t.Context(), b.Kernel)
+	r.vis["p"] = forge.Public
+	write := func(c issuesync.Comment) issuesync.Write {
+		return issuesync.Write{Forge: "p", Issue: is.ID, What: issuesync.WriteComment, Comment: c.ID, Meta: c.Meta}
+	}
+	if r.holds(write(is.Comments[0])) {
+		t.Fatal("a look alone is held")
+	}
+	is = doIssue(t, b, is.ID, issuesync.NewCommentMeta(me, "A hole.", map[string]string{"security:severity": "high"}))
+	if !r.holds(write(is.Comments[1])) || !r.holds(write(is.Comments[0])) {
+		t.Error("a finding that came meanwhile, or the look beside it, goes")
+	}
+	if !r.holds(issuesync.Write{Forge: "p", Issue: is.ID, What: issuesync.WriteComment, Comment: "unknown", Meta: map[string]string{"security:severity": "low"}}) {
+		t.Error("one the issue does not know goes")
+	}
+}
+
 func TestUnpublished(t *testing.T) {
 	t.Parallel()
 	c := func(id string, meta ...string) issues.Event {

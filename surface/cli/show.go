@@ -12,6 +12,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/guilbep/git-board/app"
 	"github.com/guilbep/git-board/domain/issues"
 	"github.com/guilbep/git-board/domain/people"
 )
@@ -74,12 +75,12 @@ func newShow() *cobra.Command {
 			default:
 				writeThread(out, th, b.issues.Schema, !noComments)
 				if then.IsZero() {
-					n, err := b.FindingsOnlyHere(ctx, th)
+					n, notes, err := b.FindingsOnlyHere(ctx, th)
 					if err != nil { // the issue shows all the same
 						fmt.Fprintf(cmd.ErrOrStderr(), "warning: %v\n", err)
 					}
-					if n > 0 {
-						fmt.Fprintf(out, "\n%s (git board cycle %s)\n", onlyHere(n), shortID(th.ID))
+					if n+notes > 0 {
+						fmt.Fprintf(out, "\n%s (git board cycle %s)\n", app.OnlyHereWords(n, notes), shortID(th.ID))
 					}
 				}
 			}
@@ -93,14 +94,6 @@ func newShow() *cobra.Command {
 	cmd.Flags().BoolVarP(&web, "web", "w", false, "open it in this repository's web UI")
 	cmd.Flags().BoolVar(&forge, "forge", false, "open it on its forge")
 	return cmd
-}
-
-// onlyHere counts the security findings that are only in this clone.
-func onlyHere(n int) string {
-	if n == 1 {
-		return "1 security finding is only in this clone"
-	}
-	return fmt.Sprintf("%d security findings are only in this clone", n)
 }
 
 func countTrue(bs ...bool) int {

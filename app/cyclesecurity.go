@@ -125,7 +125,7 @@ func (b *Board) securityAct(ctx context.Context, cur CycleView, a CycleAct) (kep
 		if err != nil {
 			return nil, err
 		}
-		n, err := b.FindingsOnlyHere(ctx, th)
+		n, _, err := b.FindingsOnlyHere(ctx, th)
 		if err != nil {
 			return nil, err
 		}
@@ -212,6 +212,9 @@ func (b *Board) whyNotPrivate(ctx context.Context) []string {
 			}
 			if len(goes.odd) > 0 {
 				why = append(why, r+" goes to a host that is no forge, so nobody can say who reads it")
+			}
+			if len(goes.ports) > 0 {
+				why = append(why, r+" has a port that no forge in the settings names, so nobody can say who reads it")
 			}
 			for _, t := range goes.forges {
 				add(r, t)
