@@ -162,6 +162,39 @@ func NotIn(th issues.Thread, here []issues.Event) []issues.Event {
 	})
 }
 
+// Unpublished are, by id, the comments of an issue that tell of a security
+// finding nobody published: the finding itself, without the
+// security:published mark; an answer, unless each finding it names has the
+// mark; a look, while the issue has such a finding, as its text often says
+// what the finding does; and a reply to one of them.
+func Unpublished(comments []issues.Event) map[string]bool {
+	out := map[string]bool{}
+	findings, marked := map[string]bool{}, map[string]bool{} // by the id answers name
+	for _, e := range comments {
+		if e.Kind != "comment" || e.Meta["security:severity"] == "" {
+			continue
+		}
+		id := SecurityID(e)
+		if e.Meta["security:published"] != "" {
+			marked[id], marked[e.ID] = true, true
+			continue
+		}
+		out[e.ID], findings[id], findings[e.ID] = true, true, true
+	}
+	open := len(out) > 0
+	for _, e := range comments {
+		m := e.Meta
+		if e.Kind != "comment" || m["security:published"] != "" {
+			continue
+		}
+		of := m["security:of"]
+		if of != "" && (findings[of] || !marked[of]) || m["security:look"] != "" && open || m["thread:reply-to"] != "" && out[m["thread:reply-to"]] {
+			out[e.ID] = true
+		}
+	}
+	return out
+}
+
 // AsksSecurity says the project's list has the step, and asks for it at
 // this risk class: any, without [cycle] security-risks. No class is
 // asked for: nobody said that the risk is low.

@@ -334,3 +334,36 @@ func (s *Store) Ahead(ctx context.Context, remote, kind string) (receive, send i
 	}
 	return receive, send, nil
 }
+
+// Differ are the local entities of kind whose head is not the one the copy
+// of the remote's board here has: what a push may send. ours has their
+// heads by id, theirs the copy's heads, for those it has.
+func (s *Store) Differ(ctx context.Context, remote, kind string) (ours, theirs map[string]string, err error) {
+	if err := checkRemote(remote); err != nil {
+		return nil, nil, err
+	}
+	local, err := s.Heads(ctx, kind)
+	if err != nil {
+		return nil, nil, err
+	}
+	copied, err := s.copies(ctx, remote, []string{kind})
+	if err != nil {
+		return nil, nil, err
+	}
+	has := make(map[string]string, len(copied))
+	for _, h := range copied {
+		has[h.ID] = h.Version
+	}
+	ours, theirs = map[string]string{}, map[string]string{}
+	for _, h := range local {
+		v := has[h.ID]
+		if v == h.Version {
+			continue
+		}
+		ours[h.ID] = h.Version
+		if v != "" {
+			theirs[h.ID] = v
+		}
+	}
+	return ours, theirs, nil
+}

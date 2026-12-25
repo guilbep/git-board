@@ -360,6 +360,9 @@ func (b *Board) PushPrune(ctx context.Context, remote string) (ResetReport, erro
 	if err := b.dropRefs(ctx, names, theirs); err != nil {
 		return rep, err
 	}
+	if note := b.pushWarns(ctx, g, remote); note != "" {
+		rep.Warn = strings.TrimPrefix(rep.Warn+"; "+note, "; ")
+	}
 	if _, err := gitRun(ctx, b.Dir, "push", "--quiet", "--prune", "--force", remote, "refs/board/*:refs/board/*"); err != nil {
 		return rep, fmt.Errorf("pushing to %s: %w", remote, err)
 	}

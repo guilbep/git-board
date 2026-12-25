@@ -166,7 +166,7 @@ func (b *Board) cycleRead(ctx context.Context, name, me string, force bool) (Cyc
 		v.Branches = &l
 	}
 	b.placeFindings(ctx, v.Evidence)
-	if v.Publish, err = b.publishable(ctx, th, v.Evidence); err != nil {
+	if v.Publish, err = b.publishable(ctx, th, v.Evidence, false); err != nil {
 		return CycleView{}, err
 	}
 	v.Threads, v.Reviews = b.cycleThreads(ctx, th, in.Head), cycleReviews(th, in.Commits)

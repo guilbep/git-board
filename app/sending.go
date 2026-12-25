@@ -64,8 +64,9 @@ type SendingForge struct {
 	Held       int              `json:"held"`   // creations that wait for --allow-create
 
 	key      string
-	findings int // the security findings among the comments posted
-	writes   int // how many, those past maxSendingWrites too
+	findings int    // the security findings among the comments posted
+	unsaid   string // what of the board's findings waits: findingRule.says
+	writes   int    // how many, those past maxSendingWrites too
 }
 
 // SendingLeft is a forge a run left out, or a step of a sync that failed,
@@ -112,6 +113,8 @@ type SendingGit struct {
 	Remote     string           `json:"remote"`
 	Visibility forge.Visibility `json:"visibility"`
 	Issues     int              `json:"issues"`
+
+	findings int // the security findings among their comments
 }
 
 // NewSending is an empty summary, for a check to fill.
@@ -193,6 +196,19 @@ func (s *Sending) leave(name string, why error) {
 func (s *Sending) hold(key string, n int) {
 	if s != nil {
 		s.forge(key).Held = n
+	}
+}
+
+// keeps records what the check held off each forge: the findings nobody
+// published.
+func (s *Sending) keeps(r *findingRule) {
+	if s == nil {
+		return
+	}
+	for key := range r.held {
+		if !s.unread[key] {
+			s.forge(key).unsaid, _ = r.says(key)
+		}
 	}
 }
 

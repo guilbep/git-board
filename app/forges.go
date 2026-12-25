@@ -446,7 +446,8 @@ const MaxCreate = 50
 
 // SyncEvent is one thing a run did on one forge. Way is pull or push.
 // What is created, updated, linked, posted or pushed, with Issue the
-// issue's id and Name its forge number and title; warning, waiting or left, with Line; held: the Ops
+// issue's id and Name its forge number and title; warning, waiting or left, with Line; findings:
+// what of the security findings in the board waits, Line saying it; held: the Ops
 // creations waiting for consent, Line saying why; kept: the Ops issues
 // that kept something off a project read beyond its members (sync.md,
 // Nothing private published); progress: Done of Total.
@@ -489,6 +490,8 @@ func (e SyncEvent) Text(dry bool, name string) string {
 			n = "1 issue keeps"
 		}
 		return n + " something off this project: it came from a project that isn't public. publish-private under [forges] in the configuration sends it"
+	case "findings":
+		return e.Line
 	case "release":
 		l = map[string]string{"created": "publish the release ", "edited": "update the release ", "attached": "attach a file to the release "}[e.Line] + e.Issue
 	case "held":
@@ -614,10 +617,17 @@ func (b *Board) SyncForges(ctx context.Context, way Way, run ForgeRun) (issuesyn
 	ids := new(int)
 	posted := map[[2]string]bool{} // forge key, issue: created this run
 	run.Sending.begin(run.Forges)
+	rule, shown := newFindingRule(ctx, kb), run.Sending.visible(run.DryRun)
+	seen := func(key string, v forge.Visibility) {
+		rule.vis[key] = v
+		if shown != nil {
+			shown(key, v)
+		}
+	}
 	var fs []forge.Forge
 	for _, f := range run.Forges {
 		names[f.Key()], ways[f.Key()] = f.Name, forgeWayOf(f.Way)
-		fs = append(fs, (&counted{f: f.Forge, name: f.Name, dry: run.DryRun, ids: ids, see: see, vis: run.Sending.visible(run.DryRun)}).wrap())
+		fs = append(fs, (&counted{f: f.Forge, name: f.Name, dry: run.DryRun, ids: ids, see: see, vis: seen}).wrap())
 	}
 	_, forgeOnly := b.Kernel.Store().(*forgecopy.Store)
 	cfg := b.Config
@@ -705,10 +715,18 @@ func (b *Board) SyncForges(ctx context.Context, way Way, run ForgeRun) (issuesyn
 	ctx = forge.WithWaits(ctx, func(w forge.Wait) {
 		see(SyncEvent{Forge: names[w.Forge], What: "waiting", Line: waitWords(w.Why, w.For)})
 	})
-	opt.May, opt.Wrote = run.Sending.hooks(run.DryRun)
+	may, wrote := run.Sending.hooks(run.DryRun)
+	// with a summary or without one, asked or with --yes
+	opt.May, opt.Wrote = func(w issuesync.Write) bool { return !rule.holds(w) && (may == nil || may(w)) }, wrote
 	im := &issuesync.Mapper{Options: opt}
 	ms := []bsync.Mapper{im}
-	defer func() { run.Sending.newer(im.Report.Waiting) }()
+	defer func() {
+		run.Sending.newer(im.Report.Waiting - rule.writes())
+		if run.DryRun {
+			run.Sending.keeps(rule)
+		}
+		b.tellHeld(ctx, rule, names, see)
+	}()
 	// every repository's releases (ADR 0024): a pull takes in the
 	// releases made on a forge, with pull-new; a push publishes ours,
 	// with send, on the forges that aren't read-only mirrors

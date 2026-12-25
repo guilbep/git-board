@@ -168,6 +168,9 @@ func (b *Board) Push(ctx context.Context, remote string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if note := b.pushWarns(ctx, g, remote); note != "" {
+		warn = strings.TrimPrefix(warn+"; "+note, "; ")
+	}
 	if err := g.Push(ctx, remote, Kinds...); err != nil {
 		if msg := err.Error(); strings.Contains(msg, "non-fast-forward") || strings.Contains(msg, "fetch first") {
 			return "", fmt.Errorf("%s has changes this repository doesn't have: git board pull first", remote)
