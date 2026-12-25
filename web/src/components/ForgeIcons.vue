@@ -5,7 +5,8 @@
      the waiting changes, and this issue's own run (POST /api/sync with
      issue): Send now when changes wait, Refresh for the forges' side. An
      issue on no forge yet, with a forge that takes issues: one icon to
-     put it there. Waiting changes also go out at the next Sync. -->
+     put it there. Both sends say what they send and who can read it, and
+     ask (SendDialog.vue). Waiting changes also go out at the next Sync. -->
 <template>
   <span v-if="forges?.length || unplaced" class="gb-hforges">
     <GbPopover v-for="f in states" :key="f.forge.url" :label="f.state.label" title="On the forges" button-class="gb-icon-btn gb-forge-btn" align="right">
@@ -30,11 +31,12 @@
       </template>
       <div class="gb-pop-run">
         <button v-if="waiting.length" type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="!!busy" @click="go('push')">
-          <GbIcon name="sync" small /> {{ busy === 'push' ? 'Sending…' : 'Send now' }}
+          <GbIcon name="sync" small /> {{ busy === 'push' ? (looking ? lookingWords : 'Sending…') : 'Send now' }}
         </button>
         <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="!!busy" @click="go('pull')">
           <GbIcon name="sync" small /> {{ busy === 'pull' ? 'Refreshing…' : 'Refresh' }}
         </button>
+        <button v-if="looking && mine" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" @click="stop">Stop</button>
       </div>
       <p v-if="result" class="gb-pop-result" :class="{ 'is-err': result.err }" role="status">{{ result.text }}</p>
       <LoginFix v-if="badLogin" :login="badLogin" class="epfl-btn epfl-btn-secondary epfl-btn-sm" @done="loadSync">Log in again</LoginFix>
@@ -45,27 +47,33 @@
       <template #button><GbIcon name="upload" /></template>
       <div class="gb-pop-run">
         <button type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="!!busy" @click="go('push')">
-          <GbIcon name="upload" small /> {{ busy ? 'Putting it there…' : 'Put it on the forges' }}
+          <GbIcon name="upload" small /> {{ busy ? (looking ? lookingWords : 'Putting it there…') : 'Put it on the forges' }}
         </button>
+        <button v-if="looking && mine" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" @click="stop">Stop</button>
       </div>
       <p v-if="result" class="gb-pop-result" :class="{ 'is-err': result.err }" role="status">{{ result.text }}</p>
       <LoginFix v-if="badLogin" :login="badLogin" class="epfl-btn epfl-btn-secondary epfl-btn-sm" @done="loadSync">Log in again</LoginFix>
       <p class="gb-pop-note">Not on the forges yet. The next <router-link to="/settings/sync">Sync</router-link> puts it there too.</p>
     </GbPopover>
+    <SendDialog :asks="asks" />
   </span>
 </template>
 
 <script setup lang="ts">
 import { safeHref } from '@/links';
 import { computed, ref, watch } from 'vue';
-import { ApiError, message, startSync, type BadLogin, type Forge, type IssueEvent } from '@/api';
+import { ApiError, message, type BadLogin, type Forge, type IssueEvent } from '@/api';
+import { stopSync } from '@/api/sync';
+import { useAsks } from '@/asks';
 import { forgeState, oneRunWords } from '@/forgestate';
 import { waitingChanges } from '@/history';
 import { blockingLogin } from '@/logins';
+import { lookingWords } from '@/sending';
 import { loadSync, syncStatus } from '@/sync';
 import GbIcon from '@/components/GbIcon.vue';
 import GbPopover from '@/components/GbPopover.vue';
 import LoginFix from '@/components/LoginFix.vue';
+import SendDialog from '@/components/SendDialog.vue';
 import WaitingChanges from '@/components/WaitingChanges.vue';
 
 const props = defineProps<{ id: string; forges?: Forge[] | null | undefined; events: IssueEvent[] }>();
@@ -88,14 +96,29 @@ const mine = ref('');
 const sent = ref(0); // the changes that waited when it started
 const result = ref<{ text: string; err: boolean } | null>(null);
 const badLogin = ref<BadLogin | null>(null);
+// a send before its question: the server looks at what it sends
+const looking = ref(false);
+const asks = useAsks(
+  (run, how) => {
+    busy.value = how === 'receive' ? 'pull' : 'push';
+    looking.value = how === 'again';
+    result.value = null;
+    mine.value = run.id;
+    void loadSync();
+  },
+  () => (result.value = { text: 'Nothing was sent.', err: false }),
+);
 
 async function go(way: 'push' | 'pull') {
   busy.value = way;
   result.value = null;
   badLogin.value = null;
   sent.value = waiting.value.length;
+  mine.value = '';
+  looking.value = way === 'push';
   try {
-    mine.value = (await startSync({ scope: 'forges', way, issue: props.id })).id;
+    // an issue on no forge has nothing to receive
+    mine.value = (await asks.start({ scope: 'forges', way, issue: props.id }, { receive: !!props.forges?.length })).id;
     // a short run can end before this answer: its end is in the status
     await loadSync();
   } catch (e) {
@@ -108,13 +131,25 @@ async function go(way: 'push' | 'pull') {
   }
 }
 
+async function stop() {
+  try {
+    await stopSync();
+  } catch (e) {
+    result.value = { text: message(e), err: true };
+  }
+}
+
 // the run's end: the header reads GET /api/sync again on each sync event
 watch(
   () => syncStatus.value?.run,
   (run) => {
-    if (!busy.value || !run || run.id !== mine.value || run.issue !== props.id || run.state === 'running') return;
+    if (!busy.value || !run || run.id !== mine.value || run.issue !== props.id) return;
+    looking.value = !!run.checking;
+    if (run.state === 'running') return;
     busy.value = '';
-    result.value = { text: oneRunWords(run, sent.value), err: run.state === 'failed' || run.steps.some((s) => s.what === 'left' || s.what === 'held' || s.what === 'kept') };
+    looking.value = false;
+    if (asks.ended(run)) return;
+    result.value = { text: oneRunWords(run, sent.value), err: run.state === 'failed' || run.steps.some((s) => s.what === 'left' || s.what === 'held' || s.what === 'kept') || !!run.unsent?.length };
     emit('changed'); // the issue again: its count, its forges
   },
 );

@@ -274,6 +274,41 @@ export interface SyncTally {
   examples: SyncStep[];
 }
 
+export interface SyncRequest {
+  scope: 'forges' | 'all';
+  way?: 'sync' | 'pull' | 'push';
+  forges?: string[];
+  remote?: string;
+  dry_run?: boolean;
+  allow_create?: boolean;
+  only?: SyncPart[]; // the parts a sync runs, absent for every one
+  issue?: string; // one issue alone, by id: scope forges only
+}
+
+// what a run would send (app.Sending, numbers and all), in the command
+// line's words, which the page shows
+export interface Sending {
+  id: string; // POST /api/sync's confirm, once
+  unknown?: string; // why it can't be listed
+  words: SendingWords;
+}
+
+export interface SendingWords {
+  places: SendingPlace[];
+  left: string[]; // a line for each forge that couldn't be read
+  git?: SendingPlace; // the push that comes last
+  question: string;
+}
+
+export interface SendingPlace {
+  where: string;
+  readers: string; // who may read it there, '' for the Project
+  says: string[];
+  writes: string[]; // the first ones, a line each
+  more: number;
+  note?: string;
+}
+
 export interface SyncRun {
   id: string;
   scope: 'forges' | 'all';
@@ -281,7 +316,12 @@ export interface SyncRun {
   dry_run: boolean;
   started_at: string;
   ended_at?: string;
-  state: 'running' | 'done' | 'failed' | 'stopped';
+  // asks: it looked at what it would send, wrote nothing, and waits for a
+  // yes to sending
+  state: 'running' | 'done' | 'failed' | 'stopped' | 'asks';
+  checking?: boolean; // at that look, or ended there: nothing was written
+  sending?: Sending; // the summary, once the run asks
+  unsent?: string[]; // what it left for the next question, a line each
   steps: SyncStep[]; // what a person reads whole: notes, holds, waits, a whole sync's steps
   tallies: SyncTally[];
   current?: SyncStep; // the page's own: the last count heard

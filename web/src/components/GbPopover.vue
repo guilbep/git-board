@@ -71,6 +71,9 @@ function fit() {
 let watcher: ResizeObserver | undefined;
 
 function outside(e: PointerEvent) {
+  // a click in a dialog opened over it (what a sync sends) leaves it open
+  const over = e.target instanceof Element && e.target.closest('dialog');
+  if (over && !over.contains(root.value)) return;
   if (root.value && e.target instanceof Node && !root.value.contains(e.target)) close(false);
 }
 async function show() {

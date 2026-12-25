@@ -5,7 +5,7 @@
 // reach.
 export type ErrorCode =
   | 'invalid' | 'not-json' | 'not-found' | 'experimental' | 'no-identity' | 'changed'
-  | 'stale' | 'busy' | 'missing' | 'forbidden' | 'internal' | 'unreachable';
+  | 'stale' | 'busy' | 'ask' | 'missing' | 'forbidden' | 'internal' | 'unreachable';
 
 // ApiError is the one error shape, {code, message, field}, and the status.
 // (fields set by hand: node's tests strip types, and refuse parameter
@@ -47,6 +47,9 @@ const pageWords: [RegExp, string][] = [
   [/: post it again with git board comment \S+$/, ': post it again'],
   [/: a deploy, or git-board release cut, pushes it first$/, ': a deploy pushes it first'],
   [/: git board me \S+$/, ''],
+  // what a sync sends (app/sendingwords.go): the page's box, and its Check
+  [/ wait for --allow-create$/, ' wait until the box that creates issues is ticked, in Settings › Sync'],
+  [/^git board project push --check lists its values$/, 'Check, in Settings › Sync, lists its values'],
   // [forges] publish-private (app/forges.go's kept note, app/remote.go's
   // push refusals): the page has a box for it
   [/\. publish-private under \[forges\] in the configuration sends it/g, `. Tick ${publishBox}, in Settings › Sync, to send it`],

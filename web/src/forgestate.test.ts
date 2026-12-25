@@ -68,3 +68,10 @@ test("one issue's run, refused: failed, left out, held, a field refused", () => 
   const refused = { what: 'warning: x', n: 1, examples: [{ what: 'warning', line: 'github.com/o/r refused labels "secret"' }] };
   assert.equal(ended({ report: { created: 0, updated: 0, unchanged: 0, posted: 0, pushed: 1 }, tallies: [refused] }), 'Sent: 3 changes. Refused: github.com/o/r refused labels "secret".');
 });
+
+test("one issue's send: stopped at its look, and what waits for the next question", () => {
+  assert.equal(ended({ state: 'stopped', checking: true }), 'Stopped. Nothing was sent.');
+  assert.equal(ended({ state: 'stopped' }), 'Stopped. What was sent stays sent.');
+  const report = { created: 0, updated: 0, unchanged: 0, posted: 0, pushed: 1 };
+  assert.equal(ended({ report, unsent: ['1 newer change waits: the next sync asks about it'] }), 'Sent: 3 changes. 1 newer change waits: the next sync asks about it.');
+});

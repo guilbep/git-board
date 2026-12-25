@@ -34,7 +34,7 @@ const alone = ['budget.spec.ts', 'interactions.spec.ts'];
 // of test time. make web-e2e-full (E2E_FULL=1) runs every file: CI on
 // each push to main. A file named on the command line of
 // the short set that is in this list finds no test: add E2E_FULL=1.
-const slow = ['storm.spec.ts', 'stormlive.spec.ts', 'tabs.spec.ts', 'cycle.spec.ts', 'cyclefinish.spec.ts', 'cyclediff.spec.ts', 'verifyrun.spec.ts', 'headerwidth.spec.ts', 'releases.spec.ts', 'requests.spec.ts', ...alone];
+const slow = ['storm.spec.ts', 'stormlive.spec.ts', 'tabs.spec.ts', 'cycle.spec.ts', 'cyclefinish.spec.ts', 'cyclediff.spec.ts', 'verifyrun.spec.ts', 'headerwidth.spec.ts', 'releases.spec.ts', 'requests.spec.ts', 'sendask.spec.ts', ...alone];
 const full = !!process.env.E2E_FULL;
 
 export default defineConfig({

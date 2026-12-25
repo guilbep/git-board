@@ -150,8 +150,8 @@ func (s *sender) syncOn() {
 const wantAsk = `.: this sends:
 .:   gh · GitHub · o/r · public, everyone can read it
 .:     1 issue changed
-.:   then the git push to origin · who can read it isn't known
-.:     1 issue
+.:   Then git push to origin · who can read it isn't known
+.:     1 issue, with its comments
 `
 
 // A sync with something to send says what, and asks. No terminal, or no
@@ -310,7 +310,7 @@ func TestSyncSaysAForgeLeftOut(t *testing.T) {
 	s := newSender(t, "o/r", "\n[forges.other]\nkind = \"github\"\nproject = \"o/other\"\nsync = false\n")
 	s.forges["o/other"] = hidden{fake.New("github.com/o/other")}
 	s.syncOn()
-	const end = ".: synced\n.: other was left out, its issues neither read nor written: visibility: 403 forbidden\n"
+	const end = ".: synced\n.: \"other\" was left out, its issues neither read nor written (visibility: 403 forbidden)\n"
 	for _, args := range [][]string{{"sync"}, {"sync", "--yes"}} { // nothing to send, then unasked
 		if out, _, code := run(t, args...); code != 0 || !strings.HasSuffix(out, end) {
 			t.Errorf("%v: %d\n%s", args, code, out)
@@ -318,7 +318,7 @@ func TestSyncSaysAForgeLeftOut(t *testing.T) {
 	}
 	s.change("edit", "@login", "--title", "Login works")
 	out, asked, code := prompted(t, "y\n", "sync")
-	if code != 0 || !strings.HasSuffix(out, end) || !strings.Contains(asked, ".:   other: can't be read, so nothing goes there: visibility: 403 forbidden\n") {
+	if code != 0 || !strings.HasSuffix(out, end) || !strings.Contains(asked, ".:   \"other\" can't be read, so nothing goes there (visibility: 403 forbidden)\n") {
 		t.Errorf("%d\n%s\n%s", code, asked, out)
 	}
 }

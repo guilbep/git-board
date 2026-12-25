@@ -6,7 +6,9 @@
 // both sides: a small badge each, said in words in its name and tooltip.
 // Pure: ForgeIcons counts the waiting changes from the events. Its Send
 // now, Put it on the forges and Refresh run this issue alone (POST
-// /api/sync with issue): oneRunWords says how that run ended.
+// /api/sync with issue): the first two ask before they send (asks.ts), and
+// oneRunWords says how that run ended.
+import { forPage } from './api/error.ts';
 import type { Forge, SyncRun } from './api/types.ts';
 
 export type ForgeBadge = 'count' | 'syncing' | 'unreachable' | 'conflict' | null;
@@ -50,9 +52,9 @@ export function forgeState(f: Forge, waiting: number, o: { kind?: string | undef
 // (waiting: the changes that waited when it started), put on the forges,
 // refreshed, or why not. A run that ends done can still have left a forge
 // out, held a creation for consent, or had a field refused: those say it.
-export function oneRunWords(run: Pick<SyncRun, 'state' | 'way' | 'error' | 'report' | 'steps' | 'tallies'>, waiting: number): string {
+export function oneRunWords(run: Pick<SyncRun, 'state' | 'way' | 'error' | 'report' | 'steps' | 'tallies' | 'checking' | 'unsent'>, waiting: number): string {
   if (run.state === 'failed') return `Not synced: ${run.error || 'the run failed'}.`;
-  if (run.state === 'stopped') return 'Stopped. What was sent stays sent.';
+  if (run.state === 'stopped') return run.checking ? 'Stopped. Nothing was sent.' : 'Stopped. What was sent stays sent.';
   const r = run.report;
   const said: string[] = [];
   if (run.way === 'pull') said.push(r?.updated || r?.created ? 'Refreshed: the forges’ changes came in.' : 'Refreshed: nothing new on the forges.');
@@ -65,6 +67,7 @@ export function oneRunWords(run: Pick<SyncRun, 'state' | 'way' | 'error' | 'repo
   }
   const refused = run.tallies.find((t) => t.what.startsWith('warning: '));
   if (refused) said.push(`Refused: ${refused.examples[0]?.line ?? refused.what.slice('warning: '.length)}.`);
+  for (const line of run.unsent ?? []) said.push(`${forPage(line)}.`);
   if (!said.length) said.push('Nothing to send: the forges have it all.');
   return said.join(' ');
 }

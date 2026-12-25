@@ -44,8 +44,8 @@ func TestSendingWords(t *testing.T) {
 		"    1 issue created, 2 comments posted, 2 comments edited, 1 release published",
 		"    3 issues to create wait for --allow-create",
 		"  the GitHub Project o/1", "    2 values changed",
-		"  gh: can't be read, so nothing goes there: visibility: https://example.com says 403",
-		"  then the git push to origin · public, everyone can read it", "    4 issues"}
+		`  "gh" can't be read, so nothing goes there (visibility: https://example.com says 403)`,
+		"  Then git push to origin · public, everyone can read it", "    4 issues, with their comments"}
 	want[2] = strings.Replace(want[2], "2 comments posted", "1 comment posted", 1)
 	if got := s.Lines(); !slices.Equal(got, want) || s.Question() != "Send?" {
 		t.Errorf("lines:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -60,12 +60,17 @@ func TestSendingWords(t *testing.T) {
 	if got := s.Details(); !slices.Equal(got, want) {
 		t.Errorf("details:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
+	// the page's: the same words, the readers apart
+	if w := s.Words(); len(w.Places) != 2 || w.Places[0].Where != "gl · GitLab · team/app" || w.Places[0].Readers != "internal, everyone signed in there can read it" ||
+		len(w.Places[0].Says) != 2 || len(w.Places[0].Writes) != 9 || w.Places[0].More != 0 || len(w.Left) != 1 || w.Git == nil || w.Git.Readers != "public, everyone can read it" || w.Question != "Send?" {
+		t.Errorf("the page's words: %+v", w)
+	}
 
 	s.now = map[string]forge.Visibility{"k": forge.Public}
 	s.waiting = 2
-	want = []string{"other was left out, its issues neither read nor written: no token",
-		"gh couldn't be read before the send, so nothing went there: visibility: https://example.com says 403",
-		"gl has more readers than you were told (now public, everyone can read it): nothing went there",
+	want = []string{`"other" was left out, its issues neither read nor written (no token)`,
+		`"gh" couldn't be read before the send, so nothing went there (visibility: https://example.com says 403)`,
+		`"gl" has more readers than you were told (now public, everyone can read it): nothing went there`,
 		"2 newer changes wait: the next sync asks about them"}
 	if got := EndWords(s, []SendingLeft{{Name: "other", Why: "no token"}}); !slices.Equal(got, want) {
 		t.Errorf("the end:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

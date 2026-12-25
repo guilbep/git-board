@@ -1,7 +1,7 @@
 // Where the board is kept, and its sync (docs/rewrite/api.md, routes 27 to
 // 38, and 75).
 import { call, enc, get, send } from './http.ts';
-import type { Copied, Datastore, Numbered, RemoteResult, StartOverReport, SyncPart, SyncRun, SyncStatus } from './types.ts';
+import type { Copied, Datastore, Numbered, RemoteResult, StartOverReport, SyncRequest, SyncRun, SyncStatus } from './types.ts';
 
 export function getDatastore(): Promise<Datastore> {
   return get('/api/datastore');
@@ -17,26 +17,22 @@ export function getSync(): Promise<SyncStatus> {
   return get('/api/sync');
 }
 
-export interface SyncRequest {
-  scope: 'forges' | 'all';
-  way?: 'sync' | 'pull' | 'push';
-  forges?: string[];
-  remote?: string;
-  dry_run?: boolean;
-  allow_create?: boolean;
-  only?: SyncPart[]; // the parts a sync runs, absent for every one
-  issue?: string; // one issue alone, by id: scope forges only
-}
-
 // stopSync stops this server's run at its next step (DELETE /api/sync):
 // a sync keeps what it wrote and goes on from there next time
 export async function stopSync(): Promise<void> {
   await call('DELETE', '/api/sync');
 }
 
-// a run in the background: its steps come as progress events
+// a run in the background: its steps come as progress events. One that
+// would send ends in asks first, with what it sends (run.sending)
 export function startSync(r: SyncRequest): Promise<SyncRun> {
   return send('POST', '/api/sync', { body: r });
+}
+
+// a yes to a run's summary, by its id: that run goes on, and sends what the
+// summary shows. Once: then, or when the server dropped it, 409 ask
+export function confirmSync(id: string): Promise<SyncRun> {
+  return send('POST', '/api/sync', { body: { confirm: id } });
 }
 
 export function remoteAction(name: string, action: 'fetch' | 'pull' | 'push'): Promise<RemoteResult> {

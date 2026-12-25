@@ -5,6 +5,7 @@
 // each one on the 5,000-issue board (web/perf/interactions.mjs), a
 // `5k/web/Interaction<Name>` line of testdata/perf/budgets.txt its budget.
 import { expect, type Page } from '@playwright/test';
+import { fakeSync, summary } from './fakesync';
 
 // the board an act runs on: an issue the runner made or found
 export interface Given {
@@ -102,5 +103,18 @@ export const interactions: Interaction[] = [
       await page.locator('#filter').press('Enter');
     },
     done: (page) => expect(page).toHaveURL(/filter=is%3Aclosed|filter=is:closed/),
+  },
+  {
+    // the page's side of it: the look itself reads the forges, so the test
+    // answers it (fakesync.ts)
+    name: 'AskWhatASyncSends',
+    maxRequests: 2, // the POST that looks, the run read at its end
+    arrange: async (page) => {
+      await fakeSync(page, { sending: summary() });
+      await page.goto('/#/settings/sync', { waitUntil: 'networkidle' });
+      await expect(page.locator('.sy-run').getByRole('button', { name: 'Sync', exact: true })).toBeEnabled();
+    },
+    act: (page) => page.locator('.sy-run').getByRole('button', { name: 'Sync', exact: true }).click(),
+    done: (page) => expect(page.getByRole('dialog', { name: 'Send these changes?' }).getByRole('button', { name: 'Send', exact: true })).toBeVisible(),
   },
 ];

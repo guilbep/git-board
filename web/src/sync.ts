@@ -15,7 +15,7 @@ export async function loadSync(): Promise<void> {
     const run = (syncStatus.value = await getSync()).run;
     // a whole sync ended since the last look, here or elsewhere: what
     // waited on origin is stale until the next fetch
-    if (was && run && run.state !== 'running' && (run.id !== was.id || was.state === 'running') && run.scope === 'all' && !run.dry_run) waiting.value = null;
+    if (was && run && run.state !== 'running' && (run.id !== was.id || was.state === 'running') && run.scope === 'all' && !run.dry_run && !run.checking) waiting.value = null;
   } catch {
     syncStatus.value = null;
   }

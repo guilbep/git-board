@@ -4,13 +4,14 @@
   <div class="gb-progress" role="status">
     <progress v-if="last?.total" :value="last.done ?? 0" :max="last.total" />
     <progress v-else />
-    <span>{{ last ? stepWords(last) : run.dry_run ? 'Checking the forges…' : 'Syncing…' }}</span>
+    <span>{{ last ? stepWords(last) : run.dry_run ? 'Checking the forges…' : run.checking ? lookingWords : 'Syncing…' }}</span>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { SyncRun } from '@/api';
+import { lookingWords } from '@/sending';
 import { stepWords } from '@/ways';
 
 const props = defineProps<{ run: SyncRun }>();

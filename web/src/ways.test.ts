@@ -36,6 +36,8 @@ test('what the Sync button says', () => {
   const run = { id: '1', scope: 'all' as const, way: 'sync' as const, dry_run: false, started_at: '', state: 'done' as const, steps: [], tallies: [] };
   assert.equal(runWords(null), 'not synced from here yet');
   assert.equal(runWords({ ...run, state: 'running' }), 'syncing now');
+  assert.equal(runWords({ ...run, state: 'running', checking: true }), 'looking at what a sync sends');
+  assert.equal(runWords({ ...run, state: 'asks', checking: true }), 'nothing sent: the last sync waits for a yes');
   assert.equal(runWords({ ...run, state: 'failed', error: 'origin refused' }), 'the last sync failed: origin refused');
   assert.equal(runWords(run), 'synced');
   assert.equal(runWords({ ...run, scope: 'forges', report: { created: 1, updated: 0, unchanged: 0, posted: 0, pushed: 0 } }), 'synced the forges: 1 created');

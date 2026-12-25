@@ -701,8 +701,8 @@ can read it there, and how much, then ask:
 .: this sends:
 .:   gh · GitHub · acme/app · public, everyone can read it
 .:     1 issue created, 2 issues changed, 1 comment posted
-.:   then the git push to origin · public, everyone can read it
-.:     3 issues
+.:   Then git push to origin · public, everyone can read it
+.:     3 issues, with their comments
 .: Send? [y]es, [d]etails, [r]eceive only, [N]o:
 ```
 

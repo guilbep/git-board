@@ -164,7 +164,7 @@ func (b *Board) SyncWhole(ctx context.Context, w Whole) error {
 		step(s.name, "failed", NoCredentials(err.Error()))
 		asks := w.DryRun && w.Sending != nil
 		if asks && s.name == StepProject && ctx.Err() == nil { // its edits are planned at once, or not at all
-			w.Sending.leave("the GitHub Project", err)
+			w.Sending.leave(theProject, err)
 			continue
 		}
 		errs = append(errs, fmt.Errorf("%s: %w", s.name, err))

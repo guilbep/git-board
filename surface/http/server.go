@@ -36,6 +36,7 @@ type Server struct {
 	runMu      sync.Mutex
 	run        *Run // the sync running, or the last one
 	runs       int
+	asked      []asked         // the summaries that wait for a yes, the newest last (sync.go)
 	syncs      sync.WaitGroup  // the run's goroutine: Close waits for it
 	syncsEnded bool            // Close came: no run starts
 	base       context.Context // the server's: a run outlives its request

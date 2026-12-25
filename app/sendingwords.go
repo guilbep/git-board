@@ -11,33 +11,100 @@ import (
 	"github.com/guilbep/git-board/forge"
 )
 
-// The summary in words: what a command prints before it asks, and so what
-// the terminal UI shows, whose ":" runs the commands.
+// The summary in words, one source for every surface: a command prints
+// Lines and Details, which the terminal UI's ":" shows too, and the page
+// reads Words.
+
+// SendingWords is the summary as a person reads it: where it goes, who may
+// read it there, how much, and each write.
+type SendingWords struct {
+	Places   []SendingPlace `json:"places"`
+	Left     []string       `json:"left"`          // a line for each that couldn't be read
+	Git      *SendingPlace  `json:"git,omitempty"` // the push that comes last
+	Question string         `json:"question"`      // what to ask, without the answers
+}
+
+// SendingPlace is one place the run writes to: a forge, the GitHub Project
+// or the git remote.
+type SendingPlace struct {
+	Where   string   `json:"where"`
+	Readers string   `json:"readers"` // who may read it there; "" for the Project
+	Says    []string `json:"says"`    // how much, and what waits
+	Writes  []string `json:"writes"`  // the first maxSendingWrites, each in a line
+	More    int      `json:"more"`    // how many writes come after them
+	Note    string   `json:"note,omitempty"`
+}
+
+// Words are the summary in words.
+func (s *Sending) Words() SendingWords {
+	out := SendingWords{Places: []SendingPlace{}, Left: []string{}, Question: s.Question()}
+	for _, f := range s.Forges {
+		p := SendingPlace{Where: f.where(), Readers: audience(f.Visibility), Says: []string{}, Writes: []string{}, More: f.writes - len(f.Writes)}
+		if n := f.Counts.words(); n != "" {
+			p.Says = append(p.Says, n)
+		}
+		if f.Held > 0 {
+			p.Says = append(p.Says, count(f.Held, "issue", "issues")+" to create wait for --allow-create")
+		}
+		for _, w := range f.Writes {
+			p.Writes = append(p.Writes, w.words())
+		}
+		out.Places = append(out.Places, p)
+	}
+	if s.Project != nil {
+		out.Places = append(out.Places, SendingPlace{Where: theProject + " " + PlainLine(s.Project.Name), Says: []string{count(s.Project.Edits, "value", "values") + " changed"}, Writes: []string{},
+			Note: "git board project push --check lists its values"})
+	}
+	for _, l := range s.Left {
+		out.Left = append(out.Left, fmt.Sprintf("%s can't be read, so nothing goes there (%s)", l.named(), PlainLine(l.Why)))
+	}
+	if s.Git != nil {
+		out.Git = &SendingPlace{Where: "Then git push to " + PlainLine(s.Git.Remote), Readers: audience(s.Git.Visibility), Says: []string{count(s.Git.Issues, "issue, with its comments", "issues, with their comments")}, Writes: []string{}}
+	}
+	return out
+}
+
+// theProject is the GitHub Project in a SendingLeft: words, not a name.
+const theProject = "the GitHub Project"
+
+// named is what was left out, a forge by its name in quotes.
+func (l SendingLeft) named() string {
+	if l.Name == theProject {
+		return theProject
+	}
+	return `"` + PlainLine(l.Name) + `"`
+}
+
+// line is a place in one line: "gh · GitHub · o/r · private".
+func (p SendingPlace) line() string {
+	if p.Readers == "" {
+		return p.Where
+	}
+	return p.Where + " · " + p.Readers
+}
 
 // Lines are the summary, a line for each thing it says: where, who may read
 // it, and how much.
 func (s *Sending) Lines() []string {
-	out := []string{"this sends:"}
-	for _, f := range s.Forges {
-		out = append(out, "  "+f.where())
-		if n := f.Counts.words(); n != "" {
-			out = append(out, "    "+n)
-		}
-		if f.Held > 0 {
-			out = append(out, "    "+count(f.Held, "issue", "issues")+" to create wait for --allow-create")
-		}
-	}
-	if s.Project != nil {
-		out = append(out, "  the GitHub Project "+PlainLine(s.Project.Name), "    "+count(s.Project.Edits, "value", "values")+" changed")
-	}
-	for _, l := range s.Left {
-		out = append(out, fmt.Sprintf("  %s: can't be read, so nothing goes there: %s", PlainLine(l.Name), PlainLine(l.Why)))
-	}
-	if s.Git != nil {
-		out = append(out, "  then the git push to "+PlainLine(s.Git.Remote)+" · "+audience(s.Git.Visibility), "    "+count(s.Git.Issues, "issue", "issues"))
-	}
-	if len(out) == 1 { // a board that can't be checked: its question says all
+	w := s.Words()
+	if len(w.Places)+len(w.Left) == 0 && w.Git == nil { // a board that can't be checked: its question says all
 		return nil
+	}
+	out := []string{"this sends:"}
+	place := func(p SendingPlace) {
+		out = append(out, "  "+p.line())
+		for _, l := range p.Says {
+			out = append(out, "    "+l)
+		}
+	}
+	for _, p := range w.Places {
+		place(p)
+	}
+	for _, l := range w.Left {
+		out = append(out, "  "+l)
+	}
+	if w.Git != nil {
+		place(*w.Git)
 	}
 	return out
 }
@@ -53,20 +120,19 @@ func (s *Sending) Question() string {
 // Details are the writes, each in a line, by forge.
 func (s *Sending) Details() []string {
 	var out []string
-	for _, f := range s.Forges {
-		if len(f.Writes) == 0 {
-			continue
+	for _, p := range s.Words().Places {
+		switch {
+		case p.Note != "":
+			out = append(out, "  "+p.line()+": "+p.Note)
+		case len(p.Writes) > 0:
+			out = append(out, "  "+p.line())
+			for _, w := range p.Writes {
+				out = append(out, "    "+w)
+			}
+			if p.More > 0 {
+				out = append(out, fmt.Sprintf("    and %d more", p.More))
+			}
 		}
-		out = append(out, "  "+f.where())
-		for _, w := range f.Writes {
-			out = append(out, "    "+w.words())
-		}
-		if more := f.writes - len(f.Writes); more > 0 {
-			out = append(out, fmt.Sprintf("    and %d more", more))
-		}
-	}
-	if s.Project != nil {
-		out = append(out, "  the GitHub Project "+PlainLine(s.Project.Name)+": git board project push --check lists its values")
 	}
 	if len(out) == 0 {
 		out = append(out, "  no more to say than this")
@@ -79,19 +145,19 @@ func (s *Sending) Details() []string {
 func EndWords(s *Sending, left []SendingLeft) []string {
 	var out []string
 	for _, l := range left {
-		out = append(out, fmt.Sprintf("%s was left out, its issues neither read nor written: %s", PlainLine(l.Name), PlainLine(l.Why)))
+		out = append(out, fmt.Sprintf("%s was left out, its issues neither read nor written (%s)", l.named(), PlainLine(l.Why)))
 	}
 	if s == nil {
 		return out
 	}
 	for _, l := range s.Left {
 		if !slices.ContainsFunc(left, func(x SendingLeft) bool { return x.Name == l.Name }) {
-			out = append(out, fmt.Sprintf("%s couldn't be read before the send, so nothing went there: %s", PlainLine(l.Name), PlainLine(l.Why)))
+			out = append(out, fmt.Sprintf("%s couldn't be read before the send, so nothing went there (%s)", l.named(), PlainLine(l.Why)))
 		}
 	}
 	for _, f := range s.Forges {
 		if v, read := s.now[f.key]; read && s.wider(f.key) {
-			out = append(out, fmt.Sprintf("%s has more readers than you were told (now %s): nothing went there", PlainLine(f.Name), audience(v)))
+			out = append(out, fmt.Sprintf(`"%s" has more readers than you were told (now %s): nothing went there`, PlainLine(f.Name), audience(v)))
 		}
 	}
 	switch s.waiting {
@@ -104,12 +170,11 @@ func EndWords(s *Sending, left []SendingLeft) []string {
 	return out
 }
 
-// where is a forge, and who reads it: "gh · GitHub · owner/repo · public,
-// everyone can read it".
+// where is a forge: "gh · GitHub · owner/repo".
 func (f *SendingForge) where() string {
 	kind := cmp.Or(map[string]string{"github": "GitHub", "gitlab": "GitLab"}[f.Kind], f.Kind)
 	parts := slices.DeleteFunc([]string{f.Name, kind, f.Project}, func(p string) bool { return p == "" })
-	return PlainLine(strings.Join(append(parts, audience(f.Visibility)), " · "))
+	return PlainLine(strings.Join(parts, " · "))
 }
 
 // audience is who may read a project.

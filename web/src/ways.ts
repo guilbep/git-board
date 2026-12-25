@@ -66,7 +66,8 @@ export function reportWords(r: SyncRun['report']): string {
 // what the Sync button says of the run in progress or the last one
 export function runWords(run: SyncRun | null): string {
   if (!run) return 'not synced from here yet';
-  if (run.state === 'running') return 'syncing now';
+  if (run.state === 'running') return run.checking ? 'looking at what a sync sends' : 'syncing now';
+  if (run.state === 'asks') return 'nothing sent: the last sync waits for a yes';
   if (run.state === 'failed') return `the last sync failed${run.error ? `: ${forPage(run.error)}` : ''}`;
   const what = run.scope === 'all' ? 'synced' : run.dry_run ? 'checked the forges' : 'synced the forges';
   const counts = reportWords(run.report);
