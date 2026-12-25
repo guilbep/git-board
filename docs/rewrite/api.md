@@ -676,6 +676,21 @@ Not ported: v1's `suggest-risk` (an AI's class: the agents are their
 own binary), the tests' run and their log (`run-tests`, signing the
 results: `git board verify` and the proof commands).
 
+**The set-up (built, `app/cyclesetup.go`)** is Settings › Cycle's button
+and its signers.
+
+| Route | Answers |
+|---|---|
+| `GET /api/cycle/setup` | `{base, checks, tests, proposed: {source, checks, tests, skipped: [{name, run, why}]}, signers_file, signers: [{name, type, key, namespaces, yours}], you, key_error, not_on_base}`. `checks` and `tests` are the names the file has. `proposed` is what `lefthook.yml`, the `Makefile` or `package.json` suggest and the file lacks. `you` is this machine's key while it is no signer, `key_error` why it has none. `not_on_base` are the files of the two whose text the base does not have yet |
+| `POST /api/cycle/setup` | `{checks, tests, name, no_signer}`: writes the proposed checks and suites of those names (`null`: all of them) and the key, as `name`. A name not proposed is `invalid` |
+| `POST /api/cycle/signers` | `{name, key}`: adds a public key (`""`: this machine's own) |
+| `DELETE /api/cycle/signers?key=` | removes the lines of this key, in base64 |
+
+Each write answers the set-up after it, and passes the code gate: it sets a
+command that a run executes, or whose results count. `no_checks` in the
+cycle's read says `none` or `not-on-base` at Code and Review when the base
+declares no check.
+
 **The changes (built, `app/cyclediff.go`)** are the Review's diff, read
 with git on this machine: no forge, no network. Experimental as the
 read.

@@ -13,11 +13,13 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// Proposal is the [cycle.checks.*] a repository's own hooks and scripts
-// suggest: what "Propose checks" shows before it writes them.
+// Proposal is the [cycle.checks.*] and [cycle.tests.*] a repository's own
+// hooks and scripts suggest: what the cycle's set-up shows before it
+// writes them.
 type Proposal struct {
 	Source  string           `json:"source"` // the file read: lefthook.yml, Makefile, package.json; "" for none
 	Checks  map[string]Suite `json:"checks"`
+	Tests   map[string]Suite `json:"tests"`
 	Skipped []Skip           `json:"skipped"`
 }
 
@@ -37,6 +39,40 @@ type Skip struct {
 // ponytail: three readers, a page each; a general one when a fourth
 // source shows up.
 func Propose(dir string) (Proposal, error) {
+	p, err := proposeChecks(dir)
+	if err == nil {
+		p.Tests = proposeTests(dir)
+	}
+	return p, err
+}
+
+// proposeTests are the test suites: the Makefile's test and e2e targets,
+// else those scripts of the first package.json that has one.
+func proposeTests(dir string) map[string]Suite {
+	if data, err := os.ReadFile(filepath.Join(dir, "Makefile")); err == nil {
+		if p := makeSuites(data, testTargets); len(p) > 0 {
+			return p
+		}
+	}
+	for _, f := range packageFiles(dir) {
+		data, err := os.ReadFile(f)
+		if err != nil {
+			continue
+		}
+		rel, _ := filepath.Rel(dir, filepath.Dir(f))
+		if p := npmSuites(filepath.ToSlash(rel), data, testTargets); len(p) > 0 {
+			return p
+		}
+	}
+	return map[string]Suite{}
+}
+
+func packageFiles(dir string) []string {
+	pkgs, _ := filepath.Glob(filepath.Join(dir, "*", "package.json"))
+	return append([]string{filepath.Join(dir, "package.json")}, pkgs...)
+}
+
+func proposeChecks(dir string) (Proposal, error) {
 	for _, f := range []string{"lefthook.yml", ".lefthook.yml", "lefthook.yaml"} {
 		data, err := os.ReadFile(filepath.Join(dir, f))
 		if err == nil {
@@ -48,8 +84,7 @@ func Propose(dir string) (Proposal, error) {
 			return p, nil
 		}
 	}
-	pkgs, _ := filepath.Glob(filepath.Join(dir, "*", "package.json"))
-	for _, f := range append([]string{filepath.Join(dir, "package.json")}, pkgs...) {
+	for _, f := range packageFiles(dir) {
 		data, err := os.ReadFile(f)
 		if err != nil {
 			continue
@@ -120,35 +155,46 @@ func fromLefthook(file string, data []byte) (Proposal, error) {
 // the ones that check without rewriting files.
 var makeTargets = []string{"lint", "vet", "typecheck", "type-check"}
 
+// testTargets are those proposed as test suites.
+var testTargets = []string{"test", "e2e"}
+
 func fromMakefile(data []byte) Proposal {
-	p := Proposal{Source: "Makefile", Checks: map[string]Suite{}, Skipped: []Skip{}}
+	return Proposal{Source: "Makefile", Checks: makeSuites(data, makeTargets), Skipped: []Skip{}}
+}
+
+func makeSuites(data []byte, targets []string) map[string]Suite {
+	out := map[string]Suite{}
 	for _, l := range strings.Split(string(data), "\n") {
 		target, _, ok := strings.Cut(l, ":")
-		if ok && slices.Contains(makeTargets, target) && !strings.HasPrefix(l[len(target)+1:], "=") {
-			p.Checks[target] = Suite{Run: []string{"make", target}}
+		if ok && slices.Contains(targets, target) && !strings.HasPrefix(l[len(target)+1:], "=") {
+			out[target] = Suite{Run: []string{"make", target}}
 		}
 	}
-	return p
+	return out
 }
 
 func fromPackageJSON(dir string, data []byte) Proposal {
+	return Proposal{Source: filepath.ToSlash(filepath.Join(dir, "package.json")), Checks: npmSuites(dir, data, makeTargets), Skipped: []Skip{}}
+}
+
+func npmSuites(dir string, data []byte, scripts []string) map[string]Suite {
 	var pkg struct {
 		Scripts map[string]string `json:"scripts"`
 	}
-	file := filepath.ToSlash(filepath.Join(dir, "package.json"))
-	p := Proposal{Source: file, Checks: map[string]Suite{}, Skipped: []Skip{}}
+	out := map[string]Suite{}
 	if json.Unmarshal(data, &pkg) != nil {
-		return p
+		return out
 	}
-	for _, script := range makeTargets {
-		if _, ok := pkg.Scripts[script]; !ok {
+	for _, script := range scripts {
+		// npm init writes a test script that only fails
+		if line, ok := pkg.Scripts[script]; !ok || strings.Contains(line, "no test specified") {
 			continue
 		}
 		s := Suite{Run: []string{"npm", "run", script}}
 		if dir != "." {
 			s.Dir, s.Files = dir, []string{dir + "/**"}
 		}
-		p.Checks[script] = s
+		out[script] = s
 	}
-	return p
+	return out
 }

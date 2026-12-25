@@ -785,7 +785,9 @@ With no checks declared, the gate is open, and so it is for an issue with no bra
 
 **The log.** A run's output is kept in the clone that ran it, at `<git common dir>/git-board/ci/<sha256>`. The line carries its hash. No page shows it yet: read the file there.
 
-**Writing the checks.** Write the `[cycle.checks.<name>]` tables in `.git-board.toml`, then commit the file on the base for the checks to gate. No page proposes them.
+**Writing the checks.** While a project has no check, Settings › Cycle has one button: **Set up the cycle for this project**. It reads `lefthook.yml`, else the `Makefile`, else `package.json`, and shows the checks and the test suites that it found. One Save writes them in `.git-board.toml`, and your public key in the signers file. In a terminal, `git board cycle setup` shows the same, and `--write` saves it. Then commit both files on the base: the checks and the signers count from there. You can also write the `[cycle.checks.<name>]` tables by hand.
+
+The same page lists the signers, and adds or removes one. In a terminal: `git board cycle signers`.
 
 **Only from this machine.** A run executes the branch's code and signs its proof with your key. So `POST /api/issues/{id}/tests/run` answers only a request from a loopback address, as starting the board over does. From another address it answers `403`.
 

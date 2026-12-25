@@ -125,6 +125,10 @@ func (s *Server) routes(mux *http.ServeMux) {
 	Route(actMux, "POST /api/issues/{id}/cycle/{action}", cycleAct)
 	mux.Handle("POST /api/issues/{id}/cycle/{action}", markLoopback(actMux))
 	Route(mux, "GET /api/cycle", workRows)
+	Route(mux, "GET /api/cycle/setup", cycleSetup)
+	Route(mux, "POST /api/cycle/setup", s.writeCycleSetup)
+	Route(mux, "POST /api/cycle/signers", s.addSigner)
+	Route(mux, "DELETE /api/cycle/signers", s.removeSigner)
 	Route(mux, "GET /api/insights", insights)
 }
 

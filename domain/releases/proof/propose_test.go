@@ -15,6 +15,7 @@ func TestPropose(t *testing.T) {
 		files  map[string]string
 		source string
 		checks map[string]Suite
+		tests  map[string]Suite
 		skips  []string
 	}{
 		{
@@ -62,6 +63,13 @@ commit-msg:
 			source: "web/package.json",
 			checks: map[string]Suite{"typecheck": {Run: []string{"npm", "run", "typecheck"}, Dir: "web", Files: []string{"web/**"}}},
 		},
+		{
+			name:   "test suites, npm init's own aside",
+			files:  map[string]string{"package.json": `{"scripts": {"test": "echo \"Error: no test specified\" && exit 1"}}`, "web/package.json": `{"scripts": {"lint": "eslint", "test": "vitest"}}`},
+			source: "web/package.json",
+			checks: map[string]Suite{"lint": {Run: []string{"npm", "run", "lint"}, Dir: "web", Files: []string{"web/**"}}},
+			tests:  map[string]Suite{"test": {Run: []string{"npm", "run", "test"}, Dir: "web", Files: []string{"web/**"}}},
+		},
 		{name: "nothing", checks: map[string]Suite{}},
 	} {
 		dir := t.TempDir()
@@ -81,6 +89,9 @@ commit-msg:
 		}
 		slices.Sort(skipped)
 		slices.Sort(c.skips)
+		if c.tests != nil && !reflect.DeepEqual(p.Tests, c.tests) {
+			t.Errorf("%s: suites %+v", c.name, p.Tests)
+		}
 		if p.Source != c.source || !reflect.DeepEqual(p.Checks, c.checks) || !slices.Equal(skipped, c.skips) {
 			t.Errorf("%s: %+v", c.name, p)
 		}

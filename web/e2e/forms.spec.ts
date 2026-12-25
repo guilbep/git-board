@@ -3,7 +3,10 @@
 // (serve.mjs's file holds one of each). Each test edits one thing, saves,
 // and reads the file back.
 import { expect, test, type Page } from '@playwright/test';
-import { boardFile } from './board';
+import { execFileSync } from 'node:child_process';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { boardFile, identity } from './board';
 
 function errors(page: Page): Error[] {
   const out: Error[] = [];
@@ -60,6 +63,52 @@ test('a Settings tab nobody touched follows a change made elsewhere, and lets th
     const now = (await (await request.get('/api/config')).json()) as { version: string };
     await request.put('/api/config', { data: { text: before.text }, headers: { 'If-Match': `"${now.version}"` } });
   }
+});
+
+test('Cycle is set up in one click: the preview, one Save, the signers', async ({ page, request }) => {
+  const errs = errors(page);
+  await identity(request);
+  const dir = join(process.env.E2E_DIR ?? '', 'repo');
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: dir });
+  const before = boardFile();
+  writeFileSync(join(dir, 'Makefile'), 'vet:\n\ttrue\nlint:\n\ttrue\ntest:\n\ttrue\n');
+  git('config', 'user.signingkey', join(process.env.E2E_DIR ?? '', 'verify-key'));
+  try {
+    await page.goto('/#/settings/cycle');
+    const setup = page.getByRole('region', { name: 'Set up the cycle' });
+    await setup.getByRole('button', { name: 'Set up the cycle for this project' }).click();
+    await expect(setup).toContainText('Found in Makefile');
+    await setup.getByRole('checkbox', { name: /^lint/ }).uncheck();
+    await setup.getByLabel('The name your key signs as').fill('ann');
+    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+    await setup.getByRole('button', { name: 'Save the set-up' }).click();
+    await expect(setup.getByRole('status')).toHaveText('The cycle is set up. 1 check, 1 test suite.');
+    expect(boardFile()).toMatch(/\[cycle\.checks\.vet\]\nrun = \["make", "vet"\]/);
+    expect(boardFile()).not.toContain('"lint"');
+    await expect(page.getByLabel("The check's name")).toHaveValue('vet');
+    await expect(page.getByTestId('not-on-base')).toContainText('commit and push');
+    const signers = page.getByRole('region', { name: 'The signers' });
+    await expect(signers.getByRole('listitem')).toContainText('ann (your key)');
+    expect(readFileSync(join(dir, '.allowed_signers'), 'utf8')).toMatch(/^ann namespaces="git-board-ci" ssh-ed25519 /);
+    await signers.getByRole('button', { name: 'Remove ann' }).click();
+    await expect(signers).toContainText('Nobody yet');
+    await signers.getByRole('button', { name: 'Add a signer' }).click();
+    await signers.getByLabel("The signer's name").fill('two words');
+    await signers.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(page.getByRole('alert')).toContainText('one word');
+    await signers.getByLabel("The signer's name").fill('bob');
+    await signers.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(signers.getByRole('listitem')).toContainText('bob (your key)');
+    // the guide is a link, not on the page
+    await expect(page.getByRole('link', { name: 'Read the guide' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Reference' })).toBeHidden();
+  } finally {
+    git('config', '--unset', 'user.signingkey');
+    rmSync(join(dir, 'Makefile'), { force: true });
+    rmSync(join(dir, '.allowed_signers'), { force: true });
+    writeFileSync(join(dir, '.git-board.toml'), before);
+  }
+  expect(errs).toEqual([]);
 });
 
 test('Cycle turned off can be saved', async ({ page }) => {

@@ -516,6 +516,9 @@ rules: an action that is refused exits with an error that says what is
 missing. A text comes from `-b`, or from a file with `-F` (`-` for
 standard input). The open comments on lines are listed with their id, and
 the line as the branch has it now, or "the line changed since".
+`git board cycle setup` proposes the project's checks and
+your signing key, and `--write` saves them. `git board cycle signers` lists
+whose results count, and adds or removes one.
 `git board cycle --help` lists the actions and the flags
 each one reads. The development cycle must be on.
 

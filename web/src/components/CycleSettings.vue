@@ -6,10 +6,9 @@
 <template>
   <div class="set-panel cs">
     <h2 class="h4">Cycle</h2>
-    <p class="cs-lead">Whether issues walk the cycle's steps (ready, in progress, review, validation, done), or open on the classic page.</p>
+    <p class="cs-lead">Whether issues walk the cycle's steps (ready, in progress, review, validation, done), or open on the classic page. <a href="https://guilbep.github.io/git-board/guide/configuration/#cycle" target="_blank" rel="noopener noreferrer">Read the guide</a></p>
 
-    <div class="set-cols">
-      <div class="set-forms">
+    <div class="set-forms">
         <p v-if="modelError" class="epfl-alert epfl-alert-danger" role="alert">{{ modelError }}</p>
         <p v-else-if="!draft.value.value" class="cs-muted">Loading…</p>
 
@@ -20,6 +19,9 @@
           </label>
 
           <template v-if="on">
+            <CycleSetup @written="loadConfigModel()" />
+
+            <h3 class="h5">The statuses of each stage</h3>
             <div class="cs-grid">
               <label class="cs-field">
                 <span>Ready (the first stage)</span>
@@ -43,6 +45,8 @@
               last validation status closes the issue.
             </p>
 
+            <h3 class="h5">Who holds each step</h3>
+            <p class="gb-hint">A role of [roles]. Empty: anyone.</p>
             <div class="cs-grid">
               <label v-for="g in gates" :key="g.key" class="cs-field">
                 <span>{{ g.label }}</span>
@@ -72,7 +76,8 @@
               </label>
             </template>
 
-            <h3 class="h5">Checks — they gate Mark ready for review</h3>
+            <h3 class="h5">Checks</h3>
+            <p class="gb-hint">Fast commands, such as lint. An issue is not ready for review until each has passed at the head of its branch.</p>
             <ConfigRows :rows="suiteRows('checks')" add-label="Add a check" @update="setSuites('checks', $event)" @add="addSuite('checks')">
               <template #row="{ row, set: setRow }">
                 <div class="cs-suite">
@@ -86,7 +91,8 @@
               </template>
             </ConfigRows>
 
-            <h3 class="h5">Tests — they run at the validate step</h3>
+            <h3 class="h5">Test suites</h3>
+            <p class="gb-hint">Slow commands. A person or an agent runs one when they want. They hold nothing back.</p>
             <ConfigRows :rows="suiteRows('tests')" add-label="Add a test suite" @update="setSuites('tests', $event)" @add="addSuite('tests')">
               <template #row="{ row, set: setRow }">
                 <div class="cs-suite">
@@ -100,7 +106,7 @@
               </template>
             </ConfigRows>
 
-            <h3 class="h5">Kinds' rules</h3>
+            <h3 class="h5">The tests each kind of issue needs</h3>
             <ConfigRows :rows="kindRows" add-label="Add a kind" @update="kindRows = $event" @add="kindRows = [...kindRows, { k: 'bug', v: 'failing-test' }]">
               <template #row="{ row, set: setRow }">
                 <div class="cs-pair">
@@ -108,7 +114,7 @@
                   <select :value="row.v" class="cs-input cs-opt" aria-label="The rule" @change="setRow({ ...row, v: inputValue($event) })">
                     <option value="failing-test">failing-test — a red test justifies it</option>
                     <option value="per-criterion">per-criterion — the criteria say done</option>
-                    <option value="no-tests">no-tests — none needed</option>
+                    <option value="none">none — no test needed</option>
                   </select>
                 </div>
               </template>
@@ -135,11 +141,6 @@
             @overwrite="draft.save(true)"
           />
         </template>
-
-
-      </div>
-
-      <ConfigRefPanel :sections="['cycle']" title="the cycle's stages, the suites" />
     </div>
   </div>
 </template>
@@ -147,11 +148,11 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import type { ConfigSuite } from '@/configparse';
-import { SectionDraft, configModel, configModelError, inputValue } from '@/configmodel';
+import { SectionDraft, configModel, configModelError, inputValue, loadConfigModel } from '@/configmodel';
 import { validationOf } from '@/configcheck';
 import { withSecurity } from '@/cycle';
 import { message } from '@/issue';
-import ConfigRefPanel from '@/components/configforms/ConfigRefPanel.vue';
+import CycleSetup from '@/components/CycleSetup.vue';
 import ConfigRows from '@/components/configforms/ConfigRows.vue';
 import ConfigSaveBar from '@/components/configforms/ConfigSaveBar.vue';
 
@@ -320,10 +321,7 @@ onMounted(() => void draft.load());
 
 <style scoped>
 .set-panel { display: grid; gap: .75rem; container-type: inline-size; }
-/* the forms left, the reference right, like the old editor; one column when narrow */
-.set-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .75rem; align-items: start; }
 .set-forms { display: grid; gap: .75rem; min-width: 0; }
-@container (max-width: 52rem) { .set-cols { grid-template-columns: minmax(0, 1fr); } }
 h2, h3, p { margin: 0; }
 .cs-lead { max-width: 42rem; color: var(--fg-muted); }
 .cs-muted { color: var(--fg-muted); }

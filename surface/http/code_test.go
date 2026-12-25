@@ -3,6 +3,7 @@ package httpapi
 import (
 	"bytes"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 )
@@ -115,5 +116,34 @@ func TestCodeGateRoutes(t *testing.T) {
 	}
 	if res := exposed.do("PATCH", "/api/releases/v1.0.0", map[string]any{"notes": "x"}, "Origin", exposed.srv.URL); res.StatusCode == 403 {
 		t.Error("notes on an exposed server: 403")
+	}
+}
+
+// The cycle's set-up writes a command, or whose results count: the same
+// gate, on an exposed server and from a page that is not the board's.
+func TestCodeGateCycleSetup(t *testing.T) {
+	t.Parallel()
+	dir, _ := newBoard(t)
+	exposed := newExposedAPI(t, dir)
+	const key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHpy8X1LYBF/GdU1ZUy9NB02fucGqaqUKMsRcjlwhaca"
+	calls := []struct {
+		method, path string
+		body         map[string]any
+	}{
+		{"POST", "/api/cycle/setup", map[string]any{}},
+		{"POST", "/api/cycle/signers", map[string]any{"name": "eve", "key": key}},
+		{"DELETE", "/api/cycle/signers?key=x", nil},
+	}
+	for _, c := range calls {
+		if e := want[apiError](t, exposed.do(c.method, c.path, c.body, "Origin", exposed.srv.URL), 403); e.Code != "forbidden" {
+			t.Errorf("%s %s on an exposed server: %+v", c.method, c.path, e)
+		}
+	}
+	a := newAPI(t, dir)
+	for _, c := range calls {
+		want[apiError](t, a.do(c.method, c.path, c.body), 403) // no page of the board's
+	}
+	if _, err := os.Stat(dir + "/.allowed_signers"); err == nil {
+		t.Error("a signer was written")
 	}
 }

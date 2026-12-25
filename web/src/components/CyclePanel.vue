@@ -123,6 +123,10 @@
       <p v-if="runNote" class="gb-note" data-testid="run-note">{{ runNote }}</p>
     </div>
 
+    <p v-if="acting && cycle.no_checks" class="gb-note" data-testid="no-checks">
+      <template v-if="cycle.no_checks === 'none'">This project has no check, so nothing can be proven here. <a href="#/settings/cycle">Set up the cycle</a></template>
+      <template v-else>The checks of .git-board.toml are not on the base branch yet: they count from there. <a href="#/settings/cycle">See the set-up</a></template>
+    </p>
     <p v-if="acting && cycle.actions?.includes('ready-for-review')" data-testid="cycle-code-how">
       When the work is done, mark it ready for review: the status moves to {{ cycle.stages.in_review?.[0] ?? 'in-review' }} once the checks pass at the branch's head. A pull request is optional until then. Review merges the branch through it.
     </p>

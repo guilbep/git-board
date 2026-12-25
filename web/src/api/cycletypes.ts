@@ -87,6 +87,7 @@ export interface Cycle {
   version?: string; // the issue's version: an action's If-Match (v2)
   body_version?: number; // the description's version: spec-verdict's on (v2)
   environments?: IssueEnv[]; // [release]'s, and whether each runs the issue's merged work (v2)
+  no_checks?: 'none' | 'not-on-base'; // why nothing can be proven at Code and Review
   security_left?: string; // what the security step still waits for
   reviews?: CycleReview[]; // each reviewer's last verdict, the latest last
   threads?: CycleThread[]; // the review's line comments
@@ -233,6 +234,21 @@ export interface SecurityFinding {
   settled_agent?: CycleAgent;
   settled_at?: string;
   why?: string;
+}
+
+// the cycle's set-up (app.CycleSetup)
+export interface ProposedSuite { run: string[]; dir?: string; files?: string[] }
+export interface CycleSigner { name: string; type: string; key: string; namespaces?: string; yours?: boolean }
+export interface CycleSetup {
+  base: string;
+  checks: string[]; // the names the file has
+  tests: string[];
+  proposed: { source: string; checks: Record<string, ProposedSuite>; tests: Record<string, ProposedSuite>; skipped: { name: string; run: string; why: string }[] | null };
+  signers_file: string;
+  signers: CycleSigner[];
+  you?: CycleSigner; // this machine's key, when it is no signer yet
+  key_error?: string; // why it has none
+  not_on_base: string[];
 }
 
 // a reviewer's last verdict on the whole change (app.CycleReview)

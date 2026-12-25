@@ -158,6 +158,7 @@ The development cycle is experimental, on with [experimental] features =
 	f.StringVar(&a.Title, "title", "", "edit-pull: its title")
 	f.StringVar(&a.SHA, "sha", "", "merge: the head commit you read")
 	f.StringVar(&a.Check, "check", "", "rerun-check: the failed check's name")
+	cmd.AddCommand(newCycleSetup(), newCycleSigners())
 	js = addJSON(cmd, "print the step and its evidence as JSON, as the page reads it", jsonFields(app.CycleView{}), true)
 	return cmd
 }
@@ -256,6 +257,12 @@ func printCycle(out io.Writer, v app.CycleView) {
 				line("check     %s: %s", c.Name, verdict)
 			}
 		}
+	}
+	switch v.NoChecks {
+	case "none":
+		line("check     none is set up, so nothing can be proven: git board cycle setup")
+	case "not-on-base":
+		line("check     those of .git-board.toml are not on the base branch yet: commit them there")
 	}
 	for _, r := range v.Reviews {
 		s := map[string]string{"APPROVE": "approved", "REQUEST_CHANGES": "changes requested", "COMMENT": "comment"}[r.State]

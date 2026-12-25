@@ -72,6 +72,10 @@ type CycleView struct {
 	// Suites are the base's [cycle.tests.*] verdicts at the head, beside
 	// the checks: they never gate.
 	Suites []SuiteStatus `json:"suites,omitempty"`
+	// NoChecks says why nothing can be proven at Code and Review: "none"
+	// (no check declared) or "not-on-base" (declared here, and not on the
+	// base yet). "" with a check there.
+	NoChecks string `json:"no_checks,omitempty"`
 	// Threads are the review's line comments, each where its line is now.
 	Threads []CycleThread `json:"threads,omitempty"`
 	// Reviews are each reviewer's last verdict on the whole change.
@@ -163,15 +167,9 @@ func (b *Board) cycleRead(ctx context.Context, name, me string, force bool) (Cyc
 	}
 	// steps 5 and 6: a status moved by hand skips ready for review's gate,
 	// so the step says when the base's checks are not proven at the head
-	if (v.Step == 5 || v.Step == 6) && !v.Done && in.Head != "" {
+	if (v.Step == 5 || v.Step == 6) && !v.Done {
 		if rules, err := AtBase(ctx, b.Dir, cmp.Or(in.Base, b.BaseRef(ctx, b.Config.Branches.Base))); err == nil {
-			if g, err := rules.Gate(ctx, b.Dir, in.Head); err == nil {
-				v.Note = unprovenNote(v.Note, g, in.Head)
-				if len(g.Checks) > 0 {
-					v.Proof, v.ProofAt = &g, in.Head
-				}
-			}
-			v.Suites = suites(ctx, b.Dir, rules, in.Head)
+			b.proofAtHead(ctx, &v, rules)
 		}
 	}
 	if v.Step == 7 && !v.Done {
@@ -182,6 +180,29 @@ func (b *Board) cycleRead(ctx context.Context, name, me string, force bool) (Cyc
 	}
 	v.Environments, err = b.issueEnvs(ctx, in)
 	return v, err
+}
+
+// proofAtHead fills what the base's checks and suites prove at the
+// branch's head, or why there is nothing to prove with.
+func (b *Board) proofAtHead(ctx context.Context, v *CycleView, rules proof.Base) {
+	head := v.Evidence.Head
+	switch {
+	case len(rules.Checks) > 0:
+	case len(b.Config.Cycle.Checks) > 0:
+		v.NoChecks = "not-on-base"
+	default:
+		v.NoChecks = "none"
+	}
+	if head == "" {
+		return
+	}
+	if g, err := rules.Gate(ctx, b.Dir, head); err == nil {
+		v.Note = unprovenNote(v.Note, g, head)
+		if len(g.Checks) > 0 {
+			v.Proof, v.ProofAt = &g, head
+		}
+	}
+	v.Suites = suites(ctx, b.Dir, rules, head)
 }
 
 // provedBy fills each (proved by: <name>) mark's verdict: the base's
