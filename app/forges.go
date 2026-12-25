@@ -38,6 +38,9 @@ import (
 type NamedForge struct {
 	Name string
 	Way  string
+	// Kind and Project say the forge to a person: github, and its project's
+	// path.
+	Kind, Project string
 	forge.Forge
 }
 
@@ -312,7 +315,7 @@ func (b *Board) OpenForges(ctx context.Context, tables []forge.Table) ([]NamedFo
 		if err != nil {
 			return nil, fmt.Errorf("forge %s: %w", f.Name, err)
 		}
-		out = append(out, NamedForge{Name: f.Name, Way: f.Direction(), Forge: x})
+		out = append(out, NamedForge{Name: f.Name, Way: f.Direction(), Kind: f.Kind, Project: cmp.Or(f.Path, f.Project), Forge: x})
 	}
 	if len(out) == 0 {
 		return nil, errors.New("no forge has its sync on")
@@ -411,7 +414,10 @@ type ForgeRun struct {
 	// Options.Issue): its forge issue alone is read and written, on every
 	// forge of the run. "" is every issue. The releases wait for a whole run.
 	Issue string
-	See   func(SyncEvent) // nil hears nothing
+	// Sending is the run's summary (Sending): a check writes in it what the
+	// run would send, a run sends only what it showed. Nil sends all, unasked.
+	Sending *Sending
+	See     func(SyncEvent) // nil hears nothing
 }
 
 // Part is one part of what a forge run writes: pull-changes, pull-new,
@@ -564,6 +570,9 @@ func (b *Board) SyncForges(ctx context.Context, way Way, run ForgeRun) (issuesyn
 	kb := b.Kernel
 	adopt := func() {}
 	switch g, ok := kb.Store().(*git.Store); {
+	case run.DryRun && !ok && run.Sending != nil:
+		run.Sending.Unknown = "this board is kept in " + b.DatastoreName()
+		return issuesync.Report{}, nil
 	case run.DryRun && !ok:
 		return issuesync.Report{}, missing("a check needs a board kept in git; this board is kept in " + b.DatastoreName())
 	case run.DryRun:
@@ -601,10 +610,11 @@ func (b *Board) SyncForges(ctx context.Context, way Way, run ForgeRun) (issuesyn
 	ways := map[string]bsync.Way{} // forge key -> its table's way
 	ids := new(int)
 	posted := map[[2]string]bool{} // forge key, issue: created this run
+	run.Sending.begin(run.Forges)
 	var fs []forge.Forge
 	for _, f := range run.Forges {
 		names[f.Key()], ways[f.Key()] = f.Name, forgeWayOf(f.Way)
-		fs = append(fs, (&counted{f: f.Forge, name: f.Name, dry: run.DryRun, ids: ids, see: see}).wrap())
+		fs = append(fs, (&counted{f: f.Forge, name: f.Name, dry: run.DryRun, ids: ids, see: see, vis: run.Sending.visible(run.DryRun)}).wrap())
 	}
 	_, forgeOnly := b.Kernel.Store().(*forgecopy.Store)
 	cfg := b.Config
@@ -668,14 +678,17 @@ func (b *Board) SyncForges(ctx context.Context, way Way, run ForgeRun) (issuesyn
 			see(SyncEvent{Forge: names[key], What: "left", Line: why.Error()})
 		},
 		Create: func(key string, n int, first bool) bool {
+			// those the summary said wait for consent wait, whatever changed since
+			waits := !run.DryRun && run.Sending.heldOn(key)
+			if !waits && (run.AllowCreate || !first && n < MaxCreate) {
+				return true
+			}
 			why := "the first sync with this forge"
-			switch {
-			case run.AllowCreate:
-				return true
-			case !first && n < MaxCreate:
-				return true
-			case !first:
+			if !first {
 				why = fmt.Sprintf("%d or more in one run", MaxCreate)
+			}
+			if run.DryRun {
+				run.Sending.hold(key, n)
 			}
 			see(SyncEvent{Forge: names[key], Way: "push", What: "held", Ops: n, Line: why})
 			return false // a check holds them as a sync would: it says what Sync does
@@ -685,8 +698,10 @@ func (b *Board) SyncForges(ctx context.Context, way Way, run ForgeRun) (issuesyn
 	ctx = forge.WithWaits(ctx, func(w forge.Wait) {
 		see(SyncEvent{Forge: names[w.Forge], What: "waiting", Line: waitWords(w.Why, w.For)})
 	})
+	opt.May, opt.Wrote = run.Sending.hooks(run.DryRun)
 	im := &issuesync.Mapper{Options: opt}
 	ms := []bsync.Mapper{im}
+	defer func() { run.Sending.newer(im.Report.Waiting) }()
 	// every repository's releases (ADR 0024): a pull takes in the
 	// releases made on a forge, with pull-new; a push publishes ours,
 	// with send, on the forges that aren't read-only mirrors
@@ -705,6 +720,8 @@ func (b *Board) SyncForges(ctx context.Context, way Way, run ForgeRun) (issuesyn
 		rm.PushTo = func(key string) bool { return ways[key] != bsync.Pull }
 		rm.NoPush = run.Only != nil && !slices.Contains(run.Only, issuesync.Send)
 		rm.NoPull = run.Only != nil && !slices.Contains(run.Only, issuesync.PullNew) || ctx.Value(boardPulled{}) == nil
+		rm.May, rm.Wrote = run.Sending.releaseHooks(run.DryRun)
+		defer func() { run.Sending.newer(rm.Report.Waiting) }()
 		ms = append(ms, onForges{rm, raw})
 	}
 	err := bsync.Run(ctx, kb, bsync.Way(way), fs, ms...)

@@ -260,21 +260,7 @@ func (b *Board) publishGuard(ctx context.Context, remote string, issues bool) (w
 	if err != nil || (!issues || len(synced) == 0) && len(recorded) == 0 {
 		return "", err
 	}
-	read := func(args ...string) []string {
-		out, _ := gitRun(ctx, b.Dir, args...) // no pushurl is no error of the push's
-		return strings.Fields(out)
-	}
-	// the push URLs as resolved and as written: an insteadOf alias is
-	// checked both ways, failing closed; the fetch URL only with no pushurl
-	written := read("config", "--get-all", "remote."+remote+".pushurl")
-	if len(written) == 0 {
-		written = read("config", "--get-all", "remote."+remote+".url")
-	}
-	var urls []string
-	for _, u := range append(read("remote", "get-url", "--push", "--all", remote), written...) {
-		urls = append(urls, NoCredentials(u))
-	}
-	dests, skips := forge.Discover(urls)
+	dests, skips := b.pushForges(ctx, remote)
 	if len(skips) > 0 {
 		warn = "pushed to a host that names no forge, its visibility unread: " + strings.Join(skips, "; ")
 	}
@@ -310,6 +296,48 @@ func (b *Board) publishGuard(ctx context.Context, remote string, issues bool) (w
 		}
 	}
 	return warn, nil
+}
+
+// pushForges are the forges a push to remote reaches, and why each other
+// URL of it names none.
+func (b *Board) pushForges(ctx context.Context, remote string) (dests []forge.Table, skips []string) {
+	read := func(args ...string) []string {
+		out, _ := gitRun(ctx, b.Dir, args...) // no pushurl is no error of the push's
+		return strings.Fields(out)
+	}
+	// the push URLs as resolved and as written: an insteadOf alias is
+	// checked both ways, failing closed; the fetch URL only with no pushurl
+	written := read("config", "--get-all", "remote."+remote+".pushurl")
+	if len(written) == 0 {
+		written = read("config", "--get-all", "remote."+remote+".url")
+	}
+	var urls []string
+	for _, u := range append(read("remote", "get-url", "--push", "--all", remote), written...) {
+		urls = append(urls, NoCredentials(u))
+	}
+	return forge.Discover(urls)
+}
+
+// remoteVisibility is who may read what a push to remote sends, the widest
+// of its forges; "" when no forge says.
+func (b *Board) remoteVisibility(ctx context.Context, remote string) forge.Visibility {
+	dests, _ := b.pushForges(ctx, remote)
+	widest := forge.Visibility("")
+	for _, t := range dests {
+		f, err := OpenForge(ctx, t)
+		if err != nil {
+			return ""
+		}
+		vis, err := f.Visibility(ctx)
+		if err != nil {
+			return ""
+		}
+		order := []forge.Visibility{"", forge.Private, forge.Internal, forge.Public}
+		if slices.Index(order, vis) > slices.Index(order, widest) {
+			widest = vis
+		}
+	}
+	return widest
 }
 
 // originForges are the forges the board's releases' operations came

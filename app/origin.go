@@ -109,34 +109,34 @@ func (b *Board) pullNumbers(ctx context.Context, remote string) (string, error) 
 
 // pullCheck is Pull's check: a fetch, which merges nothing, what waits
 // to be received and sent, and what it would do with the numbers.
-func (b *Board) pullCheck(ctx context.Context, remote string) (string, error) {
+func (b *Board) pullCheck(ctx context.Context, remote string) (Waiting, string, error) {
 	w, err := b.Fetch(ctx, remote)
 	if err != nil {
-		return "", err
+		return w, "", err
 	}
 	if err := b.switched(ctx); err != nil {
-		return "", err
+		return w, "", err
 	}
 	note := w.Words()
 	if remote != NumbersRemote {
-		return note, nil
+		return w, note, nil
 	}
 	theirs, err := b.remoteSeq(ctx, remote)
 	if err != nil || theirs == "" {
-		return note, err
+		return w, note, err
 	}
 	ours, err := b.ref(ctx, seqRef)
 	if err != nil {
-		return "", err
+		return w, "", err
 	}
 	if ours != "" && ours != theirs && b.behind(ctx, theirs, ours) {
 		seq := "would send refs/board/seq: numbers " + remote + " hasn't"
 		if note == "" {
-			return seq, nil
+			return w, seq, nil
 		}
-		return note + "; " + seq, nil
+		return w, note + "; " + seq, nil
 	}
-	return note, nil
+	return w, note, nil
 }
 
 // Words is what waits, in the words the page gives a fetch

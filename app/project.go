@@ -103,11 +103,19 @@ func (b *Board) projectSession(ctx context.Context) (*ghproject.Config, ghprojec
 // Project with write = true alone. limit is how many items it reads, 0
 // the default.
 func (b *Board) ProjectRun(ctx context.Context, side ghproject.Side, apply bool, limit int) (ghproject.Report, error) {
+	return b.ProjectSend(ctx, side, apply, limit, nil)
+}
+
+// ProjectSend is ProjectRun with a summary: a check (no apply) writes in it
+// what the run would send to the Project, and a run sends only what it
+// showed. A nil one is ProjectRun.
+func (b *Board) ProjectSend(ctx context.Context, side ghproject.Side, apply bool, limit int, sending *Sending) (ghproject.Report, error) {
 	c, p, err := b.projectSession(ctx)
 	if err != nil {
 		return ghproject.Report{}, err
 	}
-	r, err := ghproject.Run(ctx, p, ghproject.Service{S: b.Issues}, c, cmp.Or(limit, ghproject.DefaultLimit), side, apply)
+	r, err := ghproject.RunAsking(ctx, p, ghproject.Service{S: b.Issues}, c, cmp.Or(limit, ghproject.DefaultLimit), side, apply, sending.mayEdit())
+	sending.project(r)
 	r.ConfigVersion = TextVersion(b.Config.File.Source())
 	return r, err
 }
@@ -202,8 +210,11 @@ func ProjectNote(r ghproject.Report) string {
 	if n.LabelChanges > 0 {
 		parts = append(parts, fmt.Sprintf("%d with label changes", n.LabelChanges))
 	}
-	if w := n.ProjectWrites - r.Skipped; w > 0 {
+	if w := n.ProjectWrites - r.Skipped - r.Waiting; w > 0 {
 		parts = append(parts, fmt.Sprintf("%d Project write(s)", w))
+	}
+	if r.Waiting > 0 {
+		parts = append(parts, fmt.Sprintf("%d newer waiting", r.Waiting))
 	}
 	if r.Skipped > 0 {
 		parts = append(parts, fmt.Sprintf("%d not written (no write = true)", r.Skipped))

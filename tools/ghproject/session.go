@@ -200,6 +200,14 @@ func (s State) Plan(c *Config) Plan { return BuildPlan(s.Items, s.Issues, s.Base
 // fields' bases aren't recorded; it answers how many edits it skipped. It
 // stops at the first failed write.
 func Apply(ctx context.Context, b Board, p Project, plan Plan, c *Config, meta Meta) (skipped int, err error) {
+	skipped, _, err = apply(ctx, b, p, plan, c, meta, nil)
+	return skipped, err
+}
+
+// apply is Apply, asking may before each edit; nil makes them all. One held
+// is not written and its field's base not recorded, as an edit skipped, so
+// the next run plans it again; waiting counts them.
+func apply(ctx context.Context, b Board, p Project, plan Plan, c *Config, meta Meta, may func(Edit) bool) (skipped, waiting int, err error) {
 	edits := map[string][]Edit{}
 	for _, e := range plan.Edits {
 		edits[e.IssueID] = append(edits[e.IssueID], e)
@@ -207,7 +215,7 @@ func Apply(ctx context.Context, b Board, p Project, plan Plan, c *Config, meta M
 	prefix := c.BasePrefix()
 	for _, ch := range plan.Changes {
 		if err := ctx.Err(); err != nil {
-			return skipped, err // stopped: the issues before it agree, and the next run records them
+			return skipped, waiting, err // stopped: the issues before it agree, and the next run records them
 		}
 		record := plan.Bases[ch.IssueID]
 		for _, e := range edits[ch.IssueID] {
@@ -216,22 +224,27 @@ func Apply(ctx context.Context, b Board, p Project, plan Plan, c *Config, meta M
 				record = without(record, e.Field)
 				continue
 			}
+			if may != nil && !may(e) {
+				waiting++
+				record = without(record, e.Field)
+				continue
+			}
 			if err := write(ctx, p, meta.ID, e); err != nil {
-				return skipped, fmt.Errorf("#%d %s: %w", e.Number, e.Field, err)
+				return skipped, waiting, fmt.Errorf("#%d %s: %w", e.Number, e.Field, err)
 			}
 		}
 		if len(ch.Added)+len(ch.Removed) > 0 {
 			if err := b.ChangeLabels(ctx, ch.IssueID, ch.Added, ch.Removed); err != nil {
-				return skipped, fmt.Errorf("#%d: %w", ch.Number, err)
+				return skipped, waiting, fmt.Errorf("#%d: %w", ch.Number, err)
 			}
 		}
 		if len(record) > 0 {
 			if err := b.SetBases(ctx, ch.IssueID, prefix, record); err != nil {
-				return skipped, fmt.Errorf("#%d: %w", ch.Number, err)
+				return skipped, waiting, fmt.Errorf("#%d: %w", ch.Number, err)
 			}
 		}
 	}
-	return skipped, nil
+	return skipped, waiting, nil
 }
 
 // write sends one edit: a Project field's value, or the issue's assignees.
@@ -329,6 +342,7 @@ type Report struct {
 	Plan      Plan      `json:"-"`
 	Items     int       `json:"items"`
 	Skipped   int       `json:"skipped"` // edits not written: no write = true
+	Waiting   int       `json:"-"`       // edits RunAsking's may held for a later run
 	// Columns are the Project's fields, by name, with their type: where
 	// a field lives can say the Project has its column.
 	Columns map[string]string `json:"columns"`
@@ -413,6 +427,12 @@ func (p Plan) Counts() Counts {
 // Run reads both sides and plans side's run; apply writes it, to the
 // Project with write = true alone.
 func Run(ctx context.Context, p Project, b Board, c *Config, limit int, side Side, apply bool) (Report, error) {
+	return RunAsking(ctx, p, b, c, limit, side, apply, nil)
+}
+
+// RunAsking is Run, asking may before each edit it writes to the Project:
+// false holds it for a later run (Report.Waiting).
+func RunAsking(ctx context.Context, p Project, b Board, c *Config, limit int, side Side, write bool, may func(Edit) bool) (Report, error) {
 	s, err := Load(ctx, p, b, c, limit)
 	if err != nil {
 		return Report{}, err
@@ -436,11 +456,11 @@ func Run(ctx context.Context, p Project, b Board, c *Config, limit int, side Sid
 	for name, f := range s.Meta.Fields {
 		r.Columns[name] = f.Type
 	}
-	if !apply {
+	if !write {
 		return r, nil
 	}
 	r.Applied = true
-	r.Skipped, err = Apply(ctx, b, p, plan, c, s.Meta)
+	r.Skipped, r.Waiting, err = apply(ctx, b, p, plan, c, s.Meta, may)
 	return r, err
 }
 

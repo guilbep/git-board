@@ -47,6 +47,11 @@ type Whole struct {
 	// Forges take them too. The Project pulls with a pull part, and is
 	// written to with send; create alone leaves it out (projectSide).
 	Only []Part
+	// Sending is the sync's summary (Sending): a check writes in it what
+	// the Project's step and the push would send, a sync sends to the
+	// Project only what it showed. The caller's Forges take it too. Nil
+	// sends all, unasked.
+	Sending *Sending
 	// Project hears the Project step's report, nil none.
 	Project func(ghproject.Report)
 	Step    func(name, state, note string)
@@ -94,7 +99,7 @@ func (b *Board) SyncWhole(ctx context.Context, w Whole) error {
 		steps[2].skip = "create alone writes nothing to the Project"
 	} else if gp.Owner != "" && gp.Number != 0 && !w.NoProject {
 		steps[2].do = func(ctx context.Context) (string, error) {
-			r, err := b.ProjectRun(ctx, side, !w.DryRun, 0)
+			r, err := b.ProjectSend(ctx, side, !w.DryRun, 0, w.Sending)
 			if w.Project != nil && err == nil {
 				w.Project(r)
 			}
@@ -105,7 +110,13 @@ func (b *Board) SyncWhole(ctx context.Context, w Whole) error {
 		steps[0].do = func(ctx context.Context) (string, error) { return b.Pull(ctx, w.Remote) }
 		steps[3].do = func(ctx context.Context) (string, error) { return b.Push(ctx, w.Remote) }
 		if w.DryRun {
-			steps[0].do = func(ctx context.Context) (string, error) { return b.pullCheck(ctx, w.Remote) }
+			steps[0].do = func(ctx context.Context) (string, error) {
+				waits, note, err := b.pullCheck(ctx, w.Remote)
+				if w.Sending != nil && waits.Issues.Send > 0 {
+					w.Sending.Git = &SendingGit{Remote: w.Remote, Visibility: b.remoteVisibility(ctx, w.Remote), Issues: waits.Issues.Send}
+				}
+				return note, err
+			}
 			steps[3].do, steps[3].skip = nil, "a check pushes nothing: the fetch compared"
 		}
 	}
