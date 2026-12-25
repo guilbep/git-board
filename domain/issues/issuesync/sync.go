@@ -827,7 +827,11 @@ func (r *run) alone(p *project) ([]forge.Issue, error) {
 	if err != nil {
 		return nil, err
 	}
-	is := r.issues[id]
+	// read here: the run loads its issues once every project is listed
+	is, err := LoadIssue(r.s, id)
+	if err != nil && !errors.Is(err, kernel.ErrNotFound) {
+		return nil, err
+	}
 	return slices.DeleteFunc(list, func(fi forge.Issue) bool {
 		w := bsync.Unwrap(fi.Body)
 		mine := w.Kind == "issue" && w.ID == id && r.isSync(p, fi.Author)
