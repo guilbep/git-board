@@ -103,18 +103,15 @@ func TestSendingDetailsSayHowManyMore(t *testing.T) {
 	}
 }
 
-// A check made to ask stops at a fetch that fails, as the sync would; a
-// forge step it can't do is told in the summary, and is no error.
+// A check made to ask stops at a fetch that fails, as the sync would, and at
+// a forge step that fails: its summary could be half of it.
 func TestACheckToAsk(t *testing.T) {
 	t.Parallel()
 	b := sendingBoard(t)
 	broken := func(context.Context) error { return errors.New("no token for gh") }
 	s := NewSending()
-	if err := b.SyncWhole(t.Context(), Whole{Remote: "origin", DryRun: true, Sending: s, Forges: broken}); err != nil {
-		t.Fatal(err)
-	}
-	if want := []SendingLeft{{Name: "the forges", Why: "no token for gh"}}; !slices.Equal(s.Left, want) || !s.Nothing() {
-		t.Errorf("left %+v, want %+v", s.Left, want)
+	if err := b.SyncWhole(t.Context(), Whole{Remote: "origin", DryRun: true, Sending: s, Forges: broken}); err == nil || !strings.Contains(err.Error(), "no token for gh") || len(s.Left) != 0 {
+		t.Errorf("a forge step that fails: %v, left %+v", err, s.Left)
 	}
 	if _, err := gitRun(t.Context(), b.Dir, "remote", "add", "origin", filepath.Join(t.TempDir(), "nowhere")); err != nil {
 		t.Fatal(err)

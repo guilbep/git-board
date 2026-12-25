@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -36,7 +35,7 @@ func writeTemplates(t *testing.T, dir string) {
 func prompted(t *testing.T, stdin string, args ...string) (out, asked string, code int) {
 	t.Helper()
 	was := isTerminal
-	isTerminal = func(io.Reader) bool { return true }
+	isTerminal = func(any) bool { return true }
 	defer func() { isTerminal = was }()
 	root := newRoot()
 	var o, e strings.Builder

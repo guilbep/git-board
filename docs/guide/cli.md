@@ -715,7 +715,10 @@ can read it there, and how much, then ask:
   the end of the run says so.
 - A forge that can't be read is named in the summary, and again at the end.
 - A board kept outside plain git can't be looked at first: it asks "git-board
-  can't list what this sends. Send anyway?".
+  can't list what this sends. Send anyway?". It asks each time, so a script
+  there needs `--yes` even with nothing to send.
+- When a forge fails halfway through the look, nothing is asked and nothing
+  is written. The command says why.
 
 With nothing to send there is no question. `--check`, `--receive`, `--git`
 and the pulls never ask. With several paths, each has its question. The
@@ -724,7 +727,11 @@ summary and the question go to stderr.
 **A change for scripts (breaking).** These five commands used to write at
 once. With no terminal to ask at (cron, CI, an agent) and something to send,
 they now print the summary, write nothing and exit 2. Add `--yes` to send
-without a question, as before.
+without a question, as before. The same goes when stderr is not a terminal,
+as no one would see the question, and when `GIT_BOARD_NO_PROMPT` is set. An
+agent that runs in a terminal of its own (a pty) passes `--yes`, or sets that
+variable to never be asked. `--yes` has no effect on `sync --migrate`, which
+never asks.
 
 ## `project`: the GitHub Project
 

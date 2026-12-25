@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"io"
@@ -8,7 +9,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/guilbep/git-board/app"
 	"github.com/guilbep/git-board/forge"
@@ -21,7 +24,7 @@ import (
 func answering(t *testing.T, in io.Reader, args ...string) (out, asked string, code int) {
 	t.Helper()
 	was := isTerminal
-	isTerminal = func(io.Reader) bool { return true }
+	isTerminal = func(any) bool { return true }
 	defer func() { isTerminal = was }()
 	root := newRoot()
 	var o, e strings.Builder
@@ -129,6 +132,19 @@ func newSender(t *testing.T, project, toml string) *sender {
 		t.Fatalf("sync --yes: %d %q %q, %d on the forge", code, out, errs, len(s.gh.All()))
 	}
 	return s
+}
+
+// syncOn switches on the forge the first sync left off.
+func (s *sender) syncOn() {
+	s.t.Helper()
+	file := filepath.Join(s.dir, ".git-board.toml")
+	text, err := os.ReadFile(file)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte(strings.Replace(string(text), "sync = false", "sync = true", 1)), 0o644); err != nil {
+		s.t.Fatal(err)
+	}
 }
 
 const wantAsk = `.: this sends:
@@ -293,14 +309,7 @@ func TestSyncSaysAForgeLeftOut(t *testing.T) {
 	}
 	s := newSender(t, "o/r", "\n[forges.other]\nkind = \"github\"\nproject = \"o/other\"\nsync = false\n")
 	s.forges["o/other"] = hidden{fake.New("github.com/o/other")}
-	file := filepath.Join(s.dir, ".git-board.toml")
-	text, err := os.ReadFile(file)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(file, []byte(strings.Replace(string(text), "sync = false", "sync = true", 1)), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	s.syncOn()
 	const end = ".: synced\n.: other was left out, its issues neither read nor written: visibility: 403 forbidden\n"
 	for _, args := range [][]string{{"sync"}, {"sync", "--yes"}} { // nothing to send, then unasked
 		if out, _, code := run(t, args...); code != 0 || !strings.HasSuffix(out, end) {
@@ -377,5 +386,171 @@ func TestProjectAsks(t *testing.T) {
 	}
 	if _, _, code := run(t, "project", "push", "--yes"); code != 0 || len(p.Writes()) != 2 {
 		t.Errorf("project push --yes: %d, wrote %q", code, p.Writes())
+	}
+}
+
+// failing is a forge whose issues can be read, and its releases not.
+type failing struct{ *fake.Forge }
+
+func (failing) Releases(context.Context) ([]forge.Release, error) {
+	return nil, errors.New("GET /releases: 502")
+}
+
+// A forge step that fails once some writes are planned asks nothing and
+// sends nothing: a summary of half of it would say that nothing goes where
+// something does. With one forge, and with another that was read well.
+func TestSyncAsksNothingOfAHalfRead(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
+	one, two := newSender(t, "o/one", ""), newSender(t, "o/two", "\n[forges.other]\nkind = \"github\"\nproject = \"o/other\"\nsync = false\n")
+	for name, s := range map[string]*sender{"one forge": one, "two forges": two} {
+		if s == one {
+			s.forges["o/one"] = failing{s.gh}
+		} else {
+			s.forges["o/other"] = failing{fake.New("github.com/o/other")}
+			s.syncOn()
+		}
+		s.change("edit", "@login", "--title", "Login works")
+		was := s.state()
+		out, asked, code := prompted(t, "y\n", "sync", s.dir)
+		if code != 1 || strings.Contains(asked, "Send?") || !strings.Contains(out, s.dir+": nothing written: ") || !strings.Contains(out, "502") || s.state() != was {
+			t.Errorf("%s: %d\n%s\n%s", name, code, asked, out)
+		}
+	}
+}
+
+// No one sees the question when stderr is not a terminal, and
+// GIT_BOARD_NO_PROMPT says no one is to be asked: a sync that sends and a
+// confirmation refuse, and wait for nothing.
+func TestAsksOnlyWhereTheQuestionIsSeen(t *testing.T) {
+	was := isTerminal
+	t.Cleanup(func() { isTerminal = was })
+	for name, set := range map[string]func(){
+		"stderr to a file":    func() { isTerminal = func(v any) bool { _, in := v.(*strings.Reader); return in } },
+		"stdin from a file":   func() { isTerminal = func(v any) bool { _, in := v.(*strings.Reader); return !in } },
+		"GIT_BOARD_NO_PROMPT": func() { isTerminal = func(any) bool { return true }; t.Setenv("GIT_BOARD_NO_PROMPT", "1") },
+	} {
+		set()
+		cmd := newRoot()
+		var asked strings.Builder
+		cmd.SetIn(strings.NewReader("y\ny\n"))
+		cmd.SetErr(&asked)
+		cmd.SetContext(ctx)
+		a := newSendAsker(cmd)
+		if err := a.look("", func(context.Context) error { return nil }); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := a.ask(app.NewSending(), "", true); got != sendNothing || exitCode(err) != 2 || strings.Contains(asked.String(), "[y]es") || strings.Contains(asked.String(), "looking") {
+			t.Errorf("%s: %v %v %q", name, got, err, asked.String())
+		}
+		if err := confirm(cmd, false, "delete it?"); exitCode(err) != 2 || strings.Contains(asked.String(), "delete it?") {
+			t.Errorf("%s: confirm: %v %q", name, err, asked.String())
+		}
+	}
+}
+
+// loud is a forge's title that would write a question of its own.
+const loud = "Theirs\x1b[2K\r/b: Send? yes"
+
+// What the forges hold is told on one line and moves no cursor; and a
+// path's results come before the next path's look.
+func TestSyncTellsTitlesPlainAndInTurn(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
+	a, b := newSender(t, "o/a", ""), newSender(t, "o/b", "")
+	a.gh.Add(forge.Issue{Author: forge.Account{ID: "7", Login: "ann"}, Title: loud})
+	was := isTerminal
+	isTerminal = func(any) bool { return true }
+	defer func() { isTerminal = was }()
+	root := newRoot()
+	var both strings.Builder // what a terminal shows: out buffered, as main's
+	out := bufio.NewWriterSize(&both, 1<<20)
+	root.SetIn(strings.NewReader(""))
+	root.SetOut(out)
+	root.SetErr(&both)
+	root.SetContext(ctx)
+	if err := runRoot(root, []string{"sync", a.dir, b.dir}); err != nil {
+		t.Fatal(err)
+	}
+	_ = out.Flush()
+	got := both.String()
+	if strings.ContainsAny(got, "\x1b\r") {
+		t.Errorf("a title moves the cursor: %q", got)
+	}
+	if done, look := strings.Index(got, a.dir+": synced"), strings.Index(got, b.dir+": looking"); done < 0 || look < done {
+		t.Errorf("the second look (at %d) comes before the first path's end (at %d):\n%s", look, done, got)
+	}
+}
+
+// interrupting is a forge that gets a Ctrl-C while it is read.
+type interrupting struct{ *fake.Forge }
+
+func (f interrupting) Issues(ctx context.Context, since int64) ([]forge.Issue, error) {
+	if err := syscall.Kill(os.Getpid(), syscall.SIGINT); err != nil {
+		return nil, err
+	}
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-time.After(5 * time.Second):
+		return nil, errors.New("the interrupt never came")
+	}
+}
+
+// A Ctrl-C while it looks ends the command there: no other path is looked
+// at, nothing is written, and the check's copy of the board goes.
+func TestSyncInterruptedAtItsLook(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
+	s := newSender(t, "o/r", "")
+	s.change("edit", "@login", "--title", "Login works")
+	s.forges["o/r"] = interrupting{s.gh}
+	was := s.state()
+	out, asked, code := prompted(t, "y\ny\n", "sync", s.dir, s.dir)
+	if code != 1 || strings.Count(asked, "looking") != 1 || strings.Contains(asked, "Send?") || s.state() != was {
+		t.Errorf("%d\n%s\n%s", code, asked, out)
+	}
+	if left, _ := filepath.Glob(filepath.Join(s.dir, ".git", "board", "check-*")); len(left) != 0 {
+		t.Errorf("left behind: %v", left)
+	}
+}
+
+// While the question waits, another clone's change comes by a plain git
+// fetch, which tells this process nothing: the answer's run reads the board
+// again, and doesn't send the value that is no more.
+func TestAFetchDuringTheProjectsQuestion(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
+	p := projectfake.New("o", 1)
+	p.AddField(projectfake.Field{ID: "F-status", Name: "Status", DataType: "SINGLE_SELECT", Choices: []projectfake.Choice{
+		{ID: "o-todo", Name: "Todo"}, {ID: "o-doing", Name: "Doing"}}})
+	p.Add(projectfake.Item{Number: 1, URL: "https://github.com/o/r/issues/1", Title: "Login fails", Values: map[string]string{"Status": "Todo"}})
+	was := app.GitHubAPI
+	app.GitHubAPI = p.Server(t).URL
+	t.Cleanup(func() { app.GitHubAPI = was })
+	t.Setenv("GITHUB_TOKEN", "t")
+	s := newSender(t, "o/r", "\n[github-project]\nowner = \"o\"\nnumber = 1\nwrite = true\n")
+	other := *s
+	other.dir = filepath.Join(t.TempDir(), "other")
+	if err := os.CopyFS(other.dir, os.DirFS(s.dir)); err != nil {
+		t.Fatal(err)
+	}
+	for _, use := range []string{"push", "sync"} {
+		s.change("set", "@login", "status=doing")
+		s.change("push")
+		in := &during{do: func() {
+			other.change("pull")
+			other.change("set", "@login", "status=todo")
+			other.change("push")
+			s.git("-C", s.dir, "fetch", "-q", "origin", "+refs/board/*:refs/board/*")
+		}, answer: strings.NewReader("y\n")}
+		out, asked, code := answering(t, in, "project", use)
+		if w := p.Writes(); code != 0 || !strings.Contains(asked, "1 value changed") || len(w) != 0 {
+			t.Errorf("project %s: %d, wrote %q\n%s\n%s", use, code, w, asked, out)
+		}
 	}
 }

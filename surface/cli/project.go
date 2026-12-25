@@ -107,9 +107,12 @@ func newProjectWay(use string, side ghproject.Side, short, long string) *cobra.C
 // the side the person chose, and the summary the run keeps to.
 func askProject(cmd *cobra.Command, b *app.Board, side ghproject.Side, limit int) (ghproject.Side, *app.Sending, error) {
 	asker, s := newSendAsker(cmd), app.NewSending()
-	asker.looking("")
-	if _, err := b.ProjectSend(cmd.Context(), side, false, limit, s); err != nil {
-		return side, nil, fmt.Errorf("nothing written: %w", err)
+	err := asker.look("", func(ctx context.Context) error {
+		_, err := b.ProjectSend(ctx, side, false, limit, s)
+		return err
+	})
+	if err != nil {
+		return side, nil, err
 	}
 	if s.Nothing() {
 		return side, s, nil // no question; the run still sends nothing newer

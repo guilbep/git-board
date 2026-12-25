@@ -28,13 +28,13 @@ func (s *Sending) Lines() []string {
 		}
 	}
 	if s.Project != nil {
-		out = append(out, "  the GitHub Project "+plainLine(s.Project.Name), "    "+count(s.Project.Edits, "value", "values")+" changed")
+		out = append(out, "  the GitHub Project "+PlainLine(s.Project.Name), "    "+count(s.Project.Edits, "value", "values")+" changed")
 	}
 	for _, l := range s.Left {
-		out = append(out, fmt.Sprintf("  %s: can't be read, so nothing goes there: %s", plainLine(l.Name), plainLine(l.Why)))
+		out = append(out, fmt.Sprintf("  %s: can't be read, so nothing goes there: %s", PlainLine(l.Name), PlainLine(l.Why)))
 	}
 	if s.Git != nil {
-		out = append(out, "  then the git push to "+plainLine(s.Git.Remote)+" · "+audience(s.Git.Visibility), "    "+count(s.Git.Issues, "issue", "issues"))
+		out = append(out, "  then the git push to "+PlainLine(s.Git.Remote)+" · "+audience(s.Git.Visibility), "    "+count(s.Git.Issues, "issue", "issues"))
 	}
 	if len(out) == 1 { // a board that can't be checked: its question says all
 		return nil
@@ -66,7 +66,7 @@ func (s *Sending) Details() []string {
 		}
 	}
 	if s.Project != nil {
-		out = append(out, "  the GitHub Project "+plainLine(s.Project.Name)+": git board project push --check lists its values")
+		out = append(out, "  the GitHub Project "+PlainLine(s.Project.Name)+": git board project push --check lists its values")
 	}
 	if len(out) == 0 {
 		out = append(out, "  no more to say than this")
@@ -79,19 +79,19 @@ func (s *Sending) Details() []string {
 func EndWords(s *Sending, left []SendingLeft) []string {
 	var out []string
 	for _, l := range left {
-		out = append(out, fmt.Sprintf("%s was left out, its issues neither read nor written: %s", plainLine(l.Name), plainLine(l.Why)))
+		out = append(out, fmt.Sprintf("%s was left out, its issues neither read nor written: %s", PlainLine(l.Name), PlainLine(l.Why)))
 	}
 	if s == nil {
 		return out
 	}
 	for _, l := range s.Left {
 		if !slices.ContainsFunc(left, func(x SendingLeft) bool { return x.Name == l.Name }) {
-			out = append(out, fmt.Sprintf("%s couldn't be read before the send, so nothing went there: %s", plainLine(l.Name), plainLine(l.Why)))
+			out = append(out, fmt.Sprintf("%s couldn't be read before the send, so nothing went there: %s", PlainLine(l.Name), PlainLine(l.Why)))
 		}
 	}
 	for _, f := range s.Forges {
 		if v, read := s.now[f.key]; read && s.wider(f.key) {
-			out = append(out, fmt.Sprintf("%s has more readers than you were told (now %s): nothing went there", plainLine(f.Name), audience(v)))
+			out = append(out, fmt.Sprintf("%s has more readers than you were told (now %s): nothing went there", PlainLine(f.Name), audience(v)))
 		}
 	}
 	switch s.waiting {
@@ -109,7 +109,7 @@ func EndWords(s *Sending, left []SendingLeft) []string {
 func (f *SendingForge) where() string {
 	kind := cmp.Or(map[string]string{"github": "GitHub", "gitlab": "GitLab"}[f.Kind], f.Kind)
 	parts := slices.DeleteFunc([]string{f.Name, kind, f.Project}, func(p string) bool { return p == "" })
-	return plainLine(strings.Join(append(parts, audience(f.Visibility)), " · "))
+	return PlainLine(strings.Join(append(parts, audience(f.Visibility)), " · "))
 }
 
 // audience is who may read a project.
@@ -144,7 +144,7 @@ func (c SendingCounts) words() string {
 
 // words is one write in a line: `"Save works": status "open" → "closed"`.
 func (w SendingWrite) words() string {
-	quote := func(s string) string { return `"` + plainLine(s) + `"` }
+	quote := func(s string) string { return `"` + PlainLine(s) + `"` }
 	on := quote(w.Title) + ": "
 	switch {
 	case w.What == issuesync.WriteCreate:
@@ -177,10 +177,10 @@ func count(n int, one, many string) string {
 	return fmt.Sprintf("%d %s", n, many)
 }
 
-// plainLine is a text on one line, without what could move a terminal's
+// PlainLine is a text on one line, without what could move a terminal's
 // cursor or turn its text around: a forge's text must not redraw the
 // question a person answers.
-func plainLine(s string) string {
+func PlainLine(s string) string {
 	s = strings.Map(func(r rune) rune {
 		switch {
 		case unicode.IsControl(r) && !unicode.IsSpace(r), unicode.Is(unicode.Bidi_Control, r):

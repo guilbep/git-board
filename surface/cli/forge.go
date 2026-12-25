@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/spf13/cobra"
@@ -110,9 +111,12 @@ func newForgeWay(way app.Way, short, long string) *cobra.Command {
 func askForges(cmd *cobra.Command, b *app.Board, way app.Way, run *app.ForgeRun) (app.Way, error) {
 	asker, check := newSendAsker(cmd), *run
 	check.DryRun, check.Sending = true, app.NewSending()
-	asker.looking("")
-	if _, err := b.SyncForges(cmd.Context(), way, check); err != nil {
-		return way, fmt.Errorf("nothing written: %w", err)
+	err := asker.look("", func(ctx context.Context) error {
+		_, err := b.SyncForges(ctx, way, check)
+		return err
+	})
+	if err != nil {
+		return way, err
 	}
 	run.Sending = check.Sending
 	if run.Sending.Nothing() {
@@ -144,7 +148,7 @@ func forgeWay(cmd *cobra.Command, b *app.Board, way app.Way, run app.ForgeRun, s
 			line += " (--allow-create)"
 		}
 		if line != "" {
-			say("  %s: %s", e.Forge, line)
+			say("  %s: %s", app.PlainLine(e.Forge), app.PlainLine(line)) // a title of the forge's: it must not redraw the next question
 		}
 	}
 	_, err := b.SyncForges(cmd.Context(), way, run)

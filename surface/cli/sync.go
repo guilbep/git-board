@@ -35,7 +35,9 @@ what it sends, and who can read it there, then asks. It sends only what it
 showed: a change made since waits for the next sync. [r]eceive only is
 --receive. With nothing to send it asks nothing, and so does --git. --yes
 sends without a question. In a script, with no terminal to ask at, a sync
-with something to send writes nothing and exits 2: pass --yes.
+with something to send writes nothing and exits 2: pass --yes. A board kept
+outside plain git can't be looked at first: it always asks, so a script
+there passes --yes even with nothing to send. --migrate never asks.
 
 --receive takes the changes of the others and sends nothing: a git pull,
 the forges' changes and the GitHub Project's. Nothing is written on a forge
@@ -92,6 +94,9 @@ none given), synced in turn: a failure on one doesn't stop the others.`,
 				err := one()
 				if err == nil {
 					continue
+				}
+				if errors.Is(err, errInterrupted) { // the paths after it too
+					return err
 				}
 				fmt.Fprintf(out, "%s: %s\n", path, app.NoCredentials(err.Error()))
 				if errors.Is(err, errNotConfirmed) {
@@ -182,7 +187,7 @@ func syncOne(cmd *cobra.Command, out io.Writer, path, remote string, run app.For
 		}
 	}
 	if asker != nil && b.MaySend(w) {
-		if err := askWhole(ctx, b, &w, tables, run, path+": ", asker); err != nil {
+		if err := askWhole(b, &w, tables, run, path+": ", asker); err != nil {
 			return err
 		}
 	}
@@ -213,7 +218,7 @@ func syncOne(cmd *cobra.Command, out io.Writer, path, remote string, run app.For
 
 // askWhole checks what the whole sync w would send and asks; w is then the
 // sync the person chose: this summary's, or one that only receives.
-func askWhole(ctx context.Context, b *app.Board, w *app.Whole, tables []forge.Table, run app.ForgeRun, prefix string, asker *sendAsker) error {
+func askWhole(b *app.Board, w *app.Whole, tables []forge.Table, run app.ForgeRun, prefix string, asker *sendAsker) error {
 	s := app.NewSending()
 	check := *w
 	check.DryRun, check.Sending, check.Step = true, s, nil
@@ -228,9 +233,8 @@ func askWhole(ctx context.Context, b *app.Board, w *app.Whole, tables []forge.Ta
 			return err
 		}
 	}
-	asker.looking(prefix)
-	if err := b.SyncWhole(ctx, check); err != nil {
-		return fmt.Errorf("nothing written: %w", err)
+	if err := asker.look(prefix, func(ctx context.Context) error { return b.SyncWhole(ctx, check) }); err != nil {
+		return err
 	}
 	w.Sending = s
 	if s.Nothing() {

@@ -56,8 +56,8 @@ type Whole struct {
 	// the Project's step and the push would send, a sync sends to the
 	// Project only what it showed. The caller's Forges take it too. Nil
 	// sends all, unasked. A check with one stops at a failed fetch, as the
-	// sync would; a forge step or a Project it can't read is in Sending.Left,
-	// and is no error.
+	// sync would, and at a forge step that fails: it may have shown some of
+	// its writes. A Project it can't read is in Sending.Left, and is no error.
 	Sending *Sending
 	// Project hears the Project step's report, nil none.
 	Project func(ghproject.Report)
@@ -163,14 +163,14 @@ func (b *Board) SyncWhole(ctx context.Context, w Whole) error {
 		}
 		step(s.name, "failed", NoCredentials(err.Error()))
 		asks := w.DryRun && w.Sending != nil
-		if asks && s.name != StepPull && ctx.Err() == nil {
-			w.Sending.leave(map[string]string{StepForges: "the forges", StepProject: "the GitHub Project"}[s.name], err)
+		if asks && s.name == StepProject && ctx.Err() == nil { // its edits are planned at once, or not at all
+			w.Sending.leave("the GitHub Project", err)
 			continue
 		}
 		errs = append(errs, fmt.Errorf("%s: %w", s.name, err))
 		// a check writes nothing: past a failed fetch it still says what
 		// the forges and the Project hold
-		if (s.name == StepPull && (!w.DryRun || asks)) || ctx.Err() != nil {
+		if s.name == StepPull && !w.DryRun || asks || ctx.Err() != nil {
 			for _, rest := range steps[i+1:] {
 				step(rest.name, "skipped", s.name+" failed")
 			}
