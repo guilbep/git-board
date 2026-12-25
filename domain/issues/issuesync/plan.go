@@ -18,6 +18,7 @@ import (
 type plan struct {
 	ops, sops            []kernel.Op
 	text, comments, rest []func(*pushing) error
+	waits                int // the writes Options.May held
 }
 
 func (pl *plan) pushes() []func(*pushing) error { return slices.Concat(pl.text, pl.comments, pl.rest) }
@@ -142,6 +143,7 @@ type textField struct {
 	pullOp          func(v string) kernel.Op
 	restore         func(f string) []kernel.Op // a pull's ops besides the text's; nil for none
 	write           func(fw forge.Forge, v string) error
+	says            Write // the push, described
 }
 
 // plan compares is with fi, as sync.md's four cases say. who gives the
@@ -163,7 +165,8 @@ func (r *run) plan(p *project, is *Issue, fi forge.Issue, who map[string]string,
 			gv, fv, sv = forkText(gv), forkText(fv), forkText(sv)
 		}
 		v := decide(gv, fv, sv, origin(t.ch) == key, t.ch.Time, t.ft)
-		if v == pullIt && p.way == bsync.Push { // a backup takes nothing: its own edit is put back
+		back := v == pullIt && p.way == bsync.Push
+		if back { // a backup takes nothing: its own edit is put back
 			v, p.putBack[is.ID] = pushIt, true
 		}
 		switch v {
@@ -192,8 +195,12 @@ func (r *run) plan(p *project, is *Issue, fi forge.Issue, who map[string]string,
 			if !push || r.blocked(p, is.ID, append(t.guard, t.ch.Origin)...) || refused(t.name, t.g) {
 				return
 			}
+			if !r.may(t.says) {
+				pl.hold(p, is, back)
+				return
+			}
 			*bucket = append(*bucket, func(x *pushing) error {
-				return r.send(x, t.ch.Author, t.name, []string{t.g}, func(fw forge.Forge) ([]kernel.Op, error) {
+				return r.send(x, t.ch.Author, t.name, []string{t.g}, []Write{t.says}, func(fw forge.Forge) ([]kernel.Op, error) {
 					return []kernel.Op{rec(t.name, t.g)}, t.write(fw, t.g)
 				})
 			})
@@ -207,12 +214,14 @@ func (r *run) plan(p *project, is *Issue, fi forge.Issue, who map[string]string,
 	text(&pl.text, textField{name: "title", cur: is.Title, g: r.form(p, is.Title, origin(ch["title"]), true), f: fi.Title,
 		ch: ch["title"], ft: changedAt(fi, "title"),
 		pullOp: func(v string) kernel.Op { return from(SetTitle(a, v), key, ev, changedAt(fi, "title")) },
-		write:  func(fw forge.Forge, v string) error { return fw.SetTitle(r.ctx, fi.Ref(), v) }})
+		write:  func(fw forge.Forge, v string) error { return fw.SetTitle(r.ctx, fi.Ref(), v) },
+		says:   writeOf(p, is, WriteChange, "title", fi.Title, is.Title)})
 	titled := len(pl.text)
 	text(&pl.text, textField{name: "body", cur: is.Body, g: wrapLike(seen["body"], r.form(p, is.Body, origin(ch["body"]), false), "", posted), f: fi.Body,
 		posted: posted, ch: ch["body"], ft: changedAt(fi, "body"),
 		pullOp: func(v string) kernel.Op { return from(EditText(a, is.BodyOp, v), key, ev, changedAt(fi, "body")) },
-		write:  func(fw forge.Forge, v string) error { return fw.SetBody(r.ctx, fi.Ref(), v) }})
+		write:  func(fw forge.Forge, v string) error { return fw.SetBody(r.ctx, fi.Ref(), v) },
+		says:   writeOf(p, is, WriteChange, "body", bare(fi.Body), is.Body)})
 	if len(pl.text) > titled && r.opt.Published != nil { // the body is pushed
 		r.planPublished(pl, p, is, fi, bsync.Unwrap(fi.Body).Body)
 	}
@@ -221,7 +230,8 @@ func (r *run) plan(p *project, is *Issue, fi forge.Issue, who map[string]string,
 		pullOp: func(v string) kernel.Op {
 			return from(SetStatus(a, Status(v)), key, ev, changedAt(fi, "status"))
 		},
-		write: func(fw forge.Forge, v string) error { return fw.SetStatus(r.ctx, fi.Ref(), v) }})
+		write: func(fw forge.Forge, v string) error { return fw.SetStatus(r.ctx, fi.Ref(), v) },
+		says:  writeOf(p, is, WriteChange, "status", fi.Status, string(is.Status))})
 
 	pullAdd, pullRemove := r.planLabels(pl, p, is, fi, pull, push)
 	if r.pullsAssignees(p) {
@@ -327,9 +337,11 @@ func (r *run) plan(p *project, is *Issue, fi forge.Issue, who map[string]string,
 				}
 				return nil
 			},
-			write: func(fw forge.Forge, v string) error { return fw.EditComment(r.ctx, fi.Ref(), fcID, v) }})
+			write: func(fw forge.Forge, v string) error { return fw.EditComment(r.ctx, fi.Ref(), fcID, v) },
+			says:  writeOf(p, is, WriteEdit, "", bare(fc.Body), c.Body).about(*c)})
 	}
 	if push {
+		waits := map[string]bool{} // the comments held
 		for _, c := range is.Comments {
 			if matched[c.ID] || p.st.posted[[2]string{is.ID, c.ID}] != "" || (c.Origin != nil && c.Origin.Forge == key) ||
 				(r.opt.Local != nil && r.opt.Local(c.Meta)) {
@@ -352,8 +364,16 @@ func (r *run) plan(p *project, is *Issue, fi forge.Issue, who map[string]string,
 			if refused(field, body) {
 				continue
 			}
+			// a reply waits with the comment it answers: sent before it, it
+			// would be out of its thread for good
+			says := writeOf(p, is, WriteComment, "", "", c.Body).about(c)
+			if !r.may(says) || waits[r.replyTo(c.Meta)] {
+				waits[c.ID] = true
+				pl.hold(p, is, false)
+				continue
+			}
 			pl.comments = append(pl.comments, func(x *pushing) error {
-				return r.send(x, c.Author, field, []string{body}, func(fw forge.Forge) ([]kernel.Op, error) {
+				return r.send(x, c.Author, field, []string{body}, []Write{says}, func(fw forge.Forge) ([]kernel.Op, error) {
 					fc, err := r.post(fw, fi.Ref(), x.p.st.posted[[2]string{is.ID, r.replyTo(c.Meta)}], body)
 					return []kernel.Op{postedOp(is.Author, time.Now().Unix(), is.ID, cid, fc.ID), rec("comment:"+fc.ID, body)}, err
 				})
@@ -361,6 +381,16 @@ func (r *run) plan(p *project, is *Issue, fi forge.Issue, who map[string]string,
 		}
 	}
 	return pl, nil
+}
+
+// hold counts a write of is that Options.May held: it is not sent, and not
+// recorded, so the next run plans it again. back says it puts a backup's
+// own edit back, which only the listing shows (project.backWaits).
+func (pl *plan) hold(p *project, is *Issue, back bool) {
+	pl.waits++
+	if back {
+		p.backWaits[is.ID] = true
+	}
 }
 
 // planPublished plans the note of the version the body push publishes,
@@ -378,7 +408,7 @@ func (r *run) planPublished(pl *plan, p *project, is *Issue, fi forge.Issue, bef
 	w.Mark("")
 	body, author := w.String(), is.Changes["body"].Author
 	pl.text = append(pl.text, func(x *pushing) error {
-		return r.send(x, author, "version:"+id, []string{body}, func(fw forge.Forge) ([]kernel.Op, error) {
+		return r.send(x, author, "version:"+id, []string{body}, []Write{writeOf(p, is, WriteNote, "", "", note)}, func(fw forge.Forge) ([]kernel.Op, error) {
 			fc, err := fw.CreateComment(r.ctx, fi.Ref(), body)
 			return []kernel.Op{postedOp(is.Author, time.Now().Unix(), is.ID, id, fc.ID), seenOp(is.Author, time.Now().Unix(), is.ID, "comment:"+fc.ID, body)}, err
 		})
@@ -448,6 +478,7 @@ func withSeen(seen map[string]string, field, v string) map[string]string {
 // f and s. took says git-board took the item from this forge.
 type item struct {
 	g, f, s, took bool
+	back          bool // the push puts back a backup's own edit (sets)
 	ch            Change
 }
 
@@ -475,7 +506,7 @@ func sets(items map[string]*item, pull, push, backup bool) (pulled, pushed []str
 		default:
 			switch {
 			case backup && push:
-				pushed, putBack = append(pushed, k), true
+				pushed, putBack, it.back = append(pushed, k), true, true
 			case pull:
 				pulled = append(pulled, k)
 				keep = it.f
@@ -539,10 +570,16 @@ func (r *run) planLabels(pl *plan, p *project, is *Issue, fi forge.Issue, pull, 
 		pl.sops = append(pl.sops, seenOp(is.Author, r.now, is.ID, "labels", baseV))
 	}
 	var pAdd, pRemove, values []string
+	var says []Write
 	var last Change
 	for _, l := range pushed {
 		it := items[l]
 		if r.blocked(p, is.ID, it.ch.Origin) || p.st.refused[[3]string{is.ID, "labels", sign(it.g) + l}] {
+			continue
+		}
+		w := itemWrite(p, is, "label", l, it.g)
+		if !r.may(w) {
+			pl.hold(p, is, it.back)
 			continue
 		}
 		if it.g {
@@ -550,7 +587,7 @@ func (r *run) planLabels(pl *plan, p *project, is *Issue, fi forge.Issue, pull, 
 		} else {
 			pRemove = append(pRemove, l)
 		}
-		values = append(values, sign(it.g)+l)
+		values, says = append(values, sign(it.g)+l), append(says, w)
 		if it.ch.Time >= last.Time {
 			last = it.ch
 		}
@@ -559,7 +596,7 @@ func (r *run) planLabels(pl *plan, p *project, is *Issue, fi forge.Issue, pull, 
 		return add, remove
 	}
 	pl.rest = append(pl.rest, func(x *pushing) error {
-		return r.send(x, last.Author, "labels", values, func(fw forge.Forge) ([]kernel.Op, error) {
+		return r.send(x, last.Author, "labels", values, says, func(fw forge.Forge) ([]kernel.Op, error) {
 			err := fw.ChangeLabels(r.ctx, fi.Ref(), pAdd, pRemove)
 			var some *forge.Refused
 			if err != nil && !errors.As(err, &some) {
@@ -672,6 +709,7 @@ func (r *run) planAssignees(pl *plan, p *project, is *Issue, fi forge.Issue, pul
 		}
 	}
 	var want, sent, values []string // want: the forge's set, plus git-board's adds, less its removes
+	var says []Write
 	var last Change
 	for _, as := range fi.Assignees {
 		want = append(want, as.ID)
@@ -688,11 +726,16 @@ func (r *run) planAssignees(pl *plan, p *project, is *Issue, fi forge.Issue, pul
 		if r.blocked(p, is.ID, it.ch.Origin) || p.st.refused[[3]string{is.ID, "assignees", v}] {
 			continue
 		}
+		w := itemWrite(p, is, "assignee", v[1:], it.g)
+		if !r.may(w) {
+			pl.hold(p, is, it.back)
+			continue
+		}
 		want = slices.DeleteFunc(want, func(x string) bool { return x == id })
 		if it.g {
 			want = append(want, id)
 		}
-		sent, values = append(sent, id), append(values, v)
+		sent, values, says = append(sent, id), append(values, v), append(says, w)
 		if it.ch.Time >= last.Time {
 			last = it.ch
 		}
@@ -708,7 +751,7 @@ func (r *run) planAssignees(pl *plan, p *project, is *Issue, fi forge.Issue, pul
 		}
 		var kept []string
 		landed := false
-		err := r.send(x, last.Author, "assignees", values, func(fw forge.Forge) ([]kernel.Op, error) {
+		err := r.send(x, last.Author, "assignees", values, nil, func(fw forge.Forge) ([]kernel.Op, error) {
 			got, err := fw.SetAssignees(r.ctx, fi.Ref(), users)
 			if err != nil {
 				return nil, err
@@ -726,8 +769,10 @@ func (r *run) planAssignees(pl *plan, p *project, is *Issue, fi forge.Issue, pul
 		if err != nil || !landed {
 			return err
 		}
-		for _, id := range sent {
-			if items[id].g != slices.Contains(kept, id) {
+		for i, id := range sent {
+			if items[id].g == slices.Contains(kept, id) {
+				r.wrote(says[i])
+			} else {
 				if err := r.refuse(p, is, "assignees", value(id), errors.New("the forge didn't keep it")); err != nil {
 					return err
 				}
@@ -740,9 +785,11 @@ func (r *run) planAssignees(pl *plan, p *project, is *Issue, fi forge.Issue, pul
 
 // send makes one write as person, then records it. A refusal is recorded
 // and warned once, of the values a *forge.Refused names or else of all; an issue gone or confidential stops the issue's push.
+// says describes the write of each value, told once it landed; nil tells
+// none, the caller does.
 // "Not found" counts as gone only when the posting account gets it too,
 // and as refused only when that account reads the issue.
-func (r *run) send(x *pushing, person, field string, values []string, write func(forge.Forge) ([]kernel.Op, error)) error {
+func (r *run) send(x *pushing, person, field string, values []string, says []Write, write func(forge.Forge) ([]kernel.Op, error)) error {
 	if x.gone {
 		return nil
 	}
@@ -752,9 +799,15 @@ func (r *run) send(x *pushing, person, field string, values []string, write func
 	switch {
 	case err == nil:
 		x.wrote = true
+		r.wrote(says...)
 		return x.p.st.write(r.ctx, r.s, x.p.key, record)
 	case errors.As(err, &some): // those values alone; the others landed
 		x.wrote = true
+		for i, w := range says {
+			if !slices.Contains(some.Values, values[i]) {
+				r.wrote(w)
+			}
+		}
 		if err := x.p.st.write(r.ctx, r.s, x.p.key, record); err != nil {
 			return err
 		}
