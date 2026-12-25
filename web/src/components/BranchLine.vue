@@ -31,7 +31,7 @@
         </form>
       </template>
     </GbPopover>
-    <p v-if="list.note" class="gb-note" role="status">{{ list.note }}</p>
+    <p v-if="note" class="gb-note" role="status">{{ note }}</p>
   </div>
 </template>
 
@@ -53,6 +53,7 @@ const emit = defineEmits<{ made: [] }>();
 
 const list = ref<IssueBranches | null>(null); // none while it is read, or when it can't be
 const all = ref(false);
+const note = ref(''); // the last create's: a later read of the list has none
 const over = computed(() => (list.value?.branches ?? []).filter((b) => !b.turn));
 // those with a move left; the ones over behind a word, unless they are all
 const shown = computed(() => (all.value || over.value.length === list.value?.branches.length ? (list.value?.branches ?? []) : (list.value?.branches ?? []).filter((b) => b.turn)));
@@ -67,6 +68,7 @@ watch(
   ([id, , cycle], was) => {
     if (id !== was?.[0]) {
       list.value = null;
+      note.value = '';
       all.value = false;
     }
     if (!cycle) void load();
@@ -93,6 +95,7 @@ async function create(close: () => void) {
   error.value = '';
   try {
     list.value = await createIssueBranch(props.id, name.value.trim());
+    note.value = list.value.note ?? '';
     close();
     emit('made');
   } catch (e) {
