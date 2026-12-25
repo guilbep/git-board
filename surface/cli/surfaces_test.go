@@ -17,7 +17,7 @@ import (
 // missingFeatures is how many cells of docs/spec/surfaces.md say
 // "missing". It only goes down: a feature comes on the page, on the
 // command line, and so in the terminal UI.
-const missingFeatures = 9
+const missingFeatures = 8
 
 // The page, the command line and the terminal UI do the same things:
 // docs/spec/surfaces.md says where each feature is, and what it says is

@@ -236,6 +236,24 @@ export interface SecurityFinding {
   why?: string;
 }
 
+// an issue's branches (app.IssueBranches), with the cycle on or off
+export interface IssueBranch {
+  name: string;
+  state: string; // a word: in progress, in review, merged…
+  turn?: 'author' | 'reviewer' | 'machines' | 'anyone'; // whose move, none when it is over
+  here: boolean;
+  pushed: boolean;
+  ahead: number;
+  behind: number;
+  last_commit: { sha: string; subject: string; author: string; date: string };
+  pr?: GatePR;
+}
+export interface IssueBranches {
+  next: { suggested: string; base: string; start: string; command: string };
+  branches: IssueBranch[];
+  note?: string; // made, and not pushed: why
+}
+
 // the cycle's set-up (app.CycleSetup)
 export interface ProposedSuite { run: string[]; dir?: string; files?: string[] }
 export interface CycleSigner { name: string; type: string; key: string; namespaces?: string; yours?: boolean }

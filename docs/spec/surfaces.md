@@ -51,7 +51,7 @@ In a cell, **missing** is work to do. **None** is a choice, with its reason.
 | Run the checks and suites | `POST /api/issues/{id}/tests/run` | `verify` | |
 | The changes of the issue's branch | `GET /api/issues/{id}/cycle/changes`, `GET /api/issues/{id}/cycle/changes/file` | none: `git diff` shows them, and `cycle` names the branch | |
 | The Work page: every issue's step | `GET /api/cycle` | missing | |
-| Create the issue's branch | missing | `branch` | |
+| The issue's branches, and the next one | `GET /api/issues/{id}/branches`, `POST /api/issues/{id}/branches` | `branch` | |
 
 ## People
 

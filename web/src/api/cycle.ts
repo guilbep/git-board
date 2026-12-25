@@ -2,8 +2,8 @@
 // 50): an issue's step and its evidence, its actions, and the Work page's
 // rows. Off, each answers 404 experimental.
 import { enc, get, send } from './http.ts';
-import type { Cycle, CycleActBody, CycleSetup, CycleStages, WorkGroups } from './cycletypes.ts';
-export type { CycleSetup } from './cycletypes.ts';
+import type { Cycle, CycleActBody, CycleSetup, CycleStages, IssueBranches, WorkGroups } from './cycletypes.ts';
+export type { CycleSetup, IssueBranch, IssueBranches } from './cycletypes.ts';
 import type { Changes, FileDiff } from '../diff.ts';
 
 type Read = Cycle & { evidence: Cycle['evidence'] & { stages?: CycleStages } };
@@ -43,3 +43,8 @@ export const saveCycleSetup = (body: { checks: string[]; tests: string[]; name: 
 // key: a .pub file's line, '' for this machine's own
 export const addCycleSigner = (name: string, key: string): Promise<CycleSetup> => send<CycleSetup>('POST', '/api/cycle/signers', { body: { name, key } });
 export const removeCycleSigner = (key: string): Promise<CycleSetup> => send<CycleSetup>('DELETE', '/api/cycle/signers', { query: { key } });
+
+// An issue's branches, and the next one: made from the base and pushed, on
+// localhost only.
+export const getIssueBranches = (id: string): Promise<IssueBranches> => get<IssueBranches>(`/api/issues/${enc(id)}/branches`);
+export const createIssueBranch = (id: string, name: string): Promise<IssueBranches> => send<IssueBranches>('POST', `/api/issues/${enc(id)}/branches`, { body: { name } });

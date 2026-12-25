@@ -471,6 +471,8 @@ options. Onto the last one the issue closes; back from it, it reopens.
 ```bash
 git board branch a1b2c3d                # the name, and the command
 git board branch a1b2c3d --create       # create it from the base, switch to it
+git board branch a1b2c3d --push         # create it and push it, stay where you are
+git board branch a1b2c3d --list         # the issue's branches, and where each stands
 ```
 
 The name comes from `[branches]` in `.git-board.toml`: by default the

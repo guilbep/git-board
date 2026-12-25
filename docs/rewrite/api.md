@@ -691,6 +691,14 @@ command that a run executes, or whose results count. `no_checks` in the
 cycle's read says `none` or `not-on-base` at Code and Review when the base
 declares no check.
 
+**The issue's branches (built, `app/branches.go`)**, with the cycle on or
+off.
+
+| Route | Answers |
+|---|---|
+| `GET /api/issues/{id}/branches` | `{next: {suggested, base, start, command}, branches: [{name, state, turn, here, pushed, ahead, behind, last_commit, pr}], note}`: the branches naming the issue, the last committed first, a branch's copies here and on origin as one. `state` is a word, `turn` whose move it is (`author`, `reviewer`, `machines`, `anyone`; left out when it is over). `pr` is the pull request, read as the cycle's read does |
+| `POST /api/issues/{id}/branches` | `{name}` (`""`: the suggested one): makes the branch from `next.start` and pushes it, without a checkout. `201` with the list; `note` says why it is not pushed, when it is not. A name git does not take, one that does not name the issue, or one that exists, is `invalid`. Loopback only |
+
 **The changes (built, `app/cyclediff.go`)** are the Review's diff, read
 with git on this machine: no forge, no network. Experimental as the
 read.
@@ -804,8 +812,8 @@ tokens (55, 59), init (56), a git remote (57), and the Project named
 | `GET /api/issues/{id}/thread` | `GET /api/issues/{id}`: an issue is its thread |
 | `POST /api/issues/{id}/sync` | `POST /api/sync` with `issue` (built) |
 | `GET /api/issues/{id}/refs` | `GET /api/issues/{id}/cycle` (*M6*) |
-| `GET /api/issues/{id}/branches` | `GET /api/issues/{id}/cycle` (*M6*) |
-| `POST /api/issues/{id}/branches` | `POST /api/issues/{id}/cycle/branch` (*M6*) |
+| `GET /api/issues/{id}/branches` | the same (built, `app/branches.go`) |
+| `POST /api/issues/{id}/branches` | the same (built) |
 | `GET /api/issues/{id}/environments` | `GET /api/issues/{id}/cycle` (built) |
 | `GET /api/issues/{id}/pulls` | `GET /api/issues/{id}/cycle` (built) |
 | `POST /api/issues/{id}/pulls` | `POST /api/issues/{id}/cycle/open-pull` (built) |

@@ -302,3 +302,37 @@ test('the Security step: added in Settings, a finding, a look, and the merge tha
   }
   expect(errs).toEqual([]);
 });
+
+test('a branch made from the page, its chip, and what is checked out stays', async ({ page, request }) => {
+  const errs = errors(page);
+  await identity(request);
+  const made = await issue(request, 'E2E make a branch');
+  const head = git('rev-parse', 'HEAD') + git('symbolic-ref', 'HEAD');
+  await page.goto(`/#/issues/${made.id}`);
+  const line = page.getByRole('group', { name: "The issue's branches" });
+  await line.getByRole('button', { name: 'Create a branch' }).click();
+  const name = line.getByLabel("The branch's name");
+  await expect(name).toHaveValue(/1-e2e-make-a-branch$/);
+  const suggested = await name.inputValue();
+  await name.fill('fix/something');
+  await line.getByRole('button', { name: 'Create', exact: true }).click();
+  await expect(line.getByRole('alert')).toContainText('does not name the issue');
+  await name.fill(suggested);
+  await line.getByRole('button', { name: 'Create', exact: true }).click();
+  // this board's origin takes no push: the branch is made, and the page says so
+  const chip = line.getByRole('button', { name: `${suggested}: new, the author’s move` });
+  await expect(chip).toBeVisible();
+  await expect(line.getByRole('status')).toContainText('not pushed to origin');
+  expect(git('rev-parse', `refs/heads/${suggested}`)).toBe(git('rev-parse', 'main'));
+  expect(git('rev-parse', 'HEAD') + git('symbolic-ref', 'HEAD')).toBe(head);
+  await chip.click();
+  const pop = page.getByRole('dialog', { name: suggested });
+  await expect(pop).toContainText('no work on it yet');
+  await expect(pop).toContainText('Only in this clone');
+  await expect(pop).toContainText('No pull request');
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 360, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  expect(errs).toEqual([]);
+});

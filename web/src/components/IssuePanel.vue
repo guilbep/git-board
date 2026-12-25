@@ -115,6 +115,7 @@
             </form>
           </template>
         </IssueHead>
+        <BranchLine :id="thread.id" :version="thread.version" @made="readCycle" />
         <p v-if="saveError && !renaming && !conflict" class="gb-save-error" role="alert"><GbIcon name="error" small /> <b>Not saved.</b> {{ saveError }}</p>
         <!-- a write refused as stale (412): someone wrote in between -->
         <p v-if="conflict" class="gb-stale" role="alert">
@@ -201,6 +202,7 @@ import type { Fields } from '@/fields';
 import { useIssue } from '@/issue';
 import { cycleOn, loadMe, me, meLoaded } from '@/me';
 import { getCycle } from '@/api';
+import BranchLine from '@/components/BranchLine.vue';
 import { OPEN_KEEP } from '@/issue';
 import type { Cycle } from '@/api/cycletypes';
 import CommentCard from '@/components/CommentCard.vue';
@@ -303,6 +305,12 @@ watch(
   },
   { immediate: true },
 );
+// a branch made moves no version of the issue, and the cycle reads it
+async function readCycle() {
+  const id = props.id;
+  const c = cycleOn.value ? await getCycle(id).catch(() => null) : null;
+  if (c && id === props.id) cycle.value = c;
+}
 // an action answers the cycle after it; the issue reloads its comments and fields
 function cycleChanged(c: Cycle) {
   cycle.value = c;

@@ -72,6 +72,8 @@ plans = "plans"
 	ok("review    changes requested by the reviewer agent (m2), for ann: Not yet.", "cycle", id, "review", "--state", "request-changes", "-b", "Not yet.")
 	commitIn(t, dir, map[string]string{"save.go": "package x\n\n// save\n\nfunc save() { write() }\n"})
 	ok("since then: git diff ", "cycle", id)
+	ok("-save  not pushed, author's move  +3 -0", "branch", id, "--list")
+	refused("[create push list]", "branch", id, "--push", "--list")
 	ok("save.go:3 by the reviewer agent (m2), for ann, the line changed since, 1 reply", "cycle", id)
 	if got := ok("", "cycle", id, "resolve", "--comment", at); strings.Contains(got, "comment   ") {
 		t.Errorf("a resolved comment stays in the list:\n%s", got)

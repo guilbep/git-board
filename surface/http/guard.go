@@ -156,6 +156,7 @@ func runsCode(ctx context.Context, what string) error {
 // git remote added (where the board is pushed), a board started over
 // (it deletes this clone's board, or force-pushes over the remote's), and
 // an issue's checks run (it runs the branch's code, signed with your key),
+// a branch made in this clone and pushed (with its hooks and your login),
 // and gh made git's credential helper (it changes ~/.gitconfig).
 var localRoutes = []string{
 	"PUT /api/datastore",
@@ -168,6 +169,7 @@ var localRoutes = []string{
 	"POST /api/remotes/{name}",
 	"POST /api/remotes/{name}/start-over",
 	"POST /api/issues/{id}/tests/run",
+	"POST /api/issues/{id}/branches",
 }
 
 // loopbackOnly answers next on a loopback address alone: what reaches
