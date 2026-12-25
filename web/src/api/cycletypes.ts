@@ -60,6 +60,7 @@ export interface CycleEvidence {
   signoffs?: CycleSignoff[];
   runs?: { by: string; agent?: CycleAgent; commit?: string; at: string }[];
   checks?: { index: number; by: string; agent?: CycleAgent; commit?: string; at: string }[];
+  security?: SecurityWork; // the security step's, when the project lists it
   commits?: { sha: string; subject: string; agent?: CycleAgent; added: number; removed: number }[]; // the evidence branch's, newest first
   lanes?: CycleLane[]; // the issue's branches, branched out (domain/cycle, PickLane)
 }
@@ -86,6 +87,11 @@ export interface Cycle {
   version?: string; // the issue's version: an action's If-Match (v2)
   body_version?: number; // the description's version: spec-verdict's on (v2)
   environments?: IssueEnv[]; // [release]'s, and whether each runs the issue's merged work (v2)
+  branches?: IssueBranches; // the issue's, as GET …/branches answers them
+  no_checks?: 'none' | 'not-on-base'; // why nothing can be proven at Code and Review
+  security_left?: string; // what the security step still waits for
+  reviews?: CycleReview[]; // each reviewer's last verdict, the latest last
+  threads?: CycleThread[]; // the review's line comments
   pushed?: boolean; // origin has the evidence branch: Open a pull request needs it
   behind?: number; // the base's commits the evidence branch lacks: Update the branch merges them in
   ahead?: number; // the evidence branch's commits here that origin lacks: Push the branch sends them
@@ -108,13 +114,14 @@ export interface CycleActBody {
   commit?: string;
   index?: number;
   why?: string;
-  state?: 'APPROVE' | 'REQUEST_CHANGES' | 'COMMENT';
+  state?: 'APPROVE' | 'REQUEST_CHANGES' | 'COMMENT' | 'fixed' | 'accepted' | 'open';
   path?: string;
   line?: number;
   side?: 'old' | 'new';
   reply_to?: string;
   comment?: string;
   resolved?: boolean;
+  severity?: 'high' | 'medium' | 'low';
   branch?: string;
   number?: number;
   title?: string;
@@ -187,6 +194,92 @@ export interface GateReview {
 export interface CycleAgent {
   role: string;
   model?: string;
+}
+
+// a line comment of the review, where its line is now (app.CycleThread)
+export interface CycleThread {
+  id: string;
+  path: string;
+  side: 'old' | 'new';
+  line: number;
+  commit?: string;
+  by: string;
+  agent?: CycleAgent;
+  at: string;
+  body: string;
+  replies: number;
+  resolved?: boolean;
+  head_line?: number; // at the branch's head; none when it is not known
+  changed?: boolean; // a commit since changed the line
+}
+
+// the security step's evidence (domain/cycle SecurityWork)
+export interface SecurityWork {
+  looks?: { by: string; agent?: CycleAgent; commit?: string; at: string; body: string }[];
+  findings?: SecurityFinding[];
+}
+export interface SecurityFinding {
+  id: string;
+  severity: 'high' | 'medium' | 'low';
+  state: 'open' | 'fixed' | 'accepted';
+  text: string;
+  path?: string;
+  line?: number;
+  commit?: string;
+  by: string;
+  agent?: CycleAgent;
+  at: string;
+  head_line?: number;
+  changed?: boolean;
+  settled_by?: string;
+  settled_agent?: CycleAgent;
+  settled_at?: string;
+  why?: string;
+}
+
+// an issue's branches (app.IssueBranches), with the cycle on or off
+export interface IssueBranch {
+  name: string;
+  state: string; // a word: in progress, in review, merged…
+  turn?: 'author' | 'reviewer' | 'machines' | 'anyone'; // whose move, none when it is over
+  here: boolean;
+  pushed: boolean;
+  ahead: number;
+  behind: number;
+  last_commit: { sha: string; subject: string; author: string; date: string };
+  pr?: GatePR;
+}
+export interface IssueBranches {
+  next: { suggested: string; base: string; start: string; command: string };
+  branches: IssueBranch[];
+  note?: string; // made, and not pushed: why
+}
+
+// the cycle's set-up (app.CycleSetup)
+export interface ProposedSuite { run: string[]; dir?: string; files?: string[] }
+export interface CycleSigner { name: string; type: string; key: string; namespaces?: string; yours?: boolean }
+export interface CycleSetup {
+  base: string;
+  checks: string[]; // the names the file has
+  tests: string[];
+  proposed: { source: string; checks: Record<string, ProposedSuite>; tests: Record<string, ProposedSuite>; skipped: { name: string; run: string; why: string }[] | null };
+  signers_file: string;
+  signers: CycleSigner[];
+  you?: CycleSigner; // this machine's key, when it is no signer yet
+  key_error?: string; // why it has none
+  not_on_base: string[];
+}
+
+// a reviewer's last verdict on the whole change (app.CycleReview)
+export interface CycleReview {
+  state: 'APPROVE' | 'REQUEST_CHANGES' | 'COMMENT';
+  by: string;
+  agent?: CycleAgent;
+  at: string;
+  commit?: string;
+  body: string;
+  after: number; // the branch's commits since
+  on_branch: boolean; // the branch still has the commit reviewed
 }
 
 export interface CycleSignoff {

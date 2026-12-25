@@ -1,0 +1,158 @@
+package cycle
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/guilbep/git-board/domain/issues"
+)
+
+// The security step: optional ([cycle] steps lists "security"), between
+// Review and the sign-offs. Someone, a person or an agent, looks for
+// security problems at the head, and keeps each as a finding. The step
+// waits while a high one is open, or while nobody looked at the head.
+
+// Security is the step's id and kind; SecurityStep its number where the
+// kinds are numbers (Skipped): 1 to 7 are the default seven's.
+const (
+	Security     = "security"
+	SecurityStep = 8
+)
+
+// Severities are a finding's, the worst first; Settled its states.
+var (
+	Severities = []string{"high", "medium", "low"}
+	Settled    = []string{"open", "fixed", "accepted"}
+)
+
+// Look is a security:look comment: someone looked for security problems.
+type Look struct {
+	By     string    `json:"by"`
+	Agent  *Agent    `json:"agent,omitempty"`
+	Commit string    `json:"commit,omitempty"`
+	At     time.Time `json:"at"`
+	Body   string    `json:"body"`
+}
+
+// Finding is a security:severity comment, with what the security:of ones
+// say became of it.
+type Finding struct {
+	ID       string    `json:"id"`
+	Severity string    `json:"severity"`
+	State    string    `json:"state"` // open, fixed, accepted
+	Text     string    `json:"text"`
+	Path     string    `json:"path,omitempty"`
+	Line     int       `json:"line,omitempty"` // at Commit
+	Commit   string    `json:"commit,omitempty"`
+	By       string    `json:"by"`
+	Agent    *Agent    `json:"agent,omitempty"`
+	At       time.Time `json:"at"`
+	// HeadLine is the line at the head, 0 when it is not known; Changed, a
+	// commit since changed it. The app fills both.
+	HeadLine int  `json:"head_line,omitempty"`
+	Changed  bool `json:"changed,omitempty"`
+
+	SettledBy    string    `json:"settled_by,omitempty"` // who gave it its state
+	SettledAgent *Agent    `json:"settled_agent,omitempty"`
+	SettledAt    time.Time `json:"settled_at,omitzero"`
+	Why          string    `json:"why,omitempty"`
+}
+
+// SecurityWork is the step's evidence.
+type SecurityWork struct {
+	Looks    []Look    `json:"looks,omitempty"`
+	Findings []Finding `json:"findings,omitempty"`
+}
+
+// FindingText is a finding's comment: readable where git-board is not.
+func FindingText(severity, path string, line int, text string) string {
+	in := ""
+	if path != "" {
+		in = " in `" + path
+		if line > 0 {
+			in += fmt.Sprintf(":%d", line)
+		}
+		in += "`"
+	}
+	return "**Security finding, " + severity + in + "**\n\n" + text
+}
+
+// security reads one comment of the step into w. byRole says its author
+// holds the step's role, or nobody does: only their looks count, and
+// their acceptances.
+func (w *SecurityWork) security(e issues.Event, by string, byRole bool) {
+	m := e.Meta
+	switch {
+	case m["security:look"] != "":
+		if byRole {
+			w.Looks = append(w.Looks, Look{By: by, Agent: AgentOf(m), Commit: m["security:commit"], At: e.At, Body: e.Body})
+		}
+	case slices.Contains(Severities, m["security:severity"]):
+		f := Finding{ID: e.ID, Severity: m["security:severity"], State: "open", Path: m["security:path"], Commit: m["security:commit"], By: by, Agent: AgentOf(m), At: e.At, Text: e.Body}
+		if _, text, ok := strings.Cut(e.Body, "\n\n"); ok && strings.HasPrefix(e.Body, "**Security finding") {
+			f.Text = text
+		}
+		_, _ = fmt.Sscan(m["security:line"], &f.Line)
+		w.Findings = append(w.Findings, f)
+	case slices.Contains(Settled, m["security:state"]):
+		i := slices.IndexFunc(w.Findings, func(f Finding) bool { return f.ID == m["security:of"] })
+		if i < 0 || m["security:state"] == "accepted" && !byRole {
+			return
+		}
+		f := &w.Findings[i]
+		f.State, f.SettledBy, f.SettledAgent, f.SettledAt, f.Why = m["security:state"], by, AgentOf(m), e.At, m["security:why"]
+	}
+}
+
+// AsksSecurity says the project's list has the step, and asks for it at
+// this risk class: any, without [cycle] security-risks. No class is
+// asked for: nobody said that the risk is low.
+func AsksSecurity(in Input) bool {
+	return in.Stages.Lists(Security) && (len(in.Stages.SecurityRisks) == 0 || in.Risk == "" || slices.Contains(in.Stages.SecurityRisks, in.Risk))
+}
+
+// Lists says the project's list has a step of this kind.
+func (s Stages) Lists(kind string) bool {
+	return slices.ContainsFunc(list(s), func(x Step) bool { return x.Kind == kind })
+}
+
+// SecurityLeft is what the security step still waits for at commit, ""
+// for nothing: nothing asked, or done.
+func SecurityLeft(in Input, commit string) string {
+	if !AsksSecurity(in) {
+		return ""
+	}
+	if n := openHigh(in); n == 1 {
+		return "1 high security finding is open"
+	} else if n > 1 {
+		return fmt.Sprintf("%d high security findings are open", n)
+	}
+	if in.Security != nil && slices.ContainsFunc(in.Security.Looks, func(l Look) bool { return commit == "" || l.Commit == commit }) {
+		return ""
+	}
+	if commit == "" {
+		return "nobody looked for security problems"
+	}
+	return "nobody looked for security problems at " + commit[:min(7, len(commit))]
+}
+
+func openHigh(in Input) int {
+	n := 0
+	if in.Security != nil {
+		for _, f := range in.Security.Findings {
+			if f.State == "open" && f.Severity == "high" {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+// reviewed says the review's last verdict approves the head, here or on
+// the forge: the security step opens then.
+func reviewed(in Input) bool {
+	return in.PR != nil && in.PR.Decision == "APPROVED" ||
+		in.verdict.State == "APPROVE" && (in.Head == "" || in.verdict.Commit == in.Head)
+}

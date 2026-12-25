@@ -15,7 +15,7 @@
     </ol>
 
     <p class="gb-cyc-head">
-      <b><template v-if="cycle.at">Step {{ cycle.step }} · </template>{{ cycle.name }}</b><template v-if="risk"> · {{ risk }} risk</template>
+      <b><template v-if="cycle.at">Step {{ steps.find((c) => c.id === cycle.at)?.n ?? cycle.step }} · </template>{{ cycle.name }}</b><template v-if="risk"> · {{ risk }} risk</template>
       <span v-if="cycle.gate" class="gb-cyc-gate"> — {{ cycle.gate }}</span>
     </p>
     <p v-if="cycle.note" class="gb-note">
@@ -77,7 +77,7 @@
         <li v-for="k in commits" :key="k.sha">
           <button type="button" class="gb-linkbtn gb-mono" :aria-expanded="shownCommit === k.sha" :aria-label="`The changes of ${short(k.sha)}: ${k.subject}`" @click="shownCommit = shownCommit === k.sha ? '' : k.sha">{{ short(k.sha) }}</button> {{ k.subject }}<span v-if="k.agent" class="gb-hint"> by the {{ agentName(k.agent) }}</span>
           <span class="gb-cyc-lines"><span aria-hidden="true">+{{ k.added }} −{{ k.removed }}</span><span class="visually-hidden">{{ linesLabel(k.added, k.removed) }}</span></span>
-          <ChangesView v-if="shownCommit === k.sha" :id="id" :commit="k.sha" class="gb-cyc-diff" />
+          <ChangesView v-if="shownCommit === k.sha" :id="id" :commit="k.sha" :events="events" :threads="cycle.threads" :say="say" class="gb-cyc-diff" />
         </li>
       </ul>
       <ul v-else-if="kind === 6 && pr?.reviews?.length" class="gb-cyc-criteria" aria-label="The reviews">
@@ -87,14 +87,19 @@
         <li v-for="r in ev.runs ?? []" :key="'run' + r.at">Run by {{ byWhom(r.by, r.agent) }}<template v-if="r.commit"> at <code>{{ short(r.commit) }}</code></template> on {{ day(r.at) }}</li>
         <li v-for="o in signoffs" :key="'so' + o.at">{{ o.status }} signed off by {{ byWhom(o.by, o.agent) }} on {{ day(o.at) }}<template v-if="o.why">: {{ o.why }}</template></li>
       </ul>
+      <SecurityStep v-if="kind === SECURITY" :cycle="cycle" :acting="acting" :busy="busy" :act="act" @show="showFinding" />
       <!-- the change to review: the branch's files, each file's diff on a click -->
-      <ChangesView v-if="kind === 6 && ev.head" :id="id" :focus="focus" class="gb-cyc-diff" />
+      <p v-if="kind === 6 && open.length" data-testid="cycle-threads">
+        {{ open.length }} open comment{{ open.length === 1 ? '' : 's' }} on lines:
+        <template v-for="(t, i) in open" :key="t.id"><template v-if="i">, </template><button type="button" class="gb-linkbtn gb-mono" @click="showLine(t.path, t.line, t.side)">{{ t.path }}:{{ t.head_line || t.line }}</button><template v-if="t.changed"> (the line changed since)</template></template>.
+      </p>
+      <ChangesView v-if="(kind === 6 || kind === SECURITY) && ev.head" :id="id" :focus="focus" :picks="picks" :events="events" :threads="cycle.threads" :say="say" class="gb-cyc-diff" />
       <!-- the last verdict on the whole change, and what moved since -->
       <template v-if="kind === 6 && lastRev">
         <p data-testid="cycle-last-review">{{ reviewLine(lastRev, day(lastRev.at)) }}</p>
         <p v-if="independence(cycle, lastRev)" class="gb-hint" data-testid="cycle-independence">{{ independence(cycle, lastRev) }}</p>
         <blockquote v-if="lastRev.body" class="gb-cyc-quote">{{ lastRev.body }}</blockquote>
-        <p v-if="acting && lastRev.state === 'APPROVE' && lastRev.after === 0 && pr?.state === 'OPEN' && pr.can_merge && mergeMain" data-testid="cycle-next">Next: merge #{{ pr.number }}. Verify comes after the merge.</p>
+        <p v-if="acting && lastRev.state === 'APPROVE' && lastRev.after === 0 && pr?.state === 'OPEN' && pr.can_merge && mergeMain && !cycle.security_left" data-testid="cycle-next">Next: merge #{{ pr.number }}. Verify comes after the merge.</p>
       </template>
     </div>
 
@@ -118,6 +123,10 @@
       <p v-if="runNote" class="gb-note" data-testid="run-note">{{ runNote }}</p>
     </div>
 
+    <p v-if="acting && cycle.no_checks" class="gb-note" data-testid="no-checks">
+      <template v-if="cycle.no_checks === 'none'">This project has no check, so nothing can be proven here. <a href="#/settings/cycle">Set up the cycle</a></template>
+      <template v-else>The checks of .git-board.toml are not on the base branch yet: they count from there. <a href="#/settings/cycle">See the set-up</a></template>
+    </p>
     <p v-if="acting && cycle.actions?.includes('ready-for-review')" data-testid="cycle-code-how">
       When the work is done, mark it ready for review: the status moves to {{ cycle.stages.in_review?.[0] ?? 'in-review' }} once the checks pass at the branch's head. A pull request is optional until then. Review merges the branch through it.
     </p>
@@ -161,9 +170,10 @@
         <button v-if="ch.url" type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy" @click="act('rerun-check', { number: pr.number, check: ch.name })">Run it again</button>
       </div>
       <div v-if="acting" class="gb-cyc-actions">
-        <button v-if="pr.state === 'OPEN'" type="button" class="epfl-btn epfl-btn-sm" :class="mergeMain ? 'epfl-btn-primary' : 'epfl-btn-secondary'" :disabled="busy || !pr.can_merge" @click="act('merge', { number: pr.number, sha: pr.head })">Merge #{{ pr.number }}</button>
+        <button v-if="pr.state === 'OPEN'" type="button" class="epfl-btn epfl-btn-sm" :class="mergeMain ? 'epfl-btn-primary' : 'epfl-btn-secondary'" :disabled="busy || !pr.can_merge || !!cycle.security_left" @click="act('merge', { number: pr.number, sha: pr.head })">Merge #{{ pr.number }}</button>
         <button v-if="pr.state === 'OPEN'" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :aria-expanded="editing" :disabled="busy" @click="startEdit">Edit</button>
         <button type="button" class="gb-linkbtn" :disabled="busy" @click="act('refresh')">Check again</button>
+        <span v-if="pr.state === 'OPEN' && cycle.security_left" class="gb-hint" data-testid="merge-security">The merge waits for the security step: {{ cycle.security_left }}.</span>
         <span v-if="cycle.pr_checked_at" class="gb-hint">read {{ new Date(cycle.pr_checked_at).toLocaleTimeString() }}</span>
       </div>
       <form v-if="acting && editing" class="gb-cyc-form" @submit.prevent="act('edit-pull', { number: pr.number, title: prTitle, body: prBody }).then((ok) => ok && (editing = false))">
@@ -317,9 +327,11 @@ import { onLive } from '@/live';
 import type { Cycle, CycleActBody } from '@/api/cycletypes';
 import type { IssueEvent } from '@/api/types';
 import { RISKS, agentName, byWhom, cells, controls, criteria, criteriaHow as criteriaHowOf, failed, forgeName, held, independence, kindAt, lastReview, reviewLine, needsUpdate, noteStep, notOpen, planParts, planPull, planToDeliver, prLine, ranAtHead, reason, returnMoved, riskBy, riskLine, short, stepHref, testRule, verifyLeft } from '@/cycleact';
-import { STEPS, kindOf, linesLabel, listOf } from '@/cycle';
+import { SECURITY, STEPS, kindOf, linesLabel, listOf } from '@/cycle';
 import { safeHref } from '@/links';
+import { openThreads, ranges, type Say } from '@/review';
 import GbIcon from '@/components/GbIcon.vue';
+import SecurityStep from '@/components/SecurityStep.vue';
 import ChangesView from '@/components/ChangesView.vue';
 
 // step: the step the page's address names (?step=), '' for the issue's own
@@ -366,8 +378,16 @@ const focus = ref<{ path: string; line: string } | null>(null);
 function showLine(path: string, line: number, side: 'old' | 'new' = 'new') {
   const review = listOf(props.cycle.stages).find((s) => kindOf(s) === 6);
   if (review) view(review.id);
-  focus.value = { path, line: `${side}:${line}` };
+  // the line as the branch has it now
+  const now = props.cycle.threads?.find((t) => t.path === path && t.line === line && t.side === side)?.head_line;
+  focus.value = { path, line: `${side}:${now || line}` };
 }
+// a finding's file: its line, in the changes below the findings
+function showFinding(path: string, line: number) {
+  focus.value = { path, line: `new:${line}` };
+}
+const picks = computed(() => ranges(props.cycle.reviews ?? [], ev.value.commits ?? [], ev.value.head, ev.value.security?.looks));
+const open = computed(() => openThreads(props.cycle.threads));
 defineExpose({ showLine });
 const noteAt = computed(() => noteStep(props.cycle));
 const riskSet = computed(() => riskBy(props.events, risk.value));
@@ -420,14 +440,14 @@ const conflicts = ref<string[]>([]);
 
 // act sends one action from the version read; the cycle after it comes
 // back, and the issue reloads (its comments, its status)
-async function act(action: string, body: CycleActBody = {}): Promise<boolean> {
+async function act(action: string, body: CycleActBody = {}, keep = false): Promise<boolean> {
   busy.value = true;
   error.value = '';
   stale.value = false;
   conflicts.value = [];
   try {
     const c = await cycleAct(props.id, action, props.cycle.version, body);
-    text.value = output.value = why.value = '';
+    if (!keep) text.value = output.value = why.value = '';
     emit('changed', c);
     return true;
   } catch (e) {
@@ -450,6 +470,8 @@ async function act(action: string, body: CycleActBody = {}): Promise<boolean> {
 
 const verdict = (v: 'approve' | 'request-changes') => act('spec-verdict', { verdict: v, on: `body@v${props.cycle.body_version ?? 1}`, body: text.value.trim() });
 const review = () => act('review', { state: reviewState.value, body: text.value.trim() });
+// a line comment leaves the review being written as it is
+const say: Say = (action, body) => act(action, body, true);
 const run = () => act('verify', { output: output.value });
 
 // the checks' run: started on the server, which answers at once; each

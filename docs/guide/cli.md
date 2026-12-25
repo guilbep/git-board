@@ -471,6 +471,8 @@ options. Onto the last one the issue closes; back from it, it reopens.
 ```bash
 git board branch a1b2c3d                # the name, and the command
 git board branch a1b2c3d --create       # create it from the base, switch to it
+git board branch a1b2c3d --push         # create it and push it, stay where you are
+git board branch a1b2c3d --list         # the issue's branches, and where each stands
 ```
 
 The name comes from `[branches]` in `.git-board.toml`: by default the
@@ -502,6 +504,11 @@ git board cycle a1b2c3d                      # the step, what it waits for, the 
 git board cycle a1b2c3d --json step,actions
 git board cycle a1b2c3d review --state request-changes -F review.md
 git board cycle a1b2c3d review --path app/save.go --line 42 -b "This can be nil."
+git board cycle a1b2c3d review --reply-to 1a2b3c4:0 -b "Fixed in 4e5f6a7."
+git board cycle a1b2c3d resolve --comment 1a2b3c4:0
+git board cycle a1b2c3d security-finding --severity high --path app/save.go --line 42 -b "The name goes to the shell."
+git board cycle a1b2c3d settle-finding --comment 5d6e7f8:0 --state fixed
+git board cycle a1b2c3d security-look --agent security -b "Read the parser and the routes."
 make ci 2>&1 | git board cycle a1b2c3d verify -F -
 git board cycle a1b2c3d send-back -b "An empty file is lost."
 ```
@@ -509,7 +516,12 @@ git board cycle a1b2c3d send-back -b "An empty file is lost."
 `cycle` does what the cycle's box on the issue's page does, with the same
 rules: an action that is refused exits with an error that says what is
 missing. A text comes from `-b`, or from a file with `-F` (`-` for
-standard input). `git board cycle --help` lists the actions and the flags
+standard input). The open comments on lines are listed with their id, and
+the line as the branch has it now, or "the line changed since".
+`git board cycle setup` proposes the project's checks and
+your signing key, and `--write` saves them. `git board cycle signers` lists
+whose results count, and adds or removes one.
+`git board cycle --help` lists the actions and the flags
 each one reads. The development cycle must be on.
 
 **Agents.** An agent names itself with `--agent <role>` and
@@ -803,10 +815,18 @@ git board tui "is:open prio:p1"
 | `c` | a quick filter on the `cat` field's options, when the file has one |
 | `i`, then `o` | preview `git board project pull`, then apply it, decided again from the issues as they are then |
 | `e` | in an issue: edit a field, from its options or as text (`+value`, `-value`, as `set`) |
+| `:` | any `git board` command, on the selected issue: `.` is its id |
+| `n` | a new issue, written in your editor |
+| `m` | a comment on the issue, written in your editor |
+| `y` | an action of the issue's [cycle](#cycle-an-issues-step-and-its-actions): `:` with `cycle .` typed |
 | `esc`, `q` | back; `q` or `ctrl+c` on the list quits |
 
-The TUI shows an issue's fields; its description and comments are the
-web app's and `show`'s.
+`:` does what the command line does, so the two never differ: `: show .`
+for the description and the comments, `: close .`, `: cycle . approve-plan`.
+The command has the terminal while it runs. Then `enter` goes back to the
+board, as the command left it. Quotes work as in a shell, and nothing else
+of a shell does. [What each surface does](../spec/surfaces.md) lists every
+feature and where it is.
 
 ## JSON output
 

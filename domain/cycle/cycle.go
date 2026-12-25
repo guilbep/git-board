@@ -130,6 +130,10 @@ type Input struct {
 	Signoffs   []Signoff `json:"signoffs,omitempty"`
 	Runs       []Run     `json:"runs,omitempty"`
 	Checks     []Check   `json:"checks,omitempty"`
+	// Security is the security step's looks and findings, nil without any
+	// or without the step
+	Security *SecurityWork `json:"security,omitempty"`
+	verdict  Verdict       // the last on the whole change
 	// Commits are the evidence branch's commits since the base, newest
 	// first, with the lines each adds and removes (step 5's list); only
 	// the issue's own read fills them
@@ -138,6 +142,9 @@ type Input struct {
 	// Code and Review between the issue's Plan and Verify (PickLane)
 	Lanes []Lane `json:"lanes,omitempty"`
 }
+
+// Verdict is a review of the whole change.
+type Verdict struct{ State, Commit string }
 
 // Commit is one commit of the evidence branch: the lines it adds and
 // removes, a binary file's counting as 0.
@@ -307,7 +314,7 @@ func structuralNote(in Input) string {
 
 // Waits is whose turn it is, and to do what.
 type Waits struct {
-	Role   string `json:"role,omitempty"`  // risk, plan, review, assignee, author, signoff
+	Role   string `json:"role,omitempty"`  // risk, plan, review, security, assignee, author, signoff
 	Login  string `json:"login,omitempty"` // "" with Anyone
 	What   string `json:"what"`
 	Anyone bool   `json:"anyone"`
@@ -325,10 +332,12 @@ type Cycle struct {
 	Done    bool   `json:"done"`
 	Gate    string `json:"gate"`
 	Risk    string `json:"risk,omitempty"`
-	Skipped []int  `json:"skipped,omitempty"` // 3 for low risk, 4 for a kind with no tests
+	Skipped []int  `json:"skipped,omitempty"` // 3 for low risk, 4 for a kind with no tests, SecurityStep for a class it is not asked for
 	Note    string `json:"note,omitempty"`    // evidence that disagrees with the status
 	Waits   Waits  `json:"waits"`
-	Mine    bool   `json:"mine"` // the viewer's turn, or anyone's
+	// SecurityLeft is what the security step still waits for, "" for nothing.
+	SecurityLeft string `json:"security_left,omitempty"`
+	Mine         bool   `json:"mine"` // the viewer's turn, or anyone's
 	// Actions the viewer can take: set-risk, approve-plan, review, verify,
 	// check, signoff, and the status moves move-ready, start,
 	// ready-for-review, to-validation.
@@ -411,6 +420,9 @@ func at(steps []Step, c Cycle, in Input) string {
 	}
 	// a rank is the kind's index, then a sign-off's place in validation
 	rank := func(s Step) [2]int {
+		if s.Kind == Security { // after Review, whose status it shares: Compute says when
+			return [2]int{6, 1}
+		}
 		if s.Kind != "signoff" {
 			return [2]int{slices.IndexFunc(DefaultSteps, func(d Step) bool { return d.Kind == s.Kind }) + 1, 0}
 		}
@@ -434,9 +446,7 @@ func at(steps []Step, c Cycle, in Input) string {
 // A kind of step the project's list leaves out holds nothing back.
 func Compute(in Input) Cycle {
 	steps := list(in.Stages)
-	listed := func(kind string) bool {
-		return slices.ContainsFunc(steps, func(s Step) bool { return s.Kind == kind })
-	}
+	listed := in.Stages.Lists
 	rule := in.Stages.KindRule(in.Kind)
 	c := Cycle{Of: len(steps), Risk: in.Risk, Stage: in.Stages.StageOf(in.Status), Evidence: in}
 	if in.Risk == "low" && listed("plan") {
@@ -447,6 +457,10 @@ func Compute(in Input) Cycle {
 	}
 	if !listed("tests") {
 		rule = NoTests
+	}
+	security := AsksSecurity(in)
+	if listed(Security) && !security {
+		c.Skipped = append(c.Skipped, SecurityStep)
 	}
 	if in.Closed || c.Stage == "done" {
 		c.Step, c.Name, c.Done, c.Gate = 7, "Done", true, gate(7, in.Risk, rule)
@@ -463,10 +477,12 @@ func Compute(in Input) Cycle {
 	merged := in.PR != nil && in.PR.State == "MERGED"
 	draft := in.PR != nil && in.PR.State == "OPEN" && in.PR.Draft
 	stage := c.Stage
-	if stage == "in-review" && merged && len(in.Stages.Validation) == 0 {
+	c.SecurityLeft = SecurityLeft(in, in.Head)
+	if stage == "in-review" && merged && c.SecurityLeft == "" && len(in.Stages.Validation) == 0 {
 		stage = "validation" // no validation status: Verify happens in in-review once merged
 	}
 	w := Waits{Role: "author", Login: in.Author, What: "add acceptance criteria"}
+	atSecurity := false
 	act := "" // what the step's person presses, when it is theirs
 	criteria := len(in.Criteria) > 0 || in.NoCriteria || !listed("intent")
 	switch stage {
@@ -523,7 +539,22 @@ func Compute(in Input) Cycle {
 		if draft {
 			c.Note, act = fmt.Sprintf("GitHub #%d is still a draft", in.PR.Number), ""
 		}
-		if merged { // with a validation status: the stage above is false otherwise
+		if security && !draft && (merged || reviewed(in)) {
+			atSecurity = true
+			switch {
+			case openHigh(in) > 0:
+				w = Waits{Role: "assignee", Login: assignee, What: "fix the high security findings"}
+			case c.SecurityLeft != "":
+				w = Waits{Role: Security, Login: in.People[Security], What: "look for security problems"}
+			default:
+				w.What = "merge the branch"
+			}
+			act = Security
+			if merged && c.SecurityLeft != "" {
+				c.Note = "merged, but " + c.SecurityLeft
+			}
+		}
+		if merged && c.SecurityLeft == "" { // with a validation status: the stage above is false otherwise
 			next := in.Stages.Validation[0]
 			w, act = Waits{Role: "assignee", Login: assignee, What: "move the status to " + next}, "to-validation"
 			c.Note = "merged, waits for the status " + next
@@ -536,6 +567,9 @@ func Compute(in Input) Cycle {
 			c.Note = "plan not marked delivered"
 		case in.Plan == nil && in.Risk != "low":
 			c.Note = "no plan file"
+		}
+		if c.SecurityLeft != "" { // the status was moved past the step
+			c.Note = strings.TrimPrefix(c.Note+"; "+c.SecurityLeft, "; ")
 		}
 	default: // before ready, or a status no option names
 		c.Step = 1
@@ -556,6 +590,9 @@ func Compute(in Input) Cycle {
 		c.Note = strings.TrimPrefix(c.Note+"; "+why, "; ")
 	}
 	c.Name, c.Gate, c.At = Steps[c.Step], gate(c.Step, in.Risk, rule), at(steps, c, in)
+	if atSecurity {
+		c.At, c.Gate = Security, "Someone looked for security problems at the head, and no high finding is open"
+	}
 	if i := c.Position(); i > 0 {
 		c.Name = steps[i-1].Name
 	} else {
@@ -570,6 +607,12 @@ func Compute(in Input) Cycle {
 	spec := in.People["spec"]
 	open := act == "no-criteria" && (spec == "" || (in.Me != "" && strings.EqualFold(spec, in.Me)))
 	switch {
+	case act == Security:
+		// anyone adds a finding or says it is fixed; the role looks
+		c.Actions = []string{"security-finding", "settle-finding"}
+		if p := in.People[Security]; p == "" || in.Me != "" && strings.EqualFold(p, in.Me) {
+			c.Actions = append(c.Actions, "security-look")
+		}
 	case act == "" || !c.Mine && !open:
 	case act == "verify":
 		c.Actions = []string{"verify", "check", "signoff"}

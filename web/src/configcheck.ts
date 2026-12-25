@@ -32,7 +32,7 @@ export function checkOf(text: string, refused: string): ConfigCheck {
 // the validation statuses: [cycle] validation, else those the status
 // options' words name, the last option aside (domain/cycle's validation)
 const validationWords = ['validation', 'qa', 'uat', 'acceptance', 'test', 'tests', 'metier', 'verify', 'staging'];
-function validationOf(cycle: Record<string, unknown>, options: string[]): string[] {
+export function validationOf(cycle: Record<string, unknown>, options: string[]): string[] {
   if (Array.isArray(cycle.validation)) return cycle.validation.map(String);
   return options.slice(0, -1).filter((o) => o.toLowerCase().split(/[-_ ]/).some((w) => validationWords.includes(w)));
 }

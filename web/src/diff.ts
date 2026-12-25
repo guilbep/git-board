@@ -21,6 +21,7 @@ export interface Changes {
   base: string; // where the branch left the base
   head: string;
   commit?: string; // one commit's changes alone
+  since?: string; // what came after this commit, which a review read
   from: string;
   to: string;
   files: ChangedFile[];

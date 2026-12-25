@@ -81,6 +81,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	Route(local, "POST /api/remotes/{name}", s.addRemote)
 	Route(local, "POST /api/remotes/{name}/start-over", s.startOver)
 	Route(local, "POST /api/issues/{id}/tests/run", s.runChecks)
+	Route(local, "POST /api/issues/{id}/branches", createBranch)
 	for _, p := range localRoutes {
 		mux.Handle(p, loopbackOnly(local))
 	}
@@ -115,6 +116,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/media", media)
 	mux.HandleFunc("GET /api/export/markdown", exportMarkdown)
 	mux.HandleFunc("POST /api/uploads", s.upload)
+	Route(mux, "GET /api/issues/{id}/branches", issueBranches)
 	Route(mux, "GET /api/issues/{id}/cycle", issueCycle)
 	Route(mux, "GET /api/issues/{id}/cycle/changes", cycleChanges)
 	Route(mux, "GET /api/issues/{id}/cycle/changes/file", cycleFileDiff)
@@ -125,6 +127,10 @@ func (s *Server) routes(mux *http.ServeMux) {
 	Route(actMux, "POST /api/issues/{id}/cycle/{action}", cycleAct)
 	mux.Handle("POST /api/issues/{id}/cycle/{action}", markLoopback(actMux))
 	Route(mux, "GET /api/cycle", workRows)
+	Route(mux, "GET /api/cycle/setup", cycleSetup)
+	Route(mux, "POST /api/cycle/setup", s.writeCycleSetup)
+	Route(mux, "POST /api/cycle/signers", s.addSigner)
+	Route(mux, "DELETE /api/cycle/signers", s.removeSigner)
 	Route(mux, "GET /api/insights", insights)
 }
 

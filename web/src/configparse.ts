@@ -103,6 +103,8 @@ export interface ConfigModel {
     plan?: string | undefined;
     review?: string | undefined;
     spec?: string | undefined;
+    security?: string | undefined;
+    'security-risks'?: string[] | null;
     signoffs?: Record<string, string> | undefined;
     tests?: Record<string, ConfigSuite> | undefined;
     checks?: Record<string, ConfigSuite> | undefined;

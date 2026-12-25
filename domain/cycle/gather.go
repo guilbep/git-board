@@ -104,7 +104,7 @@ func Gather(th issues.Thread, src Sources) (Input, error) {
 		}
 		return field(th.Issue, role)
 	}
-	for _, gate := range []string{"risk", "plan", "review", "spec"} {
+	for _, gate := range []string{"risk", "plan", "review", Security, "spec"} {
 		in.People[gate] = holder(stages.Roles[gate])
 	}
 	for gate, role := range stages.Roles {
@@ -119,31 +119,40 @@ func Gather(th issues.Thread, src Sources) (Input, error) {
 
 	for _, e := range th.Events {
 		m, by, at := e.Meta, login(e.Author), e.At
+		if r := e.Review; r != nil && r.State != "" && r.Path == "" {
+			in.verdict = Verdict{State: r.State, Commit: r.Commit}
+		}
 		switch {
 		case e.Kind != "comment" || m == nil:
 		case m["plan:approve"] != "":
 			if p := in.People["plan"]; p == "" || strings.EqualFold(p, by) {
-				in.PlanApproval = &Approval{By: by, Agent: agentOf(m), Commit: m["plan:commit"], At: at, Solo: m["plan:solo"] != ""}
+				in.PlanApproval = &Approval{By: by, Agent: AgentOf(m), Commit: m["plan:commit"], At: at, Solo: m["plan:solo"] != ""}
 			}
 		case m["plan:return"] != "":
 			if p := in.People["plan"]; p == "" || strings.EqualFold(p, by) {
-				in.PlanReturn = &Return{By: by, Agent: agentOf(m), Commit: m["plan:commit"], At: at, Body: e.Body}
+				in.PlanReturn = &Return{By: by, Agent: AgentOf(m), Commit: m["plan:commit"], At: at, Body: e.Body}
 			}
 		case m["signoff:status"] != "":
-			in.Signoffs = append(in.Signoffs, Signoff{Status: m["signoff:status"], By: by, Agent: agentOf(m), Commit: m["signoff:commit"], Why: m["signoff:why"], At: at})
+			in.Signoffs = append(in.Signoffs, Signoff{Status: m["signoff:status"], By: by, Agent: AgentOf(m), Commit: m["signoff:commit"], Why: m["signoff:why"], At: at})
 		case m["verify:return"] != "":
 			// sent back: what was checked, run and signed off before counts
 			// no more, the work that comes is looked at again
 			if p := in.People["signoff:"+m["verify:return"]]; p == "" || strings.EqualFold(p, by) {
 				in.Signoffs, in.Runs, in.Checks = nil, nil, nil
 			}
+		case stages.Lists(Security) && (m["security:look"] != "" || m["security:severity"] != "" || m["security:of"] != ""):
+			if in.Security == nil {
+				in.Security = &SecurityWork{}
+			}
+			p := in.People[Security]
+			in.Security.security(e, by, p == "" || strings.EqualFold(p, by))
 		case m["verify:run"] != "":
-			in.Runs = append(in.Runs, Run{By: by, Agent: agentOf(m), Commit: m["verify:commit"], At: at})
+			in.Runs = append(in.Runs, Run{By: by, Agent: AgentOf(m), Commit: m["verify:commit"], At: at})
 		case m["intent:criteria"] == "none":
 			in.NoCriteria = true
 		case m["verify:criterion"] != "":
 			if i, err := strconv.Atoi(m["verify:criterion"]); err == nil {
-				in.Checks = append(in.Checks, Check{Index: i, By: by, Agent: agentOf(m), Commit: m["verify:commit"], At: at})
+				in.Checks = append(in.Checks, Check{Index: i, By: by, Agent: AgentOf(m), Commit: m["verify:commit"], At: at})
 			}
 		}
 	}

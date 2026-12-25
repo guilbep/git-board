@@ -128,6 +128,7 @@ const edited = computed(() => {
   if (!v) return false;
   return lengthDays.value !== (v.length_days || sprintsPreset.length_days) || startWeekday.value !== v.start_weekday || JSON.stringify(list.value) !== JSON.stringify(v.list);
 });
+draft.typing = () => edited.value;
 
 async function save() {
   const v = draft.value.value;

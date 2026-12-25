@@ -103,7 +103,7 @@ func fixture(t *testing.T, made map[string][]string) (*app.Board, []issues.Issue
 
 func model(t *testing.T, made map[string][]string) (Model, *app.Board) {
 	b, list := fixture(t, made)
-	return New(list, "is:open", &board{context.Background(), b, ""}, b.Config.Schema, nil), b
+	return New(list, "is:open", &board{context.Background(), b, ""}, b.Config.Schema, nil, nil), b
 }
 
 func titles(items []list.Item) []string {
@@ -215,7 +215,7 @@ func TestEditErrorShows(t *testing.T) {
 	}
 	t.Parallel()
 	b, list := fixture(t, map[string][]string{"widget": nil})
-	m := New(list, "is:open", failing{&board{context.Background(), b, ""}}, b.Config.Schema, nil)
+	m := New(list, "is:open", failing{&board{context.Background(), b, ""}}, b.Config.Schema, nil, nil)
 	m = send(send(m, enter), key('e'))
 	m = send(m, enter)
 	if m.mode == modeValueInput {
@@ -260,13 +260,13 @@ func TestBridgeKeys(t *testing.T) {
 	}
 	t.Parallel()
 	b, list := fixture(t, map[string][]string{"widget": {"prio:p2"}})
-	m := New(list, "is:open", &board{context.Background(), b, ""}, b.Config.Schema, nil)
+	m := New(list, "is:open", &board{context.Background(), b, ""}, b.Config.Schema, nil, nil)
 	if m = send(m, key('i')); !strings.Contains(m.status, "no GitHub project configured") {
 		t.Errorf("no bridge: %q", m.status)
 	}
 	id := string(list[0].ID)
 	fb := &fakeBridge{changed: []string{id}}
-	m = New(list, "is:open", &board{context.Background(), b, ""}, b.Config.Schema, fb)
+	m = New(list, "is:open", &board{context.Background(), b, ""}, b.Config.Schema, fb, nil)
 	if m = send(m, key('o')); !strings.Contains(m.status, "press i first") || fb.applied != 0 {
 		t.Errorf("o before i: %q", m.status)
 	}

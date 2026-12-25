@@ -119,3 +119,96 @@ test('at 360 px wide, an open diff scrolls inside its box and the page does not 
   expect(overflow).toBeLessThanOrEqual(0);
   expect(errs).toEqual([]);
 });
+
+test('a comment on a line: written on its number, answered, followed as the branch moves, resolved', async ({ page, request }) => {
+  const errs = errors(page);
+  await identity(request);
+  const made = await issue(request, 'E2E line comment', ['status=in-progress']);
+  const name = `feat/${made.id.slice(0, 7)}-line`;
+  const { second } = branch(name);
+  await page.goto(`/#/issues/${made.id}?step=review`);
+  const panel = page.getByRole('region', { name: 'The cycle' });
+  await panel.getByRole('button', { name: 'Show the changes' }).click();
+  const file = panel.getByRole('navigation', { name: 'The files' }).getByRole('button', { name: /^diffcase\.go/ });
+  await file.click();
+  const diff = panel.getByRole('region', { name: 'The diff of diffcase.go' });
+  await diff.getByRole('button', { name: 'Comment on line 3' }).click();
+  await expect(diff.getByLabel('Your comment on diffcase.go:3')).toBeFocused();
+  await diff.getByLabel('Your comment on diffcase.go:3').fill('Why one?');
+  await diff.getByRole('button', { name: 'Comment', exact: true }).click();
+  const thread = diff.locator('[data-line="new:3"] + tr').locator('.gb-lt');
+  await expect(thread).toContainText('Why one?');
+  await expect(file).toContainText('1 open');
+  await expect(panel.getByTestId('cycle-threads')).toHaveText('1 open comment on lines: diffcase.go:3.');
+  await thread.getByLabel('Your reply').fill('It is the first.');
+  await thread.getByRole('button', { name: 'Reply' }).click();
+  await expect(thread).toContainText('It is the first.');
+
+  // two lines come above it: the thread goes with its line
+  const moved = commitFiles(name, second, { 'diffcase.go': 'package x\n\n// A is\n// one\nconst A = 1\n\nconst B = 2\n' }, 'a comment above');
+  git({}, 'update-ref', `refs/heads/${name}`, moved);
+  git({}, 'update-ref', `refs/remotes/origin/${name}`, moved);
+  await page.reload();
+  await expect(panel.getByTestId('cycle-threads')).toHaveText('1 open comment on lines: diffcase.go:5.');
+  await panel.getByTestId('cycle-threads').getByRole('button').click();
+  const at5 = diff.locator('[data-line="new:5"] + tr').locator('.gb-lt');
+  await expect(at5).toContainText('now line 5');
+  await at5.getByRole('button', { name: 'Resolve', exact: true }).click();
+  await expect(at5).toHaveJSProperty('open', false);
+  await expect(panel.getByTestId('cycle-threads')).toHaveCount(0);
+
+  // its line changes: above the diff, open again
+  const gone = commitFiles(name, moved, { 'diffcase.go': 'package x\n\nconst A = 2\n' }, 'two');
+  git({}, 'update-ref', `refs/heads/${name}`, gone);
+  git({}, 'update-ref', `refs/remotes/origin/${name}`, gone);
+  await page.reload();
+  await panel.getByRole('button', { name: 'Show the changes' }).click();
+  await file.click();
+  const above = diff.getByRole('group', { name: 'Comments on lines not in this diff' });
+  await expect(above).toContainText('the line changed since');
+  await above.locator('summary').click();
+  await above.getByRole('button', { name: 'Unresolve' }).click();
+  await expect(panel.getByTestId('cycle-threads')).toContainText('(the line changed since)');
+  // on a phone the box keeps to the screen
+  await page.setViewportSize({ width: 360, height: 800 });
+  await diff.getByRole('button', { name: 'Comment on line 1' }).click();
+  expect((await diff.getByLabel('Your comment on diffcase.go:1').boundingBox())!.width).toBeLessThan(360);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  if (process.env.SHOT) await panel.screenshot({ path: process.env.SHOT });
+  expect(errs).toEqual([]);
+});
+
+test('what changed since the last review of the same agent, and one commit, from the picker', async ({ page, request }) => {
+  const errs = errors(page);
+  await identity(request);
+  const made = await issue(request, 'E2E since review', ['status=in-progress']);
+  const name = `feat/${made.id.slice(0, 7)}-since`;
+  const { second } = branch(name);
+  const at = await request.get(`/api/issues/${made.id}/cycle`);
+  const said = await request.post(`/api/issues/${made.id}/cycle/review`, { data: { state: 'COMMENT', body: 'First look.', agent: 'reviewer' }, headers: { 'If-Match': at.headers()['etag'] ?? '' } });
+  expect(said.ok(), await said.text()).toBeTruthy();
+  const third = commitFiles(name, second, { 'later.go': 'package x\n' }, 'a later file');
+  git({}, 'update-ref', `refs/heads/${name}`, third);
+  git({}, 'update-ref', `refs/remotes/origin/${name}`, third);
+  await page.goto(`/#/issues/${made.id}?step=review`);
+  const panel = page.getByRole('region', { name: 'The cycle' });
+  await panel.getByRole('button', { name: 'Show the changes' }).click();
+  const files = panel.getByRole('navigation', { name: 'The files' });
+  await expect(files.getByRole('button')).toHaveCount(3);
+  const pick = panel.getByLabel('Which changes');
+  await pick.selectOption({ value: `since:${second}` });
+  await expect(pick.locator('option:checked')).toContainText('the reviewer agent');
+  await expect(pick.locator('option:checked')).toContainText('1 commit');
+  await expect(files.getByRole('button')).toHaveCount(1);
+  await files.getByRole('button', { name: /later\.go/ }).click();
+  await expect(panel.getByRole('region', { name: 'The diff of later.go' })).toContainText('package x');
+  await pick.selectOption({ value: `commit:${second}` });
+  await expect(panel.getByTestId('changes-bar')).toContainText('alone');
+  await expect(panel.getByRole('button', { name: /^diffcase\.go/ })).toBeVisible();
+  await pick.selectOption('');
+  await expect(files.getByRole('button')).toHaveCount(3);
+  await page.setViewportSize({ width: 360, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  expect(errs).toEqual([]);
+});

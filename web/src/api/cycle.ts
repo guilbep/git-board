@@ -2,7 +2,8 @@
 // 50): an issue's step and its evidence, its actions, and the Work page's
 // rows. Off, each answers 404 experimental.
 import { enc, get, send } from './http.ts';
-import type { Cycle, CycleActBody, CycleStages, WorkGroups } from './cycletypes.ts';
+import type { Cycle, CycleActBody, CycleSetup, CycleStages, IssueBranches, WorkGroups } from './cycletypes.ts';
+export type { CycleSetup, IssueBranch, IssueBranches } from './cycletypes.ts';
 import type { Changes, FileDiff } from '../diff.ts';
 
 type Read = Cycle & { evidence: Cycle['evidence'] & { stages?: CycleStages } };
@@ -26,10 +27,24 @@ export async function getWork(who: 'me' | 'team'): Promise<WorkGroups> {
 }
 
 // The Review's changes: the files the issue's branch changed since it
-// left its base, or one of its commits alone; then one file's diff, on a
+// left its base, one of its commits alone, or what came since the commit a
+// review read; then one file's diff, on a
 // click. The server answers 304 to a second read of the same range.
-export const getBranchChanges = (id: string, commit?: string): Promise<Changes> =>
-  get<Changes>(`/api/issues/${enc(id)}/cycle/changes`, { query: { commit } });
+export const getBranchChanges = (id: string, commit?: string, since?: string): Promise<Changes> =>
+  get<Changes>(`/api/issues/${enc(id)}/cycle/changes`, { query: { commit, since } });
 
-export const getFileDiff = (id: string, path: string, commit?: string): Promise<FileDiff> =>
-  get<FileDiff>(`/api/issues/${enc(id)}/cycle/changes/file`, { query: { path, commit } });
+export const getFileDiff = (id: string, path: string, commit?: string, since?: string): Promise<FileDiff> =>
+  get<FileDiff>(`/api/issues/${enc(id)}/cycle/changes/file`, { query: { path, commit, since } });
+
+// The set-up of Settings › Cycle: what the project's own files suggest,
+// and whose signed results count. Each write answers the set-up after it.
+export const getCycleSetup = (): Promise<CycleSetup> => get<CycleSetup>('/api/cycle/setup');
+export const saveCycleSetup = (body: { checks: string[]; tests: string[]; name: string }): Promise<CycleSetup> => send<CycleSetup>('POST', '/api/cycle/setup', { body });
+// key: a .pub file's line, '' for this machine's own
+export const addCycleSigner = (name: string, key: string): Promise<CycleSetup> => send<CycleSetup>('POST', '/api/cycle/signers', { body: { name, key } });
+export const removeCycleSigner = (key: string): Promise<CycleSetup> => send<CycleSetup>('DELETE', '/api/cycle/signers', { query: { key } });
+
+// An issue's branches, and the next one: made from the base and pushed, on
+// localhost only.
+export const getIssueBranches = (id: string): Promise<IssueBranches> => get<IssueBranches>(`/api/issues/${enc(id)}/branches`);
+export const createIssueBranch = (id: string, name: string): Promise<IssueBranches> => send<IssueBranches>('POST', `/api/issues/${enc(id)}/branches`, { body: { name } });

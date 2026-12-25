@@ -248,3 +248,91 @@ test('a step has an address: the link opens it, a later step says why it is clos
   await expect(panel.getByText('Step 2 · Risk')).toBeVisible();
   expect(errs).toEqual([]);
 });
+
+test('the Security step: added in Settings, a finding, a look, and the merge that waits', async ({ page, request }) => {
+  const errs = errors(page);
+  await identity(request);
+  const before = (await (await request.get('/api/config')).json()) as { text: string; version: string };
+  const statuses = ['backlog', 'ready', 'in-progress', 'in-review', 'qa', 'done'];
+  const on = await request.patch('/api/config', { data: { set: { 'fields.status.options': statuses } }, headers: { 'If-Match': `"${before.version}"` } });
+  expect(on.ok(), await on.text()).toBeTruthy();
+  try {
+    await page.goto('/#/settings/cycle');
+    await page.getByLabel('Add a Security step after Review').check();
+    await page.getByRole('checkbox', { name: 'normal' }).check();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect.poll(async () => ((await (await request.get('/api/config')).json()) as { text: string }).text).toContain('security-risks = ["normal"]');
+    expect(((await (await request.get('/api/config')).json()) as { text: string }).text).toMatch(/"review", "security"/);
+
+    const made = await issue(request, 'E2E security', ['status=in-review']);
+    const sha = pushedBranch(`feat/${made.id.slice(0, 7)}-security`);
+    await page.goto(`/#/issues/${made.id}`);
+    const panel = page.getByRole('region', { name: 'The cycle' });
+    await expect(panel.getByText('Step 6 · Review')).toBeVisible();
+    await panel.getByLabel('Your review').fill('One test.');
+    await panel.getByRole('button', { name: 'Submit the review' }).click();
+    await expect(panel.getByText('Step 7 · Security')).toBeVisible();
+    await expect(panel.getByTestId('security-left')).toContainText(`nobody looked for security problems at ${sha.slice(0, 7)}`);
+    const add = panel.getByRole('form', { name: 'A security finding' });
+    await add.getByLabel('What is wrong').fill('The package is empty.');
+    await add.getByLabel('The file, if there is one').fill('x_test.go');
+    await add.getByLabel('The line in the file').fill('1');
+    await add.getByRole('button', { name: 'Add the finding' }).click();
+    const found = panel.getByRole('list', { name: 'The findings' }).getByRole('listitem');
+    await expect(found).toContainText('High, open, x_test.go:1');
+    await found.getByRole('button', { name: 'x_test.go:1' }).click();
+    await expect(panel.getByRole('region', { name: 'The diff of x_test.go' })).toContainText('package x');
+    const look = panel.getByRole('form', { name: 'A security look' });
+    await look.getByLabel('What you looked at').fill('The test.');
+    if (process.env.SHOT) await panel.screenshot({ path: process.env.SHOT });
+    await look.getByRole('button', { name: 'I looked for security problems' }).click();
+    await expect(panel.getByTestId('security-left')).toHaveText('Left to do: 1 high security finding is open.');
+    await found.getByRole('button', { name: 'Accept with a reason' }).click();
+    await found.getByLabel('Why it is accepted').fill('It is a test.');
+    await found.getByRole('button', { name: 'Accept', exact: true }).click();
+    await expect(found).toContainText('High, accepted');
+    await expect(panel.getByTestId('security-left')).toHaveText('Nothing left to do here.');
+    await expect(panel.getByTestId('cycle-waits')).toContainText('merge the branch');
+    await page.setViewportSize({ width: 360, height: 800 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  } finally {
+    const now = (await (await request.get('/api/config')).json()) as { version: string };
+    const back = await request.put('/api/config', { data: { text: before.text }, headers: { 'If-Match': `"${now.version}"` } });
+    expect(back.ok(), await back.text()).toBeTruthy();
+  }
+  expect(errs).toEqual([]);
+});
+
+test('a branch made from the page, its chip, and what is checked out stays', async ({ page, request }) => {
+  const errs = errors(page);
+  await identity(request);
+  const made = await issue(request, 'E2E make a branch');
+  const head = git('rev-parse', 'HEAD') + git('symbolic-ref', 'HEAD');
+  await page.goto(`/#/issues/${made.id}`);
+  const line = page.getByRole('group', { name: "The issue's branches" });
+  await line.getByRole('button', { name: 'Create a branch' }).click();
+  const name = line.getByLabel("The branch's name");
+  await expect(name).toHaveValue(/1-e2e-make-a-branch$/);
+  const suggested = await name.inputValue();
+  await name.fill('fix/something');
+  await line.getByRole('button', { name: 'Create', exact: true }).click();
+  await expect(line.getByRole('alert')).toContainText('does not name the issue');
+  await name.fill(suggested);
+  await line.getByRole('button', { name: 'Create', exact: true }).click();
+  // this board's origin takes no push: the branch is made, and the page says so
+  const chip = line.getByRole('button', { name: `${suggested}: new, the author’s move` });
+  await expect(chip).toBeVisible();
+  await expect(line.getByRole('status')).toContainText('not pushed to origin');
+  expect(git('rev-parse', `refs/heads/${suggested}`)).toBe(git('rev-parse', 'main'));
+  expect(git('rev-parse', 'HEAD') + git('symbolic-ref', 'HEAD')).toBe(head);
+  await chip.click();
+  const pop = page.getByRole('dialog', { name: suggested });
+  await expect(pop).toContainText('no work on it yet');
+  await expect(pop).toContainText('Only in this clone');
+  await expect(pop).toContainText('No pull request');
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 360, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  expect(errs).toEqual([]);
+});

@@ -47,6 +47,7 @@ export function actionFor(r: Pick<WorkRow, 'waits' | 'mine' | 'question' | 'acti
   if (has('set-risk')) return { kind: 'risk' };
   if (has('approve-plan')) return { kind: 'open', label: 'Read the plan' };
   if (has('review')) return { kind: 'open', label: 'Review' };
+  if (has('security-look')) return { kind: 'open', label: 'Look for security problems' };
   if (has('signoff')) return { kind: 'open', label: `Sign off ${r.waits.what.slice('sign off '.length)}` };
   return { kind: 'open', label: 'Open' };
 }

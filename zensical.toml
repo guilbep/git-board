@@ -41,6 +41,7 @@ nav = [
     { "Sync" = "spec/sync.md" },
     { "Forges" = "spec/forges.md" },
     { "Where a value lives" = "spec/places.md" },
+    { "What each surface does" = "spec/surfaces.md" },
     { "Proof notes" = "spec/proof.md" },
   ] },
   { "Decisions" = [

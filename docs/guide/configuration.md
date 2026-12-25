@@ -472,13 +472,15 @@ A file is 25 MB at most, GitHub's own limit. Its key in the bucket is `<prefix>/
 
 *These are the forms of Settings › Branches; this section is the reference.*
 
-An issue's **Development** section lists the branches whose name names it: *merged into dev* when the branch's last commit is in `dev`, *in dev, squashed* when its changes are there by a squash or a rebase (what `git merge-tree` makes of the two is `dev` as it is), else *not in dev*. Merging with merge commits (`--no-ff`) keeps the first one exact. **Create branch** gives the command creating its branch (`git board branch <id>` prints the same). git-board creates and pushes no branch.
+An issue's head shows one chip for each branch whose name names it, with the cycle on or off. A chip says the branch's state in a word and whose move it is: *in progress, the author's move*, *in review, a reviewer's move*, *checks run*, *ready to merge*. The branches that are merged or closed fold behind a word. A click opens where the branch stands: its commits ahead of the base and behind it, the last commit, and the pull request with its checks. *Merged* says that the pull request merged, or that the branch's changes are in the base by a squash or a rebase. *In the base* says that the branch has no commit of its own: it merged with a merge commit, or nobody worked on it yet.
+
+**Create a branch** proposes the next name. Create makes the branch from the base, as this clone last fetched it, and pushes it to `origin`. What is checked out stays as it is. It answers on localhost only, because it runs git on this machine with your login. In a terminal, `git board branch <id> --push` does the same, and `--list` prints the branches.
 
 When `origin` is on GitHub, each of these branches that origin has carries its **gate**: the pull request whose head it is, found on GitHub by the branch's name (never stored), its checks (the base's required ones first, from its rulesets, a required check that hasn't reported yet included), who approved and at which commit, and GitHub's review decision. **Merge into dev** is enabled when GitHub says the pull request can merge, and otherwise says what it waits for ("Frontend Tests, an approval from alice"); it merges with a merge commit, and only if the head is still the commit the page showed. **Open PR** opens one into the base, titled `CO2-3075 <title>`, its body the trailer naming what it delivers, `Refs: CO2-3075` (`Refs: #<its number>` for one of origin's GitHub issues with no project number), to which you add the criteria's letters (`Refs: CO2-3075 A,B`). Never a closing keyword: merging doesn't finish the issue. A branch only here shows the `git push -u origin <name>` to copy. The page asks GitHub again every 15 seconds while a check runs.
 
 Open PR and Merge act on GitHub as you: with your GitHub login (your person's github.com account) and its token, `GITHUB_TOKEN` when set, else git's credential helper's for github.com and that login. Without one, the gate says `no GitHub token for <login>` and uses no one else's. It is the account sync posts your comments under, not the `gh` CLI's, which can be logged in as someone else: GitHub refuses an approval from a pull request's author, so who opens and who approves must be told apart.
 
-With the cycle on, the **Review** record of the cycle box shows the changes of the issue's branch: the files it changed since it left its base (the merge base with the base the cycle reads), each with its lines added and removed. Click the Review cell of the step bar to read it at any step where a branch exists. Files come in three groups, as in version 1: *To review*, *Large* (more than 3,000 lines added and removed) and *Generated* (`linguist-generated` in `.gitattributes`, as on GitHub). A click on a file shows its diff beside the list, with the old and new line numbers. Opening the page asks for none of it: a click on *Show the changes* reads the list, and a click on a file reads its diff. A diff past 5,000 lines shows its first 5,000 and the `git diff` command that prints the rest. Each commit of the Code record shows its own changes the same way. git on this machine reads all of it: no pull request and no network. A line comment's `path:line` in the conversation opens that file's diff at that line. Under the diff, the review form says what an approval records: the reviewer, the line, and the commit read, as a comment with `review:*` metadata. Line comments, replies, Resolve and viewed marks are not in the page yet.
+With the cycle on, the **Review** record of the cycle box shows the changes of the issue's branch: the files it changed since it left its base (the merge base with the base the cycle reads), each with its lines added and removed. Click the Review cell of the step bar to read it at any step where a branch exists. Files come in three groups, as in version 1: *To review*, *Large* (more than 3,000 lines added and removed) and *Generated* (`linguist-generated` in `.gitattributes`, as on GitHub). A click on a file shows its diff beside the list, with the old and new line numbers. Opening the page asks for none of it: a click on *Show the changes* reads the list, and a click on a file reads its diff. A diff past 5,000 lines shows its first 5,000 and the `git diff` command that prints the rest. Each commit of the Code record shows its own changes the same way. git on this machine reads all of it: no pull request and no network. A line comment's `path:line` in the conversation opens that file's diff at that line. Under the diff, the review form says what an approval records: the reviewer, the line, and the commit read, as a comment with `review:*` metadata. There are no viewed marks.
 
 ```toml
 [branches]
@@ -542,7 +544,7 @@ Each cell of the steps is a link. A click shows the record of that step below th
 - **Plan:** the plan's title (its first heading), its file, its branch, its status and its text (**Read the plan**). With `plans-in-pr`, also the pull request that holds the plan, with its number of reviews. With no plan file, the record says where a plan goes and what its front matter names.
 - **Tests:** the test files, and the rule of step 4 for the kind of the issue.
 - **Code:** the commits with their lines, and the checks at the head.
-- **Review:** the pull request and its reviews.
+- **Review:** the pull request, its reviews, the open comments on lines, and the changes. A click on a line's number comments on that line. A comment shows under its line, with **Reply** and **Resolve**. git-board follows the line as the branch moves. When a commit since changed the line, the comment shows above the diff and says so. **Show** picks all the changes, those since the last review of each person or agent, or one commit. `git board cycle` prints the `git diff` for each.
 - **A sign-off step:** the runs and the sign-offs.
 
 A step not reached yet says why it is not open, and shows what exists for it. For example, the plan shows at Risk. The record of another step is read only. The current step keeps its controls. **Back to the current step** shows it again. A skipped or passed step says why, for example "Skipped: low risk" or "4 test files on the branch". A click on the note shows the step that it is about. When the description has no criteria, step 1 tells how to write them: a task list, or a list under one of the `criteria` headings. **Accept without criteria** is then a secondary button.
@@ -579,7 +581,7 @@ Every key has a default, so a project writes only what the guess got wrong, and 
 
 | Key | Default | What it does |
 | --- | --- | --- |
-| `steps` | `["intent", "risk", "plan", "tests", "code", "review", "verify"]` | The project's steps, in order: the step bar's cells and the discussion's segments. A step's id is its kind (`intent`, `risk`, `plan`, `tests`, `code`, `review`), `verify`, or a sign-off (a validation status or a `signoffs` key). The built-ins keep the cycle's order, then come the sign-offs and `verify` in any order, so a review has the PR that code opened and a sign-off the merge: `["code", "review"]` and `["intent", "risk", "code", "verify"]` read, `["review", "code"]` is refused when the file is read (`git board lint`, `serve`, the TUI, Settings' save) with the reason, as are an unknown id and one listed twice. A step left out holds nothing back: without `intent` no criteria, without `risk` no class, without `plan` no approval, without `tests` no test, as the rule `none`. Gates belong to the kind of step, so the list never changes what a step requires. An issue is at the last listed step it has reached; before the first, no cell is current. Before the first listed step, the cycle is named *Not started*. |
+| `steps` | `["intent", "risk", "plan", "tests", "code", "review", "verify"]` | The project's steps, in order: the step bar's cells and the discussion's segments. A step's id is its kind (`intent`, `risk`, `plan`, `tests`, `code`, `review`, `security`), `verify`, or a sign-off (a validation status or a `signoffs` key). The built-ins keep the cycle's order, then come the sign-offs and `verify` in any order, so a review has the PR that code opened and a sign-off the merge: `["code", "review"]` and `["intent", "risk", "code", "verify"]` read, `["review", "code"]` is refused when the file is read (`git board lint`, `serve`, the TUI, Settings' save) with the reason, as are an unknown id and one listed twice. A step left out holds nothing back: without `intent` no criteria, without `risk` no class, without `plan` no approval, without `tests` no test, as the rule `none`. Gates belong to the kind of step, so the list never changes what a step requires. An issue is at the last listed step it has reached; before the first, no cell is current. Before the first listed step, the cycle is named *Not started*. |
 | `ready` | guessed | The status an issue with acceptance criteria waits at: steps 1 to 3 (intent, risk class, plan). |
 | `in-progress` | guessed | Steps 4 and 5: the failing test, then the code and the PR. |
 | `in-review` | guessed | Step 6: the review. |
@@ -590,6 +592,8 @@ Every key has a default, so a project writes only what the guess got wrong, and 
 | `test-files` | `*_test.go`, `*.test.ts`, `*.spec.ts`, `test_*.py`, `tests/**` | Which changed files are tests, by path or base name; `dir/**` is everything under `dir`. Before M4 this key was `tests`, which now names the suites (Tests and checks, below): a list there is refused. |
 | `structural-files` | none | Paths that make a change structural, in the same forms as `test-files`, for example `structural-files = ["db/migrations/**", "auth/**", ".github/workflows/*"]`. When an issue's risk class is `low` or `normal` and its branches change a file that matches, the step's note says so: `declared low, but the diff touches structural files: db/migrations/0042.sql`, with the first three paths and how many more. It is a flag. It blocks no button and approves nothing. A pattern that is not a glob is refused when the file is read. Without the key, nothing changes. |
 | `agent-signoff` | none | The risk classes that an agent may sign off and merge, for example `agent-signoff = ["low"]` ([Agents](#agents-in-the-cycle)). Without the key, every sign-off and every merge is a person's. |
+| `security` | none | The role that looks for security problems, and accepts a finding ([Security](#the-security-step)). |
+| `security-risks` | none | The risk classes that the Security step is asked for, for example `security-risks = ["normal", "structural"]`. Without the key, it is asked for every issue. An issue with no class is asked too. |
 | `spec` | none | The role (`[roles]`) that gives the description's verdict: its *Approve v*N moves the status to `ready`. Unset, the author moves it, and anyone but the author may approve. |
 | `risk` | none | The role (`[roles]`) that sets the risk class. |
 | `plan` | none | The role that approves the plan. |
@@ -618,6 +622,7 @@ A move of the status outside these buttons (the status control on the issue's pa
 
 - **To in-progress:** the risk class is set, and the plan is approved (or the risk is low).
 - **To in-review:** the checks are proven at the head of the branch.
+- **Past in-review:** the Security step, when the project has it, waits for nothing.
 - **Out of a validation status:** that status is signed off. With no validation status, in-review is signed off before the closing status.
 
 A move backward, or between two statuses of one stage, is free. Close and Reopen, and a status pulled from a GitHub Project, are not held. With the cycle off, nothing is held.
@@ -667,6 +672,16 @@ The card writes:
 - **From a terminal**, an agent does each action with [`git board cycle`](cli.md#cycle-an-issues-step-and-its-actions).
 
 The name is what the agent says of itself. It is not proof, and an agent that gives no name passes for the person. A signed check result is proof (Tests and checks, below). On a forge, the comment shows under the person's name, without the agent.
+
+<a id="the-security-step"></a>**Security.** A project can add a Security step after Review: put `"security"` after `"review"` in `steps`, or check **Add a Security step after Review** in Settings › Cycle. Without it, nothing changes.
+
+- **It opens** when the last review approves the head of the branch.
+- **A finding** has a severity (high, medium or low), a text, and a file and a line when it has one. It is open, fixed, or accepted with a reason. Anyone can add one or say that it is fixed. To accept one is for the `security` role, and for a person, as a sign-off is.
+- **A look** says that someone read the branch at its head for security problems. A new commit asks for a new look. An agent does not look at code that it wrote.
+- **The step waits** while a high finding is open, or while nobody looked at the head. The merge from git-board waits too, and so does a move of the status past Review. A merge made on the forge itself is not held: the step then says that the branch merged without the look.
+- **Each finding and each look is a comment of the issue.** The sync takes it to the forge like any other comment. On a public repository, everyone can read it there.
+
+A project that has a status or a sign-off named `security` keeps it as a sign-off.
 
 A criterion can name the check or the suite that proves it. Put the marker at the end of its line, for example `- [ ] The login repairs itself (proved by: e2e)`. The name is a `[cycle.checks.<name>]` or a `[cycle.tests.<name>]` table on the base. A second marker tells a person how to test the criterion: `(how: open Settings, Sync)`. The page shows the criterion without its markers.
 
@@ -772,7 +787,9 @@ With no checks declared, the gate is open, and so it is for an issue with no bra
 
 **The log.** A run's output is kept in the clone that ran it, at `<git common dir>/git-board/ci/<sha256>`. The line carries its hash. No page shows it yet: read the file there.
 
-**Writing the checks.** Write the `[cycle.checks.<name>]` tables in `.git-board.toml`, then commit the file on the base for the checks to gate. No page proposes them.
+**Writing the checks.** While a project has no check, Settings › Cycle has one button: **Set up the cycle for this project**. It reads `lefthook.yml`, else the `Makefile`, else `package.json`, and shows the checks and the test suites that it found. One Save writes them in `.git-board.toml`, and your public key in the signers file. In a terminal, `git board cycle setup` shows the same, and `--write` saves it. Then commit both files on the base: the checks and the signers count from there. You can also write the `[cycle.checks.<name>]` tables by hand.
+
+The same page lists the signers, and adds or removes one. In a terminal: `git board cycle signers`.
 
 **Only from this machine.** A run executes the branch's code and signs its proof with your key. So `POST /api/issues/{id}/tests/run` answers only a request from a loopback address, as starting the board over does. From another address it answers `403`.
 

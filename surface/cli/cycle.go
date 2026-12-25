@@ -2,6 +2,7 @@ package cli
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -118,10 +119,11 @@ The development cycle's: experimental, on with [experimental] features =
 }
 
 func newBranch() *cobra.Command {
-	var create bool
+	var create, push, list bool
+	var js *jsonOut
 	cmd := &cobra.Command{
 		Use:   "branch <id>",
-		Short: "Print the branch to create for an issue, and the command creating it; --create runs it",
+		Short: "Print the branch to create for an issue, create it, or list the issue's branches",
 		Long: `Print the branch to create for an issue, named from [branches] in
 .git-board.toml, and the git command creating it from the base. It
 creates nothing.
@@ -129,9 +131,17 @@ creates nothing.
 --create runs that command: it creates the branch from the base and
 switches to it, as gh issue develop --checkout. Each branch goes in the
 issue's folder (2518/1-..., 2518/2-...), so a second run creates the
-issue's next branch.`,
+issue's next branch.
+
+--push creates the branch from the base and pushes it to origin, as the
+issue's page does: what is checked out here stays.
+
+--list prints the issue's branches: each one's state, whose move it is,
+its commits ahead of the base and behind it, and its pull request.`,
 		Example: `  git-board branch a1b2c3
-  git-board branch a1b2c3 --create`,
+  git-board branch a1b2c3 --create
+  git-board branch a1b2c3 --push
+  git-board branch a1b2c3 --list`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			b, err := open(cmd, false)
@@ -139,6 +149,10 @@ issue's next branch.`,
 				return err
 			}
 			defer b.Close()
+			if push || list || js.on() {
+				b.PRs = app.NewPullCache()
+				return printBranches(cmd, b, args[0], push, js)
+			}
 			th, err := b.issues.Show(cmd.Context(), args[0])
 			if err != nil {
 				return err
@@ -165,7 +179,50 @@ issue's next branch.`,
 		},
 	}
 	cmd.Flags().BoolVar(&create, "create", false, "create the branch from the base and switch to it")
+	cmd.Flags().BoolVar(&push, "push", false, "create the branch from the base and push it, without switching to it")
+	cmd.Flags().BoolVar(&list, "list", false, "list the issue's branches, and where each one stands")
+	js = addJSON(cmd, "print the issue's branches as JSON, as the page reads them", jsonFields(app.IssueBranches{}), true)
+	cmd.MarkFlagsMutuallyExclusive("create", "push", "list")
 	return cmd
+}
+
+// printBranches lists an issue's branches, the next one made first with
+// push.
+func printBranches(cmd *cobra.Command, b *board, id string, push bool, js *jsonOut) error {
+	read := b.ReadIssueBranches
+	if push {
+		read = func(ctx context.Context, id string) (app.IssueBranches, error) {
+			return b.CreateIssueBranch(ctx, id, "")
+		}
+	}
+	l, err := read(cmd.Context(), id)
+	if err != nil {
+		return err
+	}
+	if l.Note != "" {
+		fmt.Fprintln(cmd.ErrOrStderr(), l.Note)
+	}
+	if js.on() {
+		return js.write(cmd.OutOrStdout(), l)
+	}
+	out := cmd.OutOrStdout()
+	if len(l.Branches) == 0 {
+		fmt.Fprintf(out, "no branch yet; the next one: %s\n", l.Next.Suggested)
+		return nil
+	}
+	tw := tabwriter.NewWriter(out, 0, 2, 2, ' ', 0)
+	for _, x := range l.Branches {
+		state := x.State
+		if x.Turn != "" {
+			state += ", " + x.Turn + "'s move"
+		}
+		pr := ""
+		if x.PR != nil {
+			pr = fmt.Sprintf("#%d", x.PR.Number)
+		}
+		fmt.Fprintf(tw, "%s\t%s\t+%d -%d\t%s\t%s %s\n", x.Name, state, x.Ahead, x.Behind, pr, x.Last.SHA[:min(7, len(x.Last.SHA))], x.Last.Subject)
+	}
+	return tw.Flush()
 }
 
 func newSprint() *cobra.Command {

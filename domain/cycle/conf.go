@@ -41,13 +41,17 @@ type Config struct {
 	// AgentSignoff are the risk classes an agent may sign off; none, and
 	// every sign-off is a person's.
 	AgentSignoff []string `toml:"agent-signoff"`
-	Steps        []string `toml:"steps"`
+	// SecurityRisks are the classes the security step is asked for; none,
+	// and it is for every issue.
+	SecurityRisks []string `toml:"security-risks"`
+	Steps         []string `toml:"steps"`
 	// Kinds are step 4's rule by kind: [cycle.kinds], a string or a
 	// table's tests.
 	Kinds    map[string]string `toml:"-"`
 	Risk     string            `toml:"risk"`
 	Plan     string            `toml:"plan"`
 	Review   string            `toml:"review"`
+	Security string            `toml:"security"`
 	Spec     string            `toml:"spec"`
 	Signoffs map[string]string `toml:"signoffs"`
 	Tests    map[string]Suite  `toml:"tests"`
@@ -129,7 +133,7 @@ var (
 )
 
 func check(c Config) error {
-	for _, g := range []struct{ key, role string }{{"spec", c.Spec}, {"risk", c.Risk}, {"plan", c.Plan}, {"review", c.Review}} {
+	for _, g := range []struct{ key, role string }{{"spec", c.Spec}, {"risk", c.Risk}, {"plan", c.Plan}, {"review", c.Review}, {"security", c.Security}} {
 		if g.role != "" && !roleName.MatchString(g.role) {
 			return fmt.Errorf("[cycle] %s: a role name, not %q", g.key, g.role)
 		}
@@ -139,9 +143,14 @@ func check(c Config) error {
 			return fmt.Errorf("[cycle] criteria: a heading, not %q", h)
 		}
 	}
-	for _, r := range c.AgentSignoff {
-		if !slices.Contains(Risks, r) {
-			return fmt.Errorf("[cycle] agent-signoff: %s, not %q", strings.Join(Risks, ", "), r)
+	for _, k := range []struct {
+		key   string
+		risks []string
+	}{{"agent-signoff", c.AgentSignoff}, {"security-risks", c.SecurityRisks}} {
+		for _, r := range k.risks {
+			if !slices.Contains(Risks, r) {
+				return fmt.Errorf("[cycle] %s: %s, not %q", k.key, strings.Join(Risks, ", "), r)
+			}
 		}
 	}
 	for _, p := range c.StructuralFiles {
@@ -225,13 +234,13 @@ func checkSteps(c Config, validation []string) error {
 		if slices.Contains(c.Steps[:i], id) {
 			return fmt.Errorf("[cycle] steps: %q twice", id)
 		}
-		b := slices.Index(Builtins, id)
+		b := builtin(id, validation, c.Signoffs)
 		if _, signoff := c.Signoffs[id]; b < 0 && id != "verify" && !signoff && !slices.Contains(validation, id) {
 			return fmt.Errorf("[cycle] steps: %q is no step: %s, verify, a validation status or a [cycle.signoffs] key", id, strings.Join(Builtins, ", "))
 		}
 		if i > 0 && b >= 0 {
 			prev := c.Steps[i-1]
-			if p := slices.Index(Builtins, prev); p < 0 || p > b {
+			if p := builtin(prev, validation, c.Signoffs); p < 0 || p > b {
 				return fmt.Errorf("[cycle] steps: %q after %q: steps keep the cycle's order, %s, then the sign-offs (a review needs the PR that code opens, a sign-off the merge)", id, prev, strings.Join(Builtins, ", "))
 			}
 		}
@@ -248,6 +257,9 @@ func (c Config) Warnings(options []string) []string {
 		if !slices.Contains(v, key) {
 			out = append(out, fmt.Sprintf("sign-off %q is named by no status: it counts as verify, and anyone can sign it off", key))
 		}
+	}
+	if (c.Security != "" || len(c.SecurityRisks) > 0) && !slices.Contains(c.Steps, Security) {
+		out = append(out, "steps does not list security: no issue waits for the security step")
 	}
 	return out
 }
