@@ -107,6 +107,13 @@ func TestCommandAsksInTheTerminal(t *testing.T) {
 	if !slices.Equal(ran, []string{"sync"}) {
 		t.Fatalf("ran %q", ran)
 	}
+	// publishing a security finding too: the text and its question are the
+	// command's, in the terminal
+	is, _ := m.current()
+	m = send(typed(send(m, key('y')), "publish-findings"), enter)
+	if !slices.Equal(ran, []string{"cycle", string(is.ID), "publish-findings"}) {
+		t.Fatalf("ran %q", ran)
+	}
 
 	in, person, err := os.Pipe() // a file, as the terminal is: the command reads it itself
 	if err != nil {

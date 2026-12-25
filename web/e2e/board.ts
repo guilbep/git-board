@@ -12,6 +12,14 @@ export const markdownBoard = `http://127.0.0.1:${Number(process.env.E2E_PORT ?? 
 // longBoard is serve.mjs's boardgen board (3,000 issues), on E2E_PORT + 7
 export const longBoard = `http://127.0.0.1:${Number(process.env.E2E_PORT ?? '18421') + 7}`;
 
+// setPrivate makes this set's repositories on the fake GitHub private, or
+// public again, as GitHub's own route does
+export async function setPrivate(on: boolean) {
+  const at = `http://127.0.0.1:${Number(process.env.E2E_BASE_PORT) + 1}/repos/o/r`;
+  const r = await fetch(at, { method: 'PATCH', headers: { Authorization: `Bearer e2e-token-${process.env.E2E_PORT}` }, body: JSON.stringify({ private: on }) });
+  expect(((await r.json()) as { private: boolean }).private).toBe(on);
+}
+
 export const boardFile = (): string => readFileSync(join(process.env.E2E_DIR ?? '', 'repo', '.git-board.toml'), 'utf8');
 
 // errors collects the page's uncaught errors: a page that throws is broken

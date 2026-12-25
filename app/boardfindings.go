@@ -149,6 +149,49 @@ func (b *Board) tellHeld(ctx context.Context, r *findingRule, names map[string]s
 	}
 }
 
+// waitingFindings says of each finding in the board that nobody published
+// that a sync holds it back, when a sync sends to a forge. It asks no
+// forge who reads it, as a page reads this: a private one holds nothing
+// back, so the sentence says that too.
+func (b *Board) waitingFindings(ctx context.Context, th issues.Thread, in cycle.Input) error {
+	if in.Security == nil {
+		return nil
+	}
+	waits := cycle.Unpublished(th.Events)
+	var words string
+	for i := range in.Security.Findings {
+		f := &in.Security.Findings[i]
+		if f.Here || !waits[f.ID] {
+			continue
+		}
+		if words == "" {
+			to, err := b.sendsTo(ctx)
+			if err != nil || len(to) == 0 {
+				return err
+			}
+			words = "This finding is in the board. A sync holds it back from " + strings.Join(to, " and ") + " until you publish it, unless the forge is private."
+			if _, ok := b.Kernel.Store().(*git.Store); ok {
+				words += " A git push may have sent it already."
+			}
+		}
+		f.Waits = words
+	}
+	return nil
+}
+
+// sendsTo are the names of the forges that a sync sends to, as the settings
+// or the git remotes name them.
+func (b *Board) sendsTo(ctx context.Context) ([]string, error) {
+	tables, err := b.FoundForges(ctx, func(string) {})
+	var out []string
+	for _, t := range tables {
+		if t.Sync && t.Direction() != forge.WayPull {
+			out = append(out, t.Name)
+		}
+	}
+	return out, err
+}
+
 // pushedFindings counts the security findings that a push to remote sends:
 // those of the issues that differ from the copy of its board here, and that
 // this copy lacks. waiting are those of them that nobody published.

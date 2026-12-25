@@ -113,34 +113,65 @@ func TestSyncHoldsTheEditOfASentFinding(t *testing.T) {
 	}
 }
 
-// publish-findings on the issue marks the findings the board has, with
-// their answers and looks, and the next sync sends them. The page is
-// offered none of them.
+// The findings in the board that a sync holds back are offered with those
+// only in this clone, and each says that it waits; publish-findings marks
+// them, with their answers and looks, and the next sync sends them. Nothing
+// is asked of a forge meanwhile. Serial: it swaps OpenForge.
 func TestPublishBoardFindings(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow: make ci-full runs it")
 	}
-	t.Parallel()
+	orig := OpenForge
+	t.Cleanup(func() { OpenForge = orig })
+	OpenForge = func(_ context.Context, f forge.Table) (forge.Forge, error) {
+		t.Errorf("asked %s", f.Name)
+		return nil, forge.ErrNoToken
+	}
 	ctx := t.Context()
-	b, id, _, _ := twoKept(t)
-	_, _, err := b.Issues.CommentMeta(ctx, id, "**Security finding, low**\n\nOLD hole", map[string]string{"security:severity": "low"})
-	if err != nil {
+	b, id, one, two := twoKept(t)
+	if _, _, err := b.Issues.CommentMeta(ctx, id, "**Security finding, low**\n\nOLD hole", map[string]string{"security:severity": "low"}); err != nil {
 		t.Fatal(err)
 	}
-	v, err := b.Cycle(ctx, id, "")
-	if err != nil {
-		t.Fatal(err)
+	read := func(tables ...forge.Table) CycleView {
+		t.Helper()
+		b.Config.Forges.Discover, b.Config.Forges.List = false, tables
+		v, err := b.Cycle(ctx, id, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
 	}
-	if len(v.Publish) != 3 {
-		t.Fatalf("the page: %d ways", len(v.Publish))
+	old := func(v CycleView) cycle.Finding {
+		t.Helper()
+		for _, f := range v.Evidence.Security.Findings {
+			if !f.Here {
+				return f
+			}
+		}
+		t.Fatal("no finding in the board")
+		return cycle.Finding{}
 	}
-	var inBoard string
+	gh, lab := forge.Table{Name: "gh", Kind: "github", Host: "github.com", Project: "o/r", Sync: true}, forge.Table{Name: "lab", Kind: "gitlab", Host: "gitlab.com", Project: "1", Sync: true, Way: forge.WayPush}
+	off, pull := gh, gh
+	off.Sync, pull.Way = false, forge.WayPull
+	// with no forge that a sync sends to, nothing waits
+	if v := read(off, pull); old(v).Waits != "" || len(v.Publish) != 3 {
+		t.Errorf("no forge to send to: %q, %d ways", old(v).Waits, len(v.Publish))
+	}
+	v := read(gh, lab)
+	f := old(v)
+	if want := "This finding is in the board. A sync holds it back from gh and lab until you publish it, unless the forge is private. A git push may have sent it already."; f.Waits != want {
+		t.Errorf("waits: %q", f.Waits)
+	}
 	for _, f := range v.Evidence.Security.Findings {
-		if !f.Here {
-			inBoard = f.ID
+		if f.Here && f.Waits != "" {
+			t.Errorf("one only here waits: %q", f.Waits)
 		}
 	}
-	p, err := b.WhatToPublish(ctx, id, inBoard)
+	if len(v.Publish) != 4 || len(v.Publish[3].Entries) != 6 { // the look secured made in the board waits with it
+		t.Fatalf("%d ways", len(v.Publish))
+	}
+	p, err := b.WhatToPublish(ctx, id, f.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,47 +179,33 @@ func TestPublishBoardFindings(t *testing.T) {
 	if !strings.Contains(text, "OLD hole") || !strings.Contains(text, "in the board already") || strings.Contains(text, "shell") || !p.Open {
 		t.Errorf("the board's one:\n%s", text)
 	}
-	if _, err := b.Act(ctx, CycleAct{Name: id, Action: "publish-findings", Comment: inBoard, Shown: p.Shown}); err != nil {
+	if far, err := b.Cycle(Elsewhere(ctx), id, ""); err != nil || far.Publish != nil {
+		t.Errorf("another machine is offered it: %v, %v", far.Publish, err)
+	}
+	if v, err = b.Act(ctx, CycleAct{Name: id, Action: "publish-findings", Comment: f.ID, Shown: p.Shown}); err != nil {
 		t.Fatal(err)
 	}
-	if got := publishedOf(t, b, id); len(got) != 1 || got[0].ID != inBoard {
-		t.Fatalf("published: %+v", got)
+	if got := publishedOf(t, b, id); len(got) != 1 || got[0].ID != f.ID || old(v).Waits != "" || len(v.Publish) != 3 {
+		t.Fatalf("published: %+v, still %q", got, old(v).Waits)
 	}
-	if _, err := b.WhatToPublish(ctx, id, inBoard); err == nil || !strings.Contains(err.Error(), "waits to be published") {
+	if _, err := b.WhatToPublish(ctx, id, f.ID); err == nil || !strings.Contains(err.Error(), "waits to be published") {
 		t.Errorf("twice: %v", err)
 	}
-	// what the page shows, all that is here, is a yes of its own while the
-	// board has another one
+	// all at once: the kept ones and one more of the board's
 	if _, _, err := b.Issues.CommentMeta(ctx, id, "**Security finding, low**\n\nOLDER hole", map[string]string{"security:severity": "low"}); err != nil {
 		t.Fatal(err)
 	}
-	if v, err = b.Cycle(ctx, id, ""); err != nil {
+	if p, err = b.WhatToPublish(ctx, id, ""); err != nil {
 		t.Fatal(err)
 	}
-	all, err := b.WhatToPublish(ctx, id, "")
-	page := v.Publish[len(v.Publish)-1]
-	if err != nil || all.Shown == page.Shown || len(all.Entries) != len(page.Entries)+2 { // the look secured made in the board waits with it
-		t.Fatalf("all, %d entries, and the page's %d: %v", len(all.Entries), len(page.Entries), err)
+	if v, err = b.Act(ctx, CycleAct{Name: id, Action: "publish-findings", Shown: p.Shown}); err != nil || v.Publish != nil {
+		t.Fatalf("all: %v, %v", v.Publish, err)
 	}
-	if _, err := b.Act(ctx, CycleAct{Name: id, Action: "publish-findings", Shown: page.Shown}); err != nil {
-		t.Fatal(err)
-	}
-	for _, e := range publishedOf(t, b, id) {
-		if strings.Contains(e.Body, "OLDER") {
-			t.Error("published what the page did not show")
-		}
-	}
-	if all, err = b.WhatToPublish(ctx, id, ""); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := b.Act(ctx, CycleAct{Name: id, Action: "publish-findings", Shown: all.Shown}); err != nil {
-		t.Fatal(err)
-	}
-	f := fake.New("example.com/p")
-	f.SetVisibility(forge.Public)
-	syncRun(t, b, ForgeRun{Forges: []NamedForge{{Name: "p", Forge: f}}, AllowCreate: true})
-	for _, has := range []string{"OLD hole", "OLDER hole", "The name goes to the shell", "Read a.go."} {
-		if !strings.Contains(onForge(f), has) {
+	x := fake.New("example.com/p")
+	x.SetVisibility(forge.Public)
+	syncRun(t, b, ForgeRun{Forges: []NamedForge{{Name: "p", Forge: x}}, AllowCreate: true})
+	for _, has := range []string{"OLD hole", "OLDER hole", one.Body, two.Body, "Read a.go."} {
+		if !strings.Contains(onForge(x), has) {
 			t.Errorf("not sent: %s", has)
 		}
 	}

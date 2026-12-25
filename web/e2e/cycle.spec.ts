@@ -6,7 +6,7 @@ import { expect, test } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { errors, identity, issue, showAll } from './board';
+import { errors, identity, issue, setPrivate, showAll } from './board';
 
 const repo = () => join(process.env.E2E_DIR ?? '', 'repo');
 const git = (...args: string[]) =>
@@ -384,6 +384,48 @@ test('a finding kept in this clone is published by a person who read it; Cancel 
     await expect(panel.getByTestId('only-here')).toHaveCount(0);
     expect((await events()).filter((e) => e.body?.includes(text))).toHaveLength(1);
   } finally {
+    const now = (await (await request.get('/api/config')).json()) as { version: string };
+    const back = await request.put('/api/config', { data: { text: before.text }, headers: { 'If-Match': `"${now.version}"` } });
+    expect(back.ok(), await back.text()).toBeTruthy();
+  }
+  expect(errs).toEqual([]);
+});
+
+test('a finding the board has from when it was private says that it waits, and is published from the page', async ({ page, request }) => {
+  const errs = errors(page);
+  await identity(request);
+  const before = (await (await request.get('/api/config')).json()) as { text: string; version: string };
+  const set = { 'fields.status.options': ['backlog', 'ready', 'in-progress', 'in-review', 'qa', 'done'], 'cycle.steps': ['review', 'security'], 'cycle.security-risks': ['normal'] };
+  const on = await request.patch('/api/config', { data: { set }, headers: { 'If-Match': `"${before.version}"` } });
+  expect(on.ok(), await on.text()).toBeTruthy();
+  try {
+    const made = await issue(request, 'E2E an old finding', ['status=in-review']);
+    pushedBranch(`feat/${made.id.slice(0, 7)}-old`);
+    const act = async (action: string, data: object) => {
+      const r = await request.post(`/api/issues/${made.id}/cycle/${action}`, { data });
+      expect(r.ok(), await r.text()).toBeTruthy();
+    };
+    await act('review', { state: 'APPROVE', body: 'Read.' });
+    await setPrivate(true);
+    await act('security-finding', { severity: 'high', body: 'An old hole.' });
+    await setPrivate(false);
+
+    await page.goto(`/#/issues/${made.id}`);
+    const found = page.getByRole('region', { name: 'The cycle' }).getByRole('list', { name: 'The findings' }).getByRole('listitem');
+    await expect(found.getByTestId('waits')).toHaveText('This finding is in the board. A sync holds it back from github until you publish it, unless the forge is private. A git push may have sent it already.');
+    await expect(found.getByTestId('only-here')).toHaveCount(0);
+    await expect(found.getByRole('button').last()).toHaveText('Publish…');
+    await found.getByRole('button', { name: 'Publish…' }).click();
+    const d = page.getByRole('dialog', { name: 'Publish this security finding?' });
+    await expect(d).toContainText('The text below is in the board already. The next sync sends it to the forges too, to everyone who can read it there.');
+    await expect(d.locator('pre')).toContainText('An old hole.');
+    await d.getByRole('button', { name: 'Publish', exact: true }).click();
+    await expect(d).toHaveCount(0);
+    await expect(found).toContainText('An old hole.');
+    await expect(found.getByTestId('waits')).toHaveCount(0);
+    await expect(found.getByRole('button', { name: 'Publish…' })).toHaveCount(0);
+  } finally {
+    await setPrivate(false);
     const now = (await (await request.get('/api/config')).json()) as { version: string };
     const back = await request.put('/api/config', { data: { text: before.text }, headers: { 'If-Match': `"${now.version}"` } });
     expect(back.ok(), await back.text()).toBeTruthy();

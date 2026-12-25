@@ -62,6 +62,9 @@ type Finding struct {
 	Why          string    `json:"why,omitempty"`
 
 	Here bool `json:"only_here,omitempty"` // kept in this clone, not in the board (Sources.Here)
+	// Waits says, in a sentence, that a sync holds it back until a person
+	// publishes it. The app fills it.
+	Waits string `json:"waits,omitempty"`
 }
 
 // SecurityWork is the step's evidence.

@@ -360,6 +360,9 @@ func printCycle(out io.Writer, v app.CycleView) {
 				here = true
 				line("          Only in this clone. Your team does not see it.")
 			}
+			if x.Waits != "" {
+				line("          %s", x.Waits)
+			}
 		}
 		if here && v.At == "security" { // where the merge is
 			line("merge     Others can merge without seeing this.")

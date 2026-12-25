@@ -15,14 +15,15 @@
         <p class="gb-sec-text">{{ f.text }}</p>
         <p v-if="f.state !== 'open'" class="gb-hint">{{ cap(f.state) }} by {{ byWhom(f.settled_by ?? '', f.settled_agent) }}{{ f.why ? `: ${f.why}` : '' }}</p>
         <p v-if="f.only_here" class="gb-sec-here" data-testid="only-here">Only in this clone. Your team does not see it.</p>
-        <div v-if="acting || f.only_here" class="gb-sec-actions">
+        <p v-if="f.waits" class="gb-hint" data-testid="waits">{{ f.waits }}</p>
+        <div v-if="acting || publishable(cycle, f.id)" class="gb-sec-actions">
           <template v-if="acting && f.state === 'open'">
             <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy" @click="act('settle-finding', { comment: f.id, state: 'fixed' })">It is fixed</button>
             <button v-if="may" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :aria-expanded="accepting === f.id" :disabled="busy" @click="accepting = accepting === f.id ? '' : f.id">Accept with a reason</button>
           </template>
           <button v-else-if="acting" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy" @click="act('settle-finding', { comment: f.id, state: 'open' })">Open again</button>
           <!-- last: it is for a problem that is dealt with -->
-          <button v-if="f.only_here && toPublish(f.id)" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy" @click="ask(f.id)">Publish…</button>
+          <button v-if="publishable(cycle, f.id)" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy" @click="ask(f.id)">Publish…</button>
         </div>
         <form v-if="acting && accepting === f.id && f.state === 'open'" class="gb-sec-form" aria-label="Accept the finding" @submit.prevent="accept(f.id)">
           <input v-model="why" class="epfl-input" aria-label="Why it is accepted" placeholder="Why is it fine to leave it?" />
@@ -31,7 +32,7 @@
       </li>
     </ul>
     <p v-if="here && cycle.evidence.pr?.state !== 'OPEN'" class="gb-hint">Others can merge without seeing this.</p>
-    <button v-if="toPublish('')" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm gb-sec-all" :disabled="busy" @click="ask('')">Publish all…</button>
+    <button v-if="publishable(cycle, '')" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm gb-sec-all" :disabled="busy" @click="ask('')">Publish all…</button>
     <div v-if="kept" class="epfl-alert epfl-alert-warning gb-sec-kept" role="status" data-testid="kept-here">
       <p>{{ kept.says }}</p>
       <p class="gb-sec-path-line">{{ kept.path }}</p>
@@ -66,7 +67,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import type { Cycle, CycleActBody } from '@/api/cycletypes';
-import { byWhom, short } from '@/cycleact';
+import { byWhom, publishable, short } from '@/cycleact';
 import PublishDialog from '@/components/PublishDialog.vue';
 
 const props = defineProps<{ cycle: Cycle; acting: boolean; busy: boolean; error: string; act: (action: string, body?: CycleActBody) => Promise<boolean> }>();
@@ -85,8 +86,7 @@ watch(() => props.cycle.kept_here, (k) => k && (kept.value = k));
 // the publish dialog: the finding asked about, '' for all, null for none
 const here = computed(() => findings.value.some((f) => f.only_here));
 const publishing = ref<string | null>(null);
-const toPublish = (id: string) => props.cycle.publish?.find((p) => (p.finding ?? '') === id);
-const asked = computed(() => (publishing.value === null ? null : (toPublish(publishing.value) ?? null)));
+const asked = computed(() => (publishing.value === null ? null : (publishable(props.cycle, publishing.value) ?? null)));
 const refused = ref(false); // error is this dialog's, not of an act before it
 function ask(id: string) {
   refused.value = false;

@@ -7,6 +7,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/guilbep/git-board/app"
+	"github.com/guilbep/git-board/domain/issues"
 )
 
 // The commands say what is only in this clone: cycle shows each finding
@@ -161,5 +164,48 @@ func TestPublishFindingsCommand(t *testing.T) {
 	}
 	if show := ok("show", id); !strings.Contains(show, "The name goes to the shell.") || strings.Contains(show, "only in this clone") {
 		t.Errorf("show after it:\n%s", show)
+	}
+}
+
+// A finding in the board that a sync holds back: cycle says that it waits,
+// and publish-findings lets it go, as the page does.
+func TestPublishABoardFindingCommand(t *testing.T) {
+	dir := t.TempDir()
+	gitIn(t, dir, "init", "-q", "-b", "main")
+	commitIn(t, dir, map[string]string{".git-board.toml": "[experimental]\nfeatures = [\"cycle\"]\n[cycle]\nsteps = [\"code\", \"review\", \"security\"]\n[forges.gh]\nkind = \"github\"\nhost = \"github.com\"\nproject = \"o/r\"\nsync = true\n"})
+	gitIn(t, dir, "config", "user.name", "ann")
+	gitIn(t, dir, "config", "user.email", "ann@example.com")
+	t.Chdir(dir)
+	for _, k := range []string{"GIT_BOARD_AGENT", "GIT_BOARD_MODEL", "GIT_BOARD_NO_PROMPT"} {
+		t.Setenv(k, "")
+	}
+	b, err := app.Open(t.Context(), dir, app.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	me, err := b.People.New(t.Context(), "ann", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Issues.Me = me.ID
+	is, err := b.Issues.New(t.Context(), issues.NewReq{Title: "Safe"})
+	if err == nil {
+		_, _, err = b.Issues.CommentMeta(t.Context(), is.ID, "**Security finding, high**\n\nAn old hole.", map[string]string{"security:severity": "high"})
+	}
+	b.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, dir, "config", "board.me", string(me.ID))
+	const waits = "This finding is in the board. A sync holds it back from gh until you publish it, unless the forge is private. A git push may have sent it already."
+	if out, errs, code := run(t, "cycle", is.ID); code != 0 || !strings.Contains(out, waits) || strings.Contains(out, "Only in this clone") {
+		t.Fatalf("cycle: %d\n%s%s", code, out, errs)
+	}
+	out, asked, code := prompted(t, "publish\n", "cycle", is.ID, "publish-findings")
+	if code != 0 || !strings.Contains(asked, "in the board already") || !strings.Contains(asked, "An old hole.") || strings.Contains(out, waits) {
+		t.Fatalf("publish: %d\n%s%s", code, asked, out)
+	}
+	if _, errs, code := run(t, "cycle", is.ID, "publish-findings", "--comment", "x"); code == 0 {
+		t.Errorf("no such one: %s", errs)
 	}
 }

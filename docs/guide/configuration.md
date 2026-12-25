@@ -690,7 +690,7 @@ An answer goes where its finding is. A look stays in the clone while the issue h
 
 **To publish one,** press **Publish…** on the finding, or run `git board cycle <issue> publish-findings` in a terminal. A person reads the whole text and says yes. An agent and a script are refused. The finding, its answers and, with the last finding, the looks become comments with their author and date. The next push or sync sends them. It cannot be undone: a comment that you delete later stays in the board's history, and on the forge.
 
-**Findings that the board has already,** from before or from an older git-board: a sync does not send them to a forge that is not private, and says that they wait. `publish-findings` in the terminal shows them too, and the next sync sends them. The page does not offer it for these. A git push sends them, and says so.
+**Findings that the board has already,** from before or from an older git-board: a sync does not send them to a forge that is not private, and says that they wait. Each one says it too, on the page and in the terminal, when a sync sends to a forge. **Publish…** and `publish-findings` take these as well, and the next sync sends them. git-board does not ask the forge who reads it to show you this, so it says it on a private forge too: there the sync sends the finding, and you have nothing to do. A git push sends them, and says so.
 
 **What this does not do:**
 

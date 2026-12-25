@@ -570,7 +570,10 @@ deleted in git-board closes its forge copies.
   there already waits too. `publish-private` and `--yes` do not lift it:
   `publish-findings` does, as it sets the mark. The run counts them for
   each project, apart from the changes made since its summary. A finding
-  kept in the clone is no comment, and no sync sees it.
+  kept in the clone is no comment, and no sync sees it. The page and `git
+  board cycle` say of a finding that it waits when the settings have a forge
+  that a sync sends to. They ask no forge who reads it, and say so: "unless
+  the forge is private".
 - **A push of the board is not held by such a finding: it warns.** It reads
   the issues that differ from this clone's copy of the remote's board, and
   counts the findings that the copy lacks. With one, it asks who reads the

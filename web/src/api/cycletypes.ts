@@ -95,7 +95,7 @@ export interface Cycle {
   pushed?: boolean; // origin has the evidence branch: Open a pull request needs it
   behind?: number; // the base's commits the evidence branch lacks: Update the branch merges them in
   ahead?: number; // the evidence branch's commits here that origin lacks: Push the branch sends them
-  publish?: Publishing[]; // what can be published of the findings only in this clone: each, and all of them
+  publish?: Publishing[]; // what can be published of the findings that wait for a person, only in this clone or held back by a sync: each, and all of them
   kept_here?: { path: string; why: string[]; says: string }; // where the action just done kept what it recorded, when not in the board
 }
 
@@ -239,8 +239,9 @@ export interface SecurityFinding {
   settled_at?: string;
   why?: string;
   only_here?: boolean; // kept in this clone, not in the board
+  waits?: string; // in the board, and a sync holds it back until a person publishes it: the sentence that says so
 }
-// what one yes publishes of the findings kept in this clone (app.Publishing): the words are the server's, the terminal's too
+// what one yes publishes of the findings that wait for a person (app.Publishing): the words are the server's, the terminal's too
 export interface Publishing {
   finding?: string; // its id; none for all of the issue's
   question: string;

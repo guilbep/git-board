@@ -3,7 +3,7 @@
 // viewer (api.md route 50), the criteria to check at Verify, the PR's
 // line. v1's IssueStep and its Cycle* panels, lean. Pure: node runs
 // cycleact.test.ts.
-import type { Cycle, CycleAgent, GateCheck, GatePR } from './api/cycletypes.ts';
+import type { Cycle, CycleAgent, GateCheck, GatePR, Publishing } from './api/cycletypes.ts';
 import { proofChecks } from './checksrun.ts';
 import { SECURITY, kindOf, listOf } from './cycle.ts';
 
@@ -234,6 +234,11 @@ export function noteStep(c: Cycle): string {
   const k = /\bplan\b/.test(n) ? 3 : /risk|structural/.test(n) ? 2 : /checks not proven/.test(n) ? 5 : /GitHub #/.test(n) ? 6 : 0;
   return k ? (listOf(c.stages).find((s) => kindOf(s) === k)?.id ?? '') : '';
 }
+
+// publishable is what Publish… of a finding shows, '' for all of them;
+// undefined for one that no person is asked about: published, or with no
+// forge a sync sends to.
+export const publishable = (c: Pick<Cycle, 'publish'>, finding: string): Publishing | undefined => c.publish?.find((p) => (p.finding ?? '') === finding);
 
 // plainHead is a security entry's text with the bold marks of its first
 // line gone, which git-board writes itself. The rest is the text exactly as

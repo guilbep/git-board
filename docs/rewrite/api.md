@@ -673,8 +673,13 @@ that it is kept in this clone and not in the board (ADR 0025). A request
 from another machine is told none of those, and its `security_left` says
 only what the board holds: its merge is refused all the same.
 
-`publish` is what can be published of the findings only here, each and then
-all of them: `[{finding, question, open, warnings, entries: [{by, at, text,
+`waits`, on a finding in the board that nobody published, is a sentence: a
+sync holds it back, and from which forges. It is there when a sync sends to
+a forge. No forge is asked who reads it, so it is there for a private one
+too, and says so.
+
+`publish` is what can be published of the findings that wait for a person,
+those `only_here` and those with `waits`, each and then all of them: `[{finding, question, open, warnings, entries: [{by, at, text,
 also}], shown}]`. The words are those of the terminal, `finding` is left out
 for all of them, and `open` says that one is not fixed yet. `kept_here`,
 `{path, why, says}`, is in the answer to an action that kept what it
@@ -708,7 +713,7 @@ action reads. It answers the read (49) after it, and its `ETag`.
 | `security-finding` | `{severity: high, medium or low, body, path, line}`; `commit` | a finding of the security step (`security:severity`, `security:path`, `security:line`, `security:commit`). `path` and `line` are optional. Without the step in `[cycle] steps`, this and the next two are `invalid`. It is a comment when every place the board can go to is private, else an entry in this clone (`kept_here`). From another machine, this and the next two are `forbidden` |
 | `settle-finding` | `{comment, state: fixed, accepted or open, body}` | what became of a finding (`security:of`, `security:state`, `security:why`). `accepted` needs a reason, is by the `security` role, and a person's as a sign-off is |
 | `security-look` | `{body}`; `commit` | the branch looked at for security problems (`security:look`), by the `security` role. `forbidden` to an agent that wrote one of its commits |
-| `publish-findings` | `{shown, comment}` | the findings kept in this clone, made comments with their author and date, marked `security:published`: the one `comment` names with its answers, or all. `shown` is the `publish` entry's: when the findings changed since, 409 `changed` and nothing is written. `forbidden` to an agent, from another machine, and without `X-Git-Board-Client`, the page's own header: a guard against accidents, not a proof |
+| `publish-findings` | `{shown, comment}` | the findings that wait for a person, marked `security:published`; those kept in this clone are made comments with their author and date: the one `comment` names with its answers, or all. `shown` is the `publish` entry's: when the findings changed since, 409 `changed` and nothing is written. `forbidden` to an agent, from another machine, and without `X-Git-Board-Client`, the page's own header: a guard against accidents, not a proof |
 | `open-pull` | `{branch}` | a pull request from one of the issue's branches on origin into its base, titled from the issue, `Refs: <number>` |
 | `edit-pull` | `{number, title, body}` | one of the issue's PRs' title and description |
 | `merge` | `{number, sha}` | merges it with a merge commit if its head is still `sha`. `invalid` while the security step waits for something at `sha` |

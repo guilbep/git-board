@@ -68,31 +68,29 @@ func alsoSays(e issues.Event) []string {
 	return out
 }
 
-// publishable are the ways to publish the issue's findings that are only in
-// this clone, with board those of the board that nobody published too: each
-// finding with its answers, and all of them when that is more than the one.
-// None without any, or for another machine.
-func (b *Board) publishable(ctx context.Context, th issues.Thread, in cycle.Input, board bool) ([]Publishing, error) {
-	if in.Security == nil || elsewhere(ctx) {
-		return nil, nil
-	}
-	var waits []issues.Event
-	inBoard := map[string]bool{}
-	if board {
-		inBoard = cycle.Unpublished(th.Events)
-		for _, e := range th.Events {
-			if inBoard[e.ID] {
-				waits = append(waits, e)
-			}
-		}
-	}
-	waiting := func(f cycle.Finding) bool { return f.Here || inBoard[f.ID] }
-	if !slices.ContainsFunc(in.Security.Findings, waiting) {
+// publishable are the ways to publish the issue's findings that wait for a
+// person: those only in this clone, and those in the board that a sync
+// holds back (waitingFindings). Each finding with its answers, and all of
+// them when that is more than the one. None without any, or for another
+// machine.
+func (b *Board) publishable(ctx context.Context, th issues.Thread, in cycle.Input) ([]Publishing, error) {
+	waiting := func(f cycle.Finding) bool { return f.Here || f.Waits != "" }
+	if in.Security == nil || elsewhere(ctx) || !slices.ContainsFunc(in.Security.Findings, waiting) {
 		return nil, nil
 	}
 	here, err := b.OnlyHere(ctx, th)
 	if err != nil {
 		return nil, err
+	}
+	inBoard := map[string]bool{}
+	var waits []issues.Event
+	if slices.ContainsFunc(in.Security.Findings, func(f cycle.Finding) bool { return f.Waits != "" }) {
+		inBoard = cycle.Unpublished(th.Events)
+	}
+	for _, e := range th.Events {
+		if inBoard[e.ID] {
+			waits = append(waits, e)
+		}
 	}
 	waits = append(waits, here...)
 	var out []Publishing
@@ -108,8 +106,9 @@ func (b *Board) publishable(ctx context.Context, th issues.Thread, in cycle.Inpu
 }
 
 // publishing is what publishing finding, or all with "", takes of the
-// entries that wait: those kept here, and those in the board (inBoard). The looks go with the last finding: until then their text
-// may tell of the others.
+// entries that wait: those kept here, and those in the board (inBoard). The
+// looks go with the last finding: until then their text may tell of the
+// others.
 func publishing(here []issues.Event, inBoard map[string]bool, findings []cycle.Finding, finding string) Publishing {
 	p := Publishing{Finding: finding}
 	last := !slices.ContainsFunc(here, func(e issues.Event) bool {
@@ -198,50 +197,27 @@ func plainText(l string) string {
 }
 
 // WhatToPublish is what a publish-findings of finding, or of all with "",
-// would publish.
+// would publish: what the page shows too.
 func (b *Board) WhatToPublish(ctx context.Context, name, finding string) (Publishing, error) {
-	ps, err := b.toPublish(ctx, name, finding)
+	v, err := b.Cycle(ctx, name, "")
 	if err != nil {
 		return Publishing{}, err
 	}
-	return ps[0], nil
-}
-
-// toPublish are the ways to publish finding, or all with "": with the
-// board's own first, as the terminal shows them, then what the page shows.
-func (b *Board) toPublish(ctx context.Context, name, finding string) (out []Publishing, err error) {
-	th, err := b.Issues.Show(ctx, name)
-	if err != nil {
-		return nil, err
-	}
-	v, err := b.Cycle(ctx, th.ID, "")
-	if err != nil {
-		return nil, err
-	}
-	all, err := b.publishable(ctx, th, v.Evidence, true)
-	if err != nil {
-		return nil, err
-	}
-	for _, ps := range [][]Publishing{all, v.Publish} {
-		for _, p := range ps {
-			if p.Finding == finding || finding == "" && len(ps) == 1 {
-				out = append(out, p)
-			}
+	for _, p := range v.Publish {
+		if p.Finding == finding || finding == "" && len(v.Publish) == 1 {
+			return p, nil
 		}
 	}
-	switch {
-	case len(out) > 0:
-		return out, nil
-	case finding != "":
-		return nil, &Error{Class: NotFound, Err: fmt.Errorf("no security finding %q that waits to be published", finding)}
+	if finding != "" {
+		return Publishing{}, &Error{Class: NotFound, Err: fmt.Errorf("no security finding %q that waits to be published", finding)}
 	}
-	return nil, usagef("no security finding of this issue waits to be published: nothing to publish")
+	return Publishing{}, usagef("no security finding of this issue waits to be published: nothing to publish")
 }
 
 // publishFindings makes the entries a person read comments of the issue,
-// with the author and the date each has, and marks those the board has. The board is written first and the
-// clone after: a crash in between leaves them in both, where they count
-// once, and the next publish ends it.
+// with the author and the date each has, and marks those the board has. The
+// board is written first and the clone after: a crash in between leaves
+// them in both, where they count once, and the next publish ends it.
 func (b *Board) publishFindings(ctx context.Context, a CycleAct) (CycleView, error) {
 	if elsewhere(ctx) {
 		return CycleView{}, &Error{Class: Forbidden, Err: errors.New("security findings are published on the machine that holds the clone")}
@@ -256,18 +232,16 @@ func (b *Board) publishFindings(ctx context.Context, a CycleAct) (CycleView, err
 	if err := b.dropPublished(ctx, th); err != nil {
 		return CycleView{}, err
 	}
-	ps, err := b.toPublish(ctx, th.ID, a.Comment)
+	p, err := b.WhatToPublish(ctx, th.ID, a.Comment)
 	if err != nil {
 		return CycleView{}, err
 	}
 	if a.Shown == "" {
 		return CycleView{}, usagef("read what this publishes first: git board cycle %s publish-findings, in a terminal", th.ID[:7])
 	}
-	i := slices.IndexFunc(ps, func(p Publishing) bool { return p.Shown == a.Shown })
-	if i < 0 {
+	if a.Shown != p.Shown {
 		return CycleView{}, &Error{Class: Changed, Code: "changed", Err: errors.New("the findings changed since you read them, and nothing was published: read them again")}
 	}
-	p := ps[i]
 	entries, err := b.hereFindings().Read(ctx, th.ID)
 	if err != nil {
 		return CycleView{}, err
