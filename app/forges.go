@@ -564,6 +564,9 @@ func (b *Board) adoptBefore(ctx context.Context) int64 {
 
 // SyncForges runs one way of the forges' sync.
 func (b *Board) SyncForges(ctx context.Context, way Way, run ForgeRun) (issuesync.Report, error) {
+	if way != WayPull && ctx.Value(receiving{}) != nil {
+		return issuesync.Report{}, fmt.Errorf("a sync that only receives pulls from the forges: %s would send", way)
+	}
 	if err := b.switched(ctx); err != nil {
 		return issuesync.Report{}, err
 	}
@@ -737,6 +740,11 @@ func (b *Board) SyncForges(ctx context.Context, way Way, run ForgeRun) (issuesyn
 // clones' arrive would be a second record of its commit, one never shown
 // (data-model.md, Releases).
 type boardPulled struct{}
+
+// receiving marks the context of the forge step of a whole sync that only
+// receives (Whole.Receive): the caller names the step's way, and one that
+// sends is refused, so that the sync's word holds.
+type receiving struct{}
 
 // onForges is a mapper run over forges of its own: the release mapper
 // over the forges as opened, as counted ones carry no releases.

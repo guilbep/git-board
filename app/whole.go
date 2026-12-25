@@ -49,7 +49,8 @@ type Whole struct {
 	Only []Part
 	// Receive takes the changes of the others and sends nothing: the git
 	// pull without this clone's numbers, the Project's values into the
-	// labels, and no git push. The caller's Forges pull alone (WayPull).
+	// labels, and no git push. The caller's Forges pull alone (WayPull):
+	// SyncForges refuses any other way under it.
 	Receive bool
 	// Sending is the sync's summary (Sending): a check writes in it what
 	// the Project's step and the push would send, a sync sends to the
@@ -137,7 +138,11 @@ func (b *Board) SyncWhole(ctx context.Context, w Whole) error {
 	}
 	if w.Forges != nil { // past the pull: a failed one stops here, and with no remote there is no other clone
 		steps[1].do = func(ctx context.Context) (string, error) {
-			return "", w.Forges(context.WithValue(ctx, boardPulled{}, true))
+			ctx = context.WithValue(ctx, boardPulled{}, true)
+			if w.Receive {
+				ctx = context.WithValue(ctx, receiving{}, true)
+			}
+			return "", w.Forges(ctx)
 		}
 	}
 	var errs []error

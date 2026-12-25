@@ -129,6 +129,26 @@ func TestSyncReceives(t *testing.T) {
 	}
 }
 
+// A caller that gives a sync that only receives a forge step that sends is
+// refused, and nothing is sent: a check of it too.
+func TestReceiveRefusesAForgeStepThatSends(t *testing.T) {
+	t.Parallel()
+	b := sendingBoard(t)
+	newIssue(t, b, issuesync.NewCreate("a", "One", ""))
+	f := fake.New("example.com/p")
+	for _, way := range []Way{WaySync, WayPush} {
+		for _, dry := range []bool{false, true} {
+			err := b.SyncWhole(t.Context(), Whole{Remote: "origin", Receive: true, DryRun: dry, Forges: func(ctx context.Context) error {
+				_, err := b.SyncForges(ctx, way, ForgeRun{Forges: []NamedForge{{Name: "p", Forge: f}}, AllowCreate: true, DryRun: dry})
+				return err
+			}})
+			if err == nil || !strings.Contains(err.Error(), "only receives") || len(f.Writes()) != 0 {
+				t.Errorf("%s, a check %v: %v, writes %+v", way, dry, err, f.Writes())
+			}
+		}
+	}
+}
+
 // The parts that send are refused in a sync that only receives.
 func TestReceivesOnly(t *testing.T) {
 	t.Parallel()
