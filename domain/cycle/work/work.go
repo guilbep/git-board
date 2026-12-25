@@ -28,7 +28,15 @@ type Row struct {
 	Since    time.Time    `json:"since"`    // when the gate started waiting
 	Involved bool         `json:"involved"` // the viewer's issue
 	Question *Question    `json:"question,omitempty"`
-	Branch   string       `json:"branch,omitempty"` // the evidence branch (agents match it)
+	Branch   string       `json:"branch,omitempty"`  // the evidence branch (agents match it)
+	Problem  string       `json:"problem,omitempty"` // what of the issue does not read: its step is not known
+}
+
+// Stuck makes the row wait for anyone to repair what does not read: the
+// step read without it is no step to act on.
+func (r *Row) Stuck(problem string) {
+	r.Problem, r.Actions, r.Done, r.Mine = problem, nil, false, true
+	r.Waits = cycle.Waits{What: "repair the security findings of this clone", Anyone: true}
 }
 
 // Question is an agent's question to the viewer: a comment with ask

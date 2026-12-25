@@ -287,3 +287,60 @@ func TestStateCountsHereFindings(t *testing.T) {
 		t.Errorf("another machine is told %+v, %v", st.Findings, err)
 	}
 }
+
+// A file that does not read stops its own issue: the Work page says it on
+// that row, which waits to be repaired, and the others stand. Another
+// machine's page is as it was. Repaired, or its rights given back, the row
+// is whole again.
+func TestABrokenFileIsOneWorkRow(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
+	t.Parallel()
+	ctx := t.Context()
+	_, b, id, _ := secured(t)
+	other, err := b.Issues.New(ctx, issues.NewReq{Title: "Other", Assign: []string{"status=in-review"}, Force: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := func(ctx context.Context) map[string]WorkRow {
+		t.Helper()
+		g, err := b.Work(ctx, "", true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]WorkRow{}
+		for _, r := range append(g.Needs, g.Waiting...) {
+			out[r.Issue.ID] = r
+		}
+		return out
+	}
+	was, far := rows(ctx), Elsewhere(ctx)
+	keepHere(t, b, id, anEntry("high", "x"))
+	path := b.hereFindings().Where(id)
+	whole, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("sEcReT"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 { // read, then kept
+		now := rows(ctx)
+		if r := now[id]; !strings.Contains(r.Problem, path) || strings.Contains(r.Problem, "sEcReT") || r.Waits.What != "repair the security findings of this clone" || len(r.Actions) != 0 {
+			t.Errorf("the row: %+v", r)
+		}
+		if r := now[other.ID]; r.Problem != "" || r.Waits != was[other.ID].Waits {
+			t.Errorf("the other row: %+v", r)
+		}
+	}
+	if r := rows(far)[id]; r.Problem != "" || r.Waits != was[id].Waits {
+		t.Errorf("another machine's row: %+v", r)
+	}
+	if err := os.WriteFile(path, whole, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if r := rows(ctx)[id]; r.Problem != "" || r.Waits.What != "fix the high security findings" {
+		t.Errorf("repaired: %+v", r)
+	}
+}

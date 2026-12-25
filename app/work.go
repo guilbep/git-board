@@ -100,8 +100,17 @@ func (b *Board) workRows(ctx context.Context, list []issues.Issue, m issues.Inbo
 			for i := range next {
 				k := &kept[i]
 				in, err := b.EvidenceIn(ctx, anc, k.th, m.Login, b.cachedPRs(), nil)
+				problem := ""
+				if bad := (errFindings{}); errors.As(err, &bad) {
+					// this issue's row says it, and the others' stand
+					problem = bad.Error()
+					in, err = b.EvidenceIn(Elsewhere(ctx), anc, k.th, m.Login, b.cachedPRs(), nil)
+				}
 				if errs[i] = err; err == nil {
 					k.row, k.key = work.RowOf(k.th, cycle.Compute(in), m), key
+					if problem != "" {
+						k.row.Stuck(problem)
+					}
 				}
 			}
 		})

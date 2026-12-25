@@ -24,35 +24,36 @@ var SecuritySeverities = cycle.Severities
 // securityAct does the security step's actions: a finding, what became of
 // one, or a look at the branch's head. Each is a comment of the issue, or
 // an entry kept in this clone when the board can go where others than the
-// team read it (boardPrivate): kept then says where.
-func (b *Board) securityAct(ctx context.Context, cur CycleView, a CycleAct) (kept string, err error) {
+// team read it (whyNotPrivate): kept then says where and why.
+func (b *Board) securityAct(ctx context.Context, cur CycleView, a CycleAct) (kept *KeptHere, err error) {
 	ev := cur.Evidence
 	if !ev.Stages.Lists(cycle.Security) {
-		return "", usagef("this project has no security step: add \"security\" after \"review\" in [cycle] steps")
+		return nil, usagef("this project has no security step: add \"security\" after \"review\" in [cycle] steps")
 	}
 	text := strings.TrimSpace(a.Body)
 	meta := map[string]string{"cycle:step": cycle.Security}
 	if commit := cmp.Or(a.Commit, ev.Head); commit != "" {
 		sha, err := ship.Git(ctx, b.Dir, "rev-parse", "--verify", "--end-of-options", commit+"^{commit}")
 		if err != nil {
-			return "", usagef("commit %q: %v", commit, err)
+			return nil, usagef("commit %q: %v", commit, err)
 		}
 		meta["security:commit"] = sha
 	}
 	role := func() error {
 		return waitsFor(cmp.Or(ev.Stages.Roles[cycle.Security], cycle.Security), ev.People[cycle.Security], ev.Me)
 	}
-	body, here := "", false // here: kept in this clone
+	body := ""
+	var here []string // why it is kept in this clone; none for the board
 	switch a.Action {
 	case "security-finding":
 		if !slices.Contains(cycle.Severities, a.Severity) {
-			return "", usagef("severity %q: %s", a.Severity, strings.Join(cycle.Severities, ", "))
+			return nil, usagef("severity %q: %s", a.Severity, strings.Join(cycle.Severities, ", "))
 		}
 		if text == "" {
-			return "", usagef("a finding needs a text: what is wrong, and what it allows")
+			return nil, usagef("a finding needs a text: what is wrong, and what it allows")
 		}
 		if a.Line < 0 || a.Line > 0 && a.Path == "" {
-			return "", usagef("a line needs its file (path), and counts from 1")
+			return nil, usagef("a line needs its file (path), and counts from 1")
 		}
 		meta["security:severity"] = a.Severity
 		if a.Path != "" {
@@ -62,11 +63,11 @@ func (b *Board) securityAct(ctx context.Context, cur CycleView, a CycleAct) (kep
 			meta["security:line"] = strconv.Itoa(a.Line)
 		}
 		body = cycle.FindingText(a.Severity, a.Path, a.Line, text)
-		here = !b.boardPrivate(ctx)
+		here = b.whyNotPrivate(ctx)
 	case "settle-finding":
 		state := strings.ToLower(a.State)
 		if !slices.Contains(cycle.Settled, state) {
-			return "", usagef("state: fixed, accepted or open")
+			return nil, usagef("state: fixed, accepted or open")
 		}
 		var f *cycle.Finding
 		if w := ev.Security; w != nil {
@@ -76,56 +77,62 @@ func (b *Board) securityAct(ctx context.Context, cur CycleView, a CycleAct) (kep
 		}
 		switch {
 		case f == nil:
-			return "", &Error{Class: NotFound, Err: fmt.Errorf("no security finding %q on this issue", a.Comment)}
+			return nil, &Error{Class: NotFound, Err: fmt.Errorf("no security finding %q on this issue", a.Comment)}
 		case f.State == state:
-			return "", usagef("the finding is %s already", state)
+			return nil, usagef("the finding is %s already", state)
 		case state == "accepted":
 			// to live with a problem is a decision, as a sign-off is
 			if err := role(); err != nil {
-				return "", err
+				return nil, err
 			}
 			if err := personOnly(a, ev, "accepts a finding"); err != nil {
-				return "", err
+				return nil, err
 			}
 			if text == "" {
-				return "", usagef("a finding is accepted with a reason")
+				return nil, usagef("a finding is accepted with a reason")
 			}
 		}
-		here = f.Here // an answer goes where its finding is
+		if f.Here { // an answer goes where its finding is
+			here = []string{"its finding is only here"}
+		}
 		meta["security:of"], meta["security:state"], meta["security:why"] = f.ID, state, text
 		title, _, _ := strings.Cut(f.Text, "\n")
 		word := map[string]string{"fixed": "fixed" + at(meta["security:commit"]), "accepted": "accepted", "open": "open again"}[state]
 		body = strings.TrimSpace("**Security finding " + word + ":** " + title + "\n\n" + text)
 	case "security-look":
 		if err := role(); err != nil {
-			return "", err
+			return nil, err
 		}
 		if text == "" {
-			return "", usagef("say in one line what you looked at")
+			return nil, usagef("say in one line what you looked at")
 		}
 		// an agent reads what another one wrote, never its own code
 		if a.Agent != "" && slices.ContainsFunc(ev.Commits, func(c cycle.Commit) bool {
 			return c.Agent != nil && *c.Agent == (cycle.Agent{Role: a.Agent, Model: a.Model})
 		}) {
-			return "", &Error{Class: Forbidden, Err: fmt.Errorf("the agent %s wrote code on this branch: a person or another agent looks for its security problems", cycle.Agent{Role: a.Agent, Model: a.Model})}
+			return nil, &Error{Class: Forbidden, Err: fmt.Errorf("the agent %s wrote code on this branch: a person or another agent looks for its security problems", cycle.Agent{Role: a.Agent, Model: a.Model})}
 		}
 		meta["security:look"], body = "1", text
 		// its text often says what the findings do: it stays with them
-		if here, err = b.findingsHere(ctx, cur.ID); err != nil {
-			return "", err
+		only, err := b.findingsHere(ctx, cur.ID)
+		if err != nil {
+			return nil, err
+		}
+		if only {
+			here = []string{"the issue has a finding that is only here"}
 		}
 	}
 	a.named(meta)
-	if here {
-		return b.keepHere(ctx, cur.ID, body, meta)
+	if len(here) > 0 {
+		return b.keepHere(ctx, cur.ID, body, meta, here)
 	}
 	_, _, err = b.Issues.CommentMeta(ctx, cur.ID, body, meta)
-	return "", err
+	return nil, err
 }
 
 // errHere is what a request from another machine reads of an error about
 // this clone's entries.
-var errHere = errors.New("the server could not read or write its own security findings")
+var errHere = errors.New("the server could not read its own security findings")
 
 // findingsHere says a finding of the issue is only in this clone, whoever
 // asks.
@@ -141,96 +148,149 @@ func (b *Board) findingsHere(ctx context.Context, issue string) (bool, error) {
 	return n > 0, err
 }
 
-// keepHere keeps an entry in this clone, by the person who writes, and
-// says where: a request from another machine isn't told.
-func (b *Board) keepHere(ctx context.Context, issue, body string, meta map[string]string) (string, error) {
+// KeptHere is where an action kept what it recorded, when that is in this
+// clone and not in the board.
+type KeptHere struct {
+	Path string   `json:"path"`
+	Why  []string `json:"why"` // each reason
+}
+
+// Lines say it, one source for the terminal and the page.
+func (k KeptHere) Lines() []string {
+	return []string{"Kept only in this clone: " + k.Path + ". If the clone goes, the finding goes.", "Why: " + strings.Join(k.Why, "; ") + "."}
+}
+
+// keepHere keeps an entry in this clone, by the person who writes. A
+// request from another machine is refused: it would not see it again, and
+// who thinks that a finding is lost types it again, in a public place maybe.
+func (b *Board) keepHere(ctx context.Context, issue, body string, meta map[string]string, why []string) (*KeptHere, error) {
+	if elsewhere(ctx) {
+		return nil, &Error{Class: Forbidden, Err: errors.New("nothing was recorded: this security entry must stay in the clone that serves this page. Record it on the machine that holds the clone")}
+	}
 	if b.Issues.Me == "" {
-		return "", people.ErrNoMe
+		return nil, people.ErrNoMe
 	}
 	s := b.hereFindings()
-	err := s.Add(ctx, issue, findingEntry{ID: newEntryID(), Author: b.Issues.Me, Time: time.Now().UTC().Truncate(time.Second), Body: body, Meta: meta})
-	switch {
-	case !elsewhere(ctx):
-		return s.Where(issue), err
-	case err != nil:
-		return "", errHere
+	if err := s.Add(ctx, issue, findingEntry{ID: newEntryID(), Author: b.Issues.Me, Time: time.Now().UTC().Truncate(time.Second), Body: body, Meta: meta}); err != nil {
+		return nil, err
 	}
-	return "", nil
+	return &KeptHere{Path: s.Where(issue), Why: why}, nil
 }
 
 // privateWait is how long the places the board can go to have to say who
 // reads them.
 var privateWait = 5 * time.Second
 
-// boardPrivate says that only the team reads each place the board can go
-// to: the forges, and on a board that git moves (git's own, Markdown files)
-// the git remotes. All are asked at once, now: no older answer is kept.
-// False for anything but "private" from each: public, internal, no answer
-// in time, no login, a host that is no forge, or no place at all. A
-// PostgreSQL database is a private place itself.
-func (b *Board) boardPrivate(ctx context.Context) bool {
-	ctx, cancel := context.WithTimeout(ctx, privateWait)
-	defer cancel()
-	answer := make(chan bool, 1)
-	go func() { answer <- b.placesPrivate(ctx) }() // what runs on past the wait answers no one
-	select {
-	case yes := <-answer:
-		return yes && ctx.Err() == nil
-	case <-ctx.Done():
-		return false
-	}
+// boardPlace is a place the board can go to: a forge, by the name a person
+// knows it by, a git remote's or its own.
+type boardPlace struct {
+	name string
+	forge.Table
 }
 
-func (b *Board) placesPrivate(ctx context.Context) bool {
-	places := b.Config.Forges.List
-	if b.Config.Forges.Discover {
-		var err error
-		if places, err = b.foundForges(ctx, func(string) {}); err != nil {
-			return false
+// whyNotPrivate says why others than the team may read a place the board
+// can go to, a line for each reason; none when each place answers
+// "private". The places are the forges, and on a board that git moves
+// (git's own, Markdown files) the git remotes. All are asked at once, now:
+// no older answer is kept. Anything but "private" is a reason: public,
+// internal, an error, no login, no answer in time, a host that is no forge,
+// or no place at all. A PostgreSQL database is a private place itself.
+func (b *Board) whyNotPrivate(ctx context.Context) []string {
+	ctx, cancel := context.WithTimeout(ctx, privateWait)
+	defer cancel()
+	var places []boardPlace
+	var why []string
+	add := func(name string, t forge.Table) {
+		if !slices.ContainsFunc(places, func(p boardPlace) bool { return sameProject(p.Table, t) }) {
+			places = append(places, boardPlace{name, t})
 		}
 	}
-	// one whose sync is off is asked too: a sync can send there once it is on
-	places = slices.DeleteFunc(slices.Clone(places), func(t forge.Table) bool { return t.Direction() == "pull" })
+	moved := true // git moves the board
 	switch b.Kernel.Store().(type) {
-	case *pg.Store:
-		if len(places) == 0 {
-			return true
-		}
-	case *forgecopy.Store:
-	default:
+	case *pg.Store, *forgecopy.Store:
+		moved = false
+	}
+	if moved {
 		remotes, err := gitRun(ctx, b.Dir, "remote")
 		if err != nil {
-			return false
+			why = append(why, "the git remotes could not be read")
 		}
 		for _, r := range strings.Fields(remotes) {
 			dests, skips := b.pushForges(ctx, r)
-			if len(dests) == 0 || len(skips) > 0 {
-				return false
+			if len(skips) > 0 || len(dests) == 0 {
+				why = append(why, r+" goes to a host that is no forge, so nobody can say who reads it")
 			}
-			places = append(places, dests...)
+			for _, t := range dests {
+				add(r, t)
+			}
 		}
 	}
-	if len(places) == 0 {
-		return false
+	forges := b.Config.Forges.List
+	if b.Config.Forges.Discover {
+		var err error
+		if forges, err = b.foundForges(ctx, func(string) {}); err != nil {
+			why = append(why, "the forges could not be read")
+		}
 	}
-	private := make(chan bool, len(places))
-	for _, t := range places {
-		go func() {
-			f, err := OpenForge(ctx, t)
-			if err != nil {
-				private <- false
-				return
-			}
-			v, err := f.Visibility(ctx)
-			private <- err == nil && v == forge.Private
-		}()
+	for _, t := range forges {
+		// one whose sync is off counts too: a sync can send there once it is on
+		if t.Direction() != "pull" {
+			add("the forge "+t.Name, t)
+		}
+	}
+	if _, database := b.Kernel.Store().(*pg.Store); len(places)+len(why) == 0 && !database {
+		return []string{"the board has no forge and no git remote, so nobody can say who will read it"}
+	}
+
+	type answer struct {
+		i   int
+		why string
+	}
+	answers := make(chan answer, len(places)) // what answers past the wait blocks nobody
+	for i, p := range places {
+		go func() { answers <- answer{i, p.why(ctx)} }()
+	}
+	said := make([]string, len(places))
+	for i, p := range places {
+		said[i] = p.name + " did not answer in time"
 	}
 	for range places {
-		if !<-private {
-			return false
+		select {
+		case a := <-answers:
+			if a.why == "" || ctx.Err() == nil { // what the end of the wait cut says so itself
+				said[a.i] = a.why
+			}
+			continue
+		case <-ctx.Done():
+		}
+		break
+	}
+	for _, s := range said {
+		if s != "" {
+			why = append(why, s)
 		}
 	}
-	return true
+	return why
+}
+
+// why asks the place who reads it: "" for the team alone.
+func (p boardPlace) why(ctx context.Context) string {
+	f, err := OpenForge(ctx, p.Table)
+	var v forge.Visibility
+	if err == nil {
+		v, err = f.Visibility(ctx)
+	}
+	switch {
+	case errors.Is(err, forge.ErrNoToken):
+		return fmt.Sprintf("%s could not be checked: no login for %s", p.name, p.Host)
+	case err != nil:
+		return fmt.Sprintf("%s could not be checked: %s", p.name, PlainLine(NoCredentials(err.Error())))
+	case v == forge.Private:
+		return ""
+	case v == forge.Public, v == forge.Internal:
+		return p.name + " is " + audience(v)
+	}
+	return p.name + " does not say who can read it"
 }
 
 // placeFindings fills where each finding's line is at the head.

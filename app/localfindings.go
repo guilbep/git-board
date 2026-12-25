@@ -36,10 +36,15 @@ type findingEntry struct {
 	Meta   map[string]string `json:"meta"`
 }
 
+// errFindings is entries that do not read: which place, and why.
+type errFindings struct{ error }
+
+func (e errFindings) Unwrap() error { return e.error }
+
 // findingStore is a place that keeps entries, by issue (its whole id).
 type findingStore interface {
 	// Read is the issue's entries, in the order added; none when it has
-	// none. What does not read is an error, never none: the merge would go
+	// none. What does not read is an errFindings, never none: the merge would go
 	// on without its findings.
 	Read(ctx context.Context, issue string) ([]findingEntry, error)
 	// Add adds entries, all or none; one whose id is there already is not
@@ -116,12 +121,12 @@ func (s findingFiles) Read(_ context.Context, issue string) ([]findingEntry, err
 		return nil, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("reading the security findings of this clone: %w", err)
+		return nil, errFindings{fmt.Errorf("reading the security findings of this clone: %w", err)}
 	}
 	var out []findingEntry
 	// an empty list is broken too: the last entry taken out removes the file
 	if json.Unmarshal(data, &out) != nil || len(out) == 0 || slices.ContainsFunc(out, func(e findingEntry) bool { return !e.valid() }) {
-		return nil, fmt.Errorf("the security findings in %s do not read: repair the file, or move it away to go on without them", path)
+		return nil, errFindings{fmt.Errorf("the security findings in %s do not read: repair the file, or move it away to go on without them", path)}
 	}
 	return out, nil
 }
@@ -193,7 +198,7 @@ func (s findingFiles) change(ctx context.Context, issue string, change func([]fi
 	return err
 }
 
-// Stamps are the files' sizes and times.
+// Stamps are the files' sizes, times and rights.
 func (s findingFiles) Stamps(context.Context) (map[string]string, error) {
 	des, err := os.ReadDir(s.dir)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -213,7 +218,7 @@ func (s findingFiles) Stamps(context.Context) (map[string]string, error) {
 			err = ierr
 			break
 		}
-		out[id] = fmt.Sprintf("%d %d", st.Size(), st.ModTime().UnixNano())
+		out[id] = fmt.Sprintf("%d %d %o", st.Size(), st.ModTime().UnixNano(), st.Mode())
 	}
 	if err != nil {
 		return nil, fmt.Errorf("reading the security findings of this clone: %w", err)

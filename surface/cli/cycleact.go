@@ -132,8 +132,10 @@ The development cycle is experimental, on with [experimental] features =
 				return js.write(cmd.OutOrStdout(), v)
 			}
 			printCycle(cmd.OutOrStdout(), v)
-			if v.KeptHere != "" {
-				fmt.Fprintf(cmd.OutOrStdout(), "Kept only in this clone: %s. If the clone goes, the finding goes.\n", v.KeptHere)
+			if v.KeptHere != nil {
+				for _, l := range v.KeptHere.Lines() {
+					fmt.Fprintln(cmd.OutOrStdout(), l)
+				}
 			}
 			return nil
 		},

@@ -91,7 +91,7 @@ func ghTable(name, project, more string) string {
 
 // Only a board whose every place says "private" is one the team alone
 // reads. Serial: it swaps OpenForge.
-func TestBoardPrivate(t *testing.T) {
+func TestWhyNotPrivate(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow: make ci-full runs it")
 	}
@@ -107,41 +107,43 @@ func TestBoardPrivate(t *testing.T) {
 		ds      string
 		remotes map[string]string
 		forges  string
-		want    bool
+		why     string // "" for private
 	}{
-		"private":                                {"", origin("private"), "", true},
-		"public":                                 {"", origin("public"), "", false},
-		"internal":                               {"", origin("internal"), "", false},
-		"an answer nobody knows":                 {"", origin("odd"), "", false},
-		"an error":                               {"", origin("fails"), "", false},
-		"no answer in time":                      {"", origin("hangs"), "", false},
-		"no login":                               {"", origin("nobody"), "", false},
-		"no remote, no forge":                    {"", nil, "", false},
-		"a host that is no forge":                {"", map[string]string{"origin": "https://git.example.org/o/r.git"}, "", false},
-		"a folder":                               {"", map[string]string{"origin": "/srv/r.git"}, "", false},
-		"two private remotes":                    {"", map[string]string{"origin": at("private"), "copy": at("private2")}, "", true},
-		"a public remote beside":                 {"", map[string]string{"origin": at("private"), "copy": at("public")}, "", false},
-		"a folder beside":                        {"", map[string]string{"origin": at("private"), "copy": "/srv/r.git"}, "", false},
-		"a push URL that is no forge":            {"", map[string]string{"origin": at("private") + " " + at("private") + " https://git.example.org/o/r.git"}, "", false},
-		"a public push URL":                      {"", map[string]string{"origin": at("private") + " " + at("private") + " " + at("public")}, "", false},
-		"private remote and forge":               {"", origin("private"), ghTable("gh", "o/private2", on), true},
-		"private remote, public forge":           {"", origin("private"), ghTable("gh", "o/public", on), false},
-		"private remote, public forge, off":      {"", origin("private"), ghTable("gh", "o/public", off), false},
-		"private remote, public forge read":      {"", origin("private"), ghTable("gh", "o/public", on+"way = \"pull\"\n"), true},
-		"public remote, private forge":           {"", origin("public"), ghTable("gh", "o/private", on), false},
-		"no remote, private forge":               {"", nil, ghTable("gh", "o/private", on), true},
-		"Markdown, private":                      {md, origin("private"), "", true},
-		"Markdown, public":                       {md, origin("public"), "", false},
-		"Markdown, no remote":                    {md, nil, "", false},
-		"the forge alone, private":               {"forge", origin("public"), ghTable("gh", "o/private", on), true},
-		"the forge alone, public":                {"forge", origin("private"), ghTable("gh", "o/public", on), false},
-		"the forge alone, none":                  {"forge", nil, "", false},
-		"PostgreSQL, no forge":                   {"pg", nil, "", true},
-		"PostgreSQL, public remote":              {"pg", map[string]string{"copy": at("public")}, "", true},
-		"PostgreSQL, public forge":               {"pg", nil, ghTable("gh", "o/public", on), false},
-		"PostgreSQL, public forge in origin":     {"pg", origin("public"), "", false},
-		"PostgreSQL, private forge":              {"pg", nil, ghTable("gh", "o/private", on), true},
-		"PostgreSQL, forge that does not answer": {"pg", nil, ghTable("gh", "o/hangs", on), false},
+		"private":                 {"", origin("private"), "", ""},
+		"public":                  {"", origin("public"), "", "origin is public, everyone can read it"},
+		"internal":                {"", origin("internal"), "", "origin is internal, everyone signed in there can read it"},
+		"an answer nobody knows":  {"", origin("odd"), "", "origin does not say who can read it"},
+		"an error":                {"", origin("fails"), "", "origin could not be checked: 404"},
+		"no answer in time":       {"", origin("hangs"), "", "origin did not answer in time"},
+		"no login":                {"", origin("nobody"), "", "origin could not be checked: no login for github.com"},
+		"no remote, no forge":     {"", nil, "", "the board has no forge and no git remote, so nobody can say who will read it"},
+		"a host that is no forge": {"", map[string]string{"origin": "https://git.example.org/o/r.git"}, "", "origin goes to a host that is no forge, so nobody can say who reads it"},
+		"a folder":                {"", map[string]string{"origin": "/srv/r.git"}, "", "origin goes to a host that is no forge, so nobody can say who reads it"},
+		"two private remotes":     {"", map[string]string{"origin": at("private"), "copy": at("private2")}, "", ""},
+		"a public remote beside":  {"", map[string]string{"origin": at("private"), "copy": at("public")}, "", "copy is public, everyone can read it"},
+		"two reasons": {"", map[string]string{"origin": at("public"), "copy": at("nobody"), "disk": "/srv/r.git"}, "",
+			"disk goes to a host that is no forge, so nobody can say who reads it; copy could not be checked: no login for github.com; origin is public, everyone can read it"},
+		"a folder beside":                        {"", map[string]string{"origin": at("private"), "copy": "/srv/r.git"}, "", "copy goes to a host that is no forge, so nobody can say who reads it"},
+		"a push URL that is no forge":            {"", map[string]string{"origin": at("private") + " " + at("private") + " https://git.example.org/o/r.git"}, "", "origin goes to a host that is no forge, so nobody can say who reads it"},
+		"a public push URL":                      {"", map[string]string{"origin": at("private") + " " + at("private") + " " + at("public")}, "", "origin is public, everyone can read it"},
+		"private remote and forge":               {"", origin("private"), ghTable("gh", "o/private2", on), ""},
+		"private remote, public forge":           {"", origin("private"), ghTable("gh", "o/public", on), "the forge gh is public, everyone can read it"},
+		"private remote, public forge, off":      {"", origin("private"), ghTable("gh", "o/public", off), "the forge gh is public, everyone can read it"},
+		"private remote, public forge read":      {"", origin("private"), ghTable("gh", "o/public", on+"way = \"pull\"\n"), ""},
+		"public remote, private forge":           {"", origin("public"), ghTable("gh", "o/private", on), "origin is public, everyone can read it"},
+		"no remote, private forge":               {"", nil, ghTable("gh", "o/private", on), ""},
+		"Markdown, private":                      {md, origin("private"), "", ""},
+		"Markdown, public":                       {md, origin("public"), "", "origin is public, everyone can read it"},
+		"Markdown, no remote":                    {md, nil, "", "the board has no forge and no git remote, so nobody can say who will read it"},
+		"the forge alone, private":               {"forge", origin("public"), ghTable("gh", "o/private", on), ""},
+		"the forge alone, public":                {"forge", origin("private"), ghTable("gh", "o/public", on), "the forge gh is public, everyone can read it"},
+		"the forge alone, none":                  {"forge", nil, "", "the board has no forge and no git remote, so nobody can say who will read it"},
+		"PostgreSQL, no forge":                   {"pg", nil, "", ""},
+		"PostgreSQL, public remote":              {"pg", map[string]string{"copy": at("public")}, "", ""},
+		"PostgreSQL, public forge":               {"pg", nil, ghTable("gh", "o/public", on), "the forge gh is public, everyone can read it"},
+		"PostgreSQL, public forge in origin":     {"pg", origin("public"), "", "the forge github is public, everyone can read it"},
+		"PostgreSQL, private forge":              {"pg", nil, ghTable("gh", "o/private", on), ""},
+		"PostgreSQL, forge that does not answer": {"pg", nil, ghTable("gh", "o/hangs", on), "the forge gh did not answer in time"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ds := c.ds
@@ -150,8 +152,8 @@ func TestBoardPrivate(t *testing.T) {
 			}
 			_, b := placeBoard(t, ds, c.remotes, c.forges)
 			start := time.Now()
-			if got := b.boardPrivate(t.Context()); got != c.want {
-				t.Errorf("boardPrivate = %v, want %v", got, c.want)
+			if got := strings.Join(b.whyNotPrivate(t.Context()), "; "); got != c.why {
+				t.Errorf("why = %q, want %q", got, c.why)
 			}
 			if d := time.Since(start); d > privateWait+500*time.Millisecond {
 				t.Errorf("it took %v", d)
@@ -227,8 +229,8 @@ func TestWhereAFindingGoes(t *testing.T) {
 				if got := len(entriesOf(t, b.hereFindings(), is.ID)); got != here {
 					t.Errorf("%s: %d here, want %d", what, got, here)
 				}
-				if (v.KeptHere != "") != (here > 0 && what[0] == '+') {
-					t.Errorf("%s: kept at %q", what, v.KeptHere)
+				if (v.KeptHere != nil) != (here > 0 && what[0] == '+') {
+					t.Errorf("%s: kept %+v", what, v.KeptHere)
 				}
 			}
 			vis["o/r"] = forge.Private
@@ -246,15 +248,22 @@ func TestWhereAFindingGoes(t *testing.T) {
 			if len(fs) != 2 || fs[0].Here || !fs[1].Here || fs[1].Text != "Two." || fs[1].By != fs[0].By {
 				t.Fatalf("%+v", fs)
 			}
-			if v.KeptHere != b.hereFindings().Where(is.ID) {
-				t.Errorf("kept at %q", v.KeptHere)
+			if k := v.KeptHere; k.Path != b.hereFindings().Where(is.ID) || len(k.Why) != 1 || !strings.HasSuffix(k.Why[0], " is public, everyone can read it") {
+				t.Errorf("kept %+v", k)
 			}
-			at("+public, a look beside it", act(CycleAct{Action: "security-look", Body: "Read."}), 4, 2)
+			v = act(CycleAct{Action: "security-look", Body: "Read."})
+			at("+public, a look beside it", v, 4, 2)
+			if got := strings.Join(v.KeptHere.Why, ";"); got != "the issue has a finding that is only here" {
+				t.Errorf("a look: %s", got)
+			}
 
 			vis["o/r"] = forge.Private // its finding is here still
 			before := asked.Load()
 			v = act(CycleAct{Action: "settle-finding", Comment: fs[1].ID, State: "fixed"})
 			at("+private again, the answer", v, 4, 3)
+			if got := strings.Join(v.KeptHere.Why, ";"); got != "its finding is only here" {
+				t.Errorf("an answer: %s", got)
+			}
 			if fs := v.Evidence.Security.Findings; fs[1].State != "fixed" || fs[1].SettledBy != fs[1].By {
 				t.Errorf("answered: %+v", fs[1])
 			}
@@ -280,9 +289,10 @@ func TestWhereAFindingGoes(t *testing.T) {
 	}
 }
 
-// A request from another machine may record a finding: it is kept, and the
-// answer has neither it nor its path; what it can't write or read is not
-// told more. Nobody to write as is refused before anything is kept.
+// A request from another machine records nothing that must stay here: it is
+// refused with where to record it, and learns no more. What goes to the
+// board goes there as before. Nobody to write as is refused before
+// anything is kept.
 func TestAFindingFromAnotherMachine(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow: make ci-full runs it")
@@ -291,31 +301,32 @@ func TestAFindingFromAnotherMachine(t *testing.T) {
 	ctx := t.Context()
 	_, b, id, _ := secured(t) // its origin is a folder
 	far := Elsewhere(ctx)
-	v, err := b.Act(far, CycleAct{Name: id, Action: "security-finding", Severity: "high", Body: "x"})
-	if err != nil || v.KeptHere != "" || len(v.Evidence.Security.Findings) != 0 || v.SecurityLeft != "" {
-		t.Errorf("%+v, %+v, %v", v.KeptHere, v.Evidence.Security, err)
+	refused := func(a CycleAct, why string) {
+		t.Helper()
+		a.Name = id
+		if _, err := b.Act(far, a); err == nil || Classify(err) != Forbidden || !strings.Contains(err.Error(), why) || strings.Contains(err.Error(), "folder") {
+			t.Errorf("%s: %v", a.Action, err)
+		}
 	}
+	if _, err := b.Act(far, CycleAct{Name: id, Action: "security-look", Body: "With no finding here."}); err != nil {
+		t.Errorf("a look for the board: %v", err)
+	}
+	refused(CycleAct{Action: "security-finding", Severity: "high", Body: "x"}, "Record it on the machine that holds the clone")
+	keepHere(t, b, id, anEntry("low", "x"))
+	refused(CycleAct{Action: "security-look", Body: "x"}, "Record it on the machine that holds the clone")
 	if n := len(entriesOf(t, b.hereFindings(), id)); n != 1 {
 		t.Fatalf("%d kept", n)
 	}
-	if _, err := b.Act(far, CycleAct{Name: id, Action: "security-look", Body: "x"}); err != nil || len(entriesOf(t, b.hereFindings(), id)) != 2 {
-		t.Errorf("its look: %v", err)
-	}
-	me := b.Issues.Me
 	b.Issues.Me = ""
 	if _, err := b.Act(ctx, CycleAct{Name: id, Action: "security-finding", Severity: "low", Body: "x"}); err == nil || Classify(err) != NoMe {
 		t.Errorf("as nobody: %v", err)
 	}
-	b.Issues.Me = me
 	path := b.hereFindings().Where(id)
 	if err := os.WriteFile(path, []byte("sEcReT"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for _, a := range []CycleAct{{Action: "security-look", Body: "x"}, {Action: "security-finding", Severity: "low", Body: "x"}} {
-		a.Name = id
-		if _, err := b.Act(far, a); err == nil || strings.Contains(err.Error(), filepath.Dir(path)) || strings.Contains(err.Error(), "sEcReT") {
-			t.Errorf("%s over a broken file: %v", a.Action, err)
-		}
+	if _, err := b.Act(far, CycleAct{Name: id, Action: "security-look", Body: "x"}); err == nil || strings.Contains(err.Error(), filepath.Dir(path)) || strings.Contains(err.Error(), "sEcReT") {
+		t.Errorf("a look over a broken file: %v", err)
 	}
 	if data, _ := os.ReadFile(path); string(data) != "sEcReT" {
 		t.Errorf("written over: %s", data)

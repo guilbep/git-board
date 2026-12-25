@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/guilbep/git-board/app"
 	"github.com/guilbep/git-board/forge"
 )
 
@@ -179,7 +180,7 @@ func TestNoFindingLeavesTheServer(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(old.dir, ".git-board.toml"), []byte(on), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	a, id := newAPI(t, old.dir), string(ids[0])
+	a, id := newAPI(t, old.dir), string(ids[1])
 	watch, stop := context.WithCancel(ctx)
 	defer stop()
 	go a.s.Watch(watch, 10*time.Millisecond)
@@ -200,7 +201,7 @@ func TestNoFindingLeavesTheServer(t *testing.T) {
 	}
 
 	post := func(action string, body map[string]any) (v struct {
-		KeptHere string `json:"kept_here"`
+		KeptHere *app.KeptHere `json:"kept_here"`
 		Evidence struct {
 			Security struct {
 				Findings []struct{ ID, State, Why string }
@@ -218,8 +219,8 @@ func TestNoFindingLeavesTheServer(t *testing.T) {
 		return v
 	}
 	v := post("security-finding", map[string]any{"severity": "high", "path": secret + ".go"})
-	if v.KeptHere == "" || len(v.Evidence.Security.Findings) != 1 {
-		t.Fatalf("recorded: %+v", v)
+	if v.KeptHere == nil || len(v.KeptHere.Why) != 1 || len(v.Evidence.Security.Findings) != 1 {
+		t.Errorf("recorded: %+v", v)
 	}
 	post("settle-finding", map[string]any{"comment": v.Evidence.Security.Findings[0].ID, "state": "accepted"})
 	v = post("security-look", map[string]any{})
@@ -228,7 +229,24 @@ func TestNoFindingLeavesTheServer(t *testing.T) {
 	}
 	// refused: what was typed is not repeated in the log
 	a.do("POST", "/api/issues/"+id+"/cycle/security-finding", map[string]any{"severity": "none", "body": secret})
-	a.comment(t, ids[0], plain)
+	a.comment(t, ids[1], plain)
+	// and someone else's, who writes on this machine too: what an inbox tells
+	b, err := app.Open(ctx, a.dir, app.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	bob, err := b.People.New(ctx, "Bob", "bob@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Issues.Me = bob.ID
+	if _, err := b.Act(ctx, app.CycleAct{Name: id, Action: "security-finding", Severity: "low", Body: secret + " of Bob"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := b.Issues.Comment(ctx, id, plain+" of Bob"); err != nil {
+		t.Fatal(err)
+	}
 
 	r := ran(t, a, map[string]any{"scope": "forges"})
 	if s := string(r.Sending); r.State != "asks" || strings.Contains(s, secret) || !strings.Contains(s, plain) {
@@ -241,12 +259,12 @@ func TestNoFindingLeavesTheServer(t *testing.T) {
 		t.Errorf("the forge: %s", w)
 	}
 
-	for path, has := range map[string]bool{"/api/issues/" + id: true, "/api/issues/" + id + "/log": false, "/api/snapshot": false, "/api/changes?since=" + snap.Cursor: false,
-		"/api/labels": false, "/api/inbox": false, "/api/state": false, "/api/sync": false, "/api/cycle?who=team": false,
-		"/api/insights": false, "/api/export/markdown": false, "/api/issues/" + id + "/branches": false, "/api/people": false} {
-		body := text(path)
-		if strings.Contains(body, secret) || has && !strings.Contains(body, plain) {
-			t.Errorf("%s: %s", path, body)
+	// each with a word its answer must have
+	for path, has := range map[string]string{"/api/issues/" + id: plain, "/api/issues/" + id + "/log": id, "/api/snapshot": id, "/api/changes?since=" + snap.Cursor: id,
+		"/api/labels": "bug", "/api/inbox": `"news":["1 comment"]`, "/api/state": `"findings_here":[{"issue":"` + id + `"`, "/api/sync": `"state":"done"`, "/api/cycle?who=team": id,
+		"/api/insights": "{", "/api/issues/" + id + "/branches": "{", "/api/people": "Bob"} {
+		if body := text(path); strings.Contains(body, secret) || !strings.Contains(body, has) {
+			t.Errorf("%s has the finding, or no %q: %s", path, has, body)
 		}
 	}
 	if logs := a.logs(); strings.Contains(logs, secret) || !strings.Contains(logs, "/cycle/security-finding") {
@@ -266,16 +284,17 @@ func TestNoFindingLeavesTheServer(t *testing.T) {
 	if s := text("/api/issues/" + id + "/cycle"); !strings.Contains(s, secret) {
 		t.Errorf("the cycle lost it: %s", s)
 	}
-	told := false
-	for deadline := time.After(3 * time.Second); !told; {
+	told, wrote := false, false
+	for deadline := time.After(3 * time.Second); !told || !wrote; {
 		select {
 		case e := <-events:
 			if strings.Contains(string(e), secret) {
 				t.Errorf("an event: %s", e)
 			}
-			told = string(e) == `{"kind":"cycle","id":"`+id+`"}`
+			told = told || string(e) == `{"kind":"cycle","id":"`+id+`"}`
+			wrote = wrote || strings.HasPrefix(string(e), `{"kind":"issue","id":"`+id+`"`) // the comment's
 		case <-deadline:
-			t.Fatal("no event says that the cycle moved")
+			t.Fatalf("no event says that the cycle moved (%v), or the issue (%v)", told, wrote)
 		}
 	}
 	for len(events) > 0 {

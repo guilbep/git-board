@@ -28,7 +28,8 @@ func TestNoFindingLeavesTheClone(t *testing.T) {
 	const secret, plain = "zqsecretqz", "zqplainqz"
 	p := projectfake.New("o", 1)
 	p.AddField(projectfake.Field{ID: "F-status", Name: "Status", DataType: "SINGLE_SELECT", Choices: []projectfake.Choice{
-		{ID: "o-todo", Name: "Todo"}, {ID: "o-review", Name: "In-review"}}})
+		{ID: "o-todo", Name: "Todo"}, {ID: "o-review", Name: "In-review"},
+		{ID: "o-leak", Name: strings.ToUpper(secret[:1]) + secret[1:]}}}) // the Project could take the word
 	p.Add(projectfake.Item{Number: 1, URL: "https://github.com/o/r/issues/1", Title: "Login fails", Values: map[string]string{"Status": "Todo"}})
 	p.Add(projectfake.Item{Number: 2, URL: "https://github.com/o/r/issues/2", Title: "Export crashes", Values: map[string]string{"Status": "Todo"}})
 	was := app.GitHubAPI
@@ -54,7 +55,7 @@ func TestNoFindingLeavesTheClone(t *testing.T) {
 
 	got := ok("cycle", id, "security-finding", "--severity", "high", "--path", secret+".go", "-b", secret+": the name goes to the shell.\n\n"+secret)
 	kept := filepath.Join(s.dir, ".git", "board", "security")
-	if !strings.Contains(got, "Kept only in this clone: "+filepath.Join(kept, id+".json")+". If the clone goes, the finding goes.\n") {
+	if !strings.Contains(got, "Kept only in this clone: "+filepath.Join(kept, id+".json")+". If the clone goes, the finding goes.\nWhy: origin goes to a host that is no forge, so nobody can say who reads it; the forge gh is public, everyone can read it.\n") {
 		t.Fatalf("not said to be kept:\n%s", got)
 	}
 	at := regexp.MustCompile(`finding   (\S+)`).FindStringSubmatch(got)[1]
@@ -111,12 +112,9 @@ func TestNoFindingLeavesTheClone(t *testing.T) {
 
 	ok("sync", "--yes", "--allow-create")
 	ok("sync", "--check")
-	if len(p.Writes()) == 0 {
-		t.Error("the sync wrote nothing to the Project")
-	}
 	look("the forge", fmt.Sprintf("%+v %+v", s.gh.Writes(), s.gh.All()))
-	if w := fmt.Sprint(p.Writes()); strings.Contains(w, secret) {
-		t.Errorf("the Project has the finding: %s", w)
+	if w := fmt.Sprint(p.Writes()); strings.Contains(w, secret) || !strings.Contains(w, "#1 Status = In-review") {
+		t.Errorf("the Project has the finding, or not the issue's status: %s", w)
 	}
 	look("origin", objects(s.origin))
 
