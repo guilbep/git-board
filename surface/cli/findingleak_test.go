@@ -59,10 +59,30 @@ func TestNoFindingLeavesTheClone(t *testing.T) {
 	at := regexp.MustCompile(`finding   (\S+)`).FindStringSubmatch(got)[1]
 	ok("cycle", id, "settle-finding", "--comment", at, "--state", "accepted", "-b", secret+" is a tool of ours")
 	ok("cycle", id, "security-look", "-b", "Read "+secret)
+	// a scan's, and what the next scan says of it
+	s.git("switch", "-q", "-C", "main")
+	commitIn(t, s.dir, map[string]string{"base.go": "package a\n"})
+	s.git("switch", "-q", "-c", "feat/"+id[:7]+"-x")
+	commitIn(t, s.dir, map[string]string{"a.go": "package a\n"})
+	scan := filepath.Join(t.TempDir(), "scan.sarif")
+	if err := os.WriteFile(scan, []byte(strings.ReplaceAll(`{"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "WORD tool", "rules": [{"id": "WORD", "shortDescription": {"text": "About WORD"}}]}}, "results": [
+		{"ruleId": "WORD", "level": "error", "message": {"text": "WORD is imported"}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "a.go"}, "region": {"startLine": 1}}}]},
+		{"ruleId": "WORD", "message": {"text": "WORD"}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "/WORD/WORD.go"}}}]}]}]}`, "WORD", secret)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got = ok("cycle", id, "import-findings", scan, "--all")
+	if !strings.Contains(got, "2 new findings (1 high, 1 medium).") {
+		t.Fatalf("the import:\n%s", got)
+	}
+	ok("cycle", id, "settle-finding", "--comment", regexp.MustCompile(`finding   (\S+) high, open a\.go`).FindStringSubmatch(got)[1], "--state", "fixed", "--agent", "coder")
+	ok("cycle", id, "import-findings", scan, "--all")
+	if out, errs, code := run(t, "cycle", id, "import-findings", scan, "--commit", "main"); code == 0 || strings.Contains(out+errs, secret) {
+		t.Errorf("a refused import: %d\n%s%s", code, out, errs)
+	}
 	finding := func(when string) {
 		t.Helper()
 		out := ok("cycle", id)
-		for _, has := range []string{secret + ": the name goes", "accepted by", secret + " is a tool", "Read " + secret} {
+		for _, has := range []string{secret + ": the name goes", "accepted by", secret + " is a tool", "Read " + secret, secret + " is imported", "An agent marked this fixed, and " + secret + " tool still reports it."} {
 			if !strings.Contains(out, has) {
 				t.Errorf("%s, the cycle has no %q:\n%s", when, has, out)
 			}
@@ -144,7 +164,7 @@ func TestNoFindingLeavesTheClone(t *testing.T) {
 	if out := ok("ls", plain, "--json", "id"); !strings.Contains(out, id) {
 		t.Errorf("a search finds no comment: %s", out)
 	}
-	if out := ok("state") + ok("state", "--json"); !strings.Contains(out, "1 security finding is only in this clone") {
+	if out := ok("state") + ok("state", "--json"); !strings.Contains(out, "3 security findings are only in this clone") {
 		t.Errorf("the state does not count it:\n%s", out)
 	}
 	finding("sent")

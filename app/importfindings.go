@@ -205,7 +205,7 @@ func (b *Board) importFindings(ctx context.Context, cur CycleView, a CycleAct) (
 // head. One that the branch does not have is refused: its lines are others.
 func (b *Board) scannedRange(ctx context.Context, ev cycle.Input, given string, runs []sarif.Run) (from, commit string, err error) {
 	if ev.Head == "" || ev.Base == "" {
-		return "", "", usagef("no branch names this issue yet: push the branch that was scanned first")
+		return "", "", usagef("no branch names this issue yet, so nothing says which lines are its own")
 	}
 	want, bad := given, usagef("the commit %q is not on the issue's branch", given)
 	if given == "" {

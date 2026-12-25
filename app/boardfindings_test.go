@@ -13,15 +13,16 @@ import (
 	"github.com/guilbep/git-board/forge/fake"
 )
 
-// boardFinding is an issue whose board has a finding, an answer to it and a
-// look, as an older git-board wrote them, and a plain comment.
+// boardFinding is an issue whose board has a finding, an answer to it, what
+// a scan says of it and a look, as an older git-board wrote them, and a plain comment.
 func boardFinding(t *testing.T, b *Board) *issuesync.Issue {
 	t.Helper()
 	me := string(b.Issues.Me)
 	is := newIssue(t, b, issuesync.NewCreate(me, "Safe", "text"), issuesync.NewComment(me, "a plain one"),
 		issuesync.NewCommentMeta(me, "**Security finding, high**\n\nSECRET hole", map[string]string{"security:severity": "high"}))
 	return doIssue(t, b, is.ID,
-		issuesync.NewCommentMeta(me, "**Security finding fixed:** SECRET hole", map[string]string{"security:of": is.Comments[1].ID, "security:state": "fixed"}),
+		issuesync.NewCommentMeta(me, "**Security finding fixed:** SECRET hole", map[string]string{"security:of": is.Comments[1].ID, "security:state": "fixed", "agent:role": "coder"}),
+		issuesync.NewCommentMeta(me, "**Security finding, still reported:** SECRET hole", map[string]string{"security:of": is.Comments[1].ID, "security:still": "1", "security:tool": "SECRET"}),
 		issuesync.NewCommentMeta(me, "I read the SECRET part.", map[string]string{"security:look": "1"}))
 }
 
@@ -254,6 +255,7 @@ func TestUnpublished(t *testing.T) {
 	}{
 		"a look alone goes":                    {[]issues.Event{c("l", look, "1"), c("p")}, ""},
 		"a finding, its answer, a look":        {[]issues.Event{c("l", look, "1"), c("a", of, "f"), c("f", sev, "high"), c("p")}, "a f l"},
+		"an imported one, and still reported":  {[]issues.Event{c("f", sev, "high", sid, "x"), c("a", of, "x"), c("s", of, "x", "security:still", "1"), c("g", sev, "low", mark, "me")}, "a f s"},
 		"a published one, answered since":      {[]issues.Event{c("f", sev, "high", mark, "me", sid, "x"), c("a", of, "x"), c("l", look, "1")}, ""},
 		"one of two published":                 {[]issues.Event{c("f", sev, "high", mark, "me", sid, "x"), c("a", of, "x"), c("g", sev, "low"), c("b", of, "g"), c("l", look, "1")}, "b g l"},
 		"an answer to nothing known":           {[]issues.Event{c("a", of, "gone")}, "a"},

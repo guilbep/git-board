@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/guilbep/git-board/app"
+	"github.com/guilbep/git-board/domain/issues"
 )
 
 // beside are the actions a step takes besides the one it waits for: the
@@ -27,13 +28,17 @@ func newCycle() *cobra.Command {
 	var reopen bool
 	var js *jsonOut
 	cmd := &cobra.Command{
-		Use:   "cycle <id> [action]",
+		Use:   "cycle <id> [action] [file]",
 		Short: "Print an issue's step in the development cycle, or do one of its actions",
 		Long: `Prints the step an issue is at, what it waits for and from whom, and the
 actions open now. With an action, does it as the issue's page does, with
 the same rules, then prints the step after it.
 
 The actions: ` + strings.Join(app.CycleActions, ", ") + `.
+
+import-findings takes a file: what a scanner wrote in the SARIF format, or
+- for stdin. Each result on lines the issue changed becomes a security
+finding, kept where a typed one is.
 
 An agent names itself with --agent, its role, and --model; for a whole
 session, with GIT_BOARD_AGENT and GIT_BOARD_MODEL. The person it runs for
@@ -51,16 +56,29 @@ The development cycle is experimental, on with [experimental] features =
   git board cycle 624a resolve --comment 1a2b3c4:0
   git board cycle 624a security-finding --severity high --path app/save.go --line 42 -b "The name goes to the shell."
   git board cycle 624a settle-finding --comment 5d6e7f8:0 --state fixed
+  git board cycle 624a import-findings results.sarif
+  semgrep scan --sarif | git board cycle 624a import-findings -
   git board cycle 624a publish-findings --comment 5d6e7f8:0
   git board cycle 624a security-look --agent security -b "Read the parser and the routes."
   make ci 2>&1 | git board cycle 624a verify -F -
   git board cycle 624a check --criterion 1
   git board cycle 624a send-back -b "An empty file is lost."`,
-		Args:   cobra.RangeArgs(1, 2),
+		Args: func(cmd *cobra.Command, args []string) error {
+			if len(args) > 1 && args[1] == "import-findings" {
+				if len(args) != 3 {
+					return errors.New("import-findings takes the scan's file, or - for stdin: git board cycle <id> import-findings results.sarif")
+				}
+				return nil
+			}
+			return cobra.RangeArgs(1, 2)(cmd, args)
+		},
 		Hidden: true, // the cycle is experimental
 		ValidArgsFunction: func(_ *cobra.Command, args []string, _ string) ([]string, cobra.ShellCompDirective) {
 			if len(args) == 1 {
 				return app.CycleActions, cobra.ShellCompDirectiveNoFileComp
+			}
+			if len(args) == 2 && args[1] == "import-findings" {
+				return nil, cobra.ShellCompDirectiveDefault // a file
 			}
 			return nil, cobra.ShellCompDirectiveNoFileComp
 		},
@@ -79,6 +97,17 @@ The development cycle is experimental, on with [experimental] features =
 				}
 			} else {
 				a.Action = args[1]
+			}
+			if len(args) == 3 {
+				if text.given(cmd) {
+					return usageError{errors.New("import-findings takes no text: the scan is its third argument")}
+				}
+				var err error
+				if a.Scan, err = readScan(cmd, args[2]); err != nil {
+					return err
+				}
+			} else if f.Changed("all") {
+				return usageError{errors.New("--all goes with import-findings")}
 			}
 			if text.editor {
 				return usageError{errors.New("a text comes from -b or -F here")}
@@ -139,6 +168,9 @@ The development cycle is experimental, on with [experimental] features =
 				return js.write(cmd.OutOrStdout(), v)
 			}
 			printCycle(cmd.OutOrStdout(), v)
+			if v.Import != nil {
+				fmt.Fprintf(cmd.OutOrStdout(), "\n%s\n", strings.Join(v.Import.Says, "\n  "))
+			}
 			if a.Action == "publish-findings" {
 				fmt.Fprintln(cmd.OutOrStdout(), "Published here. The next push or sync sends it.")
 			}
@@ -165,7 +197,8 @@ The development cycle is experimental, on with [experimental] features =
 	f.BoolVar(&reopen, "reopen", false, "resolve: open the thread again")
 	f.IntVar(&criterion, "criterion", 0, "check: the criterion's number, as printed")
 	f.StringVar(&a.Why, "why", "", "signoff: the reason to sign off with something missing")
-	f.StringVar(&a.Commit, "commit", "", "review, security-look, verify, check: the commit looked at (default: the branch's head)")
+	f.StringVar(&a.Commit, "commit", "", "review, security-look, verify, check: the commit looked at (default: the branch's head); import-findings: the one scanned (default: the one the scan names, else the head)")
+	f.BoolVar(&a.All, "all", false, "import-findings: also what is on lines the issue did not change")
 	f.StringVar(&a.Branch, "branch", "", "open-pull: the issue's branch on origin")
 	f.IntVar(&a.Number, "number", 0, "edit-pull, merge, rerun-check: the pull request")
 	f.StringVar(&a.Title, "title", "", "edit-pull: its title")
@@ -200,6 +233,22 @@ func askPublish(cmd *cobra.Command, b *board, a app.CycleAct) (shown string, err
 	return p.Shown, nil
 }
 
+// readScan is the text of a scan's file, - for stdin.
+func readScan(cmd *cobra.Command, file string) (string, error) {
+	in := cmd.InOrStdin()
+	if file != "-" {
+		f, err := os.Open(file)
+		if err != nil {
+			return "", err
+		}
+		defer f.Close()
+		in = f
+	} else if isTerminal(in) {
+		return "", usageError{errors.New("- reads the scan from a pipe: semgrep scan --sarif | git board cycle <id> import-findings -")}
+	}
+	return app.ReadScan(in)
+}
+
 // wholeComments makes each short comment id (cycle's 1a2b3c4:0) whole.
 func (b *board) wholeComments(ctx context.Context, id string, refs ...*string) error {
 	if !slices.ContainsFunc(refs, func(r *string) bool { return *r != "" }) {
@@ -214,6 +263,13 @@ func (b *board) wholeComments(ctx context.Context, id string, refs ...*string) e
 		return err
 	}
 	th.Events = append(slices.Clip(th.Events), here...)
+	for _, e := range th.Events { // a finding goes by the id it had first too, which cycle prints
+		first := e.Meta["security:id"]
+		if first != "" && !e.Pulled && !slices.ContainsFunc(th.Events, func(o issues.Event) bool { return o.ID == first }) {
+			e.ID = first
+			th.Events = append(th.Events, e)
+		}
+	}
 	for _, r := range refs {
 		if *r == "" {
 			continue
@@ -229,7 +285,7 @@ func (b *board) wholeComments(ctx context.Context, id string, refs ...*string) e
 
 // actFlags are the flags an action reads: without one, they are a
 // mistake, never dropped in silence.
-var actFlags = []string{"body", "body-file", "risk", "verdict", "on", "severity", "state", "path", "line", "side", "reply-to", "comment", "reopen", "criterion", "why", "commit", "branch", "number", "title", "sha", "check"}
+var actFlags = []string{"body", "body-file", "risk", "verdict", "on", "severity", "state", "path", "line", "side", "reply-to", "comment", "reopen", "criterion", "why", "commit", "branch", "number", "title", "sha", "check", "all"}
 
 // printCycle is the step in words: where the issue is, what it waits
 // for, and what an agent needs to act on it.
@@ -356,6 +412,12 @@ func printCycle(out io.Writer, v app.CycleView) {
 				}
 			}
 			line("finding   %s %s, %s%s%s: %s", commentRef(x.ID), x.Severity, x.State, more, in, indented(x.Text))
+			if x.Found != "" {
+				line("          %s", x.Found)
+			}
+			if x.Still != "" {
+				line("          %s", x.Still)
+			}
 			if x.Here {
 				here = true
 				line("          Only in this clone. Your team does not see it.")

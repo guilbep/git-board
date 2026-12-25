@@ -114,6 +114,11 @@ func TestCommandAsksInTheTerminal(t *testing.T) {
 	if !slices.Equal(ran, []string{"cycle", string(is.ID), "publish-findings"}) {
 		t.Fatalf("ran %q", ran)
 	}
+	// and a scan's file goes to the command as typed
+	m = send(typed(send(m, key('y')), `import-findings "my scan.sarif" --all`), enter)
+	if !slices.Equal(ran, []string{"cycle", string(is.ID), "import-findings", "my scan.sarif", "--all"}) {
+		t.Fatalf("ran %q", ran)
+	}
 
 	in, person, err := os.Pipe() // a file, as the terminal is: the command reads it itself
 	if err != nil {
