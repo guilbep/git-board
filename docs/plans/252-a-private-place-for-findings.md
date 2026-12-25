@@ -112,3 +112,6 @@ The words are in `surface/cli/cycleact.go`, `SecurityStep.vue`, `cycleact.ts`, `
 
 ## Not in this plan
 - A Markdown folder and a forge project as the place, encryption, users and roles, erasing a finding everywhere.
+
+## Changed since this draft
+The ids of imported findings are now made with a random key of each clone (`.git/board/security/scan.key`, #251), so that a secret can't be guessed from them. So two machines that import the same scan no longer agree on the id, and a shared place would hold the finding twice. The place must share that key among its machines, or match imported findings another way. Settle it in step 1.
