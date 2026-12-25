@@ -630,6 +630,17 @@ func Criteria(description string, headings []string) (items, problems []string) 
 // false when it has no such box (ticked already, an item with no box: a
 // box added would be an edit, not a tick, so a version) or no such item.
 func TickCriterion(description string, headings []string, i int) (string, bool) {
+	return setBox(description, headings, i, "[ ]", "[x]")
+}
+
+// UntickCriterion is the description with criterion i's "[x]" box empty
+// again; false when it has no such box or no such item.
+func UntickCriterion(description string, headings []string, i int) (string, bool) {
+	return setBox(description, headings, i, "[x]", "[ ]")
+}
+
+// setBox is the description with criterion i's box from now to.
+func setBox(description string, headings []string, i int, from, to string) (string, bool) {
 	_, at, _ := criteria(description, headings)
 	if i < 0 || i >= len(at) {
 		return description, false
@@ -637,10 +648,10 @@ func TickCriterion(description string, headings []string, i int) (string, bool) 
 	lines := strings.Split(description, "\n")
 	l := lines[at[i]]
 	m := criteriaItem.FindStringSubmatchIndex(l)
-	if m[6] < 0 || l[m[6]:m[6]+3] != "[ ]" {
+	if m[6] < 0 || !strings.EqualFold(l[m[6]:m[6]+3], from) {
 		return description, false
 	}
-	lines[at[i]] = l[:m[6]] + "[x]" + l[m[6]+3:]
+	lines[at[i]] = l[:m[6]] + to + l[m[6]+3:]
 	return strings.Join(lines, "\n"), true
 }
 

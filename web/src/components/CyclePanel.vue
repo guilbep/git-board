@@ -9,9 +9,7 @@
     <!-- the steps are the navigation: a click shows that step's record -->
     <ol class="gb-cyc-cells" aria-label="The steps">
       <li v-for="c in steps" :key="c.id" :class="[`is-${c.state}`, { 'is-shown': c.id === shownId }]">
-        <button type="button" class="gb-cyc-cell" :aria-current="c.state === 'current' ? 'step' : undefined" :aria-pressed="c.id === shownId" @click="view(c.id)">
-          <span class="gb-cyc-n">{{ c.n }}</span> {{ c.name }}
-        </button>
+        <a class="gb-cyc-cell" :href="stepHref(id, c.id)" :aria-current="c.state === 'current' ? 'step' : undefined" @click="openStep($event, c.id)"><span class="gb-cyc-n">{{ c.n }}</span> {{ c.name }}</a>
         <span v-if="c.state !== 'ahead' && reason(cycle, c)" class="gb-hint gb-cyc-why">{{ reason(cycle, c) }}</span>
       </li>
     </ol>
@@ -39,8 +37,9 @@
         <b>{{ shown?.n }} {{ shown?.name }}</b>, read only.
         <button type="button" class="gb-linkbtn" @click="view(cycle.at)">Back to the current step</button>
       </p>
+      <p v-if="closed" data-testid="cycle-not-open">{{ closed }}</p>
       <p v-if="passed" data-testid="cycle-reason">{{ passed }}</p>
-      <p v-else-if="!acting && !held(cycle, kind) && !(kind === 6 && lastRev)">Nothing yet.</p>
+      <p v-else-if="!closed && !acting && !held(cycle, kind) && !(kind === 6 && lastRev)">Nothing yet.</p>
 
       <template v-if="kind === 1">
         <ul v-if="checks.length" class="gb-cyc-criteria" aria-label="The acceptance criteria">
@@ -54,15 +53,18 @@
       </template>
       <p v-else-if="kind === 2 && risk">{{ cap(risk) }} risk<template v-if="riskSet">, set by {{ riskSet.by }} on {{ day(riskSet.at) }}</template>.</p>
       <template v-else-if="kind === 3">
+        <h3 v-if="plan.title" class="gb-cyc-plan-title" data-testid="plan-title">{{ plan.title }}</h3>
         <p v-if="ev.plan"><code>{{ ev.plan.path }}</code> on <code>{{ ev.plan.ref }}</code><template v-if="ev.plan.status">, status {{ ev.plan.status }}</template><template v-if="ev.plan.by">, by {{ ev.plan.by }}</template>.</p>
+        <p v-if="planPr" data-testid="plan-pull">The plan is in pull request <a :href="safeHref(planPr.url)" target="_blank" rel="noopener noreferrer">{{ prLine(planPr) }}</a>, {{ planPr.reviews?.length || 'no' }} review{{ planPr.reviews?.length === 1 ? '' : 's' }}.</p>
+        <p v-if="!ev.plan && !cycle.skipped?.includes(3)" data-testid="plan-how">There is no plan file yet. Write one in <code>{{ cycle.stages.plans }}/</code>, on a branch of this issue. Its front matter names the issue and its status: <code>issue: {{ id.slice(0, 7) }}</code> and <code>status: draft</code>.</p>
         <p v-if="ev.plan_approval">Approved by {{ ev.plan_approval.by }} on {{ day(ev.plan_approval.at) }}.<template v-if="ev.plan_approval.solo"> Nobody else reviewed it: the project has one person.</template></p>
         <template v-if="ev.plan_return">
           <p data-testid="plan-return">Sent back by {{ ev.plan_return.by }} on {{ day(ev.plan_return.at) }}.<template v-if="returnMoved(cycle) !== null"> {{ returnMoved(cycle) ? 'The branch has new commits since.' : 'Nothing was committed since.' }}</template></p>
           <blockquote class="gb-cyc-quote">{{ ev.plan_return.body }}</blockquote>
         </template>
-        <details v-if="ev.plan?.html" class="gb-cyc-plan-box" :open="ev.plan.html.length < 2000">
+        <details v-if="plan.html" class="gb-cyc-plan-box" :open="plan.html.length < 2000">
           <summary>Read the plan</summary>
-          <div class="gb-cyc-plan" v-html="ev.plan.html" />
+          <div class="gb-cyc-plan" v-html="plan.html" />
         </details>
       </template>
       <template v-else-if="kind === 4">
@@ -178,9 +180,17 @@
       <div v-if="c.kind === 'press'" class="gb-cyc-actions">
         <button type="button" class="epfl-btn epfl-btn-sm" :class="c.action === 'no-criteria' || updatable ? 'epfl-btn-secondary' : 'epfl-btn-primary'" :disabled="busy" @click="act(c.action)">{{ c.label }}</button>
       </div>
-      <div v-else-if="c.kind === 'risk'" class="gb-cyc-actions" role="group" aria-label="The risk class">
-        <button v-for="k in ['low', 'normal', 'structural']" :key="k" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy" @click="act('set-risk', { risk: k })">{{ cap(k) }}</button>
-      </div>
+      <!-- each class says what it changes; the one picked shows before it is set -->
+      <form v-else-if="c.kind === 'risk'" class="gb-cyc-form" @submit.prevent="act('set-risk', { risk: picked })">
+        <fieldset class="gb-cyc-risks" :disabled="busy">
+          <legend>The risk class</legend>
+          <label v-for="k in RISKS" :key="k">
+            <input v-model="picked" type="radio" :name="`gb-risk-${id}`" :value="k" :aria-label="cap(k)" :aria-describedby="`gb-risk-${id}-${k}`" />
+            <span><b>{{ cap(k) }}</b><span :id="`gb-risk-${id}-${k}`" class="gb-hint gb-cyc-how">{{ riskLine(cycle, k) }}</span></span>
+          </label>
+        </fieldset>
+        <button type="submit" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy || !picked">{{ picked ? `Set the risk: ${picked}` : 'Set the risk' }}</button>
+      </form>
       <div v-else-if="c.kind === 'return'" class="gb-cyc-form">
         <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :aria-expanded="returning" :disabled="busy" @click="returning = !returning">Send back with a comment</button>
         <form v-if="returning" class="gb-cyc-form" aria-label="Send the plan back" @submit.prevent="act('return-plan', { body: text.trim() }).then((ok) => ok && (returning = false))">
@@ -280,7 +290,13 @@
           <div class="gb-cyc-actions">
             <button type="submit" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy || (left.length > 0 && !why.trim())">Sign off {{ ev.status }}</button>
             <button v-if="left.length && !anyway" type="button" class="gb-linkbtn" @click="anyway = true">Sign off anyway, and say why</button>
+            <button v-if="cycle.stages.in_progress[0]" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :aria-expanded="backing" :disabled="busy" @click="backing = !backing">Send back to {{ cycle.stages.in_progress[0] }}</button>
           </div>
+        </form>
+        <!-- not done: the way back, with what is missing kept on the issue -->
+        <form v-if="backing" class="gb-cyc-form" aria-label="Send the issue back" @submit.prevent="act('send-back', { body: missing.trim() })">
+          <textarea v-model="missing" class="epfl-input" rows="2" aria-label="What is missing" placeholder="The comment is kept on the issue" required />
+          <button type="submit" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy || !missing.trim()">Send back</button>
         </form>
       </div>
     </template>
@@ -299,14 +315,15 @@ import { checksEvent, proofAt, proofChecks, suiteChecks, unproven } from '@/chec
 import { onLive } from '@/live';
 import type { Cycle, CycleActBody } from '@/api/cycletypes';
 import type { IssueEvent } from '@/api/types';
-import { cells, controls, criteria, criteriaHow as criteriaHowOf, failed, forgeName, held, kindAt, lastReview, reviewLine, needsUpdate, noteStep, planToDeliver, prLine, ranAtHead, reason, returnMoved, riskBy, short, testRule, verifyLeft } from '@/cycleact';
+import { RISKS, cells, controls, criteria, criteriaHow as criteriaHowOf, failed, forgeName, held, kindAt, lastReview, reviewLine, needsUpdate, noteStep, notOpen, planParts, planPull, planToDeliver, prLine, ranAtHead, reason, returnMoved, riskBy, riskLine, short, stepHref, testRule, verifyLeft } from '@/cycleact';
 import { STEPS, kindOf, linesLabel, listOf } from '@/cycle';
 import { safeHref } from '@/links';
 import GbIcon from '@/components/GbIcon.vue';
 import ChangesView from '@/components/ChangesView.vue';
 
-const props = defineProps<{ id: string; cycle: Cycle; events?: IssueEvent[] }>();
-const emit = defineEmits<{ changed: [cycle: Cycle]; reload: [] }>();
+// step: the step the page's address names (?step=), '' for the issue's own
+const props = defineProps<{ id: string; cycle: Cycle; events?: IssueEvent[]; step?: string }>();
+const emit = defineEmits<{ changed: [cycle: Cycle]; reload: []; step: [id: string] }>();
 
 const ev = computed(() => props.cycle.evidence);
 const steps = computed(() => cells(props.cycle));
@@ -319,14 +336,28 @@ const pr = computed(() => ev.value.pr ?? null);
 const envs = computed(() => props.cycle.environments ?? []);
 // the step shown below the bar: the issue's own unless another is picked.
 // Only the issue's own step offers its actions.
-const viewing = ref('');
-watch([() => props.id, () => props.cycle.at], () => (viewing.value = ''));
+const known = (id = '') => (id !== props.cycle.at && steps.value.some((c) => c.id === id) ? id : '');
+const viewing = ref(known(props.step));
+watch([() => props.id, () => props.cycle.at], () => view(''));
+watch(() => props.step, (s) => (viewing.value = known(s)));
 const shownId = computed(() => viewing.value || props.cycle.at);
 const shown = computed(() => steps.value.find((c) => c.id === shownId.value));
 const acting = computed(() => shownId.value === props.cycle.at);
 const kind = computed(() => kindAt(props.cycle, shownId.value));
 const passed = computed(() => (shown.value ? reason(props.cycle, shown.value) : ''));
-const view = (id: string) => (viewing.value = id === props.cycle.at ? '' : id);
+function view(id: string) {
+  viewing.value = known(id);
+  if (viewing.value !== (props.step ?? '')) emit('step', viewing.value); // the address follows
+}
+// a plain click shows the step here; any other (middle, Ctrl, Shift) is the browser's, on the link
+function openStep(e: MouseEvent, id: string) {
+  if (e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  view(id);
+}
+const closed = computed(() => (shown.value ? notOpen(props.cycle, shown.value, waits.value) : ''));
+const plan = computed(() => planParts(ev.value.plan?.html));
+const planPr = computed(() => planPull(props.cycle));
 // the commit of the Code record whose changes show, '' for none
 const shownCommit = ref('');
 // a line comment's file and line, from the conversation: the Review record opens on it
@@ -371,6 +402,9 @@ const anyway = ref(false);
 const reviewState = ref<'APPROVE' | 'REQUEST_CHANGES' | 'COMMENT'>('APPROVE');
 const editing = ref(false);
 const returning = ref(false);
+const picked = ref(''); // the risk class picked, not set yet
+const backing = ref(false);
+const missing = ref('');
 const prTitle = ref('');
 const prBody = ref('');
 // the base moved past the branch: Update the branch is the main action, Merge is not
@@ -473,13 +507,18 @@ function startEdit() {
 .gb-cyc { display: grid; gap: var(--space-2); margin: 0 0 var(--space-4); padding: var(--space-3); border: var(--border-w) solid var(--border-subtle); border-radius: var(--radius); font-size: var(--fs-sm); }
 .gb-cyc p { margin: 0; }
 .gb-cyc-cells { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
-.gb-cyc-cell { padding: 0 var(--space-2); border: var(--border-w) solid var(--border-subtle); border-radius: var(--radius); background: none; color: var(--fg-subtle); font: inherit; cursor: pointer; }
+.gb-cyc-cell { padding: 0 var(--space-2); border: var(--border-w) solid var(--border-subtle); border-radius: var(--radius); background: none; color: var(--fg-subtle); font: inherit; text-decoration: none; cursor: pointer; }
 .gb-cyc-cells .is-done .gb-cyc-cell { color: var(--fg-muted); background: var(--bg-subtle); }
 .gb-cyc-cells .is-current .gb-cyc-cell { color: var(--fg); font-weight: var(--w-bold); border-color: var(--fg); }
 .gb-cyc-cells .is-skipped .gb-cyc-cell { text-decoration: line-through; }
 .gb-cyc-cells .is-shown .gb-cyc-cell { box-shadow: inset 0 -2px 0 var(--fg); }
 .gb-cyc-why { margin-left: var(--space-1); }
 .gb-cyc-record { display: grid; gap: var(--space-2); padding-top: var(--space-2); border-top: var(--border-w) solid var(--border-subtle); }
+.gb-cyc-plan-title { margin: 0; font-size: var(--fs-lg); }
+.gb-cyc-risks { display: grid; gap: var(--space-2); min-width: 0; margin: 0; padding: 0; border: 0; }
+.gb-cyc-risks legend { padding: 0; }
+.gb-cyc-risks label { display: flex; align-items: flex-start; gap: var(--space-2); cursor: pointer; }
+.gb-cyc-form .gb-cyc-risks input { flex: none; width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--primary); }
 .gb-cyc-plan-box summary { cursor: pointer; }
 .gb-cyc-quote { margin: 0; padding-left: var(--space-2); border-left: var(--border-w) solid var(--border-subtle); white-space: pre-wrap; }
 .gb-cyc-n { font-variant-numeric: tabular-nums; }

@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/guilbep/git-board/domain/issues"
+	"github.com/guilbep/git-board/domain/people"
 )
 
 func TestMatchTest(t *testing.T) {
@@ -67,5 +68,29 @@ func TestStructuralFilesNote(t *testing.T) {
 				t.Errorf("step %d: the flag holds nothing back", c.Step)
 			}
 		})
+	}
+}
+
+// A send back by who may sign off drops the evidence from before it, a
+// sign-off of an earlier status too. By someone else it drops nothing.
+func TestGatherSentBack(t *testing.T) {
+	t.Parallel()
+	ann, bob := people.Who{Login: "ann"}, people.Who{Login: "bob"}
+	say := func(p people.Who, k, v string) issues.Event {
+		return issues.Event{Kind: "comment", Author: p, Meta: map[string]string{k: v}}
+	}
+	stages := Config{Signoffs: map[string]string{"tests-metier": "pm"}}.Stages(co2Options)
+	for by, want := range map[people.Who]int{bob: 1, ann: 2} {
+		th := issues.Thread{Issue: issues.Issue{ID: "abcdef1234", Labels: []string{"status:in-progress", "pm:bob"}}, Events: []issues.Event{
+			{Kind: "created"}, say(ann, "signoff:status", "qa"), say(ann, "verify:run", "1"), say(ann, "verify:criterion", "0"),
+			say(by, "verify:return", "tests-metier"),
+			say(ann, "signoff:status", "qa"), say(ann, "verify:run", "1"), say(ann, "verify:criterion", "0")}}
+		in, err := Gather(th, Sources{Stages: stages, Base: "dev", Repo: fakeRepo{}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(in.Signoffs) != want || len(in.Runs) != want || len(in.Checks) != want {
+			t.Errorf("by %s: %d sign-offs, %d runs, %d checks, want %d of each", by.Login, len(in.Signoffs), len(in.Runs), len(in.Checks), want)
+		}
 	}
 }

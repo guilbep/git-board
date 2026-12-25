@@ -6,7 +6,8 @@ import { begin, routeName } from '@/interaction';
 // index.html, and a deep link needs no server route.
 const router = createRouter({
   // a part of a page (#/page#part), else the top
-  scrollBehavior: (to) => (to.hash ? { el: to.hash } : { left: 0, top: 0 }),
+  // a step of the same issue (?step=) stays where the reader is
+  scrollBehavior: (to, from) => (to.path === from.path && to.query.step !== from.query.step ? false : to.hash ? { el: to.hash } : { left: 0, top: 0 }),
   routes,
   history: createWebHashHistory(),
 });

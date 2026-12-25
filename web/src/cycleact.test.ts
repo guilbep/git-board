@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cells, controls, criteria, criteriaHint, failed, planToDeliver, reviewLine, forgeName, held, kindAt, lastReview, needsUpdate, noteStep, prLine, ranAtHead, reason, returnMoved, riskBy, testRule, verifyLeft } from './cycleact.ts';
+import { cells, controls, criteria, criteriaHint, failed, planToDeliver, reviewLine, forgeName, held, kindAt, lastReview, needsUpdate, noteStep, notOpen, planParts, planPull, prLine, ranAtHead, reason, returnMoved, riskBy, riskLine, stepHref, testRule, verifyLeft } from './cycleact.ts';
 import type { Cycle, GatePR } from './api/cycletypes.ts';
 
 const stages = { ready: 'ready', in_progress: ['in-progress'], in_review: ['in-review'], validation: ['qa'], closing: 'done', criteria: ['Done when'], kinds: {}, guessed: false };
@@ -194,4 +194,42 @@ test('the last review in one sentence, a space before the commits after it', () 
   assert.equal(reviewLine(r, 'today'), 'Approved by ann on today at f3ad3a2. 1 commit came after.');
   assert.equal(reviewLine({ ...r, after: 2, state: 'REQUEST_CHANGES' }, 'today'), 'Changes requested by ann on today at f3ad3a2. 2 commits came after.');
   assert.equal(reviewLine({ ...r, after: 0, commit: undefined } as never, 'today'), 'Approved by ann on today.');
+});
+
+test('a step has an address, and a later one says why it is not open', () => {
+  assert.equal(stepHref('abc', 'plan'), '#/issues/abc?step=plan');
+  const c = cycle({ step: 2, at: 'risk', name: 'Risk' });
+  const [intent, risk, plan] = cells(c);
+  assert.equal(notOpen(c, plan!, 'Anyone to set the risk class.'), 'Not open yet: the issue is at Risk. Anyone to set the risk class.');
+  assert.equal(notOpen(c, risk!, 'x'), '');
+  assert.equal(notOpen(c, intent!, 'x'), '');
+});
+
+test('each risk class says what it skips, who approves the plan and who reviews', () => {
+  const c = cycle({});
+  assert.equal(riskLine(c, 'low'), 'Skips the Plan step: nobody approves a plan. One review.');
+  assert.equal(riskLine(c, 'normal'), 'Skips nothing. Anyone approves the plan here. One review.');
+  assert.equal(riskLine(c, 'structural'), 'Skips nothing. The plan is approved on its pull request, or here when the project has one person. Needs an independent review: another person, or another agent.');
+  assert.match(riskLine(cycle({ stages: { ...stages, roles: { plan: 'lead-dev' } } }), 'normal'), /The lead-dev role approves the plan here/);
+  const short = { ...stages, steps: [{ id: 'risk', kind: 'risk', name: 'Risk' }, { id: 'code', kind: 'code', name: 'Code' }] };
+  assert.equal(riskLine(cycle({ stages: short }), 'normal'), 'This project has no Plan step.');
+});
+
+test('the pull request that holds the plan: the plan branch’s, or the issue branch’s, with plans-in-pr', () => {
+  const st = { ...stages, plans_in_pr: true };
+  const pr = { number: 7 } as GatePR;
+  const plan_pr = { number: 8 } as GatePR;
+  const ev = { branch: 'feat/x', plan_branch: 'plan/x', pr, plan_pr };
+  const at = (ref: string, s = st) => planPull(cycle({ stages: s, evidence: { ...ev, plan: { path: 'p.md', ref } } }))?.number;
+  assert.equal(at('origin/feat/x'), 7);
+  assert.equal(at('plan/x'), 8);
+  assert.equal(at('origin/main'), undefined); // on the base: no pull request holds it
+  assert.equal(at('feat/x', { ...st, plans_in_pr: false }), undefined);
+  assert.equal(planPull(cycle({ stages: st, evidence: ev })), null);
+});
+
+test('the plan’s title is its first heading, shown once', () => {
+  assert.deepEqual(planParts('<h1 id="a">Save &amp; <code>load</code> &amp;lt;</h1>\n<p>Text</p>'), { title: 'Save & load &lt;', html: '<p>Text</p>' });
+  assert.deepEqual(planParts('<p>Text</p><h1>Later</h1>'), { title: '', html: '<p>Text</p><h1>Later</h1>' });
+  assert.deepEqual(planParts(undefined), { title: '', html: '' });
 });

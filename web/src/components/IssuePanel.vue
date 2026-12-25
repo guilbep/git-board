@@ -139,7 +139,7 @@
           <HistoryView v-if="reading.tab === 'history'" :thread="thread" :fields="fields" :cycle="cycle" />
           <template v-else>
             <!-- the cycle (experimental): the step, its gate and its controls -->
-            <CyclePanel v-if="cycle" ref="cyclePanel" :id="thread.id" :cycle="cycle" :events="thread.events" @changed="cycleChanged" @reload="reload" />
+            <CyclePanel v-if="cycle" ref="cyclePanel" :id="thread.id" :cycle="cycle" :events="thread.events" :step="step" @step="setStep" @changed="cycleChanged" @reload="reload" />
             <CommentCard v-if="created" :data-event="created.id" :event="created" :forges="thread.forges" :mine="created.author.id === meId" :save="edit" :role="roleOf(fields, created.author.login)" :hint="criteriaHint(cycle)" plain @ref="onRef" />
             <ol class="gb-tl" aria-label="Conversation">
               <template v-for="e in rest" :key="e.id">
@@ -212,7 +212,7 @@ import { steps } from '@/replay';
 import GbIcon from '@/components/GbIcon.vue';
 import GbDialog from '@/components/GbDialog.vue';
 import { deleteIssue, message } from '@/api';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import IssueComposer from '@/components/IssueComposer.vue';
 import ForgeIcons from '@/components/ForgeIcons.vue';
 import GbPopover from '@/components/GbPopover.vue';
@@ -282,6 +282,16 @@ watch(reading, saveReading, { deep: true });
 const cycle = ref<Cycle | null>(null);
 // the panel: a line comment's path:line opens its file's diff there
 const cyclePanel = ref<InstanceType<typeof CyclePanel> | null>(null);
+// the step in the address (#/issues/<id>?step=plan), on the issue's own
+// page; beside a board the address is the board's
+const router = useRouter();
+const route = useRoute();
+const step = computed(() => (props.page ? String(route.query.step ?? '') : ''));
+function setStep(id: string) {
+  if (!props.page) return;
+  const { step: _, ...query } = route.query;
+  void router.replace({ query: id ? { ...query, step: id } : query });
+}
 watch(
   () => [cycleOn.value, thread.value?.version] as const,
   async ([want, version]) => {
@@ -352,7 +362,6 @@ async function fieldsChanged() {
 }
 
 // Delete, from the menu: asked first, in a dialog that names each forge copy
-const router = useRouter();
 const deleting = ref(false);
 const deleteBusy = ref(false);
 const deleteError = ref('');

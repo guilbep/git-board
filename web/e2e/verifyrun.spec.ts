@@ -136,3 +136,46 @@ test('at Code, Mark the plan delivered commits its status on the issue’s branc
   expect(git(['rev-parse', 'refs/heads/main'])).toBe(main);
   expect(errs).toEqual([]);
 });
+
+test('Send back to in-progress from Verify, with what is missing kept on the issue', async ({ page, request }) => {
+  const errs = errors(page);
+  const { id } = await mergedAtVerify(request, 'E2E send back', '- [ ] it saves\n');
+  await page.goto(`/#/issues/${id}`);
+  const panel = page.getByRole('region', { name: 'The cycle' });
+  await panel.getByRole('button', { name: 'Send back to in-progress' }).click();
+  const form = panel.getByRole('form', { name: 'Send the issue back' });
+  await expect(form.getByRole('button', { name: 'Send back' })).toBeDisabled();
+  await form.getByLabel('What is missing').fill('An empty file is lost.');
+  await form.getByRole('button', { name: 'Send back' }).click();
+  // the branch has no test file, so in-progress is the Tests step
+  await expect(panel.getByText(/Step 4 · Tests/)).toBeVisible();
+  await expect(page.getByText('An empty file is lost.')).toBeVisible();
+  const th = (await (await request.get(`/api/issues/${id}`)).json()) as { labels: string[] };
+  expect(th.labels).toContain('status:in-progress');
+  expect(errs).toEqual([]);
+});
+
+// here, not in cycle.spec.ts: that board has plans-in-pr = false
+test('the Plan record: its title, and the pull request that holds it with its reviews', async ({ page, request }) => {
+  const errs = errors(page);
+  await identity(request);
+  const made = await issue(request, 'E2E plan pull', ['status=ready']);
+  const short = made.id.slice(0, 7);
+  const branch = `feat/${short}-planpr`;
+  const index = { ...env, GIT_INDEX_FILE: join(tmpdir(), `e2e-index-planpr-${short}`) };
+  const idx = (args: string[]) => execFileSync('git', args, { cwd: join(process.env.E2E_DIR ?? '', 'verify'), env: index }).toString().trim();
+  idx(['read-tree', 'refs/remotes/origin/main']);
+  idx(['update-index', '--add', '--cacheinfo', `100644,${git(['hash-object', '-w', '--stdin'], `---\nissue: ${short}\nstatus: draft\n---\n# Save & load\n\nOne call.\n`)},docs/src/implementation-plans/${short}.md`]);
+  const head = git(['commit-tree', idx(['write-tree']), '-p', 'refs/remotes/origin/main', '-m', 'a plan']);
+  git(['update-ref', `refs/heads/${branch}`, head]);
+  git(['update-ref', `refs/remotes/origin/${branch}`, head]);
+  await act(request, made.id, 'open-pull', { branch });
+
+  await page.goto(`/#/issues/${made.id}?step=plan`);
+  const plan = page.getByRole('region', { name: 'The cycle' }).getByRole('group', { name: 'Plan: the record' });
+  await expect(plan.getByTestId('plan-title')).toHaveText('Save & load');
+  await expect(plan.getByText('Save & load')).toHaveCount(1);
+  await expect(plan.getByText('One call.')).toBeVisible();
+  await expect(plan.getByTestId('plan-pull')).toHaveText(/^The plan is in pull request #\d+ open, no reviews\.$/);
+  expect(errs).toEqual([]);
+});

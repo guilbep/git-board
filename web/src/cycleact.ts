@@ -154,6 +154,47 @@ export function reason(c: Cycle, cell: Cell): string {
   return '';
 }
 
+// stepHref is a step's address: the issue's page, opened on that step.
+export const stepHref = (id: string, step: string): string => `#/issues/${encodeURIComponent(id)}?step=${encodeURIComponent(step)}`;
+
+// notOpen says why a step ahead is not open yet: the step the issue is at,
+// and what that one waits for (the panel's own sentence). '' for a step
+// reached.
+export const notOpen = (c: Cycle, cell: Cell, waits: string): string => (cell.state === 'ahead' ? `Not open yet: the issue is at ${c.name}. ${waits}` : '');
+
+// RISKS are the classes, each with what it changes in the cycle
+// (domain/cycle's rules): what it skips, who approves the plan, who
+// reviews. A project whose steps have no Plan skips and approves nothing.
+export const RISKS = ['low', 'normal', 'structural'] as const;
+export function riskLine(c: Cycle, risk: (typeof RISKS)[number]): string {
+  const has = (k: number) => listOf(c.stages).some((s) => kindOf(s) === k);
+  const who = c.stages.roles?.plan ? `The ${c.stages.roles.plan} role` : 'Anyone';
+  const plan = { low: 'Skips the Plan step: nobody approves a plan.', normal: `Skips nothing. ${who} approves the plan here.`, structural: 'Skips nothing. The plan is approved on its pull request, or here when the project has one person.' }[risk];
+  const review = risk === 'structural' ? 'Needs an independent review: another person, or another agent.' : 'One review.';
+  return [has(3) ? plan : 'This project has no Plan step.', ...(has(6) ? [review] : [])].join(' ');
+}
+
+// planPull is the pull request that holds the plan, with plans-in-pr: the
+// plan branch's, or the issue branch's when the plan was read there. null
+// for a plan on the base, or with no pull request yet.
+export function planPull(c: Cycle): GatePR | null {
+  const ev = c.evidence;
+  const p = ev.plan;
+  if (!c.stages.plans_in_pr || !p) return null;
+  const on = (b?: string) => !!b && (p.ref === b || p.ref === `origin/${b}`);
+  return (on(ev.plan_branch) ? ev.plan_pr : on(ev.branch) ? ev.pr : null) ?? null;
+}
+
+// planParts splits the plan's rendered text: its first heading, as plain
+// text, is the title, and the rest is the text below. No heading at the
+// top is no title.
+export function planParts(html = ''): { title: string; html: string } {
+  const m = /^\s*<h1[^>]*>([\s\S]*?)<\/h1>\s*/.exec(html);
+  if (!m) return { title: '', html };
+  const plain: Record<string, string> = { '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#34;': '"', '&#39;': "'", '&amp;': '&' };
+  return { title: m[1]!.replace(/<[^>]+>/g, '').replace(/&(?:lt|gt|quot|#34|#39|amp);/g, (e) => plain[e]!).trim(), html: html.slice(m[0].length) };
+}
+
 // held says the view holds something for the step of this kind: else its
 // record reads "Nothing yet".
 export function held(c: Cycle, k: number): boolean {

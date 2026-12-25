@@ -29,7 +29,7 @@ import (
 // CycleActions are the actions, as route 50 names them.
 var CycleActions = []string{
 	"no-criteria", "spec-verdict", "set-risk", "move-ready", "approve-plan", "return-plan", "start",
-	"ready-for-review", "review", "resolve", "to-validation", "verify", "check", "signoff",
+	"ready-for-review", "review", "resolve", "to-validation", "verify", "check", "signoff", "send-back",
 	"open-pull", "edit-pull", "merge", "refresh", "update-branch", "push-branch", "deliver-plan", "rerun-check",
 }
 
@@ -43,7 +43,7 @@ type CycleAct struct {
 	Risk     string // set-risk: low, normal or structural
 	Verdict  string // spec-verdict: approve or request-changes
 	On       string // spec-verdict: the description's version, body@v<n>
-	Body     string // spec-verdict, review, return-plan: the comment; edit-pull: the PR's description
+	Body     string // spec-verdict, review, return-plan, send-back: the comment; edit-pull: the PR's description
 	Output   string // verify: a run's output
 	Commit   string // verify, check, review: the commit (the evidence's head by default)
 	Index    *int   // check: the criterion, from 0
@@ -305,6 +305,23 @@ func (b *Board) gateAct(ctx context.Context, cur CycleView, a CycleAct) error {
 		if i >= 0 && i+1 < len(stages.Validation) {
 			status = stages.Validation[i+1]
 		}
+	case "send-back":
+		// the way out of a failed sign-off: who may sign off sends the issue
+		// back, with what is missing, and the work starts again
+		if err := waitsFor("signoff", ev.People["signoff:"+ev.Status], me); err != nil {
+			return err
+		}
+		if !atVerify {
+			return usagef("not at Verify")
+		}
+		if status = first(stages.InProgress); status == "" {
+			return usagef("no status to move to: [cycle] names none")
+		}
+		why := strings.TrimSpace(a.Body)
+		if why == "" {
+			return usagef("sending the issue back needs a comment")
+		}
+		body, meta["verify:return"] = "Sent back to "+status+"\n\n"+why, ev.Status
 	}
 	if (a.Action == "verify" || a.Action == "check") && commit != "" {
 		meta["verify:commit"] = commit
@@ -314,15 +331,24 @@ func (b *Board) gateAct(ctx context.Context, cur CycleView, a CycleAct) error {
 			return err
 		}
 	}
-	// a check ticks its box in the description too: a tick, not a version
-	if a.Action == "check" {
+	// a check ticks its box in the description too, and a send back empties
+	// those that were checked: a tick, not a version
+	if a.Action == "check" || a.Action == "send-back" && len(ev.Checks) > 0 {
 		th, err := b.Issues.Show(ctx, id)
 		if err != nil {
 			return err
 		}
 		if d := th.Events[0]; d.Kind == "created" {
-			if ticked, ok := cycle.TickCriterion(d.Body, stages.Criteria, *a.Index); ok {
-				if err := b.Issues.EditText(ctx, id, kernel.OpID(d.ID), ticked, d.Body); err != nil {
+			text := d.Body
+			if a.Action == "check" {
+				text, _ = cycle.TickCriterion(text, stages.Criteria, *a.Index)
+			} else {
+				for _, c := range ev.Checks {
+					text, _ = cycle.UntickCriterion(text, stages.Criteria, c.Index)
+				}
+			}
+			if text != d.Body {
+				if err := b.Issues.EditText(ctx, id, kernel.OpID(d.ID), text, d.Body); err != nil {
 					return err
 				}
 			}

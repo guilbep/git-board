@@ -50,20 +50,20 @@ test('the step bar shows each step’s record: the plan before its step, a past 
   await page.goto(`/#/issues/${made.id}`);
   const panel = page.getByRole('region', { name: 'The cycle' });
   await expect(panel.getByText('Step 2 · Risk')).toBeVisible();
-  await expect(panel.getByRole('button', { name: /^2 Risk$/ })).toHaveAttribute('aria-current', 'step');
+  await expect(panel.getByRole('link', { name: /^2 Risk$/ })).toHaveAttribute('aria-current', 'step');
   // the plan's text, readable at Risk. Another step offers no action.
-  await panel.getByRole('button', { name: /^3 Plan$/ }).click();
+  await panel.getByRole('link', { name: /^3 Plan$/ }).click();
   const plan = panel.getByRole('group', { name: 'Plan: the record' });
   await expect(plan.getByText('Read every step.')).toBeVisible();
-  await expect(panel.getByRole('button', { name: 'Low' })).toHaveCount(0);
+  await expect(panel.getByRole('radio', { name: 'Low' })).toHaveCount(0);
   await plan.getByRole('button', { name: 'Back to the current step' }).click();
-  await expect(panel.getByRole('button', { name: 'Low' })).toBeVisible();
+  await expect(panel.getByRole('radio', { name: 'Low' })).toBeVisible();
   // a past step: its record, read only. A click on the current step gives the actions back.
-  await panel.getByRole('button', { name: /^1 Intent$/ }).click();
+  await panel.getByRole('link', { name: /^1 Intent$/ }).click();
   await expect(panel.getByRole('group', { name: 'Intent: the record' }).getByText('it reads')).toBeVisible();
-  await expect(panel.getByRole('button', { name: 'Low' })).toHaveCount(0);
-  await panel.getByRole('button', { name: /^2 Risk$/ }).click();
-  await expect(panel.getByRole('button', { name: 'Low' })).toBeVisible();
+  await expect(panel.getByRole('radio', { name: 'Low' })).toHaveCount(0);
+  await panel.getByRole('link', { name: /^2 Risk$/ }).click();
+  await expect(panel.getByRole('radio', { name: 'Low' })).toBeVisible();
   expect(errs).toEqual([]);
 });
 
@@ -105,7 +105,8 @@ test('the issue page walks the cycle: no criteria, the risk, the start', async (
   await panel.getByRole('button', { name: 'Accept without criteria' }).click();
   await expect(panel.getByText('Step 2 · Risk')).toBeVisible();
   await expect(page.getByText('Accepted without acceptance criteria')).toBeVisible();
-  await panel.getByRole('button', { name: 'Low' }).click();
+  await panel.getByRole('radio', { name: 'Low' }).check();
+  await panel.getByRole('button', { name: 'Set the risk: low' }).click();
   await expect(panel.getByText(/Step 3 · Plan/)).toBeVisible();
   await panel.getByRole('button', { name: 'Start: move to in-progress' }).click();
   await expect(panel.getByText(/Step 4 · Tests/)).toBeVisible();
@@ -207,5 +208,43 @@ test('the Work page’s Review and Sign off land on working controls', async ({ 
     const back = await request.put('/api/config', { data: { text: before.text }, headers: { 'If-Match': `"${now.version}"` } });
     expect(back.ok(), await back.text()).toBeTruthy();
   }
+  expect(errs).toEqual([]);
+});
+
+test('a step has an address: the link opens it, a later step says why it is closed', async ({ page, request, context }) => {
+  const errs = errors(page);
+  await identity(request);
+  const made = await issue(request, 'E2E step address', ['status=ready']);
+  expect((await request.patch(`/api/issues/${made.id}`, { data: { body: '- [ ] it reads\n' } })).ok()).toBeTruthy();
+  await page.goto(`/#/issues/${made.id}?step=verify`);
+  const panel = page.getByRole('region', { name: 'The cycle' });
+  await expect(panel.getByRole('group', { name: 'Verify: the record' })).toBeVisible();
+  await expect(panel.getByTestId('cycle-not-open')).toHaveText('Not open yet: the issue is at Risk. Anyone to set the risk class.');
+  // a click moves the address with the record; back to the current step clears it
+  await panel.getByRole('link', { name: /^3 Plan$/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/issues/${made.id}\\?step=plan$`));
+  // no plan file: where one goes, and what its front matter names
+  await expect(panel.getByTestId('plan-how')).toContainText(`issue: ${made.id.slice(0, 7)}`);
+  await expect(panel.getByTestId('plan-how')).toContainText('docs/src/implementation-plans/');
+  await panel.getByRole('button', { name: 'Back to the current step' }).click();
+  await expect(page).toHaveURL(new RegExp(`/issues/${made.id}$`));
+  // a middle click is the browser's: a new tab on that step, this one unmoved
+  const [tab] = await Promise.all([context.waitForEvent('page'), panel.getByRole('link', { name: /^1 Intent$/ }).click({ button: 'middle' })]);
+  await expect(tab.getByRole('group', { name: 'Intent: the record' })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/issues/${made.id}$`));
+  await tab.close();
+  // a step no project has opens the current one
+  await page.goto(`/#/issues/${made.id}?step=nope`);
+  await expect(panel.getByRole('radio', { name: 'Low' })).toBeVisible();
+  // each class says what it changes, and the one picked shows before it is set
+  await expect(panel.getByRole('group', { name: 'The risk class' })).toContainText('Skips the Plan step: nobody approves a plan. One review.');
+  await expect(panel.getByRole('button', { name: 'Set the risk' })).toBeDisabled();
+  // on a phone too, the words are beside a small button, not pushed out by it
+  await page.setViewportSize({ width: 390, height: 800 });
+  expect((await panel.getByRole('radio', { name: 'Low' }).boundingBox())!.width).toBeLessThan(30);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  await panel.getByRole('radio', { name: 'Structural' }).check();
+  await expect(panel.getByRole('button', { name: 'Set the risk: structural' })).toBeEnabled();
+  await expect(panel.getByText('Step 2 · Risk')).toBeVisible();
   expect(errs).toEqual([]);
 });
