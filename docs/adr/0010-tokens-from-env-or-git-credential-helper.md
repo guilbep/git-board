@@ -63,6 +63,11 @@ sure that only this machine's own pages can.
   page of another site cannot send JSON without a CORS preflight, which
   fails. An upload needs the page's `X-Git-Board-Upload` header instead.
 - A client without an `Origin` (curl, a script) is the user's own.
+- For the security findings kept in the clone
+  ([ADR 0025](0025-security-findings-stay-in-the-clone.md)), a request with
+  a `Forwarded`, `X-Forwarded-For` or `X-Real-Ip` header came through a
+  proxy, and counts as another machine's. A tunnel or a proxy that adds no
+  header is not seen: its requests count as this machine's.
 - Who writes is `board.me`, the clone's own setting
   ([ADR 0011](0011-shared-settings-in-git-board-toml.md)).
 

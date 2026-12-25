@@ -509,6 +509,7 @@ git board cycle a1b2c3d resolve --comment 1a2b3c4:0
 git board cycle a1b2c3d security-finding --severity high --path app/save.go --line 42 -b "The name goes to the shell."
 git board cycle a1b2c3d settle-finding --comment 5d6e7f8:0 --state fixed
 git board cycle a1b2c3d security-look --agent security -b "Read the parser and the routes."
+git board cycle a1b2c3d publish-findings       # a person, in a terminal
 make ci 2>&1 | git board cycle a1b2c3d verify -F -
 git board cycle a1b2c3d send-back -b "An empty file is lost."
 ```
@@ -523,6 +524,22 @@ your signing key, and `--write` saves them. `git board cycle signers` lists
 whose results count, and adds or removes one.
 `git board cycle --help` lists the actions and the flags
 each one reads. The development cycle must be on.
+
+**Security findings.** When others than your team can read the board, a
+finding stays in this clone, and the command says so:
+
+```text
+Kept only in this clone, because origin is public. If the clone is deleted, the finding is lost.
+  /work/app/.git/board/security/a1b2….json
+```
+
+`publish-findings` prints the whole text of the issue's findings, says when
+one is not fixed yet, and asks you to type `publish`. `--comment <id>` takes
+one of them. There is no `--yes`: it needs a terminal, and refuses an agent.
+The next push or sync sends them. `git board state` counts the findings that
+are only in this clone, and `git board show` says it on the issue.
+[Where a finding is kept](configuration.md#the-security-step) also says what
+this does not protect.
 
 **Agents.** An agent names itself with `--agent <role>` and
 `--model <model>`, or for a whole session:
@@ -714,6 +731,10 @@ can read it there, and how much, then ask:
 - After a yes, only what was shown goes to the forges and the Project. A
   change made since waits, and the end of the run says so. The git push at the
   end is not held back: it sends the whole board, with any change made since.
+- A security finding in the board that nobody published does not go to a
+  forge that is not private, even with `--yes`. The run says "1 security
+  finding in the board waits". `git board cycle <issue> publish-findings`
+  lets it go. The git push at the end sends it, and says so.
 - A forge that can't be read is named in the summary, and again at the end.
 - A board kept outside plain git can't be looked at first: it asks "git-board
   can't list what this sends. Send anyway?". It asks each time, so a script

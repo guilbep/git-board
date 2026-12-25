@@ -1,7 +1,7 @@
 # The decisions
 
 git-board keeps a team's issues in the team's own repository, and shows
-them on the forges the team uses. Ten decisions make it what it is. Read
+them on the forges the team uses. Eleven decisions make it what it is. Read
 them in this order.
 
 [ADR 0003: The board is the team's](0003-own-core-instead-of-git-bug.md).
@@ -57,6 +57,10 @@ Requests, git, forges and a page's acts are traced to Tempo, and every
 reply says its cost. The page keeps the whole board, filters it itself,
 and hears what changed; the server builds the issues once while the
 board stays. Vue runs on plain Vite, without Quasar.
+
+[ADR 0025: A security finding stays in the clone](0025-security-findings-stay-in-the-clone.md).
+When others than the team can read the board, a finding is kept in a file
+of the clone, not in the board. A person reads it, then publishes it.
 
 Merged and kept as stubs: 0005, 0012, 0020 and 0021 into 0006, 0007 into
 0004 and 0008, 0009, 0015 and 0016 into 0002, 0013 into 0010, 0017 into

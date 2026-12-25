@@ -679,7 +679,28 @@ The name is what the agent says of itself. It is not proof, and an agent that gi
 - **A finding** has a severity (high, medium or low), a text, and a file and a line when it has one. It is open, fixed, or accepted with a reason. Anyone can add one or say that it is fixed. To accept one is for the `security` role, and for a person, as a sign-off is.
 - **A look** says that someone read the branch at its head for security problems. A new commit asks for a new look. An agent does not look at code that it wrote.
 - **The step waits** while a high finding is open, or while nobody looked at the head. The merge from git-board waits too, and so does a move of the status past Review. A merge made on the forge itself is not held: the step then says that the branch merged without the look.
-- **Each finding and each look is a comment of the issue.** The sync takes it to the forge like any other comment. On a public repository, everyone can read it there.
+- **Only high findings hold the merge.** A medium or a low one is shown, and stops nothing. An agent can say that a finding is fixed, with no person. Only to accept one needs a person.
+
+**Where a finding is kept.** When you record one, git-board asks each place that the board can go to (the git remotes and the forges) who can read it.
+
+- **All of them say "private":** the finding is a comment of the issue. A push and a sync take it to the team.
+- **Any other answer:** the finding stays in this clone, in `.git/board/security/<issue>.json`. This is the case when a place is public or internal, does not answer, has no login or is no forge, and when the board has no remote at all. No push, sync, export or copy of the board takes it. The page and the command say where it is and why. A board in PostgreSQL with no forge counts as private.
+
+An answer goes where its finding is. A look stays in the clone while the issue has a finding there. The page and the commands show both places as one list, and say "Only in this clone. Your team does not see it."
+
+**To publish one,** press **Publish…** on the finding, or run `git board cycle <issue> publish-findings` in a terminal. A person reads the whole text and says yes. An agent and a script are refused. The finding, its answers and, with the last finding, the looks become comments with their author and date. The next push or sync sends them. It cannot be undone: a comment that you delete later stays in the board's history, and on the forge.
+
+**Findings that the board has already,** from before or from an older git-board: a sync does not send them to a forge that is not private, and says that they wait. `publish-findings` in the terminal shows them too, and the next sync sends them. The page does not offer it for these. A git push sends them, and says so.
+
+**What this does not do:**
+
+- The file is not encrypted. Someone who can use your account on this computer can read it, or delete it. A delete leaves no trace.
+- The finding is lost with the clone. A cloud machine that goes takes its findings with it. Before you delete a clone, `git board state` and the Start page say what is only there.
+- The merge waits in this clone only. A teammate does not see the finding, and their merge does not wait. A merge made on the forge's own site is not stopped, whoever makes it.
+- "Private" is asked when the finding is recorded, and not later. When a repository turns public, everyone can read the findings that its board has.
+- What a person types elsewhere is not covered: a comment, a commit message, a pull request, the reason of a sign-off.
+- An older git-board on another machine still writes findings in the board, and sends them. Update it.
+- A page opened from another machine (`--addr`) is told nothing of these findings, and cannot record one. The server knows such a request by its address, or by the header that a proxy adds. A tunnel that adds no header is not seen, and its visitors can read the findings.
 
 A project that has a status or a sign-off named `security` keeps it as a sign-off.
 
