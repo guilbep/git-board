@@ -55,7 +55,9 @@ type Whole struct {
 	// Sending is the sync's summary (Sending): a check writes in it what
 	// the Project's step and the push would send, a sync sends to the
 	// Project only what it showed. The caller's Forges take it too. Nil
-	// sends all, unasked.
+	// sends all, unasked. A check with one stops at a failed fetch, as the
+	// sync would; a forge step or a Project it can't read is in Sending.Left,
+	// and is no error.
 	Sending *Sending
 	// Project hears the Project step's report, nil none.
 	Project func(ghproject.Report)
@@ -160,10 +162,15 @@ func (b *Board) SyncWhole(ctx context.Context, w Whole) error {
 			continue
 		}
 		step(s.name, "failed", NoCredentials(err.Error()))
+		asks := w.DryRun && w.Sending != nil
+		if asks && s.name != StepPull && ctx.Err() == nil {
+			w.Sending.leave(map[string]string{StepForges: "the forges", StepProject: "the GitHub Project"}[s.name], err)
+			continue
+		}
 		errs = append(errs, fmt.Errorf("%s: %w", s.name, err))
 		// a check writes nothing: past a failed fetch it still says what
 		// the forges and the Project hold
-		if (s.name == StepPull && !w.DryRun) || ctx.Err() != nil {
+		if (s.name == StepPull && (!w.DryRun || asks)) || ctx.Err() != nil {
 			for _, rest := range steps[i+1:] {
 				step(rest.name, "skipped", s.name+" failed")
 			}
@@ -171,6 +178,27 @@ func (b *Board) SyncWhole(ctx context.Context, w Whole) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// MaySend says the sync could write on a forge or on the Project: then a
+// person is asked first. The git remote alone asks nothing.
+func (b *Board) MaySend(w Whole) bool {
+	if w.DryRun || w.Receive {
+		return false
+	}
+	sends := w.Only == nil || slices.Contains(w.Only, issuesync.Create) || slices.Contains(w.Only, issuesync.Send)
+	side, ok := projectSide(w.Only)
+	gp, _ := b.Config.Tools.GithubProject.Get()
+	project := gp.Owner != "" && gp.Number != 0 && gp.Write && !w.NoProject && ok && side != ghproject.Labels
+	return w.Forges != nil && sends || project
+}
+
+// Pulls are the parts of only that receive: nil for every one.
+func Pulls(only []Part) []Part {
+	if only == nil {
+		return nil
+	}
+	return slices.DeleteFunc(slices.Clone(only), func(p Part) bool { return ReceivesOnly([]Part{p}) != nil })
 }
 
 // ReceivesOnly refuses the parts that send, for a sync that only receives.

@@ -33,6 +33,8 @@ issues, comments, titles, descriptions, states, labels and assignees.
 - **A token per forge**, kept by git's credential helper (Settings › Sync ›
   Add a forge stores it there) or in `GITHUB_TOKEN` / `GITLAB_TOKEN` for
   their own host only. git-board never writes one to a file.
+- **It asks first.** `git board sync` says what it sends on a forge, and who
+  can read it there, then asks. A script adds `--yes`.
 - **Check first.** `git board sync --check` (or Sync now's check in the web
   UI) says what a sync would write, and writes nothing. Creating many issues
   on a forge the board never synced with waits for your consent: `git board

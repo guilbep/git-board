@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os/exec"
 	"reflect"
@@ -490,6 +491,51 @@ func TestSendingReleases(t *testing.T) {
 	syncRun(t, b, run)
 	if got := bodies(); got != "v1.0.0 The first, edited., v1.1.0 The second, newer." {
 		t.Fatalf("the next run left %q", got)
+	}
+}
+
+// barred is a forge whose visibility can't be read while closed.
+type barred struct {
+	*fake.Forge
+	closed bool
+}
+
+func (b *barred) Visibility(ctx context.Context) (forge.Visibility, error) {
+	if b.closed {
+		return "", errors.New("403 forbidden")
+	}
+	return b.Forge.Visibility(ctx)
+}
+
+// A forge the check couldn't read gets nothing, as its summary says, not
+// even a release, which needs no visibility: all of it waits, though the
+// run can read it.
+func TestSendingToAForgeTheCheckLeftOut(t *testing.T) {
+	t.Parallel()
+	b := sendingBoard(t)
+	for _, args := range [][]string{{"-c", "user.name=a", "-c", "user.email=a@x", "commit", "-q", "--allow-empty", "-m", "one"}, {"tag", "v1.0.0"}} {
+		if _, err := gitRun(t.Context(), b.Dir, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	commit, err := gitRun(t.Context(), b.Dir, "rev-parse", "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Book().Create(t.Context(), releases.Record{Commit: strings.TrimSpace(commit)}); err != nil {
+		t.Fatal(err)
+	}
+	newIssue(t, b, issuesync.NewCreate("a", "One", ""))
+	f := &barred{fake.New("example.com/p"), true}
+	run := ForgeRun{Forges: []NamedForge{{Name: "p", Forge: f}}, AllowCreate: true}
+	s := checked(t, b, run)
+	if len(s.Left) != 1 || s.Left[0].Name != "p" || len(s.Forges) != 0 {
+		t.Fatalf("left %+v, forges %+v", s.Left, s.Forges)
+	}
+	f.closed, run.Sending = false, s
+	syncRun(t, b, run)
+	if len(f.Writes()) != 0 || s.Waiting() != 2 {
+		t.Fatalf("writes %+v, %d waiting, want none and 2", f.Writes(), s.Waiting())
 	}
 }
 

@@ -28,24 +28,33 @@ goes to a forge.`),
 		newForgeWay(app.WayPush, "Send this clone's changes to the forges, and take nothing",
 			`Send this clone's changes to the forges. Nothing comes back from them. A
 forge this repository never synced with, or 50 creations or more on one,
-gets no issue created without --allow-create.`),
+gets no issue created without --allow-create.
+
+`+asksHelp),
 		newForgeWay(app.WaySync, "Take the forges' changes, then send this clone's",
 			`Take the forges' changes, then send this clone's: the forge step of git
-board sync, alone. Creations wait for consent as push says.`),
+board sync, alone. Creations wait for consent as push says.
+
+`+asksHelp),
 		newForgeBackup(), newForgeStatus(), newForgeLogin(),
 	)
 	return cmd
 }
 
+// asksHelp says, in a command's help, that it asks before it sends.
+const asksHelp = `It first says what it sends, and who can read it there, then asks; it
+sends only what it showed. --yes sends without a question. With no terminal
+to ask at, no --yes, and something to send, it writes nothing and exits 2.`
+
 func newForgeWay(way app.Way, short, long string) *cobra.Command {
-	var check, allowCreate bool
+	var check, allowCreate, yes bool
 	cmd := &cobra.Command{
 		Use:   string(way),
 		Short: short,
 		Long:  long,
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			out := cmd.OutOrStdout()
+			out, ctx := cmd.OutOrStdout(), cmd.Context()
 			b, err := open(cmd, true)
 			if err != nil {
 				return err
@@ -68,20 +77,52 @@ func newForgeWay(way app.Way, short, long string) *cobra.Command {
 					say("%s is read-only (way pull): nothing is pushed to it", t.Name)
 				}
 			}
-			if err := forgeWay(cmd, b.Board, way, app.ForgeRun{Forges: fs, AllowCreate: allowCreate, DryRun: check}, say, nil); err != nil {
-				return err
+			run, way := app.ForgeRun{Forges: fs, AllowCreate: allowCreate, DryRun: check}, way
+			if way != app.WayPull && !check && !yes {
+				if way, err = askForges(cmd, b.Board, way, &run); err != nil {
+					return err
+				}
+				cmd.SetContext(b.Kernel.Snapshot(ctx)) // the board as it is after the answer
 			}
-			if check {
+			var left []app.SendingLeft
+			err = forgeWay(cmd, b.Board, way, run, say, func(e app.SyncEvent) { left = leftOut(left, e) })
+			if err == nil && check {
 				say("checked: nothing written")
-			} else {
+			} else if err == nil {
 				say("done")
 			}
-			return nil
+			for _, l := range app.EndWords(run.Sending, left) {
+				say("%s", l)
+			}
+			return err
 		},
 	}
 	cmd.Flags().BoolVar(&check, "check", false, "the dry run: say what it would do, write nothing")
 	cmd.Flags().BoolVar(&allowCreate, "allow-create", false, "create issues on a forge never synced with, or 50 or more on one")
+	if way != app.WayPull {
+		cmd.Flags().BoolVarP(&yes, "yes", "y", false, yesUsage)
+	}
 	return cmd
+}
+
+// askForges checks what run would send, one way, and asks. It answers the
+// way the person chose, and gives run its summary.
+func askForges(cmd *cobra.Command, b *app.Board, way app.Way, run *app.ForgeRun) (app.Way, error) {
+	asker, check := newSendAsker(cmd), *run
+	check.DryRun, check.Sending = true, app.NewSending()
+	asker.looking("")
+	if _, err := b.SyncForges(cmd.Context(), way, check); err != nil {
+		return way, fmt.Errorf("nothing written: %w", err)
+	}
+	run.Sending = check.Sending
+	if run.Sending.Nothing() {
+		return way, nil // no question; the run still sends nothing newer
+	}
+	a, err := asker.ask(run.Sending, "", way == app.WaySync)
+	if a == receiveOnly {
+		way, run.Sending = app.WayPull, nil
+	}
+	return way, err
 }
 
 // forgeWay runs one way of the forge step, each event told in a line,

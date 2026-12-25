@@ -678,6 +678,10 @@ func (b *Board) SyncForges(ctx context.Context, way Way, run ForgeRun) (issuesyn
 			see(SyncEvent{Forge: names[key], Way: "push", What: "kept", Ops: n})
 		},
 		Left: func(key string, why error) {
+			if run.DryRun && run.Sending != nil {
+				run.Sending.unread[key] = true
+				run.Sending.leave(names[key], why)
+			}
 			see(SyncEvent{Forge: names[key], What: "left", Line: why.Error()})
 		},
 		Create: func(key string, n int, first bool) bool {

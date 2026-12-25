@@ -42,12 +42,14 @@ type Sending struct {
 	Forges  []*SendingForge `json:"forges"`            // those it writes to, or that hold creations
 	Project *SendingProject `json:"project,omitempty"` // nil: nothing goes to the Project
 	Git     *SendingGit     `json:"git,omitempty"`     // nil: no issue goes to the git remote
+	Left    []SendingLeft   `json:"left"`              // what the check couldn't read: nothing goes there
 
 	named   []NamedForge
 	public  map[string]forge.Visibility // forge key -> who may read it, as shown
 	now     map[string]forge.Visibility // the same, as the run reads it
 	keys    map[string]bool             // the writes shown (writeKey, releaseKey, editKey)
 	counted map[string]bool             // forge key and issue: created, or counted as changed
+	unread  map[string]bool             // forge key -> the check left it out
 	waiting int
 }
 
@@ -61,7 +63,15 @@ type SendingForge struct {
 	Writes     []SendingWrite   `json:"writes"` // the first maxSendingWrites
 	Held       int              `json:"held"`   // creations that wait for --allow-create
 
-	key string
+	key    string
+	writes int // how many, those past maxSendingWrites too
+}
+
+// SendingLeft is a forge a run left out, or a step of a sync that failed,
+// and why.
+type SendingLeft struct {
+	Name string `json:"name"`
+	Why  string `json:"why"`
 }
 
 // SendingCounts counts every write to a forge. An issue created counts
@@ -105,7 +115,7 @@ type SendingGit struct {
 
 // NewSending is an empty summary, for a check to fill.
 func NewSending() *Sending {
-	return &Sending{ID: rand.Text(), Forges: []*SendingForge{}, public: map[string]forge.Visibility{}, now: map[string]forge.Visibility{}, keys: map[string]bool{}, counted: map[string]bool{}}
+	return &Sending{ID: rand.Text(), Forges: []*SendingForge{}, Left: []SendingLeft{}, public: map[string]forge.Visibility{}, now: map[string]forge.Visibility{}, keys: map[string]bool{}, counted: map[string]bool{}, unread: map[string]bool{}}
 }
 
 // Nothing says the run writes to no forge and no Project: there is nothing
@@ -171,6 +181,13 @@ func (s *Sending) forge(key string) *SendingForge {
 	return f
 }
 
+// leave records what the check couldn't read.
+func (s *Sending) leave(name string, why error) {
+	if s != nil {
+		s.Left = append(s.Left, SendingLeft{Name: name, Why: NoCredentials(why.Error())})
+	}
+}
+
 // hold records the creations a check found to wait for consent.
 func (s *Sending) hold(key string, n int) {
 	if s != nil {
@@ -233,6 +250,7 @@ func (s *Sending) wrote(w issuesync.Write) {
 
 // show adds a write to those shown, its texts cut.
 func (f *SendingForge) show(w SendingWrite) {
+	f.writes++
 	if len(f.Writes) == maxSendingWrites {
 		return
 	}
@@ -255,6 +273,9 @@ func (s *Sending) releaseHooks(dry bool) (may func(releasesync.Write) bool, wrot
 		return nil, nil
 	case dry:
 		return nil, func(w releasesync.Write) {
+			if s.unread[w.Forge] {
+				return // its readers aren't known: the summary says nothing goes there
+			}
 			s.keys[releaseKey(w)] = true
 			f := s.forge(w.Forge)
 			if w.What == "created" {
