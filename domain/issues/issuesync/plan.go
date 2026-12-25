@@ -165,9 +165,12 @@ func (r *run) plan(p *project, is *Issue, fi forge.Issue, who map[string]string,
 			gv, fv, sv = forkText(gv), forkText(fv), forkText(sv)
 		}
 		v := decide(gv, fv, sv, origin(t.ch) == key, t.ch.Time, t.ft)
-		back := v == pullIt && p.way == bsync.Push
-		if back { // a backup takes nothing: its own edit is put back
+		if v == pullIt && p.way == bsync.Push { // a backup takes nothing: its own edit is put back
 			v, p.putBack[is.ID] = pushIt, true
+		}
+		over := v == pushIt && fv != sv // the push writes over the forge's own edit
+		if over && !push {
+			p.older[is.ID] = true
 		}
 		switch v {
 		case agreed:
@@ -196,7 +199,7 @@ func (r *run) plan(p *project, is *Issue, fi forge.Issue, who map[string]string,
 				return
 			}
 			if !r.may(t.says) {
-				pl.hold(p, is, back)
+				pl.hold(p, is, over)
 				return
 			}
 			*bucket = append(*bucket, func(x *pushing) error {
@@ -384,12 +387,12 @@ func (r *run) plan(p *project, is *Issue, fi forge.Issue, who map[string]string,
 }
 
 // hold counts a write of is that Options.May held: it is not sent, and not
-// recorded, so the next run plans it again. back says it puts a backup's
-// own edit back, which only the listing shows (project.backWaits).
-func (pl *plan) hold(p *project, is *Issue, back bool) {
+// recorded, so the next run plans it again. over says it writes over an edit
+// the forge made, which only the listing shows (project.relist).
+func (pl *plan) hold(p *project, is *Issue, over bool) {
 	pl.waits++
-	if back {
-		p.backWaits[is.ID] = true
+	if over {
+		p.relist[is.ID] = true
 	}
 }
 

@@ -27,7 +27,8 @@ const (
 // Sending is what a run would send, and then what it may. It is given to
 // two runs, in ForgeRun, Whole or ProjectSend. The check (DryRun) writes in
 // it what the run would send. The run then sends only that: anything newer
-// waits for the next one, and Waiting counts it. It is read between the
+// waits for the next one, and so does all of a forge that more people may
+// read by then. Waiting counts them. It is read between the
 // two, and once the second ended: never while one goes on.
 //
 // It doesn't say what the git pull of a whole sync will bring, nor what a
@@ -43,7 +44,8 @@ type Sending struct {
 	Git     *SendingGit     `json:"git,omitempty"`     // nil: no issue goes to the git remote
 
 	named   []NamedForge
-	public  map[string]forge.Visibility // forge key -> who may read it
+	public  map[string]forge.Visibility // forge key -> who may read it, as shown
+	now     map[string]forge.Visibility // the same, as the run reads it
 	keys    map[string]bool             // the writes shown (writeKey, releaseKey, editKey)
 	counted map[string]bool             // forge key and issue: created, or counted as changed
 	waiting int
@@ -103,7 +105,7 @@ type SendingGit struct {
 
 // NewSending is an empty summary, for a check to fill.
 func NewSending() *Sending {
-	return &Sending{ID: rand.Text(), Forges: []*SendingForge{}, public: map[string]forge.Visibility{}, keys: map[string]bool{}, counted: map[string]bool{}}
+	return &Sending{ID: rand.Text(), Forges: []*SendingForge{}, public: map[string]forge.Visibility{}, now: map[string]forge.Visibility{}, keys: map[string]bool{}, counted: map[string]bool{}}
 }
 
 // Nothing says the run writes to no forge and no Project: there is nothing
@@ -113,8 +115,8 @@ func (s *Sending) Nothing() bool {
 		!slices.ContainsFunc(s.Forges, func(f *SendingForge) bool { return f.Counts != (SendingCounts{}) })
 }
 
-// Waiting is how many writes the run didn't send, as the summary doesn't
-// show them.
+// Waiting is how many writes the run didn't send: the summary doesn't show
+// them, or not to as many readers.
 func (s *Sending) Waiting() int { return s.waiting }
 
 // The rest is the runs' side. Each takes a nil Sending: a run with none
@@ -123,16 +125,37 @@ func (s *Sending) Waiting() int { return s.waiting }
 // begin takes the forges a run is given.
 func (s *Sending) begin(fs []NamedForge) {
 	if s != nil {
-		s.named = fs
+		s.named, s.now = fs, map[string]forge.Visibility{}
 	}
 }
 
-// visible hears who may read each forge, as the check reads it.
+// visible hears who may read each forge, as the check or the run reads it.
 func (s *Sending) visible(dry bool) func(string, forge.Visibility) {
-	if s == nil || !dry {
+	switch {
+	case s == nil:
 		return nil
+	case dry:
+		return func(key string, v forge.Visibility) { s.public[key] = v }
 	}
-	return func(key string, v forge.Visibility) { s.public[key] = v }
+	return func(key string, v forge.Visibility) { s.now[key] = v }
+}
+
+// width orders who may read a project; one that isn't known counts as
+// public.
+func width(v forge.Visibility) int {
+	switch v {
+	case forge.Private:
+		return 0
+	case forge.Internal:
+		return 1
+	}
+	return 2
+}
+
+// wider says more people may read a forge now than the summary said: the
+// person said yes to fewer, so all of it waits for the next question.
+func (s *Sending) wider(key string) bool {
+	return s.Unknown == "" && width(s.now[key]) > width(s.public[key])
 }
 
 // forge is the summary's part for the forge of key, made when missing.
@@ -182,7 +205,7 @@ func (s *Sending) hooks(dry bool) (may func(issuesync.Write) bool, wrote func(is
 	return func(w issuesync.Write) bool {
 		// the creations that wait for consent are no newer ones: Create
 		// says no to them, and tells it
-		return s.shows(writeKey(w)) || w.What == issuesync.WriteCreate && s.heldOn(w.Forge)
+		return s.shows(writeKey(w)) && !s.wider(w.Forge) || w.What == issuesync.WriteCreate && s.heldOn(w.Forge)
 	}, nil
 }
 
@@ -242,7 +265,7 @@ func (s *Sending) releaseHooks(dry bool) (may func(releasesync.Write) bool, wrot
 			f.show(SendingWrite{Title: w.Tag, What: "release", Field: w.What, Old: w.Old, New: w.New})
 		}
 	}
-	return func(w releasesync.Write) bool { return s.shows(releaseKey(w)) }, nil
+	return func(w releasesync.Write) bool { return s.shows(releaseKey(w)) && !s.wider(w.Forge) }, nil
 }
 
 // mayEdit is asked before each edit a run makes to the Project.

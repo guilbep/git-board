@@ -678,6 +678,12 @@ board sync --only`). If a part is left out, the run records no `run`
 and no quiet start. It does not journal the issues of that part. The
 next run lists them again.
 
+**Writes held.** A run can be asked to send only some of its writes. One
+held is neither sent nor recorded, so the next run finds it again. When a
+held write is over an edit made on the forge (a conflict, or a backup's own
+edit), the run records no `run` for that project and no quiet start: only
+the listing shows that edit.
+
 **Going on after a cut.** The lock file also holds the run's journal:
 - its first line is the run's own, with its process id and start;
 - then comes a line for each forge issue the pull finished, naming the forge, the issue's id, and the start of the run that read it, marked `same` when its pull wrote nothing;
@@ -695,6 +701,9 @@ Nothing is journaled for an issue the pull didn't finish:
 - one whose write failed;
 - one skipped because its issue isn't here;
 - a mirror waiting for the walk's end, until it is pulled.
+- one the forge changed before git-board did: the push is to write over
+  that edit. If git-board's own value goes back first, the next run must
+  still see it.
 
 A run that records its `run` for a project drops the journal's lines for that project: the next run lists from that start. A run that leaves a project quiet does the same, and keeps its start. A run drops, at its start, the lines of a project it isn't given, and of a push-only one (its pull never reads the journal): a forge taken out of the sync, or turned off, takes them along. A pull that walks a listing to its end marks it so: the journal still serves the next run, but that pull isn't cut. A reset of the board (`git board reset --hard`, either form) empties the journal, as what it says was pulled went with the refs; it refuses while a sync runs. A run of one issue alone adds nothing to the journal, and reads only its quiet starts, to list from. A check (a dry run) runs on a copy of the board with a copy of the journal, and records no `run` there. When it ends without error, it hands the board's journal two things: the issues its pull marked `same` (the board holds them as listed, so the next run skips them while unchanged) and the projects it left quiet, with its start. It hands nothing when the board's journal changed since it copied it (a run, a reset), or while a run holds the lock. What it pulled into its copy is not on the board, so the run after it reads those issues again, and lists from the last recorded `run`. Only an added line moves the file's time, which says when a cut run stopped.
 

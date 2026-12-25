@@ -216,17 +216,22 @@ type project struct {
 	// forge's, both. Every step reads these, never the run's alone.
 	pull, push bool
 	putBack    map[string]bool // issue id -> a backup's own edit the push puts back
-	backWaits  map[string]bool // issue id -> a put-back Options.May held
-	vis        forge.Visibility
-	me         forge.Account
-	st         *state
-	first      bool                     // no sync entity when the run started
-	list       []forge.Issue            // the pull's listing, read before any write
-	listed     map[string]forge.Issue   // forge id -> as read this run
-	tokens     map[string]forge.Forge   // account id -> its view, nil when it has no token
-	acc        map[string]forge.Account // person id -> their account on this server
-	kept       map[string]bool          // issue id -> something of it held back (blocked)
-	waits      map[string]bool          // forge id -> skipped: its marker names an id not here
+	// issue id -> Options.May held a write over an edit the forge made: only
+	// the listing shows that edit, so the next run lists it again
+	relist map[string]bool
+	// issue id -> the pull found an edit of the forge's older than
+	// git-board's: it takes nothing, and the push is to write over it
+	older  map[string]bool
+	vis    forge.Visibility
+	me     forge.Account
+	st     *state
+	first  bool                     // no sync entity when the run started
+	list   []forge.Issue            // the pull's listing, read before any write
+	listed map[string]forge.Issue   // forge id -> as read this run
+	tokens map[string]forge.Forge   // account id -> its view, nil when it has no token
+	acc    map[string]forge.Account // person id -> their account on this server
+	kept   map[string]bool          // issue id -> something of it held back (blocked)
+	waits  map[string]bool          // forge id -> skipped: its marker names an id not here
 }
 
 func start(ctx context.Context, s *kernel.Board, opt Options, forges []forge.Forge, pull, push bool) (_ Report, err error) {
@@ -286,7 +291,7 @@ func start(ctx context.Context, s *kernel.Board, opt Options, forges []forge.For
 			continue
 		}
 		way := wayOf(f)
-		p := &project{f: f, key: f.Key(), way: way, pull: pull && way.Pulls(), push: push && way.Pushes(), putBack: map[string]bool{}, backWaits: map[string]bool{}, vis: vis, listed: map[string]forge.Issue{}, tokens: map[string]forge.Forge{}, acc: map[string]forge.Account{}}
+		p := &project{f: f, key: f.Key(), way: way, pull: pull && way.Pulls(), push: push && way.Pushes(), putBack: map[string]bool{}, relist: map[string]bool{}, older: map[string]bool{}, vis: vis, listed: map[string]forge.Issue{}, tokens: map[string]forge.Forge{}, acc: map[string]forge.Account{}}
 		var merr error
 		if p.me, merr = f.Me(ctx); merr != nil {
 			if err := leave(p.key, fmt.Errorf("posting account: %w", merr)); err != nil {
@@ -359,6 +364,12 @@ func start(ctx context.Context, s *kernel.Board, opt Options, forges []forge.For
 	var recorded []string
 	defer func() { j.Drop(recorded) }() // listed from this run's start next time: what the journal says of them is older
 	for _, p := range r.projects {
+		if len(p.relist) > 0 {
+			// neither recorded nor quiet: the next run lists from the same time
+			// again. Without that, a value held then undone here would leave
+			// the forge's edit there, never seen
+			continue
+		}
 		if !p.st.wrote {
 			// a quiet run doesn't grow the entity: the journal says when it
 			// was, and the next lists from then. Not a first pull, which may
@@ -366,11 +377,6 @@ func start(ctx context.Context, s *kernel.Board, opt Options, forges []forge.For
 			if p.st.exists && p.pull {
 				j.Quiet(p.key, r.now)
 			}
-			continue
-		}
-		if len(p.backWaits) > 0 {
-			// a backup's own edit is seen in its listing alone: the next run
-			// lists from the same time again, to find what this one held
 			continue
 		}
 		if r.opt.Check {
@@ -746,14 +752,16 @@ func (ra *readAhead) stop() { ra.cancel() }
 // pullReached pulls a listed forge issue (pullOne) and journals it once
 // pulled, for a run that goes on after this one is cut; same, when the
 // pull wrote nothing, neither to the issue nor to the sync entity: the
-// board held it as listed (bsync.Adopt hands those of a check on).
+// board held it as listed (bsync.Adopt hands those of a check on). One whose
+// edit the push is to write over isn't journaled: until it has, a run that
+// skips it would miss the edit if git-board's own value goes back.
 func (r *run) pullReached(p *project, fi forge.Issue, final bool) error {
 	writes := p.st.writes
 	reached, wrote, err := r.pullOne(p, fi, final)
 	if err != nil {
 		return err
 	}
-	if reached && r.opt.Issue == "" {
+	if reached && r.opt.Issue == "" && !p.older[p.st.links[fi.ID]] {
 		r.j.Reached(p.key, fi.ID, r.now, !wrote && p.st.writes == writes)
 	}
 	return nil
@@ -1107,8 +1115,7 @@ func (r *run) pushTo(p *project) error {
 			if err != nil {
 				return err
 			}
-			if len(pl.pushes()) == 0 {
-				r.report.Waiting += pl.waits
+			if len(pl.pushes()) == 0 && pl.waits == 0 {
 				continue
 			}
 			got, err := p.f.Issue(r.ctx, forge.Ref{ID: l.ForgeID, Number: l.Number})
@@ -1123,7 +1130,7 @@ func (r *run) pushTo(p *project) error {
 		}
 		_, pushed, _, err := r.reconcile(p, id, fi, p.pull && r.opt.runs(PullChanges), true)
 		switch {
-		case pushed && p.putBack[id] && !p.backWaits[id]:
+		case pushed && p.putBack[id] && !p.relist[id]:
 			r.report.Restored++
 			r.did(p.key, "restored", id, 0)
 		case pushed:
@@ -1149,11 +1156,6 @@ func (r *run) closeDeleted(p *project, is *Issue, l bsync.LinkData) error {
 	if p.st.seen[is.ID]["deleted"] != "" || p.st.refused[[3]string{is.ID, "deleted", ""}] {
 		return nil
 	}
-	says := writeOf(p, is, WriteClose, "", "", DeletedNote)
-	if !r.may(says) {
-		r.report.Waiting++
-		return nil
-	}
 	record := func(v string) error {
 		return p.st.write(r.ctx, r.s, p.key, []kernel.Op{seenOp(is.Author, time.Now().Unix(), is.ID, "deleted", v)})
 	}
@@ -1169,6 +1171,11 @@ func (r *run) closeDeleted(p *project, is *Issue, l bsync.LinkData) error {
 			return err
 		}
 		fi = got
+	}
+	says := writeOf(p, is, WriteClose, "", "", DeletedNote)
+	if !r.may(says) {
+		r.report.Waiting++
+		return nil
 	}
 	var err error
 	if fi.Status != "closed" {

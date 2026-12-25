@@ -319,10 +319,13 @@ func (b *Board) pushForges(ctx context.Context, remote string) (dests []forge.Ta
 }
 
 // remoteVisibility is who may read what a push to remote sends, the widest
-// of its forges; "" when no forge says.
+// of its forges; "" when one doesn't say, or a URL's host names no forge.
 func (b *Board) remoteVisibility(ctx context.Context, remote string) forge.Visibility {
-	dests, _ := b.pushForges(ctx, remote)
-	widest := forge.Visibility("")
+	dests, skips := b.pushForges(ctx, remote)
+	if len(dests) == 0 || len(skips) > 0 {
+		return ""
+	}
+	widest := forge.Private
 	for _, t := range dests {
 		f, err := OpenForge(ctx, t)
 		if err != nil {
@@ -332,8 +335,7 @@ func (b *Board) remoteVisibility(ctx context.Context, remote string) forge.Visib
 		if err != nil {
 			return ""
 		}
-		order := []forge.Visibility{"", forge.Private, forge.Internal, forge.Public}
-		if slices.Index(order, vis) > slices.Index(order, widest) {
+		if width(vis) > width(widest) {
 			widest = vis
 		}
 	}

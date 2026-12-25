@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/guilbep/git-board/domain/issues"
 	"github.com/guilbep/git-board/domain/issues/issuesync"
@@ -77,9 +78,6 @@ func checked(t *testing.T, b *Board, run ForgeRun) *Sending {
 // old and its new text, and who may read the forge. The check writes
 // nothing. The run with it then sends that, and nothing waits.
 func TestSendingSaysWhatGoesOut(t *testing.T) {
-	if testing.Short() {
-		t.Skip("slow: make ci-full runs it")
-	}
 	t.Parallel()
 	b := sendingBoard(t)
 	me := b.Issues.Me
@@ -89,10 +87,6 @@ func TestSendingSaysWhatGoesOut(t *testing.T) {
 	f.SetVisibility(forge.Public)
 	run := ForgeRun{Forges: []NamedForge{{Name: "p", Kind: "github", Project: "o/r", Forge: f}}, AllowCreate: true}
 	syncRun(t, b, run)
-	if s := checked(t, b, run); !s.Nothing() || len(s.Forges) != 0 {
-		t.Fatalf("nothing to send, and the summary says %+v", s.Forges)
-	}
-
 	doIssue(t, b, is.ID, issuesync.SetTitle(string(me), "One, renamed"), issuesync.ChangeLabels(string(me), []string{"bug"}, nil),
 		issuesync.EditText(string(me), is.Comments[0].ID, "hello again"), issuesync.NewComment(string(me), strings.Repeat("é", 300)))
 	if _, err := b.Issues.Delete(t.Context(), gone.ID); err != nil {
@@ -136,17 +130,14 @@ func TestSendingSaysWhatGoesOut(t *testing.T) {
 	if n := len(f.Writes()) - sent; n != 8 || s.Waiting() != 0 { // the close is two writes
 		t.Fatalf("the run made %d writes, want 8; %d wait: %+v", n, s.Waiting(), f.Writes()[sent:])
 	}
-	if s := checked(t, b, ForgeRun{Forges: run.Forges, AllowCreate: true}); !s.Nothing() {
-		t.Errorf("after the run, still to send: %+v", s.Forges[0])
+	if s := checked(t, b, ForgeRun{Forges: run.Forges, AllowCreate: true}); !s.Nothing() || len(s.Forges) != 0 {
+		t.Errorf("after the run, still to send: %+v", s.Forges)
 	}
 }
 
 // The board changed once its summary was shown: the run sends what was
 // shown and still holds, and counts the rest; the next summary shows it.
 func TestSendsOnlyWhatWasShown(t *testing.T) {
-	if testing.Short() {
-		t.Skip("slow: make ci-full runs it")
-	}
 	t.Parallel()
 	b := sendingBoard(t)
 	me := string(b.Issues.Me)
@@ -171,15 +162,207 @@ func TestSendsOnlyWhatWasShown(t *testing.T) {
 	if len(f.All()) != 1 || s.Waiting() != 6 { // a body, a label, an edit, a comment, two issues
 		t.Fatalf("%d issues on the forge, %d waiting, want 1 and 6", len(f.All()), s.Waiting())
 	}
-
-	run.Sending = checked(t, b, run)
-	if c, want := run.Sending.Forges[0].Counts, (SendingCounts{IssuesCreated: 2, IssuesChanged: 1, CommentsPosted: 1, CommentsEdited: 1}); c != want {
+	next := checked(t, b, run)
+	if c, want := next.Forges[0].Counts, (SendingCounts{IssuesCreated: 2, IssuesChanged: 1, CommentsPosted: 1, CommentsEdited: 1}); c != want {
 		t.Errorf("the next summary counts %+v, want %+v", c, want)
 	}
+}
+
+// unlisted is a forge whose listing is empty, as when nothing changed there
+// since the last run. The fake alone lists what a run wrote in the same
+// second.
+type unlisted struct{ *fake.Forge }
+
+func (unlisted) Issues(context.Context, int64) ([]forge.Issue, error) { return nil, nil }
+
+// Each kind of write on an issue the forge doesn't list: the check shows
+// it, and the run with that summary sends it, one time, with nothing left
+// waiting. A backup's own edit has no case: only a listing shows it.
+func TestSendsWhatItShowedOfAnUnlistedIssue(t *testing.T) {
+	t.Parallel()
+	const me = "a"
+	label := func(add, remove []string) func(*issuesync.Issue) kernel.Op {
+		return func(*issuesync.Issue) kernel.Op { return issuesync.ChangeLabels(me, add, remove) }
+	}
+	for name, c := range map[string]struct {
+		before []kernel.Op // the issue's, before the first sync
+		op     func(*issuesync.Issue) kernel.Op
+		ops    string // the forge's writes
+	}{
+		"title":            {op: func(*issuesync.Issue) kernel.Op { return issuesync.SetTitle(me, "T2") }, ops: "set-title"},
+		"body":             {op: func(is *issuesync.Issue) kernel.Op { return issuesync.EditText(me, is.BodyOp, "B2") }, ops: "set-body"},
+		"status":           {op: func(*issuesync.Issue) kernel.Op { return issuesync.SetStatus(me, issuesync.Closed) }, ops: "set-status"},
+		"label added":      {op: label([]string{"new"}, nil), ops: "change-labels"},
+		"label removed":    {before: []kernel.Op{issuesync.ChangeLabels(me, []string{"old"}, nil)}, op: label(nil, []string{"old"}), ops: "change-labels"},
+		"assignee added":   {op: label([]string{"assignee:bob"}, nil), ops: "set-assignees"},
+		"assignee removed": {before: []kernel.Op{issuesync.ChangeLabels(me, []string{"assignee:bob"}, nil)}, op: label(nil, []string{"assignee:bob"}), ops: "set-assignees"},
+		"comment":          {op: func(*issuesync.Issue) kernel.Op { return issuesync.NewComment(me, "new") }, ops: "create-comment"},
+		"comment edited": {before: []kernel.Op{issuesync.NewComment(me, "hello")},
+			op: func(is *issuesync.Issue) kernel.Op { return issuesync.EditText(me, is.Comments[0].ID, "again") }, ops: "edit-comment"},
+		"comment's marker": {before: []kernel.Op{issuesync.NewComment(me, "hello")},
+			op: func(is *issuesync.Issue) kernel.Op {
+				return issuesync.SetMeta(me, is.Comments[0].ID, map[string]string{"thread:resolved": "yes"})
+			}, ops: "edit-comment"},
+		"reply": {before: []kernel.Op{issuesync.NewComment(me, "hello")},
+			op: func(is *issuesync.Issue) kernel.Op {
+				return issuesync.NewCommentMeta(me, "answer", map[string]string{"thread:reply-to": is.Comments[0].ID})
+			}, ops: "reply"},
+		"deleted":    {ops: "set-status create-comment"},
+		"issue, new": {ops: "create-issue"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			b := sendingBoard(t)
+			if _, err := issuesync.CreatePerson(t.Context(), b.Kernel, issuesync.NewPerson("", "Bob", ""),
+				issuesync.AddAccount("", issuesync.Account{Server: "example.com", ID: "8", Login: "bob"})); err != nil {
+				t.Fatal(err)
+			}
+			is := newIssue(t, b, append([]kernel.Op{issuesync.NewCreate(me, "T", "B")}, c.before...)...)
+			f := unlisted{fake.New("example.com/p")}
+			run := ForgeRun{Forges: []NamedForge{{Name: "p", Forge: f}}, AllowCreate: true}
+			if name != "issue, new" {
+				syncRun(t, b, run)
+			}
+			switch {
+			case c.op != nil:
+				doIssue(t, b, is.ID, c.op(is))
+			case name == "deleted":
+				if _, err := b.Issues.Delete(t.Context(), is.ID); err != nil {
+					t.Fatal(err)
+				}
+			}
+			sent := len(f.Writes())
+			run.Sending = checked(t, b, run)
+			if run.Sending.Nothing() {
+				t.Fatal("the summary shows nothing")
+			}
+			for range 2 {
+				syncRun(t, b, run)
+			}
+			var ops []string
+			for _, w := range f.Writes()[sent:] {
+				ops = append(ops, w.Op)
+			}
+			if got := strings.Join(ops, " "); got != c.ops || run.Sending.Waiting() != 0 {
+				t.Fatalf("sent %q, %d waiting, want %q and none", got, run.Sending.Waiting(), c.ops)
+			}
+		})
+	}
+}
+
+// dated is a forge whose issues last changed at a time a test sets, and
+// whose listing leaves out those older than since.
+type dated struct {
+	*fake.Forge
+	at int64
+}
+
+func (d *dated) Issues(ctx context.Context, since int64) ([]forge.Issue, error) {
+	if d.at < since {
+		return nil, nil
+	}
+	list, err := d.Forge.Issues(ctx, 0)
+	for i := range list {
+		list[i].Updated = d.at
+	}
+	return list, err
+}
+
+// A check shows git-board's title written over the forge's older one, then
+// git-board's goes back: the forge's edit is the only change left, and the
+// run pulls it. The check read it, and must not have it skipped.
+func TestAConflictUndoneAfterTheCheck(t *testing.T) {
+	t.Parallel()
+	b := sendingBoard(t)
+	is := newIssue(t, b, issuesync.NewCreate("a", "T", "B"))
+	f := &dated{Forge: fake.New("example.com/p")}
+	run := ForgeRun{Forges: []NamedForge{{Name: "p", Forge: f}}, AllowCreate: true}
+	if _, err := b.SyncForges(t.Context(), WayPush, run); err != nil { // records no run: the next lists all
+		t.Fatal(err)
+	}
+	f.at = time.Now().Unix() - 600
+	f.Edit("1", func(fi *forge.Issue) { fi.Title, fi.Changed["title"] = "theirs", f.at })
+	doIssue(t, b, is.ID, issuesync.SetTitle("a", "ours"))
+	run.Sending = checked(t, b, run)
+	if len(run.Sending.Forges) != 1 {
+		t.Fatalf("summary = %+v", run.Sending.Forges)
+	}
+	doIssue(t, b, is.ID, issuesync.SetTitle("a", "T"))
 	syncRun(t, b, run)
-	got, _ = f.Get("1")
-	if !strings.Contains(got.Body, "newer") || len(got.Comments) != 2 || len(f.All()) != 3 || run.Sending.Waiting() != 0 {
-		t.Fatalf("the forge has %+v, %d issues, %d waiting", got, len(f.All()), run.Sending.Waiting())
+	if got, err := issuesync.LoadIssue(b.Kernel, is.ID); err != nil || got.Title != "theirs" {
+		t.Fatalf("git-board has %q, %v, want the forge's", got.Title, err)
+	}
+}
+
+// A forge read by more people than the summary said gets nothing, issues or
+// releases, until a person is asked again; one read by fewer gets all.
+func TestSendingToAWiderAudience(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		shown, now forge.Visibility
+		sent       bool
+	}{
+		{forge.Private, forge.Public, false}, {forge.Private, forge.Internal, false}, {forge.Internal, forge.Public, false},
+		{forge.Private, "", false}, {forge.Private, forge.Private, true}, {forge.Public, forge.Private, true}, {forge.Public, "", true},
+	} {
+		t.Run(string(c.shown)+" to "+string(c.now), func(t *testing.T) {
+			t.Parallel()
+			b := sendingBoard(t)
+			for _, args := range [][]string{{"-c", "user.name=a", "-c", "user.email=a@x", "commit", "-q", "--allow-empty", "-m", "one"}, {"tag", "v1.0.0"}} {
+				if _, err := gitRun(t.Context(), b.Dir, args...); err != nil {
+					t.Fatal(err)
+				}
+			}
+			commit, err := gitRun(t.Context(), b.Dir, "rev-parse", "HEAD")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := b.Book().Create(t.Context(), releases.Record{Commit: strings.TrimSpace(commit)}); err != nil {
+				t.Fatal(err)
+			}
+			newIssue(t, b, issuesync.NewCreate("a", "T", "B"))
+			f := fake.New("example.com/p")
+			f.SetVisibility(c.shown)
+			run := ForgeRun{Forges: []NamedForge{{Name: "p", Forge: f}}, AllowCreate: true}
+			run.Sending = checked(t, b, run)
+			f.SetVisibility(c.now)
+			syncRun(t, b, run)
+			want, waits := 0, 2
+			if c.sent {
+				want, waits = 2, 0
+			}
+			if n := len(f.Writes()); n != want || run.Sending.Waiting() != waits {
+				t.Fatalf("%d writes, %d waiting, want %d and %d", n, run.Sending.Waiting(), want, waits)
+			}
+		})
+	}
+}
+
+// A push that also reaches a host naming no forge has readers no one can
+// tell: its visibility is unknown, not its forge's. Serial: it swaps
+// OpenForge.
+func TestRemoteVisibility(t *testing.T) {
+	orig := OpenForge
+	t.Cleanup(func() { OpenForge = orig })
+	OpenForge = func(_ context.Context, f forge.Table) (forge.Forge, error) {
+		return fake.New(f.Host + "/" + f.Project), nil
+	}
+	b := sendingBoard(t)
+	for _, args := range [][]string{{"remote", "add", "pub", "https://github.com/acme/secret.git"}} {
+		if _, err := gitRun(t.Context(), b.Dir, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if v := b.remoteVisibility(t.Context(), "pub"); v != forge.Private {
+		t.Fatalf("one private forge: %q", v)
+	}
+	for _, u := range []string{"https://github.com/acme/secret.git", "https://example.com/mirror.git"} {
+		if _, err := gitRun(t.Context(), b.Dir, "remote", "set-url", "--add", "--push", "pub", u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if v := b.remoteVisibility(t.Context(), "pub"); v != "" {
+		t.Fatalf("a private forge and a host that names none: %q, want unknown", v)
 	}
 }
 
