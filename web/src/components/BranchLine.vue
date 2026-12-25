@@ -45,9 +45,10 @@ import { onLive } from '@/live';
 import { when } from '@/me';
 import GbPopover from '@/components/GbPopover.vue';
 
-// version: the issue's, read again when it moves; made: a branch was, and
-// the cycle reads its evidence again
-const props = defineProps<{ id: string; version?: string | undefined }>();
+// version: the issue's, read again when it moves; given: what the cycle's
+// read holds of them, when the cycle is on (cycle: it is), so the page
+// asks once; made: a branch was, and the cycle reads its evidence again
+const props = defineProps<{ id: string; version?: string | undefined; cycle: boolean; given?: IssueBranches | undefined }>();
 const emit = defineEmits<{ made: [] }>();
 
 const list = ref<IssueBranches | null>(null); // none while it is read, or when it can't be
@@ -62,14 +63,19 @@ async function load() {
   if (id === props.id) list.value = l;
 }
 watch(
-  () => [props.id, props.version] as const,
-  ([id], was) => {
+  () => [props.id, props.version, props.cycle] as const,
+  ([id, , cycle], was) => {
     if (id !== was?.[0]) {
       list.value = null;
       all.value = false;
     }
-    void load();
+    if (!cycle) void load();
   },
+  { immediate: true },
+);
+watch(
+  () => props.given,
+  (l) => l && (list.value = l),
   { immediate: true },
 );
 // a sync moved the branches

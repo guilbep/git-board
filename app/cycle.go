@@ -72,6 +72,9 @@ type CycleView struct {
 	// Suites are the base's [cycle.tests.*] verdicts at the head, beside
 	// the checks: they never gate.
 	Suites []SuiteStatus `json:"suites,omitempty"`
+	// Branches are the issue's, as its head shows them: here, so that the
+	// page asks once.
+	Branches *IssueBranches `json:"branches,omitempty"`
 	// NoChecks says why nothing can be proven at Code and Review: "none"
 	// (no check declared) or "not-on-base" (declared here, and not on the
 	// base yet). "" with a check there.
@@ -152,6 +155,9 @@ func (b *Board) cycleRead(ctx context.Context, name, me string, force bool) (Cyc
 		}
 	}
 	v := CycleView{Cycle: cycle.Compute(in), ID: string(th.ID), Version: string(th.Version), BodyVersion: BodyVersion(th), PRCheckedAt: in.PRAt}
+	if l, err := b.branchesOf(ctx, th); err == nil {
+		v.Branches = &l
+	}
 	b.placeFindings(ctx, v.Evidence)
 	v.Threads, v.Reviews = b.cycleThreads(ctx, th, in.Head), cycleReviews(th, in.Commits)
 	if i := slices.IndexFunc(in.Lanes, func(l cycle.Lane) bool { return l.Branch == in.Branch }); i >= 0 {

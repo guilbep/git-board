@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/guilbep/git-board/domain/issues"
 	"github.com/guilbep/git-board/forge"
 	"github.com/guilbep/git-board/tools/branches"
 	"github.com/guilbep/git-board/tools/code"
@@ -48,6 +49,10 @@ func (b *Board) ReadIssueBranches(ctx context.Context, id string) (IssueBranches
 	if err != nil {
 		return IssueBranches{}, err
 	}
+	return b.branchesOf(ctx, th)
+}
+
+func (b *Board) branchesOf(ctx context.Context, th issues.Thread) (IssueBranches, error) {
 	anc := b.keptCode(ctx)
 	next, err := branches.Suggest(ctx, anc.Repo(), b.Config.Branches, th.Issue)
 	if err != nil {

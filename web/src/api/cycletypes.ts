@@ -87,6 +87,7 @@ export interface Cycle {
   version?: string; // the issue's version: an action's If-Match (v2)
   body_version?: number; // the description's version: spec-verdict's on (v2)
   environments?: IssueEnv[]; // [release]'s, and whether each runs the issue's merged work (v2)
+  branches?: IssueBranches; // the issue's, as GET …/branches answers them
   no_checks?: 'none' | 'not-on-base'; // why nothing can be proven at Code and Review
   security_left?: string; // what the security step still waits for
   reviews?: CycleReview[]; // each reviewer's last verdict, the latest last

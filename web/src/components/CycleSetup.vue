@@ -63,7 +63,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
 import { addCycleSigner, getCycleSetup, message, removeCycleSigner, saveCycleSetup, type CycleSetup } from '@/api';
 
 const emit = defineEmits<{ written: [] }>(); // .git-board.toml has other checks now
@@ -113,9 +114,15 @@ async function add() {
     who.value = key.value = '';
   }
 }
-onMounted(() => {
-  getCycleSetup().then(take, (e: unknown) => (error.value = message(e)));
-});
+// every tab of Settings is mounted at once: this one asks when it is shown
+const route = useRoute();
+watch(
+  () => route.params.tab === 'cycle',
+  (shown) => {
+    if (shown && !setup.value) getCycleSetup().then(take, (e: unknown) => (error.value = message(e)));
+  },
+  { immediate: true },
+);
 </script>
 
 <style scoped>
