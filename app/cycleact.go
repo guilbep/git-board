@@ -132,7 +132,13 @@ func (b *Board) Act(ctx context.Context, a CycleAct) (CycleView, error) {
 	case "review", "resolve":
 		err = b.review(ctx, cur, a)
 	case "security-finding", "settle-finding", "security-look":
-		err = b.securityAct(ctx, cur, a)
+		kept, err := b.securityAct(ctx, cur, a)
+		if err != nil {
+			return CycleView{}, err
+		}
+		v, err := b.Cycle(ctx, id, a.Me)
+		v.KeptHere = kept
+		return v, err
 	default:
 		err = b.gateAct(ctx, cur, a)
 	}

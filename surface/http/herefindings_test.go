@@ -1,13 +1,18 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
+	"io"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/guilbep/git-board/forge"
 )
 
 // far answers a request from another machine (serve --addr).
@@ -152,5 +157,130 @@ func TestFindingsOfThisCloneAreTold(t *testing.T) {
 	case e := <-far:
 		t.Errorf("another machine is told %s", e)
 	default:
+	}
+}
+
+// A finding, its answer and a look recorded on the page are in no answer
+// but the cycle's of this machine: no list, search, inbox, change, export
+// or run's summary, no log at its most verbose, no event, no write to the
+// forge. A plain comment's word is found where it should be.
+func TestNoFindingLeavesTheServer(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
+	const secret, plain = "zqsecretqz", "zqplainqz"
+	old, f, ids := sendingAPI(t)
+	f.SetVisibility(forge.Public)
+	toml, err := os.ReadFile(filepath.Join(old.dir, ".git-board.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	on := string(toml) + "\n[experimental]\nfeatures = [\"cycle\"]\n\n[cycle]\nsteps = [\"code\", \"review\", \"security\"]\n"
+	if err := os.WriteFile(filepath.Join(old.dir, ".git-board.toml"), []byte(on), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a, id := newAPI(t, old.dir), string(ids[0])
+	watch, stop := context.WithCancel(ctx)
+	defer stop()
+	go a.s.Watch(watch, 10*time.Millisecond)
+	events, unsubscribe := a.s.events.subscribe(true)
+	defer unsubscribe()
+	text := func(path string) string {
+		t.Helper()
+		res := a.do("GET", path, nil)
+		body, err := io.ReadAll(res.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(body)
+	}
+	var snap struct{ Cursor string }
+	if err := json.Unmarshal([]byte(text("/api/snapshot")), &snap); err != nil {
+		t.Fatal(err)
+	}
+
+	post := func(action string, body map[string]any) (v struct {
+		KeptHere string `json:"kept_here"`
+		Evidence struct {
+			Security struct {
+				Findings []struct{ ID, State, Why string }
+				Looks    []struct{ Body string }
+			}
+		}
+	}) {
+		t.Helper()
+		body["body"] = secret + " " + action
+		res := a.do("POST", "/api/issues/"+id+"/cycle/"+action, body)
+		data, _ := io.ReadAll(res.Body)
+		if res.StatusCode != 200 || json.Unmarshal(data, &v) != nil {
+			t.Fatalf("%s: %d %s", action, res.StatusCode, data)
+		}
+		return v
+	}
+	v := post("security-finding", map[string]any{"severity": "high", "path": secret + ".go"})
+	if v.KeptHere == "" || len(v.Evidence.Security.Findings) != 1 {
+		t.Fatalf("recorded: %+v", v)
+	}
+	post("settle-finding", map[string]any{"comment": v.Evidence.Security.Findings[0].ID, "state": "accepted"})
+	v = post("security-look", map[string]any{})
+	if s := v.Evidence.Security; s.Findings[0].State != "accepted" || s.Findings[0].Why != secret+" settle-finding" || len(s.Looks) != 1 {
+		t.Errorf("answered and looked: %+v", s)
+	}
+	// refused: what was typed is not repeated in the log
+	a.do("POST", "/api/issues/"+id+"/cycle/security-finding", map[string]any{"severity": "none", "body": secret})
+	a.comment(t, ids[0], plain)
+
+	r := ran(t, a, map[string]any{"scope": "forges"})
+	if s := string(r.Sending); r.State != "asks" || strings.Contains(s, secret) || !strings.Contains(s, plain) {
+		t.Errorf("the summary: %s %s", r.State, s)
+	}
+	if r := ran(t, a, map[string]any{"scope": "forges", "yes": true}); r.State != "done" {
+		t.Errorf("the run: %s %s", r.State, r.Error)
+	}
+	if w := fmt.Sprintf("%+v %+v", f.Writes(), f.All()); strings.Contains(w, secret) || !strings.Contains(w, plain) {
+		t.Errorf("the forge: %s", w)
+	}
+
+	for path, has := range map[string]bool{"/api/issues/" + id: true, "/api/issues/" + id + "/log": false, "/api/snapshot": false, "/api/changes?since=" + snap.Cursor: false,
+		"/api/labels": false, "/api/inbox": false, "/api/state": false, "/api/sync": false, "/api/cycle?who=team": false,
+		"/api/insights": false, "/api/export/markdown": false, "/api/issues/" + id + "/branches": false, "/api/people": false} {
+		body := text(path)
+		if strings.Contains(body, secret) || has && !strings.Contains(body, plain) {
+			t.Errorf("%s: %s", path, body)
+		}
+	}
+	if logs := a.logs(); strings.Contains(logs, secret) || !strings.Contains(logs, "/cycle/security-finding") {
+		t.Errorf("the log: %s", logs)
+	}
+	if s := text("/api/issues?filter=" + secret); strings.Contains(s, id) {
+		t.Errorf("a search finds the finding: %s", s)
+	}
+	if s := text("/api/issues?filter=" + plain); !strings.Contains(s, id) {
+		t.Errorf("a search finds no comment: %s", s)
+	}
+	for _, path := range []string{"/cycle", ""} {
+		if _, _, body := a.far("GET", "/api/issues/"+id+path, ""); strings.Contains(body, secret) || strings.Contains(body, "security.go") {
+			t.Errorf("another machine gets %s", body)
+		}
+	}
+	if s := text("/api/issues/" + id + "/cycle"); !strings.Contains(s, secret) {
+		t.Errorf("the cycle lost it: %s", s)
+	}
+	told := false
+	for deadline := time.After(3 * time.Second); !told; {
+		select {
+		case e := <-events:
+			if strings.Contains(string(e), secret) {
+				t.Errorf("an event: %s", e)
+			}
+			told = string(e) == `{"kind":"cycle","id":"`+id+`"}`
+		case <-deadline:
+			t.Fatal("no event says that the cycle moved")
+		}
+	}
+	for len(events) > 0 {
+		if e := <-events; strings.Contains(string(e), secret) {
+			t.Errorf("an event: %s", e)
+		}
 	}
 }

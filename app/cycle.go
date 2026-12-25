@@ -83,6 +83,9 @@ type CycleView struct {
 	Threads []CycleThread `json:"threads,omitempty"`
 	// Reviews are each reviewer's last verdict on the whole change.
 	Reviews []CycleReview `json:"reviews,omitempty"`
+	// KeptHere is where the action just done kept what it recorded, when
+	// that is in this clone and not in the board.
+	KeptHere string `json:"kept_here,omitempty"`
 }
 
 // SuiteStatus is a suite's verdict at the head; CI marks a where = "ci"
