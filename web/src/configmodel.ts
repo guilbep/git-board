@@ -70,6 +70,10 @@ export function setDirty(section: string, dirty: boolean) {
   dirtySections.value = { ...dirtySections.value, [section]: dirty };
 }
 
+// inField says that a person is in one of the forms' fields: some write
+// their draft only when they are left
+const inField = (): boolean => !!document.activeElement?.matches('.set-wrap :is(input:not([type=checkbox], [type=radio]), textarea, select)');
+
 // SectionDraft is one tab's state: the model's value cloned, saved whole
 // through bodyOf, with the names the draft dropped for the sections that
 // take a remove list (fields, views — the file's other tables stay).
@@ -81,6 +85,9 @@ export class SectionDraft<T> {
   saving = ref(false);
   saved = ref(false);
   saveError = ref('');
+  private loaded = ref<T>(); // the file's value when the draft was (re)loaded: what dirty compares with
+  // what a tab holds typed beside the draft (rows half filled, a TOML box)
+  typing: () => boolean = () => false;
 
   constructor(
     readonly section: string,
@@ -95,13 +102,14 @@ export class SectionDraft<T> {
       (d) => setDirty(section, d),
       { immediate: true },
     );
-    // the file changed elsewhere (an agent, a command): a draft nobody
-    // touched takes it, else it would count as unsaved and hold the page
+    // the file changed elsewhere (an agent, a command, another tab's
+    // save): a draft nobody touched takes it. Anything typed stays, and
+    // its save then says that the file changed.
     watch(
       configModel,
-      (m, was) => {
-        if (!m || !was || m === was || this.saving.value || this.value.value === undefined) return;
-        if (!this.removed.value.length && !this.dirtyOf(this.from(was), this.value.value)) this.reset(m);
+      (m) => {
+        if (!m || m.hash === this.base.value || this.saving.value || this.value.value === undefined) return;
+        if (!this.dirty.value && !this.typing() && !inField()) this.reset(m);
       },
       { flush: 'sync' },
     );
@@ -113,6 +121,7 @@ export class SectionDraft<T> {
     // views draft does — hands structuredClone a proxy, which it refuses
     // (DataCloneError). The drafts are pure JSON API data.
     this.value.value = plainClone(this.from(m));
+    this.loaded.value = plainClone(this.from(m));
     this.removed.value = [];
     this.base.value = m.hash;
     this.conflict.value = false;
@@ -135,9 +144,8 @@ export class SectionDraft<T> {
   }
 
   dirty = computed(() => {
-    const m = configModel.value;
-    if (!m || this.value.value === undefined) return false;
-    return this.dirtyOf(this.from(m), this.value.value) || this.removed.value.length > 0;
+    if (this.loaded.value === undefined || this.value.value === undefined) return false;
+    return this.dirtyOf(this.loaded.value as T, this.value.value as T) || this.removed.value.length > 0;
   });
 
   // save writes the section from the version it read; overwrite, after a

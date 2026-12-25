@@ -758,6 +758,8 @@ const tomlOpen = ref<Record<number, boolean>>({});
 const tomlText = ref<Record<number, string>>({});
 const tomlError = ref<Record<number, string | undefined>>({});
 const renamedFrom = ref<Record<number, string | undefined>>({});
+// a snippet that does not parse yet is in no row
+draft.typing = () => Object.values(tomlError.value).some(Boolean);
 
 // the field as the file gets it: a date, a person, an issue or a sprint
 // has no values of its own, so its options and their details go — and its
@@ -834,7 +836,7 @@ const fileChanged = ref(false);
 async function checkFile() {
   await loadConfigModel();
   if (configModel.value && configModel.value.hash !== draft.base.value) {
-    if (draft.dirty.value) fileChanged.value = true;
+    if (draft.dirty.value || draft.typing()) fileChanged.value = true;
     else draft.reset(configModel.value);
   }
 }

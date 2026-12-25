@@ -111,6 +111,27 @@ test('Cycle is set up in one click: the preview, one Save, the signers', async (
   expect(errs).toEqual([]);
 });
 
+test('a role half typed stays when the file changes elsewhere, its roles too', async ({ page, request }) => {
+  await page.goto('/#/settings/roles');
+  await page.getByRole('button', { name: 'Add a role' }).click();
+  await page.getByLabel('Role', { exact: true }).last().fill('tester');
+  await page.getByRole('heading', { name: 'Roles', exact: true }).click(); // out of the field
+  const before = (await (await request.get('/api/config')).json()) as { text: string; version: string };
+  const on = await request.patch('/api/config', { data: { set: { 'roles.elsewhere': 'ann', 'repos.assignees': 'native' } }, headers: { 'If-Match': `"${before.version}"` } });
+  expect(on.ok(), await on.text()).toBeTruthy();
+  try {
+    await page.waitForTimeout(500); // the live event, and the read it asks
+    await expect(page.getByLabel('Role', { exact: true }).last()).toHaveValue('tester');
+    await page.getByLabel('Who holds the role').last().fill('bob');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByRole('alert').filter({ hasText: /changed/ }).first()).toBeVisible();
+    expect(boardFile()).toContain('elsewhere = "ann"');
+  } finally {
+    const now = (await (await request.get('/api/config')).json()) as { version: string };
+    await request.put('/api/config', { data: { text: before.text }, headers: { 'If-Match': `"${now.version}"` } });
+  }
+});
+
 test('Cycle turned off can be saved', async ({ page }) => {
   await page.goto('/#/settings/cycle');
   await page.getByRole('checkbox').first().uncheck();

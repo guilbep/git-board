@@ -92,7 +92,9 @@ function rolesOf(rs: RoleRow[]): Roles {
   return roles;
 }
 // the rows are the draft until saved: dirty as soon as they differ
-const dirty = computed(() => draft.dirty.value || (!!configModel.value && JSON.stringify(rolesOf(rows.value)) !== JSON.stringify(configModel.value.roles)));
+const dirty = computed(() => draft.dirty.value || (!!draft.value.value && JSON.stringify(rolesOf(rows.value)) !== JSON.stringify(draft.value.value)));
+// a row half filled is typed too
+draft.typing = () => JSON.stringify(rows.value.map((r) => [r.role, r.login])) !== JSON.stringify(Object.entries(draft.value.value ?? {}));
 
 async function save(overwrite = false) {
   draft.value.value = rolesOf(rows.value);
