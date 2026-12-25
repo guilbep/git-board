@@ -340,3 +340,33 @@ func TestNoFindingLeavesTheServer(t *testing.T) {
 		}
 	}
 }
+
+// The page publishes with its own header, from this machine, and by what it
+// showed; a script's request without it, another machine's and an agent's
+// are refused.
+func TestPublishFindingsRoute(t *testing.T) {
+	t.Parallel()
+	dir, id := secureBoard(t)
+	a := newAPI(t, dir)
+	type view struct {
+		Publish []app.Publishing
+	}
+	v := want[view](t, a.do("POST", "/api/issues/"+id+"/cycle/security-finding", map[string]any{"severity": "high", "body": "It is open."}), 200)
+	if len(v.Publish) != 1 || v.Publish[0].Warnings[0] != "This problem is not fixed yet. Publishing tells everyone." {
+		t.Fatalf("what can be published: %+v", v)
+	}
+	path, body := "/api/issues/"+id+"/cycle/publish-findings", map[string]any{"shown": v.Publish[0].Shown}
+	want[apiError](t, a.do("POST", path, body), 403)
+	if code, _, answer := a.far("POST", path, `{"shown": "`+v.Publish[0].Shown+`"}`); code != 403 || strings.Contains(answer, "It is open") {
+		t.Errorf("another machine: %d %s", code, answer)
+	}
+	want[apiError](t, a.do("POST", path, map[string]any{"shown": v.Publish[0].Shown, "agent": "coder"}, "X-Git-Board-Client", "p1"), 403)
+	want[apiError](t, a.do("POST", path, map[string]any{}, "X-Git-Board-Client", "p1"), 400)
+	want[apiError](t, a.do("POST", path, map[string]any{"shown": "x"}, "X-Git-Board-Client", "p1"), 409)
+	if got := want[view](t, a.do("POST", path, body, "X-Git-Board-Client", "p1"), 200); len(got.Publish) != 0 {
+		t.Errorf("after it: %+v", got)
+	}
+	if s := want[map[string]any](t, a.do("GET", "/api/issues/"+id, nil), 200); !strings.Contains(fmt.Sprint(s["events"]), "It is open.") {
+		t.Errorf("the issue has no comment: %v", s["events"])
+	}
+}

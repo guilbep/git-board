@@ -96,14 +96,19 @@ func (w *SecurityWork) security(e issues.Event, by string, byRole, here bool) {
 		}
 	case slices.Contains(Severities, m["security:severity"]):
 		same := slices.IndexFunc(w.Findings, func(f Finding) bool { return f.ID == id })
-		if same >= 0 && !here {
-			return // twice in the board: the first is the finding
-		}
 		f := Finding{ID: id, Here: here, Severity: m["security:severity"], State: "open", Path: m["security:path"], Commit: m["security:commit"], By: by, Agent: AgentOf(m), At: e.At, Text: e.Body}
 		if _, text, ok := strings.Cut(e.Body, "\n\n"); ok && strings.HasPrefix(e.Body, "**Security finding") {
 			f.Text = text
 		}
 		_, _ = fmt.Sscan(m["security:line"], &f.Line)
+		if same >= 0 && !here {
+			if was := w.Findings[same]; was.Severity == f.Severity && was.Text == f.Text && was.By == f.By && was.Path == f.Path {
+				return // published twice
+			}
+			f.ID = e.ID // another finding that took the id: it is one more, and hides none
+			w.Findings = append(w.Findings, f)
+			return
+		}
 		if same >= 0 {
 			// another comment took the id of the one kept here: this one
 			// stands, open until its own answers, at the worse severity

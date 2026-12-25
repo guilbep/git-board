@@ -43,6 +43,9 @@ func (s *Sending) Words() SendingWords {
 		if n := f.Counts.words(); n != "" {
 			p.Says = append(p.Says, n)
 		}
+		if f.findings > 0 && f.Visibility != forge.Private {
+			p.Says = append(p.Says, count(f.findings, "security finding", "security findings")+" among them: everyone who can read it there will read what is wrong")
+		}
 		if f.Held > 0 {
 			p.Says = append(p.Says, count(f.Held, "issue", "issues")+" to create wait for --allow-create")
 		}

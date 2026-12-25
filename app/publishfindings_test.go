@@ -1,0 +1,257 @@
+package app
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/guilbep/git-board/domain/issues"
+	"github.com/guilbep/git-board/forge"
+	"github.com/guilbep/git-board/forge/fake"
+	"github.com/guilbep/git-board/kernel"
+)
+
+// twoKept is an issue with two findings that are only here, the first one
+// Bob's, from last year, with an answer of an agent of Bob's; and a look.
+func twoKept(t *testing.T) (b *Board, issue string, one, two findingEntry) {
+	t.Helper()
+	ctx := t.Context()
+	_, b, issue, head := secured(t)
+	me := b.Issues.Me
+	bob, err := b.People.New(ctx, "Bob", "bob@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	then := time.Date(2025, 3, 4, 5, 6, 7, 0, time.UTC)
+	one, two = anEntry("high", "The name goes to the shell.\n\n    run(name)"), anEntry("low", "A long wait.")
+	one.Author, one.Time, one.Meta["sarif:rule"] = bob.ID, then, "go/exec"
+	two.Author, two.Time = me, then.Add(time.Hour)
+	answer := findingEntry{ID: newEntryID(), Author: bob.ID, Time: then.Add(time.Minute), Body: "**Security finding fixed:** The name", Meta: map[string]string{"security:of": one.ID, "security:state": "fixed", "agent:role": "coder"}}
+	look := findingEntry{ID: newEntryID(), Author: me, Time: then.Add(2 * time.Hour), Body: "Read a.go: the shell.", Meta: map[string]string{"security:look": "1", "security:commit": head}}
+	if err := b.hereFindings().Add(ctx, issue, one, answer, two, look); err != nil {
+		t.Fatal(err)
+	}
+	return b, issue, one, two
+}
+
+func publishedOf(t *testing.T, b *Board, issue string) (out []issues.Event) {
+	t.Helper()
+	th, err := b.Issues.Show(t.Context(), issue)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range th.Events {
+		if e.Meta["security:published"] != "" {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// One finding is published with its answers, then the last with the looks:
+// each comment has its author, its date and its id, and the cycle reads as
+// before. What the person did not read is refused, and so are an agent and
+// another machine.
+func TestPublishFindings(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
+	t.Parallel()
+	ctx := t.Context()
+	b, id, one, two := twoKept(t)
+	v, err := b.Cycle(ctx, id, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(v.Publish) != 3 || v.Publish[0].Finding != one.ID || v.Publish[2].Finding != "" || len(v.Publish[0].Entries) != 2 || len(v.Publish[1].Entries) != 1 || len(v.Publish[2].Entries) != 4 {
+		t.Fatalf("what can be published: %+v", v.Publish)
+	}
+	p := v.Publish[0]
+	text := strings.Join(p.Lines(), "\n")
+	for _, has := range []string{"It cannot be undone.", "--- Bob, ", "The name goes to the shell.\n\n    run(name)\nsarif:rule: go/exec\n", "--- the coder agent, for Bob, ", "Publish this security finding?"} {
+		if !strings.Contains(text, has) {
+			t.Errorf("no %q in\n%s", has, text)
+		}
+	}
+	if strings.Contains(text, "not fixed yet") || strings.Contains(text, "A long wait") || strings.Contains(text, "Read a.go") {
+		t.Errorf("a fixed one, alone:\n%s", text)
+	}
+	if w := v.Publish[1].Warnings[0]; w != "This problem is not fixed yet. Publishing tells everyone." {
+		t.Errorf("an open one: %s", w)
+	}
+	if w := v.Publish[2].Warnings[0]; w != "1 of these problems is not fixed yet. Publishing tells everyone." || v.Publish[2].Question != "Publish these 2 security findings?" {
+		t.Errorf("all: %s, %s", w, v.Publish[2].Question)
+	}
+
+	act := CycleAct{Name: id, Action: "publish-findings", Comment: one.ID, Shown: p.Shown}
+	for why, change := range map[string]func(*CycleAct){
+		"never an agent": func(a *CycleAct) { a.Agent = "coder" }, "read what this": func(a *CycleAct) { a.Shown = "" },
+		"changed since you read": func(a *CycleAct) { a.Shown = v.Publish[1].Shown }, "no security finding": func(a *CycleAct) { a.Comment = newEntryID() },
+	} {
+		a := act
+		change(&a)
+		if _, err := b.Act(ctx, a); err == nil || !strings.Contains(err.Error(), why) {
+			t.Errorf("%s: %v", why, err)
+		}
+	}
+	if _, err := b.Act(Elsewhere(ctx), act); err == nil || Classify(err) != Forbidden {
+		t.Errorf("from another machine: %v", err)
+	}
+	if n := len(publishedOf(t, b, id)); n != 0 {
+		t.Fatalf("refused, and %d published", n)
+	}
+
+	before := v.Evidence.Security.Findings
+	if v, err = b.Act(ctx, act); err != nil {
+		t.Fatal(err)
+	}
+	got := publishedOf(t, b, id)
+	if len(got) != 2 || got[0].Author.Name != "Bob" || !got[0].At.Equal(one.Time) || got[0].Body != one.Body || got[0].Meta["security:id"] != one.ID || got[0].Meta["sarif:rule"] != "go/exec" || got[0].Meta["security:published"] != string(b.Issues.Me) {
+		t.Fatalf("published: %+v", got)
+	}
+	fs := v.Evidence.Security.Findings
+	if len(fs) != 2 || fs[0].ID != one.ID || fs[0].Here || fs[0].State != "fixed" || fs[0].By != before[0].By || !fs[0].At.Equal(before[0].At) || !fs[1].Here || len(entriesOf(t, b.hereFindings(), id)) != 2 {
+		t.Errorf("the cycle after it: %+v", fs)
+	}
+	// an answer goes to the board now, by the id it always had
+	if v, err = b.Act(ctx, CycleAct{Name: id, Action: "settle-finding", Comment: one.ID, State: "open"}); err != nil || v.KeptHere != nil || v.Evidence.Security.Findings[0].State != "open" {
+		t.Errorf("an answer after it: %+v, %v", v.Evidence.Security, err)
+	}
+
+	// the last one takes the look with it, and the file goes
+	if len(v.Publish) != 1 || v.Publish[0].Finding != two.ID || len(v.Publish[0].Entries) != 2 {
+		t.Fatalf("the last: %+v", v.Publish)
+	}
+	if v, err = b.Act(ctx, CycleAct{Name: id, Action: "publish-findings", Shown: v.Publish[0].Shown}); err != nil || v.Publish != nil {
+		t.Fatalf("the last: %+v, %v", v.Publish, err)
+	}
+	if n := len(publishedOf(t, b, id)); n != 4 || entriesOf(t, b.hereFindings(), id) != nil {
+		t.Errorf("%d published", n)
+	}
+	if _, err := b.Act(ctx, CycleAct{Name: id, Action: "publish-findings", Shown: "x"}); err == nil || !strings.Contains(err.Error(), "nothing to publish") {
+		t.Errorf("none left: %v", err)
+	}
+}
+
+// A crash between the two writes leaves the entries in both places: they
+// count once, and the next publish adds nothing and ends it. What changed
+// since the person read is not published. A comment that only took a
+// finding's id neither stands for it nor hides it, before and after.
+func TestPublishCutInBetween(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
+	t.Parallel()
+	ctx := t.Context()
+	b, id, one, two := twoKept(t)
+	entries := entriesOf(t, b.hereFindings(), id)
+	what := func() Publishing {
+		t.Helper()
+		p, err := b.WhatToPublish(ctx, id, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	act := CycleAct{Name: id, Action: "publish-findings", Shown: what().Shown}
+	late := keepHere(t, b, id, findingEntry{ID: newEntryID(), Time: two.Time, Body: "Not so long.", Meta: map[string]string{"security:of": two.ID, "security:state": "accepted"}})
+	if _, err := b.Act(ctx, act); err == nil || Code(err) != "changed" || len(publishedOf(t, b, id)) != 0 {
+		t.Fatalf("an answer came in between: %v", err)
+	}
+	if err := b.hereFindings().Take(ctx, id, late.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := b.Issues.CommentMeta(ctx, id, "Nothing.", map[string]string{"security:severity": "low", "security:id": one.ID}); err != nil {
+		t.Fatal(err)
+	}
+	v, err := b.Act(ctx, act)
+	if err != nil {
+		t.Fatal(err)
+	}
+	high := 0
+	for _, f := range v.Evidence.Security.Findings {
+		if f.Severity == "high" && f.Text == "The name goes to the shell.\n\n    run(name)" {
+			high++
+		}
+	}
+	if len(v.Evidence.Security.Findings) != 3 || high != 1 || len(publishedOf(t, b, id)) != 4 {
+		t.Errorf("beside the one that took its id: %+v", v.Evidence.Security.Findings)
+	}
+	if err := b.hereFindings().Add(ctx, id, entries...); err != nil { // as the crash left them
+		t.Fatal(err)
+	}
+	if v, err = b.Cycle(ctx, id, ""); err != nil || len(v.Evidence.Security.Findings) != 3 || v.Publish != nil {
+		t.Fatalf("in both: %+v, %v", v.Evidence.Security, err)
+	}
+	if st, err := b.State(ctx); err != nil || st.Findings != nil {
+		t.Errorf("the state: %+v, %v", st.Findings, err)
+	}
+	if _, err := b.Act(ctx, act); err == nil || !strings.Contains(err.Error(), "nothing to publish") {
+		t.Errorf("published again: %v", err)
+	}
+	if n := len(publishedOf(t, b, id)); n != 4 || entriesOf(t, b.hereFindings(), id) != nil {
+		t.Errorf("%d published, %v left", n, entriesOf(t, b.hereFindings(), id))
+	}
+}
+
+// Two that publish at once write each comment once: the second finds the
+// board's.
+func TestAddPastOnce(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	_, b, _ := cycleBoard(t)
+	is, err := b.Issues.New(ctx, issues.NewReq{Title: "One"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := anEntry("low", "x")
+	p := issues.Past{Author: b.Issues.Me, At: e.Time, Body: e.Body, Meta: map[string]string{"security:id": e.ID, "security:severity": "low", "security:published": "a"}}
+	for range 2 {
+		if err := b.Issues.AddPast(ctx, is.ID, []issues.Past{p}, samePast); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := publishedOf(t, b, is.ID); len(got) != 1 || got[0].Author.ID != kernel.ID(b.Issues.Me) {
+		t.Errorf("%+v", got)
+	}
+}
+
+// The next summary shows what was published, with a warning where others
+// read it, and the send posts it.
+func TestThePublishedAreInTheSummary(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
+	t.Parallel()
+	ctx := t.Context()
+	b, id, _, _ := twoKept(t)
+	f := fake.New("github.com/o/r")
+	f.SetVisibility(forge.Public)
+	run := func(s *Sending, dry bool) {
+		t.Helper()
+		if _, err := b.SyncForges(ctx, WaySync, ForgeRun{Forges: []NamedForge{{Name: "gh", Kind: "github", Project: "o/r", Forge: f}}, AllowCreate: true, DryRun: dry, Sending: s}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run(nil, false)
+	s := NewSending()
+	if run(s, true); !s.Nothing() {
+		t.Fatalf("not published, and it goes: %+v", s.Words())
+	}
+	p, err := b.WhatToPublish(ctx, id, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Act(ctx, CycleAct{Name: id, Action: "publish-findings", Shown: p.Shown}); err != nil {
+		t.Fatal(err)
+	}
+	s = NewSending()
+	run(s, true)
+	if got := strings.Join(s.Lines(), "\n"); !strings.Contains(got, "4 comments posted\n    2 security findings among them: everyone who can read it there will read what is wrong") {
+		t.Errorf("the summary:\n%s", got)
+	}
+	n := len(f.Writes())
+	if run(s, false); len(f.Writes()) != n+4 {
+		t.Errorf("%d sent", len(f.Writes())-n)
+	}
+}

@@ -86,6 +86,10 @@ type CycleView struct {
 	// KeptHere is where the action just done kept what it recorded, and
 	// why; none when it went to the board.
 	KeptHere *KeptHere `json:"kept_here,omitempty"`
+	// Publish is what can be published of the findings that are only in
+	// this clone, as a person reads it before: each finding, and all of the
+	// issue's when that is more.
+	Publish []Publishing `json:"publish,omitempty"`
 }
 
 // SuiteStatus is a suite's verdict at the head; CI marks a where = "ci"
@@ -162,6 +166,9 @@ func (b *Board) cycleRead(ctx context.Context, name, me string, force bool) (Cyc
 		v.Branches = &l
 	}
 	b.placeFindings(ctx, v.Evidence)
+	if v.Publish, err = b.publishable(ctx, th, v.Evidence); err != nil {
+		return CycleView{}, err
+	}
 	v.Threads, v.Reviews = b.cycleThreads(ctx, th, in.Head), cycleReviews(th, in.Commits)
 	if i := slices.IndexFunc(in.Lanes, func(l cycle.Lane) bool { return l.Branch == in.Branch }); i >= 0 {
 		if !in.Lanes[i].Done { // merged work is not updated

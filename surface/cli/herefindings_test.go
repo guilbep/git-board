@@ -97,3 +97,69 @@ steps = ["code", "review", "security"]
 		t.Errorf("the state with a broken file:\n%s", out)
 	}
 }
+
+// publish-findings prints the whole text, and publishes when a person types
+// the word in a terminal: not with another word, not for an agent or a
+// script, and no flag answers for them.
+func TestPublishFindingsCommand(t *testing.T) {
+	dir := t.TempDir()
+	gitIn(t, dir, "init", "-q", "-b", "main")
+	commitIn(t, dir, map[string]string{".git-board.toml": "[experimental]\nfeatures = [\"cycle\"]\n[cycle]\nsteps = [\"code\", \"review\", \"security\"]\n"})
+	gitIn(t, dir, "config", "user.name", "ann")
+	gitIn(t, dir, "config", "user.email", "ann@example.com")
+	t.Chdir(dir)
+	t.Setenv("GIT_BOARD_AGENT", "")
+	t.Setenv("GIT_BOARD_MODEL", "")
+	t.Setenv("GIT_BOARD_NO_PROMPT", "")
+	ok := func(args ...string) string {
+		t.Helper()
+		out, errs, code := run(t, args...)
+		if code != 0 {
+			t.Fatalf("%v: exit %d\n%s%s", args, code, out, errs)
+		}
+		return out
+	}
+	ok("me", "--new")
+	var made struct{ ID string }
+	if err := json.Unmarshal([]byte(ok("new", "Safe", "--json")), &made); err != nil {
+		t.Fatal(err)
+	}
+	id := made.ID
+	const text = "The name goes to the shell.\n\n  run(name)"
+	ok("cycle", id, "security-finding", "--severity", "high", "-b", text)
+	file := filepath.Join(dir, ".git", "board", "security", id+".json")
+	here := func() bool { _, err := os.Stat(file); return err == nil }
+
+	if _, errs, code := run(t, "cycle", id, "publish-findings"); code != 2 || !strings.Contains(errs, "in a terminal") || strings.Contains(errs, "shell") {
+		t.Errorf("a script: %d %s", code, errs)
+	}
+	for _, args := range [][]string{{"--agent", "coder"}, {"--model", "m1"}} {
+		args = append([]string{"cycle", id, "publish-findings"}, args...)
+		if _, errs, _ := run(t, args...); !strings.Contains(errs, "never an agent") {
+			t.Errorf("%v: %s", args, errs)
+		}
+		if _, asked, code := prompted(t, "publish\n", args...); code == 0 || asked != "" || !here() {
+			t.Errorf("%v at a terminal: %d %s", args, code, asked)
+		}
+	}
+	t.Setenv("GIT_BOARD_AGENT", "coder")
+	if _, asked, code := prompted(t, "publish\n", "cycle", id, "publish-findings", "--agent", ""); code == 0 || asked != "" || !here() {
+		t.Errorf("an agent's session with an empty --agent: %d %s", code, asked)
+	}
+	t.Setenv("GIT_BOARD_AGENT", "")
+	for _, answer := range []string{"", "\n", "y\n", "yes\n", "Publish\n"} {
+		if _, _, code := prompted(t, answer, "cycle", id, "publish-findings"); code == 0 || !here() {
+			t.Fatalf("%q published it", answer)
+		}
+	}
+	out, asked, code := prompted(t, "publish\n", "cycle", id, "publish-findings")
+	if code != 0 || here() || !strings.HasSuffix(out, "Published here. The next push or sync sends it.\n") {
+		t.Fatalf("publish: %d\n%s%s", code, out, asked)
+	}
+	if !strings.HasPrefix(asked, "This problem is not fixed yet. Publishing tells everyone.\n") || !strings.Contains(asked, "**Security finding, high**\n\n"+text+"\n\nPublish this security finding?\nType publish to go on: ") {
+		t.Errorf("what is asked:\n%s", asked)
+	}
+	if show := ok("show", id); !strings.Contains(show, "The name goes to the shell.") || strings.Contains(show, "only in this clone") {
+		t.Errorf("show after it:\n%s", show)
+	}
+}

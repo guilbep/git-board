@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bufio"
 	"cmp"
 	"context"
 	"errors"
@@ -50,6 +51,7 @@ The development cycle is experimental, on with [experimental] features =
   git board cycle 624a resolve --comment 1a2b3c4:0
   git board cycle 624a security-finding --severity high --path app/save.go --line 42 -b "The name goes to the shell."
   git board cycle 624a settle-finding --comment 5d6e7f8:0 --state fixed
+  git board cycle 624a publish-findings --comment 5d6e7f8:0
   git board cycle 624a security-look --agent security -b "Read the parser and the routes."
   make ci 2>&1 | git board cycle 624a verify -F -
   git board cycle 624a check --criterion 1
@@ -124,6 +126,11 @@ The development cycle is experimental, on with [experimental] features =
 				if err := b.wholeComments(ctx, v.ID, &a.ReplyTo, &a.Comment); err != nil {
 					return err
 				}
+				if a.Action == "publish-findings" {
+					if a.Shown, err = askPublish(cmd, b, a); err != nil {
+						return err
+					}
+				}
 				if v, err = b.Act(ctx, a); err != nil {
 					return err
 				}
@@ -132,6 +139,9 @@ The development cycle is experimental, on with [experimental] features =
 				return js.write(cmd.OutOrStdout(), v)
 			}
 			printCycle(cmd.OutOrStdout(), v)
+			if a.Action == "publish-findings" {
+				fmt.Fprintln(cmd.OutOrStdout(), "Published here. The next push or sync sends it.")
+			}
 			if v.KeptHere != nil {
 				for _, l := range v.KeptHere.Lines() {
 					fmt.Fprintln(cmd.OutOrStdout(), l)
@@ -153,7 +163,7 @@ The development cycle is experimental, on with [experimental] features =
 	f.IntVar(&a.Line, "line", 0, "review, security-finding: the line, as the branch has it")
 	f.StringVar(&a.Side, "side", "", "review: its side of the diff, old or new (default new)")
 	f.StringVar(&a.ReplyTo, "reply-to", "", "review: the id of the line comment answered")
-	f.StringVar(&a.Comment, "comment", "", "resolve: the id of the thread's first comment; settle-finding: the finding's id")
+	f.StringVar(&a.Comment, "comment", "", "resolve: the id of the thread's first comment; settle-finding: the finding's id; publish-findings: the one to publish (default: all of the issue's)")
 	f.BoolVar(&reopen, "reopen", false, "resolve: open the thread again")
 	f.IntVar(&criterion, "criterion", 0, "check: the criterion's number, as printed")
 	f.StringVar(&a.Why, "why", "", "signoff: the reason to sign off with something missing")
@@ -166,6 +176,30 @@ The development cycle is experimental, on with [experimental] features =
 	cmd.AddCommand(newCycleSetup(), newCycleSigners())
 	js = addJSON(cmd, "print the step and its evidence as JSON, as the page reads it", jsonFields(app.CycleView{}), true)
 	return cmd
+}
+
+// askPublish prints all that publishing makes public, and asks a person to
+// type the word. No flag answers it: an agent and a script are refused.
+func askPublish(cmd *cobra.Command, b *board, a app.CycleAct) (shown string, err error) {
+	if a.Agent+a.Model+os.Getenv("GIT_BOARD_AGENT")+os.Getenv("GIT_BOARD_MODEL") != "" {
+		return "", app.ErrAgentPublishes
+	}
+	if !canAsk(cmd) {
+		return "", usageError{errors.New("nothing published: a person reads the text and types " + app.PublishWord + ", in a terminal")}
+	}
+	p, err := b.WhatToPublish(cmd.Context(), a.Name, a.Comment)
+	if err != nil {
+		return "", err
+	}
+	for _, l := range p.Lines() {
+		fmt.Fprintln(cmd.ErrOrStderr(), l)
+	}
+	fmt.Fprintf(cmd.ErrOrStderr(), "Type %s to go on: ", app.PublishWord)
+	line, err := bufio.NewReader(cmd.InOrStdin()).ReadString('\n')
+	if err != nil && line == "" || strings.TrimSpace(line) != app.PublishWord {
+		return "", errNotConfirmed
+	}
+	return p.Shown, nil
 }
 
 // wholeComments makes each short comment id (cycle's 1a2b3c4:0) whole.

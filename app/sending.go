@@ -63,8 +63,9 @@ type SendingForge struct {
 	Writes     []SendingWrite   `json:"writes"` // the first maxSendingWrites
 	Held       int              `json:"held"`   // creations that wait for --allow-create
 
-	key    string
-	writes int // how many, those past maxSendingWrites too
+	key      string
+	findings int // the security findings among the comments posted
+	writes   int // how many, those past maxSendingWrites too
 }
 
 // SendingLeft is a forge a run left out, or a step of a sync that failed,
@@ -237,6 +238,9 @@ func (s *Sending) wrote(w issuesync.Write) {
 		s.counted[on] = true
 	case issuesync.WriteComment, issuesync.WriteNote:
 		f.Counts.CommentsPosted++
+		if w.Meta["security:severity"] != "" {
+			f.findings++
+		}
 	case issuesync.WriteEdit:
 		f.Counts.CommentsEdited++
 	default:

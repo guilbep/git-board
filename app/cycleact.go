@@ -29,7 +29,7 @@ import (
 // CycleActions are the actions, as route 50 names them.
 var CycleActions = []string{
 	"no-criteria", "spec-verdict", "set-risk", "move-ready", "approve-plan", "return-plan", "start",
-	"ready-for-review", "review", "resolve", "security-finding", "settle-finding", "security-look", "to-validation", "verify", "check", "signoff", "send-back",
+	"ready-for-review", "review", "resolve", "security-finding", "settle-finding", "security-look", "publish-findings", "to-validation", "verify", "check", "signoff", "send-back",
 	"open-pull", "edit-pull", "merge", "refresh", "update-branch", "push-branch", "deliver-plan", "rerun-check",
 }
 
@@ -63,7 +63,8 @@ type CycleAct struct {
 	Line     int    // review: its line
 	Side     string // review: old or new
 	ReplyTo  string // review: the line comment answered
-	Comment  string // resolve: the thread's first comment; settle-finding: the finding
+	Comment  string // resolve: the thread's first comment; settle-finding: the finding; publish-findings: the one, or none for all
+	Shown    string // publish-findings: what the person read (Publishing.Shown)
 	Resolved bool   // resolve: true resolves, false reopens
 	Branch   string // open-pull: the issue's branch on origin
 	Number   int    // edit-pull, merge: the PR
@@ -102,6 +103,9 @@ func (b *Board) Act(ctx context.Context, a CycleAct) (CycleView, error) {
 	}
 	if _, err := cycle.NewAgent(a.Agent, a.Model); err != nil {
 		return CycleView{}, usagef("%v", err)
+	}
+	if a.Action == "publish-findings" {
+		return b.publishFindings(ctx, a)
 	}
 	if a.Action == "refresh" {
 		return b.cycleRead(ctx, a.Name, a.Me, true)
