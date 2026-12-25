@@ -56,6 +56,18 @@ git-board. A sync holds them, with `--yes` too, and says so. A git push is
 not blocked: it warns. When a repository turned public, what was pushed
 before is public already, and to refuse the push would stop all the work.
 
+### 6. A scanner's findings follow the same rules (#251)
+
+`import-findings` reads a scanner's file. Each finding is kept as a typed
+one is, and publishing it is a person's act too. The file's words are in no
+error, log or event. In a comment they are in a block of code, so that a
+file can show no picture and call nobody there.
+
+A high finding that an agent marked fixed, and that a later scan still
+reports, holds the merge until a person confirms. That is recorded beside
+the finding, in the same place, and is published with it. The gate believes
+the scan more than the agent, and a person more than both.
+
 ## Consequences
 
 - **It guards against accidents. It is no protection against someone who
