@@ -150,6 +150,11 @@ func TestPublishFindingsCommand(t *testing.T) {
 		t.Errorf("an agent's session with an empty --agent: %d %s", code, asked)
 	}
 	t.Setenv("GIT_BOARD_AGENT", "")
+	t.Setenv("GIT_BOARD_MODEL", "m1")
+	if _, errs, code := run(t, "cycle", id, "publish-findings"); code == 0 || !strings.Contains(errs, "never an agent") || !here() {
+		t.Errorf("a session that names a model: %d %s", code, errs)
+	}
+	t.Setenv("GIT_BOARD_MODEL", "")
 	for _, answer := range []string{"", "\n", "y\n", "yes\n", "Publish\n"} {
 		if _, _, code := prompted(t, answer, "cycle", id, "publish-findings"); code == 0 || !here() {
 			t.Fatalf("%q published it", answer)
@@ -197,6 +202,23 @@ func TestPublishABoardFindingCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	gitIn(t, dir, "config", "board.me", string(me.ID))
+	// another one, only here: --comment takes the one it names
+	if out, errs, code := run(t, "cycle", is.ID, "security-finding", "--severity", "low", "-b", "A new one."); code != 0 {
+		t.Fatalf("security-finding: %d\n%s%s", code, out, errs)
+	}
+	out, _, _ := run(t, "cycle", is.ID, "--json")
+	var v app.CycleView
+	if err := json.Unmarshal([]byte(out), &v); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range v.Evidence.Security.Findings {
+		if !f.Here {
+			continue
+		}
+		if _, asked, code := prompted(t, "publish\n", "cycle", is.ID, "publish-findings", "--comment", f.ID); code != 0 || !strings.Contains(asked, "A new one.") || strings.Contains(asked, "An old hole.") {
+			t.Fatalf("one of two: %d\n%s", code, asked)
+		}
+	}
 	const waits = "This finding is in the board. A sync holds it back from gh until you publish it, unless the forge is private. A git push may have sent it already."
 	if out, errs, code := run(t, "cycle", is.ID); code != 0 || !strings.Contains(out, waits) || strings.Contains(out, "Only in this clone") {
 		t.Fatalf("cycle: %d\n%s%s", code, out, errs)

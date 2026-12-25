@@ -1,11 +1,14 @@
 package app
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/guilbep/git-board/domain/issues"
+	"github.com/guilbep/git-board/domain/people"
 	"github.com/guilbep/git-board/forge"
 	"github.com/guilbep/git-board/forge/fake"
 	"github.com/guilbep/git-board/kernel"
@@ -256,5 +259,64 @@ func TestThePublishedAreInTheSummary(t *testing.T) {
 	n := len(f.Writes())
 	if run(s, false); len(f.Writes()) != n+4 {
 		t.Errorf("%d sent", len(f.Writes())-n)
+	}
+}
+
+// The board is written first: when that fails, or nobody writes, the
+// findings are still in this clone, all of them, and none is in the board.
+func TestPublishThatFailsLosesNothing(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
+	t.Parallel()
+	ctx := t.Context()
+	b, id, _, _ := twoKept(t)
+	p, err := b.WhatToPublish(ctx, id, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	act := CycleAct{Name: id, Action: "publish-findings", Shown: p.Shown}
+	same := func(why string) {
+		t.Helper()
+		if n, kept := len(publishedOf(t, b, id)), len(entriesOf(t, b.hereFindings(), id)); n != 0 || kept != 4 {
+			t.Errorf("%s: %d published, %d kept", why, n, kept)
+		}
+	}
+	me := b.Issues.Me
+	b.Issues.Me = ""
+	if _, err := b.Act(ctx, act); !errors.Is(err, people.ErrNoMe) {
+		t.Errorf("nobody writes: %v", err)
+	}
+	b.Issues.Me = me
+	same("nobody writes")
+	full := errors.New("the disk is full")
+	b.Issues.Writing = func(context.Context) (context.Context, func(), error) { return nil, nil, full }
+	if _, err := b.Act(ctx, act); !errors.Is(err, full) {
+		t.Errorf("a board that does not write: %v", err)
+	}
+	b.Issues.Writing = nil
+	same("a board that does not write")
+	if _, err := b.Act(ctx, act); err != nil || len(publishedOf(t, b, id)) != 4 {
+		t.Errorf("then again: %v", err)
+	}
+}
+
+// The yes is for what was shown: another text, other metadata or another
+// entry is another Shown. What the terminal prints cannot redraw it.
+func TestShownIsTheExactText(t *testing.T) {
+	t.Parallel()
+	entry := func(id, body, rule string) []issues.Event {
+		return []issues.Event{{Kind: "comment", ID: id, Body: body, Meta: map[string]string{"security:severity": "low", "sarif:rule": rule}}}
+	}
+	shown := func(es []issues.Event) string { return publishing(es, nil, nil, "").Shown }
+	was := shown(entry("a", "one\n  two", "r1"))
+	for why, es := range map[string][]issues.Event{"the text": entry("a", "one\n two", "r1"), "the metadata": entry("a", "one\n  two", "r2"), "the entry": entry("b", "one\n  two", "r1")} {
+		if shown(es) == was {
+			t.Errorf("%s changed, and the yes still holds", why)
+		}
+	}
+	lines := strings.Join(publishing(entry("a", "one\x1b[2J\r\u202e\n  two", "r\x1b[1A"), nil, nil, "").Lines(), "\n")
+	if strings.ContainsAny(lines, "\x1b\r\u202e") || !strings.Contains(lines, "\n  two\n") {
+		t.Errorf("printed: %q", lines)
 	}
 }
