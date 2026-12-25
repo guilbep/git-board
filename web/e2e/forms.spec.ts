@@ -65,6 +65,34 @@ test('a Settings tab nobody touched follows a change made elsewhere, and lets th
   }
 });
 
+// the change is heard while the page still reads the file as it was
+test('a change made while Settings reads the file is not missed', async ({ page, request }) => {
+  const before = (await (await request.get('/api/config')).json()) as { text: string; version: string };
+  let go = () => {};
+  const held = new Promise<void>((r) => (go = r));
+  let reads = 0;
+  await page.route('**/api/config', async (route) => {
+    if (route.request().method() !== 'GET' || reads++) return route.continue();
+    const old = await route.fetch();
+    await held;
+    await route.fulfill({ response: old });
+  });
+  const heard = page.waitForResponse((r) => r.url().endsWith('/api/config') && r.request().method() === 'GET' && reads > 1, { timeout: 5000 }).catch(() => null);
+  await page.goto('/#/settings/cycle');
+  await expect.poll(() => reads).toBe(1);
+  await page.waitForTimeout(500); // the page hears the changes from here on
+  const on = await request.patch('/api/config', { data: { set: { 'cycle.plans': 'docs/meanwhile' } }, headers: { 'If-Match': `"${before.version}"` } });
+  expect(on.ok(), await on.text()).toBeTruthy();
+  try {
+    await heard;
+    go();
+    await expect(page.getByRole('textbox', { name: 'Where the plans live' })).toHaveValue('docs/meanwhile');
+  } finally {
+    const now = (await (await request.get('/api/config')).json()) as { version: string };
+    await request.put('/api/config', { data: { text: before.text }, headers: { 'If-Match': `"${now.version}"` } });
+  }
+});
+
 test('Cycle is set up in one click: the preview, one Save, the signers', async ({ page, request }) => {
   const errs = errors(page);
   await identity(request);
