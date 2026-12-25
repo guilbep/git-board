@@ -47,6 +47,10 @@ type Whole struct {
 	// Forges take them too. The Project pulls with a pull part, and is
 	// written to with send; create alone leaves it out (projectSide).
 	Only []Part
+	// Receive takes the changes of the others and sends nothing: the git
+	// pull without this clone's numbers, the Project's values into the
+	// labels, and no git push. The caller's Forges pull alone (WayPull).
+	Receive bool
 	// Sending is the sync's summary (Sending): a check writes in it what
 	// the Project's step and the push would send, a sync sends to the
 	// Project only what it showed. The caller's Forges take it too. Nil
@@ -94,7 +98,15 @@ func (b *Board) SyncWhole(ctx context.Context, w Whole) error {
 		{StepProject, "no [github-project] in .git-board.toml", nil},
 		{StepPush, noRemote, nil},
 	}
+	if w.Receive {
+		if err := ReceivesOnly(w.Only); err != nil {
+			return err
+		}
+	}
 	side, ok := projectSide(w.Only)
+	if w.Receive {
+		side = ghproject.Labels
+	}
 	if gp, _ := b.Config.Tools.GithubProject.Get(); gp.Owner != "" && gp.Number != 0 && !w.NoProject && !ok {
 		steps[2].skip = "create alone writes nothing to the Project"
 	} else if gp.Owner != "" && gp.Number != 0 && !w.NoProject {
@@ -107,12 +119,15 @@ func (b *Board) SyncWhole(ctx context.Context, w Whole) error {
 		}
 	}
 	if has {
-		steps[0].do = func(ctx context.Context) (string, error) { return b.Pull(ctx, w.Remote) }
+		steps[0].do = func(ctx context.Context) (string, error) { return b.pull(ctx, w.Remote, w.Receive) }
 		steps[3].do = func(ctx context.Context) (string, error) { return b.Push(ctx, w.Remote) }
+		if w.Receive {
+			steps[3].do, steps[3].skip = nil, "only receiving"
+		}
 		if w.DryRun {
 			steps[0].do = func(ctx context.Context) (string, error) {
-				waits, note, err := b.pullCheck(ctx, w.Remote)
-				if w.Sending != nil && waits.Issues.Send > 0 {
+				waits, note, err := b.pullCheck(ctx, w.Remote, w.Receive)
+				if w.Sending != nil && !w.Receive && waits.Issues.Send > 0 {
 					w.Sending.Git = &SendingGit{Remote: w.Remote, Visibility: b.remoteVisibility(ctx, w.Remote), Issues: waits.Issues.Send}
 				}
 				return note, err
@@ -151,6 +166,16 @@ func (b *Board) SyncWhole(ctx context.Context, w Whole) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// ReceivesOnly refuses the parts that send, for a sync that only receives.
+func ReceivesOnly(only []Part) error {
+	for _, p := range only {
+		if p == issuesync.Create || p == issuesync.Send {
+			return usage(fmt.Errorf("part %q sends: a sync that only receives takes pull-changes and pull-new", p))
+		}
+	}
+	return nil
 }
 
 // projectSide is the Project's side for the parts a sync writes: its

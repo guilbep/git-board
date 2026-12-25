@@ -403,7 +403,11 @@ the parts the run writes, empty for every one: `pull-changes`,
 `pull-new`, `create`, `send` (`sync --only`). A part left out is left for
 the next sync. The Project runs on the side the parts name (labels
 with a pull part, the Project with send). A whole sync goes
-both ways. `issue` (an id, or the start of one) limits a forge run to
+both ways, or with `way` `pull` only receives (`sync --receive`): the git
+pull, the forges' changes and the Project's. It writes on no forge and no
+Project, and pushes nothing to the git remote, the numbers neither. There,
+`push` answers 400 on field `way`, and a part that sends (`create`,
+`send`) with `pull`, 400 on field `only`. `issue` (an id, or the start of one) limits a forge run to
 that issue. Its waiting changes are sent. Its copy is created where
 creation is allowed. With `way` `pull`, the forges' side of it comes in. Nothing of another issue moves, and the releases wait for a
 whole run. It needs `scope` `forges` (400 on field `issue` with `all`),

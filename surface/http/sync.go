@@ -272,12 +272,17 @@ func (s *Server) startSync(ctx context.Context, r syncReq) (Reply, error) {
 		return Reply{}, invalid("scope", fmt.Errorf("scope %q: forges or all", r.Scope))
 	case r.Way != "sync" && r.Way != "pull" && r.Way != "push":
 		return Reply{}, invalid("way", fmt.Errorf("way %q: both (or sync), pull or push", r.Way))
-	case r.Scope == "all" && r.Way != "sync":
-		return Reply{}, invalid("way", errors.New("a whole sync goes both ways: --only chooses its parts"))
+	case r.Scope == "all" && r.Way == "push":
+		return Reply{}, invalid("way", errors.New("a whole sync goes both ways, or only receives (pull): only chooses its parts"))
 	}
 	only, err := app.ParseParts(r.Only)
 	if err != nil {
 		return Reply{}, invalid("only", err)
+	}
+	if r.Scope == "all" && r.Way == string(app.WayPull) {
+		if err := app.ReceivesOnly(only); err != nil {
+			return Reply{}, invalid("only", err)
+		}
 	}
 	if r.Issue != "" {
 		if r.Scope != "forges" {
@@ -444,7 +449,7 @@ func (s *Server) runSync(ctx context.Context, b *app.Board, run *Run, r syncReq,
 		return rep, forges(ctx, tables)
 	}
 	// the Project's check or run is the one its page shows, and fits from
-	w := app.Whole{Remote: cmpString(r.Remote, "origin"), DryRun: r.DryRun, Only: only, Project: s.project.keep, Step: func(name, state, note string) {
+	w := app.Whole{Remote: cmpString(r.Remote, "origin"), DryRun: r.DryRun, Only: only, Receive: r.Way == string(app.WayPull), Project: s.project.keep, Step: func(name, state, note string) {
 		s.step(ctx, run, Step{Name: name, State: state, Line: note})
 	}}
 	if slices.ContainsFunc(tables, func(t forge.Table) bool { return t.Sync }) {

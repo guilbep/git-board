@@ -85,8 +85,9 @@ func (b *Board) fetchNumbers(ctx context.Context, remote string) error {
 
 // pullNumbers is a pull's step on origin: this clone's counter sent when
 // strictly ahead of the remote's, else the remote's taken. It says what
-// it sent.
-func (b *Board) pullNumbers(ctx context.Context, remote string) (string, error) {
+// it sent. With receive it sends nothing: numbers of this clone's that the
+// remote hasn't wait for a sync that sends.
+func (b *Board) pullNumbers(ctx context.Context, remote string, receive bool) (string, error) {
 	if remote != NumbersRemote {
 		return "", nil
 	}
@@ -99,6 +100,9 @@ func (b *Board) pullNumbers(ctx context.Context, remote string) (string, error) 
 		return "", err
 	}
 	if ours != "" && ours != theirs && b.behind(ctx, theirs, ours) {
+		if receive {
+			return "numbers " + remote + " hasn't wait to be sent", nil
+		}
 		if _, err := gitRun(ctx, b.Dir, "push", "--quiet", remote, seqRef+":"+seqRef); err != nil {
 			return "", fmt.Errorf("sending the numbers to %s: %w", remote, err)
 		}
@@ -109,7 +113,7 @@ func (b *Board) pullNumbers(ctx context.Context, remote string) (string, error) 
 
 // pullCheck is Pull's check: a fetch, which merges nothing, what waits
 // to be received and sent, and what it would do with the numbers.
-func (b *Board) pullCheck(ctx context.Context, remote string) (Waiting, string, error) {
+func (b *Board) pullCheck(ctx context.Context, remote string, receive bool) (Waiting, string, error) {
 	w, err := b.Fetch(ctx, remote)
 	if err != nil {
 		return w, "", err
@@ -131,6 +135,9 @@ func (b *Board) pullCheck(ctx context.Context, remote string) (Waiting, string, 
 	}
 	if ours != "" && ours != theirs && b.behind(ctx, theirs, ours) {
 		seq := "would send refs/board/seq: numbers " + remote + " hasn't"
+		if receive {
+			seq = "numbers " + remote + " hasn't wait to be sent"
+		}
 		if note == "" {
 			return w, seq, nil
 		}

@@ -124,6 +124,12 @@ func (b *Board) FetchQuiet(ctx context.Context, remote string) (Waiting, error) 
 // every clone's operations kept; from origin, it takes the numbers too.
 // It answers a note: the numbers it sent.
 func (b *Board) Pull(ctx context.Context, remote string) (string, error) {
+	return b.pull(ctx, remote, false)
+}
+
+// pull is Pull; with receive, it sends the remote nothing, the numbers
+// neither.
+func (b *Board) pull(ctx context.Context, remote string, receive bool) (string, error) {
 	g, err := b.remoteOf(ctx, "git board pull", remote)
 	if err != nil {
 		return "", err
@@ -143,7 +149,7 @@ func (b *Board) Pull(ctx context.Context, remote string) (string, error) {
 	if err := b.switched(ctx); err != nil {
 		return "", err
 	}
-	return b.pullNumbers(ctx, remote)
+	return b.pullNumbers(ctx, remote, receive)
 }
 
 // Push pushes this clone's board to the remote, not forced: a remote that

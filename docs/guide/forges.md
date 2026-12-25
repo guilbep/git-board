@@ -112,7 +112,7 @@ A sync moves your issues to three places, and each has its own commands with git
 
 Each acts at once and takes `--check`, which says what it would do and writes nothing. `pull` takes the other side's changes, `push` sends this clone's, `sync` does both.
 
-`git board sync` runs the whole sync, as Settings › Sync does, each step in a line; `--check` is its dry run, which does what the sync would, `--allow-create` included, and says it as counts, and `--git` syncs with git alone: a pull, then a push. It has no check to wait for: `--check` first is yours to run. Creations wait for consent all the same: on a forge never synced with, or 50 or more on one in a run, none is made without `--allow-create`, and the sync says how many wait. It prints the forges found in the remotes, one line each: name, host and project, a GitLab one's with its id, and each URL they skip.
+`git board sync` runs the whole sync, as Settings › Sync does, each step in a line; `--check` is its dry run, which does what the sync would, `--allow-create` included, and says it as counts, and `--git` syncs with git alone: a pull, then a push. `--receive` takes the changes of the others and sends nothing. It has no check to wait for: `--check` first is yours to run. Creations wait for consent all the same: on a forge never synced with, or 50 or more on one in a run, none is made without `--allow-create`, and the sync says how many wait. It prints the forges found in the remotes, one line each: name, host and project, a GitLab one's with its id, and each URL they skip.
 
 Otherwise the forges are `.git-board.toml`'s, edited in Settings or by hand:
 
