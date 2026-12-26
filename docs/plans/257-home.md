@@ -183,7 +183,7 @@ With another token the group is missing, and the page says why. The rest works. 
 
 **Marked as read** (`home read <address>` or `--all`, a click on the page, or opening the issue on the page; `home show` marks nothing, as scripts and agents use it):
 - It is kept in `seen.jsonl` in your user config folder, a line for each act of reading (as built, 2026-12-26), under a lock, so that two processes lose nothing. A mark is dropped 15 days after the reading, or after the last event read when that is later: the inbox looks 14 days back, so nothing read comes back. **Not in your clone, not in the board, not on a forge** (question 2).
-- **An unread event is never lost; one shown twice is better** (review, 2026-12-26). A mark has the ids of the events, as the inbox keeps them, and never a time up to which all is read: a sync can bring an older mention later.
+- **An unread event is never lost; one shown twice is better** (review, 2026-12-26). A mark has the ids of the events, as the inbox keeps them, and never a time up to which all is read: a sync can bring an older mention later. The page sends back the ids it showed, so what comes between its drawing and the click stays new. `home read <address>` marks what is there at that moment.
 - A forge's copy that is built again gets new ids. So its marks also have the address, and a hash of what each event is: kind, author, time, text. An event edited since then is new again.
 - On another board that mirrors the issue, only the events that the one read has too are read, by the same hash, and only when you have the same login or name there.
 - A mark names who read: the person of the board, or the login on a copy. A person and an agent on one account each have their own news.

@@ -254,15 +254,13 @@ watch([headline, folder], () => (document.title = `${folder.value || view.value.
 function loaded(i: Shown | null) {
   issue.value = i;
   missed.value = !i;
-  // the latest: a forge's events do not come in the order of their times
-  const last = i?.events?.map((e) => e.at).sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1);
-  if (i && last) void read([{ repository: i.repository, id: i.id, at: last }]);
+  if (i) void read([{ repository: i.repository, id: i.id, events: (i.events ?? []).map((e) => e.id) }]);
 }
 const issueHref = (n: { repository: string; id: string }) => `#/issue/${encodeURIComponent(nameInHome(n))}`;
-// marked as read until what this page showed: what came since stays new
-async function read(rows: Pick<HomeNews, 'repository' | 'id' | 'at'>[]) {
+// marks what this page showed: what came since stays new
+async function read(rows: Pick<HomeNews, 'repository' | 'id' | 'events'>[]) {
   try {
-    await markRead(rows.map((n) => ({ repository: n.repository, id: n.id, until: n.at })));
+    await markRead(rows.map((n) => ({ repository: n.repository, id: n.id, events: n.events })));
     const gone = (n?: HomeNews) => rows.some((x) => x.id === n?.id);
     if (data.value) data.value = { ...data.value, news: data.value.news.filter((n) => !gone(n)), waits: data.value.waits.map((w) => (gone(w.new) ? { ...w, new: undefined } : w)) };
     await load(true);

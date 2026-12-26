@@ -173,8 +173,9 @@ while :; do sleep 0.02; done`
 		{"a folder", "POST", open("lab", ""), nil, 404, "no such repository"},
 		{"a broken one", "POST", open("broken", ""), nil, 404, "no such repository"},
 		{"another site marks as read", "POST /read", `{"issues":[]}`, map[string]string{"Origin": "https://evil.example"}, 403, "another site"},
-		{"read, a path out", "POST /read", `{"issues":[{"repository":"../src","id":"` + issue + `"}]}`, nil, 404, "not-found"},
-		{"read", "POST /read", `{"issues":[{"repository":"lab/app","id":"` + issue + `"}]}`, nil, 200, "{}"},
+		{"read, a path out", "POST /read", `{"issues":[{"repository":"../src","id":"` + issue + `","events":[]}]}`, nil, 404, "not-found"},
+		{"read, not said what", "POST /read", `{"issues":[{"repository":"lab/app","id":"` + issue + `"}]}`, nil, 400, "events"},
+		{"read", "POST /read", `{"issues":[{"repository":"lab/app","id":"` + issue + `","events":["` + issue + `"]}]}`, nil, 200, "{}"},
 		{"no issue's id", "POST", open("lab/app", "../../x"), nil, 400, "whole id"},
 		{"a board that runs", "POST", open("runs", ""), nil, 200, `"` + running.URL + `"`},
 	} {

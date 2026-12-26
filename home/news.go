@@ -47,13 +47,13 @@ func readOf(seen app.Seen, r rows) string {
 
 // ReadItem is an issue that a person has read.
 type ReadItem struct {
-	Repository string    `json:"repository"`
-	ID         string    `json:"id"`
-	Until      time.Time `json:"until"` // the last thing they saw; zero: all there is
+	Repository string   `json:"repository"`
+	ID         string   `json:"id"`
+	Events     []string `json:"events"` // the ids of what they saw; nil: all there is now
 }
 
 // MarkRead notes that issues were read: here, and in the inbox of each
-// board on this computer. What came after Until stays new. On another board
+// board on this computer. An event that Events lacks stays new. On another board
 // that mirrors the issue, only what the one read has too is read: an event
 // that can't be matched stays new, as shown twice is better than lost.
 func (h *Home) MarkRead(ctx context.Context, items []ReadItem) error {
@@ -111,12 +111,16 @@ func (h *Home) MarkRead(ctx context.Context, items []ReadItem) error {
 			errs[i] = fmt.Errorf("%w: %s in %s", issues.ErrNotFound, app.PlainLine(x.ID), app.PlainLine(x.Repository))
 			return
 		}
+		saw := map[string]bool{}
+		for _, id := range x.Events {
+			saw[id] = true
+		}
 		login, had := "", map[string]bool{}
 		errs[i] = mark(r, x.ID, func(b *app.Reader, th issues.Thread) func(int) bool {
 			login = b.Login()
 			keys := issues.EventKeys(th)
 			return func(i int) bool {
-				read := x.Until.IsZero() || !th.Events[i].At.After(x.Until)
+				read := x.Events == nil || saw[th.Events[i].ID]
 				if read {
 					had[keys[i]] = true
 				}

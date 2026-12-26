@@ -29,6 +29,7 @@ export interface HomeNews {
   what: string;
   who: string[];
   at: string;
+  events: string[]; // the ids of what is new
   waits: boolean; // it waits for you too: shown there
 }
 
@@ -87,9 +88,9 @@ export interface HomeResults {
   left?: number; // not read yet: asked again
 }
 
-// what the person has read, until the last thing they saw. It is kept on this
+// what the person has read: the ids of the events they saw. It is kept on this
 // computer, beside their settings
-export const markRead = (issues: { repository: string; id: string; until: string }[]) => send<object>('POST', '/api/home/read', { body: { issues }, background: true });
+export const markRead = (issues: { repository: string; id: string; events: string[] }[]) => send<object>('POST', '/api/home/read', { body: { issues }, background: true });
 
 // one filter over every board, 50 answers at a time
 export const searchHome = (filter: string, offset: number, signal: AbortSignal) => get<HomeResults>('/api/home/search', { query: { filter, offset }, background: true, signal });

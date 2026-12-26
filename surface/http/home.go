@@ -285,6 +285,11 @@ type homeReadReq struct {
 
 // read notes what the person has read, beside their settings.
 func (s *homeServer) read(ctx context.Context, r homeReadReq) (struct{}, error) {
+	for _, x := range r.Issues {
+		if x.Events == nil { // all there is now can be more than the page shows
+			return struct{}{}, on("issues", &app.Error{Class: app.Usage, Err: errors.New("send events: the ids of what was shown")})
+		}
+	}
 	return struct{}{}, on("issues", s.o.Home.MarkRead(ctx, r.Issues))
 }
 

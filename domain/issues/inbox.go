@@ -244,6 +244,8 @@ type InboxRow struct {
 	First   string       `json:"first"` // the oldest of those events
 	// ToYou says one of them names you: a mention, a role given or taken.
 	ToYou bool `json:"-"`
+	// Events are the ids of all of them.
+	Events []string `json:"-"`
 }
 
 // projectRole marks a reason that's a role held for the whole project.
@@ -384,6 +386,7 @@ func rowOf(me InboxMe, in Inbox, th Thread, views []string, s *Schema, since tim
 		if row.First == "" {
 			row.First = e.ID
 		}
+		row.Events = append(row.Events, e.ID)
 		if e.At.After(row.Latest) {
 			row.Latest = e.At
 		}

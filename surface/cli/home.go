@@ -361,7 +361,7 @@ forge. The inbox of each board on this computer reads it too.`,
 			}
 			if all {
 				for _, n := range r.News {
-					items = append(items, home.ReadItem{Repository: n.Repository, ID: n.ID, Until: n.At})
+					items = append(items, home.ReadItem{Repository: n.Repository, ID: n.ID, Events: n.Events})
 				}
 			}
 			if err := h.MarkRead(cmd.Context(), items); err != nil {

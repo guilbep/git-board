@@ -139,7 +139,7 @@ func TestNews(t *testing.T) {
 			if title == "On two" {
 				board = "lib"
 			}
-			if title == "Newest" && i == 0 && when != "at first" { // it was read before its comment
+			if title == "Newest" && i == 0 && when != "at first" { // but for its last comment
 				what = "1 comment"
 			}
 			what = cmp.Or(other, what)
@@ -150,32 +150,45 @@ func TestNews(t *testing.T) {
 		}
 		return r.News
 	}
-	look("at first", "Newest", "On two", "Read there", "Read in home", "Yours", "Of the other week")
+	shown := look("at first", "Newest", "On two", "Read there", "Read in home", "Yours", "Of the other week")
 
-	before := snapshot(t, root)
-	read := func(until time.Time, title string) {
+	// a sync brings a mention to a board of sam's issue
+	brings := func(title string, op kernel.Op) {
 		t.Helper()
-		where := "app"
-		if title == "On two" {
-			where = "lib"
+		b, err := app.Open(ctx, at("app"), app.Options{Who: true})
+		if err != nil {
+			t.Fatal(err)
 		}
-		id := made[title]
-		for _, n := range h.Now().News {
-			if n.Title == title {
-				where, id = n.Repository, n.ID
-			}
+		defer b.Close()
+		th, err := b.Issues.Show(ctx, made[title])
+		if err != nil {
+			t.Fatal(err)
 		}
-		if err := h.MarkRead(ctx, []ReadItem{{where, id, until}}); err != nil {
+		op.Author = string(th.Events[0].Author.ID)
+		if _, err := issues.Kind.Do(ctx, b.Kernel, kernel.ID(th.ID), func(kernel.Entity[issues.State]) ([]kernel.Op, error) { return []kernel.Op{op}, nil }); err != nil {
 			t.Fatal(err)
 		}
 	}
-	read(time.Time{}, "Read in home")
-	read(time.Time{}, "On two")
-	read(time.Time{}, "Yours")
-	read(now.Add(-2*time.Hour), "Newest") // its comment came after what was seen
+	// between what the page shows and the click, and home has read it
+	brings("Newest", mention("just now", time.Minute))
+	if _, err := h.Look(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	before := snapshot(t, root)
+	read := func(title string, rows []News) { // the row, as the page sends it back
+		t.Helper()
+		n := rows[slices.IndexFunc(rows, func(n News) bool { return n.Title == title })]
+		if err := h.MarkRead(ctx, []ReadItem{{n.Repository, n.ID, n.Events}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, title := range []string{"Read in home", "On two", "Yours", "Newest"} {
+		read(title, shown)
+	}
 	// the copy has a mention that the board read has not: that one stays new
-	look("read in home", "Newest", "On two; 1 comment", "Read there", "Of the other week")
-	read(time.Time{}, "On two")
+	shown = look("read in home", "Newest", "On two; 1 comment", "Read there", "Of the other week")
+	read("On two", shown)
 	if h, err = New(Options{Folder: root, Cache: cache}); err != nil {
 		t.Fatal(err)
 	}
@@ -224,17 +237,7 @@ func TestNews(t *testing.T) {
 	}
 	more = append(more, mention("late", 5*time.Hour), more[0]) // the last says the same again
 	copied()
-	late := mention("late", 3*day+time.Minute)
-	o, err := app.Open(ctx, at("app"), app.Options{Who: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	late.Author = string(th.Events[0].Author.ID)
-	_, err = issues.Kind.Do(ctx, o.Kernel, kernel.ID(made["Read in home"]), func(kernel.Entity[issues.State]) ([]kernel.Op, error) { return []kernel.Op{late}, nil })
-	o.Close()
-	if err != nil {
-		t.Fatal(err)
-	}
+	brings("Read in home", mention("late", 3*day+time.Minute))
 	look("late", "Newest", "On two; 2 comments", "Read in home; 1 comment", "Of the other week")
 
 	// an agent with a person of its own, on the same account, has read nothing

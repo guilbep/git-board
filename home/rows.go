@@ -138,6 +138,9 @@ type News struct {
 	What       string    `json:"what"`
 	Who        []string  `json:"who"` // who did it, by name
 	At         time.Time `json:"at"`  // the last of it
+	// Events are the ids of what is new: a page sends them back as read, so
+	// that what came after it was drawn stays new
+	Events []string `json:"events"`
 	// Waits: it waits for you too, where New has this row: a page shows it there
 	Waits bool `json:"waits"`
 }
@@ -526,7 +529,7 @@ func (h *Home) read(ctx context.Context, r Repo, now time.Time, look bool) (k ke
 		return k, err
 	}
 	for _, n := range append(slices.Clone(st.Opened), st.Follows...) {
-		x := News{Repository: r.Path, ID: n.Issue.ID, Address: name(n.Issue), Title: n.Issue.Shown, What: strings.Join(n.News, ", "), Who: []string{}, At: n.Latest}
+		x := News{Repository: r.Path, ID: n.Issue.ID, Address: name(n.Issue), Title: n.Issue.Shown, What: strings.Join(n.News, ", "), Who: []string{}, At: n.Latest, Events: n.Events}
 		for _, p := range n.Who {
 			x.Who = append(x.Who, p.Name)
 		}
