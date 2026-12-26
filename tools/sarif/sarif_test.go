@@ -180,9 +180,7 @@ func TestRefused(t *testing.T) {
 		if file == `{"`+secret+`": 1} {}` { // the second value is found first
 			want = "more than one JSON value"
 		}
-		// Go 1.27 names the place in a list (runs[0].results[0].ruleId), and Go
-		// 1.26, which go.mod asks for, does not (runs.results.ruleId)
-		if err == nil || !strings.Contains(err.Error(), want) && !strings.Contains(err.Error(), strings.ReplaceAll(want, "[0]", "")) {
+		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v, want %q", file, err, want)
 			continue
 		}

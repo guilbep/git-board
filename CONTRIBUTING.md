@@ -2,7 +2,7 @@
 
 ## Setup
 
-- Go 1.26.6+ (`GOTOOLCHAIN=auto` will fetch a newer one automatically if
+- Go 1.27.5+ (`GOTOOLCHAIN=auto` will fetch a newer one automatically if
   `go.mod` needs it).
 - This is a private module: `go install`/`go get` need
   ```
