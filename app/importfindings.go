@@ -582,7 +582,7 @@ func (b *Board) scanKey(ctx context.Context, create bool) ([]byte, error) {
 			return nil, nil
 		}
 		if err == nil {
-			err = private(path, st, false)
+			err = private(path, st, false, files.readOnly)
 		}
 		if err != nil {
 			return nil, err

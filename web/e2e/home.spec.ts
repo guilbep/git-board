@@ -1,0 +1,35 @@
+// Home (git board home): what waits in a folder of repositories, a folder
+// of it and back, by keyboard, and an issue opened on its own board.
+import { expect, test } from '@playwright/test';
+import { errors } from './board.ts';
+
+const home = `http://127.0.0.1:${Number(process.env.E2E_PORT ?? '18421') + 11}/home/`;
+
+test('home lists what waits, shows a folder alone, and opens an issue on its board', async ({ page }) => {
+  const thrown = errors(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  // while it reads: a folder with none read has no total, one with some says
+  // what is missing; and a fold that is all of its folder is not "more"
+  const repo = (path: string, state: string, open = 0) => ({ path, state, open, yours: 0, anyone: 0 });
+  await page.route('**/api/home', (r) => r.fulfill({ json: { folder: '/x', waits: [], work: [], reading: true, left: 2,
+    repositories: [repo('a/one', 'reading'), repo('b/one', 'read', 3), repo('b/two', 'reading'), repo('c/one', 'read'), repo('c/two', 'read')] } }));
+  await page.goto(home);
+  await expect(page.getByRole('heading', { level: 3 })).toHaveText([/^a Reading…$/, /^b 3 open so far$/, /^c 0 open$/]);
+  await expect(page.getByRole('button', { name: '2 with nothing open', exact: true })).toBeVisible();
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await page.reload();
+  const row = page.getByRole('button', { name: /Draw the scale/ });
+  await expect(row).toBeVisible();
+  await expect(page.getByText(/Can’t be read:/)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+  await page.getByRole('link', { name: 'gitlab.example.org/lab-b' }).press('Enter');
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+  await expect(row).toBeHidden();
+  await page.getByRole('link', { name: 'All repositories' }).press('Enter');
+
+  await row.press('Enter');
+  await page.waitForURL(/#\/issues\/[0-9a-f]{40}/);
+  await expect(page.getByRole('heading', { name: /Draw the scale/ })).toBeVisible();
+  expect(thrown).toEqual([]);
+});

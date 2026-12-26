@@ -33,7 +33,46 @@ type Repo struct {
 	// a remote's HEAD, a ref's merges) for the Repo's copies to share: one
 	// page about many issues reads them once. Nil reads git each time.
 	Kept *Kept
+	// Scratch, when set, makes the repository one to read: nothing is
+	// written in it, and no merge driver its config names runs. Files that
+	// git must have to answer go in a folder made in Scratch, then removed.
+	Scratch string
+	// Limit, when set, bounds what one git may answer.
+	Limit *Limit
 }
+
+// Limit is the most bytes that one git may answer. A small repository can
+// name a tree of trees that lists without an end: once a git went over, no
+// other starts, and Over says so.
+type Limit struct {
+	Max  int
+	over atomic.Bool
+}
+
+// Over is the error of a repository whose answers went over the limit.
+func (l *Limit) Over() error {
+	if l != nil && l.over.Load() {
+		return fmt.Errorf("too large: git answers more than %d MB", l.Max>>20)
+	}
+	return nil
+}
+
+// answer keeps what git writes, up to the limit.
+type answer struct {
+	text  bytes.Buffer // not embedded: its ReadFrom would read past the limit
+	limit *Limit
+}
+
+func (a *answer) Write(p []byte) (int, error) {
+	if a.limit != nil && a.text.Len()+len(p) > a.limit.Max {
+		a.limit.over.Store(true)
+		return 0, a.limit.Over() // git's next write ends it
+	}
+	return a.text.Write(p)
+}
+
+// errReadOnly is a write to a Repo with a Scratch.
+var errReadOnly = errors.New("this repository is open to be read only")
 
 // Kept is what a Repo read once, by the read and its arguments.
 type Kept struct {
@@ -182,6 +221,9 @@ func (r Repo) ChangesIn(ctx context.Context, base, branch string) bool {
 	if rev(base, branch) != nil {
 		return false
 	}
+	if r.Scratch != "" {
+		return r.changesInRead(ctx, base, branch)
+	}
 	merged, err := r.git(ctx, "merge-tree", "--write-tree", base, branch)
 	if err != nil {
 		return false
@@ -211,6 +253,9 @@ func (r Repo) MergeSubjects(ctx context.Context, ref string, max int) []string {
 // CreateBranch makes a local branch at start, tracking nothing: git
 // branch --no-track. It never switches: the work tree keeps its checkout.
 func (r Repo) CreateBranch(ctx context.Context, name, start string) error {
+	if r.Scratch != "" {
+		return errReadOnly
+	}
 	cmd := exec.CommandContext(ctx, "git", "-C", r.Dir, "branch", "--no-track", "--end-of-options", name, start)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("git branch %s: %s", name, strings.TrimSpace(string(out)))
@@ -221,6 +266,9 @@ func (r Repo) CreateBranch(ctx context.Context, name, start string) error {
 // PushBranch pushes a branch to a remote and makes it the branch's
 // upstream: git push -u, with the credentials git finds, never a prompt.
 func (r Repo) PushBranch(ctx context.Context, remote, name string) error {
+	if r.Scratch != "" {
+		return errReadOnly
+	}
 	cmd := exec.CommandContext(ctx, "git", "-C", r.Dir, "push", "-u", remote, "--end-of-options", "refs/heads/"+name+":refs/heads/"+name)
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
 	if out, err := cmd.CombinedOutput(); err != nil {
@@ -385,16 +433,24 @@ func (r Repo) Files(ctx context.Context, commit string) ([]string, error) {
 // ReadFiles are the contents of files at a commit, by path, one git for
 // all; one that is not there, or is no file, is left out.
 func (r Repo) ReadFiles(ctx context.Context, commit string, paths []string) (map[string][]byte, error) {
+	if err := rev(commit); err != nil {
+		return map[string][]byte{}, err
+	}
+	return r.blobs(ctx, commit+":", paths)
+}
+
+// blobs are the contents of the blobs that git names prefix+name, by name.
+func (r Repo) blobs(ctx context.Context, prefix string, paths []string) (map[string][]byte, error) {
 	out := map[string][]byte{}
-	if err := rev(commit); err != nil || len(paths) == 0 {
-		return out, err
+	if len(paths) == 0 {
+		return out, nil
 	}
 	var ask strings.Builder
 	for _, p := range paths {
 		if strings.Contains(p, "\n") { // git asks for a name on a line
 			return nil, errors.New("a file's name with a line break is not read")
 		}
-		ask.WriteString(commit + ":" + p + "\n")
+		ask.WriteString(prefix + p + "\n")
 	}
 	got, err := r.gitIn(ctx, strings.NewReader(ask.String()), "cat-file", "--batch")
 	if err != nil {
@@ -435,9 +491,26 @@ func (r Repo) gitIn(ctx context.Context, in io.Reader, args ...string) (_ []byte
 	if n, _ := ctx.Value(countingKey{}).(*atomic.Int64); n != nil {
 		n.Add(1)
 	}
+	if err := r.Limit.Over(); err != nil {
+		return nil, err
+	}
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", r.Dir}, args...)...)
-	cmd.Stdin = in
-	return cmd.Output()
+	if r.Scratch != "" { // to read a split index sets the time of its shared file
+		cmd.Env = append(os.Environ(), "GIT_INDEX_FILE="+filepath.Join(r.Scratch, "no-index"))
+	}
+	out, stderr := answer{limit: r.Limit}, answer{}
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = in, &out, &stderr
+	err = cmd.Run()
+	if over := r.Limit.Over(); over != nil {
+		return nil, over
+	}
+	if ee := (*exec.ExitError)(nil); errors.As(err, &ee) {
+		ee.Stderr = stderr.text.Bytes() // as Output does
+		if why := strings.TrimSpace(stderr.text.String()); why != "" {
+			err = fmt.Errorf("%w: %s", err, why)
+		}
+	}
+	return out.text.Bytes(), err
 }
 
 type countingKey struct{}

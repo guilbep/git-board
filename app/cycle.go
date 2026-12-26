@@ -384,6 +384,11 @@ func (b *Board) Work(ctx context.Context, me string, team bool) (work.Groups, er
 	if err != nil {
 		return work.Groups{}, err
 	}
+	return b.workOf(ctx, m, team)
+}
+
+// workOf is Work as m sees it; the zero one is no one.
+func (b *Board) workOf(ctx context.Context, m issues.InboxMe, team bool) (work.Groups, error) {
 	list, err := b.Issues.List(ctx, issues.ListReq{Filter: issues.DefaultFilter, Me: m.Login})
 	if err != nil {
 		return work.Groups{}, err

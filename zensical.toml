@@ -26,6 +26,7 @@ nav = [
   ] },
   { "Guide" = [
     { "Issues from the command line" = "guide/cli.md" },
+    { "Home: all your repositories" = "guide/home.md" },
     { "Configuration" = "guide/configuration.md" },
     { "The file's schema version" = "guide/config-schema.md" },
     { "Forges" = "guide/forges.md" },

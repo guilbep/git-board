@@ -115,7 +115,7 @@ localhost until Ctrl-C. "git board serve" runs the server alone.`,
 		newNew(), newComment(), newEdit(), newSet(), newMove(), newClose(), newReopen(), newDelete(), newUndo(), newFollow(), newUnfollow(), newStatus(), newState(), newDatastore(), newConfig(), newNumbers(), newForge(), newProject(), newFetch(), newPull(), newPush(), newSync(), newRelease(), newDeploy(), newVerify(), newCycle(), newBranch(), newSprint(), newTui(), newServe(), newInsights())
 	root.AddCommand(newReset(), newExport(), newImport(), newInit(), newLint())
 	root.SetVersionTemplate("git-board version {{.Version}}\n") // v1's, as the binary it replaces
-	root.AddCommand(newGet(), newDiff())
+	root.AddCommand(newGet(), newDiff(), newHome())
 	addCompletions(root)
 	var walk func(*cobra.Command)
 	walk = func(c *cobra.Command) {
