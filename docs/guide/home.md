@@ -88,9 +88,12 @@ board, and not on a forge, where the issue stays unread. The inbox of each
 board on this computer reads that file, and home reads each inbox, so you
 read an issue once. `home show` marks nothing.
 
-It is kept for each person: an agent that writes as its own person
-(`git board me`) reads nothing for you. When home can't tell that two events
-are the same, for example on two boards of one forge, it shows both.
+It is kept for each person: on a board, an agent that writes as its own person
+(`git board me`) reads nothing for you. When one issue is on two boards, both
+are read together if the login is the same: give the agent a login of its own.
+When home can't tell that two events are the same, for example on two boards of
+one forge, it shows both. The page of a folder can leave out an issue that is
+also on a board of another folder: the page of all repositories has it.
 
 ## Opening a board
 
