@@ -103,7 +103,8 @@ func firstIssue(cmd *cobra.Command, args []string, toComplete string) ([]cobra.C
 
 // issueCompletions are the issues whose id or project number starts with
 // prefix: the short id, as ls shows it, and the project number, each
-// with the title; the open ones first.
+// with the title; the open ones first. A prefix with a slash is an
+// address's.
 func issueCompletions(cmd *cobra.Command, prefix string) []cobra.Completion {
 	b := completing(cmd)
 	if b == nil {
@@ -113,11 +114,20 @@ func issueCompletions(cmd *cobra.Command, prefix string) []cobra.Completion {
 	all := allIssues(cmd, b)
 	slices.SortStableFunc(all, func(x, y issues.Issue) int { return strings.Compare(string(y.Status), string(x.Status)) })
 	var res []cobra.Completion
-	for _, is := range all {
-		desc := is.ShownTitle()
+	desc := func(is issues.Issue) string {
 		if is.Status == string(issues.Closed) {
-			desc += " (closed)"
+			return is.ShownTitle() + " (closed)"
 		}
+		return is.ShownTitle()
+	}
+	if strings.Contains(prefix, "/") {
+		for _, th := range b.Issues.WithAddress(ctxOf(cmd), all, prefix) {
+			res = append(res, cobra.CompletionWithDesc(th.Address, desc(th.Issue)))
+		}
+		return res
+	}
+	for _, is := range all {
+		desc := desc(is)
 		// a numbered issue goes by its number, by its id once one is typed
 		if strings.HasPrefix(is.ID, prefix) && (prefix != "" || is.Number == "") {
 			id := shortID(is.ID)

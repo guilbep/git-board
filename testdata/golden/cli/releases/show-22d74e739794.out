@@ -21,6 +21,7 @@
   "created_at": "2025-03-03T21:30:00Z",
   "comments": 2,
   "opened_by": "octocat",
+  "address": "github.com/acme/widgets#7",
   "author": {
     "id": "cc95ba8767d57b185ceed564f2994c827dc4911f",
     "name": "octocat",

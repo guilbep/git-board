@@ -219,3 +219,36 @@ func TestLsForgesAfterLimit(t *testing.T) {
 		}
 	}
 }
+
+// A command takes an issue by its address, and leaves one of another
+// repository with exit code 3. It chdirs (-C): serial.
+func TestNamesAnIssue(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "board")
+	if _, err := boardgen.Git(ctx, dir, boardgen.Options{Issues: 10, Seed: 1, Forge: true, Synced: true}); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	const at = "github.com/acme/board#"
+	for _, c := range []struct {
+		args []string
+		code int
+		has  string // on stdout, or on stderr with an exit code
+	}{
+		{[]string{"show", at + "2"}, 0, "\naddress:   " + at + "2\n"},
+		{[]string{"show", "https://github.com/acme/board/issues/2", "--json", "--jq", ".address"}, 0, at + "2\n"},
+		{[]string{"show", "gitlab.epfl.ch/a/b#1"}, 3, "gitlab.epfl.ch/a/b#1 is in another repository, not in this one"},
+		{[]string{"cycle", at + "2"}, 0, ""},
+		{[]string{"cycle", "gitlab.epfl.ch/a/b#1"}, 3, "is in another repository"},
+		{[]string{"set", at + "2", "parent=gitlab.epfl.ch/a/b#1"}, 0, ""}, // a plain value
+		{[]string{"show", at + "2"}, 0, "gitlab.epfl.ch/a/b#1"},
+		{[]string{"__complete", "show", at + "1"}, 0, at + "10\t"},
+	} {
+		out, errs, code := run(t, append([]string{"-C", dir}, c.args...)...)
+		if c.code != 0 {
+			out = errs
+		}
+		if code != c.code || !strings.Contains(out, c.has) {
+			t.Errorf("%v: exit %d, want %d with %q:\n%s%s", c.args, code, c.code, c.has, out, errs)
+		}
+	}
+}

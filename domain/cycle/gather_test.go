@@ -1,6 +1,8 @@
 package cycle
 
 import (
+	"regexp"
+	"slices"
 	"testing"
 
 	"github.com/guilbep/git-board/domain/issues"
@@ -92,6 +94,54 @@ func TestGatherSentBack(t *testing.T) {
 		}
 		if len(in.Signoffs) != want || len(in.Runs) != want || len(in.Checks) != want {
 			t.Errorf("by %s: %d sign-offs, %d runs, %d checks, want %d of each", by.Login, len(in.Signoffs), len(in.Runs), len(in.Checks), want)
+		}
+	}
+}
+
+// planRepo is a repository whose base has these files under plans/, each
+// with its issue.
+type planRepo struct {
+	fakeRepo
+	names, issue []string
+}
+
+func (r planRepo) GrepFiles(_, _, re string) (out []string, _ error) {
+	m := regexp.MustCompile(re)
+	for i, name := range r.names {
+		if m.MatchString("issue: " + r.issue[i]) {
+			out = append(out, name)
+		}
+	}
+	return out, nil
+}
+
+func (r planRepo) ReadFile(_, name string) ([]byte, error) {
+	return []byte("---\nissue: " + r.issue[slices.Index(r.names, name)] + "\n---\n"), nil
+}
+
+// A plan names its issue by the project's number, its id, its number on a
+// forge or its address; the project's own number wins over a forge's.
+func TestPlanNamesItsIssue(t *testing.T) {
+	t.Parallel()
+	th := issues.Thread{Address: "github.com/o/r#300", Issue: issues.Issue{ID: "abcdef1234", Number: "GB-251", Counted: true,
+		Forges: []issues.Forge{{Number: "300", URL: "https://github.com/o/r/issues/300"}, {Number: "9", URL: "https://gitlab.epfl.ch/a/b/-/issues/9"}}}}
+	for _, c := range []struct {
+		files []string
+		want  string
+	}{
+		{[]string{`"#251"`}, "0"}, {[]string{"GB-251"}, "0"}, {[]string{"abcdef12"}, "0"},
+		{[]string{`"#300"`}, "0"}, {[]string{"github.com/O/R#300"}, "0"}, {[]string{"'gitlab.epfl.ch/a/b#9'"}, "0"},
+		{[]string{"300"}, ""}, {[]string{`"#3001"`}, ""}, {[]string{"github.com/o/r#3001"}, ""}, {[]string{"githubxcom/o/r#300"}, ""}, {[]string{"github.com/x/r#300"}, ""},
+		{[]string{`"#300"`, "github.com/o/r#300", "GB-251"}, "2"},
+	} {
+		names := []string{"0", "1", "2"}[:len(c.files)]
+		in, err := Gather(th, Sources{Base: "dev", Repo: planRepo{names: names, issue: c.files}})
+		got := ""
+		if in.Plan != nil {
+			got = in.Plan.Path
+		}
+		if err != nil || got != c.want {
+			t.Errorf("%v: plan %q, %v; want %q", c.files, got, err, c.want)
 		}
 	}
 }

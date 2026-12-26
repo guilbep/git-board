@@ -355,6 +355,33 @@ func (is Issue) addressOf(sites []Site) (a Address, page string, ok bool) {
 	return a, "https://" + origin[0].String(), true
 }
 
+// Addresses are the full addresses that name the issue: its own, and the one
+// of each forge it is on.
+func (th Thread) Addresses() []string {
+	var out []string
+	if th.Address != "" {
+		out = append(out, th.Address)
+	}
+	for _, f := range th.Forges {
+		if a, _, err := parsePage(f.URL); err == nil && a.Name != "" && a.Name == f.Number && !slices.Contains(out, a.String()) {
+			out = append(out, a.String())
+		}
+	}
+	return out
+}
+
+// WithAddress are the issues whose own address starts with prefix, each with
+// that address: a shell's completion.
+func (s *Service) WithAddress(ctx context.Context, all []Issue, prefix string) (out []Thread) {
+	sites := s.sites(ctx)
+	for _, is := range all {
+		if a, _, ok := is.addressOf(sites); ok && len(a.String()) >= len(prefix) && strings.EqualFold(a.String()[:len(prefix)], prefix) {
+			out = append(out, Thread{Issue: is, Address: a.String()})
+		}
+	}
+	return out
+}
+
 // addressed gives the thread its address, and the link to copy.
 func (th *Thread) addressed(sites []Site) {
 	if a, page, ok := th.addressOf(sites); ok {

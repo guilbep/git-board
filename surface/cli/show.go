@@ -181,6 +181,15 @@ func fieldLines(is issues.Issue, s *issues.Schema) [][2]string {
 	return res
 }
 
+// headLines are fieldLines, and the issue's full address.
+func headLines(th issues.Thread, s *issues.Schema) [][2]string {
+	lines := fieldLines(th.Issue, s)
+	if th.Address != "" {
+		lines = append(lines, [2]string{"address", th.Address})
+	}
+	return lines
+}
+
 // commentRef is a comment's id as people type it: abc1234:1.
 func commentRef(id string) string {
 	hash, n, ok := strings.Cut(id, ":")
@@ -201,7 +210,7 @@ func commentHead(e issues.Event) string {
 func writeThread(out io.Writer, th issues.Thread, s *issues.Schema, comments bool) {
 	fmt.Fprintln(out, th.ShownTitle())
 	fmt.Fprintln(out, headerLine(th))
-	if lines := fieldLines(th.Issue, s); len(lines) > 0 {
+	if lines := headLines(th, s); len(lines) > 0 {
 		fmt.Fprintln(out)
 		width := 0
 		for _, l := range lines {
@@ -232,7 +241,7 @@ func writeThreadMarkdown(out io.Writer, th issues.Thread, s *issues.Schema, comm
 		title += " (" + th.Number + ")"
 	}
 	fmt.Fprintf(out, "# %s\n\n%s\n", title, headerLine(th))
-	if lines := fieldLines(th.Issue, s); len(lines) > 0 {
+	if lines := headLines(th, s); len(lines) > 0 {
 		fmt.Fprint(out, "\n| field | value |\n|---|---|\n")
 		for _, l := range lines {
 			fmt.Fprintf(out, "| %s | %s |\n", l[0], strings.ReplaceAll(l[1], "|", `\|`))

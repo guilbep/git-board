@@ -259,7 +259,7 @@ func TestLinkRefs(t *testing.T) {
 	}
 	lone := mk("No copy")
 	b.linkStale()
-	for v, want := range map[string]string{short: pn, "#" + pn: pn, lone[:8]: "", "#999": ""} {
+	for v, want := range map[string]string{short: pn, "#" + pn: pn, lone[:8]: "", "#999": "", key + "#" + pn: pn, "example.com/o/other#" + pn: ""} {
 		if got := b.LinkOut(ctx, key, v); got != want {
 			t.Errorf("LinkOut(%s) = %q, want %q", v, got, want)
 		}

@@ -24,6 +24,7 @@
   "closed_at": "2025-03-03T17:01:00Z",
   "comments": 1,
   "opened_by": "Bob",
+  "address": "github.com/acme/widgets#13",
   "author": {
     "id": "9b787ae15fe85e31754d154f1d95eb962c91bbcf",
     "name": "Bob",
