@@ -3,6 +3,8 @@ import type { RouteRecordRaw } from 'vue-router';
 const routes: RouteRecordRaw[] = [
   // The active saved view is the ?view= query, so a view is bookmarkable.
   { path: '/', component: () => import('@/pages/IndexPage.vue') },
+  // any name of an issue, ?name=: it gives way to the issue's page
+  { path: '/open', component: () => import('@/pages/OpenPage.vue') },
   { path: '/issues/:id', component: () => import('@/pages/IssuePage.vue') },
   // the Sync page's old address, and its parts': one Sync, in Settings
   { path: '/sync', redirect: { path: '/settings/sync', hash: '' } },

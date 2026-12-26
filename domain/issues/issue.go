@@ -169,6 +169,12 @@ const asciiSpace = "\t\n\f\r "
 // Thread is an issue with its whole history.
 type Thread struct {
 	Issue
+	// Address is its full address, github.com/guilbep/git-board#222, ""
+	// when nothing gives it one (addressOf). Show's alone.
+	Address string `json:"address,omitempty"`
+	// Link is a Markdown link to it that holds its id: the API adds it.
+	Link         string       `json:"-"`
+	origin       []Place      // origin's (Places)
 	Author       people.Who   `json:"author"`
 	EditedAt     time.Time    `json:"edited_at"`
 	Participants []people.Who `json:"participants"`

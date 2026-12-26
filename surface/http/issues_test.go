@@ -40,6 +40,14 @@ func TestIssues(t *testing.T) {
 		t.Fatalf("If-None-Match of the version: %d, want 304", res.StatusCode)
 	}
 
+	// another repository's is no error, and no issue
+	if f := want[findRes](t, a.do("GET", "/api/issues/find?name=gitlab.epfl.ch/a/b%2312", nil), 200); !f.Elsewhere || f.ID != "" || f.Note != "gitlab.epfl.ch/a/b#12 is in another repository, not in this one" {
+		t.Errorf("another repository's: %+v", f)
+	}
+	if e := want[apiError](t, a.do("GET", "/api/issues/find?name=%2312", nil), 404); e.Code != "not-found" || e.Field != "name" {
+		t.Errorf("no such issue: %+v", e)
+	}
+
 	// a change from the version read; then one from it again is stale
 	res = a.do("PATCH", "/api/issues/"+id, map[string]any{"title": "Export crashes on Safari", "labels": map[string]any{"add": []string{"ui"}}, "set": []string{"prio=p0"}}, "If-Match", etag(res))
 	th2 := want[threadBody](t, res, 200)

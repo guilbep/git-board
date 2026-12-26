@@ -43,6 +43,18 @@ export async function batchIssues(q: { pages?: string[]; counts?: string[]; sort
   return { pages: [...a.pages, ...b.pages], totals: [...a.totals, ...b.totals] };
 }
 
+// Found is the issue a name gives: its number, its id, its full address or
+// a link to it. elsewhere: an address of another repository, no issue here.
+// note is what to tell a person, of either.
+export interface Found {
+  id?: string;
+  title?: string;
+  elsewhere?: boolean;
+  note?: string;
+}
+
+export const findIssue = (name: string, signal?: AbortSignal): Promise<Found> => get('/api/issues/find', { query: { name }, signal });
+
 export interface NewIssue {
   title: string;
   body?: string;

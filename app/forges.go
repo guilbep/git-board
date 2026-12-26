@@ -14,7 +14,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/guilbep/git-board/domain/issues"
 	"github.com/guilbep/git-board/domain/issues/issuesync"
+	"github.com/guilbep/git-board/domain/releases/releasesync"
 	"github.com/guilbep/git-board/forge"
 	"github.com/guilbep/git-board/forge/github"
 	"github.com/guilbep/git-board/forge/gitlab"
@@ -167,6 +169,59 @@ func (b *Board) foundForges(ctx context.Context, skipped func(string)) ([]forge.
 	return found, nil
 }
 
+// sites are the projects this repository answers to (issues.Site): origin's
+// fetch URLs, as git resolves them and as written, then the forges of the
+// settings. No forge is asked. A server keeps them while git's config stays,
+// a command for its life.
+func (b *Board) sites(ctx context.Context) []issues.Site {
+	stamp := "one command"
+	if b.Issues.Long {
+		stamp = b.forges.stamp(ctx, b.Dir)
+	}
+	sites, _ := b.forges.sites.get(stamp, func() ([]issues.Site, error) {
+		// one git, and a second only where a rule rewrites URLs: show waits
+		// for it
+		read, _ := gitRun(ctx, b.Dir, "config", "--get-regexp", `^(remote\.`+NumbersRemote+`\.url|url\..*\.insteadof)$`) // none set is no error
+		var written, resolved string
+		rewrites := false
+		for line := range strings.Lines(read) {
+			if u, ok := strings.CutPrefix(line, "remote."+NumbersRemote+".url "); ok {
+				written += u
+			} else {
+				rewrites = true
+			}
+		}
+		if rewrites && written != "" {
+			resolved, _ = gitRun(ctx, b.Dir, "remote", "get-url", "--all", NumbersRemote)
+		}
+		var out []issues.Site
+		for _, u := range strings.Fields(resolved + "\n" + written) {
+			host, path, ok := forge.WebPlace(u)
+			if !ok {
+				continue
+			}
+			p, ok := issues.NewPlace(host, path)
+			if !ok || slices.ContainsFunc(out, func(s issues.Site) bool { return s.Same(p) }) {
+				continue
+			}
+			s := issues.Site{Place: p, Origin: true}
+			if f, _ := forge.FromRemote(u); f.Kind != "" {
+				s.Sync = bsync.StateID(tableKey(f))
+			}
+			out = append(out, s)
+		}
+		for _, f := range b.Config.Forges.List {
+			s := issues.Site{Sync: bsync.StateID(tableKey(f)), Backup: f.Direction() == forge.WayPush}
+			if strings.Trim(f.Project, "0123456789") != "" { // GitLab's number of a project is no path
+				s.Place, _ = issues.NewPlace(f.Host, strings.Trim(f.Project, "/"))
+			}
+			out = append(out, s)
+		}
+		return out, ctx.Err()
+	})
+	return sites
+}
+
 // sameProject says two found forges name one project, a URL's case aside.
 func sameProject(a, b forge.Table) bool {
 	return a.Kind == b.Kind && strings.EqualFold(a.Host, b.Host) && strings.EqualFold(a.Project, b.Project)
@@ -185,7 +240,8 @@ type forgeCache struct {
 	common   string // the repository's git directory, its worktrees' common one
 	remotes  kept[[]string]
 	found    kept[foundIn]
-	projects map[string]string // kind host path -> project: kept for the board's life, a forge's answer
+	sites    kept[[]issues.Site] // what the repository answers to (Board.sites)
+	projects map[string]string   // kind host path -> project: kept for the board's life, a forge's answer
 	// kind host url login -> what tokenFound found: kept by time, not a
 	// stamp: a credential helper's store says nothing of when it changed
 	tokens map[string]tokenSeen
@@ -447,7 +503,8 @@ const MaxCreate = 50
 // SyncEvent is one thing a run did on one forge. Way is pull or push.
 // What is created, updated, linked, posted or pushed, with Issue the
 // issue's id and Name its forge number and title; warning, waiting or left, with Line; findings:
-// what of the security findings in the board waits, Line saying it; held: the Ops
+// what of the security findings in the board waits, Line saying it; names: the
+// Ops texts that name a private project and wait, Line saying them; held: the Ops
 // creations waiting for consent, Line saying why; kept: the Ops issues
 // that kept something off a project read beyond its members (sync.md,
 // Nothing private published); progress: Done of Total.
@@ -490,7 +547,7 @@ func (e SyncEvent) Text(dry bool, name string) string {
 			n = "1 issue keeps"
 		}
 		return n + " something off this project: it came from a project that isn't public. publish-private under [forges] in the configuration sends it"
-	case "findings":
+	case "findings", "names":
 		return e.Line
 	case "release":
 		l = map[string]string{"created": "publish the release ", "edited": "update the release ", "attached": "attach a file to the release "}[e.Line] + e.Issue
@@ -618,6 +675,7 @@ func (b *Board) SyncForges(ctx context.Context, way Way, run ForgeRun) (issuesyn
 	posted := map[[2]string]bool{} // forge key, issue: created this run
 	run.Sending.begin(run.Forges)
 	rule, shown := newFindingRule(ctx, kb), run.Sending.visible(run.DryRun)
+	named := newNameRule(ctx, b, run, rule.vis)
 	left, reached := map[string]error{}, map[string]bool{}
 	came, whole := map[string]map[string]int{}, map[string]bool{} // by forge key: issue -> changes; pulled to the end
 	defer func() {
@@ -748,15 +806,21 @@ func (b *Board) SyncForges(ctx context.Context, way Way, run ForgeRun) (issuesyn
 	})
 	may, wrote := run.Sending.hooks(run.DryRun)
 	// with a summary or without one, asked or with --yes
-	opt.May, opt.Wrote = func(w issuesync.Write) bool { return !rule.holds(w) && (may == nil || may(w)) }, wrote
+	opt.May, opt.Wrote = func(w issuesync.Write) bool {
+		return !rule.holds(w) && (may == nil || may(w)) && named.mayIssue(w)
+	}, wrote
 	im := &issuesync.Mapper{Options: opt}
 	ms := []bsync.Mapper{im}
 	defer func() {
 		run.Sending.newer(im.Report.Waiting - rule.writes())
 		if run.DryRun {
 			run.Sending.keeps(rule)
+			run.Sending.tells(named)
 		}
 		b.tellHeld(ctx, rule, names, see)
+		if run.Sending == nil || !run.DryRun { // a question says it, and nothing waits yet
+			b.tellNames(ctx, named, names, see)
+		}
 	}()
 	// every repository's releases (ADR 0024): a pull takes in the
 	// releases made on a forge, with pull-new; a push publishes ours,
@@ -776,7 +840,10 @@ func (b *Board) SyncForges(ctx context.Context, way Way, run ForgeRun) (issuesyn
 		rm.PushTo = func(key string) bool { return ways[key] != bsync.Pull }
 		rm.NoPush = run.Only != nil && !slices.Contains(run.Only, issuesync.Send)
 		rm.NoPull = run.Only != nil && !slices.Contains(run.Only, issuesync.PullNew) || ctx.Value(boardPulled{}) == nil
-		rm.May, rm.Wrote = run.Sending.releaseHooks(run.DryRun)
+		mayRelease, wroteRelease := run.Sending.releaseHooks(run.DryRun)
+		rm.May, rm.Wrote = func(w releasesync.Write) bool {
+			return (mayRelease == nil || mayRelease(w)) && named.mayRelease(w)
+		}, wroteRelease
 		defer func() { run.Sending.newer(rm.Report.Waiting) }()
 		ms = append(ms, onForges{rm, raw})
 	}

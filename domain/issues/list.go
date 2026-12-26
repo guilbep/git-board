@@ -55,6 +55,9 @@ type Service struct {
 	// CameIn, when set, says what the last whole sync with each forge brought
 	// in (Forge.CameIn).
 	CameIn func(ctx context.Context) CameIn
+	// Sites, when set, are the projects this repository answers to, origin's
+	// first: an address on another one is elsewhere (ElsewhereError).
+	Sites func(ctx context.Context) []Site
 	// Kept, when set, keeps the issues List builds while the board stays
 	// (KeptList): a board's lanes and counts filter one build, not one
 	// each. Nil builds them each time.
@@ -443,33 +446,8 @@ func (s *Service) issue(id kernel.ID, r *Row, dir people.Directory, rd reading) 
 // project number, CO2-3075.
 var numberName = regexp.MustCompile(`^(#[0-9]+|[A-Za-z][A-Za-z0-9]*-[0-9]+)$`)
 
-// ErrNotFound is no such issue, or a prefix naming several.
+// ErrNotFound is no such issue.
 var ErrNotFound = kernel.ErrNotFound
 
 // ErrDeleted is an issue a delete hid (ADR 0019): a not found.
 var ErrDeleted = fmt.Errorf("%w: deleted", kernel.ErrNotFound)
-
-// Resolve is the whole id an issue's name gives: a prefix of its id, its
-// project number (CO2-3075) or a forge's (#2518).
-func (s *Service) Resolve(ctx context.Context, name string) (kernel.ID, error) {
-	if !numberName.MatchString(name) {
-		return Kind.Resolve(ctx, s.Board, name)
-	}
-	all, err := s.List(ctx, ListReq{})
-	if err != nil {
-		return "", err
-	}
-	var ids []kernel.ID
-	for _, is := range all {
-		if forge, ok := strings.CutPrefix(name, "#"); ok && is.HasForgeNumber(forge) || strings.EqualFold(is.Number, name) {
-			ids = append(ids, kernel.ID(is.ID))
-		}
-	}
-	switch len(ids) {
-	case 0:
-		return "", fmt.Errorf("%w: issue %s", ErrNotFound, name)
-	case 1:
-		return ids[0], nil
-	}
-	return "", fmt.Errorf("%w: issue %s, on %d issues", kernel.ErrAmbiguous, name, len(ids))
-}

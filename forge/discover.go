@@ -27,29 +27,12 @@ var scpURL = regexp.MustCompile(`^(?:[^@/:]+@)?([^@/:]+):(.+)$`)
 // -ssh: gitlab-ssh.epfl.ch is gitlab.epfl.ch. github.com is GitHub;
 // gitlab.com, or a host whose first label holds gitlab, is GitLab.
 func FromRemote(raw string) (f Table, skip string) {
-	var host, path string
-	if strings.Contains(raw, "://") {
-		u, err := url.Parse(raw)
-		if err != nil || u.Host == "" {
-			return Table{}, ""
-		}
-		if u.Scheme != "ssh" && u.Scheme != "https" {
-			return Table{}, "not git@host:path, ssh:// or https://"
-		}
-		host, path = u.Hostname(), u.Path
-	} else if m := scpURL.FindStringSubmatch(raw); m != nil {
-		host, path = m[1], m[2]
-	} else {
+	host, path, scheme, _ := remoteAt(raw)
+	switch {
+	case scheme == "":
 		return Table{}, ""
-	}
-	host = strings.ToLower(host)
-	path = strings.TrimSuffix(strings.Trim(path, "/"), ".git")
-	if first, rest, ok := strings.Cut(host, "."); ok {
-		if first == "ssh" && strings.Contains(rest, ".") {
-			host = rest
-		} else if s, ok := strings.CutSuffix(first, "-ssh"); ok && s != "" {
-			host = s + "." + rest
-		}
+	case scheme != "ssh" && scheme != "https":
+		return Table{}, "not git@host:path, ssh:// or https://"
 	}
 	first, _, _ := strings.Cut(host, ".")
 	switch {
@@ -70,6 +53,46 @@ func FromRemote(raw string) (f Table, skip string) {
 	}
 	f.Sync, f.Discovered = true, true
 	return f, ""
+}
+
+// remoteAt is the web host and the path a remote's URL names, .git and the
+// first label ssh gone; scheme is "" when it names no host. port is the web
+// page's, for http and https alone: an ssh port is never one.
+func remoteAt(raw string) (host, path, scheme, port string) {
+	if strings.Contains(raw, "://") {
+		u, err := url.Parse(raw)
+		if err != nil || u.Host == "" {
+			return "", "", "", ""
+		}
+		host, path, scheme = u.Hostname(), u.Path, u.Scheme
+		if p := u.Port(); scheme == "https" && p != "443" || scheme == "http" && p != "80" {
+			port = p
+		}
+	} else if m := scpURL.FindStringSubmatch(raw); m != nil {
+		host, path, scheme = m[1], m[2], "ssh"
+	} else {
+		return "", "", "", ""
+	}
+	host = strings.ToLower(host)
+	path = strings.TrimSuffix(strings.Trim(path, "/"), ".git")
+	if first, rest, ok := strings.Cut(host, "."); ok {
+		if first == "ssh" && strings.Contains(rest, ".") {
+			host = rest
+		} else if s, ok := strings.CutSuffix(first, "-ssh"); ok && s != "" {
+			host = s + "." + rest
+		}
+	}
+	return host, path, scheme, port
+}
+
+// WebPlace is the web host, with its port, and the path of the project a
+// remote's URL names, a known forge's or not; ok is false for a local path.
+func WebPlace(raw string) (host, path string, ok bool) {
+	host, path, scheme, port := remoteAt(raw)
+	if port != "" {
+		host += ":" + port
+	}
+	return host, path, scheme == "ssh" || scheme == "https" || scheme == "http"
 }
 
 // Discover are the forges of a repository's remote URLs, each project

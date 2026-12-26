@@ -219,3 +219,44 @@ func TestLsForgesAfterLimit(t *testing.T) {
 		}
 	}
 }
+
+// A command takes an issue by its address, and leaves one of another
+// repository with exit code 3. It chdirs (-C): serial.
+func TestNamesAnIssue(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "board")
+	if _, err := boardgen.Git(ctx, dir, boardgen.Options{Issues: 10, Seed: 1, Forge: true, Synced: true}); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	const at = "github.com/acme/board#"
+	id, _, _ := run(t, "-C", dir, "show", at+"2", "--json", "--jq", ".id")
+	odd := "https://github.com/acme/board/issues/1#git-board-" + strings.TrimSpace(id) // it shows 1, and holds 2's id
+	for _, c := range []struct {
+		args []string
+		code int
+		has  string // on stdout, or on stderr with an exit code
+	}{
+		{[]string{"show", at + "2"}, 0, "\naddress:   " + at + "2\n"},
+		{[]string{"show", "https://github.com/acme/board/issues/2", "--json", "--jq", ".address"}, 0, at + "2\n"},
+		{[]string{"show", "gitlab.epfl.ch/a/b#1"}, 3, "gitlab.epfl.ch/a/b#1 is in another repository, not in this one"},
+		{[]string{"cycle", at + "2"}, 0, ""},
+		{[]string{"set", at + "2", "parent=gitlab.epfl.ch/a/b#1"}, 0, ""}, // a plain value
+		{[]string{"show", at + "2"}, 0, "gitlab.epfl.ch/a/b#1"},
+		{[]string{"show", odd}, 0, "address:   " + at + "2\n"},
+		{[]string{"close", odd}, 2, "the link shows github.com/acme/board#1, its id is "},
+		{[]string{"set", odd, "prio=p1"}, 2, "the link shows"},
+		{[]string{"comment", odd, "-b", "x"}, 2, "the link shows"},
+		{[]string{"edit", odd, "-t", "x"}, 2, "the link shows"},
+		{[]string{"undo", odd}, 2, "the link shows"},
+		{[]string{"delete", odd, "--yes"}, 2, "the link shows"},
+		{[]string{"__complete", "show", at + "1"}, 0, at + "10\t"},
+	} {
+		out, errs, code := run(t, append([]string{"-C", dir}, c.args...)...)
+		if c.code != 0 {
+			out = errs
+		}
+		if code != c.code || !strings.Contains(out, c.has) {
+			t.Errorf("%v: exit %d, want %d with %q:\n%s%s", c.args, code, c.code, c.has, out, errs)
+		}
+	}
+}

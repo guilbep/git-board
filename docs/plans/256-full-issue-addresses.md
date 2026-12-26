@@ -21,14 +21,16 @@ Today `Resolve` (`domain/issues/list.go:448`) takes an id's prefix, `CO2-3075` a
 | an id's prefix with a letter, or of 7 characters and more | as today |
 | `GB-121` | as today |
 | `#222` | as today: the forge's number only. If no issue has it and GB-222 exists, the error says so |
-| `222`, digits only, up to 6 | **new:** GB-222, or #222 on a forge, or an id that starts with 222. One issue: it opens. Several: refused |
+| `222`, digits only, up to 6 | **new:** GB-222, or #222 on a forge. One issue: it opens. Two: refused. Never the start of an id: when no issue has the number and an id starts with it, the answer names that issue and opens none. On a board where no issue has any number, digits start an id as before |
 | `github.com/guilbep/git-board#222` | **new:** that number on that project |
 | `github.com/guilbep/git-board#GB-121`, or `#` and an id of 7 characters or more | **new:** for an issue that is on no forge yet |
 | an issue's page on the forge, `https://…/issues/222` | **new:** the same as its address |
 
 A refusal says: "222 can mean GB-222 (Export CSV) or #222 on github.com/guilbep/git-board (Say what a send writes). Use GB-222 or #222."
 
-**One thing changes on purpose.** Today `222` opens an issue whose id starts with 222, without a word. On 5,000 issues, about one id does. The guide asks for 7 characters or more, so nothing documented changes.
+**One thing changes on purpose.** Today `222` opens an issue whose id starts with 222, without a word. On 5,000 issues, about one id does. Now it does not: "no issue has number 6781; 6781abc (Export CSV) starts with it: use that name", exit code 3. The guide asks for 7 characters or more, so nothing documented changes.
+
+**A link that shows one issue and holds the id of another:** the id wins to read it, with a note ("the link shows github.com/guilbep/git-board#222, its id is GB-2"). A command that writes refuses it when the shown address is on a project of this repository, or is another issue here. Under a project's old name, the note is enough.
 
 With several forges, `#222` stays refused when it is two issues, and now names both with their addresses. **Out:** merge requests and pull requests (`!12`, `/pull/12`). They are not issues, and the answer says so.
 
@@ -36,7 +38,7 @@ With several forges, `#222` stays refused when it is two issues, and now names b
 - **Already on `Resolve`,** so they gain it at once: every command with `<id>`, every route with `{id}`, `:` in the terminal UI, `--duplicate-of`.
 - **Has its own reader:** `named` for `parent` and `blocked-by` when a sync writes them (`app/links.go`). It moves to the shared rules, and keeps its own minimum of 4 characters for an id. An address of another repository stays a plain value there.
 - **Stays apart:** `project resolve` takes a GitHub number, as its help says (`ParseIssueRef`, `app/project.go`). Branch names cannot hold an address, and `fix/222-…` keeps its meaning (`Names`, `tools/branches/branches.go`). `me` takes persons, not issues.
-- **A plan's front matter** (`domain/cycle/gather.go`, `gatherCode`) looks for the project's number, and reads `"#251"` as GB-251. It also gets the issue's forge number, written with `#`, and its address. What it finds today, it still finds.
+- **A plan's front matter** (`domain/cycle/gather.go`, `gatherCode`) looks for the project's number, and reads `"#251"` as GB-251. It also gets the issue's addresses, on each place it is on, with its number there, its project number or its id. A bare `#N` stays the issue's own number only: the forge's number would give GB-251 the plan of GB-300 when GB-251 is #300 there.
 
 ### 3. The address
 `<host>/<path>#<number>`. The path has any depth, for GitLab's groups. Small and capital letters are the same in host and path. The host keeps a web port (`gitlab.lab.ch:8443`), never an ssh port.
@@ -79,7 +81,7 @@ The reader answers "elsewhere", which is not "not found": "gitlab.epfl.ch/lab-a/
 A text written here goes to a forge as it is (`form`, `domain/issues/issuesync/sync.go`). A copied link holds a project's name and an issue's title, so a comment can tell a public forge about a private project. GitHub also leaves a note on the issue that a link names.
 - When a send would take an address of **another** project to a forge that is not private, git-board asks that project's forge who can read it. Public: it goes. Private or no answer: **the text waits.** It uses the hold that security findings use.
 - The summary says "1 text names a private project: gitlab.epfl.ch/lab-a/secret". A person who says yes to that summary sends it. `--yes` alone does not.
-- Only git-board's own forms count: an address, or a link with an id. A forge link that a person pasted goes as today.
+- It reads widely (`domain/issues/placesin.go`), as a miss is public and a false hold costs one yes: an address whatever surrounds it, a pasted link of an issue or a merge request, a clone URL, the short form a forge links itself (`owner/repo#12`, a project on the target's host: when that host finds none, the text waits only for an owner of this board's own, and one that is on another host only is not asked about), and all of these behind escapes. The page's links stay strict.
 - **Not covered:** the git push. The board's texts go to origin whole, as today. The guide says so.
 
 ### 8. Hostile input, and speed
@@ -96,11 +98,11 @@ A text written here goes to a forge as it is (`form`, `domain/issues/issuesync/s
 6. **The docs.** `docs/guide/{cli,forges}.md`, `docs/rewrite/api.md`, `docs/spec/surfaces.md`.
 
 ## Risks
-- **A short number that opened an issue by its id is now sometimes refused.** The message gives the names to use.
+- **A short number no longer opens an issue by its id** on a board with numbers. The message gives the name to use.
 - **An address follows the forge.** Two people whose origins differ, a fork and the original, can copy two addresses for an issue. Both open it.
 
 ## Questions for the owner
-1. **`222` when GB-222 and the forge's #222 are two issues: refuse, or take GB-222?** #256 says both. **Recommended: refuse.** An agent on the wrong issue costs more than one more try. **Answer (2026-12-26): refuse, and name both.**
+1. **`222` when GB-222 and the forge's #222 are two issues: refuse, or take GB-222?** #256 says both. **Recommended: refuse.** An agent on the wrong issue costs more than one more try. **Answer (2026-12-26): refuse, and name both. Digits alone are a number, never the start of an id.**
 2. **A comment that names a private project, on its way to a public forge: wait for a person, or go with a warning?** **Recommended: wait,** also with `--yes`. **Answer (2026-12-26): wait for a person, also with `--yes`.**
 
 ## Not in this plan

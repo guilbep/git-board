@@ -116,7 +116,7 @@ func Gather(th issues.Thread, src Sources) (Input, error) {
 		}
 	}
 
-	if err := gatherCode(src, th.Issue, &in); err != nil {
+	if err := gatherCode(src, th, &in); err != nil {
 		return in, err
 	}
 
@@ -196,7 +196,7 @@ func field(is issues.Issue, name string) string {
 // gatherCode makes the branches naming the issue lanes, each with the
 // tests its diff changed, and finds the plan file. PickLane, once the PRs
 // are in, makes one the evidence.
-func gatherCode(src Sources, is issues.Issue, in *Input) error {
+func gatherCode(src Sources, th issues.Thread, in *Input) error {
 	in.Base = src.Base
 	ref := func(br Branch) string { return strings.TrimPrefix(br.Remote+"/"+br.Name, "/") }
 	var plan string
@@ -250,12 +250,7 @@ func gatherCode(src Sources, is issues.Issue, in *Input) error {
 		}
 	}
 
-	// the id's first 7 characters, or longer, always: a plan named by the
-	// id stays found once a sync numbers the issue
-	re := `^issue: *["']?` + regexp.QuoteMeta(is.ID[:7])
-	if n := is.BareNumber(); n != "" {
-		re = `^issue: *["']?(([A-Za-z0-9]+-|#)?` + regexp.QuoteMeta(n) + `["']? *$|` + regexp.QuoteMeta(is.ID[:7]) + `)`
-	}
+	re := planRef(th)
 	refs := make([]string, 0, len(in.Lanes)+2)
 	for _, l := range in.Lanes {
 		refs = append(refs, l.Ref)
@@ -283,6 +278,48 @@ func gatherCode(src Sources, is issues.Issue, in *Input) error {
 		break
 	}
 	return nil
+}
+
+// planRef is the line of a plan's front matter that names the issue, as a
+// regexp of git grep. The id's first 7 characters, or longer, always count: a
+// plan named by the id stays found once a sync numbers the issue. A bare
+// number is the issue's own (BareNumber), never another one that a forge has
+// for it: #300 is GB-300's plan, not the one of GB-251 that is #300 there.
+// That one is named by its address, and a place it is on takes the project's
+// number and the id too, as an address had them before the sync.
+func planRef(th issues.Thread) string {
+	const start, end = `^issue: *["']?`, `["']? *$`
+	is := th.Issue
+	id := regexp.QuoteMeta(is.ID[:7])
+	refs := []string{id}
+	if n := is.BareNumber(); n != "" {
+		refs = append(refs, `([A-Za-z0-9]+-|#)?`+regexp.QuoteMeta(n)+end)
+	}
+	for _, a := range th.Addresses() {
+		refs = append(refs, anyCase(a)+end)
+	}
+	for _, p := range th.Places() {
+		at := anyCase(p.String() + "#")
+		refs = append(refs, at+id+`[0-9a-f]*`+end)
+		if is.Number != "" {
+			refs = append(refs, at+anyCase(is.Number)+end)
+		}
+	}
+	return start + `(` + strings.Join(refs, "|") + `)`
+}
+
+// anyCase is a regexp of an address in small and capital letters, for git
+// grep -E too: it has no flag for a part of one.
+func anyCase(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if l, u := strings.ToLower(string(r)), strings.ToUpper(string(r)); l != u {
+			b.WriteString("[" + l + u + "]")
+		} else {
+			b.WriteString(regexp.QuoteMeta(l))
+		}
+	}
+	return b.String()
 }
 
 // PlanIssue is what a plan file's front matter writes as issue: for

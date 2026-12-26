@@ -19,7 +19,12 @@ import (
 // Show is an issue with its whole history, by name; not found once a
 // delete hid it.
 func (s *Service) Show(ctx context.Context, name string) (Thread, error) {
+	sites := make(chan []Site, 1)
+	go func() { sites <- s.sites(ctx) }() // git reads origin while the issue is read
 	th, _, err := s.read(ctx, name)
+	if err == nil {
+		th.addressed(<-sites)
+	}
 	return th, err
 }
 
@@ -37,7 +42,7 @@ func (s *Service) ThreadsOf(ctx context.Context, list []Issue, each func(i int, 
 	if err != nil {
 		return err
 	}
-	rd := s.reading(ctx, s.notice, true)
+	rd, sites := s.reading(ctx, s.notice, true), s.sites(ctx)
 	heads := make([]kernel.Head, len(list))
 	place := make(map[kernel.ID]int, len(list))
 	for i, is := range list {
@@ -49,13 +54,17 @@ func (s *Service) ThreadsOf(ctx context.Context, list []Issue, each func(i int, 
 		if err == nil {
 			th, err = s.threadOf(id, v, log, dir, rd)
 		}
+		if err == nil {
+			th.addressed(sites)
+		}
 		each(place[id], th, err)
 	})
 }
 
 // ThreadsMark is what every thread shows besides its own log, as
 // versions: the people's (names, logins), the forges' records (where an
-// issue is, what is pending) and the counter's (its number). A thread
+// issue is, what is pending) and the counter's (its number), and origin's
+// place (its address). A thread
 // kept with its issue's version and this mark is the thread Show reads
 // while both stay.
 func (s *Service) ThreadsMark(ctx context.Context) (string, error) {
@@ -82,6 +91,11 @@ func (s *Service) ThreadsMark(ctx context.Context) (string, error) {
 	}
 	if s.CameIn != nil {
 		fmt.Fprintf(h, "came in %s\n", s.CameIn(ctx).Mark)
+	}
+	for _, at := range s.sites(ctx) { // what its address depends on (addressOf)
+		if at.Origin || at.Backup {
+			fmt.Fprintf(h, "site %s %s %v %v\n", at.Place, at.Sync, at.Origin, at.Backup)
+		}
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
 }

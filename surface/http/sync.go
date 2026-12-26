@@ -93,7 +93,7 @@ const maxExamples = 5
 // whole: notes, holds, a forge left out, waits, a whole sync's steps.
 func tallied(st Step) bool {
 	switch st.What {
-	case "", "progress", "note", "held", "kept", "findings", "left", "waiting":
+	case "", "progress", "note", "held", "kept", "findings", "names", "left", "waiting":
 		return false
 	}
 	return st.Name == ""
@@ -499,7 +499,7 @@ func (s *Server) step(ctx context.Context, run *Run, st Step) {
 	}
 	s.runMu.Unlock()
 	switch st.What {
-	case "left", "held", "kept", "findings":
+	case "left", "held", "kept", "findings", "names":
 		s.log.LogAttrs(ctx, slog.LevelWarn, "sync", slog.String("run", run.ID), slog.String("forge", st.Forge), slog.String("what", st.What), slog.String("line", app.NoCredentials(st.Line)))
 	}
 	if st.State == "failed" {

@@ -1,6 +1,7 @@
-<!-- Issue text: the server's clean HTML (surface/http/markdown.go), then #123 and
-     @name as links (richtext.ts). A click on #123 is the parent's to take
-     (open that issue here) before the browser follows it to the forge. -->
+<!-- Issue text: the server's clean HTML (surface/http/markdown.go), then #123,
+     @name and a full address as links (richtext.ts). A click on #123 is the
+     parent's to take (open that issue here) before the browser follows it to
+     the forge; one on an address asks the server which issue it is. -->
 <template>
   <div ref="el" class="gb-md" v-bind="$attrs" @click="onClick" v-html="html" />
   <ImageLightbox :images="shown" :index="open" @close="open = null" @move="(i) => (open = i)" />
@@ -8,9 +9,11 @@
 
 <script setup lang="ts">
 import { nextTick, onMounted, ref, watch } from 'vue';
-import { API_BASE, type Forge } from '@/api';
-import { enhance } from '@/richtext';
-import { forgeBase } from '@/links';
+import { useRouter } from 'vue-router';
+import { API_BASE, findIssue, message, type Forge } from '@/api';
+import { enhance, linkOfIssue } from '@/richtext';
+import { forgeBase, safeHref } from '@/links';
+import { openHref, showIssue } from '@/openissue';
 import ImageLightbox, { type LightboxImage } from '@/components/ImageLightbox.vue';
 
 // two roots (the text, its lightbox): a class given goes to the text
@@ -18,6 +21,7 @@ defineOptions({ inheritAttrs: false });
 const props = defineProps<{ html: string; forges?: Forge[] | null | undefined }>();
 const emit = defineEmits<{ ref: [n: string, event: MouseEvent] }>();
 const el = ref<HTMLElement | null>(null);
+const router = useRouter();
 
 // #123 points at the issue's own forge (the first: where it came from),
 // @name at that forge's profile. Only from an http(s) URL (links.ts).
@@ -31,6 +35,7 @@ function apply() {
   enhance(el.value, {
     refHref: (n) => (b?.refs ? b.refs + n : undefined),
     mentionHref: (login) => (b ? b.people + login : undefined),
+    addressHref: openHref,
     mediaURL: (path: string) => API_BASE + path,
   });
   for (const img of el.value.querySelectorAll('img')) frame(img);
@@ -101,8 +106,40 @@ function onClick(e: MouseEvent) {
       return;
     }
   }
-  const a = t.closest('a.issue-ref');
-  if (a instanceof HTMLAnchorElement && a.dataset.ref) emit('ref', a.dataset.ref, e);
+  const a = t.closest('a');
+  if (!(a instanceof HTMLAnchorElement)) return;
+  if (a.dataset.ref) emit('ref', a.dataset.ref, e);
+  // a full address, or a link git-board made: the issue, when it is here
+  const name = a.dataset.address ?? (linkOfIssue(a.href) ? a.href : '');
+  if (!name || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  void openAddress(a, name);
+}
+
+async function openAddress(a: HTMLAnchorElement, name: string) {
+  let says: string;
+  try {
+    const f = await findIssue(name);
+    if (f.id) return showIssue(router, f.id, f.note);
+    says = f.elsewhere ? 'not in this repository' : (f.note ?? '');
+  } catch (e) {
+    says = message(e);
+  }
+  if (a.nextElementSibling?.classList.contains('gb-elsewhere')) a.nextElementSibling.remove();
+  const note = document.createElement('span');
+  note.className = 'gb-elsewhere';
+  note.setAttribute('role', 'status');
+  note.textContent = ` (${says})`;
+  const forge = a.dataset.address ? undefined : safeHref(name);
+  if (forge) {
+    const out = document.createElement('a');
+    out.href = forge.replace(/#git-board-[0-9a-f]+$/i, ''); // the forge's alone: a click follows it
+    out.target = '_blank';
+    out.rel = 'noopener noreferrer';
+    out.textContent = 'open it on its forge';
+    note.append(' ', out);
+  }
+  a.after(note);
 }
 
 onMounted(apply);

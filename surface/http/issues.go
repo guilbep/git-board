@@ -29,8 +29,9 @@ type issueJSON struct {
 // new picture is not answered 304. A write takes either as If-Match.
 type threadJSON struct {
 	issues.Thread
-	Version string `json:"version"`
-	Tag     string `json:"tag"`
+	Version  string `json:"version"`
+	Tag      string `json:"tag"`
+	Markdown string `json:"markdown,omitempty"` // a link to it, to copy (issues.Thread's Link)
 }
 
 // page is one page of a list.
@@ -156,6 +157,33 @@ func listBatch(ctx context.Context, r batchReq) (batchRes, error) {
 	return res, nil
 }
 
+// findRes is the issue a name gives. Elsewhere says it is an address of
+// another repository: no issue, and no error. Note is what to tell then, or
+// what to know of a link (issues.Found).
+type findRes struct {
+	ID        string `json:"id,omitempty"`
+	Title     string `json:"title,omitempty"`
+	Elsewhere bool   `json:"elsewhere,omitempty"`
+	Note      string `json:"note,omitempty"`
+}
+
+// findIssue reads an issue's name, an address among them, as every
+// command does.
+func findIssue(ctx context.Context, r struct {
+	Name string `query:"name"`
+}) (findRes, error) {
+	is := board(ctx).Issues
+	f, err := is.Find(ctx, strings.TrimSpace(r.Name))
+	if e := (*issues.ElsewhereError)(nil); errors.As(err, &e) {
+		return findRes{Elsewhere: true, Note: e.Error()}, nil
+	}
+	if err != nil {
+		return findRes{}, on("name", err)
+	}
+	found, err := is.Get(ctx, string(f.ID))
+	return findRes{ID: string(f.ID), Title: found.ShownTitle(), Note: f.Note}, err
+}
+
 // parseAt is a time an `at` names: RFC 3339, or a date, its end.
 func parseAt(s string) (time.Time, error) {
 	if t, err := time.Parse(time.RFC3339, s); err == nil {
@@ -186,7 +214,7 @@ func threadReply(ctx context.Context, th issues.Thread, status int) Reply {
 			th.Events[i].History[j].HTML = render(v.Body, media)
 		}
 	}
-	return Reply{Status: status, ETag: string(th.Version), Body: threadJSON{Thread: th, Version: string(th.Version), Tag: string(th.Version)}}
+	return Reply{Status: status, ETag: string(th.Version), Body: threadJSON{Thread: th, Version: string(th.Version), Tag: string(th.Version), Markdown: th.Link}}
 }
 
 type showReq struct {
