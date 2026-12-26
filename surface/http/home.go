@@ -183,7 +183,12 @@ func (s *homeServer) handler() http.Handler {
 		writeError(w, r, s.o.Log, &coded{code: "not-found", status: http.StatusNotFound, err: errNoRoute(r)})
 	})
 	if s.o.Static != nil {
-		files := static(s.o.Static)
+		page := static(s.o.Static)
+		files := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// besides the page's own: home asks no other site for a picture
+			w.Header().Add("Content-Security-Policy", "img-src 'self' data:")
+			page.ServeHTTP(w, r)
+		})
 		mux.Handle("/", files) // the page's assets, by their absolute paths
 		mux.Handle(homePage, http.StripPrefix("/home", files))
 		mux.Handle("GET /{$}", http.RedirectHandler(homePage, http.StatusFound))
@@ -248,13 +253,13 @@ func (s *homeServer) rows(ctx context.Context, r homeReq) (homeRes, error) {
 type homeSearchReq struct {
 	Filter string `query:"filter"`
 	Offset int    `query:"offset"`
-	Limit  int    `query:"limit"` // 0: 50
+	Limit  int    `query:"limit"` // 0: 50; 200 at most
 }
 
 // search asks the boards read so far: a page that sees some left asks
 // again.
 func (s *homeServer) search(ctx context.Context, r homeSearchReq) (home.Results, error) {
-	res, err := s.o.Home.Search(ctx, home.SearchReq{Filter: r.Filter, Offset: r.Offset, Limit: cmp.Or(max(r.Limit, 0), 50)})
+	res, err := s.o.Home.Search(ctx, home.SearchReq{Filter: r.Filter, Offset: r.Offset, Limit: cmp.Or(min(max(r.Limit, 0), 200), 50)})
 	return res, on("filter", err)
 }
 

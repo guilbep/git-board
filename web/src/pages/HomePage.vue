@@ -172,6 +172,7 @@ const viewOf = (): View => {
 };
 const view = ref(viewOf());
 const issue = ref<Shown | null>(null); // the one shown
+const missed = ref(false); // the issue asked for is not here
 const folder = computed(() => (view.value.kind === 'folder' ? view.value.name : ''));
 const hrefOf = (path: string) => '#/' + (/^(search|issue)(\/|$)/.test(path) ? './' : '') + path.split('/').map(encodeURIComponent).join('/');
 // the folders above what is shown: an issue's are its repository's
@@ -250,11 +251,11 @@ const status = computed(() => {
 });
 watch([headline, folder], () => (document.title = `${folder.value || view.value.kind !== 'folder' ? '' : yours.value.length ? `(${yours.value.length}) ` : ''}${view.value.kind === 'folder' ? folder.value || 'Home' : headline.value}`), { immediate: true });
 
-const missed = ref(false); // the issue asked for is not here
 function loaded(i: Shown | null) {
   issue.value = i;
   missed.value = !i;
-  const last = i?.events?.at(-1)?.at;
+  // the latest: a forge's events do not come in the order of their times
+  const last = i?.events?.map((e) => e.at).sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1);
   if (i && last) void read([{ repository: i.repository, id: i.id, at: last }]);
 }
 const issueHref = (n: { repository: string; id: string }) => `#/issue/${encodeURIComponent(nameInHome(n))}`;

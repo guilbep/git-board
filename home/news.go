@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/guilbep/git-board/app"
@@ -20,11 +21,11 @@ import (
 func (n News) full() bool { return issues.IsAddress(n.Address) }
 
 // marks are what was read, read again when the file moved.
-func (h *Home) marks() issues.Marks {
+func (h *Home) marks() app.Seen {
 	stamp := app.SeenStamp()
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if h.seen.marks.Events == nil || h.seen.stamp != stamp {
+	if h.seen.marks == nil || h.seen.stamp != stamp {
 		h.seen.stamp, h.seen.marks = stamp, app.ReadSeen()
 	}
 	return h.seen.marks
@@ -32,13 +33,14 @@ func (h *Home) marks() issues.Marks {
 
 // readOf is what of a repository's news was read, for its mark: the rows
 // are computed again when it moves, and those of no other repository.
-func readOf(m issues.Marks, news []News) string {
-	if len(news) == 0 {
+func readOf(seen app.Seen, r rows) string {
+	if len(r.news) == 0 {
 		return ""
 	}
+	m := seen.Of(r.by)
 	sum := sha256.New()
-	for _, n := range news {
-		fmt.Fprintf(sum, "%s %v %d\n", n.ID, m.Events[n.ID], m.Until[strings.ToLower(n.Address)])
+	for _, n := range r.news {
+		fmt.Fprintf(sum, "%s %v %v\n", n.ID, m.Events[n.ID], m.Same[strings.ToLower(n.Address)])
 	}
 	return string(sum.Sum(nil))
 }
@@ -51,7 +53,9 @@ type ReadItem struct {
 }
 
 // MarkRead notes that issues were read: here, and in the inbox of each
-// board on this computer. What came after Until stays new.
+// board on this computer. What came after Until stays new. On another board
+// that mirrors the issue, only what the one read has too is read: an event
+// that can't be matched stays new, as shown twice is better than lost.
 func (h *Home) MarkRead(ctx context.Context, items []ReadItem) error {
 	repos, _, err := h.repos(ctx)
 	if err != nil {
@@ -70,22 +74,36 @@ func (h *Home) MarkRead(ctx context.Context, items []ReadItem) error {
 		}
 	}
 	h.mu.Unlock()
-	for _, x := range items {
-		for _, n := range all {
-			if n.ID != x.ID || !n.full() {
-				continue
+	mirrors := func(id string) (out []News) {
+		i := slices.IndexFunc(all, func(n News) bool { return n.ID == id && n.full() })
+		for _, m := range all {
+			if i >= 0 && m.ID != id && strings.EqualFold(m.Address, all[i].Address) {
+				out = append(out, m)
 			}
-			for _, m := range all {
-				if m.ID != x.ID && strings.EqualFold(m.Address, n.Address) {
-					items = append(items[:len(items):len(items)], ReadItem{m.Repository, m.ID, x.Until})
-				}
-			}
-			break
 		}
+		return out
 	}
-	marks := make([]app.SeenMark, len(items))
+	var mu sync.Mutex
+	var marks []app.SeenMark
 	errs := make([]error, len(items))
 	now := time.Now()
+	mark := func(r Repo, id string, read func(*app.Reader, issues.Thread) func(i int) bool) error {
+		return h.with(ctx, r, now, func(ctx context.Context, b *app.Reader, _ keptRows) error {
+			if b.Anonymous() {
+				return nil // no one, so nothing is new
+			}
+			th, err := b.Show(ctx, id)
+			if err != nil {
+				return err
+			}
+			if m := b.Mark(th, read(b, th)); len(m.Events) > 0 {
+				mu.Lock()
+				defer mu.Unlock()
+				marks = append(marks, m)
+			}
+			return nil
+		})
+	}
 	h.each(len(items), func(i int) {
 		x := items[i]
 		r, ok := by[x.Repository]
@@ -93,26 +111,29 @@ func (h *Home) MarkRead(ctx context.Context, items []ReadItem) error {
 			errs[i] = fmt.Errorf("%w: %s in %s", issues.ErrNotFound, app.PlainLine(x.ID), app.PlainLine(x.Repository))
 			return
 		}
-		errs[i] = h.with(ctx, r, now, func(ctx context.Context, b *app.Reader, _ keptRows) error {
-			th, err := b.Show(ctx, x.ID)
-			if err != nil {
-				return err
-			}
-			m := app.SeenMark{Issue: th.ID}
-			for _, e := range th.Events {
-				if x.Until.IsZero() || !e.At.After(x.Until) {
-					m.Events = append(m.Events, e.ID)
-					m.Until = max(m.Until, e.At.Unix())
+		login, had := "", map[string]bool{}
+		errs[i] = mark(r, x.ID, func(b *app.Reader, th issues.Thread) func(int) bool {
+			login = b.Login()
+			keys := issues.EventKeys(th)
+			return func(i int) bool {
+				read := x.Until.IsZero() || !th.Events[i].At.After(x.Until)
+				if read {
+					had[keys[i]] = true
 				}
+				return read
 			}
-			if b.Copied() && th.Address != "" {
-				m.Issue, m.Events, m.Address = "", nil, th.Address
-			}
-			marks[i] = m
-			return nil
 		})
+		if errs[i] != nil || len(had) == 0 {
+			return
+		}
+		for _, n := range mirrors(x.ID) {
+			// one that doesn't read keeps its news: no error of this issue
+			_ = mark(by[n.Repository], n.ID, func(b *app.Reader, th issues.Thread) func(int) bool {
+				keys := issues.EventKeys(th)
+				return func(i int) bool { return strings.EqualFold(b.Login(), login) && had[keys[i]] }
+			})
+		}
 	})
-	marks = slices.DeleteFunc(marks, func(m app.SeenMark) bool { return m.Issue == "" && m.Address == "" })
 	if err := app.AddSeen(ctx, marks); err != nil {
 		return err
 	}

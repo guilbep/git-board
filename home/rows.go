@@ -61,7 +61,7 @@ type Home struct {
 	pruned time.Time
 	seen   struct { // what was read here before (app.ReadSeen), and its file's stamp
 		stamp string
-		marks issues.Marks
+		marks app.Seen
 	}
 	slots chan struct{} // one for each board at work
 }
@@ -179,6 +179,7 @@ type Repository struct {
 type rows struct {
 	waits []Waiting
 	news  []News
+	by    string // who reads them (app.SeenBy)
 	work  []Checkout
 	repo  Repository
 }
@@ -395,7 +396,7 @@ func (h *Home) rowsOf(ctx context.Context, r Repo, now time.Time, look bool) row
 			out.repo.Reason = slow
 			return out
 		}
-		if ok && !(look && had.partly) && had.rows.repo.Path == r.Path && had.mark == day+markOf(r, had.more)+readOf(marks, had.rows.news) {
+		if ok && !(look && had.partly) && had.rows.repo.Path == r.Path && had.mark == day+markOf(r, had.more)+readOf(marks, had.rows) {
 			return had.rows
 		}
 		h.mu.Lock()
@@ -426,7 +427,7 @@ func (h *Home) rowsOf(ctx context.Context, r Repo, now time.Time, look bool) row
 			}()
 			a.keptRows, a.err = h.read(ctx, r, now, look)
 			if a.mark != "" {
-				a.mark = day + a.mark + readOf(marks, a.rows.news)
+				a.mark = day + a.mark + readOf(marks, a.rows)
 			}
 			if a.err == nil {
 				a.err = ctx.Err() // too late: no one took its rows
@@ -519,6 +520,7 @@ func (h *Home) read(ctx context.Context, r Repo, now time.Time, look bool) (k ke
 			repo.Anyone++
 		}
 	}
+	k.rows.by = b.SeenBy()
 	st, err := b.Status(ctx, now)
 	if err != nil {
 		return k, err

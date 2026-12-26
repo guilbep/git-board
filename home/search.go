@@ -108,8 +108,8 @@ func (h *Home) Search(ctx context.Context, req SearchReq) (Results, error) {
 	out.Total = len(out.Issues)
 	from := min(max(req.Offset, 0), out.Total)
 	to := out.Total
-	if req.Limit > 0 {
-		to = min(to, from+req.Limit)
+	if req.Limit > 0 { // a sum of two could be too large a number
+		to = from + min(req.Limit, out.Total-from)
 	}
 	out.Issues = out.Issues[from:to]
 	return out, nil

@@ -187,6 +187,9 @@ while :; do sleep 0.02; done`
 			t.Errorf("%s: %d, %s; want %d, %q", c.name, status, body, c.status, c.has)
 		}
 	}
+	if status, body := do("GET", "/api/home/search?filter=&offset=1&limit=9223372036854775807", "", nil); status != 200 {
+		t.Errorf("a very large limit: %d, %s", status, body)
+	}
 	if starts, _ := os.ReadFile(filepath.Join(notes, "starts")); len(starts) > 0 {
 		t.Fatalf("started: %s", starts)
 	}

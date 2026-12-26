@@ -83,6 +83,10 @@ board, and not on a forge, where the issue stays unread. The inbox of each
 board on this computer reads that file, and home reads each inbox, so you
 read an issue once. `home show` marks nothing.
 
+It is kept for each person: an agent that writes as its own person
+(`git board me`) reads nothing for you. When home can't tell that two events
+are the same, for example on two boards of one forge, it shows both.
+
 ## Opening a board
 
 A click on what waits, on what is at work, or on "Open its board" opens the

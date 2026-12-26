@@ -2,6 +2,8 @@ package issues
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -164,11 +166,13 @@ func (in *Inbox) Prune(keep map[string]bool) {
 	}
 }
 
-// Marks are events read elsewhere than in the clone's inbox: by issue id,
-// and, by an issue's full address in lower case, each until a time.
+// Marks are events read elsewhere than in the clone's inbox, by who reads
+// it: their ids, by issue id. On a copy of a forge's issues, whose ids are
+// others when it is made again, also what they are (EventKeys), by the
+// issue's full address in lower case.
 type Marks struct {
 	Events map[string][]string
-	Until  map[string]int64
+	Same   map[string][]string
 }
 
 // with is the inbox with what m has of threads seen too, in a copy.
@@ -178,21 +182,45 @@ func (in Inbox) with(m Marks, threads []Thread, address func(Issue) string) Inbo
 		seen = map[string][]string{}
 	}
 	for _, th := range threads {
-		ids := m.Events[th.ID]
-		if len(m.Until) > 0 {
-			until := m.Until[strings.ToLower(address(th.Issue))]
-			for _, e := range th.Events {
-				if e.At.Unix() <= until {
-					ids = append(ids[:len(ids):len(ids)], e.ID)
+		ids := slices.Clone(m.Events[th.ID])
+		if len(m.Same) > 0 {
+			read := map[string]bool{}
+			for _, k := range m.Same[strings.ToLower(address(th.Issue))] {
+				read[k] = true
+			}
+			for i, k := range EventKeys(th) {
+				if read[k] {
+					ids = append(ids, th.Events[i].ID)
 				}
 			}
 		}
 		if len(ids) > 0 {
-			seen[th.ID] = append(slices.Clone(seen[th.ID]), ids...)
+			seen[th.ID] = append(ids, seen[th.ID]...)
 		}
 	}
 	in.Seen = seen
 	return in
+}
+
+// EventKeys say what each event of a thread is, without its id: the same on
+// another board that has it from the same forge. Two that are alike in all
+// have two keys.
+func EventKeys(th Thread) []string {
+	keys, had := make([]string, len(th.Events)), map[string]int{}
+	for i, e := range th.Events {
+		who := e.Author.Login
+		if who == "" {
+			who = e.Author.Name
+		}
+		data, _ := json.Marshal([]any{e.Kind, strings.ToLower(who), e.At.Unix(), e.Body, e.Added, e.Removed, e.Status, e.Title}) // of strings: it can't fail
+		sum := sha256.Sum256(data)
+		k := hex.EncodeToString(sum[:16])
+		had[k]++
+		if keys[i] = k; had[k] > 1 {
+			keys[i] = fmt.Sprintf("%s-%d", k, had[k])
+		}
+	}
+	return keys
 }
 
 // InboxMe is who an inbox is for: the person who writes, and @me's login.
@@ -617,7 +645,7 @@ func (s *Service) StatusOf(ctx context.Context, m InboxMe, markRead bool, now ti
 	}
 	read := in
 	if s.Marks != nil {
-		read = in.with(s.Marks(), threads, func(is Issue) string {
+		read = in.with(s.Marks(m), threads, func(is Issue) string {
 			for _, th := range s.WithAddress(ctx, []Issue{is}, "") {
 				return th.Address
 			}

@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -21,15 +23,36 @@ import (
 // write at once lose nothing.
 
 // SeenMark is an issue read. A board's events have ids for good. The copy
-// of a forge gets new ones when it is built again: there the address and
-// the time of the last event count.
+// of a forge gets new ones when it is made again: there the address and
+// what each event is count too.
 type SeenMark struct {
 	At      int64    `json:"at"` // when it was read
-	Issue   string   `json:"issue,omitempty"`
-	Events  []string `json:"events,omitempty"`
+	By      string   `json:"by"` // SeenBy
+	Issue   string   `json:"issue"`
+	Events  []string `json:"events"`
+	Until   int64    `json:"until"` // the latest event's time
 	Address string   `json:"address,omitempty"`
-	Until   int64    `json:"until,omitempty"` // the last event's time
+	Same    []string `json:"same,omitempty"` // the events' keys (issues.EventKeys)
 }
+
+// SeenBy names who read: two people, or a person and an agent, can share
+// one account of the computer. A person's id is of their board; a copy has
+// its people anew each time, so their login. "" is no one.
+func SeenBy(me issues.InboxMe, copied bool) string {
+	if me.ID != "" && !copied {
+		return me.ID
+	}
+	if me.Login == "" {
+		return ""
+	}
+	return "@" + strings.ToLower(me.Login)
+}
+
+// Seen is what was read in home, by who read it.
+type Seen map[string]issues.Marks
+
+// Of is what one of them read.
+func (s Seen) Of(by string) issues.Marks { return s[by] }
 
 // counts says that a mark can still name an event that the inbox shows: of
 // its 14 days, or later than its reading, from a computer whose clock is ahead.
@@ -66,31 +89,50 @@ func SeenStamp() string {
 
 // ReadSeen is what was read in home. A line that doesn't read is left
 // aside: its issue is new once more.
-func ReadSeen() issues.Marks {
+func ReadSeen() Seen {
 	p, err := seenPath()
 	if err != nil {
-		p = "" // reads as no file
+		return nil
 	}
 	return readSeen(p, time.Now())
 }
 
-func readSeen(p string, now time.Time) issues.Marks {
-	out := issues.Marks{Events: map[string][]string{}, Until: map[string]int64{}}
-	data, _ := os.ReadFile(p) // none yet
+func readSeen(p string, now time.Time) Seen {
+	out := Seen{}
+	data, _ := seenFile(p) // none yet, or none that reads
 	for line := range bytes.Lines(data) {
 		var m SeenMark
-		if json.Unmarshal(line, &m) != nil || !m.counts(now) {
+		if json.Unmarshal(line, &m) != nil || m.By == "" || !m.counts(now) {
 			continue
 		}
-		if m.Issue != "" {
-			out.Events[m.Issue] = append(out.Events[m.Issue], m.Events...)
+		of, ok := out[m.By]
+		if !ok {
+			of = issues.Marks{Events: map[string][]string{}, Same: map[string][]string{}}
+			out[m.By] = of
 		}
+		of.Events[m.Issue] = append(of.Events[m.Issue], m.Events...)
 		if m.Address != "" {
 			k := strings.ToLower(m.Address)
-			out.Until[k] = max(out.Until[k], m.Until)
+			of.Same[k] = append(of.Same[k], m.Same...)
 		}
 	}
 	return out
+}
+
+// seenFile is the file's text; none is no error. A pipe in its place would
+// hold every inbox: only a plain file is opened.
+func seenFile(p string) ([]byte, error) {
+	st, err := os.Stat(p)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !st.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is not a plain file", p)
+	}
+	return os.ReadFile(p)
 }
 
 // AddSeen notes that issues were read, now.
@@ -123,8 +165,12 @@ func addSeen(ctx context.Context, p string, marks []SeenMark, now time.Time, siz
 		return err
 	}
 	defer release()
-	if st, err := os.Stat(p); err == nil && st.Size() > size {
-		if err := trimSeen(p, now); err != nil {
+	data, err := seenFile(p)
+	if err != nil {
+		return err
+	}
+	if int64(len(data)) > size {
+		if data, err = trimSeen(p, data, now); err != nil {
 			return err
 		}
 	}
@@ -132,29 +178,45 @@ func addSeen(ctx context.Context, p string, marks []SeenMark, now time.Time, siz
 	if err != nil {
 		return err
 	}
-	_, err = f.Write(lines.Bytes()) // one write: whole lines
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	return err
-}
-
-// trimSeen takes out the marks that no longer count. The lock is held.
-func trimSeen(p string, now time.Time) error {
-	data, err := os.ReadFile(p)
-	if err != nil {
+	defer f.Close()
+	if err := f.Chmod(0o600); err != nil { // one made by hand
 		return err
 	}
+	add := lines.Bytes()
+	if len(data) > 0 && data[len(data)-1] != '\n' { // a line cut short spoils no other
+		add = append([]byte{'\n'}, add...)
+	}
+	if _, err := f.Write(add); err != nil {
+		return err
+	}
+	return f.Close()
+}
+
+// trimSeen takes out the marks that no longer count, once they are half of
+// the file: one full of those that do is not written again for each mark.
+// It answers what the file has then. The lock is held.
+func trimSeen(p string, data []byte, now time.Time) ([]byte, error) {
 	var keep []byte
 	for line := range bytes.Lines(data) {
 		var m SeenMark
-		if json.Unmarshal(line, &m) == nil && m.counts(now) {
-			keep = append(keep, line...)
+		if json.Unmarshal(line, &m) == nil && m.By != "" && m.counts(now) {
+			keep = append(bytes.TrimSuffix(append(keep, line...), []byte{'\n'}), '\n')
 		}
 	}
-	tmp := p + ".new"
-	if err := os.WriteFile(tmp, keep, 0o600); err != nil {
-		return err
+	if len(keep) > len(data)/2 {
+		return data, nil
 	}
-	return os.Rename(tmp, p)
+	f, err := os.CreateTemp(filepath.Dir(p), "seen-*.tmp") // 0600
+	if err != nil {
+		return nil, err
+	}
+	_, err = f.Write(keep)
+	if err = errors.Join(err, f.Close()); err == nil {
+		err = os.Rename(f.Name(), p)
+	}
+	if err != nil {
+		_ = os.Remove(f.Name())
+		return nil, err
+	}
+	return keep, nil
 }

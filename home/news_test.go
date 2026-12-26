@@ -1,7 +1,9 @@
 package home
 
 import (
+	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -29,6 +31,8 @@ func TestNews(t *testing.T) {
 	at := func(name string) string { return filepath.Join(root, name) }
 	// a board of ana, whose issues sam wrote, each on the forge as its number
 	made := map[string]string{} // title -> id
+	var more []kernel.Op        // on one of them alone: "On two" of lib2
+	var bot string
 	mirror := func(name string, texts map[string]time.Duration) {
 		t.Helper()
 		board(t, at(name), statusField, func(b *app.Board) {
@@ -36,7 +40,11 @@ func TestNews(t *testing.T) {
 			ana := b.People.Me
 			sam, err := b.People.New(ctx, "sam", "sam@example.com")
 			if err == nil {
-				err = b.People.Adopt(ctx, string(ana))
+				agent, aerr := b.People.New(ctx, "bot", "bot@example.com")
+				err = errors.Join(aerr, b.People.Adopt(ctx, string(ana)))
+				if name == "app" && err == nil {
+					bot = string(agent.ID)
+				}
 			}
 			if err != nil {
 				t.Fatal(err)
@@ -51,9 +59,15 @@ func TestNews(t *testing.T) {
 			var links []kernel.Op
 			for title, ago := range texts {
 				ops := []kernel.Op{op("create", ago+time.Hour, map[string]string{"title": title, "body": "x"}),
-					op("comment", ago, map[string]string{"body": "@ana look \x1b[31m"})}
+					op("comment", ago, map[string]string{"body": "@ana @bot look \x1b[31m"})}
 				if title == "Yours" { // it waits for ana
 					ops = slices.Insert(ops, 1, op("change-labels", ago+time.Minute, map[string][]string{"add": {"assignee:ana"}}))
+				}
+				if name == "lib2" {
+					for _, o := range more {
+						o.Author = string(sam.ID)
+						ops = append(ops, o)
+					}
 				}
 				is, err := issues.Kind.Create(ctx, b.Kernel, "", ops...)
 				if err != nil {
@@ -81,7 +95,12 @@ func TestNews(t *testing.T) {
 		}
 		git(t, at("lib2"), "config", app.DatastoreKey, "forge")
 	}
+	mention := func(text string, ago time.Duration) kernel.Op {
+		d, _ := json.Marshal(map[string]string{"body": "@ana " + text})
+		return kernel.Op{Kind: "comment", Time: now.Add(-ago).Unix(), Data: d}
+	}
 	mirror("lib", map[string]time.Duration{"On two": 5 * time.Hour})
+	more = append(more, mention("only in the copy", 6*time.Hour))
 	copied()
 
 	cache := t.TempDir()
@@ -113,15 +132,17 @@ func TestNews(t *testing.T) {
 		}
 		for i, title := range want {
 			board, what := "app", "1 comment, new issue"
-			if title == "On two" {
-				board = "lib"
-			}
 			if title == "Yours" {
 				what += ", added you as assignee"
+			}
+			title, other, _ := strings.Cut(title, "; ")
+			if title == "On two" {
+				board = "lib"
 			}
 			if title == "Newest" && i == 0 && when != "at first" { // it was read before its comment
 				what = "1 comment"
 			}
+			what = cmp.Or(other, what)
 			want[i] = fmt.Sprintf("github.com/%s/%s#%d %s: %s, mentioned you by sam", owner, board, len(title), title, what)
 		}
 		if strings.Join(got, "\n") != strings.Join(want, "\n") {
@@ -152,7 +173,9 @@ func TestNews(t *testing.T) {
 	read(time.Time{}, "On two")
 	read(time.Time{}, "Yours")
 	read(now.Add(-2*time.Hour), "Newest") // its comment came after what was seen
-	look("read in home", "Newest", "Read there", "Of the other week")
+	// the copy has a mention that the board read has not: that one stays new
+	look("read in home", "Newest", "On two; 1 comment", "Read there", "Of the other week")
+	read(time.Time{}, "On two")
 	if h, err = New(Options{Folder: root, Cache: cache}); err != nil {
 		t.Fatal(err)
 	}
@@ -193,4 +216,31 @@ func TestNews(t *testing.T) {
 		t.Fatal("the copy has the ids it had")
 	}
 	look("the copy made again", "Newest", "Of the other week")
+
+	// a mention that a sync brings late, older than what was read, or of the
+	// same second, is new: on a board, and in a copy made again
+	if err := os.RemoveAll(at("lib2")); err != nil {
+		t.Fatal(err)
+	}
+	more = append(more, mention("late", 5*time.Hour), more[0]) // the last says the same again
+	copied()
+	late := mention("late", 3*day+time.Minute)
+	o, err := app.Open(ctx, at("app"), app.Options{Who: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	late.Author = string(th.Events[0].Author.ID)
+	_, err = issues.Kind.Do(ctx, o.Kernel, kernel.ID(made["Read in home"]), func(kernel.Entity[issues.State]) ([]kernel.Op, error) { return []kernel.Op{late}, nil })
+	o.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	look("late", "Newest", "On two; 2 comments", "Read in home; 1 comment", "Of the other week")
+
+	// an agent with a person of its own, on the same account, has read nothing
+	git(t, at("app-again"), "config", "board.me", bot)
+	r, err := h.Look(ctx, nil)
+	if err != nil || !slices.ContainsFunc(r.News, func(n News) bool { return n.Repository == "app-again" && n.Title == "Yours" }) {
+		t.Errorf("another person's news: %v, %+v", err, r.News)
+	}
 }

@@ -8,6 +8,11 @@ const home = `http://127.0.0.1:${Number(process.env.E2E_PORT ?? '18421') + 11}/h
 test('home lists what waits, shows a folder alone, searches, and opens an issue on its board', async ({ page }) => {
   const thrown = errors(page);
   await page.setViewportSize({ width: 390, height: 844 });
+  // an issue's own address, opened first: the page is there, and home's
+  // policy lets no other site be asked for a picture
+  const first = await page.goto(`${home}#/issue/none`);
+  await expect(page.getByRole('heading', { level: 1, name: 'No such issue here' })).toBeVisible();
+  expect(first?.headers()['content-security-policy']).toContain("img-src 'self' data:");
   // while it reads: a folder with none read has no total, one with some says
   // what is missing; and a fold that is all of its folder is not "more"
   const repo = (path: string, state: string, open = 0) => ({ path, state, open, yours: 0, anyone: 0 });
@@ -43,6 +48,8 @@ test('home lists what waits, shows a folder alone, searches, and opens an issue 
   await expect(page.getByRole('heading', { level: 1, name: 'Draw the scale' })).toBeFocused();
   await expect(page.getByText('In metres.')).toBeVisible();
   await expect(page.locator('.gb-md img')).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByText('In metres.')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
   // it is read now: nothing new on it

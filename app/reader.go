@@ -223,9 +223,42 @@ func (r *Reader) Status(ctx context.Context, now time.Time) (issues.StatusReport
 // Copied says the board is a copy of a forge's issues, whose events get
 // new ids when it is made again.
 func (r *Reader) Copied() bool {
-	ro, _ := r.b.Kernel.Store().(readOnly)
-	_, ok := ro.Datastore.(*forgecopy.Store)
+	return isCopy(r.b.Kernel.Store())
+}
+
+func isCopy(ds store.Datastore) bool {
+	if ro, ok := ds.(readOnly); ok {
+		ds = ro.Datastore
+	}
+	_, ok := ds.(*forgecopy.Store)
 	return ok
+}
+
+// Login is who reads, by the name that forges and boards share.
+func (r *Reader) Login() string { return r.me.Login }
+
+// SeenBy is who reads, as a mark names them.
+func (r *Reader) SeenBy() string { return SeenBy(r.me, r.Copied()) }
+
+// Mark is the mark of the events of th that read answers true for, by
+// their place.
+func (r *Reader) Mark(th issues.Thread, read func(i int) bool) SeenMark {
+	m := SeenMark{By: r.SeenBy(), Issue: th.ID}
+	keys := issues.EventKeys(th)
+	copied := r.Copied() && th.Address != ""
+	if copied {
+		m.Address = th.Address
+	}
+	for i, e := range th.Events {
+		if !read(i) {
+			continue
+		}
+		m.Events, m.Until = append(m.Events, e.ID), max(m.Until, e.At.Unix())
+		if copied {
+			m.Same = append(m.Same, keys[i])
+		}
+	}
+	return m
 }
 
 // Issues are all the board's.

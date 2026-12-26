@@ -171,7 +171,8 @@ func Open(ctx context.Context, dir string, o Options) (*Board, error) {
 		b.view, _ = v.(*view.View)
 	}
 	b.Issues.Left, b.Issues.CameIn, b.Issues.Sites = b.leftForges, b.cameIn, b.sites
-	b.Issues.Marks = ReadSeen
+	copied := isCopy(ds)
+	b.Issues.Marks = func(me issues.InboxMe) issues.Marks { return ReadSeen().Of(SeenBy(me, copied)) }
 	b.Issues.StatusGate = b.statusGate // the cycle's gates, when it is on
 	if o.Who {
 		b.Issues.Me, b.Issues.Avatars = kernel.ID(set.me), people.ParseAvatars(set.avatars)
