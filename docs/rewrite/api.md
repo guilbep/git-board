@@ -93,6 +93,7 @@ that gives the CLI its exit code.
 | `busy` | 409 | Busy | 1 | a sync, a copy or a release runs; try again |
 | `ask` | 409 | | | a sync's `confirm` names a summary that no longer holds: nothing was sent, ask for a new one (31) |
 | `missing` | 409 | Missing | 1 | the datastore can't do it (ADR 0002 §3): numbers on a folder |
+| `not-connected` | 401 | | | home alone: a request without its session, or a code that no longer works |
 | `forbidden` | 403 | Forbidden | 1 | the host or the origin checks (ADR 0013); a cycle's step that waits for someone else |
 | `internal` | 500 | Internal | 1 | anything else; v1 answered 400 |
 
@@ -107,7 +108,7 @@ it as `by`, so the page can ignore its own.
 machine (`localhost`, `127.0.0.1`, `[::1]`, or what `--addr` exposes).
 A write's `Origin`, when sent, must be this server's own (or the dev
 server's, `localhost:9000`). Both answer 403 `forbidden`, and are logged
-as warnings. Clients without an `Origin` (curl, scripts) are the user's.
+as warnings. Every answer forbids to be shown in a frame. Clients without an `Origin` (curl, scripts) are the user's.
 For the security findings kept in the clone, a request with `Forwarded`,
 `X-Forwarded-For` or `X-Real-Ip` counts as another machine's, as a proxy
 sent it. A tunnel that adds no header is not seen.
@@ -120,7 +121,7 @@ otherwise asks a same-host `Origin`, the board's own page (or the dev
 server's): a script without an `Origin` is refused too. It gates:
 
 - a cut (44), a promotion and an adoption (46: `{state: "promoted"}`,
-  `{adopt}`), a deploy and a rollback (48): they build (`sh -c` of
+  `{adopt}`), a deploy and a rollback (48), and an issue's checks: they build (`sh -c` of
   `release.build`, `go build`, `docker build`, `helm`) and push the
   overlays that say what runs;
 - a config write (24, 25) whose file changes a key that holds a command
@@ -1023,7 +1024,14 @@ request that a proxy forwards.
 | `POST /api/home/read` | `{issues: [{repository, id, events}]}`: the ids of the events that the page showed, a row's `events` or the issue's own. What came since stays new; without `events`, 400 | `{}`. Kept in the user's settings folder (`app/seen.go`), which each board's inbox reads too |
 | `GET /api/home/search` | `filter` (ls's grammar, and `repo:<folder>`), `offset`, `limit` (50, at most 200) | `{issues, total, missing, no_board, left}`: the last changed first; `missing` are the repositories not searched, each with its `reason` |
 | `GET /api/home/issue` | `name`: a full address, or `<path>#<number or id>` | the thread, as `show --json`, with its `repository`. In the `html` of its texts a picture is a link, and a link is a whole address |
+| `POST /api/home/code` | the secret of the server file, and no session | `{folder, code}`: a code for the address `/home/#/code=<code>`, which works once, for 2 minutes |
+| `POST /api/home/enter` | `{code}` | `{key}`, and a cookie: together a session, in place of the one before |
 
+- Every route but `enter` answers 401 `not-connected` without a session (the
+  cookie, and the key in `X-Git-Board-Home`) or the server file's secret
+  (`Authorization: Bearer`)
+  ([ADR 0010](../adr/0010-tokens-from-env-or-git-credential-helper.md), section 6).
+  A code used twice ends the session.
 - `search` asks the boards that were read once, and counts the others in
   `left`: the page asks again until none is left.
 - `GET /api/home` waits for the list of repositories alone. It answers the rows known
@@ -1032,6 +1040,8 @@ request that a proxy forwards.
   again.
 - `open` needs the `Origin` of home's own page. A repository that is not in
   the list, or is broken, is `not-found`. The board starts with the
-  environment that home was started with, and stops with home.
+  environment that home was started with, and stops when home is told to
+  stop.
 - A running home is found by a file in the user's cache
-  (`git-board/home/servers/`), checked against the `folder` it answers.
+  (`git-board/home/servers/`), which no other user can read, checked against
+  the `folder` that `code` answers.

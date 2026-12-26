@@ -138,7 +138,7 @@ func (s *Server) Handler() http.Handler {
 	if s.static != nil {
 		mux.Handle("/", static(s.static))
 	}
-	return withLog(s.log, withCORS(withGuard(s.log, s.exposed, markLoopback(s.withBoard(withConditional(mux))))))
+	return withLog(s.log, withNoFrame(withCORS(withGuard(s.log, s.exposed, markLoopback(s.withBoard(withConditional(mux)))))))
 }
 
 // withBoard holds the board for the request, and makes the request one

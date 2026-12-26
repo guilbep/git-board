@@ -34,9 +34,14 @@ folder, it opens that one. "git board home ls" prints the same.
 It reads this computer's disk alone: nothing is fetched, no forge is asked,
 and no file of a repository is changed. A click on an issue opens that
 repository's own board, which may fetch from origin and writes in its
-.git/board. A board started so stops with home.
+.git/board. Ctrl-C stops home and the boards it started. A home that is
+killed leaves them running.
 
-It answers this computer only. A folder named as a command of home, such as ls, is written ./ls.`,
+It answers this computer only, and there the browser that it opened: run it
+again for another. With --no-open it prints an address that works once, for
+2 minutes. A board that it opens answers every user of this computer, as
+git board does. A folder named as a command of home, such as
+ls, is written ./ls.`,
 		Example: `  git board home ~/git
   git board home ls ~/git
   git board home search --folder ~/git "is:open export"`,
@@ -56,17 +61,25 @@ It answers this computer only. A folder named as a command of home, such as ls, 
 				h.Before = append(h.Before, "GIT_BOARD_ME="+me)
 			}
 			out := cmd.OutOrStdout()
+			// the address to open works once: it is said only where no
+			// browser is opened on it
+			said := func(url string) string {
+				if !noOpen {
+					url, _, _ = strings.Cut(url, "#")
+				}
+				return url
+			}
 			show := func(url string) {
 				flush(out)
 				if noOpen {
 					return
 				}
 				if err := openURL(url); err != nil {
-					fmt.Fprintf(out, "opening the browser: %v\n", err)
+					fmt.Fprintf(out, "opening the browser: %v\nopen this address, once: %s\n", err, url)
 				}
 			}
-			if url, ok := httpapi.HomeRunning(h); ok {
-				fmt.Fprintf(out, "git-board: home runs for this folder at %s\n", url)
+			if url, ok := httpapi.HomeRunning(cmd.Context(), h); ok {
+				fmt.Fprintf(out, "git-board: home runs for this folder at %s\n", said(url))
 				show(url)
 				return nil
 			}
@@ -83,13 +96,13 @@ It answers this computer only. A folder named as a command of home, such as ls, 
 			return httpapi.ServeHome(ctx, httpapi.HomeOptions{Home: h, Addr: addr, Log: o.Log, Static: httpapi.WebApp(),
 				Command: []string{self, "--no-open", "--log-level", "error"},
 				Ready: func(url string) {
-					fmt.Fprintf(out, "git-board: home is at %s (Ctrl-C stops it, and the boards it opened)\n", url)
+					fmt.Fprintf(out, "git-board: home is at %s (Ctrl-C stops it, and the boards it opened)\n", said(url))
 					show(url)
 				}})
 		},
 	}
 	cmd.Flags().StringVar(&addr, "addr", "", "listen address, of this computer only (default: localhost, port 8080 or the next free one)")
-	cmd.Flags().BoolVar(&noOpen, "no-open", false, "say where the page is, without opening a browser")
+	cmd.Flags().BoolVar(&noOpen, "no-open", false, "print an address to open once, without opening a browser")
 	cmd.Flags().StringVar(&logs.me, "me", "", homeMe)
 	logs.add(cmd)
 	cmd.AddCommand(newHomeLs(), newHomeNews(), newHomeRead(), newHomeSearch(), newHomeShow())

@@ -74,6 +74,6 @@ func media(w http.ResponseWriter, r *http.Request) {
 	}
 	h.Set("X-Content-Type-Options", "nosniff")
 	// an SVG opened on its own can't run its scripts
-	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
+	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; "+noFrame)
 	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(p.Data))
 }

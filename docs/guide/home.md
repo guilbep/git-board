@@ -11,6 +11,11 @@ git board home ls ~/git  # the same in the terminal
 It opens in the browser and runs until Ctrl-C. If it already runs for that
 folder, it opens that one.
 
+Home answers only the browser that it opened, the last one. For another
+browser, or when the page says "Home is not open here", run the command
+again. `--no-open` prints an address to open yourself. It works once, for 2
+minutes.
+
 ## The page
 
 - **Waits for you**, then **Waits for anyone**: each issue with its address,
@@ -91,7 +96,9 @@ are the same, for example on two boards of one forge, it shows both.
 
 A click on what waits, on what is at work, or on "Open its board" opens the
 issue on its repository's own board. Home uses the board
-that runs, or starts one, and stops the ones it started when it stops.
+that runs, or starts one. Ctrl-C stops home and the boards it started. If home
+is killed (`kill -9`), they go on: stop each by its process number, which
+`git board` prints in that repository.
 
 **A board does more than home:** it may fetch from origin, and it writes in
 the repository's `.git/board`. Home alone does neither.
@@ -109,10 +116,23 @@ the repository's `.git/board`. Home alone does neither.
 - It answers this computer only. `--addr` takes a port on `localhost`, and no
   other machine's address.
 
+## On a computer that you share
+
+Other users of the computer can't read home, or open a board with it.
+
+- **A board is not closed so.** Any user of the computer can read and write a
+  board while it runs, as with `git board` alone. That includes the boards
+  that home opens for you.
+- Another user can see the address that home gives to your browser, and could
+  use it before you. Your page then says that the address was used already,
+  and home closes to both. Run `git board home` again. In between, that user
+  could read the page and open a board.
+
 ## If something is missing
 
 | You see | What to do |
 |---|---|
+| "Home is not open here" | Run `git board home` again: home answers the last browser that it opened |
 | "No board here yet: open it to look on origin" | `git clone` does not bring the board. Open the repository once |
 | "No one is you here" | Run `git board me <id>` in that repository, or start home with `--me <login>` |
 | "Can't be read", with a reason | Run `git status` in that repository |

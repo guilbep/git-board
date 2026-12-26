@@ -89,7 +89,7 @@ func TestCodeGateConfigLocal(t *testing.T) {
 // page. Notes and yanks are records, not code.
 func TestCodeGateRoutes(t *testing.T) {
 	t.Parallel()
-	dir, _ := newBoard(t)
+	dir, ids := newBoard(t)
 	exposed := newExposedAPI(t, dir)
 	local := newAPI(t, dir)
 	routes := []struct {
@@ -101,6 +101,7 @@ func TestCodeGateRoutes(t *testing.T) {
 		{"PATCH", "/api/releases/v1.0.0", map[string]any{"adopt": []map[string]any{{"env": "prod"}}}},
 		{"POST", "/api/environments/prod/deploy", map[string]any{"tag": "v1.0.0"}},
 		{"POST", "/api/environments/prod/deploy", map[string]any{"tag": "v1.0.0", "reason": "broken"}},
+		{"POST", "/api/issues/" + string(ids[0]) + "/tests/run", map[string]any{}},
 	}
 	for _, r := range routes {
 		if e := want[apiError](t, exposed.do(r.method, r.path, r.body, "Origin", exposed.srv.URL), 403); !strings.Contains(e.Message, "beyond this machine") {

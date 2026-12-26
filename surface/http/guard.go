@@ -49,15 +49,29 @@ func withCORS(next http.Handler) http.Handler {
 		origin := r.Header.Get("Origin")
 		if devOrigins[origin] {
 			w.Header().Set("Access-Control-Allow-Origin", origin)
+			w.Header().Set("Access-Control-Allow-Credentials", "true") // home's cookie; a board has none
 			w.Header().Set("Access-Control-Expose-Headers", "ETag, Location, Server-Timing")
 			w.Header().Set("Vary", "Origin")
 		}
 		if r.Method == http.MethodOptions {
 			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, If-Match, If-None-Match, X-Git-Board-Upload, X-Git-Board-Client, X-Git-Board-Publish, traceparent")
+			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, If-Match, If-None-Match, X-Git-Board-Upload, X-Git-Board-Client, X-Git-Board-Publish, X-Git-Board-Home, traceparent")
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// noFrame lets no page show an answer in a frame, where a person could be
+// led to click what they don't see. index.html can't say it: a browser reads
+// it in a header alone.
+const noFrame = "frame-ancestors 'none'"
+
+func withNoFrame(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy", noFrame)
+		w.Header().Set("X-Frame-Options", "DENY")
 		next.ServeHTTP(w, r)
 	})
 }

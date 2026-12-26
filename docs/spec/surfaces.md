@@ -38,7 +38,7 @@ In a cell, **missing** is work to do. **None** is a choice, with its reason.
 | Attach a file | `GET /api/uploads`, `POST /api/uploads` | missing | |
 | Rename a value on every issue | `POST /api/fields/{name}/migrate` | `labels rename` | |
 | What needs you, and what changed | `GET /api/inbox`, `POST /api/inbox/seen` | `status` | |
-| What waits in all the repositories of a folder | `GET /api/home`, `POST /api/home/open` (a server of its own) | `home`, `home ls` | |
+| What waits in all the repositories of a folder | `GET /api/home`, `POST /api/home/open`, `POST /api/home/code`, `POST /api/home/enter` (a server of its own) | `home`, `home ls` | |
 | What is new for you in all of them, and mark it as read | `GET /api/home`, `POST /api/home/read` | `home news`, `home read` | |
 | Search all of them, and read an issue of one | `GET /api/home/search`, `GET /api/home/issue` | `home search`, `home show` | |
 | What the inbox tells, and mark one issue read | `PUT /api/inbox/settings` | missing | |

@@ -26,8 +26,8 @@
     <h1 ref="head" class="h3" tabindex="-1">{{ headline }}</h1>
 
     <p v-if="error" class="gb-error" role="alert">{{ error }}</p>
-    <HomeSearch v-if="view.kind === 'search'" :filter="view.name" />
-    <HomeIssue v-else-if="view.kind === 'issue'" :name="view.name" :opening="!!opening" @open="open" @loaded="loaded" />
+    <HomeSearch v-if="!out && view.kind === 'search'" :filter="view.name" />
+    <HomeIssue v-else-if="!out && view.kind === 'issue'" :name="view.name" :opening="!!opening" @open="open" @loaded="loaded" />
     <template v-else-if="data">
       <template v-if="repos.length">
         <p class="gb-lead">
@@ -59,7 +59,7 @@
                 <button v-if="r.new" type="button" class="gb-icon-btn" :aria-label="`Mark as read: ${r.title}`" title="Mark as read" @click="read([r.new])"><GbIcon name="check" /></button>
               </li>
             </ul>
-            <button v-if="w.rows.length > shown(w.key, w.rows).length" type="button" class="gb-linkbtn home-more" @click="all.push(w.key)">Show {{ w.rows.length - shown(w.key, w.rows).length }} more</button>
+            <button v-if="w.rows.length > shown(w.key, w.rows).length" type="button" class="gb-linkbtn home-more" @click="showAll(w.key, $event)">Show {{ w.rows.length - shown(w.key, w.rows).length }} more</button>
             <p v-if="!w.rows.length" class="gb-hint">{{ left ? 'Nothing so far.' : w.none }}</p>
           </section>
 
@@ -79,7 +79,7 @@
                 <button type="button" class="gb-icon-btn" :aria-label="`Mark as read: ${n.title}`" title="Mark as read" @click="read([n])"><GbIcon name="check" /></button>
               </li>
             </ul>
-            <button v-if="news.length > shown('news', news).length" type="button" class="gb-linkbtn home-more" @click="all.push('news')">Show {{ news.length - shown('news', news).length }} more</button>
+            <button v-if="news.length > shown('news', news).length" type="button" class="gb-linkbtn home-more" @click="showAll('news', $event)">Show {{ news.length - shown('news', news).length }} more</button>
           </section>
         </template>
 
@@ -119,7 +119,7 @@
                 </component>
               </li>
             </ul>
-            <button v-if="g.folded.length" type="button" class="gb-linkbtn home-fold" @click="all.push(`in ${g.folder}`)">{{ foldOf(g.folded, g.shown.length > 0) }}</button>
+            <button v-if="g.folded.length" type="button" class="gb-linkbtn home-fold" @click="showAll(`in ${g.folder}`, $event)">{{ foldOf(g.folded, g.shown.length > 0) }}</button>
           </div>
           <p v-if="data.cut" class="gb-hint">Not every repository is here: {{ data.cut }}.</p>
         </section>
@@ -146,11 +146,13 @@ import '@/theme'; // keeps <html data-theme> in step with the computer's
 import GbIcon from '@/components/GbIcon.vue';
 import HomeIssue from '@/components/HomeIssue.vue';
 import HomeSearch from '@/components/HomeSearch.vue';
-import { getHome, markRead, nameInHome, openBoard, type HomeIssue as Shown, type HomeNews, type HomeRepository, type HomeRows, type HomeStep } from '@/api/home';
+import { enter, getHome, markRead, nameInHome, openBoard, type HomeIssue as Shown, type HomeNews, type HomeRepository, type HomeRows, type HomeStep } from '@/api/home';
+import { ApiError } from '@/api/http';
 import { ago } from '@/work';
 
 const data = ref<HomeRows | null>(null);
 const error = ref('');
+const out = ref(false); // home does not answer this browser: only its own words help
 const asked = ref(false); // Read again, until it is done
 const opening = ref(''); // the row clicked, until its board is there
 const all = ref<string[]>([]); // the lists shown whole
@@ -161,6 +163,7 @@ const head = ref<HTMLElement | null>(null);
 // those names is #/./search
 interface View { kind: 'folder' | 'search' | 'issue'; name: string }
 const viewOf = (): View => {
+  if (location.hash.startsWith('#/code=')) return { kind: 'folder', name: '' }; // start() takes it
   const text = location.hash.replace(/^#\/?/, '');
   const [, kind, rest] = /^(search|issue)(?:\/(.*))?$/.exec(text) ?? [];
   try {
@@ -236,6 +239,7 @@ const saidOf = (r: HomeRepository) => {
 };
 
 const headline = computed(() => {
+  if (out.value) return 'Home is not open here';
   if (view.value.kind === 'search') return 'Search';
   if (view.value.kind === 'issue') return issue.value?.shown_title ?? (missed.value ? 'No such issue here' : 'Reading the issue…');
   if (!data.value) return error.value ? 'Home can’t be read' : 'Looking for repositories…';
@@ -265,7 +269,7 @@ async function read(rows: Pick<HomeNews, 'repository' | 'id' | 'events'>[]) {
     if (data.value) data.value = { ...data.value, news: data.value.news.filter((n) => !gone(n)), waits: data.value.waits.map((w) => (gone(w.new) ? { ...w, new: undefined } : w)) };
     await load(true);
   } catch (e) {
-    error.value = e instanceof Error ? e.message : String(e);
+    failed(e);
   }
 }
 // the search box: in a folder, of that folder
@@ -282,14 +286,38 @@ async function load(again = false) {
   try {
     data.value = await getHome(again);
     error.value = '';
+    out.value = false;
     if (!data.value.reading) asked.value = false;
   } catch (e) {
-    error.value = e instanceof Error ? e.message : String(e);
+    failed(e);
     asked.value = false;
   }
   clearTimeout(timer);
-  // a page nobody sees reads nothing
-  if (!document.hidden) timer = window.setTimeout(() => void load(), data.value?.reading ? 400 : 10_000);
+  // a page nobody sees reads nothing, nor one that gets no answer
+  if (!document.hidden && !out.value) timer = window.setTimeout(() => void load(), data.value?.reading ? 400 : 10_000);
+}
+// showAll shows a list whole. The button goes: the first row it held back
+// has the focus after it.
+async function showAll(key: string, e: MouseEvent) {
+  const list = (e.currentTarget as HTMLElement).parentElement!.querySelector('ul')!;
+  const had = new Set(list.children);
+  all.value.push(key);
+  await nextTick();
+  [...list.children].find((li) => !had.has(li))?.querySelector<HTMLElement>('a, button')?.focus();
+}
+function failed(e: unknown) {
+  error.value = e instanceof Error ? e.message : String(e);
+  if (e instanceof ApiError && e.code === 'not-connected') {
+    out.value = true;
+    data.value = null;
+  }
+}
+// start gives back the code of the address, if it has one, then reads
+async function start() {
+  let refused: unknown;
+  await enter().catch((e: unknown) => (refused = e));
+  await load();
+  if (refused && out.value) failed(refused); // says more than the reading does
 }
 function again() {
   asked.value = true;
@@ -303,6 +331,7 @@ async function open(repository: string, issue = '', key = repository + issue) {
     location.assign((await openBoard(repository, issue)).url);
   } catch (e) {
     opening.value = '';
+    if (e instanceof ApiError && e.code === 'not-connected') return failed(e);
     clearTimeout(timer); // the reason stays until the next look
     timer = window.setTimeout(() => void load(), 10_000);
     error.value = `${repository}: ${e instanceof Error ? e.message : String(e)}`;
@@ -313,9 +342,10 @@ async function open(repository: string, issue = '', key = repository + issue) {
 
 const onHash = () => {
   view.value = viewOf();
+  if (location.hash.startsWith('#/code=')) return void start(); // pasted over this page's address
   issue.value = null;
   missed.value = false;
-  error.value = '';
+  if (!out.value) error.value = ''; // it says how to open home
   typed.value = view.value.kind === 'search' ? view.value.name : '';
   all.value = [];
   window.scrollTo({ top: 0 });
@@ -327,7 +357,7 @@ onMounted(() => {
   window.addEventListener('hashchange', onHash);
   window.addEventListener('pageshow', onShow);
   document.addEventListener('visibilitychange', onSeen);
-  void load();
+  void start();
 });
 onBeforeUnmount(() => {
   clearTimeout(timer);
@@ -368,6 +398,7 @@ button.home-row:focus-visible, a.home-row:focus-visible { outline: var(--focus-w
 .home-title { font-weight: var(--w-bold); }
 .home-asked { font-size: .875rem; }
 .home-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); font-size: .8125rem; color: var(--fg-muted); }
+.home-crumbs a, .home h3 a { display: inline-block; min-height: 1.5rem; line-height: 1.5rem; }
 .home-mono { font-family: var(--font-mono); }
 .home-chip { padding: 0 .375rem; border: var(--border-w) solid var(--border); border-radius: var(--radius); font-size: .75rem; }
 .home-when { flex: none; margin-top: .125rem; text-align: right; }
@@ -384,7 +415,7 @@ button.home-repo:focus-visible { outline: var(--focus-w) solid var(--primary-hov
 .home-new { display: flex; align-items: flex-start; }
 .home-new .home-row { flex: 1; min-width: 0; }
 .home-new .gb-icon-btn { flex: none; margin-top: var(--space-1); color: var(--fg-muted); }
-.home-more { margin-top: var(--space-3); }
+.home-more { min-height: 1.5rem; margin-top: var(--space-3); }
 .home-empty { padding: var(--space-4) 0; overflow-wrap: anywhere; }
 @media (max-width: 47.99rem) {
   .home-header { flex-wrap: wrap; height: auto; padding: var(--space-3) 1rem; row-gap: var(--space-3); }
