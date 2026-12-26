@@ -859,11 +859,18 @@ did.
   second forge later finds there a comment from sync's accounts whose marker
   names an id not here. The marker's key `of` ([Markers](#markers)) says of
   which comment it is the copy. When that comment is here too, sync records the
-  copy, and posts nothing. When the two texts differ, a later text here is
-  sent, and an older one waits for the other clone's records. Once the clones
+  copy, and posts nothing. When the two texts differ and the copy was edited
+  there, the later wins, as for any field: the other clone's records may never
+  come. When it was not edited, a later text here is sent, and an older one waits
+  for those records. So it does when the copy lost its key `of`: the edit was an
+  older git-board's, and its words can be older than the ones here. Once the clones
   exchange the board the two copies are one comment, and a record under either
   id is its own. No request is made for this: the comments are read with the
   issue.
+- **The key `of` is trusted from sync's accounts.** Someone whose token this
+  clone holds can post a comment with a key copied from another's, and sync then
+  takes it for that copy. The header is no proof: it can be copied too, and two
+  clones can write it otherwise, for a person that one of them renamed.
 - **Words never pair two comments.** Two people can write "+1", and one person
   can write it twice: paired by it, an edit of one comment would change the
   other. So a copy with no `of`, which an older git-board posted, or from which

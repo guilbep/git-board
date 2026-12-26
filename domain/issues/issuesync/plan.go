@@ -330,12 +330,12 @@ func (r *run) plan(p *project, is *Issue, fi forge.Issue, who map[string]string,
 			c = &is.Comments[i]
 		} else if w := bsync.Unwrap(fc.Body); who != nil && w.Kind == "comment" && r.isSync(p, fc.Author) {
 			// posted, then stopped before its record
-			same := true // the text here is the one there, or it is the comment itself
-			if c = comment(is.commentID(w.ID)); c == nil {
-				if c = r.twin(p, is, w, matched); c != nil {
-					same = r.form(p, c.Body, origin(ch["comment:"+c.ID]), false) == w.Body
-				}
+			c = comment(is.commentID(w.ID))
+			same := c != nil && fc.Edited == 0 // what is there is what was sent, or was here
+			if c == nil {
+				c = r.twin(p, is, w, matched)
 			}
+			same = same || c != nil && r.form(p, c.Body, origin(ch["comment:"+c.ID]), false) == w.Body
 			switch {
 			case c == nil && (r.opt.ForgeOnly || fc.Time < r.opt.AdoptBefore):
 				// its id never arrives: a forge-only copy has nowhere to
@@ -388,9 +388,13 @@ func (r *run) plan(p *project, is *Issue, fi forge.Issue, who map[string]string,
 		like := seen[field]
 		if sent && like == "" {
 			// the other clone's copy, whose text isn't the one here: what the
-			// two agreed on is in its records. A later text here goes out; an
-			// older one waits for them
-			if like = fc.Body; cch.Time <= ft {
+			// two agreed on is in its records. A later text here goes out, and
+			// so does an edit made there come in; the text as it was posted
+			// can be older than the one here, and waits for them. One without
+			// the key was edited by an older git-board, which took it out
+			like = fc.Body
+			posted := fc.Edited == 0 || copyKey(bsync.Unwrap(like).Keys) != copyOf(*c)
+			if posted && cch.Time <= ft {
 				continue
 			}
 		}

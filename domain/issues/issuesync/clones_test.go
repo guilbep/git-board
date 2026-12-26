@@ -348,6 +348,35 @@ func TestTwoClonesAFetchMidRun(t *testing.T) {
 		if fi, _ := c.f.Get("1"); len(fi.Comments) != 1 {
 			t.Errorf("the forge has %d copies of the comment, want one", len(fi.Comments))
 		}
+		// nor is a comment that each clone pulled under an id of its own
+		// posted by both on a second forge
+		second := fake.New(other)
+		c.more = []forge.Forge{second}
+		c.sync(c.a)
+		c.exchange()
+		c.sync(c.b)
+		c.exchange()
+		c.more = nil
+		c.edit("1", func(fi *forge.Issue) {
+			fi.Comments = append(fi.Comments, forge.Comment{ID: "90", Author: forge.Account{ID: "9", Login: "bob"}, Body: "hi"})
+		})
+		c.do(c.b, id, ChangeLabels("a", []string{"l"}, nil)) // else the two pulls are one pack, and one id
+		c.sync(c.a)
+		c.sync(c.b)
+		c.more = []forge.Forge{second}
+		c.opt.May = func(Write) bool {
+			if c.opt.May != nil {
+				c.opt.May = nil
+				c.sync(c.b)
+				c.later()
+				c.take(c.a)
+			}
+			return true
+		}
+		c.sync(c.a)
+		if fi, _ := second.Get("1"); c.opt.May != nil || len(fi.Comments) != 2 {
+			t.Errorf("the second forge has %d comments, want 2", len(fi.Comments))
+		}
 	})
 }
 
@@ -466,6 +495,60 @@ func TestTwoClonesWriteACommentOnce(t *testing.T) {
 		edit("79", "undone")
 		says("the page's edited", nil, "+1", "done", "e6", "hi", "undone")
 
+		// what b does of a's copy before a's records come, which may be never
+		there := func(when, from, want string) {
+			t.Helper()
+			c.sync(c.b)
+			fi, _ := second.Get("1")
+			is := must(LoadIssue(c.b, id))
+			i := slices.IndexFunc(is.Comments, func(k Comment) bool { return k.Origin != nil && k.Origin.Event == "comment:"+from })
+			one, _ := c.f.Get("1")
+			j := slices.IndexFunc(one.Comments, func(fc forge.Comment) bool { return fc.ID == from })
+			if got := []string{is.Comments[i].Body, one.Comments[j].Body, bsync.Unwrap(fi.Comments[len(fi.Comments)-1].Body).Body}; !slices.Equal(got, []string{want, want, want}) {
+				t.Errorf("%s: clone b, the forge and the second have %q, want %q", when, got, want)
+			}
+		}
+		rewrite := func(change func(w *bsync.Wrapped)) { // the last copy's text
+			c.later()
+			second.Edit("1", func(fi *forge.Issue) {
+				fc := &fi.Comments[len(fi.Comments)-1]
+				w := bsync.Unwrap(fc.Body)
+				change(&w)
+				fc.Body = w.String()
+			})
+		}
+		c.do(c.b, id, ChangeLabels("a", []string{"l5"}, nil)) // else the two pulls are one pack, and one id
+		post("81", bob, "f1")
+		c.more = nil
+		c.sync(c.b)
+		c.more = []forge.Forge{second}
+		c.sync(c.a)
+		edit("81", "f2")
+		there("a later text here", "81", "f2")
+		rewrite(func(w *bsync.Wrapped) { w.Body = "f3" })
+		there("edited there", "81", "f3")
+		says("both", nil, "+1", "done", "e6", "f3", "hi", "undone")
+		post("82", bob, "g1")
+		c.sync(c.a)
+		rewrite(func(w *bsync.Wrapped) { w.Body = "g2" })
+		there("edited there before b saw it", "82", "g2")
+		edit("82", "g3")
+		there("then edited on the first", "82", "g3")
+		says("both again", nil, "+1", "done", "e6", "f3", "g3", "hi", "undone")
+
+		// a posts words that bob changed meanwhile, and an older git-board
+		// takes the key out: no edit, and bob's words stay
+		post("83", bob, "h1")
+		c.later()
+		mid := &onComplete{clock: clock{c.f}, do: func() { edit("83", "h2"); c.later() }}
+		if _, err := Sync(t.Context(), c.a, c.opt, mid, second); err != nil {
+			t.Fatal(err)
+		}
+		c.sync(c.b)
+		rewrite(func(w *bsync.Wrapped) { w.Mark("") })
+		c.sync(c.b)
+		says("the key taken out of an older text", nil, "+1", "done", "e6", "f3", "g3", "h2", "hi", "undone")
+
 		// a copy that an older git-board wrote says not of what: written
 		// twice, one is kept in step, the other left, and the sync says so
 		c.do(c.b, id, ChangeLabels("a", []string{"l4"}, nil)) // else the two pulls are one pack, and one id
@@ -486,7 +569,7 @@ func TestTwoClonesWriteACommentOnce(t *testing.T) {
 			t.Errorf("warned before there was a second copy: %q", warned)
 		}
 		edit("80", "new")
-		says("an old copy", []string{"+1", "done", "e6", "hi", "new", "old", "undone"}, "+1", "done", "e6", "hi", "new", "undone")
+		says("an old copy", []string{"+1", "done", "e6", "f3", "g3", "h2", "hi", "new", "old", "undone"}, "+1", "done", "e6", "f3", "g3", "h2", "hi", "new", "undone")
 		if !slices.ContainsFunc(warned, func(m string) bool { return strings.Contains(m, "has a comment twice on issue #1") }) {
 			t.Errorf("not told: %q", warned)
 		}
@@ -516,12 +599,19 @@ func TestTwoClonesATitleSetBack(t *testing.T) {
 		c.more = []forge.Forge{second}
 		c.sync(c.b)
 		c.later()
-		second.Edit("1", retitle("T"))
+		second.Edit("1", func(fi *forge.Issue) {
+			w := bsync.Unwrap(fi.Body)
+			w.Body = "" // emptied, which is an edit too
+			fi.Title, fi.Body = "T", w.String()
+		})
 		c.sync(c.a)
 		c.exchange()
 		c.settled(id, "1", "T")
 		if fi, _ := second.Get("1"); fi.Title != "T" {
 			t.Errorf("the second forge has %q, want what its users set", fi.Title)
+		}
+		if is := must(LoadIssue(c.a, id)); is.Body != "" {
+			t.Errorf("the body emptied there is %q here", is.Body)
 		}
 
 		// a title that only the other clone knows is no edit made there: an
