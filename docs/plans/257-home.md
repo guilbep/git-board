@@ -1,12 +1,12 @@
 ---
 issue: "#257"
-status: draft
+status: accepted
 summary: One page over all repositories of your folder, your GitHub organizations and your GitLab groups, with what waits for you, what is new, and one search. It works offline, and never changes a clone you made.
 ---
 
 # Home: one page over many repositories
 
-**Part A was accepted on 2026-12-26, and its three answers stand. Part B is new and waits for the owner:** organizations, repositories without git-board, news and search. Part A ships alone, with the first six steps.
+**Accepted on 2026-12-26, with the answers at the end.** Part A is the local page, and ships alone with the first six steps. Part B adds organizations, repositories without git-board, news and search.
 
 ## The rules
 1. **Home never changes a clone that you made.** Not its files, and not its `.git`. It writes in three places only: its cache, its own settings, and the folders it made itself, while they have no code. A click that opens a board or gets the code is your act, and the page says before what it does.
@@ -24,7 +24,7 @@ summary: One page over all repositories of your folder, your GitHub organization
 
 - **For Part B, most parts exist:** `Fetch` and `Merge` of a board alone (`store/git/remote.go:40`, `:102`), a copy of a forge's issues (`store/forgecopy`, ADR 0002), a pull that never sends (`Pull`, `domain/issues/issuesync/sync.go:176`), the inbox's rules (`Rows`, `domain/issues/inbox.go:225`) and one filter language with full-text search (`domain/issues/filter.go`, `view/view.go:528`). A forge adapter knows one project only (`forge/github/github.go:119`): nothing lists an organization.
 
-## Part A: the page over a folder (accepted)
+## Part A: the page over a folder
 
 ### 1. Finding the repositories
 - Walk down from the folder. Stop at a repository: a `.git` folder or file, or a bare clone (`HEAD`, `objects`, `refs`). So `node_modules` and submodules inside one are never visited.
@@ -89,7 +89,7 @@ Measured on 4 cores, 200 generated boards of 100 issues, one command each: **5.9
 - `git board home ls [folder] [--json]` prints the same three lists, from the same function. It works outside a repository. Exit 0 when a repository is broken: the row says it.
 - Terminal UI: `:home ls`, as for every command.
 
-## Part B: organizations, news and search (new)
+## Part B: organizations, news and search
 
 ### 12. Adding an organization
 `git board home add gitlab.epfl.ch/lab-a`, or "Add an organization" on the page. It takes a GitHub organization, a GitLab group with its subgroups, or your own account, on any GitHub or GitLab host. An unknown host needs `--kind gitlab`.
@@ -238,10 +238,10 @@ Each step that adds a route or a command adds its row to `docs/spec/surfaces.md`
 2. **A click may start a repository's board?** The other way is to show a command to copy. **Recommended: start it.** Home stays read-only, and the page says what opening does. **Answer (2026-12-26): yes, one click starts it.**
 3. **The cache holds issue texts, private ones too, in your user cache folder, outside the repositories. Fine?** Without it, each start reads everything again. **Recommended: yes,** for your account only. **Answer (2026-12-26): yes, for your account only.**
 
-**New, for Part B:**
-1. **May an open home page look for news by itself, every 15 minutes, in the organizations you added?** The inbox of one board has no timer: a person asks, by an earlier decision (`docs/prd/inbox.md`). **Recommended: yes.** News that you must ask for is not a notification. It only reads, it stops when the page is closed or hidden, and a switch turns it off.
-2. **When you mark an issue as read in home, should GitHub or GitLab mark it too?** **Recommended: no, not now.** Then home writes nothing on a forge, which is a rule that is easy to trust. The cost: you may see an item twice, here and on the forge's page.
-3. **Should "New for you" also show reviews and pull requests from the forges' own lists?** They are not issues, and home can only link to them. **Recommended: yes, in their own group.** A review that waits for you is what a person must not miss. Without it, step 12 is not needed.
+**For Part B:**
+1. **May an open home page look for news by itself, every 15 minutes, in the organizations you added?** The inbox of one board has no timer: a person asks, by an earlier decision (`docs/prd/inbox.md`). **Recommended: yes.** News that you must ask for is not a notification. It only reads, it stops when the page is closed or hidden, and a switch turns it off. **Answer (2026-12-26): yes.**
+2. **When you mark an issue as read in home, should GitHub or GitLab mark it too?** **Recommended: no, not now.** Then home writes nothing on a forge, which is a rule that is easy to trust. The cost: you may see an item twice, here and on the forge's page. **Answer (2026-12-26): no, not now.**
+3. **Should "New for you" also show reviews and pull requests from the forges' own lists?** They are not issues, and home can only link to them. **Recommended: yes, in their own group.** A review that waits for you is what a person must not miss. Without it, step 12 is not needed. **Answer (2026-12-26): yes, in their own group.**
 
 ## Checked, and not checked
 - **Read in the documentation:** the GitHub and GitLab addresses, parameters and limits named above, and that a 304 is free on GitHub.
