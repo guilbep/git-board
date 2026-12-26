@@ -1007,3 +1007,26 @@ against the `git_dir` its `/api/board` answers.
 
 The web app is `web/` ([the web app](web.md)); v1's was deleted at the
 switch (M7).
+
+## Home
+
+`git board home <folder>` is a server of its own (`surface/http/home.go`,
+[the guide](../guide/home.md)), not a board's: it has two routes, no events
+and no cache in the browser. Its page is `/home/`, as `/` may be a board's
+on the same port. It listens on loopback addresses alone, and refuses a
+request that a proxy forwards.
+
+| Route | Takes | Answers |
+|---|---|---|
+| `GET /api/home` | `again=1`: read now, however recent the rows | `{folder, waits, work, repositories, left, cut, reading}`, the rows as `home ls --json` |
+| `POST /api/home/open` | `{repository, issue}`: a `path` of the list, and an issue's whole id or `""` | `{url}`: the board that runs for it, else one started here |
+
+- `GET` waits for the list of repositories alone. It answers the rows known
+  so far while the rest is read: `reading` is true, and `left` counts the
+  repositories in the state `reading`. Rows older than 10 seconds are read
+  again.
+- `open` needs the `Origin` of home's own page. A repository that is not in
+  the list, or is broken, is `not-found`. The board starts with the
+  environment that home was started with, and stops with home.
+- A running home is found by a file in the user's cache
+  (`git-board/home/servers/`), checked against the `folder` it answers.

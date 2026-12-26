@@ -675,7 +675,7 @@ git board home ls --me ana       # who you are in a clone without a board.me
 git board home ls --json waits --jq '.waits[] | select(.yours) | .address'
 ```
 
-Three lists:
+`git board home` shows the same as a page ([Home](home.md)). Three lists:
 
 - **what waits for you, then what waits for anyone**, the oldest first. In
   a board without the cycle: the issues assigned to you, and what names you.

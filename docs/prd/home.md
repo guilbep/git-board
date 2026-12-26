@@ -1,8 +1,9 @@
 # Home: one view over many repositories
 
 Status: discussed with the owner on 2026-12-25, widened on 2026-12-26 to whole
-organizations, global news and search. Nothing is built. The plan for all of it
-is [257-home](../plans/257-home.md).
+organizations, global news and search. The local page is built
+([its guide](../guide/home.md)). The plan for all of it is
+[257-home](../plans/257-home.md).
 This note keeps what was decided, what was left open on purpose, and why.
 
 ## Why
@@ -57,7 +58,7 @@ the login, the webhooks and the deployment. It is the "several labs" step below.
 7. **The program stays in Go,** with its page inside. A desktop window, an icon
    and an installer (Tauri can wrap an existing program) come last.
 
-Added on 2026-12-26, with a plan that waits for the owner's yes:
+Added on 2026-12-26, with the plan:
 
 8. **Home reads, and never changes a clone that a person made.** It writes in its
    cache, its settings, and the folders it made itself. It asks a forge only
@@ -93,9 +94,9 @@ Added on 2026-12-26, with a plan that waits for the owner's yes:
 
 ## First steps
 
-1. Full addresses for issues (GitHub #256).
+1. Full addresses for issues (GitHub #256): built.
 2. `git board home ~/git`: one page over all the repositories, read-only
-   (GitHub #257, steps 1 to 6).
+   (GitHub #257, steps 1 to 6): built.
 3. Search and news over them, then whole organizations (#257, steps 7 to 13).
 4. Use it for two weeks, and write down what is missing.
 5. Only then, the home repository and the shared settings.
