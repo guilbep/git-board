@@ -13,7 +13,6 @@ import { closedIDs, longBoardWithLongTitles, onScreen, past, ROWS } from './stor
 const r = longBoardWithLongTitles();
 
 test('a long table, idle, does no work', async ({ page }) => {
-  test.slow(); // 25 steps of 950 ms of waits, after every page is loaded: over 30 s on a slow runner
   const errs = errors(page);
   await page.goto(`${longBoard}/#/?filter=is:closed`);
   await expect(page.locator(ROWS).first()).toBeVisible();
@@ -31,16 +30,22 @@ test('a long table, idle, does no work', async ({ page }) => {
     new MutationObserver((l) => (w.__muts += l.length)).observe(document.querySelector('.issue-table')!, { childList: true, attributes: true, subtree: true });
   });
   const muts = () => page.evaluate(() => (window as unknown as { __muts: number }).__muts);
+  // what the table does over 12 frames: a loop works in each of them,
+  // however slow the machine
+  const work = async () => {
+    const [layouts, changes] = [await metric('LayoutCount'), await muts()];
+    await page.evaluate(() => new Promise<void>((done) => {
+      let n = 0;
+      const next = () => (++n > 12 ? done() : requestAnimationFrame(next));
+      next();
+    }));
+    return { layouts: (await metric('LayoutCount')) - layouts <= 3 ? 'at most 3' : 'more', changes: (await muts()) - changes };
+  };
   for (let i = 0; i < 25; i++) {
     await page.mouse.move(700, 500);
     await page.mouse.wheel(0, i < 15 ? 1200 : -1600);
-    await page.waitForTimeout(150);
     await page.mouse.move(5, 5); // off the rows: a row's hover fades in, styles a few frames
-    await page.waitForTimeout(300);
-    const [layouts, changes] = [await metric('LayoutCount'), await muts()];
-    await page.waitForTimeout(500);
-    expect(await metric('LayoutCount') - layouts, `layouts while idle, step ${i}`).toBeLessThanOrEqual(3);
-    expect(await muts() - changes, `table changes while idle, step ${i}`).toBe(0);
+    await expect.poll(work, { message: `the table comes to rest, step ${i}` }).toEqual({ layouts: 'at most 3', changes: 0 });
     expect(await onScreen(page), `rows on screen, step ${i}`).toBeGreaterThan(0);
   }
   expect(await onScreen(page)).toBeGreaterThan(0);

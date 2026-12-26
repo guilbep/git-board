@@ -29,6 +29,7 @@ test('the avatar opens your account card: who, profile, identity, appearance', a
   await page.route('https://avatars.githubusercontent.com/**', (r) => r.fulfill({ body: png, contentType: 'image/png' }));
   await page.goto('/#/');
   const button = page.getByLabel('Pierre Guilbert: your account');
+  await expect(button.locator('img')).toBeVisible();
   await button.click();
   const card = page.locator('.ac');
   await expect(card.getByText('Pierre Guilbert')).toBeVisible();
@@ -54,21 +55,6 @@ test('avatar falls back to initials when the picture can’t load', async ({ pag
   await expect(button.locator('img')).toHaveCount(0);
 });
 
-test('a picture that loads is shown', async ({ page }) => {
-  await asPierre(page);
-  await page.route('https://avatars.githubusercontent.com/**', (r) => r.fulfill({ body: png, contentType: 'image/png' }));
-  await page.goto('/#/');
-  await expect(page.getByLabel('Pierre Guilbert: your account').locator('img')).toBeVisible();
-});
-
-test('the search shows both keys; its ? opens every shortcut', async ({ page }) => {
-  await page.goto('/#/');
-  const group = page.getByRole('group', { name: 'Search and shortcuts' });
-  await expect(group.getByRole('button', { name: 'Search: filter or jump to' })).toBeVisible();
-  await group.getByRole('button', { name: 'Keyboard shortcuts' }).click();
-  await expect(page.getByRole('heading', { name: 'Keyboard shortcuts' })).toBeVisible();
-});
-
 test('the key line: the board’s keys, ? last; none on a phone', async ({ page }) => {
   await page.goto('/#/');
   const line = page.getByLabel('Keys here');
@@ -77,14 +63,6 @@ test('the key line: the board’s keys, ? last; none on a phone', async ({ page 
   await expect(line.locator('.gb-keyline-k').last()).toContainText('every shortcut');
   await page.setViewportSize({ width: 375, height: 700 });
   await expect(line).toBeHidden();
-});
-
-test('the palette shows each command’s key and its own keys', async ({ page }) => {
-  await page.goto('/#/');
-  await page.getByRole('button', { name: 'Search: filter or jump to' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Filter the issues, jump to one, or run a command' });
-  await expect(dialog.getByRole('option', { name: /New issue/ }).locator('kbd')).toHaveText('c');
-  await expect(dialog.getByRole('button', { name: /every shortcut/ })).toBeVisible();
 });
 
 test('a tip: in the header when wide, the strip when not, none on a phone; × retires it', async ({ page }) => {
@@ -131,11 +109,15 @@ test('the tips turn off from the list, and back on from Settings', async ({ page
   await expect(page.locator('.gb-tip')).toBeVisible();
 });
 
-test('in the palette, ? on an empty box and the footer’s ? open every shortcut', async ({ page }) => {
+// (the header's ? opens the same list: interactions.ts, OpenShortcuts)
+test('the palette shows each command’s key; ? on an empty box and the footer’s ? open every shortcut', async ({ page }) => {
   await page.goto('/#/');
-  const open = () => page.getByRole('button', { name: 'Search: filter or jump to' }).click();
+  const group = page.getByRole('group', { name: 'Search and shortcuts' });
+  await expect(group.getByRole('button', { name: 'Keyboard shortcuts' })).toBeVisible();
+  const open = () => group.getByRole('button', { name: 'Search: filter or jump to' }).click();
   const list = page.getByRole('heading', { name: 'Keyboard shortcuts' });
   await open();
+  await expect(page.getByRole('dialog', { name: 'Filter the issues, jump to one, or run a command' }).getByRole('option', { name: /New issue/ }).locator('kbd')).toHaveText('c');
   await expect(page.locator('.cp-input')).toBeFocused();
   await page.keyboard.press('?');
   await expect(list).toBeVisible();

@@ -10,35 +10,23 @@ test.use({ viewport: { width: 1440, height: 900 } });
 // (every settings tab stays mounted: the visible one's)
 const right = (page: Page, sel: string) => page.locator(`${sel}:visible`).first().evaluate((e) => e.getBoundingClientRect().right);
 
-test('the Fields list shows each name whole', async ({ page }) => {
-  await page.goto('/#/settings/fields/due');
-  await expect(page.locator('.fl-nm').first()).toBeVisible();
+test('Fields: each name whole in the list, the editor in its column, Remove inside its card', async ({ page }) => {
+  for (const name of ['due', 'prio']) {
+    await page.goto(`/#/settings/fields/${name}`);
+    await expect(page.locator('.fl-row-sel')).toContainText(name);
+    // a select's per-value table used to push the card under the reference
+    expect(await right(page, '.fl-ed .cc')).toBeLessThanOrEqual(await page.locator('.crp:visible').evaluate((e) => e.getBoundingClientRect().left));
+    const card = await right(page, '.fl-ed .cc');
+    expect(await right(page, '.fl-ed .cc-remove')).toBeLessThanOrEqual(card);
+    // the summary is one line
+    const h = await page.locator('.fs-sum').evaluate((e) => e.getBoundingClientRect().height);
+    expect(h).toBeLessThan(24);
+  }
   const cut = await page.locator('.fl-nm').evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent));
   expect(cut).toEqual([]);
 });
 
-for (const name of ['due', 'prio']) test(`the Fields editor of ${name} stays in its column, Remove inside its card`, async ({ page }) => {
-  await page.goto(`/#/settings/fields/${name}`);
-  // a select's per-value table used to push the card under the reference
-  expect(await right(page, '.fl-ed .cc')).toBeLessThanOrEqual(await page.locator('.crp:visible').evaluate((e) => e.getBoundingClientRect().left));
-  const card = await right(page, '.fl-ed .cc');
-  expect(await right(page, '.fl-ed .cc-remove')).toBeLessThanOrEqual(card);
-  // the summary is one line
-  const h = await page.locator('.fs-sum').evaluate((e) => e.getBoundingClientRect().height);
-  expect(h).toBeLessThan(24);
-});
-
-test('a role row stays in its column', async ({ page }) => {
-  await page.goto('/#/settings/roles');
-  await page.getByRole('button', { name: 'Add a role' }).click();
-  await page.locator('.rs-input:visible').first().fill('lead-dev');
-  await page.locator('.rs-input:visible').nth(1).fill('guilbep');
-  const forms = await right(page, '.set-forms');
-  const del = await page.locator('.set-forms:visible .cr-del').last().evaluate((e) => e.getBoundingClientRect().right);
-  expect(del).toBeLessThanOrEqual(forms);
-});
-
-test('a hint reads as a sentence: a code chip shares the line of the text after it', async ({ page }) => {
+test('Roles: a hint reads as a sentence, a code chip on the line of the text after it; a role row stays in its column', async ({ page }) => {
   await page.goto('/#/settings/roles');
   const same = await page.locator('.set-forms .gb-hint', { hasText: 'digits and' }).evaluate((p) => {
     const code = [...p.querySelectorAll('code')].find((c) => c.textContent === '-')!;
@@ -49,6 +37,12 @@ test('a hint reads as a sentence: a code chip shares the line of the text after 
     return Math.abs(r.getBoundingClientRect().top - code.getBoundingClientRect().top) < 8;
   });
   expect(same).toBe(true);
+  await page.getByRole('button', { name: 'Add a role' }).click();
+  await page.locator('.rs-input:visible').first().fill('lead-dev');
+  await page.locator('.rs-input:visible').nth(1).fill('guilbep');
+  const forms = await right(page, '.set-forms');
+  const del = await page.locator('.set-forms:visible .cr-del').last().evaluate((e) => e.getBoundingClientRect().right);
+  expect(del).toBeLessThanOrEqual(forms);
 });
 
 test('Fields: Where it lives fits its card, and the places’ TOML waits for an override', async ({ page }) => {

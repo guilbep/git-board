@@ -78,8 +78,10 @@ test('each page asks for no more than its budget, nothing twice, its files compr
 // one (the Cycle tab for the board, the forges' names for the sync) asks
 // nothing again of what the page has read. A slow machine did it one time
 // in ten; here the answer is held back, so it is every time.
-for (const late of ['board', 'me', 'people', 'sync', 'docs/configuration'])
-  test(`Settings asks nothing twice when ${late} answers late`, async ({ browser, baseURL }) => {
+// Each answer has a browser of its own, all at once: what is counted is
+// what one page asks.
+test('Settings asks nothing twice, whichever answer comes late', async ({ browser, baseURL }) => {
+  await Promise.all(['board', 'me', 'people', 'sync', 'docs/configuration'].map(async (late) => {
     const ctx = await browser.newContext({ baseURL: baseURL! });
     const page = await ctx.newPage();
     const asked: string[] = [];
@@ -95,6 +97,7 @@ for (const late of ['board', 'me', 'people', 'sync', 'docs/configuration'])
     await page.waitForLoadState('networkidle');
     await page.waitForTimeout(800);
     await ctx.close();
-    expect(asked).toContain(`/api/${late}`);
-    expect(asked.filter((a, i) => asked.indexOf(a) !== i)).toEqual([]);
-  });
+    expect.soft(asked, `${late} late`).toContain(`/api/${late}`);
+    expect.soft(asked.filter((a, i) => asked.indexOf(a) !== i), `${late} late: asked twice`).toEqual([]);
+  }));
+});

@@ -103,23 +103,6 @@ test('a commit of the Code record shows its own changes', async ({ page, request
   expect(errs).toEqual([]);
 });
 
-test('at 360 px wide, an open diff scrolls inside its box and the page does not scroll sideways', async ({ page, request }) => {
-  const errs = errors(page);
-  await identity(request);
-  const made = await issue(request, 'E2E diff narrow', ['status=in-progress']);
-  branch(`feat/${made.id.slice(0, 7)}-narrow`);
-  await page.setViewportSize({ width: 360, height: 800 });
-  await page.goto(`/#/issues/${made.id}`);
-  const panel = page.getByRole('region', { name: 'The cycle' });
-  await panel.getByRole('link', { name: /^6 Review$/ }).click();
-  await panel.getByRole('button', { name: 'Show the changes' }).click();
-  await panel.getByRole('navigation', { name: 'The files' }).getByRole('button', { name: /^diffcase\.go/ }).click();
-  await expect(panel.locator('[data-line="new:5"]')).toBeVisible();
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  expect(overflow).toBeLessThanOrEqual(0);
-  expect(errs).toEqual([]);
-});
-
 test('a comment on a line: written on its number, answered, followed as the branch moves, resolved', async ({ page, request }) => {
   const errs = errors(page);
   await identity(request);
@@ -132,6 +115,12 @@ test('a comment on a line: written on its number, answered, followed as the bran
   const file = panel.getByRole('navigation', { name: 'The files' }).getByRole('button', { name: /^diffcase\.go/ });
   await file.click();
   const diff = panel.getByRole('region', { name: 'The diff of diffcase.go' });
+  // on a phone, a long line scrolls inside its box: the page does not
+  const wide = page.viewportSize()!;
+  await page.setViewportSize({ width: 360, height: 800 });
+  await expect(diff.locator('[data-line="new:5"]')).toContainText('a line long enough to scroll');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await page.setViewportSize(wide);
   await diff.getByRole('button', { name: 'Comment on line 3' }).click();
   await expect(diff.getByLabel('Your comment on diffcase.go:3')).toBeFocused();
   await diff.getByLabel('Your comment on diffcase.go:3').fill('Why one?');
