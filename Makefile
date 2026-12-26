@@ -146,8 +146,10 @@ perf: ## Time the CLI and the server on 5k and 20k issues against testdata/perf/
 		GIT_BOARD_BENCH_REPO="$$w/board" go test ./surface/cli ./surface/http -run - -bench . -benchtime 5x -count $(PERF_COUNT) -timeout 60m | tee "$(PERF_OUT)/bench-$$label.txt"; \
 		rm -rf "$$w"; args="$$args $$label=$(PERF_OUT)/bench-$$label.txt"; \
 	done; \
+	echo "perf: 200r (200 repositories)"; mkdir -p "$(PERF_CACHE)/home-200r"; \
+	GIT_BOARD_BENCH_HOME="$(PERF_CACHE)/home-200r" go test ./home -run - -bench . -benchtime 3x -count $(PERF_COUNT) -timeout 60m | tee "$(PERF_OUT)/bench-200r.txt"; \
 	$(MAKE) --no-print-directory perf-web; \
-	go run ./tools/perfcheck -budgets testdata/perf/budgets.txt -tolerance $(PERF_TOLERANCE) -report $(PERF_OUT)/report.md $$args 5k=$(PERF_OUT)/web-5k.txt
+	go run ./tools/perfcheck -budgets testdata/perf/budgets.txt -tolerance $(PERF_TOLERANCE) -report $(PERF_OUT)/report.md $$args 200r=$(PERF_OUT)/bench-200r.txt 5k=$(PERF_OUT)/web-5k.txt
 
 # The pages' timings, run by make perf: Lighthouse's mobile run on the 5k
 # board's page and an issue's (web/perf/lighthouse.mjs), PERF_WEB_RUNS

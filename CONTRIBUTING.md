@@ -34,6 +34,7 @@ design](docs/rewrite/design.md#packages), [ADR
 | `forge/`, `sync/` | the GitHub and GitLab adapters, a fake and their conformance suite; the sync engine |
 | `tools/` | the release runner (`ship`), the GitHub Project bridge (`ghproject`), `insights`, `uploads`, `boardgen`, `perfcheck` |
 | `app/` | opens a board and wires the domains: the one API every surface calls |
+| `home/` | many repositories read for one page, none of them written |
 | `surface/` | `cli`, `http` (the server and its API) and `tui`, on `app` |
 | `cmd/git-board` | the binary; `cmd/boardgen` makes the boards `make perf` times |
 | `web/` | the web app (Vue on Vite), embedded in the binary |

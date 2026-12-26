@@ -61,7 +61,10 @@ type Groups struct {
 // RowOf is the thread's row, from its computed cycle.
 func RowOf(th issues.Thread, c cycle.Cycle, me issues.InboxMe) Row {
 	r := Row{Issue: th.Issue, Step: c.Position(), Of: c.Of, Name: c.Name, Risk: c.Risk, Done: c.Done, Waits: c.Waits, Mine: c.Mine,
-		Actions: c.Actions, Involved: Involved(th, me), Question: QuestionOf(th, me), Branch: c.Evidence.Branch}
+		Actions: c.Actions, Involved: Involved(th, me), Branch: c.Evidence.Branch}
+	if me != (issues.InboxMe{}) { // a question is asked of someone: home may read for no one
+		r.Question = QuestionOf(th, me)
+	}
 	r.Since = Since(th)
 	if r.Question != nil {
 		r.Since = r.Question.At

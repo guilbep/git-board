@@ -50,6 +50,7 @@ const staleLock = 30 * time.Second
 type Store struct {
 	dir    string // the Markdown files'; the packs are in dir/.board
 	folder string // this machine's own
+	cache  string // where the versions known are kept: folder, but for OpenToRead
 	vers   versions
 }
 
@@ -65,7 +66,7 @@ func Open(dir, folder string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Store{dir: abs, folder: folder}
+	s := &Store{dir: abs, folder: folder, cache: folder}
 	if err := os.MkdirAll(s.root(), 0o755); err != nil {
 		return nil, fmt.Errorf("md: %w", err)
 	}
@@ -78,6 +79,17 @@ func Open(dir, folder string) (*Store, error) {
 		}
 	}
 	return s, nil
+}
+
+// OpenToRead is Open that makes nothing: a folder without a board has no
+// entity. What a listing learns of the files is kept in cache, not in
+// folder. The caller refuses the writes.
+func OpenToRead(dir, folder, cache string) (*Store, error) {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return nil, err
+	}
+	return &Store{dir: abs, folder: folder, cache: cache}, nil
 }
 
 // Caps: the counter is .board/numbers. A version is a hash, not a name

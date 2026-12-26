@@ -39,7 +39,7 @@ func TestLocalFindings(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	dir := filepath.Join(t.TempDir(), "security")
-	s := findingFiles{dir}
+	s := findingFiles{dir: dir}
 	if got := entriesOf(t, s, entryIssue); got != nil {
 		t.Fatalf("with no file: %+v", got)
 	}
@@ -106,7 +106,7 @@ func TestLocalFindings(t *testing.T) {
 // Twenty writers at once lose nothing.
 func TestLocalFindingsAtOnce(t *testing.T) {
 	t.Parallel()
-	s := findingFiles{filepath.Join(t.TempDir(), "security")}
+	s := findingFiles{dir: filepath.Join(t.TempDir(), "security")}
 	var wg sync.WaitGroup
 	want := make([]string, 20)
 	for i := range want {
@@ -158,7 +158,7 @@ func TestLocalFindingsInWorktrees(t *testing.T) {
 func TestLocalFindingsBroken(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	s := findingFiles{filepath.Join(t.TempDir(), "security")}
+	s := findingFiles{dir: filepath.Join(t.TempDir(), "security")}
 	if err := s.Add(ctx, entryIssue, anEntry("high", "one")); err != nil {
 		t.Fatal(err)
 	}
@@ -220,7 +220,7 @@ func TestLocalFindingsNoPlainFile(t *testing.T) {
 	ctx := t.Context()
 	fresh := func() findingFiles {
 		t.Helper()
-		s := findingFiles{filepath.Join(t.TempDir(), "security")}
+		s := findingFiles{dir: filepath.Join(t.TempDir(), "security")}
 		if err := s.Add(ctx, entryIssue, anEntry("high", "one")); err != nil {
 			t.Fatal(err)
 		}

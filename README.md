@@ -32,6 +32,8 @@ the core's spec and the architecture decisions. The same pages are in
 - **One binary.** The command line, a terminal UI, and a local web server
   with the web app inside: tables, boards, a roadmap, the inbox, insights,
   releases and Settings.
+- **One page over many repositories.** `git board home ~/git` shows what
+  waits for you in all of them ([Home](docs/guide/home.md)).
 
 git-board v0.12 is a rewrite of v0.11 that keeps its data byte for byte
 ([ADR 0021](docs/adr/0021-git-board-v2-same-data-new-code.md)): a board

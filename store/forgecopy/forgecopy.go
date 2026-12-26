@@ -46,6 +46,16 @@ func Open(ctx context.Context, folder string) (*Store, error) {
 			return nil, fmt.Errorf("making the forge-only copy: %w: %s", err, strings.TrimSpace(string(out)))
 		}
 	}
+	return OpenToRead(folder)
+}
+
+// OpenToRead opens the copy that is there, and makes none:
+// fs.ErrNotExist.
+func OpenToRead(folder string) (*Store, error) {
+	dir := Dir(folder)
+	if _, err := os.Stat(filepath.Join(dir, "HEAD")); err != nil {
+		return nil, err
+	}
 	g, err := git.OpenGitDir(dir) // inside the clone's .git: never the clone found above it
 	if err != nil {
 		return nil, fmt.Errorf("opening the forge-only copy: %w", err)

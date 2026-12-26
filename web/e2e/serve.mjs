@@ -12,7 +12,8 @@
 // E2E_PORT + 6, the new board: no file, no origin, no identity (start.spec.ts).
 // On E2E_PORT + 10, the verify board (verifyrun.spec.ts): its base declares
 // a check, with a signing key and its signers file, and the fake GitHub
-// merges its pull requests as a merge commit of their own.
+// merges its pull requests as a merge commit of their own. On E2E_PORT +
+// 11, home (home.spec.ts), over a folder of two repositories.
 // Playwright's webServer runs this; it lives until killed. It starts
 // E2E_WORKERS sets of these boards, the next set 20 ports up.
 import { execFileSync, spawn } from 'node:child_process';
@@ -175,10 +176,10 @@ function sh(cmd, args, cwd, e) {
   execFileSync(cmd, args, { cwd, stdio: 'inherit', env: e });
 }
 
-// a board's /api/board answers on p
-async function answers(p) {
+// a board's /api/board answers on p, or home's own route
+async function answers(p, path = '/api/board') {
   for (let i = 0; i < 600; i++) {
-    if (await fetch(`http://127.0.0.1:${p}/api/board`).then((r) => r.ok, () => false)) return;
+    if (await fetch(`http://127.0.0.1:${p}${path}`).then((r) => r.ok, () => false)) return;
     await new Promise((ok) => setTimeout(ok, 100));
   }
   throw new Error(`the board on :${p} didn't answer`);
@@ -276,13 +277,20 @@ async function set() {
   const boards = [];
   process.on('exit', () => boards.forEach((b) => b.kill()));
   for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(0));
-  async function serve(dir, p, more = {}) {
-    const b = spawn(bin, ['serve', '--addr', `127.0.0.1:${p}`, '--log-level', 'warn'], { cwd: dir, env: { ...env, ...more }, stdio: 'inherit' });
+  async function serve(dir, p, more = {}, command = 'serve', path = '/api/board') {
+    const b = spawn(bin, [command, '--addr', `127.0.0.1:${p}`, '--log-level', 'warn', ...(command === 'home' ? ['--no-open'] : [])], { cwd: dir, env: { ...env, ...more }, stdio: 'inherit' });
     boards.push(b);
     b.on('exit', (code) => process.exit(code ?? 1));
-    await answers(p);
+    await answers(p, path);
     return b;
   }
+  // home's folder: a board with an issue, and a clone that broke
+  const clones = join(work, 'clones');
+  const maps = join(clones, 'github.com/lab-a/maps');
+  repo(maps, 'git@github.com:lab-a/maps.git', '[fields.status]\nsingle = true\noptions = ["todo", "done"]\n[experimental]\nfeatures = ["cycle"]\n', { 'user.name': 'E2E', 'user.email': 'e2e@example.com' });
+  run(bin, ['me', '--new'], maps);
+  run(bin, ['new', 'Draw the scale'], maps);
+  mkdirSync(join(clones, 'gitlab.example.org/lab-b/old/.git'), { recursive: true });
   // the new board (start.spec.ts): a repository with no file, no origin,
   // no identity and no issue, as on a first run
   mkdirSync(join(work, 'new'));
@@ -305,6 +313,7 @@ async function set() {
     serve(join(work, 'long'), port + 7),
     serve(join(work, 'repo'), port),
     serve(verify, port + 10, { GITHUB_TOKEN: tokenOf(port + 10) }),
+    serve(clones, port + 11, {}, 'home', '/api/home'),
   ]);
-  console.log(`e2e board: ${join(work, 'repo')} on :${port}; clone board on :${port + 3}; Markdown board on :${port + 5}; new board on :${port + 6}; long board on :${port + 7}; verify board on :${port + 10}`);
+  console.log(`e2e board: ${join(work, 'repo')} on :${port}; clone board on :${port + 3}; Markdown board on :${port + 5}; new board on :${port + 6}; long board on :${port + 7}; verify board on :${port + 10}; home on :${port + 11}`);
 }

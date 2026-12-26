@@ -321,7 +321,7 @@ func (s *Service) keepRows(ctx context.Context, sum string, recs map[string][]bs
 			rows = append(rows, kernel.RecordRow{Issue: id, Forge: string(r.Forge), ForgeID: r.ForgeID, Number: r.Number, URL: r.URL, Texts: texts})
 		}
 	}
-	if s.RecordRows.PutRecords(ctx, recordsVersion, sum, oneRepo(recs), rows) == nil && s.Folder != "" {
+	if s.RecordRows.PutRecords(ctx, recordsVersion, sum, oneRepo(recs), rows) == nil && s.Folder != "" && !s.ReadOnly {
 		_ = os.Remove(filepath.Join(s.Folder, "v2", "records.json")) // missing is fine
 	}
 }

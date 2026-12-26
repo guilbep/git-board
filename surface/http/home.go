@@ -1,0 +1,395 @@
+package httpapi
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/guilbep/git-board/app"
+	"github.com/guilbep/git-board/home"
+)
+
+// The home server (docs/plans/257-home.md): one page over the repositories
+// of a folder. It is a server of its own, not a board's: it reads each
+// board for a moment (package home) and writes in none. A click opens a
+// board on that repository's own server, started here when none runs.
+
+// lookEvery is how old the rows may be before a page that asks has them
+// read again.
+const lookEvery = 10 * time.Second
+
+// HomeOptions say how to serve a home.
+type HomeOptions struct {
+	Home *home.Home
+	Addr string // "": localhost, FirstPort or the next free; a loopback address alone
+	Log  *slog.Logger
+	// Command is the program and arguments that serve the board of the
+	// repository they run in, and say its URL on a line of the output.
+	Command []string
+	Static  fs.FS
+	Ready   func(url string)
+}
+
+type homeServer struct {
+	o    HomeOptions
+	ctx  context.Context // the server's life, and its children's
+	kids sync.WaitGroup
+
+	mu      sync.Mutex
+	looking bool
+	listed  chan struct{} // closed once the look going on, or the last, has its list or its error
+	ended   time.Time
+	err     error
+	opening map[string]*opened // by common git directory
+}
+
+// opened is a board's server started here.
+type opened struct {
+	ready chan struct{} // closed once url or err is there
+	url   string
+	err   error
+}
+
+// LoopbackAddr says that addr is one that this machine alone reaches.
+func LoopbackAddr(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	return err == nil && slices.Contains([]string{"localhost", "127.0.0.1", "::1"}, host)
+}
+
+// ServeHome serves the page until ctx ends, then stops the boards it
+// started.
+func ServeHome(ctx context.Context, o HomeOptions) error {
+	if o.Log == nil {
+		o.Log = slog.New(slog.DiscardHandler)
+	}
+	var ls []net.Listener
+	var err error
+	host := "localhost"
+	switch {
+	case o.Addr == "":
+		ls, err = listenFree(o.Log)
+	case !LoopbackAddr(o.Addr):
+		return fmt.Errorf("home shows what is on this computer, and answers it alone: --addr localhost:<port>, not %s", o.Addr)
+	default:
+		ls, _, err = listen(o.Log, o.Addr)
+		host, _, _ = net.SplitHostPort(o.Addr)
+	}
+	if err != nil {
+		return err
+	}
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	s := newHomeServer(ctx, o)
+	srv := &http.Server{Handler: s.handler(), BaseContext: func(net.Listener) context.Context { return ctx },
+		ReadHeaderTimeout: 10 * time.Second, ErrorLog: slog.NewLogLogger(o.Log.Handler(), slog.LevelWarn)}
+	errs := make(chan error, len(ls))
+	for _, l := range ls {
+		go func() { errs <- srv.Serve(l) }()
+	}
+	at := boardURL(host, ls[0])
+	if _, file, err := o.Home.Server(); err == nil && writeHome(file, Instance{URL: at, PID: os.Getpid()}) == nil {
+		defer os.Remove(file)
+	}
+	if o.Ready != nil {
+		o.Ready(at + homePage)
+	}
+	select {
+	case err = <-errs:
+	case <-ctx.Done():
+	}
+	stop()
+	wait, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	_ = srv.Shutdown(wait)
+	s.kids.Wait() // the boards stop with home
+	if errors.Is(err, http.ErrServerClosed) {
+		err = nil
+	}
+	return err
+}
+
+// homePage is the page's path: a board's page has /, and may have run on
+// the same port, its service worker with it.
+const homePage = "/home/"
+
+func writeHome(file string, inst Instance) error {
+	data, err := json.Marshal(inst)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(file, data, 0o600)
+}
+
+// HomeRunning is the page's address where a home runs for the folder
+// already.
+func HomeRunning(h *home.Home) (string, bool) {
+	folder, file, err := h.Server()
+	if err != nil {
+		return "", false
+	}
+	var inst Instance
+	data, err := os.ReadFile(file)
+	if err != nil || json.Unmarshal(data, &inst) != nil || !isRunning(inst.PID) || !ownBoard(inst.URL) {
+		return "", false
+	}
+	c := http.Client{Timeout: 5 * time.Second}
+	res, err := c.Get(inst.URL + "/api/home")
+	if err != nil {
+		return "", false
+	}
+	defer res.Body.Close()
+	var rows home.Rows
+	ok := res.StatusCode == http.StatusOK && json.NewDecoder(res.Body).Decode(&rows) == nil && rows.Folder == folder
+	return inst.URL + homePage, ok
+}
+
+func newHomeServer(ctx context.Context, o HomeOptions) *homeServer {
+	return &homeServer{o: o, ctx: ctx, opening: map[string]*opened{}}
+}
+
+// handler is the API and the page, behind ADR 0013's checks: this machine
+// alone, whatever hands a request over.
+func (s *homeServer) handler() http.Handler {
+	mux := http.NewServeMux()
+	Route(mux, "GET /api/home", s.rows)
+	Route(mux, "POST /api/home/open", s.open)
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+		writeError(w, r, s.o.Log, &coded{code: "not-found", status: http.StatusNotFound, err: errNoRoute(r)})
+	})
+	if s.o.Static != nil {
+		files := static(s.o.Static)
+		mux.Handle("/", files) // the page's assets, by their absolute paths
+		mux.Handle(homePage, http.StripPrefix("/home", files))
+		mux.Handle("GET /{$}", http.RedirectHandler(homePage, http.StatusFound))
+	}
+	return withLog(s.o.Log, withCORS(withGuard(s.o.Log, nil, notForwarded(loopbackOnly(mux)))))
+}
+
+// notForwarded refuses what a proxy hands over from another machine.
+func notForwarded(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if slices.ContainsFunc(forwarded, func(h string) bool { return len(r.Header.Values(h)) > 0 }) {
+			writeError(w, r, logOf(r.Context()), forbidden(errors.New("home answers this machine only")))
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+type homeReq struct {
+	Again bool `query:"again"` // read now, however recent the rows
+}
+
+// homeRes are the rows, and whether they are being read.
+type homeRes struct {
+	home.Rows
+	Reading bool `json:"reading"`
+}
+
+// rows are the rows as far as they are known. Old ones are read again
+// beside the answer: a page that asks again sees them come.
+func (s *homeServer) rows(ctx context.Context, r homeReq) (homeRes, error) {
+	s.mu.Lock()
+	if !s.looking && (r.Again || time.Since(s.ended) > lookEvery) {
+		listed := make(chan struct{})
+		s.looking, s.listed = true, listed
+		go func() {
+			var once sync.Once
+			told := func() { once.Do(func() { close(listed) }) }
+			_, err := s.o.Home.Look(s.ctx, told)
+			s.mu.Lock()
+			s.looking, s.ended, s.err = false, time.Now(), err
+			s.mu.Unlock()
+			told()
+		}()
+	}
+	listed := s.listed
+	s.mu.Unlock()
+	select {
+	case <-listed:
+	case <-ctx.Done():
+		return homeRes{}, ctx.Err()
+	}
+	s.mu.Lock()
+	reading, err := s.looking, s.err
+	s.mu.Unlock()
+	if !reading && err != nil {
+		return homeRes{}, err
+	}
+	return homeRes{Rows: s.o.Home.Now(), Reading: reading}, nil
+}
+
+type openReq struct {
+	Repository string `json:"repository"` // a path of the list
+	Issue      string `json:"issue"`      // its whole id; "" for the board
+}
+
+var wholeID = regexp.MustCompile(`^[0-9a-f]{40}$`)
+
+// open answers where a repository's board runs, started when it does not.
+func (s *homeServer) open(ctx context.Context, r openReq) (map[string]string, error) {
+	if err := runsCode(ctx, "a board is opened"); err != nil {
+		return nil, err
+	}
+	if r.Issue != "" && !wholeID.MatchString(r.Issue) {
+		return nil, invalid("issue", errors.New("an issue is named by its whole id"))
+	}
+	repo, ok := s.o.Home.Repo(r.Repository)
+	if !ok {
+		return nil, on("repository", &coded{code: "not-found", status: http.StatusNotFound, err: errors.New("no such repository in the list: read it again")})
+	}
+	at, err := s.board(ctx, repo)
+	if err != nil {
+		return nil, err
+	}
+	if r.Issue != "" {
+		at += "/#/issues/" + r.Issue
+	}
+	return map[string]string{"url": at}, nil
+}
+
+// board is the URL of the repository's own server: one that runs, from any
+// of its checkouts, else one started here, once for the clicks at once.
+func (s *homeServer) board(ctx context.Context, repo home.Repo) (string, error) {
+	dirs := []string{repo.Dir}
+	for _, w := range repo.Worktrees {
+		dirs = append(dirs, w.Dir)
+	}
+	s.mu.Lock()
+	o := s.opening[repo.Common]
+	s.mu.Unlock()
+	if o == nil {
+		for _, dir := range dirs {
+			if at, ok := runsHere(GitDir(ctx, dir)); ok {
+				return at, nil
+			}
+		}
+		s.mu.Lock()
+		if o = s.opening[repo.Common]; o == nil && s.ctx.Err() == nil {
+			o = &opened{ready: make(chan struct{})}
+			s.opening[repo.Common] = o
+			s.kids.Add(1)
+			go s.start(repo, o)
+		}
+		s.mu.Unlock()
+	}
+	if o == nil {
+		return "", errors.New("home is stopping")
+	}
+	select {
+	case <-o.ready:
+		return o.url, o.err
+	case <-time.After(time.Minute): // it goes on: the next click finds it
+		return "", errors.New("the board is still starting: try again in a moment")
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+}
+
+// runsHere is Running for a clone that nobody vouched for: its file may
+// name any address, and only one of this machine is asked.
+func runsHere(gitDir string) (string, bool) {
+	if gitDir == "" {
+		return "", false
+	}
+	var inst Instance
+	data, err := os.ReadFile(instancePath(gitDir))
+	if err != nil || json.Unmarshal(data, &inst) != nil || !ownBoard(inst.URL) {
+		return "", false
+	}
+	inst, ok := Running(gitDir)
+	return inst.URL, ok && ownBoard(inst.URL)
+}
+
+// ownBoard says that a URL is a board's root on this machine.
+func ownBoard(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && u.Scheme == "http" && u.User == nil && u.Path == "" && u.RawQuery == "" && u.Fragment == "" && LoopbackAddr(u.Host)
+}
+
+// start runs the repository's server until home stops. It has the person's
+// own environment: they asked for it.
+func (s *homeServer) start(repo home.Repo, o *opened) {
+	defer s.kids.Done()
+	var once sync.Once
+	tell := func(url string, err error) { once.Do(func() { o.url, o.err = url, err; close(o.ready) }) }
+	cmd := exec.CommandContext(s.ctx, s.o.Command[0], s.o.Command[1:]...)
+	cmd.Dir, cmd.Env = repo.Dir, s.o.Home.Before
+	cmd.Cancel = func() error {
+		if err := cmd.Process.Signal(os.Interrupt); err != nil { // Windows has none
+			return cmd.Process.Kill()
+		}
+		return nil
+	}
+	cmd.WaitDelay = 8 * time.Second
+	said := &tail{}
+	cmd.Stderr = said
+	out, err := cmd.StdoutPipe()
+	if err == nil {
+		err = cmd.Start()
+	}
+	if err == nil {
+		lines := bufio.NewScanner(out)
+		for lines.Scan() {
+			for f := range strings.FieldsSeq(lines.Text()) {
+				if ownBoard(f) {
+					s.o.Log.Info("board opened", "repository", repo.Path, "url", f)
+					tell(f, nil)
+				}
+			}
+		}
+		_, _ = io.Copy(io.Discard, out)
+		err = cmd.Wait()
+	}
+	s.mu.Lock() // the next click starts it again
+	delete(s.opening, repo.Common)
+	s.mu.Unlock()
+	why := app.PlainLine(said.last())
+	if why == "" && err != nil {
+		why = err.Error()
+	}
+	tell("", fmt.Errorf("the board did not start: %s", why))
+}
+
+// tail keeps the last line written.
+type tail struct {
+	mu   sync.Mutex
+	data []byte
+}
+
+func (t *tail) Write(p []byte) (int, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.data = append(t.data, p...)
+	if len(t.data) > 4096 {
+		t.data = slices.Clone(t.data[len(t.data)-4096:])
+	}
+	return len(p), nil
+}
+
+func (t *tail) last() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	lines := bytes.Split(bytes.TrimSpace(t.data), []byte("\n"))
+	return string(lines[len(lines)-1])
+}

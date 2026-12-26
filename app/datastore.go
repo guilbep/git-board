@@ -70,7 +70,7 @@ func Datastore(ctx context.Context, dir string) (Kept, error) {
 		return Kept{}, err
 	}
 	defer g.Close()
-	set := settings(ctx, dir)
+	set := settings(ctx, dir, true)
 	if set.err != nil {
 		return Kept{}, set.err
 	}
@@ -106,7 +106,7 @@ func CopyDatastore(ctx context.Context, dir, from, to string) (Copied, error) {
 	}
 	defer g.Close()
 	if to == "" || from == KeptIn {
-		set := settings(ctx, dir)
+		set := settings(ctx, dir, true)
 		if set.err != nil {
 			return Copied{}, set.err
 		}

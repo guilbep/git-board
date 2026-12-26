@@ -667,6 +667,32 @@ goes back to it. Each prints whether you follow the issue now, and why;
 this clone, as the web UI's do. `ls "follows:@me"` lists what you
 follow.
 
+## `home ls`: all the repositories of a folder
+
+```bash
+git board home ls ~/git          # the folder and all below it; default: here
+git board home ls --me ana       # who you are in a clone without a board.me
+git board home ls --json waits --jq '.waits[] | select(.yours) | .address'
+```
+
+`git board home` shows the same as a page ([Home](home.md)). Three lists:
+
+- **what waits for you, then what waits for anyone**, the oldest first. In
+  a board without the cycle: the issues assigned to you, and what names you.
+- **at work**: each worktree, and each checkout on an issue's branch, with
+  the last commit, its `Agent:` line, and whether a tmux pane is there.
+- **the repositories**, with their counts, or why one is not read. A clone
+  has no board until it is fetched: open it once to look on origin.
+
+It works outside a repository. It reads the disk alone: it asks no forge,
+fetches nothing, and knows no pull request, so a row can be older than the
+forge. It changes no repository, and runs no hook or program that one
+names. What it computes is in your user cache folder (`git-board/home`), for
+your account only, texts of the issues too. You can delete it at any time.
+A PostgreSQL board is listed, not read.
+
+The exit code is 0 when a repository is broken: its line says why.
+
 ## The board as it was
 
 ```bash
