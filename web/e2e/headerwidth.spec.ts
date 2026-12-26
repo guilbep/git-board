@@ -1,17 +1,26 @@
 // The header at the widths where its layout changes (AppHeader.vue's
 // media queries; GB-37): its links and controls do not overlap, and it
 // does not scroll sideways. Each layout is tightest at its least width, so
-// the widths are those, and the last pixel of the layout below, and two between. One page,
-// resized.
+// the widths are those, the last pixel of the layout below, and two
+// between. One page, resized, with a new board's chip: the most it holds.
 import { expect, test } from '@playwright/test';
 
 test('the header, layout by layout: nothing overlaps, nothing overflows', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 800 });
+  // whatever the specs before did to the board: its set-up is not done
+  await page.route('**/api/state*', async (r) => {
+    const res = await r.fetch();
+    await r.fulfill({ response: res, json: { ...(await res.json()), phase: 'new', next: [{ say: 'Log in' }, { say: 'Sync' }] } });
+  });
   await page.goto('/#/');
   const banner = page.getByRole('banner');
   await expect(banner).toBeVisible();
+  await expect(page.getByTestId('setup-chip')).toBeVisible();
   await page.waitForLoadState('networkidle');
-  for (const width of [1440, 1280, 1279, 1024, 1023, 960, 959, 900, 860, 832, 831, 780, 768]) {
+  // letters a little wider than this machine's fonts: a font differs from
+  // one system to the next
+  await page.addStyleTag({ content: '.app-header { letter-spacing: .04em }' });
+  for (const width of [1440, 1280, 1279, 1152, 1151, 1024, 1023, 960, 959, 900, 864, 863, 780, 768]) {
     await page.setViewportSize({ width, height: 800 });
     // what the page moves by itself on a resize (the tip) is in place in a moment
     await expect
