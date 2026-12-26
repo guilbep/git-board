@@ -124,7 +124,7 @@ func TestMedia(t *testing.T) {
 	}
 	res := a.do("GET", proxied, nil)
 	body, _ := io.ReadAll(res.Body)
-	if res.StatusCode != 200 || res.Header.Get("Content-Type") != "image/png" || string(body) != "\x89PNG" || res.Header.Get("Content-Security-Policy") == "" {
+	if res.StatusCode != 200 || res.Header.Get("Content-Type") != "image/png" || string(body) != "\x89PNG" || !strings.Contains(res.Header.Get("Content-Security-Policy"), "default-src 'none'") || !unframed(res.Header) {
 		t.Fatalf("GET %s: %d %s %q", proxied, res.StatusCode, res.Header.Get("Content-Type"), body)
 	}
 	// an attachment's address names one picture for good: the browser

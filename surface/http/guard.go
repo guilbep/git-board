@@ -63,6 +63,19 @@ func withCORS(next http.Handler) http.Handler {
 	})
 }
 
+// noFrame lets no page show an answer in a frame, where a person could be
+// led to click what they don't see. index.html can't say it: a browser reads
+// it in a header alone.
+const noFrame = "frame-ancestors 'none'"
+
+func withNoFrame(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy", noFrame)
+		w.Header().Set("X-Frame-Options", "DENY")
+		next.ServeHTTP(w, r)
+	})
+}
+
 // withGuard refuses what another site could make the user's browser
 // send, and logs it as a warning. exposed are the names --addr exposes
 // beyond the loopback ones; "*" is every interface: an IP address and

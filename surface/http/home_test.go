@@ -120,6 +120,9 @@ while :; do sleep 0.02; done`
 		if set = res.Header.Get("Set-Cookie"); set != "" && !strings.HasSuffix(set, "; Path=/api/home; HttpOnly; SameSite=Strict") {
 			t.Errorf("cookie: %s", set)
 		}
+		if !unframed(res.Header) {
+			t.Errorf("%s %s: a site may frame it: %v", method, path, res.Header)
+		}
 		return res.StatusCode, strings.TrimSpace(string(data))
 	}
 

@@ -108,7 +108,7 @@ it as `by`, so the page can ignore its own.
 machine (`localhost`, `127.0.0.1`, `[::1]`, or what `--addr` exposes).
 A write's `Origin`, when sent, must be this server's own (or the dev
 server's, `localhost:9000`). Both answer 403 `forbidden`, and are logged
-as warnings. Clients without an `Origin` (curl, scripts) are the user's.
+as warnings. Every answer forbids to be shown in a frame. Clients without an `Origin` (curl, scripts) are the user's.
 For the security findings kept in the clone, a request with `Forwarded`,
 `X-Forwarded-For` or `X-Real-Ip` counts as another machine's, as a proxy
 sent it. A tunnel that adds no header is not seen.

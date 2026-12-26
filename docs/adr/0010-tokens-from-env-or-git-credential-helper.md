@@ -63,6 +63,8 @@ sure that only this machine's own pages can.
 - A write comes from this server's own origin, and its body is JSON. A
   page of another site cannot send JSON without a CORS preflight, which
   fails. An upload needs the page's `X-Git-Board-Upload` header instead.
+- No page can show the server's pages in a frame, home's included
+  (`frame-ancestors 'none'`, `X-Frame-Options: DENY`).
 - A client without an `Origin` (curl, a script) is the user's own.
 - For the security findings kept in the clone
   ([ADR 0025](0025-security-findings-stay-in-the-clone.md)), a request with

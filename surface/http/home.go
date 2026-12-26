@@ -153,7 +153,7 @@ func (s *homeServer) handler() http.Handler {
 		mux.Handle(homePage, http.StripPrefix("/home", files))
 		mux.Handle("GET /{$}", http.RedirectHandler(homePage, http.StatusFound))
 	}
-	return withLog(s.o.Log, withCORS(withGuard(s.o.Log, nil, notForwarded(loopbackOnly(mux)))))
+	return withLog(s.o.Log, withNoFrame(withCORS(withGuard(s.o.Log, nil, notForwarded(loopbackOnly(mux))))))
 }
 
 // notForwarded refuses what a proxy hands over from another machine.
