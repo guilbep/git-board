@@ -1,12 +1,20 @@
 package app
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/guilbep/git-board/domain/issues"
+	"github.com/guilbep/git-board/domain/issues/issuesync"
+	"github.com/guilbep/git-board/domain/releases"
+	"github.com/guilbep/git-board/domain/releases/releasesync"
+	"github.com/guilbep/git-board/forge"
+	"github.com/guilbep/git-board/forge/fake"
 	bsync "github.com/guilbep/git-board/sync"
 )
 
@@ -43,5 +51,151 @@ func TestSites(t *testing.T) {
 		if got[i] != want[i] {
 			t.Errorf("site %d: %+v, want %+v", i, got[i], want[i])
 		}
+	}
+}
+
+// A text that names a private project on its way to a public forge waits
+// for a person: with no summary (--yes) it stays here, and a yes to the
+// summary that names the project sends it. A public project's name goes, and
+// each project is asked about once in a run. Serial: it swaps OpenForge.
+func TestPrivateNamesWait(t *testing.T) {
+	orig := OpenForge
+	t.Cleanup(func() { OpenForge = orig })
+	asked := map[string]int{}
+	OpenForge = func(_ context.Context, f forge.Table) (forge.Forge, error) {
+		asked[f.Host+"/"+f.Project]++
+		x := fake.New(f.Host + "/" + f.Project)
+		switch f.Project {
+		case "lab/public":
+			x.SetVisibility(forge.Public)
+		case "lab/internal":
+			x.SetVisibility(forge.Internal)
+		case "lab/secret":
+			x.SetVisibility(forge.Private)
+		default:
+			return nil, forge.ErrNoToken
+		}
+		return x, nil
+	}
+	b := sendingBoard(t)
+	me := string(b.Issues.Me)
+	is := newIssue(t, b, issuesync.NewCreate(me, "T", "B"))
+	f := fake.New("github.com/o/r")
+	f.SetVisibility(forge.Public)
+	var told []string
+	run := ForgeRun{Forges: []NamedForge{{Name: "gh", Forge: f}}, AllowCreate: true, See: func(e SyncEvent) {
+		if e.What == "names" {
+			told = append(told, e.Text(false, ""))
+		}
+	}}
+
+	const id = "1f3c222222222222222222222222222222222222"
+	for _, c := range []struct {
+		text, says string // says "" is: it goes
+		asks       int
+	}{
+		{"see gitlab.com/lab/secret#12, and gitlab.com/Lab/Secret#13", "1 text names a private project: gitlab.com/lab/secret", 1},
+		{"[x](https://gitlab.com/lab/secret/-/issues/12#git-board-" + id + ")", "1 text names a private project: gitlab.com/lab/secret", 1},
+		{"gitlab.com/lab/internal#1", "1 text names a private project: gitlab.com/lab/internal", 1},
+		{"gitlab.com/lab/gone#1", "1 text names a project that may be private: gitlab.com/lab/gone", 1},
+		{"gitlab.evil.example/lab/public#1", "1 text names a project that may be private: gitlab.evil.example/lab/public", 0}, // never asked
+		{"gitlab.com/lab/public#12", "", 1},
+		{"github.com/o/r#12 and https://gitlab.com/lab/secret/-/issues/12", "", 0}, // the forge's own; a pasted link
+	} {
+		clear(asked)
+		r := newNameRule(t.Context(), b, run, map[string]forge.Visibility{"github.com/o/r": forge.Public})
+		goes := r.mayIssue(issuesync.Write{Forge: "github.com/o/r", What: issuesync.WriteComment, New: c.text})
+		if goes != (c.says == "") || r.says("github.com/o/r") != c.says || len(asked) != c.asks {
+			t.Errorf("%s: goes %v, says %q, asked %v; want %q, %d asked", c.text, goes, r.says("github.com/o/r"), asked, c.says, c.asks)
+		}
+	}
+
+	// a whole run
+	syncRun(t, b, run)
+	all := []string{"gitlab.com/lab/public#12", "gitlab.com/lab/secret#12", "gitlab.com/lab/secret#13", "plain"}
+	for _, text := range all {
+		doIssue(t, b, is.ID, issuesync.NewComment(me, text))
+	}
+	for _, args := range [][]string{{"-c", "user.name=a", "-c", "user.email=a@x", "commit", "-q", "--allow-empty", "-m", "one"}, {"tag", "v1.0.0"}} {
+		if _, err := gitRun(t.Context(), b.Dir, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	commit, err := gitRun(t.Context(), b.Dir, "rev-parse", "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec, err := b.Book().Create(t.Context(), releases.Record{Commit: strings.TrimSpace(commit)})
+	if err == nil {
+		err = b.Book().SetNotes(t.Context(), rec.ID, "Closes gitlab.com/lab/secret#12")
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	published := func() int {
+		rs, _ := f.Releases(t.Context())
+		return len(rs)
+	}
+	comments := func() (out []string) {
+		got, _ := f.Get("1")
+		for _, x := range got.Comments {
+			out = append(out, bsync.Unwrap(x.Body).Body)
+		}
+		slices.Sort(out)
+		return out
+	}
+	const says = "3 texts name a private project: gitlab.com/lab/secret"
+	clear(asked)
+	syncRun(t, b, run) // --yes
+	if got := comments(); !slices.Equal(got, []string{all[0], "plain"}) || published() != 0 {
+		t.Errorf("--yes sent %q, and %d releases", got, published())
+	}
+	if len(told) != 1 || !strings.HasPrefix(told[0], says+". They wait until a person says yes") {
+		t.Errorf("told %q", told)
+	}
+	if asked["gitlab.com/lab/secret"] != 1 || asked["gitlab.com/lab/public"] != 1 {
+		t.Errorf("asked %v, want each project once", asked)
+	}
+	run.Sending = checked(t, b, run) // the question, and a yes to it
+	if lines := strings.Join(run.Sending.Lines(), "\n"); run.Sending.Nothing() || !strings.Contains(lines, "    "+says) {
+		t.Errorf("the summary doesn't say it:\n%s", lines)
+	}
+	syncRun(t, b, run)
+	if got := comments(); !slices.Equal(got, all) || published() != 1 || run.Sending.Waiting() != 0 {
+		t.Errorf("a yes sent %q, and %d releases, %d wait", got, published(), run.Sending.Waiting())
+	}
+}
+
+// Every text a send takes is read: an issue's title and text, an edit, a
+// label, a release's notes. A name that the forge has already is no news. One
+// said to be public when a person was asked, and private since, waits.
+func TestPrivateNamesInEachText(t *testing.T) {
+	t.Parallel()
+	const at = "gitlab.com/lab/secret#12"
+	r := newNameRule(t.Context(), nil, ForgeRun{}, map[string]forge.Visibility{"github.com/o/r": forge.Public, "gitlab.com/p/q": forge.Private})
+	r.asked["gitlab.com/lab/secret"] = forge.Private
+	const key = "github.com/o/r"
+	for name, c := range map[string]struct {
+		w    issuesync.Write
+		goes bool
+	}{
+		"a title":           {issuesync.Write{Forge: key, What: issuesync.WriteCreate, Title: at}, false},
+		"a text":            {issuesync.Write{Forge: key, What: issuesync.WriteCreate, New: at}, false},
+		"a comment's edit":  {issuesync.Write{Forge: key, What: issuesync.WriteEdit, Old: "x", New: at}, false},
+		"a label":           {issuesync.Write{Forge: key, What: issuesync.WriteChange, Field: "label", New: "parent:" + at}, false},
+		"there already":     {issuesync.Write{Forge: key, What: issuesync.WriteEdit, Old: at, New: at + " again"}, true},
+		"its title, unsent": {issuesync.Write{Forge: key, What: issuesync.WriteComment, Title: at, New: "x"}, true},
+		"a private forge":   {issuesync.Write{Forge: "gitlab.com/p/q", What: issuesync.WriteComment, New: at}, true},
+	} {
+		if got := r.mayIssue(c.w); got != c.goes {
+			t.Errorf("%s: goes %v, want %v", name, got, c.goes)
+		}
+	}
+	if r.mayRelease(releasesync.Write{Forge: key, What: "created", New: at}) {
+		t.Error("a release's notes went")
+	}
+	r.run.Sending = NewSending() // its summary told no name
+	if r.mayIssue(issuesync.Write{Forge: key, What: issuesync.WriteComment, New: at}) {
+		t.Error("a yes to a summary that named no project sent its name")
 	}
 }

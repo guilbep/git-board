@@ -50,6 +50,7 @@ type Sending struct {
 	keys    map[string]bool             // the writes shown (writeKey, releaseKey, editKey)
 	counted map[string]bool             // forge key and issue: created, or counted as changed
 	unread  map[string]bool             // forge key -> the check left it out
+	told    map[string]bool             // of those, the ones it said name a private project
 	waiting int
 }
 
@@ -66,6 +67,7 @@ type SendingForge struct {
 	key      string
 	findings int    // the security findings among the comments posted
 	unsaid   string // what of the board's findings waits: findingRule.says
+	names    string // the texts that name a private project: nameRule.says
 	writes   int    // how many, those past maxSendingWrites too
 }
 
@@ -119,7 +121,7 @@ type SendingGit struct {
 
 // NewSending is an empty summary, for a check to fill.
 func NewSending() *Sending {
-	return &Sending{ID: rand.Text(), Forges: []*SendingForge{}, Left: []SendingLeft{}, public: map[string]forge.Visibility{}, now: map[string]forge.Visibility{}, keys: map[string]bool{}, counted: map[string]bool{}, unread: map[string]bool{}}
+	return &Sending{ID: rand.Text(), Forges: []*SendingForge{}, Left: []SendingLeft{}, public: map[string]forge.Visibility{}, now: map[string]forge.Visibility{}, keys: map[string]bool{}, told: map[string]bool{}, counted: map[string]bool{}, unread: map[string]bool{}}
 }
 
 // Nothing says the run writes to no forge and no Project: there is nothing
@@ -208,6 +210,19 @@ func (s *Sending) keeps(r *findingRule) {
 	for key := range r.held {
 		if !s.unread[key] {
 			s.forge(key).unsaid, _ = r.says(key)
+		}
+	}
+}
+
+// tells records the texts a check found to name a private project: they go
+// with a person's yes.
+func (s *Sending) tells(r *nameRule) {
+	if s == nil {
+		return
+	}
+	for key := range r.found {
+		if !s.unread[key] {
+			s.forge(key).names = r.says(key)
 		}
 	}
 }

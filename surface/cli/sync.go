@@ -35,7 +35,8 @@ what it sends, and who can read it there, then asks. Only what it
 showed goes there: a change made since waits for the next sync. The git
 push at the end sends the whole board, that change too. [r]eceive only is
 --receive. With nothing to send it asks nothing, and so does --git. --yes
-sends without a question. In a script, with no terminal to ask at, a sync
+sends without a question, but not a text that names a private project to a
+forge that others can read: that one waits for a person. In a script, with no terminal to ask at, a sync
 with something to send writes nothing and exits 2: pass --yes. A board kept
 outside plain git can't be looked at first: it always asks, so a script
 there passes --yes even with nothing to send. --migrate never asks.

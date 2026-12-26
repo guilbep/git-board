@@ -46,6 +46,9 @@ func (s *Sending) Words() SendingWords {
 		if f.findings > 0 && f.Visibility != forge.Private {
 			p.Says = append(p.Says, findingsAmong(f.findings))
 		}
+		if f.names != "" {
+			p.Says = append(p.Says, f.names)
+		}
 		if f.unsaid != "" {
 			p.Says = append(p.Says, f.unsaid+": this does not send them")
 		}

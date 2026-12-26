@@ -44,7 +44,8 @@ board sync, alone. Creations wait for consent as push says.
 
 // asksHelp says, in a command's help, that it asks before it sends.
 const asksHelp = `It first says what it sends, and who can read it there, then asks; it
-sends only what it showed. --yes sends without a question. With no terminal
+sends only what it showed. --yes sends without a question, but not a text
+that names a private project: that one waits for a person. With no terminal
 to ask at, no --yes, and something to send, it writes nothing and exits 2.`
 
 func newForgeWay(way app.Way, short, long string) *cobra.Command {
