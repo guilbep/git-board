@@ -30,7 +30,7 @@ A refusal says: "222 can mean GB-222 (Export CSV) or #222 on github.com/guilbep/
 
 **One thing changes on purpose.** Today `222` opens an issue whose id starts with 222, without a word. On 5,000 issues, about one id does. Now it does not: "no issue has number 6781; 6781abc (Export CSV) starts with it: use that name", exit code 3. The guide asks for 7 characters or more, so nothing documented changes.
 
-**A link that shows one issue and holds the id of another:** the id wins to read it, with a note ("the link shows github.com/guilbep/git-board#222, its id is GB-2"). A command that writes refuses it when the shown address is another issue of this repository. Under a project's old name, the note is enough.
+**A link that shows one issue and holds the id of another:** the id wins to read it, with a note ("the link shows github.com/guilbep/git-board#222, its id is GB-2"). A command that writes refuses it when the shown address is on a project of this repository, or is another issue here. Under a project's old name, the note is enough.
 
 With several forges, `#222` stays refused when it is two issues, and now names both with their addresses. **Out:** merge requests and pull requests (`!12`, `/pull/12`). They are not issues, and the answer says so.
 
@@ -81,7 +81,7 @@ The reader answers "elsewhere", which is not "not found": "gitlab.epfl.ch/lab-a/
 A text written here goes to a forge as it is (`form`, `domain/issues/issuesync/sync.go`). A copied link holds a project's name and an issue's title, so a comment can tell a public forge about a private project. GitHub also leaves a note on the issue that a link names.
 - When a send would take an address of **another** project to a forge that is not private, git-board asks that project's forge who can read it. Public: it goes. Private or no answer: **the text waits.** It uses the hold that security findings use.
 - The summary says "1 text names a private project: gitlab.epfl.ch/lab-a/secret". A person who says yes to that summary sends it. `--yes` alone does not.
-- It reads widely (`domain/issues/placesin.go`), as a miss is public and a false hold costs one yes: an address whatever surrounds it, a pasted link of an issue or a merge request, a clone URL, the short form a forge links itself (`owner/repo#12`, a project on the target's host: when that host finds none, the text waits only for an owner of this board's own), and all of these behind escapes. The page's links stay strict.
+- It reads widely (`domain/issues/placesin.go`), as a miss is public and a false hold costs one yes: an address whatever surrounds it, a pasted link of an issue or a merge request, a clone URL, the short form a forge links itself (`owner/repo#12`, a project on the target's host: when that host finds none, the text waits only for an owner of this board's own, and one that is on another host only is not asked about), and all of these behind escapes. The page's links stay strict.
 - **Not covered:** the git push. The board's texts go to origin whole, as today. The guide says so.
 
 ### 8. Hostile input, and speed

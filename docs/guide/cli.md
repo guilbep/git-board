@@ -44,8 +44,8 @@ error: not found: no issue has number 6781; 6781abc (Export CSV) starts with it:
 A link that git-board made holds an id. When it shows another issue than the
 id's, `show`, `log`, `diff` and `get` read the id's issue and say so. Every
 other command refuses the link (exit code 2) when the address it shows is
-another issue of this repository. Under a project's old name, it takes the
-id's issue and says so.
+on a project of this repository, or is another issue here. Under a project's
+old name, it takes the id's issue and says so.
 
 **The full address** is good in a message, another repository or a plan.
 `show` prints it, and `show --json` has it as `address`. It is the issue's

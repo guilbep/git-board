@@ -48,6 +48,7 @@ type nameRule struct {
 	vis   map[string]forge.Visibility // the run's forges, as it reads them (findingRule's)
 	asked map[string]forge.Visibility // a place in lower case -> who reads it, "" for no answer, or notThere
 	left  time.Duration               // of namesWait
+	owned map[string][]string         // owners
 	found map[string]*namesFound      // forge key -> what it held, or told a check
 }
 
@@ -74,13 +75,12 @@ func (r *nameRule) holds(key, write, issue, was string, texts ...string) bool {
 	var names []issues.Place
 	unknown := false
 	for _, p := range r.places(key, strings.Join(texts, "\n")) {
-		known := func(q namedPlace) bool { return q.Same(p.Place) }
-		if slices.ContainsFunc(there, known) || slices.ContainsFunc(names, p.Same) || r.goes(key, p) {
+		same := func(q namedPlace) bool { return q.Same(p.Place) }
+		if slices.ContainsFunc(there, same) || slices.ContainsFunc(names, p.Same) || r.goes(key, p) {
 			continue
 		}
 		names = append(names, p.Place)
-		v := r.reads(p.Place)
-		unknown = unknown || v == "" || v == notThere
+		unknown = unknown || r.who(p) == ""
 	}
 	s := r.run.Sending
 	if len(names) == 0 || s != nil && !r.run.DryRun && s.told[write] {
@@ -132,43 +132,88 @@ func (r *nameRule) places(key, text string) []namedPlace {
 	return out
 }
 
-// ours says a project's owner, or its first group, is one of this board's.
-func (r *nameRule) ours(p issues.Place) bool {
-	owner, _, _ := strings.Cut(p.Path, "/")
-	var paths []string
+// owners are this board's own owners and first groups, in lower case, with
+// the hosts they are on: its forges', its remote's, and those of its issues'
+// pages, as a GitLab table can name its project by number. nil when the
+// issues can't be read.
+func (r *nameRule) owners() map[string][]string {
+	if r.owned != nil {
+		return r.owned
+	}
+	owned := map[string][]string{}
+	add := func(host, path string) {
+		owner, _, _ := strings.Cut(strings.ToLower(path), "/")
+		if host = strings.ToLower(host); !slices.Contains(owned[owner], host) {
+			owned[owner] = append(owned[owner], host)
+		}
+	}
 	for key := range r.vis {
-		_, path, _ := strings.Cut(key, "/")
-		paths = append(paths, path)
+		host, path, _ := strings.Cut(key, "/")
+		add(host, path)
 	}
 	for _, f := range r.run.Forges {
-		paths = append(paths, f.Project)
+		host, _, _ := strings.Cut(f.Key(), "/")
+		add(host, f.Project)
 	}
 	if r.b != nil {
 		for _, s := range r.b.sites(r.ctx) {
-			paths = append(paths, s.Path)
+			add(s.Host, s.Path)
+		}
+		all, err := r.b.Issues.List(r.ctx, issues.ListReq{})
+		if err != nil {
+			return nil
+		}
+		for _, is := range all {
+			for _, f := range is.Forges {
+				if a, err := issues.ParseAddress(f.URL); err == nil {
+					add(a.Host, a.Path)
+				}
+			}
 		}
 	}
-	return slices.ContainsFunc(paths, func(path string) bool {
-		own, _, _ := strings.Cut(path, "/")
-		return strings.EqualFold(own, owner)
-	})
+	r.owned = owned
+	return owned
+}
+
+// who is who may read a project that a text names: reads, and notThere for
+// a short form that is no project of ours (docs/x#3). With an owner of ours
+// it can be private to a login without access: "". One of ours on another
+// host alone is not asked about, as the question tells this host its name.
+func (r *nameRule) who(p namedPlace) forge.Visibility {
+	if !p.short {
+		return known(r.reads(p.Place))
+	}
+	owned := r.owners()
+	owner, _, _ := strings.Cut(strings.ToLower(p.Path), "/")
+	hosts := owned[owner]
+	if owned == nil || len(hosts) > 0 && !slices.Contains(hosts, strings.ToLower(p.Host)) {
+		return ""
+	}
+	v := r.reads(p.Place)
+	if len(hosts) > 0 {
+		return known(v)
+	}
+	return v
+}
+
+// known is v, "" for a project that is not there.
+func known(v forge.Visibility) forge.Visibility {
+	if v == notThere {
+		return ""
+	}
+	return v
 }
 
 // goes says that who reads the forge of key may read the name of the
-// project at p: it is the forge's own, it is public, or it is on the same
-// host and read there by as many. A short form that is not there goes too
-// (docs/x#3), but for an owner of ours: then a login without access is
-// likelier than no project.
+// project at p: it is the forge's own, it is public, it is on the same host
+// and read there by as many, or it is no project.
 func (r *nameRule) goes(key string, p namedPlace) bool {
 	if r.on(key, p.Place) {
 		return true
 	}
-	v := r.reads(p.Place)
-	if v == notThere {
-		return p.short && !r.ours(p.Place)
-	}
+	v := r.who(p)
 	host, _, _ := strings.Cut(key, "/")
-	return v == forge.Public || v != "" && strings.EqualFold(host, p.Host) && width(v) >= width(r.vis[key])
+	return v == forge.Public || v == notThere || v != "" && strings.EqualFold(host, p.Host) && width(v) >= width(r.vis[key])
 }
 
 // on says the forge of key is the project at p.

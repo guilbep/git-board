@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -9,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/guilbep/git-board/domain/issues"
 	"github.com/guilbep/git-board/domain/issues/issuesync"
@@ -16,6 +18,7 @@ import (
 	"github.com/guilbep/git-board/domain/releases/releasesync"
 	"github.com/guilbep/git-board/forge"
 	"github.com/guilbep/git-board/forge/fake"
+	"github.com/guilbep/git-board/kernel"
 	bsync "github.com/guilbep/git-board/sync"
 )
 
@@ -73,7 +76,7 @@ func TestPrivateNamesWait(t *testing.T) {
 			x.SetVisibility(forge.Internal)
 		case "lab/secret":
 			x.SetVisibility(forge.Private)
-		case "docs/x", "js/express", "o/gone", "g/sub/gone", "a/b/c":
+		case "docs/x", "js/express", "o/gone", "g/sub/gone", "a/b/c", "lab-a/secret", "lab-a/board", "lab-a/gone":
 			return nil, forge.ErrNotFound
 		default:
 			return nil, forge.ErrNoToken
@@ -91,6 +94,12 @@ func TestPrivateNamesWait(t *testing.T) {
 			told = append(told, e.Text(false, ""))
 		}
 	}}
+
+	// a GitLab table names its project by number: an issue's page says its path
+	data, _ := json.Marshal(map[string]string{"issue": is.ID, "forge_id": "x", "number": "3", "url": "https://gitlab.com/Lab-A/board/-/issues/3"})
+	if _, err := bsync.Kind.Create(t.Context(), b.Kernel, bsync.StateID("gitlab.com/42"), kernel.Op{Kind: "link", Author: me, Time: time.Now().Unix(), Data: data}); err != nil {
+		t.Fatal(err)
+	}
 
 	const id = "1f3c222222222222222222222222222222222222"
 	for _, c := range []struct {
@@ -114,6 +123,9 @@ func TestPrivateNamesWait(t *testing.T) {
 		{"node.js/express#12 and docs/x#3", "", 2},                                             // not there: no project
 		{"O/gone#12", "1 text names a project that may be private: github.com/O/gone", 1},      // but its owner is ours
 		{"github.com/docs/x#3", "1 text names a project that may be private: github.com/docs/x", 1},
+		{"lab-a/secret#12", "1 text names a project that may be private: github.com/lab-a/secret", 0}, // ours on GitLab: not GitHub's to hear
+		{"lab-a/board#3", "1 text names a project that may be private: github.com/lab-a/board", 0},
+		{"GL lab-a/gone#3", "1 text names a project that may be private: gitlab.com/lab-a/gone", 1},
 		{"GL lab/secret#12", "1 text names a private project: gitlab.com/lab/secret", 1},
 		{"GL g/r#1 and a/b/c#3", "", 1},
 		{"GL g/sub/gone#12", "1 text names a project that may be private: gitlab.com/g/sub/gone", 1},

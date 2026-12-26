@@ -79,8 +79,9 @@ func TestFindIn(t *testing.T) {
 
 		// a link: its id first, whatever its address says now
 		{gh + "222#git-board-" + id(1), "b1"}, {gh + "7#git-board-" + id(1), "b1 the link shows github.com/o/r#7, its id is GB-5, refused"},
-		{gh + "99#git-board-" + id(1), "b1 the link shows github.com/o/r#99, its id is GB-5"},                              // no issue's
-		{"https://github.com/o/old/issues/40#git-board-" + id(1), "b1 the link shows github.com/o/old#40, its id is GB-5"}, // a project's old name
+		{gh + "99#git-board-" + id(1), "b1 the link shows github.com/o/r#99, its id is GB-5, refused"},                              // not pulled yet
+		{"https://github.com/o/old/issues/40#git-board-" + id(1), "b1 the link shows github.com/o/old#40, its id is GB-5, refused"}, // GB-9's own link
+		{"https://github.com/o/old/issues/41#git-board-" + id(1), "b1 the link shows github.com/o/old#41, its id is GB-5"},          // a project's old name
 		{"https://moved.ch/x/y/issues/222#git-board-" + id(1), "b1 the link shows moved.ch/x/y#222, its id is GB-5"},
 		{"https://moved.ch/x/y#git-board-" + id(1), "b1"},
 		{gh + "7#git-board-" + anID, "a1b2c3d the link's id, 1f3c222, is not here: github.com/o/r#7 is a1b2c3d now"},
