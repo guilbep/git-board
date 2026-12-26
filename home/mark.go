@@ -1,0 +1,58 @@
+package home
+
+import (
+	"crypto/sha256"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// markOf names the state of what a repository's rows are read from,
+// without git and without a content: the refs, the settings, the inbox, the
+// security findings, the worktrees, and the files of more (a Markdown
+// board's packs). Rows are kept while it holds.
+// ponytail: git's global config is not in it: a change there shows when
+// home starts again.
+func markOf(r Repo, more []string) string {
+	h := sha256.New()
+	stat := func(path string, st fs.FileInfo) {
+		fmt.Fprintf(h, "%s %d %d %o\n", path, st.Size(), st.ModTime().UnixNano(), st.Mode())
+	}
+	files := func(paths ...string) {
+		for _, p := range paths {
+			if st, err := os.Stat(p); err == nil {
+				stat(p, st)
+			}
+		}
+	}
+	// a ref is a file renamed into place, which moves its folder's time:
+	// the folders are enough
+	tree := func(root string, foldersOnly bool) {
+		_ = filepath.WalkDir(root, func(p string, e fs.DirEntry, err error) error {
+			if err != nil || foldersOnly && !e.IsDir() || strings.HasSuffix(p, ".lock") {
+				return nil
+			}
+			if st, err := e.Info(); err == nil {
+				stat(p, st)
+			}
+			return nil
+		})
+	}
+	in := func(names ...string) string { return filepath.Join(append([]string{r.Common}, names...)...) }
+	for _, git := range []string{r.Common, in("board", "forge-copy.git")} {
+		files(filepath.Join(git, "packed-refs"), filepath.Join(git, "reftable"), filepath.Join(git, "config"))
+		tree(filepath.Join(git, "refs"), true)
+	}
+	files(in("HEAD"), filepath.Join(r.Dir, ".git-board.toml"))
+	tree(in("board", "git-board", "inbox"), false)
+	tree(in("board", "security"), false)
+	for _, w := range r.Worktrees {
+		fmt.Fprintf(h, "worktree %s %s %s\n", w.Dir, w.Branch, w.Head)
+	}
+	for _, m := range more {
+		tree(m, false)
+	}
+	return string(h.Sum(nil))
+}

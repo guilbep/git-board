@@ -182,6 +182,8 @@ type InboxRow struct {
 	Who     []people.Who `json:"who"`
 	Latest  time.Time    `json:"latest"`
 	First   string       `json:"first"` // the oldest of those events
+	// ToYou says one of them names you: a mention, a role given or taken.
+	ToYou bool `json:"-"`
 }
 
 // projectRole marks a reason that's a role held for the whole project.
@@ -318,6 +320,7 @@ func rowOf(me InboxMe, in Inbox, th Thread, views []string, s *Schema, since tim
 		if !counted {
 			continue
 		}
+		row.ToYou = row.ToYou || addressed
 		if row.First == "" {
 			row.First = e.ID
 		}

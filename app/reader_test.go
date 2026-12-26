@@ -41,7 +41,7 @@ func TestReaderRefusesWrites(t *testing.T) {
 	if err := b.Code().CreateBranch(ctx, "x", "HEAD"); err == nil {
 		t.Error("a branch made")
 	}
-	if _, err := OpenReader(ctx, dir, t.TempDir()); err == nil {
+	if _, err := OpenReader(ctx, dir, t.TempDir(), ""); err == nil {
 		t.Error("a Reader in a process whose git was not told to write nothing")
 	}
 }

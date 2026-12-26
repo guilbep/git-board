@@ -105,9 +105,7 @@ func TestFind(t *testing.T) {
 	mkdir(t, root, "broken", ".git")
 	write(t, filepath.Join(root, "moved/.git"), "gitdir: /nowhere\n")
 	mkdir(t, root, "pipe")
-	if out, err := exec.Command("mkfifo", filepath.Join(root, "pipe/.git")).CombinedOutput(); err != nil {
-		t.Fatalf("mkfifo: %v, %s", err, out)
-	}
+	fifo(t, filepath.Join(root, "pipe/.git"))
 	mkdir(t, root, "secret")
 	// links: a loop, and one to a clone
 	for name, to := range map[string]string{"loop": "..", "link": "app"} {

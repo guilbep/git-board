@@ -1,0 +1,276 @@
+package home
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/guilbep/git-board/app"
+	"github.com/guilbep/git-board/domain/issues"
+	"github.com/guilbep/git-board/tools/boardgen"
+)
+
+const statusField = `[fields.status]
+single = true
+options = ["backlog", "ready", "in-progress", "in-review", "qa", "validated"]
+[fields.assignee]
+single = false
+`
+
+const cycleOn = statusField + "[experimental]\nfeatures = [\"cycle\"]\n"
+
+// board makes a clone with a board, as its person did, and closes it.
+func board(t testing.TB, dir, toml string, fill func(b *app.Board)) {
+	t.Helper()
+	git(t, filepath.Dir(dir), "init", "-q", "-b", "main", filepath.Base(dir))
+	write(t, filepath.Join(dir, ".git-board.toml"), toml)
+	git(t, dir, "add", "-A")
+	git(t, dir, "commit", "-q", "-m", "start")
+	b, err := app.Open(t.Context(), dir, app.Options{Who: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	if _, err := b.People.New(t.Context(), "ana", "ana@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	b.Issues.Me = b.People.Me
+	fill(b)
+}
+
+// fifo makes a pipe, which no one writes in: a read of it never ends.
+func fifo(t testing.TB, path string) {
+	t.Helper()
+	if out, err := exec.Command("mkfifo", path).CombinedOutput(); err != nil {
+		t.Fatalf("mkfifo: %v, %s", err, out)
+	}
+}
+
+func issue(t testing.TB, b *app.Board, title string, assign ...string) string {
+	t.Helper()
+	is, err := b.Issues.New(t.Context(), issues.NewReq{Title: title, Assign: assign})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return is.ID
+}
+
+var ids = regexp.MustCompile(` [0-9a-f]{7} \|`)
+
+// text is the rows, a line each.
+func text(r Rows) string {
+	var out []string
+	add := func(format string, a ...any) { out = append(out, fmt.Sprintf(format, a...)) }
+	step := func(s *Step) string {
+		if s == nil {
+			return "-"
+		}
+		return fmt.Sprintf("%d/%d", s.Number, s.Of)
+	}
+	for _, w := range r.Waits {
+		add("waits %s | %s | %s | %s | %s | yours %v", w.Repository, w.Address, w.Title, step(w.Step), w.What, w.Yours)
+	}
+	for _, c := range r.Work {
+		subject := "-"
+		if c.Commit != nil {
+			subject = c.Commit.Subject
+		}
+		dir, _ := filepath.Rel(r.Folder, c.Dir)
+		add("work %s | %s | %s | %s | %s | %s | %s | terminal %v", c.Repository, dir, c.Branch, c.Address, step(c.Step), c.Agent, subject, c.Terminal)
+	}
+	for _, x := range r.Repositories {
+		add("repo %s | %s | %d open, %d, %d | %s", x.Path, x.State, x.Open, x.Yours, x.Anyone, x.Reason)
+	}
+	return strings.Join(out, "\n")
+}
+
+// The rows of a folder: boards with the cycle on and off, one where no one
+// is you, two with the same number, and beside them each kind that can't
+// be read. Then a look again opens only what changed.
+func TestRows(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
+	t.Parallel()
+	ctx := t.Context()
+	// the folder is inside a repository with a board, which is none of its rows
+	top := t.TempDir()
+	if _, err := boardgen.Git(ctx, top, boardgen.Options{Issues: 1, People: 1}); err != nil {
+		t.Fatal(err)
+	}
+	root := mkdir(t, top, "src")
+	at := func(name string) string { return filepath.Join(root, name) }
+	numbered := func(b *app.Board) { // its issue is GB-12
+		err := b.Issues.InitNumbers(ctx, "GB", 12)
+		if err == nil {
+			_, err = b.Issues.Number(ctx)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	var fix string
+	board(t, at("cycle"), cycleOn, func(b *app.Board) {
+		git(t, at("cycle"), "remote", "add", "origin", "https://github.com/o/cycle.git")
+		fix = issue(t, b, "Fix the save", "status=in-progress", "assignee=ana")
+		numbered(b)
+	})
+	git(t, at("cycle"), "worktree", "add", "-q", "-b", "fix/gb-12-save", at("cycle-fix"))
+	git(t, at("cycle-fix"), "commit", "-q", "--allow-empty", "-m", "half\n\nAgent: coder (some-model)")
+	git(t, at("cycle"), "worktree", "add", "-q", "--detach", at("cycle/look")) // inside the clone
+	board(t, at("off"), statusField, func(b *app.Board) {
+		issue(t, b, "Same number", "assignee=ana")
+		numbered(b)
+		issue(t, b, "Not yours")
+	})
+	board(t, at("nobody"), cycleOn, func(b *app.Board) { issue(t, b, "Whose?") })
+	git(t, at("nobody"), "config", "--unset", "board.me")
+	if _, err := boardgen.Git(ctx, at("old"), boardgen.Options{Issues: 4, People: 2, Seed: 1}); err != nil { // of 2023: before all others
+		t.Fatal(err)
+	}
+	board(t, at("notes"), statusField, func(b *app.Board) {})
+	if _, err := app.CopyDatastore(ctx, at("notes"), "", "markdown:board"); err != nil {
+		t.Fatal(err)
+	}
+	git(t, at("notes"), "config", app.DatastoreKey, "markdown:board")
+	git(t, root, "init", "-q", "bare", "--bare")
+	for name, datastore := range map[string]string{"pg": "postgres://ana:secret@127.0.0.1:1/x", "forge": "forge"} {
+		git(t, root, "init", "-q", name)
+		git(t, at(name), "config", app.DatastoreKey, datastore)
+	}
+	git(t, root, "init", "-q", "bad")
+	write(t, at("bad/.git-board.toml"), "[fields\n")
+
+	git(t, root, "init", "-q", "pipe")
+	git(t, at("pipe"), "commit", "-q", "--allow-empty", "-m", "x")
+	fifo(t, at("pipe/.git-board.toml"))
+
+	h, err := New(Options{Folder: root, Cache: filepath.Join(t.TempDir(), "cache"),
+		Panes: func(context.Context) []string { return []string{at("cycle/look/x"), "/elsewhere"} }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var opened atomic.Int32
+	h.opened = func() { opened.Add(1) }
+	look := func() string {
+		t.Helper()
+		opened.Store(0)
+		r, err := h.Look(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.ReplaceAll(ids.ReplaceAllString(text(r), " <id> |"), r.Folder, "<root>")
+	}
+	got := look()
+	const nobody = "no one is you here: git board me <id> in it, or --me <login>"
+	want := `waits old | old <id> | admin board missing comment | 1/7 | move the status to ready | yours true
+waits cycle | github.com/o/cycle#GB-12 | Fix the save | 4/7 | write the tests | yours true
+waits off | off GB-12 | Same number | - | assigned to you | yours true
+waits old | old <id> | broken page cache double | 7/7 | sign off qa | yours false
+waits nobody | nobody <id> | Whose? | 1/7 | add acceptance criteria | yours false
+work cycle | cycle-fix | fix/gb-12-save | github.com/o/cycle#GB-12 | 4/7 | coder | half | terminal false
+work cycle | cycle/look |  |  | - |  | start | terminal true
+repo bad | broken | 0 open, 0, 0 | parsing <root>/bad/.git-board.toml: toml: line 2: expected '.' or ']' to end table name, but got '\n' instead
+repo bare | no-board | 0 open, 0, 0 | no board here yet: open it to look on origin
+repo cycle | read | 1 open, 1, 0 | 
+repo forge | not-read | 0 open, 0, 0 | its board is not on this disk: it is on its forge, and was never read here. Open it to read it
+repo nobody | read | 1 open, 0, 1 | ` + nobody + `
+repo notes | read | 0 open, 0, 0 | 
+repo off | read | 2 open, 1, 0 | 
+repo old | read | 3 open, 1, 1 | 
+repo pg | not-read | 0 open, 0, 0 | its board is not on this disk: it is in a PostgreSQL database. Open it to read it
+repo pipe | broken | 0 open, 0, 0 | .git-board.toml is no plain file, or is too large`
+	if got != want {
+		t.Errorf("rows:\n%s\nwant:\n%s", got, want)
+	}
+
+	// a look again reads the marks alone, but for those that did not read
+	unread := int32(4)
+	if again := look(); again != got || opened.Load() != unread {
+		t.Errorf("a look again opened %d, want %d:\n%s", opened.Load(), unread, again)
+	}
+	for _, c := range []struct {
+		what   string
+		change func()
+	}{
+		{"a commit in a worktree", func() { git(t, at("cycle-fix"), "commit", "-q", "--allow-empty", "-m", "more") }},
+		{"an issue", func() { git(t, at("cycle"), "update-ref", "-d", "refs/board/issue/"+fix) }},
+		{"a branch left", func() { git(t, at("cycle-fix"), "switch", "-q", "--detach") }},
+		{"the settings", func() { write(t, at("off/.git-board.toml"), cycleOn) }},
+		{"the clone's config", func() { git(t, at("off"), "config", "board.experimental", "none") }},
+		{"an inbox", func() { write(t, at("off/.git/board/git-board/inbox/x.json"), "{}") }},
+		{"a security finding", func() { write(t, at("off/.git/board/security/x.json"), "[]") }},
+		{"a Markdown pack", func() { write(t, at("notes/board/.board/issue/x.jsonl"), "") }},
+	} {
+		c.change()
+		if look(); opened.Load() != unread+1 {
+			t.Errorf("after %s: %d opened, want %d", c.what, opened.Load(), unread+1)
+		}
+	}
+
+	// a login is you where the clone names no one, and there alone
+	before := look()
+	git(t, at("old"), "config", "--unset", "board.me")
+	if look() == before {
+		t.Error("without board.me the rows are the same")
+	}
+	h.o.Me, h.kept = "dev0", map[string]keptRows{}
+	if after, want := look(), strings.Replace(before, nobody, "", 1); after != want {
+		t.Errorf("with --me dev0:\n%s\nwant\n%s", after, want)
+	}
+}
+
+// A repository that never ends its answer is a row that says so, and the
+// cache forgets the repositories not seen for a month, and nothing else.
+func TestSlowAndForgotten(t *testing.T) {
+	t.Parallel()
+	root, cache := t.TempDir(), t.TempDir()
+	bareAt(t, filepath.Join(root, "slow", ".git"))
+	fifo(t, filepath.Join(root, "slow/.git/packed-refs"))
+	h, err := New(Options{Folder: root, Cache: cache})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.patience = 20 * time.Millisecond // a read by git-board itself, that would wait for ever
+	old, recent, other := strings.Repeat("a", 64), strings.Repeat("b", 64), "notes"
+	for name, days := range map[string]int{old: 31, recent: 29, other: 400} {
+		at := time.Now().AddDate(0, 0, -days)
+		if err := os.Chtimes(mkdir(t, cache, name), at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r, err := h.Look(t.Context())
+	if want := "repo slow | broken | 0 open, 0, 0 | too slow: not read in 20ms"; err != nil || text(r) != want {
+		t.Errorf("%v, %s, want %s", err, text(r), want)
+	}
+	for name, want := range map[string]bool{old: false, recent: true, other: true} {
+		if _, err := os.Stat(filepath.Join(cache, name)); (err == nil) != want {
+			t.Errorf("the cache has %.8s: %v, want %v", name, err == nil, want)
+		}
+	}
+}
+
+// git's refusal of a repository of another user stands: git-board could
+// read its refs without git.
+func TestAnotherUser(t *testing.T) { // sets the environment: serial
+	root := t.TempDir()
+	if _, err := boardgen.Git(t.Context(), filepath.Join(root, "theirs"), boardgen.Options{Issues: 1, People: 1}); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1")
+	h, err := New(Options{Folder: root, Cache: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := h.Look(t.Context())
+	if err != nil || !strings.HasPrefix(text(r), "repo theirs | broken | 0 open, 0, 0 | detected dubious ownership") {
+		t.Errorf("%v, %s", err, text(r))
+	}
+}

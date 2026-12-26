@@ -12,16 +12,12 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
 	"github.com/guilbep/git-board/app"
 	"github.com/guilbep/git-board/tools/boardgen"
 )
-
-// seal is home's process: every git reads only.
-var seal = sync.OnceFunc(func() { app.SealGit() })
 
 // snapshot is every file under dir: its kind and rights, size, time and
 // content.
@@ -174,7 +170,7 @@ func hostile(t testing.TB, dir string, b *boardgen.Board, ran string) {
 // nothing that the clone names, and answers what git-board itself does.
 func TestReadChangesNothing(t *testing.T) {
 	t.Parallel()
-	seal()
+	app.SealGit()
 	for _, c := range []struct {
 		name, datastore string
 		hostile, driver bool
@@ -256,15 +252,15 @@ func TestReadChangesNothing(t *testing.T) {
 
 			cache := filepath.Join(top, "cache", "one")
 			for range 2 { // no view yet, then with one
-				r, err := app.OpenReader(ctx, dir, cache)
+				r, err := app.OpenReader(ctx, dir, cache, "")
 				if err != nil {
 					t.Fatal(err)
 				}
 				if r.CycleOn() == c.cycleOff {
 					t.Fatalf("the cycle on: %v", r.CycleOn())
 				}
-				got := read(r.CycleOn(), func() (app.WorkGroups, error) { return r.Work(ctx, "", true) },
-					func() (any, error) { return r.Status(ctx, "", now) })
+				got := read(r.CycleOn(), func() (app.WorkGroups, error) { return r.Work(ctx) },
+					func() (any, error) { return r.Status(ctx, now) })
 				if err := r.Close(); err != nil {
 					t.Fatal(err)
 				}

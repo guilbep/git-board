@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -14,10 +16,14 @@ import (
 	"time"
 
 	"github.com/guilbep/git-board/conf"
+	"github.com/guilbep/git-board/domain/cycle"
 	"github.com/guilbep/git-board/domain/issues"
+	"github.com/guilbep/git-board/domain/people"
 	"github.com/guilbep/git-board/kernel"
 	"github.com/guilbep/git-board/store"
 	"github.com/guilbep/git-board/store/git"
+	"github.com/guilbep/git-board/store/md"
+	"github.com/guilbep/git-board/tools/branches"
 )
 
 // Reading a board without writing (docs/plans/257-home.md, decisions 3 and
@@ -27,7 +33,10 @@ import (
 
 // Reader is a board opened to be read. It has no way to write: the board
 // itself stays in here, and refuses too.
-type Reader struct{ b *Board }
+type Reader struct {
+	b  *Board
+	me issues.InboxMe // who reads: the zero one is no one
+}
 
 var (
 	// ErrReadOnly is a write to a board opened by OpenReader.
@@ -35,6 +44,9 @@ var (
 	// ErrNotHere is a board that can't be read from this computer's files
 	// alone: a PostgreSQL one, or a forge's without its copy.
 	ErrNotHere = errors.New("its board is not on this disk")
+	// ErrNoBoard is a repository with no issue and no person: git does not
+	// fetch a board with a clone.
+	ErrNoBoard = errors.New("no board here yet")
 )
 
 // sealed says SealGit ran.
@@ -53,10 +65,12 @@ var quietConfig = [][2]string{
 // SealGit makes every git that this process starts from now on read only
 // what is in the repository: no hook, no program its config names, no lock
 // it can do without, no protocol, so no network, a partial clone's missing
-// objects included. It is the process's environment: call it once, before
-// any board is opened. It answers the environment as it was, for a child
+// objects included. It is the process's environment: call it before any
+// board is opened; a second call changes nothing. It answers the environment as it was, for a child
 // that a person asked for.
-func SealGit() (before []string) {
+func SealGit() (before []string) { return sealGit() }
+
+var sealGit = sync.OnceValue(func() (before []string) {
 	before = os.Environ()
 	for _, k := range []string{
 		// a repository named for one command (git board run by an alias)
@@ -80,14 +94,15 @@ func SealGit() (before []string) {
 	}
 	sealed.Store(true)
 	return before
-}
+})
 
 // OpenReader opens the board of the repository at dir, a checkout or a
 // bare clone's git directory, to read it alone. What git-board would write
 // beside the board (the view) goes in cache, a folder of this repository's
-// own that only the user reads. GIT_BOARD_DATASTORE is ignored: it would
-// give every repository the same board.
-func OpenReader(ctx context.Context, dir, cache string) (*Reader, error) {
+// own that only the user reads. The reader is the person that the clone's
+// board.me names, else who has the login me. GIT_BOARD_DATASTORE is
+// ignored: it would give every repository the same board.
+func OpenReader(ctx context.Context, dir, cache, me string) (*Reader, error) {
 	if !sealed.Load() {
 		return nil, errors.New("OpenReader before SealGit")
 	}
@@ -96,6 +111,8 @@ func OpenReader(ctx context.Context, dir, cache string) (*Reader, error) {
 	if _, err := gitRun(ctx, dir, "rev-parse", "--git-dir"); err != nil {
 		return nil, fatal(err)
 	}
+	// before anything is kept there: the rest makes what is missing with
+	// rights for others
 	if err := os.MkdirAll(cache, 0o700); err != nil {
 		return nil, err
 	}
@@ -103,23 +120,172 @@ func OpenReader(ctx context.Context, dir, cache string) (*Reader, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Reader{b}, nil
+	r := &Reader{b: b}
+	if err := r.as(ctx, me); err != nil {
+		b.Close()
+		return nil, err
+	}
+	return r, nil
+}
+
+// as finds who reads.
+func (r *Reader) as(ctx context.Context, login string) error {
+	b := r.b
+	m, err := b.viewer(ctx, "")
+	if err == nil {
+		r.me = m
+		return nil
+	}
+	if !errors.Is(err, people.ErrNoMe) && !errors.Is(err, ErrNoLogin) {
+		return err
+	}
+	b.Issues.Me, b.People.Me, r.me.Login = "", "", login
+	if login == "" {
+		return nil
+	}
+	dir, err := people.Read(ctx, b.Kernel, b.Issues.Avatars)
+	if err != nil {
+		return err
+	}
+	for _, id := range slices.Sorted(maps.Keys(dir.ByID)) {
+		if slices.ContainsFunc(dir.ByID[id].Accounts, func(a people.Account) bool { return strings.EqualFold(a.Login, login) }) {
+			id = dir.First(id)
+			b.Issues.Me, b.People.Me, r.me.ID = id, id, string(id)
+			return nil
+		}
+	}
+	return nil
 }
 
 // Close lets the board go.
 func (r *Reader) Close() error { return r.b.Close() }
 
+// Anonymous says that no one reads: the clone has no board.me, and no
+// login was given.
+func (r *Reader) Anonymous() bool { return r.me == issues.InboxMe{} }
+
 // CycleOn says the board's cycle is on: Work answers.
 func (r *Reader) CycleOn() bool { return r.b.CycleOn() }
 
-// Work is Board.Work.
-func (r *Reader) Work(ctx context.Context, me string, team bool) (WorkGroups, error) {
-	return r.b.Work(ctx, me, team)
+// Work is every open issue's step but the finished ones: what waits for
+// the reader or for anyone, and what waits for others.
+func (r *Reader) Work(ctx context.Context) (WorkGroups, error) {
+	if !r.CycleOn() {
+		return WorkGroups{}, ErrCycleOff
+	}
+	return r.b.workOf(r.b.Kernel.Snapshot(ctx), r.me, true)
 }
 
-// Status is what the person's board.me names has to do, the cycle off.
-func (r *Reader) Status(ctx context.Context, me string, now time.Time) (issues.StatusReport, error) {
-	return r.b.Issues.Status(ctx, me, false, now)
+// Status is what the reader has to do, the cycle off: the open issues
+// assigned to them, and their inbox. A reader who is no person of the
+// board has no inbox.
+func (r *Reader) Status(ctx context.Context, now time.Time) (issues.StatusReport, error) {
+	switch {
+	case r.Anonymous():
+		return issues.StatusReport{}, nil
+	case r.me.ID != "":
+		return r.b.Issues.Status(ctx, r.me.Login, false, now)
+	}
+	mine, err := r.b.Issues.List(ctx, issues.ListReq{Filter: "assignee:@me is:open", Me: r.me.Login, Today: now})
+	return issues.StatusReport{Me: r.me, Assigned: mine}, err
+}
+
+// Issues are all the board's.
+func (r *Reader) Issues(ctx context.Context) ([]issues.Issue, error) {
+	return r.b.Issues.List(ctx, issues.ListReq{Me: r.me.Login})
+}
+
+// Addresses are the full addresses of those issues that have one, by id.
+func (r *Reader) Addresses(ctx context.Context, list []issues.Issue) map[string]string {
+	out := map[string]string{}
+	for _, th := range r.b.Issues.WithAddress(ctx, list, "") {
+		out[th.ID] = th.Address
+	}
+	return out
+}
+
+// OfBranch is the issue of list that a branch's name names, an open one
+// first.
+func OfBranch(list []issues.Issue, branch string) (issues.Issue, bool) {
+	var closed *issues.Issue
+	for i := range list {
+		if !branches.Names(branch, list[i]) {
+			continue
+		}
+		if list[i].Status == "open" {
+			return list[i], true
+		}
+		if closed == nil {
+			closed = &list[i]
+		}
+	}
+	if closed == nil {
+		return issues.Issue{}, false
+	}
+	return *closed, true
+}
+
+// Files are the folders that keep the board outside the git directory of
+// the clone, whose files change with it: a Markdown board's.
+func (r *Reader) Files() []string {
+	if ro, ok := r.b.Kernel.Store().(readOnly); ok {
+		if m, ok := ro.Datastore.(*md.Store); ok {
+			return []string{filepath.Join(m.Dir(), md.Board)}
+		}
+	}
+	return nil
+}
+
+// Tip is the last commit of a checkout.
+type Tip struct {
+	SHA     string    `json:"sha"`
+	Subject string    `json:"subject"`
+	At      time.Time `json:"at"`
+	Agent   string    `json:"-"` // its Agent: line's role
+}
+
+// Tips are the commits that heads name in the repository at dir, by head:
+// a branch, else a commit. One git for the branches of all its checkouts.
+// A branch without a commit has none.
+func Tips(ctx context.Context, dir string, branches, commits []string) (map[string]Tip, error) {
+	out := map[string]Tip{}
+	const agent = "trailers:key=Agent,valueonly,separator=%x2C"
+	read := func(text string) {
+		for line := range strings.Lines(text) {
+			f := strings.SplitN(strings.TrimSuffix(line, "\n"), "\x1f", 5)
+			if len(f) != 5 {
+				continue
+			}
+			at, _ := time.Parse(time.RFC3339, f[2])
+			t := Tip{SHA: f[1], At: at, Agent: f[3], Subject: f[4]}
+			if a := cycle.ParseAgent(t.Agent); a != nil {
+				t.Agent = a.Role
+			} else {
+				t.Agent = ""
+			}
+			out[strings.TrimPrefix(f[0], "refs/heads/")] = t
+		}
+	}
+	if len(branches) > 0 {
+		args := []string{"for-each-ref", "--format=%(refname)%1f%(objectname)%1f%(committerdate:iso-strict)%1f%(contents:" + agent + ")%1f%(subject)"}
+		for _, b := range branches {
+			args = append(args, "refs/heads/"+b)
+		}
+		text, err := gitRun(ctx, dir, args...)
+		if err != nil {
+			return nil, fatal(err)
+		}
+		read(text)
+	}
+	if len(commits) > 0 {
+		args := append([]string{"log", "--no-walk", "--format=%H%x1f%H%x1f%cI%x1f%(" + agent + ")%x1f%s", "--end-of-options"}, commits...)
+		text, err := gitRun(ctx, dir, append(args, "--")...)
+		if err != nil {
+			return nil, fatal(err)
+		}
+		read(text)
+	}
+	return out, nil
 }
 
 // readerGit is the git store of a Reader's dir, and its settings' file. A

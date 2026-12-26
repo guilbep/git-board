@@ -125,6 +125,14 @@ func Open(ctx context.Context, dir string, o Options) (*Board, error) {
 	}
 	mine := ds.Folder() // the clone's: the inbox, the security findings
 	if o.cache != "" {
+		heads, err := ds.Heads(ctx, issues.Kind.Name(), people.Kind.Name())
+		if err == nil && len(heads) == 0 {
+			err = ErrNoBoard
+		}
+		if err != nil {
+			ds.Close()
+			return nil, err
+		}
 		ds = readOnly{ds, o.cache}
 	}
 	if o.Warm && ds == store.Datastore(g) {

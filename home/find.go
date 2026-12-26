@@ -38,6 +38,7 @@ type Worktree struct {
 	Dir    string // its real path
 	Main   bool
 	Branch string // "" for a detached HEAD
+	Head   string // a detached HEAD's commit
 }
 
 // Found is what a walk found.
@@ -158,7 +159,7 @@ func clone(common string, places []place, path func(string) string) Repo {
 		main = filepath.Dir(common)
 	}
 	if main != "" && !bare(common) {
-		r.Worktrees = append(r.Worktrees, Worktree{Dir: main, Main: true, Branch: branchAt(common)})
+		r.Worktrees = append(r.Worktrees, Worktree{Dir: main, Main: true}.at(common))
 	}
 	links, _ := os.ReadDir(filepath.Join(common, "worktrees")) // none is no error
 	for _, l := range links {
@@ -177,7 +178,7 @@ func clone(common string, places []place, path func(string) string) Repo {
 		if _, err := os.Stat(filepath.Join(dir, ".git")); err != nil {
 			continue
 		}
-		r.Worktrees = append(r.Worktrees, Worktree{Dir: dir, Branch: branchAt(admin)})
+		r.Worktrees = append(r.Worktrees, Worktree{Dir: dir}.at(admin))
 	}
 	r.Dir = common
 	if len(r.Worktrees) > 0 {
@@ -275,14 +276,15 @@ func bare(common string) bool {
 	return false
 }
 
-// branchAt is the branch that a git directory's HEAD names.
-func branchAt(gitDir string) string {
+// at is the worktree at what its git directory's HEAD names.
+func (w Worktree) at(gitDir string) Worktree {
 	head, _ := readSmall(filepath.Join(gitDir, "HEAD"))
-	name, _ := strings.CutPrefix(head, "ref: refs/heads/")
-	if name == head {
-		return ""
+	if name, ok := strings.CutPrefix(head, "ref: refs/heads/"); ok {
+		w.Branch = name
+	} else {
+		w.Head = head
 	}
-	return name
+	return w
 }
 
 // readSmall is a small plain file's text, trimmed. A copied repository may
