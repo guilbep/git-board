@@ -2,8 +2,8 @@
 # machine: `make ci` (the web app's checks and build, then Go build, vet,
 # the short tests, gofmt) and, in the e2e job beside it, `make web-e2e`
 # (the short set of browser tests, Playwright's Chromium kept in a cache).
-# A push to main runs every check: `make ci-full`, `make web-e2e-full`,
-# and `make race` in a job of its own (the nightly perf.yml runs it too).
+# A push to main runs every check: `make ci-full` and `make web-e2e-full`.
+# The race detector runs at night (perf.yml), and opens an issue when it fails.
 # On a pull request, each job first reads the proofs (refs/notes/ci/*,
 # docs/guide/configuration.md, On GitHub): when `git board verify` finds
 # the job's suite (ci, e2e) proven at the commit, against the base
@@ -68,40 +68,14 @@ jobs:
           git config --global user.name ci
           git config --global user.email ci@example.com
 
-      # The Makefile's budget is a 14-core laptop's. The runner's time is
-      # not measured yet: a wide budget here, a runner's noise is no failure.
+      # The Makefile's budgets are a 14-core laptop's: wider ones here. They
+      # only warn.
       - if: steps.proof.outputs.proven != 'true'
         env:
           GO_TEST_BUDGET: 900
           GO_SHORT_BUDGET: 120
         # a pull request: the short run. A push to main: every check.
         run: make ${{ github.event_name == 'push' && 'ci-full' || 'ci' }}
-
-  # The same tests with the race detector, on a push to main alone: a data
-  # race is seen minutes after a merge, and a pull request does not wait
-  # for it. The nightly race job (perf.yml) stays.
-  race:
-    if: github.event_name == 'push'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version-file: go.mod
-
-      - name: Git identity for the tests' throwaway repositories
-        run: |
-          git config --global user.name ci
-          git config --global user.email ci@example.com
-
-      - run: make web-build race
 
   # The browser tests (web/e2e): web/e2e/serve.mjs builds the web app and
   # the binary itself, and serves throwaway boards, so this job needs Go and Node, and the headless

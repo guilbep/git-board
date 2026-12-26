@@ -64,7 +64,7 @@ make perf    # the timed budgets on 5,000 and 20,000 issues (testdata/perf/budge
 make agents  # build and test contrib/board-agents, its own module
 make ci      # the short run, about 20 s: the web app's checks and build, then build, vet, the short Go tests, gofmt. CI runs it on a pull request
 make ci-full # every check, about 2 min: the slow Go tests and compat too. CI runs it on each push to main
-make race    # the Go tests with the race detector: CI runs it on each push to main and at night, not in make ci
+make race    # the Go tests with the race detector: CI runs it at night, not in make ci
 make install # the web app built, then go install the git-board binary
 make install-latest # the latest release's binary instead, web app inside
 make dist    # a release's archives, in dist/
@@ -85,12 +85,20 @@ A Go test that takes over half a second starts with
 `if testing.Short() { t.Skip("slow: make ci-full runs it") }`. A browser
 spec file that takes over 5 seconds is in the list `slow` of
 `web/playwright.config.ts`. If `go test -short ./...` takes over
-`GO_SHORT_BUDGET` seconds (the Makefile), `make ci` fails: mark the slow
-test. `make ci-full` has `GO_TEST_BUDGET`. No run has the race detector. When a
+`GO_SHORT_BUDGET` seconds (the Makefile), `make ci` says so and does not
+fail: a busy machine is no bug. `make ci-full` has `GO_TEST_BUDGET`. When a
 change makes the tests slower, find the cause first: run
-`go test -json ./...` and read the time of each package. A new test waits
-on a condition, not on a fixed `time.Sleep`. Run `make race` after a change
-to concurrent code: the nightly job runs it too.
+`go test -json ./...` and read the time of each package. Run `make race`
+after a change to concurrent code: the nightly job runs it too.
+
+A test must give the same answer on a slow machine:
+- It waits on a condition, not on a fixed `time.Sleep`.
+- It counts the work (requests, allocations, calls), not the seconds.
+- Before you add one, look for a test that would already fail for the same
+  bug: add a case there.
+
+`make` uses the Go version of `go.mod`, as CI does. The first run downloads
+it. Without a network, `GOTOOLCHAIN=local make ci` uses the one you have.
 
 A page's regression gets an e2e test in `web/e2e/` (we favor them over unit
 tests for what the browser shows). `web/e2e/serve.mjs` builds the web app and

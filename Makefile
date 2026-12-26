@@ -1,4 +1,11 @@
-.PHONY: help build test test-short test-budget ci-full web-e2e-full race flow test-pg perf perf-web obs-up obs-down web-e2e lint fmt vet licences ci compat dogfood golden agents install install-latest web-dev web-check web-lint web-build dist docs docs-serve clean
+.PHONY: help build test test-short test-budget ci-full web-e2e-full race flow test-pg perf perf-web obs-up obs-down web-e2e lint fmt fmt-check vet licences ci compat dogfood golden agents install install-latest web-dev web-check web-lint web-build dist docs docs-serve clean
+
+# The Go of go.mod, as on CI: a newer one formats and words a few things
+# differently, so a check could pass here and fail there. An exported
+# GOTOOLCHAIN wins: GOTOOLCHAIN=local uses this machine's Go.
+GOTOOLCHAIN ?= go$(shell sed -n 's/^go //p' go.mod)
+export GOTOOLCHAIN
+GOFMT = "$$(go env GOROOT)/bin/gofmt"
 
 # The public targets, each with its ## line: a bare make prints them.
 help: ## List the make targets
@@ -12,23 +19,23 @@ test: ## Run the Go tests
 
 # The Go tests in two sets. A test that takes over half a second starts
 # with `if testing.Short() { t.Skip(...) }`: make ci skips it, make
-# ci-full runs it. Both runs are timed and fail over their budget, so a
-# slower suite is seen the day it grows (a cached run takes less).
+# ci-full runs it. Both runs are timed, and say so over their budget. They
+# do not fail for it: a busy machine is no bug.
 GO_SHORT_BUDGET ?= 30
-test-short: ## Run the short Go tests, failing over GO_SHORT_BUDGET seconds (make ci's)
+test-short: ## Run the short Go tests, and say when they take over GO_SHORT_BUDGET seconds (make ci's)
 	@start=$$(date +%s); go test -short ./... || exit 1; took=$$(( $$(date +%s) - start )); \
 	echo "go test -short ./...: $${took} s, budget $(GO_SHORT_BUDGET) s"; \
-	test $$took -le $(GO_SHORT_BUDGET) || { echo "go test -short ./... took $${took} s, over its budget of $(GO_SHORT_BUDGET) s: mark the slow test (go test -short -json), it then runs in make ci-full"; exit 1; }
+	test $$took -le $(GO_SHORT_BUDGET) || echo "warning: over the budget. If the machine was not busy, find the slow test (go test -short -json) and make it cheaper"
 
 GO_TEST_BUDGET ?= 180
-test-budget: ## Run all the Go tests, failing over GO_TEST_BUDGET seconds (make ci-full's)
+test-budget: ## Run all the Go tests, and say when they take over GO_TEST_BUDGET seconds (make ci-full's)
 	@start=$$(date +%s); go test ./... || exit 1; took=$$(( $$(date +%s) - start )); \
 	echo "go test ./...: $${took} s, budget $(GO_TEST_BUDGET) s"; \
-	test $$took -le $(GO_TEST_BUDGET) || { echo "go test ./... took $${took} s, over its budget of $(GO_TEST_BUDGET) s: find the slow package (go test -json), or raise GO_TEST_BUDGET with a reason"; exit 1; }
+	test $$took -le $(GO_TEST_BUDGET) || echo "warning: over the budget. If the machine was not busy, find the slow package (go test -json) and make it cheaper"
 
 # The race detector makes the run 2 to 3 times slower: CI's nightly
 # (.github/workflows/perf.yml) runs it, make ci does not.
-race: ## Run the Go tests with the race detector (CI runs it on main and at night)
+race: ## Run the Go tests with the race detector (CI runs it at night)
 	go test -race ./...
 
 test-pg: ## Run the PostgreSQL tests: the datastore, the view and the golden board on it (needs GIT_BOARD_TEST_POSTGRES)
@@ -39,7 +46,10 @@ vet: ## Run go vet
 	go vet ./...
 
 fmt: ## List the files gofmt would change
-	gofmt -l .
+	@$(GOFMT) -l .
+
+fmt-check: ## Fail when gofmt would change a file
+	@out=$$($(GOFMT) -l .); test -z "$$out" || { echo "gofmt needs to be run on:"; echo "$$out"; exit 1; }
 
 lint: vet fmt ## vet, then fmt
 
@@ -55,11 +65,9 @@ licences: ## Check every licence, Go modules and the web app's packages
 # Go build, vet, the short tests and gofmt. make ci-full adds the slow
 # tests and the contract with v1: CI runs it on each push to main
 # (.github/workflows/ci.yml), and a release waits for it.
-ci: web-check web-build build vet test-short proved ## The short run, about 20 s: before a commit and on a pull request
-	@test -z "$$(gofmt -l .)" || (echo "gofmt needs to be run on:"; gofmt -l .; exit 1)
+ci: fmt-check web-check web-build build vet test-short proved ## The short run, about 20 s: before a commit and on a pull request
 
-ci-full: web-check web-build build vet test-budget compat proved ## Every check, the slow tests too: CI on main, and before a release
-	@test -z "$$(gofmt -l .)" || (echo "gofmt needs to be run on:"; gofmt -l .; exit 1)
+ci-full: fmt-check web-check web-build build vet test-budget compat proved ## Every check, the slow tests too: CI on main, and before a release
 
 # git-board-agents (contrib/board-agents): v1's agents and wtx, out of the
 # binary (ADR 0021). A module of its own, so ./... above never reaches it,
