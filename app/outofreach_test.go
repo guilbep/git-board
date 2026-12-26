@@ -221,6 +221,17 @@ func TestAForgeOutOfReachAndAConflict(t *testing.T) {
 		came(b, "a sync that stopped after its pull", 1)
 	}
 	f.Before(nil)
+	// another forge's pull that breaks each time is not this one's
+	second := &away{Forge: fake.New("github.com/o/second"), cut: "1"}
+	second.Add(forge.Issue{Title: "there", Author: forge.Account{ID: "9", Login: "bob"}})
+	one := run.Forges
+	run.Forges = append(one[:1:1], NamedForge{Name: "second", Kind: "github", Project: "o/second", Forge: second})
+	for _, v := range []string{"three", "four"} {
+		f.Edit("1", func(fi *forge.Issue) { fi.Body += v })
+		stopped()
+		came(b, "a sync that stopped in the other forge's pull", 1)
+	}
+	run.Forges = one
 	sync(false)
 	f.Edit("1", func(fi *forge.Issue) { fi.Body, fi.Title, fi.Changed["title"] = "B2", "last", 1<<41 })
 	sync(false)
