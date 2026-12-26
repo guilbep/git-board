@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/guilbep/git-board/domain/issues"
 	"github.com/guilbep/git-board/forge"
@@ -20,14 +21,18 @@ var (
 	anIssue   = regexp.MustCompile(issueRef)
 	endGroups = regexp.MustCompile(`(?:\s*\(` + issueRefs + `\))+$`)
 	refsLine  = regexp.MustCompile(`^(?i:refs?|references|close[sd]?|fix(?:es|ed)?|resolve[sd]?|implements)(?i::\s*|\s+)` + issueRefs + `\.?$`)
+	revert    = regexp.MustCompile(`^This reverts commit ([0-9a-f]{40,64})\b`)
 	breaks    = regexp.MustCompile(`^BREAKING[ -]CHANGE:\s*`)
 )
 
 // message is what one commit's message says.
 type message struct {
 	refs  []string // #222, GB-12
-	what  string   // its BREAKING CHANGE text, on one line
+	what  string   // its BREAKING CHANGE texts, on one line
 	title string   // a merge's first line after its subject, "" for none
+	// undoes are the commits it reverts, as git writes it: a whole hash
+	undoes []string
+	undone bool // a later commit of the range reverts it, and none that one
 }
 
 func readMessage(text string, merge bool) message {
@@ -54,42 +59,116 @@ func readMessage(text string, merge bool) message {
 			name(endGroups.FindString(l))
 		}
 		switch at := breaks.FindString(l); {
-		case at != "" && m.what == "":
-			in, m.what = true, l[len(at):]
+		case at != "":
+			in, m.what = true, m.what+" "+l[len(at):]
 		case l == "" || refsLine.MatchString(l) || trailer.MatchString(l):
 			in = false
 		case in:
-			m.what = strings.TrimSpace(m.what + " " + l)
+			m.what += " " + l
 		}
 		if refsLine.MatchString(l) {
 			name(l)
 		}
+		if g := revert.FindStringSubmatch(l); g != nil {
+			m.undoes = append(m.undoes, g[1])
+		}
 	}
+	m.what, m.title = oneLine(m.what), oneLine(m.title)
 	return m
 }
 
 var trailer = regexp.MustCompile(`^[A-Z][A-Za-z]*(?:-[A-Za-z]+)*: \S`)
 
-// messages are what the commits of each merge of ms say, the merge itself
-// first: ms are the first-parent merges on to since from ("": all), oldest
-// first. A commit is of the merge that brought it on to the trunk.
-func messages(ctx context.Context, dir, from, to string, ms []Merge) (map[string][]message, error) {
+// oneLine is a commit's text on one line, without what could move a
+// terminal's cursor or turn the text around.
+func oneLine(s string) string {
+	return strings.Join(strings.Fields(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) && !unicode.IsSpace(r) || unicode.Is(unicode.Bidi_Control, r) {
+			return -1
+		}
+		return r
+	}, s)), " ")
+}
+
+var (
+	ticks   = regexp.MustCompile("`+")
+	mention = regexp.MustCompile(`(^|[^A-Za-z0-9])(@\w[\w.-]*(?:/\w[\w.-]*)*\w|@\w)`)
+	acts    = strings.NewReplacer(`\`, `\\`, "<", `\<`, "[", `\[`, "`", "\\`")
+)
+
+// inert is a commit's text as Markdown for the notes, which are published:
+// it is anyone's who can commit, so it calls nobody, and its HTML and links
+// are text. What it has in backquotes stays so, and a mention goes there.
+func inert(s string) string {
+	var b strings.Builder
+	plain := func(s string) {
+		for s != "" {
+			at := mention.FindStringSubmatchIndex(s)
+			if at == nil {
+				b.WriteString(acts.Replace(s))
+				return
+			}
+			b.WriteString(acts.Replace(s[:at[4]]) + "`" + s[at[4]:at[5]] + "`")
+			s = s[at[5]:]
+		}
+	}
+	for {
+		// a code span ends at as many backquotes as began it
+		from := 0
+		var span []int
+		for span == nil {
+			open := ticks.FindStringIndex(s[from:])
+			if open == nil {
+				plain(s)
+				return b.String()
+			}
+			open[0], open[1] = open[0]+from, open[1]+from
+			for _, end := range ticks.FindAllStringIndex(s[open[1]:], -1) {
+				if end[1]-end[0] == open[1]-open[0] {
+					span = []int{open[0], open[1] + end[1]}
+					break
+				}
+			}
+			from = open[1]
+		}
+		plain(s[:span[0]])
+		b.WriteString(s[span[0]:span[1]])
+		s = s[span[1]:]
+	}
+}
+
+// brought is what the commits of a release say.
+type brought struct {
+	of     map[string][]message // of each merge, by its commit: the merge itself first
+	direct int                  // the commits made on the trunk without a merge, less the reverts
+}
+
+// messages are what the commits on to since from ("": all) say: ms are the
+// first-parent merges among them, oldest first. A commit is of the merge
+// that brought it on to the trunk. One that a later commit reverts is said
+// undone, a merge with all it brought; so is a merge whose one commit is.
+func messages(ctx context.Context, dir, from, to string, ms []Merge) (brought, error) {
+	out := brought{of: map[string][]message{}}
 	revs := []string{"log", "--topo-order", "--format=%H%x00%P%x00%B%x00%x01", to}
 	if from != "" {
 		revs = append(revs, "^"+from)
 	}
-	out, err := Git(ctx, dir, append(revs, "--")...)
+	text, err := Git(ctx, dir, append(revs, "--")...)
 	if err != nil {
-		return nil, err
+		return out, err
 	}
 	type commit struct {
 		parents []string
-		text    string
+		says    message
+		holds   []string // a merge's: what it brought, newest first
 	}
-	all := map[string]commit{}
-	for rec := range strings.SplitSeq(out, "\x00\x01") {
+	all := map[string]*commit{}
+	var order []string // newest first
+	for rec := range strings.SplitSeq(text, "\x00\x01") {
 		if f := strings.SplitN(strings.TrimLeft(rec, "\n"), "\x00", 3); len(f) == 3 {
-			all[f[0]] = commit{strings.Fields(f[1]), f[2]}
+			parents := strings.Fields(f[1])
+			all[f[0]] = &commit{parents: parents, says: readMessage(f[2], len(parents) > 1)}
+			order = append(order, f[0])
 		}
 	}
 	// the trunk itself is no merge's: oldest merge first, what is reached
@@ -97,36 +176,66 @@ func messages(ctx context.Context, dir, from, to string, ms []Merge) (map[string
 	taken := map[string]bool{}
 	head, err := Git(ctx, dir, "rev-parse", "--verify", to+"^{commit}")
 	if err != nil {
-		return nil, err
+		return out, err
 	}
-	for c, ok := all[head]; ok; c, ok = all[head] {
-		if taken[head] = true; len(c.parents) == 0 {
+	for c := all[head]; c != nil; c = all[head] {
+		taken[head] = true
+		if len(c.parents) < 2 && len(c.says.undoes) == 0 {
+			out.direct++
+		}
+		if len(c.parents) == 0 {
 			break
 		}
 		head = c.parents[0]
 	}
-	of := map[string][]message{}
+	alone := map[string]string{} // a merge's one commit -> the merge
 	for _, m := range ms {
-		c, ok := all[m.Commit]
-		if !ok || len(c.parents) == 0 {
+		c := all[m.Commit]
+		if c == nil || len(c.parents) == 0 {
 			continue
 		}
-		of[m.Commit] = append(of[m.Commit], readMessage(c.text, true))
-		var came []message
 		todo := slices.Clone(c.parents[1:])
 		for len(todo) > 0 {
 			id := todo[len(todo)-1]
 			todo = todo[:len(todo)-1]
-			if c, ok := all[id]; ok && !taken[id] {
+			if x := all[id]; x != nil && !taken[id] {
 				taken[id] = true
-				came = append(came, readMessage(c.text, len(c.parents) > 1))
-				todo = append(todo, c.parents...)
+				c.holds = append(c.holds, id)
+				todo = append(todo, x.parents...)
 			}
 		}
-		slices.Reverse(came) // the oldest first
-		of[m.Commit] = append(of[m.Commit], came...)
+		if len(c.holds) == 1 {
+			alone[c.holds[0]] = m.Commit
+		}
 	}
-	return of, nil
+	// the newest first: a revert that is reverted itself undoes nothing
+	for _, id := range order {
+		c := all[id]
+		if c.says.undone {
+			continue
+		}
+		for _, was := range c.says.undoes {
+			if m := alone[was]; m != "" {
+				was = m
+			}
+			if x := all[was]; x != nil {
+				x.says.undone = true
+				for _, h := range x.holds {
+					all[h].says.undone = true
+				}
+			}
+		}
+	}
+	for _, m := range ms {
+		if c := all[m.Commit]; c != nil {
+			says := []message{c.says}
+			for _, h := range slices.Backward(c.holds) {
+				says = append(says, all[h].says)
+			}
+			out.of[m.Commit] = says
+		}
+	}
+	return out, nil
 }
 
 // refersTo says how a commit's "#222" names an issue: it is a number of the

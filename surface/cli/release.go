@@ -143,7 +143,11 @@ on a forge's page, or a cut that stopped halfway, is finished this way.
 
 --dry-run prints what the cut would make, as the page's dialog shows it: the
 tag, the issues it carries, the merges that name none, the checks and the
-notes. It writes nothing.`,
+notes. It also says what the version or the notes do not count: a change that
+a commit calls breaking and no label does, what was reverted, and the commits
+made on the trunk without a merge. It tags nothing and pushes nothing. It
+fetches first, so tags and release records can come in; --offline fetches
+nothing.`,
 		Example: `  git-board release cut
   git-board release cut --dry-run
   git-board release cut --final
@@ -214,7 +218,7 @@ notes. It writes nothing.`,
 	f.BoolVar(&hotfix, "hotfix", false, "may leave the line the last environment runs")
 	f.StringVar(&commit, "commit", "", "the commit to cut (default: what the followed environment runs)")
 	f.BoolVar(&noDeploy, "no-deploy", false, "tag and build, but deploy nowhere")
-	f.BoolVar(&dryRun, "dry-run", false, "print what it would make, and write nothing")
+	f.BoolVar(&dryRun, "dry-run", false, "print what it would make, after a fetch: it tags and pushes nothing")
 	f.StringVar(&notesFile, "notes-file", "", "release notes from this file (default: drafted from the issues)")
 	f.BoolVar(&offline, "offline", false, "no network: tag locally, pushed and built by the next online cut, promote, rollback or deploy")
 	return cmd
@@ -247,6 +251,28 @@ func printDraft(out io.Writer, d ship.Draft) {
 		for _, m := range d.Nameless {
 			fmt.Fprintf(out, "  %s  %s\n", short(m.Commit), cmp.Or(m.Title, m.Subject))
 		}
+	}
+	if len(d.Unlabelled) > 0 {
+		fmt.Fprintln(out, "\nbreaking, but its issue has no `breaking` label, so the version does not count it")
+		for _, u := range d.Unlabelled {
+			of := ""
+			if u.Number != "" {
+				of = u.Number + " " + u.Title + ": "
+			}
+			fmt.Fprintf(out, "  %s  %s%s\n", short(u.Merge), of, u.Text)
+		}
+	}
+	if len(d.Reverted) > 0 {
+		fmt.Fprintln(out, "\nreverted since, so not in the notes")
+		for _, is := range d.Reverted {
+			fmt.Fprintf(out, "  %s  %s %s\n", short(is.Merge), is.Number, is.Title)
+		}
+	}
+	switch {
+	case d.Direct == 1:
+		fmt.Fprintln(out, "\n1 commit made on the trunk without a merge (a squash, say) is not read: look at it, and add to the notes what they miss")
+	case d.Direct > 1:
+		fmt.Fprintf(out, "\n%d commits made on the trunk without a merge (a squash, say) are not read: look at them, and add to the notes what they miss\n", d.Direct)
 	}
 	if len(d.Checks) > 0 {
 		fmt.Fprintln(out, "\nchecks")

@@ -383,7 +383,7 @@ A new entity type defined in git-board on git-bug's `entity/dag` (see
   "merged" (`internal/branches`, `Issue.BareNumber`/`HasNumber` in
   `internal/gitbugio`). They are grouped by
   `kind`, after a line for each breaking change. Since #254 the commits of a
-  merge and its message name issues too (`tools/ship/named.go`). They are
+  merge and its message name issues too (`tools/ship/named.go`), and what was reverted since names none. They are
   editable, and an agent can rewrite them, as the 1.4.19 notes
   were.
 - **Attributed**: each operation carries its git-bug author. No signing in

@@ -143,12 +143,22 @@ func TestCutDryRun(t *testing.T) {
 	both(t, fx, "prod", releases.Deployed{Commit: c, Version: "v1.0.0"})
 	id := shiptest.Issue(t, r.B, 12, "A flag goes", "breaking")
 	fx.Merge(t, "fix/"+id[:7]+"-x", "")
+	shiptest.Issue(t, r.B, 13, "Plain")
+	shiptest.Issue(t, r.B, 14, "Undone")
+	b := fx.MergeOf(t, "claude/b", "Merge branch 'b'", "y (#13)\n\nBREAKING CHANGE: ask first")
+	u := fx.MergeOf(t, "claude/u", "Merge branch 'u'", "z (#14)")
+	fx.Commit(t, "Revert \"Merge branch 'u'\"\n\nThis reverts commit "+u+", reversing\nchanges made to "+b+".")
+	fx.Commit(t, "squashed (#12)")
 	m := fx.MergeOf(t, "claude/x", "Merge pull request #8 from org/claude/x\n\nA title", "x")
 	both(t, fx, "dev", releases.Deployed{Commit: m, Version: "1.0.1-dev.1.g" + m[:7]})
 	tags := shiptest.Git(t, fx.App, "tag", "-l")
 	out := runOK(t, "release", "cut", "--dry-run")
 	for _, want := range []string{"v2.0.0-rc.1 on " + m[:7] + ", since v1.0.0\n", "A flag goes  breaking  still open\n",
-		"merges that name no issue\n  " + m[:7] + "  A title\n", "\n### Breaking changes\n"} {
+		"merges that name no issue\n  " + m[:7] + "  A title\n",
+		"\nbreaking, but its issue has no `breaking` label, so the version does not count it\n  " + b[:7] + "  #13 Plain: ask first\n",
+		"\nreverted since, so not in the notes\n  " + u[:7] + "  #14 Undone\n",
+		"\n1 commit made on the trunk without a merge (a squash, say) is not read: look at it, and add to the notes what they miss\n",
+		"\n### Breaking changes\n"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in\n%s", want, out)
 		}

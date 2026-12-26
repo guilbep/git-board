@@ -35,11 +35,13 @@ var PushCheckTimeout = 20 * time.Second
 // CanPush asks remote whether it takes a push from this clone: a dry run
 // of a tag's push, which opens the remote's receiving side and sends
 // nothing. A fork's upstream refuses there, before any tag is made
-// (GB-31). The error is the remote's own words.
+// (GB-31). The error is the remote's own words. The clone's pre-push hook
+// does not run for it: it can take minutes, or write. It runs for the push
+// of the tag.
 func CanPush(ctx context.Context, dir, remote string) error {
 	ctx, cancel := context.WithTimeout(ctx, PushCheckTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", "-C", dir, "push", "--dry-run", "--porcelain", remote, "HEAD:refs/tags/git-board-push-check")
+	cmd := exec.CommandContext(ctx, "git", "-C", dir, "push", "--dry-run", "--no-verify", "--porcelain", remote, "HEAD:refs/tags/git-board-push-check")
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
 	out, err := cmd.CombinedOutput()
 	if err == nil {

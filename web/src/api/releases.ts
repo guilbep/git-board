@@ -168,6 +168,9 @@ export interface Draft {
   tag: string; // what a cut would push
   issues: DraftIssue[];
   nameless: { commit: string; subject: string; title?: string }[]; // the merges that name no issue
+  unlabelled: { number: string; title: string; text: string; merge: string }[]; // breaking as a commit says, with no issue that has the label; number '' for none
+  reverted: DraftIssue[]; // named only by what was reverted since: not in the notes
+  direct: number; // commits on the trunk without a merge: not read
   notes: string;
   checks: { ok: boolean; text: string; detail: string }[];
 }
@@ -259,7 +262,7 @@ export function getDeployments(): Promise<Deployments> {
 
 export async function getDraft(final = false): Promise<Draft> {
   const d = await get<Draft>(tagPath('next'), { query: { final: final || undefined } });
-  return { ...d, undeployed: d.undeployed ?? [], issues: d.issues ?? [], nameless: d.nameless ?? [], checks: d.checks ?? [] };
+  return { ...d, undeployed: d.undeployed ?? [], issues: d.issues ?? [], nameless: d.nameless ?? [], unlabelled: d.unlabelled ?? [], reverted: d.reverted ?? [], direct: d.direct ?? 0, checks: d.checks ?? [] };
 }
 
 export async function getRelease(tag: string): Promise<ReleaseDetail> {

@@ -183,14 +183,22 @@ export function takenOf(version: string, final: boolean, rows: ReleaseRow[]): st
 }
 
 // draftGaps: what whoever cuts should look at in a draft: the issues that
-// are still open, and the merges that name none
+// are still open, the merges that name none, what is breaking without the
+// label, what was reverted, and how many commits are not read
 export function draftGaps(d: Draft): { says: string; items: string[] }[] {
   const open = d.issues.filter((i) => i.open).map((i) => `${i.number} ${i.title}`);
   const nameless = d.nameless.map((m) => `${sha7(m.commit)} ${m.title || m.subject}`);
-  return [
+  const gaps = [
     { says: `${plural(open.length, 'issue')} still open:`, items: open },
     { says: nameless.length === 1 ? '1 merge names no issue, so the notes leave it out:' : `${nameless.length} merges name no issue, so the notes leave them out:`, items: nameless },
+    { says: 'Breaking, but its issue has no `breaking` label, so the version does not count it:', items: (d.unlabelled ?? []).map((u) => `${sha7(u.merge)} ${u.number ? `${u.number} ${u.title}: ` : ''}${u.text}`) },
+    { says: 'Reverted since, so not in the notes:', items: (d.reverted ?? []).map((i) => `${sha7(i.merge)} ${i.number} ${i.title}`) },
   ].filter((g) => g.items.length);
+  if (d.direct) {
+    const one = d.direct === 1;
+    gaps.push({ says: `${plural(d.direct, 'commit')} made on the trunk without a merge (a squash, say) ${one ? 'is' : 'are'} not read: look at ${one ? 'it' : 'them'}, and add to the notes what they miss.`, items: [] });
+  }
+  return gaps;
 }
 
 const list = new Intl.ListFormat('en', { type: 'conjunction' });

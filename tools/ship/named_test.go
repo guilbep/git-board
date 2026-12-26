@@ -3,8 +3,13 @@ package ship
 import (
 	"context"
 	"os/exec"
+	"regexp"
 	"slices"
+	"strings"
 	"testing"
+
+	"github.com/yuin/goldmark"
+	ghtml "github.com/yuin/goldmark/renderer/html"
 
 	"github.com/guilbep/git-board/domain/issues"
 	"github.com/guilbep/git-board/domain/releases"
@@ -69,5 +74,33 @@ func TestARefersToTheForgesNumber(t *testing.T) {
 	}
 	if names = r.refersTo(context.Background(), []issues.Issue{own, second}); names("#12", own) || !names("#12", second) {
 		t.Error("with another forge alone")
+	}
+}
+
+// A commit's text in a published release: what would call someone, or be
+// HTML or a link, does nothing, and the rest reads as it was written.
+func TestInert(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string]string{
+		"add --yes in your scripts, e.g. `a <b> @c`": "add --yes in your scripts, e.g. `a <b> @c`",
+		"write to me@x.test; 2 > 1, a_b, x & y":      "write to me@x.test; 2 > 1, a_b, x & y",
+		"@bob and (@org/team)":                       "`@bob` and (`@org/team`)",
+		"use @scope/pkg.":                            "use `@scope/pkg`.",
+		"<b>x</b> [a](https://x.test) ![p](q)":       `\<b>x\</b> \[a](https://x.test) !\[p](q)`,
+		"a ` @bob":                                   "a \\` `@bob`",
+		`\<b> \` + "`@bob\\`":                        `\\\<b> \\` + "`@bob\\`",
+		"``a`@b`` `@c":                               "``a`@b`` \\``@c`",
+	} {
+		if got := inert(text); got != want {
+			t.Errorf("%q is %q, want %q", text, got, want)
+		}
+		var html strings.Builder
+		if err := goldmark.New(goldmark.WithRendererOptions(ghtml.WithUnsafe())).Convert([]byte("- x: "+inert(text)), &html); err != nil {
+			t.Fatal(err)
+		}
+		out := regexp.MustCompile(`(?s)<code>.*?</code>`).ReplaceAllString(html.String(), "")
+		if regexp.MustCompile(`<(b|a|img)\b|(^|[^a-z])@`).MatchString(out) {
+			t.Errorf("%q still acts: %s", text, html.String())
+		}
 	}
 }

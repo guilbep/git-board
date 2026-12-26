@@ -152,7 +152,15 @@ test('draftGaps: the issues still open, and the merges that name none', () => {
     { says: '1 issue still open:', items: ['#1 a'] },
     { says: '2 merges name no issue, so the notes leave them out:', items: ['0123456 A title', 'abcdef0 Merge y'] },
   ]);
-  assert.deepEqual(draftGaps({ ...d, issues: [], nameless: [] }), []);
+  const more = { issues: [], nameless: [], direct: 2,
+    unlabelled: [{ number: '#3', title: 'c', text: 'ask first', merge: '0123456789' }, { number: '', title: '', text: 'of none', merge: 'abcdef0123' }],
+    reverted: [{ number: '#4', title: 'd', kind: '', merge: '0123456789' }] } as unknown as Draft;
+  assert.deepEqual(draftGaps(more), [
+    { says: 'Breaking, but its issue has no `breaking` label, so the version does not count it:', items: ['0123456 #3 c: ask first', 'abcdef0 of none'] },
+    { says: 'Reverted since, so not in the notes:', items: ['0123456 #4 d'] },
+    { says: '2 commits made on the trunk without a merge (a squash, say) are not read: look at them, and add to the notes what they miss.', items: [] },
+  ]);
+  assert.deepEqual(draftGaps({ ...d, issues: [], nameless: [], direct: 0 }), []);
 });
 
 test('cutHint: the proposal, then the tag and what is taken', () => {

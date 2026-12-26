@@ -240,11 +240,104 @@ func TestDraftReadsTheCommitsOfAMerge(t *testing.T) {
 	fx.MergeOf(t, machine, "Merge branch 'x'", "nothing")
 	read("#12", "#13", "#14", "#15")
 
+	if d := read("#12", "#13", "#14", "#15"); d.Direct != 1 {
+		t.Errorf("%d commits on the trunk are said, want 1", d.Direct)
+	}
 	// closed ones are not said open; one merge's come as its commits say them
 	shiptest.Close(t, r.B, shiptest.Issue(t, r.B, 80, "done"))
 	fx.MergeOf(t, machine, "Merge branch 'x'", "a (#98, #97)", "b (#96)", "c (#95, #94, #80)")
 	d = read("#12", "#13", "#14", "#15", "#98", "#97", "#96", "#95", "#94", "#80")
 	if last := d.Issues[len(d.Issues)-1]; last.Open || !d.Issues[4].Open {
 		t.Errorf("still open: %+v", d.Issues)
+	}
+}
+
+// What a commit says is breaking is said, though no label counts it: the
+// version stays, and the notes have it, without the mentions and the HTML
+// of the text at work.
+func TestDraftSaysABreakingChangeWithoutItsLabel(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
+	t.Parallel()
+	r, _, fx := shiptest.NewRunner(t)
+	released(t, fx)
+	issue(t, r, 12, "first")
+	issue(t, r, 13, "labelled", "breaking")
+	a := fx.MergeOf(t, "claude/a", "Merge branch 'a'", "x (#12)\n\nBREAKING CHANGE: ask \x1b[2J @bob, <img src=x>\n\nBREAKING CHANGE: and this")
+	b := fx.MergeOf(t, "claude/b", "Merge branch 'b'\n\nA \u202etitle", "y\n\nBREAKING CHANGE: of no issue")
+	onDev(t, fx, b)
+	d := draft(t, r, false)
+	want := []ship.Unlabelled{{Number: "#12", Title: "first", Text: "ask [2J @bob, <img src=x> and this", Merge: a}, {Text: "of no issue", Merge: b}}
+	if !slices.Equal(d.Unlabelled, want) || d.Proposed != (releases.Version{Major: 1, Patch: 1}) {
+		t.Errorf("%+v, proposed %v", d.Unlabelled, d.Proposed)
+	}
+	if notes := "### Breaking changes\n\n- #12 first: ask \\[2J `@bob`, \\<img src=x> and this\n- of no issue\n\n### other\n\n- #12 first"; d.Notes != notes {
+		t.Errorf("notes = %q\nwant %q", d.Notes, notes)
+	}
+	if len(d.Nameless) != 1 || d.Nameless[0].Title != "A title" {
+		t.Errorf("nameless: %+v", d.Nameless)
+	}
+	// the branch names the issue, and its commit the change: a labelled one
+	// takes the text, each once
+	fx.MergeOf(t, "13-c", "Merge branch '13-c'", "z\n\nBREAKING CHANGE: one", "z2\n\nBREAKING CHANGE: @two", "z3\n\nBREAKING CHANGE: one")
+	onDev(t, fx, shiptest.Git(t, fx.App, "rev-parse", "dev"))
+	d = draft(t, r, false)
+	if i := slices.IndexFunc(d.Issues, func(is ship.DraftIssue) bool { return is.Breaking }); i < 0 || d.Issues[i].ToDo != "one @two" || !strings.Contains(d.Notes, "labelled: one `@two`\n") || len(d.Unlabelled) != 2 || d.Proposed.Major != 2 {
+		t.Errorf("a labelled one: %+v, %+v", d.Issues, d.Unlabelled)
+	}
+}
+
+// An issue whose work was taken out again is not in the notes, nor in the
+// version; it comes back when the revert is reverted.
+func TestDraftLeavesOutWhatWasReverted(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
+	t.Parallel()
+	r, _, fx := shiptest.NewRunner(t)
+	released(t, fx)
+	issue(t, r, 12, "whole", "breaking")
+	issue(t, r, 13, "alone", "kind:feat")
+	issue(t, r, 14, "half")
+	issue(t, r, 15, "other half")
+	issue(t, r, 16, "twice")
+	head := func(rev string) string { return shiptest.Git(t, fx.App, "rev-parse", rev) }
+	whole := fx.MergeOf(t, "12-a", "Merge branch '12-a'", "a", "b\n\nBREAKING CHANGE: no")
+	fx.MergeOf(t, "13-b", "Merge branch '13-b'", "b")
+	alone := head("dev^2")
+	fx.MergeOf(t, "c", "Merge branch 'c'", "c (#14)", "c (#15)")
+	half := head("dev^2")
+	fx.MergeOf(t, "16-d", "Merge branch '16-d'", "d")
+	twice := head("dev")
+	fx.MergeOf(t, "again", "Merge branch 'again'", "more (#16)")
+	check := func(when string, reverted []string, issues ...string) ship.Draft {
+		t.Helper()
+		onDev(t, fx, head("dev"))
+		d := draft(t, r, false)
+		numbers := func(list []ship.DraftIssue) (out []string) {
+			for _, is := range list {
+				out = append(out, is.Number)
+			}
+			return out
+		}
+		if got := numbers(d.Issues); !slices.Equal(got, issues) {
+			t.Errorf("%s: %q, want %q", when, got, issues)
+		}
+		if got := numbers(d.Reverted); !slices.Equal(got, reverted) {
+			t.Errorf("%s: reverted %q, want %q", when, got, reverted)
+		}
+		return d
+	}
+	check("before", nil, "#12", "#13", "#14", "#15", "#16")
+	undo := fx.Commit(t, "Revert \"Merge branch '12-a'\"\n\nThis reverts commit "+whole+", reversing\nchanges made to "+head(whole+"^1")+".")
+	fx.MergeOf(t, "revert-12-a", "Merge branch 'revert-12-a'", "Revert \"b\"\n\nThis reverts commit "+alone+".", "Revert \"c\"\n\nThis reverts commit "+half+".", "Revert\n\nThis reverts commit "+twice+".")
+	d := check("reverted", []string{"#12", "#13", "#15"}, "#14", "#16")
+	if d.Proposed.Major != 1 || d.Proposed.Minor != 0 || strings.Contains(d.Notes, "whole") || len(d.Unlabelled)+len(d.Nameless)+d.Direct != 0 {
+		t.Errorf("proposed %v, notes %q, %+v", d.Proposed, d.Notes, d)
+	}
+	fx.Commit(t, "Reapply\n\nThis reverts commit "+undo+".")
+	if d = check("reapplied", []string{"#13", "#15"}, "#12", "#14", "#16"); d.Proposed.Major != 2 {
+		t.Errorf("proposed %v", d.Proposed)
 	}
 }

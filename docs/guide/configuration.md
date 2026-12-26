@@ -1003,11 +1003,15 @@ A deploy edits the overlay's `kustomization.yaml` and nothing else (comments, ke
 - the end of the first line of a commit, or of the merge request's title: `sync: it asks (#222)`;
 - a line of its own in the text of a commit or of the merge: `Refs: #222`, `Closes #222`.
 
-`#222` is the number on the forge that the release's remote points to. The board's own number has its prefix: `GB-12`. A number anywhere else in a text is only a mention, and is not listed. A commit made on the trunk without a merge is not read.
+`#222` is the number on the forge that the release's remote points to. The board's own number has its prefix: `GB-12`. A number anywhere else in a text is only a mention, and is not listed. A commit made on the trunk without a merge, as a squash makes, is not read: the draft says how many there are, so that you can look at them and add to the notes what they miss.
 
 An issue with the label `breaking` makes the next version a major one, and has a line at the top of the notes. Say what people must do in a commit that names the issue, and that text goes in the line: `BREAKING CHANGE: add --yes in your scripts`. Without it, the line sends the reader to the issue.
 
-**Cut a release** on the page, and `git board release cut --dry-run` in a terminal, show the draft before anything is written. Both say which issues are still open, as a merge can be only a part of the work, and which merges name no issue.
+When a commit says `BREAKING CHANGE:` and its issue does not have the label, or the merge names no issue, the draft says so. The text is in the notes, under "Breaking changes", but the version does not count it: add the label to the issue, or choose the version yourself. The text of a commit is shown as it is written: an `@name` in it calls nobody, and HTML does nothing.
+
+An issue whose work was reverted since is not in the notes, and the draft says that it was reverted. git-board reads the line that git writes, "This reverts commit …", of the merge, or of its one commit when it brought only one. For one of several commits, only what that commit names is taken out. A revert that is reverted itself takes nothing out.
+
+**Cut a release** on the page, and `git board release cut --dry-run` in a terminal, show the draft before anything is tagged or pushed. The draft fetches first, so tags and release records can come in. To see if the remote takes a push it does a dry run, which does not start your pre-push hook. Both say which issues are still open, as a merge can be only a part of the work, and which merges name no issue.
 
 **Argo CD.** The overlays say what must run. With `[release] argocd` set, the Releases page also shows what Argo CD says really runs. For each overlay, it finds the application whose source is the config repository and the overlay's path. Then it shows three facts: the sync (synced or out of sync), the health, and a note if Argo CD did not see the last deploy yet. Set `ARGOCD_AUTH_TOKEN` to a read-only token in the environment where git-board runs, and `ARGOCD_SERVER` to the host of that server. git-board sends the token only when the two servers are the same, because a branch can change the address in `.git-board.toml`. Never write the token in a file of the repository. git-board sends one `GET` request to that server, over https only, and waits five seconds at most. If the server does not answer, the page says so and shows the overlays as before.
 

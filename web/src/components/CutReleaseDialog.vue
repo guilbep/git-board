@@ -78,7 +78,7 @@
         </div>
         <div v-for="g in draftGaps(draft)" :key="g.says" class="gb-note gb-cut-gap" data-testid="cut-gap">
           {{ g.says }}
-          <ul class="gb-cut-list"><li v-for="(l, i) in g.items" :key="i">{{ l }}</li></ul>
+          <ul v-if="g.items.length" class="gb-cut-list"><li v-for="(l, i) in g.items" :key="i">{{ l }}</li></ul>
         </div>
       </section>
 

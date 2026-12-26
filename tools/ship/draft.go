@@ -25,6 +25,15 @@ type DraftIssue struct {
 	ToDo     string `json:"toDo"`     // a breaking one's: what its commits say after BREAKING CHANGE:, "" for nothing
 }
 
+// Unlabelled is a change that a commit calls breaking, with no issue that has
+// the label: the notes say it, and the version does not count it.
+type Unlabelled struct {
+	Number string `json:"number"` // its issue, "" when the merge names none
+	Title  string `json:"title"`
+	Text   string `json:"text"` // after BREAKING CHANGE:
+	Merge  string `json:"merge"`
+}
+
 // Check is one thing a cut should hold.
 type Check struct {
 	OK     bool   `json:"ok"`
@@ -42,6 +51,9 @@ type Draft struct {
 	Tag         string           `json:"tag"`         // what Cut would push: NextRC(...) or the final
 	Issues      []DraftIssue     `json:"issues"`
 	Nameless    []Merge          `json:"nameless"` // the merges that name no issue of the board, hotfixes aside
+	Unlabelled  []Unlabelled     `json:"unlabelled"`
+	Reverted    []DraftIssue     `json:"reverted"` // named only by commits that a later one reverted: in no notes
+	Direct      int              `json:"direct"`   // the commits made on the trunk without a merge: not read
 	Notes       string           `json:"notes"`    // markdown, grouped by kind
 	Checks      []Check          `json:"checks"`
 }
@@ -50,7 +62,8 @@ type Draft struct {
 // trunk's head: the next version from the issues merged since the previous
 // final, the tag, the notes and the checks. final drafts the final rather
 // than the next candidate; an app without candidate environments only cuts
-// finals. It fetches unless Offline, and writes nothing.
+// finals. It fetches unless Offline: tags and release records can come in. It
+// tags nothing and pushes nothing.
 func (r *Runner) Draft(ctx context.Context, final bool) (Draft, error) {
 	ctx = withRun(ctx)
 	st, err := r.Status(ctx)
@@ -102,7 +115,8 @@ func (r *Runner) draft(ctx context.Context, st Status, d Draft, final bool) (Dra
 	if err != nil {
 		return d, err
 	}
-	d.Issues, d.Nameless, d.Notes = in.issues, in.nameless, notes(in.issues, r.Branches.Kinds)
+	d.Issues, d.Nameless, d.Unlabelled, d.Reverted, d.Direct = in.issues, in.nameless, in.unlabelled, in.reverted, in.direct
+	d.Notes = notes(in.issues, in.unlabelled, r.Branches.Kinds)
 	d.Proposed = releases.Bump(last, in.kinds, in.breaking)
 	d.Tag = releases.NextTag(d.Proposed, final, tags).Tag()
 	return d, nil
@@ -137,52 +151,77 @@ func (r *Runner) Issues(ctx context.Context, t releases.Tag) ([]DraftIssue, erro
 
 // carried is what the merges of a release bring.
 type carried struct {
-	issues   []DraftIssue // oldest merge first
-	kinds    []string     // theirs, as labels and as branches say them (bug, fix)
-	breaking bool         // one is labelled so
-	nameless []Merge      // the merges that name no issue of the board
+	issues     []DraftIssue // oldest merge first
+	kinds      []string     // theirs, as labels and as branches say them (bug, fix)
+	breaking   bool         // one is labelled so
+	nameless   []Merge      // the merges that name no issue of the board
+	reverted   []DraftIssue // named only by what was reverted since
+	unlabelled []Unlabelled
+	direct     int // the commits on the trunk that no merge brought
 }
 
 // issues are the issues named by what was merged first-parent on to since
 // from ("": all), hotfix/ branches aside: by the branch, by the merge's own
 // message and by its commits (readMessage). One that several merges name is
-// the first's.
+// the first's; what was reverted names none.
 func (r *Runner) issues(ctx context.Context, from, to string) (carried, error) {
 	var out carried
 	ms, err := Merges(ctx, r.Dir, from, to)
-	if err != nil || len(ms) == 0 {
+	if err != nil {
+		return out, err
+	}
+	said, err := messages(ctx, r.Dir, from, to, ms)
+	if out.direct = said.direct; err != nil || len(ms) == 0 {
 		return out, err
 	}
 	all, err := r.B.Issues(ctx)
 	if err != nil {
 		return out, err
 	}
-	said, err := messages(ctx, r.Dir, from, to, ms)
-	if err != nil {
-		return out, err
-	}
 	names := r.refersTo(ctx, all)
+	draftOf := func(is issues.Issue, m Merge) DraftIssue {
+		return DraftIssue{Number: number(is), Title: is.ShownTitle(), Kind: branches.Kind(r.Branches, is.Labels), Merge: m.Commit,
+			Open: is.Status != "closed", Breaking: slices.Contains(is.Labels, "breaking")}
+	}
 	at := map[string]int{} // an issue's id -> its place in out.issues
+	type gone struct {
+		id string
+		is DraftIssue
+	}
+	var undone []gone
 	for _, m := range ms {
 		// a hotfix merged back carries no issue of its own: hotfix/1.0.2 would name #1
 		if strings.HasPrefix(m.Branch, "hotfix/") {
 			continue
 		}
+		says := said.of[m.Commit]
 		type found struct {
 			is    issues.Issue
-			place int    // where it is named first: the branch, then each message
-			what  string // what to do, of a breaking one
+			place int   // where it is named first: the branch, then each message
+			by    []int // the messages that name it
 		}
 		var its []found
+		undoes, off := false, len(says) > 0 && says[0].undone
+		for _, c := range says {
+			undoes = undoes || len(c.undoes) > 0
+		}
+		branch := m.Branch
+		if undoes && strings.HasPrefix(branch, "revert-") {
+			branch = "" // revert-12-a takes #12 out
+		}
 		for _, is := range all {
-			f := found{is: is, place: -1}
-			if m.Branch != "" && branches.Names(m.Branch, is) {
-				f.place = 0
+			f, was := found{is: is, place: -1}, false
+			if branch != "" && branches.Names(branch, is) {
+				if was = off; !off {
+					f.place = 0
+				}
 			}
 			place := 1
-			for _, c := range said[m.Commit] {
+			for k, c := range says {
 				if i := slices.IndexFunc(c.refs, func(ref string) bool { return names(ref, is) }); i >= 0 {
-					if f.what = cmp.Or(f.what, c.what); f.place < 0 {
+					if c.undone {
+						was = true
+					} else if f.by = append(f.by, k); f.place < 0 {
 						f.place = place + i
 					}
 				}
@@ -190,34 +229,73 @@ func (r *Runner) issues(ctx context.Context, from, to string) (carried, error) {
 			}
 			if f.place >= 0 {
 				its = append(its, f)
+			} else if was {
+				undone = append(undone, gone{is.ID, draftOf(is, m)})
 			}
 		}
 		slices.SortStableFunc(its, func(x, y found) int { return x.place - y.place })
 		for _, f := range its {
-			is, what := f.is, f.what
-			if i, ok := at[is.ID]; ok {
-				if d := &out.issues[i]; d.Breaking {
-					d.ToDo = cmp.Or(d.ToDo, what)
-				}
+			if _, ok := at[f.is.ID]; ok {
 				continue
 			}
-			at[is.ID] = len(out.issues)
-			k := branches.Kind(r.Branches, is.Labels)
-			d := DraftIssue{Number: number(is), Title: is.ShownTitle(), Kind: k, Merge: m.Commit, Open: is.Status != "closed", Breaking: slices.Contains(is.Labels, "breaking")}
-			if d.Breaking {
-				out.breaking, d.ToDo = true, what
-			}
+			at[f.is.ID] = len(out.issues)
+			d := draftOf(f.is, m)
+			out.breaking = out.breaking || d.Breaking
 			out.issues = append(out.issues, d)
-			out.kinds = append(out.kinds, k, r.Branches.Kinds[k])
+			out.kinds = append(out.kinds, d.Kind, r.Branches.Kinds[d.Kind])
 		}
-		if len(its) == 0 {
-			if s := said[m.Commit]; len(s) > 0 {
-				m.Title = s[0].title
+		// what each message says is breaking is of the issues it names, else
+		// of the merge's: of those with the label, or said without it
+		for k, c := range says {
+			if c.what == "" || c.undone {
+				continue
+			}
+			of := slices.DeleteFunc(slices.Clone(its), func(f found) bool { return !slices.Contains(f.by, k) })
+			if len(of) == 0 {
+				of = its
+			}
+			labelled := false
+			for _, f := range of {
+				if d := &out.issues[at[f.is.ID]]; d.Breaking {
+					labelled = true
+					d.ToDo = with(d.ToDo, c.what)
+				}
+			}
+			if labelled {
+				continue
+			}
+			u := Unlabelled{Text: c.what, Merge: m.Commit}
+			if len(of) > 0 {
+				d := out.issues[at[of[0].is.ID]]
+				u.Number, u.Title = d.Number, d.Title
+			}
+			if !slices.ContainsFunc(out.unlabelled, func(x Unlabelled) bool { return x.Number == u.Number && x.Text == u.Text }) {
+				out.unlabelled = append(out.unlabelled, u)
+			}
+		}
+		if len(its) == 0 && !off && !undoes && !slices.ContainsFunc(undone, func(g gone) bool { return g.is.Merge == m.Commit }) {
+			m.Subject = oneLine(m.Subject)
+			if len(says) > 0 {
+				m.Title = says[0].title
 			}
 			out.nameless = append(out.nameless, m)
 		}
 	}
+	for _, g := range undone { // but one that another merge still brings
+		if _, ok := at[g.id]; !ok {
+			at[g.id] = -1
+			out.reverted = append(out.reverted, g.is)
+		}
+	}
 	return out, nil
+}
+
+// with is a text with one more after it, unless it has it already.
+func with(text, more string) string {
+	if strings.Contains(" "+text+" ", " "+more+" ") {
+		return text
+	}
+	return strings.TrimSpace(text + " " + more)
 }
 
 // number is how people name an issue: its project number, else its forge
@@ -236,7 +314,7 @@ func number(is issues.Issue) string {
 // with what to do, then every issue grouped by kind: features, then fixes,
 // each read through kinds as a branch says it (bug as fix), then the other
 // kinds by name, then the issues without one.
-func notes(issues []DraftIssue, kinds map[string]string) string {
+func notes(issues []DraftIssue, more []Unlabelled, kinds map[string]string) string {
 	rank := func(kind string) int {
 		switch cmp.Or(kinds[kind], kind) {
 		case "feat":
@@ -253,11 +331,21 @@ func notes(issues []DraftIssue, kinds map[string]string) string {
 		return cmp.Or(cmp.Compare(rank(a.Kind), rank(b.Kind)), strings.Compare(a.Kind, b.Kind))
 	})
 	var b strings.Builder
-	for i, is := range slices.DeleteFunc(slices.Clone(sorted), func(is DraftIssue) bool { return !is.Breaking }) {
-		if i == 0 {
-			b.WriteString("### Breaking changes\n\n")
+	var breaking []string
+	for _, is := range sorted {
+		if is.Breaking {
+			breaking = append(breaking, fmt.Sprintf("- %s %s: %s\n", is.Number, is.Title, cmp.Or(inert(is.ToDo), "see the issue for what to do")))
 		}
-		fmt.Fprintf(&b, "- %s %s: %s\n", is.Number, is.Title, cmp.Or(is.ToDo, "see the issue for what to do"))
+	}
+	for _, u := range more {
+		l := inert(u.Text) + "\n"
+		if u.Number != "" {
+			l = u.Number + " " + u.Title + ": " + l
+		}
+		breaking = append(breaking, "- "+l)
+	}
+	if len(breaking) > 0 {
+		b.WriteString("### Breaking changes\n\n" + strings.Join(breaking, ""))
 	}
 	for i, is := range sorted {
 		if i == 0 || is.Kind != sorted[i-1].Kind {
