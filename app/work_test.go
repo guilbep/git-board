@@ -190,18 +190,43 @@ func TestWorkWithABranchApart(t *testing.T) {
 	commitFile(t, dir, "a.go", "package a\n")
 	gitT(t, dir, "switch", "-q", "dev")
 
-	g, err := b.Work(t.Context(), "", true)
-	if err != nil {
-		t.Fatal(err)
+	read := func() map[string]work.Row {
+		t.Helper()
+		g, err := b.Work(t.Context(), "", true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rows := map[string]work.Row{}
+		for _, r := range slices.Concat(g.Needs, g.Waiting) {
+			rows[r.Issue.ID] = r
+		}
+		return rows
 	}
-	rows := map[string]work.Row{}
-	for _, r := range slices.Concat(g.Needs, g.Waiting) {
-		rows[r.Issue.ID] = r
-	}
+	rows := read()
 	if r := rows[apart]; !strings.Contains(r.Problem, "fix/2518-apart") || !strings.Contains(r.Waits.What, "fix/2518-apart") || len(r.Actions) != 0 {
 		t.Errorf("the issue of the branch: %+v", r)
 	}
 	if r, ok := rows[other]; !ok || r.Problem != "" || r.Waits.What == "" {
 		t.Errorf("the other issue: %+v", r)
+	}
+
+	// a shallow clone that is completed moves no ref: the row is read again
+	gitT(t, dir, "switch", "-q", "-C", "fix/2518-apart", "dev")
+	commitFile(t, dir, "a.go", "package a\n")
+	commitFile(t, dir, "b.go", "package a\n")
+	head := strings.TrimSpace(gitT(t, dir, "rev-parse", "HEAD"))
+	gitT(t, dir, "switch", "-q", "dev")
+	shallow := filepath.Join(dir, ".git", "shallow")
+	if err := os.WriteFile(shallow, []byte(head+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if r := read()[apart]; r.Problem == "" {
+		t.Fatalf("shallow: %+v", r)
+	}
+	if err := os.Remove(shallow); err != nil {
+		t.Fatal(err)
+	}
+	if r := read()[apart]; r.Problem != "" {
+		t.Errorf("completed: %+v", r)
 	}
 }

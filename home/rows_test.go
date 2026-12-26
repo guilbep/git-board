@@ -231,6 +231,7 @@ repo pipe | broken | 0 open, 0, 0 | .git-board.toml is no plain file, or is too 
 		{"the settings", func() { write(t, at("off/.git-board.toml"), cycleOn) }},
 		{"the clone's config", func() { git(t, at("off"), "config", "board.experimental", "none") }},
 		{"a worktree's own config", func() { write(t, at("off/.git/config.worktree"), "[board]\n") }},
+		{"a shallow clone's edge", func() { write(t, at("off/.git/shallow"), "") }},
 		{"an inbox", func() { write(t, at("off/.git/board/git-board/inbox/x.json"), "{}") }},
 		{"a security finding", func() { write(t, at("off/.git/board/security/x.json"), "[]") }},
 		{"a Markdown pack", func() { write(t, at("notes/board/.board/issue/x.jsonl"), "") }},

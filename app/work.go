@@ -100,7 +100,7 @@ func (b *Board) workRows(ctx context.Context, list []issues.Issue, m issues.Inbo
 			for i := range next {
 				k := &kept[i]
 				in, err := b.EvidenceIn(ctx, anc, k.th, m.Login, b.cachedPRs(), nil)
-				problem, repair, rctx := "", "", ctx
+				problem, repair, rctx, key := "", "", ctx, key
 				// this issue's row says what does not read, and the others' stand
 				if bad := (errFindings{}); errors.As(err, &bad) {
 					problem, repair = bad.Error(), "repair the security findings of this clone"
@@ -108,6 +108,7 @@ func (b *Board) workRows(ctx context.Context, list []issues.Issue, m issues.Inbo
 					in, err = b.EvidenceIn(rctx, anc, k.th, m.Login, b.cachedPRs(), nil)
 				}
 				if bad := (errBranch{}); errors.As(err, &bad) {
+					key = "" // no ref moves when a shallow clone is completed: read it again
 					if problem == "" {
 						problem, repair = bad.Error(), "look at the branch "+bad.branch
 					}
