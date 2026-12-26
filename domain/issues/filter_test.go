@@ -28,39 +28,17 @@ var co2 = &Schema{
 	}},
 }
 
-func TestParseFieldCondition(t *testing.T) {
+func TestParseOneCondition(t *testing.T) {
 	t.Parallel()
-	c := ParseFilter("status:ready")
-	want := Condition{Kind: QField, Field: "status", Value: "ready"}
-	if len(c) != 1 || !reflect.DeepEqual(c[0], want) {
-		t.Fatalf("Parse = %+v, want [%+v]", c, want)
-	}
-}
-
-func TestParseNegatedTitleCondition(t *testing.T) {
-	t.Parallel()
-	c := ParseFilter("-title:*spec*")
-	want := Condition{Kind: QTitle, Value: "*spec*", Negated: true}
-	if len(c) != 1 || !reflect.DeepEqual(c[0], want) {
-		t.Fatalf("Parse = %+v, want [%+v]", c, want)
-	}
-}
-
-func TestParseIsCondition(t *testing.T) {
-	t.Parallel()
-	c := ParseFilter("is:open")
-	want := Condition{Kind: QIs, Value: "open"}
-	if len(c) != 1 || !reflect.DeepEqual(c[0], want) {
-		t.Fatalf("Parse = %+v, want [%+v]", c, want)
-	}
-}
-
-func TestParseFreeText(t *testing.T) {
-	t.Parallel()
-	c := ParseFilter("bicycle")
-	want := Condition{Kind: QText, Value: "bicycle"}
-	if len(c) != 1 || !reflect.DeepEqual(c[0], want) {
-		t.Fatalf("Parse = %+v, want [%+v]", c, want)
+	for text, want := range map[string]Condition{
+		"status:ready":  {Kind: QField, Field: "status", Value: "ready"},
+		"-title:*spec*": {Kind: QTitle, Value: "*spec*", Negated: true},
+		"is:open":       {Kind: QIs, Value: "open"},
+		"bicycle":       {Kind: QText, Value: "bicycle"},
+	} {
+		if c := ParseFilter(text); len(c) != 1 || !reflect.DeepEqual(c[0], want) {
+			t.Errorf("ParseFilter(%q) = %+v, want [%+v]", text, c, want)
+		}
 	}
 }
 

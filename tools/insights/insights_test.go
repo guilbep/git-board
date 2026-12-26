@@ -72,6 +72,10 @@ func TestThroughputCycleAndBurnup(t *testing.T) {
 	if b == nil || b.Scope[0] != 2 || b.Done[len(b.Done)-1] != 1 || b.Done[0] != 0 {
 		t.Fatalf("burnup %+v", b)
 	}
+	// the sprint's issues by status at the end: the donut
+	if !reflect.DeepEqual(b.Status, map[string]int{"backlog": 1, "done": 1}) {
+		t.Errorf("status %v", b.Status)
+	}
 	for _, k := range []string{"flow", "throughput", "cycle", "burnup"} {
 		if strings.TrimSpace(r.Headlines[k]) == "" {
 			t.Errorf("no %s headline: %v", k, r.Headlines)
@@ -111,17 +115,5 @@ func TestCycleLeavesOutIssuesClosedAtImport(t *testing.T) {
 	}
 	if !strings.Contains(r.Headlines["cycle"], "1 closed at import, left out") {
 		t.Errorf("headline %q", r.Headlines["cycle"])
-	}
-}
-
-// The sprint's issues by status at the end of the burn-up: the donut.
-func TestBurnupSaysWhereTheSprintStands(t *testing.T) {
-	r := Compute(sample(), Options{
-		Field: "status", Workflow: []string{"backlog", "in-progress", "done"},
-		From: at(0, 0), To: at(6, 0),
-		Sprint: &Sprint{Field: "sprint", Slug: "s1", Title: "Sprint 1", Start: at(0, -9), End: at(14, -9)},
-	})
-	if got := r.Burnup.Status; !reflect.DeepEqual(got, map[string]int{"backlog": 1, "done": 1}) {
-		t.Errorf("status %v", got)
 	}
 }

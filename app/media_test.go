@@ -26,6 +26,8 @@ func TestForgeMedia(t *testing.T) {
 		"https://github-production-user-asset-6210df.s3.amazonaws.com/1/x.png": true,
 		"https://gitlab.com/o/r/uploads/abc/x.png":                             true,
 		"https://gitlab.epfl.ch/o/r/uploads/abc/x.png":                         true,
+		"https://gitlab.epfl.ch/uploads/-/system/user/avatar/7/avatar.png":     true, // an avatar
+		"https://gitlab.example.org/uploads/-/system/user/avatar/7/avatar.png": false,
 		"https://gitlab.example.org/o/r/uploads/abc/x.png":                     false,
 		"http://github.com/user-attachments/assets/1234":                       false,
 		"https://github.com/o/r/issues/1":                                      false,
