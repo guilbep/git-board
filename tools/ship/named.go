@@ -92,25 +92,67 @@ func oneLine(s string) string {
 
 var (
 	ticks   = regexp.MustCompile("`+")
-	mention = regexp.MustCompile(`(^|[^A-Za-z0-9])(@\w[\w.-]*(?:/\w[\w.-]*)*\w|@\w)`)
-	acts    = strings.NewReplacer(`\`, `\\`, "<", `\<`, "[", `\[`, "`", "\\`")
+	mention = regexp.MustCompile(`@\w(?:[\w./-]*\w)?`)
+	acts    = regexp.MustCompile("[\\\\<\\[`]|&(?:#[0-9]+|#[xX][0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]*);")
+	word    = regexp.MustCompile(`[\w.+@-]*$`)
+	inWord  = regexp.MustCompile(`[A-Za-z0-9]$`)
+	// block is what begins a heading, a fence, a quote, a list or a line at
+	// the start of a text; its last character is the one to escape
+	block = regexp.MustCompile(`^(?:#(?:#{0,5}(?:\s|$))|~~~|>|[-+*](?:\s|$)|[-*_](?:\s*[-*_]){2,}$|[0-9]{1,9}[.)](?:\s|$))`)
 )
 
 // inert is a commit's text as Markdown for the notes, which are published:
-// it is anyone's who can commit, so it calls nobody, and its HTML and links
-// are text. What it has in backquotes stays so, and a mention goes there.
+// it is anyone's who can commit, so it calls nobody, and its HTML, its
+// [links](…) and what would begin a block are text. What it has in
+// backquotes stays so, and a mention goes there. A bare https:// or www.
+// address can still be a link, as whoever reads it sees where it goes.
 func inert(s string) string {
 	var b strings.Builder
+	// apart puts a space where what comes next would join what is written:
+	// backquotes beside others are one longer run, and an address goes on
+	// over a backquote or a backslash
+	apart := func() {
+		had := b.String()
+		had = strings.ToLower(had[strings.LastIndexByte(had, ' ')+1:])
+		if strings.HasSuffix(had, "`") || strings.Contains(had, "://") || strings.Contains(had, "www.") {
+			b.WriteByte(' ')
+		}
+	}
 	plain := func(s string) {
 		for s != "" {
-			at := mention.FindStringSubmatchIndex(s)
+			at := acts.FindStringIndex(s)
 			if at == nil {
-				b.WriteString(acts.Replace(s))
+				b.WriteString(s)
 				return
 			}
-			b.WriteString(acts.Replace(s[:at[4]]) + "`" + s[at[4]:at[5]] + "`")
-			s = s[at[5]:]
+			b.WriteString(s[:at[0]])
+			if s[at[0]] == '<' {
+				apart()
+			}
+			b.WriteString(`\` + s[at[0]:at[1]])
+			s = s[at[1]:]
 		}
+	}
+	text := func(s string) {
+		done := 0
+		for _, at := range mention.FindAllStringIndex(s, -1) {
+			if address(s[done:at[0]]) {
+				continue
+			}
+			plain(s[done:at[0]])
+			apart()
+			b.WriteString("`" + s[at[0]:at[1]] + "`")
+			done = at[1]
+		}
+		plain(s[done:])
+	}
+	if at := block.FindString(s); at != "" {
+		n := 0
+		if at[0] >= '0' && at[0] <= '9' { // 1. is escaped at its point
+			n = strings.IndexAny(at, ".)")
+		}
+		b.WriteString(s[:n] + `\` + s[n:n+1])
+		s = s[n+1:]
 	}
 	for {
 		// a code span ends at as many backquotes as began it
@@ -119,7 +161,7 @@ func inert(s string) string {
 		for span == nil {
 			open := ticks.FindStringIndex(s[from:])
 			if open == nil {
-				plain(s)
+				text(s)
 				return b.String()
 			}
 			open[0], open[1] = open[0]+from, open[1]+from
@@ -131,16 +173,26 @@ func inert(s string) string {
 			}
 			from = open[1]
 		}
-		plain(s[:span[0]])
+		text(s[:span[0]])
+		apart()
 		b.WriteString(s[span[0]:span[1]])
 		s = s[span[1]:]
 	}
 }
 
+// address says that an @ after before is in an e-mail address, me@x.test,
+// and calls nobody: a word that ends in a letter or a digit is before it,
+// with no @ of its own.
+func address(before string) bool {
+	return !strings.Contains(word.FindString(before), "@") && inWord.MatchString(before)
+}
+
 // brought is what the commits of a release say.
 type brought struct {
 	of     map[string][]message // of each merge, by its commit: the merge itself first
-	direct int                  // the commits made on the trunk without a merge, less the reverts
+	direct int                  // the commits made on the trunk without a merge, less the reverts of this range
+	// undoes are the merges that bring nothing but reverts of this range
+	undoes map[string]bool
 }
 
 // messages are what the commits on to since from ("": all) say: ms are the
@@ -148,7 +200,7 @@ type brought struct {
 // that brought it on to the trunk. One that a later commit reverts is said
 // undone, a merge with all it brought; so is a merge whose one commit is.
 func messages(ctx context.Context, dir, from, to string, ms []Merge) (brought, error) {
-	out := brought{of: map[string][]message{}}
+	out := brought{of: map[string][]message{}, undoes: map[string]bool{}}
 	revs := []string{"log", "--topo-order", "--format=%H%x00%P%x00%B%x00%x01", to}
 	if from != "" {
 		revs = append(revs, "^"+from)
@@ -171,6 +223,11 @@ func messages(ctx context.Context, dir, from, to string, ms []Merge) (brought, e
 			order = append(order, f[0])
 		}
 	}
+	// a commit that only takes out what this range brought
+	undoes := func(id string) bool {
+		u := all[id].says.undoes
+		return len(u) > 0 && !slices.ContainsFunc(u, func(was string) bool { return all[was] == nil })
+	}
 	// the trunk itself is no merge's: oldest merge first, what is reached
 	// and not taken yet came with it
 	taken := map[string]bool{}
@@ -180,7 +237,7 @@ func messages(ctx context.Context, dir, from, to string, ms []Merge) (brought, e
 	}
 	for c := all[head]; c != nil; c = all[head] {
 		taken[head] = true
-		if len(c.parents) < 2 && len(c.says.undoes) == 0 {
+		if len(c.parents) < 2 && !undoes(head) {
 			out.direct++
 		}
 		if len(c.parents) == 0 {
@@ -229,10 +286,14 @@ func messages(ctx context.Context, dir, from, to string, ms []Merge) (brought, e
 	for _, m := range ms {
 		if c := all[m.Commit]; c != nil {
 			says := []message{c.says}
+			reverts, other := false, false // a merge it holds brings nothing itself
 			for _, h := range slices.Backward(c.holds) {
 				says = append(says, all[h].says)
+				if len(all[h].parents) < 2 {
+					reverts, other = reverts || undoes(h), other || !undoes(h)
+				}
 			}
-			out.of[m.Commit] = says
+			out.of[m.Commit], out.undoes[m.Commit] = says, reverts && !other
 		}
 	}
 	return out, nil

@@ -341,3 +341,44 @@ func TestDraftLeavesOutWhatWasReverted(t *testing.T) {
 		t.Errorf("proposed %v", d.Proposed)
 	}
 }
+
+// A revert is left unsaid only when all it does is take out what this range
+// brought: one of an earlier release's work, or with other commits beside
+// it, is a change that the notes miss.
+func TestDraftSaysARevertOfAnEarlierRelease(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
+	t.Parallel()
+	r, _, fx := shiptest.NewRunner(t)
+	head := func(rev string) string { return shiptest.Git(t, fx.App, "rev-parse", rev) }
+	old := released(t, fx)
+	issue(t, r, 12, "whole")
+	undo := func(commits ...string) string {
+		text := "Revert"
+		for _, c := range commits {
+			text += "\n\nThis reverts commit " + c + "."
+		}
+		return text
+	}
+	fx.MergeOf(t, "a", "Merge branch 'a'", "a")
+	a := head("dev^2")
+	fx.MergeOf(t, "b", "Merge branch 'b'", "b")
+	b := head("dev^2")
+	earlier := fx.MergeOf(t, "revert-12-x", "Merge branch 'revert-12-x'", undo(old))
+	mixed := fx.MergeOf(t, "mixed", "Merge branch 'mixed'", undo(a), "and more")
+	both := fx.MergeOf(t, "both", "Merge branch 'both'", undo(b, old))
+	own := fx.MergeOf(t, "own", "Merge branch 'own'\n\nThis reverts commit "+a+".", "other work")
+	fx.MergeOf(t, "only", "Merge branch 'only'", undo(b))
+	fx.Commit(t, undo(old))
+	fx.Commit(t, undo(a))
+	onDev(t, fx, head("dev"))
+	d := draft(t, r, false)
+	var got []string
+	for _, m := range d.Nameless {
+		got = append(got, m.Commit)
+	}
+	if want := []string{earlier, mixed, both, own}; !slices.Equal(got, want) || d.Direct != 1 || len(d.Issues) != 0 {
+		t.Errorf("nameless %+v, want %q; direct %d, want 1; issues %+v", d.Nameless, want, d.Direct, d.Issues)
+	}
+}

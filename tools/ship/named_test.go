@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/extension"
 	ghtml "github.com/yuin/goldmark/renderer/html"
 
 	"github.com/guilbep/git-board/domain/issues"
@@ -77,30 +78,60 @@ func TestARefersToTheForgesNumber(t *testing.T) {
 	}
 }
 
-// A commit's text in a published release: what would call someone, or be
-// HTML or a link, does nothing, and the rest reads as it was written.
+// A commit's text in a published release: what would call someone, be HTML
+// or begin a block does nothing, and the rest reads as it was written.
 func TestInert(t *testing.T) {
 	t.Parallel()
 	for text, want := range map[string]string{
 		"add --yes in your scripts, e.g. `a <b> @c`": "add --yes in your scripts, e.g. `a <b> @c`",
 		"write to me@x.test; 2 > 1, a_b, x & y":      "write to me@x.test; 2 > 1, a_b, x & y",
+		"see https://x.test/?a=1&b=2, **now**":       "see https://x.test/?a=1&b=2, **now**",
+		"-x is gone, #12 too":                        "-x is gone, #12 too",
 		"@bob and (@org/team)":                       "`@bob` and (`@org/team`)",
 		"use @scope/pkg.":                            "use `@scope/pkg`.",
 		"<b>x</b> [a](https://x.test) ![p](q)":       `\<b>x\</b> \[a](https://x.test) !\[p](q)`,
 		"a ` @bob":                                   "a \\` `@bob`",
-		`\<b> \` + "`@bob\\`":                        `\\\<b> \\` + "`@bob\\`",
-		"``a`@b`` `@c":                               "``a`@b`` \\``@c`",
+		"@org/all``x``":                              "`@org/all` ``x``",
+		"``x``@org/all":                              "``x`` `@org/all`",
+		"&#64;org/all &amp;":                         `\&#64;org/all \&amp;`,
+		"# big":                                      `\# big`,
+		"~~~ x":                                      `\~~~ x`,
+		"1. x":                                       `1\. x`,
 	} {
 		if got := inert(text); got != want {
 			t.Errorf("%q is %q, want %q", text, got, want)
 		}
+	}
+	md := goldmark.New(goldmark.WithExtensions(extension.GFM), goldmark.WithRendererOptions(ghtml.WithUnsafe()))
+	hidden := regexp.MustCompile(`(?s)<code>.*?</code>|<a href="(?:https?://|mailto:)[^"]*">[^<]*</a>|</?(?:em|strong|del)>`)
+	bad := regexp.MustCompile(`(^|[^A-Za-z0-9])@\w|<`)
+	check := func(text string) {
 		var html strings.Builder
-		if err := goldmark.New(goldmark.WithRendererOptions(ghtml.WithUnsafe())).Convert([]byte("- x: "+inert(text)), &html); err != nil {
+		if err := md.Convert([]byte("- "+inert(text)+"\n- next"), &html); err != nil {
 			t.Fatal(err)
 		}
-		out := regexp.MustCompile(`(?s)<code>.*?</code>`).ReplaceAllString(html.String(), "")
-		if regexp.MustCompile(`<(b|a|img)\b|(^|[^a-z])@`).MatchString(out) {
-			t.Errorf("%q still acts: %s", text, html.String())
+		in, ok := strings.CutPrefix(html.String(), "<ul>\n<li>")
+		in, end := strings.CutSuffix(in, "</li>\n<li>next</li>\n</ul>\n")
+		if !ok || !end || bad.MatchString(hidden.ReplaceAllString(in, "\x00")) {
+			t.Errorf("%q, as %q, still acts: %s", text, inert(text), html.String())
+		}
+	}
+	for _, text := range []string{"www.x.test/a`b c`@bob", "https://x.test/<img src=x>", "x `a``@bob``", "me@x.test@bob", "a@bob@eve", "# # @bob", "``@bob` x", "\\`@bob\\`"} {
+		check(text)
+	}
+	// each two of these in a row, and each three in make ci-full
+	parts := []string{"", "@bob", "@org/all", "`", "``", "``x``", "`x`", " ", "a", "\\", "<img src=x>", "<!--", "&#64;org", "&commat;org", "&lt;b&gt;",
+		"https://x.test/", "www.x.test/a", "me@x.test", "[x](y)", "[ ] ", "# ", "#", "~~~", "~~", "> ", "- ", "---", "***", "* * *", "+ ", "1. ", "2) ", "===", "|", "_", "*", "(", "."}
+	for _, a := range parts {
+		for _, b := range parts {
+			for _, c := range parts {
+				if c != "" && testing.Short() {
+					break
+				}
+				if check(oneLine(a + b + c)); t.Failed() {
+					return
+				}
+			}
 		}
 	}
 }

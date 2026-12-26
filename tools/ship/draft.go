@@ -273,7 +273,7 @@ func (r *Runner) issues(ctx context.Context, from, to string) (carried, error) {
 				out.unlabelled = append(out.unlabelled, u)
 			}
 		}
-		if len(its) == 0 && !off && !undoes && !slices.ContainsFunc(undone, func(g gone) bool { return g.is.Merge == m.Commit }) {
+		if len(its) == 0 && !off && !said.undoes[m.Commit] && !slices.ContainsFunc(undone, func(g gone) bool { return g.is.Merge == m.Commit }) {
 			m.Subject = oneLine(m.Subject)
 			if len(says) > 0 {
 				m.Title = says[0].title
