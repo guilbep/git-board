@@ -32,6 +32,9 @@ type Service struct {
 	// Notice, when set, is told what a read leaves aside (an entity
 	// broken, a counter that doesn't read), as v1 logs it.
 	Notice Notice
+	// Marks, when set, are what who reads has read outside this clone: the
+	// inbox counts it as seen.
+	Marks func() Marks
 	// Folder is the clone's own folder, the inbox's files' (v1's).
 	Folder string
 	// ReadOnly refuses a write to a file of Folder, as the datastore of such

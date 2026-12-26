@@ -6,7 +6,7 @@
     <p class="home-meta hi-head">
       <span class="hi-state"><GbIcon :name="issue.status === 'open' ? 'open' : 'closed'" small /> {{ issue.status === 'open' ? 'Open' : 'Closed' }}</span>
       <span class="home-mono">{{ issue.address || issue.number || issue.id.slice(0, 7) }}</span>
-      <span>{{ issue.author.name }}, {{ ago(issue.created_at) }}</span>
+      <span>opened by {{ issue.author.name }} {{ on(issue.created_at) }}</span>
     </p>
     <ul v-if="issue.labels.length" class="hi-labels" aria-label="Fields and labels">
       <li v-for="l in issue.labels" :key="l" class="home-chip">{{ l }}</li>
@@ -20,7 +20,7 @@
     <p id="hi-opening" class="gb-hint">You read it here from this computer. Its board may fetch from origin, and writes in the repository’s .git/board.</p>
 
     <article v-for="e in texts" :key="e.id" class="gb-comment hi-text">
-      <header class="gb-comment-head"><b>{{ e.author.name }}</b><span class="gb-time">{{ e.kind === 'created' ? 'opened it' : 'commented' }}, {{ ago(e.at) }}{{ e.edited ? ', edited' : '' }}</span></header>
+      <header class="gb-comment-head"><b>{{ e.author.name }}</b><span class="gb-time">{{ e.kind === 'created' ? 'opened it' : 'commented' }} {{ on(e.at) }}{{ e.edited ? ', edited' : '' }}</span></header>
       <div v-if="e.html" class="gb-comment-body gb-md" v-html="e.html" />
       <p v-else class="gb-comment-body gb-hint">No text.</p>
     </article>
@@ -32,7 +32,7 @@ import { computed, ref, watch } from 'vue';
 import GbIcon from '@/components/GbIcon.vue';
 import { getHomeIssue, type HomeIssue } from '@/api/home';
 import { safeHref } from '@/links';
-import { ago } from '@/work';
+import { on } from '@/when';
 
 const props = defineProps<{ name: string; opening: boolean }>();
 const emit = defineEmits<{ open: [repository: string, id: string]; loaded: [issue: HomeIssue | null] }>();

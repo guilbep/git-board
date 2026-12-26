@@ -91,7 +91,7 @@ It answers this computer only. A folder named as a command of home, such as ls, 
 	cmd.Flags().BoolVar(&noOpen, "no-open", false, "say where the page is, without opening a browser")
 	cmd.Flags().StringVar(&logs.me, "me", "", homeMe)
 	logs.add(cmd)
-	cmd.AddCommand(newHomeLs(), newHomeSearch(), newHomeShow())
+	cmd.AddCommand(newHomeLs(), newHomeNews(), newHomeRead(), newHomeSearch(), newHomeShow())
 	return cmd
 }
 
@@ -118,9 +118,10 @@ func newHomeLs() *cobra.Command {
 		Use:   "ls [folder]",
 		Short: "Print what waits, what is at work, and the repositories of a folder",
 		Long: `Walks down from the folder (default: this one) to each repository, and
-prints three lists:
+prints four lists:
 
   what waits for you, then what waits for anyone, the oldest first;
+  what is new for you in the last 14 days, the newest first;
   what is at work: each worktree, and each checkout on an issue's branch;
   the repositories, with their counts, or why one is not read.
 
@@ -182,11 +183,10 @@ func printHome(out io.Writer, r home.Rows) {
 		}
 		return fmt.Sprintf("%d/%d %s", s.Number, s.Of, s.Name)
 	}
-	day := func(t time.Time) string { return t.Local().Format(time.DateOnly) }
 
 	var yours, anyone [][]string
 	for _, w := range r.Waits {
-		row := []string{w.Address, clip(w.Title), step(w.Step), "since " + day(w.Since), w.What}
+		row := []string{w.Address, clip(w.Title), step(w.Step), "since " + homeDay(w.Since), w.What}
 		if w.Yours {
 			yours = append(yours, row)
 		} else {
@@ -194,6 +194,7 @@ func printHome(out io.Writer, r home.Rows) {
 		}
 	}
 	list("Waits for you", yours)
+	list("New for you", newsRows(r.News))
 	list("Waits for anyone", anyone)
 
 	var work [][]string
@@ -203,7 +204,7 @@ func printHome(out io.Writer, r home.Rows) {
 			name = c.Address
 		}
 		if c.Commit != nil {
-			last = day(c.Commit.At) + " " + clip(c.Commit.Subject)
+			last = homeDay(c.Commit.At) + " " + clip(c.Commit.Subject)
 		}
 		if c.Terminal {
 			if who != "" {
@@ -244,6 +245,17 @@ func printHome(out io.Writer, r home.Rows) {
 	}
 }
 
+func homeDay(t time.Time) string { return t.Local().Format(time.DateOnly) }
+
+// newsRows are what is new, a row each.
+func newsRows(news []home.News) [][]string {
+	var rows [][]string
+	for _, n := range news {
+		rows = append(rows, []string{n.Address, clip(n.Title), n.What, strings.Join(n.Who, ", "), homeDay(n.At)})
+	}
+	return rows
+}
+
 // clip is a title short enough for a column.
 func clip(s string) string {
 	if r := []rune(app.PlainLine(s)); len(r) > 50 {
@@ -259,6 +271,103 @@ func homeFolder(cmd *cobra.Command) func() (*home.Home, error) {
 	cmd.Flags().StringVar(&me, "me", "", homeMe)
 	_ = cmd.MarkFlagDirname("folder")
 	return func() (*home.Home, error) { return homeOf([]string{folder}, me) }
+}
+
+func newHomeNews() *cobra.Command {
+	var js *jsonOut
+	var open func() (*home.Home, error)
+	cmd := &cobra.Command{
+		Use:   "news",
+		Short: "Print what is new for you in all the repositories of a folder",
+		Long: `Prints what the inbox of each board under the folder has for you, the newest
+first: mentions, assignments, and comments and changes of the issues you
+follow, in the last 14 days. An issue that two boards mirror comes once.
+
+It reads the disk alone, and marks nothing as read (git board home read).`,
+		Example: `  git board home news --folder ~/git
+  git board home news --json --jq '.[].address'`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			h, err := open()
+			if err != nil {
+				return err
+			}
+			r, err := h.Look(cmd.Context(), nil)
+			if err != nil {
+				return err
+			}
+			out := cmd.OutOrStdout()
+			if js.on() {
+				return js.write(out, r.News)
+			}
+			rows := newsRows(r.News)
+			for _, row := range rows {
+				for i := range row {
+					row[i] = app.PlainLine(row[i])
+				}
+			}
+			writeColumns(out, rows)
+			if len(rows) == 0 {
+				fmt.Fprintln(out, "Nothing new for you.")
+			}
+			return nil
+		},
+	}
+	open = homeFolder(cmd)
+	js = addJSON(cmd, "print it as JSON", jsonFields(home.News{}), true)
+	return cmd
+}
+
+func newHomeRead() *cobra.Command {
+	var all bool
+	var open func() (*home.Home, error)
+	cmd := &cobra.Command{
+		Use:   "read [address]...",
+		Short: "Mark issues as read, in home and in each board's inbox",
+		Long: `Marks what is new on the issues as read, or with --all, all that home news
+prints. An issue is named as for "git board home show".
+
+What you have read is kept beside your settings, in
+~/.config/git-board/seen.jsonl: not in a clone, not in a board, not on a
+forge. The inbox of each board on this computer reads it too.`,
+		Example: `  git board home read --folder ~/git github.com/lab-a/project#12
+  git board home read --folder ~/git --all`,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if all == (len(args) > 0) {
+				return usageError{fmt.Errorf("name the issues, or --all")}
+			}
+			h, err := open()
+			if err != nil {
+				return err
+			}
+			// for one issue too: another board may mirror it
+			r, err := h.Look(cmd.Context(), nil)
+			if err != nil {
+				return err
+			}
+			var items []home.ReadItem
+			for _, name := range args {
+				th, err := h.Issue(cmd.Context(), name)
+				if err != nil {
+					return err
+				}
+				items = append(items, home.ReadItem{Repository: th.Repository, ID: th.ID})
+			}
+			if all {
+				for _, n := range r.News {
+					items = append(items, home.ReadItem{Repository: n.Repository, ID: n.ID, Until: n.At})
+				}
+			}
+			if err := h.MarkRead(cmd.Context(), items); err != nil {
+				return err
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "%d marked as read\n", len(items))
+			return nil
+		},
+	}
+	open = homeFolder(cmd)
+	cmd.Flags().BoolVar(&all, "all", false, "all that is new for you")
+	return cmd
 }
 
 func newHomeSearch() *cobra.Command {

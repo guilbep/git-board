@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -171,14 +172,18 @@ while :; do sleep 0.02; done`
 		{"a whole path", "POST", open(at("lab/app"), ""), nil, 404, "no such repository"},
 		{"a folder", "POST", open("lab", ""), nil, 404, "no such repository"},
 		{"a broken one", "POST", open("broken", ""), nil, 404, "no such repository"},
+		{"another site marks as read", "POST /read", `{"issues":[]}`, map[string]string{"Origin": "https://evil.example"}, 403, "another site"},
+		{"read, a path out", "POST /read", `{"issues":[{"repository":"../src","id":"` + issue + `"}]}`, nil, 404, "not-found"},
+		{"read", "POST /read", `{"issues":[{"repository":"lab/app","id":"` + issue + `"}]}`, nil, 200, "{}"},
 		{"no issue's id", "POST", open("lab/app", "../../x"), nil, 400, "whole id"},
 		{"a board that runs", "POST", open("runs", ""), nil, 200, `"` + running.URL + `"`},
 	} {
 		path := "/api/home"
-		if c.method == "POST" {
-			path += "/open"
+		method, to, _ := strings.Cut(c.method, " ")
+		if method == "POST" {
+			path += cmp.Or(to, "/open")
 		}
-		if status, body := do(c.method, path, c.body, c.header); status != c.status || !strings.Contains(body, c.has) {
+		if status, body := do(method, path, c.body, c.header); status != c.status || !strings.Contains(body, c.has) {
 			t.Errorf("%s: %d, %s; want %d, %q", c.name, status, body, c.status, c.has)
 		}
 	}

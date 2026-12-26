@@ -41,24 +41,45 @@
           <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="asked" @click="again">Read again</button>
         </div>
 
-        <section v-for="w in waiting" :key="w.key" :aria-labelledby="`home-${w.key}`">
-          <h2 :id="`home-${w.key}`" class="h5">{{ w.title }} <span class="home-n">{{ w.rows.length }}</span></h2>
-          <ul v-if="w.rows.length" class="home-rows">
-            <li v-for="r in shown(w.key, w.rows)" :key="r.repository + r.id">
-              <button type="button" class="home-row" aria-describedby="home-opening" :aria-busy="opening === r.repository + r.id" @click="open(r.repository, r.id)">
-                <span class="home-dot" :class="{ 'is-yours': r.yours }" aria-hidden="true" />
-                <span class="home-main">
-                  <span class="home-title">{{ r.title }}</span>
-                  <span class="home-asked">{{ sentence(r.what) }}</span>
-                  <span class="home-meta"><span class="home-mono">{{ r.address }}</span><span v-if="r.step" class="home-mono">{{ stepOf(r.step) }}</span></span>
-                </span>
-                <span class="gb-hint home-when">{{ opening === r.repository + r.id ? 'Opening…' : ago(r.since) }}</span>
-              </button>
-            </li>
-          </ul>
-          <button v-if="w.rows.length > shown(w.key, w.rows).length" type="button" class="gb-linkbtn home-more" @click="all.push(w.key)">Show {{ w.rows.length - shown(w.key, w.rows).length }} more</button>
-          <p v-if="!w.rows.length" class="gb-hint">{{ left ? 'Nothing so far.' : w.none }}</p>
-        </section>
+        <template v-for="w in waiting" :key="w.key">
+          <section v-if="w.key !== 'news'" :aria-labelledby="`home-${w.key}`">
+            <h2 :id="`home-${w.key}`" class="h5">{{ w.title }} <span class="home-n">{{ w.rows.length }}</span></h2>
+            <ul v-if="w.rows.length" class="home-rows">
+              <li v-for="r in shown(w.key, w.rows)" :key="r.repository + r.id">
+                <button type="button" class="home-row" aria-describedby="home-opening" :aria-busy="opening === r.repository + r.id" @click="open(r.repository, r.id)">
+                  <span class="home-dot" :class="{ 'is-yours': r.yours }" aria-hidden="true" />
+                  <span class="home-main">
+                    <span class="home-title">{{ r.title }}</span>
+                    <span class="home-asked">{{ sentence(r.what) }}</span>
+                    <span class="home-meta"><span class="home-mono">{{ r.address }}</span><span v-if="r.step" class="home-mono">{{ stepOf(r.step) }}</span></span>
+                  </span>
+                  <span class="gb-hint home-when">{{ opening === r.repository + r.id ? 'Opening…' : ago(r.since) }}</span>
+                </button>
+              </li>
+            </ul>
+            <button v-if="w.rows.length > shown(w.key, w.rows).length" type="button" class="gb-linkbtn home-more" @click="all.push(w.key)">Show {{ w.rows.length - shown(w.key, w.rows).length }} more</button>
+            <p v-if="!w.rows.length" class="gb-hint">{{ left ? 'Nothing so far.' : w.none }}</p>
+          </section>
+
+          <section v-else-if="news.length" aria-labelledby="home-news">
+            <h2 id="home-news" class="h5">New for you <span class="home-n">{{ news.length }}</span><button type="button" class="gb-linkbtn home-all" @click="read(news)">Mark all as read</button></h2>
+            <ul class="home-rows">
+              <li v-for="n in shown('news', news)" :key="n.repository + n.id" class="home-new">
+                <a class="home-row" :href="issueHref(n)">
+                  <GbIcon name="inbox" small />
+                  <span class="home-main">
+                    <span class="home-title">{{ n.title }}</span>
+                    <span class="home-asked">{{ sentence(n.what) }}<template v-if="n.who.length">, by {{ n.who.join(', ') }}</template></span>
+                    <span class="home-meta"><span class="home-mono">{{ n.address }}</span></span>
+                  </span>
+                  <span class="gb-hint home-when">{{ ago(n.at) }}</span>
+                </a>
+                <button type="button" class="gb-icon-btn" :aria-label="`Mark as read: ${n.title}`" title="Mark as read" @click="read([n])"><GbIcon name="check" /></button>
+              </li>
+            </ul>
+            <button v-if="news.length > shown('news', news).length" type="button" class="gb-linkbtn home-more" @click="all.push('news')">Show {{ news.length - shown('news', news).length }} more</button>
+          </section>
+        </template>
 
         <section v-if="work.length" aria-labelledby="home-work">
           <h2 id="home-work" class="h5">At work <span class="home-n">{{ work.length }}</span></h2>
@@ -123,7 +144,7 @@ import '@/theme'; // keeps <html data-theme> in step with the computer's
 import GbIcon from '@/components/GbIcon.vue';
 import HomeIssue from '@/components/HomeIssue.vue';
 import HomeSearch from '@/components/HomeSearch.vue';
-import { getHome, openBoard, type HomeIssue as Shown, type HomeRepository, type HomeRows, type HomeStep } from '@/api/home';
+import { getHome, markRead, nameInHome, openBoard, type HomeIssue as Shown, type HomeNews, type HomeRepository, type HomeRows, type HomeStep } from '@/api/home';
 import { ago } from '@/work';
 
 const data = ref<HomeRows | null>(null);
@@ -137,7 +158,7 @@ const head = ref<HTMLElement | null>(null);
 // search, #/search/<filter>, or an issue, #/issue/<name>. A folder with one of
 // those names is #/./search
 interface View { kind: 'folder' | 'search' | 'issue'; name: string }
-const read = (): View => {
+const viewOf = (): View => {
   const text = location.hash.replace(/^#\/?/, '');
   const [, kind, rest] = /^(search|issue)(?:\/(.*))?$/.exec(text) ?? [];
   try {
@@ -147,7 +168,7 @@ const read = (): View => {
     return { kind: 'folder', name: '' }; // an address that is none
   }
 };
-const view = ref(read());
+const view = ref(viewOf());
 const issue = ref<Shown | null>(null); // the one shown
 const folder = computed(() => (view.value.kind === 'folder' ? view.value.name : ''));
 const hrefOf = (path: string) => '#/' + (/^(search|issue)(\/|$)/.test(path) ? './' : '') + path.split('/').map(encodeURIComponent).join('/');
@@ -158,11 +179,13 @@ const here = (path: string) => !folder.value || path === folder.value || path.st
 
 const repos = computed(() => (data.value?.repositories ?? []).filter((r) => here(r.path)));
 const waits = computed(() => (data.value?.waits ?? []).filter((r) => here(r.repository)));
+const news = computed(() => (data.value?.news ?? []).filter((n) => here(n.repository)));
 const work = computed(() => (data.value?.work ?? []).filter((r) => here(r.repository)));
 const left = computed(() => repos.value.filter((r) => r.state === 'reading').length);
 const yours = computed(() => waits.value.filter((r) => r.yours));
 const waiting = computed(() => [
   { key: 'yours', title: 'Waits for you', rows: yours.value, none: 'Nothing waits for you.' },
+  { key: 'news', title: '', rows: [], none: '' }, // its place, between the two: its rows are others
   { key: 'anyone', title: 'Waits for anyone', rows: waits.value.filter((r) => !r.yours), none: 'Nothing waits for anyone.' },
 ]);
 const shown = <T,>(key: string, rows: T[]) => (all.value.includes(key) ? rows : rows.slice(0, 10));
@@ -227,6 +250,19 @@ const missed = ref(false); // the issue asked for is not here
 function loaded(i: Shown | null) {
   issue.value = i;
   missed.value = !i;
+  const last = i?.events?.at(-1)?.at;
+  if (i && last) void read([{ repository: i.repository, id: i.id, at: last }]);
+}
+const issueHref = (n: { repository: string; id: string }) => `#/issue/${encodeURIComponent(nameInHome(n))}`;
+// marked as read until what this page showed: what came since stays new
+async function read(rows: Pick<HomeNews, 'repository' | 'id' | 'at'>[]) {
+  try {
+    await markRead(rows.map((n) => ({ repository: n.repository, id: n.id, until: n.at })));
+    if (data.value) data.value = { ...data.value, news: data.value.news.filter((n) => !rows.some((x) => x.id === n.id)) };
+    await load(true);
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : String(e);
+  }
 }
 // the search box: in a folder, of that folder
 const typed = ref(view.value.kind === 'search' ? view.value.name : '');
@@ -272,7 +308,7 @@ async function open(repository: string, issue = '', key = repository + issue) {
 }
 
 const onHash = () => {
-  view.value = read();
+  view.value = viewOf();
   issue.value = null;
   missed.value = false;
   error.value = '';
@@ -340,10 +376,14 @@ button.home-repo:focus-visible { outline: var(--focus-w) solid var(--primary-hov
 .home-name-of.is-waiting { font-weight: var(--w-bold); }
 .home-counts { display: flex; align-items: center; gap: var(--space-2); font-size: .8125rem; color: var(--fg-muted); }
 .home-fold { font-weight: normal; min-height: 2.25rem; padding: var(--space-1) var(--space-2); font-size: .8125rem; }
+.home-all { margin-left: auto; font-size: .875rem; font-weight: normal; }
+.home-new { display: flex; align-items: flex-start; }
+.home-new .home-row { flex: 1; min-width: 0; }
+.home-new .gb-icon-btn { flex: none; margin-top: var(--space-1); color: var(--fg-muted); }
 .home-more { margin-top: var(--space-3); }
 .home-empty { padding: var(--space-4) 0; overflow-wrap: anywhere; }
 @media (max-width: 47.99rem) {
-  .home-header { flex-wrap: wrap; height: auto; padding-block: var(--space-3); row-gap: var(--space-3); }
+  .home-header { flex-wrap: wrap; height: auto; padding: var(--space-3) 1rem; row-gap: var(--space-3); }
   .home-search { flex-basis: 100%; margin-left: 0; }
   .home-search .epfl-input { flex: 1; }
   .home { padding: 1.5rem 1rem 2rem; }

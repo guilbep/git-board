@@ -21,7 +21,7 @@
   <section v-if="data?.missing.length" aria-labelledby="home-missing">
     <h2 id="home-missing" class="h5">Not searched <span class="home-n">{{ data.missing.length }}</span></h2>
     <ul class="home-rows">
-      <li v-for="m in data.missing.slice(0, 10)" :key="m.path" class="home-repo"><span class="home-mono">{{ m.path }}</span><span class="home-counts">{{ m.reason }}</span></li>
+      <li v-for="m in data.missing.slice(0, 10)" :key="m.path" class="home-repo"><span class="home-mono">{{ m.path }}</span><span class="home-counts">{{ (m.reason ?? '').charAt(0).toUpperCase() + (m.reason ?? '').slice(1) }}</span></li>
     </ul>
     <p v-if="data.missing.length > 10" class="gb-hint">And {{ data.missing.length - 10 }} more.</p>
   </section>

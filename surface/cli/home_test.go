@@ -111,6 +111,10 @@ From this computer, without pull requests.
 		{[]string{"show", "lab/app#" + string(b.Issues[0])}, 0, "\naddress:   github.com/lab/app#"},
 		{[]string{"show", "github.com/lab/app#1f1f1f1"}, 3, "not found"},
 		{[]string{"show", "12"}, 3, "full address"},
+		{[]string{"news"}, 0, "Nothing new for you.\n"},
+		{[]string{"read", "--all"}, 0, "0 marked as read\n"},
+		{[]string{"read", "lab/app#" + string(b.Issues[0])}, 0, "1 marked as read\n"},
+		{[]string{"read"}, exitUsage, "name the issues"},
 	} {
 		if got, code := run(append([]string{"home"}, c.args...)...); code != c.code || !strings.Contains(got, c.has) {
 			t.Errorf("home %v: exit %d, %s; want %d with %q", c.args, code, got, c.code, c.has)

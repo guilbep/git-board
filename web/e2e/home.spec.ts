@@ -11,15 +11,17 @@ test('home lists what waits, shows a folder alone, searches, and opens an issue 
   // while it reads: a folder with none read has no total, one with some says
   // what is missing; and a fold that is all of its folder is not "more"
   const repo = (path: string, state: string, open = 0) => ({ path, state, open, yours: 0, anyone: 0 });
-  await page.route('**/api/home', (r) => r.fulfill({ json: { folder: '/x', waits: [], work: [], reading: true, left: 2,
+  await page.route('**/api/home', (r) => r.fulfill({ json: { folder: '/x', waits: [], news: [], work: [], reading: true, left: 2,
     repositories: [repo('a/one', 'reading'), repo('b/one', 'read', 3), repo('b/two', 'reading'), repo('c/one', 'read'), repo('c/two', 'read')] } }));
   await page.goto(home);
   await expect(page.getByRole('heading', { level: 3 })).toHaveText([/^a Reading…$/, /^b 3 open so far$/, /^c 0 open$/]);
   await expect(page.getByRole('button', { name: '2 with nothing open', exact: true })).toBeVisible();
   await page.unrouteAll({ behavior: 'ignoreErrors' });
   await page.reload();
-  const row = page.getByRole('button', { name: /Draw the scale/ });
+  const row = page.getByRole('button', { name: /^Draw the scale/ });
   await expect(row).toBeVisible();
+  const news = page.getByRole('heading', { name: /New for you 1/ });
+  await expect(news).toBeVisible();
   await expect(page.getByText(/Can’t be read:/)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
@@ -38,6 +40,11 @@ test('home lists what waits, shows a folder alone, searches, and opens an issue 
   await expect(page.locator('.gb-md img')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
+  // it is read now: no news any more
+  await page.getByRole('link', { name: 'All repositories' }).press('Enter');
+  await expect(row).toBeVisible();
+  await expect(news).toBeHidden();
+  await page.goBack();
   await page.getByRole('button', { name: 'Open its board' }).press('Enter');
   await page.waitForURL(/#\/issues\/[0-9a-f]{40}/);
   await expect(page.getByRole('heading', { name: /Draw the scale/ })).toBeVisible();

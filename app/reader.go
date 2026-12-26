@@ -21,6 +21,7 @@ import (
 	"github.com/guilbep/git-board/domain/people"
 	"github.com/guilbep/git-board/kernel"
 	"github.com/guilbep/git-board/store"
+	"github.com/guilbep/git-board/store/forgecopy"
 	"github.com/guilbep/git-board/store/git"
 	"github.com/guilbep/git-board/store/md"
 	"github.com/guilbep/git-board/tools/branches"
@@ -210,18 +211,21 @@ func (r *Reader) Work(ctx context.Context) (WorkGroups, error) {
 	return g, err
 }
 
-// Status is what the reader has to do, the cycle off: the open issues
-// assigned to them, and their inbox. A reader who is no person of the
-// board has no inbox.
+// Status is what the reader has to do: the open issues assigned to them,
+// and their inbox. No one has none.
 func (r *Reader) Status(ctx context.Context, now time.Time) (issues.StatusReport, error) {
-	switch {
-	case r.Anonymous():
+	if r.Anonymous() {
 		return issues.StatusReport{}, nil
-	case r.me.ID != "":
-		return r.b.Issues.Status(ctx, r.me.Login, false, now)
 	}
-	mine, err := r.b.Issues.List(ctx, issues.ListReq{Filter: "assignee:@me is:open", Me: r.me.Login, Today: now})
-	return issues.StatusReport{Me: r.me, Assigned: mine}, err
+	return r.b.Issues.StatusOf(ctx, r.me, false, now)
+}
+
+// Copied says the board is a copy of a forge's issues, whose events get
+// new ids when it is made again.
+func (r *Reader) Copied() bool {
+	ro, _ := r.b.Kernel.Store().(readOnly)
+	_, ok := ro.Datastore.(*forgecopy.Store)
+	return ok
 }
 
 // Issues are all the board's.

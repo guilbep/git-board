@@ -290,6 +290,13 @@ async function set() {
   repo(maps, 'git@github.com:lab-a/maps.git', '[fields.status]\nsingle = true\noptions = ["todo", "done"]\n[experimental]\nfeatures = ["cycle"]\n', { 'user.name': 'E2E', 'user.email': 'e2e@example.com' });
   run(bin, ['me', '--new'], maps);
   run(bin, ['new', 'Draw the scale', '-b', 'In metres. ![a map](https://pictures.example/map.png)'], maps);
+  // another person answers in it: news for home
+  const ask = (args) => execFileSync('git', args, { cwd: maps, env }).toString().trim();
+  const me = ask(['config', 'board.me']);
+  const scale = execFileSync(bin, ['ls', '--json', '--jq', '.[0].id'], { cwd: maps, env }).toString().trim();
+  run(bin, ['me', '--new', '--name', 'Sam', '--email', 'sam@example.com'], maps);
+  run(bin, ['comment', scale, '-b', 'Feet too?'], maps);
+  run('git', ['config', 'board.me', me], maps);
   mkdirSync(join(clones, 'gitlab.example.org/lab-b/old/.git'), { recursive: true });
   // the new board (start.spec.ts): a repository with no file, no origin,
   // no identity and no issue, as on a first run

@@ -1018,8 +1018,9 @@ request that a proxy forwards.
 
 | Route | Takes | Answers |
 |---|---|---|
-| `GET /api/home` | `again=1`: read now, however recent the rows | `{folder, waits, work, repositories, left, cut, reading}`, the rows as `home ls --json` |
+| `GET /api/home` | `again=1`: read now, however recent the rows | `{folder, waits, news, work, repositories, left, cut, reading}`, the rows as `home ls --json` |
 | `POST /api/home/open` | `{repository, issue}`: a `path` of the list, and an issue's whole id or `""` | `{url}`: the board that runs for it, else one started here |
+| `POST /api/home/read` | `{issues: [{repository, id, until}]}`: read until the last thing the page showed | `{}`. Kept in the user's settings folder (`app/seen.go`), which each board's inbox reads too |
 | `GET /api/home/search` | `filter` (ls's grammar, and `repo:<folder>`), `offset`, `limit` (50) | `{issues, total, missing, no_board, left}`: the last changed first; `missing` are the repositories not searched, each with its `reason` |
 | `GET /api/home/issue` | `name`: a full address, or `<path>#<number or id>` | the thread, as `show --json`, with its `repository`. In the `html` of its texts a picture is a link, and a link is a whole address |
 

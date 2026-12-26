@@ -20,6 +20,16 @@ export interface HomeWaiting {
   since: string;
 }
 
+export interface HomeNews {
+  repository: string;
+  id: string;
+  address: string;
+  title: string;
+  what: string;
+  who: string[];
+  at: string;
+}
+
 export interface HomeCheckout {
   repository: string;
   dir: string;
@@ -45,6 +55,7 @@ export interface HomeRepository {
 export interface HomeRows {
   folder: string;
   waits: HomeWaiting[];
+  news: HomeNews[];
   work: HomeCheckout[];
   repositories: HomeRepository[];
   left?: number; // not read yet
@@ -73,6 +84,10 @@ export interface HomeResults {
   no_board?: number;
   left?: number; // not read yet: asked again
 }
+
+// what the person has read, until the last thing they saw. It is kept on this
+// computer, beside their settings
+export const markRead = (issues: { repository: string; id: string; until: string }[]) => send<object>('POST', '/api/home/read', { body: { issues }, background: true });
 
 // one filter over every board, 50 answers at a time
 export const searchHome = (filter: string, offset: number, signal: AbortSignal) => get<HomeResults>('/api/home/search', { query: { filter, offset }, background: true, signal });

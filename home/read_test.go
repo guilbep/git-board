@@ -305,6 +305,10 @@ func TestReadChangesNothing(t *testing.T) {
 			if th, err := h.Issue(ctx, "app#"+string(b.Issues[0])); err != nil || th.Title == "" {
 				t.Errorf("an issue: %q, %v", th.Title, err)
 			}
+			// until 1970: the cases beside this one have the same events
+			if err := h.MarkRead(ctx, []ReadItem{{Repository: "app", ID: string(b.Issues[0]), Until: time.Unix(1, 0)}}); err != nil {
+				t.Errorf("marked as read: %v", err)
+			}
 			sameFiles(t, before, clones)
 			if left, _ := os.ReadDir(ran); len(left) > 0 {
 				t.Errorf("programs of the clone ran: %v", left)

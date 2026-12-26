@@ -55,7 +55,7 @@ A new `app.Options.ReadOnly`, with a folder for the caches:
 - A repository gets 30 seconds. After that its row says "too slow".
 
 ### 5. The page
-1. **Waits for you:** what waits for you, then what waits for anyone, oldest first. Each has its address, title, step and what is asked. With the cycle off: assigned issues and news addressed to you.
+1. **Waits for you:** what waits for you, then what waits for anyone, oldest first. Each has its address, title, step and what is asked. With the cycle off: assigned issues. News addressed to you were here too, until "New for you" came (decision 17).
 2. **At work:** each worktree, and a main checkout on an issue's branch: repository, issue, step, agent, last commit.
    - The issue comes from the branch (`work.Row.Branch`), the agent's name from the commits' `Agent:` line.
    - "Terminal open" when a tmux pane is in that folder. One `tmux list-panes -a` serves all repositories, and nothing shows without tmux. We cannot say that an agent *thinks* or is stuck, so we do not.
@@ -169,6 +169,7 @@ Search and news need a page for an issue that has no board to open. `#/issue/<ad
 
 ### 17. What is new, and addressed to you
 **Home finds it itself, from the disk.** The inbox has the rules already: mentions, assignments, comments and status changes of issues you follow, in the last 14 days (`Rows`). They run on each board and each copy, so they work offline, and they are the same on GitHub, on GitLab and in a board. The page gets one more list after "Waits for you": **"New for you"**, by repository, newest first. The command is `home news`.
+- **Measured**, 200 boards with about 50 new issues each, 4 cores: a new process takes 3.5 s for all rows, 2.8 s without news. A running home reads the marks only: 0.03 s.
 - An issue that is in two places, such as a board and its mirror, shows once. Its permanent id, or git-board's marker in the forge's text, says that it is the same.
 
 **The forges' own lists are a second source,** for what no issue tells: a review that is asked of you, or an answer in a pull request (question 3). They are links to the forge, in their own group.
@@ -180,8 +181,8 @@ Search and news need a page for an issue that has no board to open. `#/issue/<ad
 
 With another token the group is missing, and the page says why. The rest works. Git-board's own login gives `repo` through an OAuth App (ADR 0010): if GitHub takes it there has to be tried.
 
-**Marked as read** (`home read <address>` or `--all`, a click on the page, or opening the issue):
-- It is kept in `seen.json` in your user config folder. **Not in your clone, not in the board, not on a forge** (question 2).
+**Marked as read** (`home read <address>` or `--all`, a click on the page, or opening the issue on the page; `home show` marks nothing, as scripts and agents use it):
+- It is kept in `seen.jsonl` in your user config folder, a line for each act of reading (as built, 2026-12-26: two processes that write at once lose nothing, without a lock). A mark is dropped after 15 days, as the inbox looks 14 days back. **Not in your clone, not in the board, not on a forge** (question 2).
 - For a board, the ids of the events, as the inbox keeps them. For a forge's copy, the time of the last event you saw: a copy that is built again gets new ids.
 - A board's own inbox also reads this file, and home reads each clone's inbox. So an issue read in one place is read in the other, on this computer.
 
@@ -203,7 +204,7 @@ One box at the top of the page, and `git board home search "<filter>"`.
 | Refresh | `POST /api/home/refresh` | `home refresh` |
 | Get the code | `POST /api/home/get` | `home get` |
 | Read an issue | `GET /api/home/issue` | `home show` |
-| News, and mark as read | `GET /api/home/news`, `POST /api/home/read` | `home news`, `home read` |
+| News, and mark as read | `GET /api/home` (its `news`), `POST /api/home/read` | `home news`, `home read` |
 | Search | `GET /api/home/search` | `home search` |
 
 Each prints `--json`. Exit 0 when a forge does not answer and the disk does: a line on stderr says how old the answer is. A repository is always named by its address, never by a path. A folder that is called `add` is written `./add`.

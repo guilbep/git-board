@@ -59,7 +59,11 @@ type Home struct {
 	last   *look
 	reads  map[string]reading // those that have not ended, by common git directory
 	pruned time.Time
-	slots  chan struct{} // one for each board at work
+	seen   struct { // what was read here before (app.ReadSeen), and its file's stamp
+		stamp string
+		marks issues.Marks
+	}
+	slots chan struct{} // one for each board at work
 }
 
 // reading is a read going on, or one that hangs.
@@ -98,6 +102,7 @@ func (b *resting) close() {
 type Rows struct {
 	Folder       string       `json:"folder"`
 	Waits        []Waiting    `json:"waits"`          // yours, then anyone's, each the oldest first
+	News         []News       `json:"news"`           // the newest first
 	Work         []Checkout   `json:"work"`           // the last commit first
 	Repositories []Repository `json:"repositories"`   // by path
 	Left         int          `json:"left,omitempty"` // how many of them are not read yet
@@ -121,6 +126,17 @@ type Step struct {
 	Number int    `json:"number"`
 	Of     int    `json:"of"`
 	Name   string `json:"name"`
+}
+
+// News is an issue with something new for you, as the inbox tells it.
+type News struct {
+	Repository string    `json:"repository"`
+	ID         string    `json:"id"`
+	Address    string    `json:"address"` // as Waiting's
+	Title      string    `json:"title"`
+	What       string    `json:"what"`
+	Who        []string  `json:"who"` // who did it, by name
+	At         time.Time `json:"at"`  // the last of it
 }
 
 // Checkout is a worktree, or a main checkout on an issue's branch.
@@ -159,6 +175,7 @@ type Repository struct {
 // rows are one repository's.
 type rows struct {
 	waits []Waiting
+	news  []News
 	work  []Checkout
 	repo  Repository
 }
@@ -251,7 +268,7 @@ type look struct {
 
 // Now are the rows as far as they are read; none before the first list.
 func (h *Home) Now() Rows {
-	out := Rows{Waits: []Waiting{}, Work: []Checkout{}, Repositories: []Repository{}}
+	out := Rows{Waits: []Waiting{}, News: []News{}, Work: []Checkout{}, Repositories: []Repository{}}
 	h.mu.Lock()
 	l := h.last
 	var all []rows
@@ -265,6 +282,7 @@ func (h *Home) Now() Rows {
 	out.Folder, out.Cut = l.found.Root, l.found.Cut
 	for _, r := range all {
 		out.Waits = append(out.Waits, r.waits...)
+		out.News = append(out.News, r.news...)
 		out.Work = append(out.Work, r.work...)
 		out.Repositories = append(out.Repositories, r.repo)
 		if r.repo.State == Reading {
@@ -279,6 +297,13 @@ func (h *Home) Now() Rows {
 			return 1
 		}
 		return cmp.Or(a.Since.Compare(b.Since), cmp.Compare(a.Repository, b.Repository), cmp.Compare(a.ID, b.ID))
+	})
+	slices.SortStableFunc(out.News, func(a, b News) int { return b.At.Compare(a.At) })
+	seen := map[string]bool{} // two clones, or two boards of one mirror: once
+	out.News = slices.DeleteFunc(out.News, func(n News) bool {
+		again := seen[n.ID] || n.full() && seen[strings.ToLower(n.Address)]
+		seen[n.ID], seen[strings.ToLower(n.Address)] = true, true
+		return again
 	})
 	at := func(c Checkout) time.Time {
 		if c.Commit == nil {
@@ -329,6 +354,7 @@ func (h *Home) rowsOf(ctx context.Context, r Repo, now time.Time, look bool) row
 	}
 	day := now.Format(time.DateOnly) // an inbox looks some days back
 	slow := "too slow: not read in " + h.patience.String()
+	marks := h.marks()
 	mine := reading{time.Now(), make(chan struct{})}
 	for {
 		h.mu.Lock()
@@ -345,7 +371,7 @@ func (h *Home) rowsOf(ctx context.Context, r Repo, now time.Time, look bool) row
 			out.repo.Reason = slow
 			return out
 		}
-		if ok && !(look && had.partly) && had.rows.repo.Path == r.Path && had.mark == day+markOf(r, had.more) {
+		if ok && !(look && had.partly) && had.rows.repo.Path == r.Path && had.mark == day+markOf(r, had.more)+readOf(marks, had.rows.news) {
 			return had.rows
 		}
 		h.mu.Lock()
@@ -375,7 +401,9 @@ func (h *Home) rowsOf(ctx context.Context, r Repo, now time.Time, look bool) row
 				}
 			}()
 			a.keptRows, a.err = h.read(ctx, r, now, look)
-			a.mark = day + a.mark
+			if a.mark != "" {
+				a.mark = day + a.mark + readOf(marks, a.rows.news)
+			}
 			if a.err == nil {
 				a.err = ctx.Err() // too late: no one took its rows
 			}
@@ -467,6 +495,17 @@ func (h *Home) read(ctx context.Context, r Repo, now time.Time, look bool) (k ke
 			repo.Anyone++
 		}
 	}
+	st, err := b.Status(ctx, now)
+	if err != nil {
+		return k, err
+	}
+	for _, n := range append(slices.Clone(st.Opened), st.Follows...) {
+		x := News{Repository: r.Path, ID: n.Issue.ID, Address: name(n.Issue), Title: n.Issue.Shown, What: strings.Join(n.News, ", "), Who: []string{}, At: n.Latest}
+		for _, p := range n.Who {
+			x.Who = append(x.Who, p.Name)
+		}
+		k.rows.news = append(k.rows.news, x)
+	}
 	if b.CycleOn() {
 		g, err := b.Work(ctx)
 		if err != nil {
@@ -484,26 +523,8 @@ func (h *Home) read(ctx context.Context, r Repo, now time.Time, look bool) (k ke
 		}
 		repo.Reason = g.Problem
 	} else {
-		st, err := b.Status(ctx, now)
-		if err != nil {
-			return k, err
-		}
-		news := map[string]issues.InboxRow{}
-		for _, n := range append(slices.Clone(st.Opened), st.Follows...) {
-			if n.ToYou {
-				news[n.Issue.ID] = n
-			}
-		}
 		for _, is := range st.Assigned {
-			what := "assigned to you"
-			if n, ok := news[is.ID]; ok {
-				what += ": " + strings.Join(n.News, ", ")
-				delete(news, is.ID)
-			}
-			wait(is, nil, what, true, is.UpdatedAt)
-		}
-		for _, n := range news {
-			wait(n.Issue, nil, strings.Join(n.News, ", "), true, n.Latest)
+			wait(is, nil, "assigned to you", true, is.UpdatedAt)
 		}
 	}
 	why := func(s string) { repo.Reason = strings.TrimPrefix(repo.Reason+"; "+s, "; ") }

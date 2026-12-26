@@ -178,6 +178,7 @@ func (s *homeServer) handler() http.Handler {
 	Route(mux, "POST /api/home/open", s.open)
 	Route(mux, "GET /api/home/search", s.search)
 	Route(mux, "GET /api/home/issue", s.issue)
+	Route(mux, "POST /api/home/read", s.read)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, s.o.Log, &coded{code: "not-found", status: http.StatusNotFound, err: errNoRoute(r)})
 	})
@@ -271,6 +272,15 @@ func (s *homeServer) issue(ctx context.Context, r homeIssueReq) (home.Shown, err
 		}
 	}
 	return th, err
+}
+
+type homeReadReq struct {
+	Issues []home.ReadItem `json:"issues"`
+}
+
+// read notes what the person has read, beside their settings.
+func (s *homeServer) read(ctx context.Context, r homeReadReq) (struct{}, error) {
+	return struct{}{}, on("issues", s.o.Home.MarkRead(ctx, r.Issues))
 }
 
 // quiet is clean HTML that asks nothing of any host: a picture is a link to

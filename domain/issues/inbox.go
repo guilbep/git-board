@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -161,6 +162,37 @@ func (in *Inbox) Prune(keep map[string]bool) {
 			delete(in.Seen, id)
 		}
 	}
+}
+
+// Marks are events read elsewhere than in the clone's inbox: by issue id,
+// and, by an issue's full address in lower case, each until a time.
+type Marks struct {
+	Events map[string][]string
+	Until  map[string]int64
+}
+
+// with is the inbox with what m has of threads seen too, in a copy.
+func (in Inbox) with(m Marks, threads []Thread, address func(Issue) string) Inbox {
+	seen := maps.Clone(in.Seen)
+	if seen == nil {
+		seen = map[string][]string{}
+	}
+	for _, th := range threads {
+		ids := m.Events[th.ID]
+		if len(m.Until) > 0 {
+			until := m.Until[strings.ToLower(address(th.Issue))]
+			for _, e := range th.Events {
+				if e.At.Unix() <= until {
+					ids = append(ids[:len(ids):len(ids)], e.ID)
+				}
+			}
+		}
+		if len(ids) > 0 {
+			seen[th.ID] = append(slices.Clone(seen[th.ID]), ids...)
+		}
+	}
+	in.Seen = seen
+	return in
 }
 
 // InboxMe is who an inbox is for: the person who writes, and @me's login.
@@ -516,17 +548,26 @@ type StatusReport struct {
 // update, then their inbox's rows, the issues they opened apart. With
 // markRead, what it answers is marked read.
 func (s *Service) Status(ctx context.Context, login string, markRead bool, now time.Time) (StatusReport, error) {
-	ctx = s.Board.Snapshot(ctx)
-	m, err := s.inboxMe(ctx, login)
+	m, err := s.inboxMe(s.Board.Snapshot(ctx), login)
 	if err != nil {
 		return StatusReport{}, err
 	}
+	return s.StatusOf(ctx, m, markRead, now)
+}
+
+// StatusOf is Status for m, who may be a login that is no person of the
+// board: they have no inbox file, so nothing of theirs is seen.
+func (s *Service) StatusOf(ctx context.Context, m InboxMe, markRead bool, now time.Time) (StatusReport, error) {
+	ctx = s.Board.Snapshot(ctx)
 	if m.Login == "" {
 		return StatusReport{}, errors.New("your person has neither a name nor a forge login, so no field and no mention can name you: give them a name, or pass --me")
 	}
-	in, err := LoadInbox(s.Folder, kernel.ID(m.ID))
-	if err != nil {
-		return StatusReport{}, err
+	var in Inbox
+	if m.ID != "" {
+		var err error
+		if in, err = LoadInbox(s.Folder, kernel.ID(m.ID)); err != nil {
+			return StatusReport{}, err
+		}
 	}
 	all, err := s.List(ctx, ListReq{Me: m.Login, Today: now})
 	if err != nil {
@@ -574,7 +615,16 @@ func (s *Service) Status(ctx context.Context, login string, markRead bool, now t
 	if err != nil {
 		return StatusReport{}, err
 	}
-	for _, r := range Rows(m, in, threads, inViews, s.Schema, since) {
+	read := in
+	if s.Marks != nil {
+		read = in.with(s.Marks(), threads, func(is Issue) string {
+			for _, th := range s.WithAddress(ctx, []Issue{is}, "") {
+				return th.Address
+			}
+			return ""
+		})
+	}
+	for _, r := range Rows(m, read, threads, inViews, s.Schema, since) {
 		if slices.Contains(r.Reasons, "author") {
 			rep.Opened = append(rep.Opened, r)
 		} else {
