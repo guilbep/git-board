@@ -172,7 +172,7 @@ func (m Model) commandDone(msg commandDoneMsg) Model {
 	m.list.Select(max(0, min(at, len(m.list.Items())-1)))
 	for _, is := range list {
 		if is.ID == m.selected.ID {
-			m.selected = is
+			m.selected = m.withForges(is)
 		}
 	}
 	if m.mode == modeDetail && m.selected.ID != "" && !slices.ContainsFunc(list, func(is issues.Issue) bool { return is.ID == m.selected.ID }) {

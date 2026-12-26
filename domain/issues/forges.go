@@ -24,6 +24,7 @@ type reading struct {
 	recs map[string][]bsync.Record // read whole: in memory, or from the entities
 	kept *keptRows                 // else read from the view as asked
 	sum  string                    // the sync entities' versions, for a cache's key
+	left map[kernel.ID]string      // the forges the last sync left out (Service.Left), read with now
 	now  bool
 	bare bool // of reads none: a list's forges come later (ListLate)
 }
@@ -62,6 +63,9 @@ type readOnce struct {
 
 func (s *Service) read1(ctx context.Context, notice Notice, now bool) (rd reading) {
 	rd = reading{cnt: s.counter(ctx, notice), now: now}
+	if now && s.Left != nil {
+		rd.left = s.Left(ctx)
+	}
 	defer func() { // the counter's GitHub repository, from the records too
 		if rd.cnt != nil {
 			c := s.withRepo(*rd.cnt, rd.repo)

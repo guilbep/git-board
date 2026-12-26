@@ -618,7 +618,14 @@ func (b *Board) SyncForges(ctx context.Context, way Way, run ForgeRun) (issuesyn
 	posted := map[[2]string]bool{} // forge key, issue: created this run
 	run.Sending.begin(run.Forges)
 	rule, shown := newFindingRule(ctx, kb), run.Sending.visible(run.DryRun)
+	left, reached := map[string]error{}, map[string]bool{}
+	defer func() { // what this run found out of reach, a check's too: it asked the forge
+		if err := b.noteLeft(left, reached); err != nil {
+			see(SyncEvent{What: "warning", Line: err.Error()})
+		}
+	}()
 	seen := func(key string, v forge.Visibility) {
+		reached[key] = true
 		rule.vis[key] = v
 		if shown != nil {
 			shown(key, v)
@@ -688,6 +695,7 @@ func (b *Board) SyncForges(ctx context.Context, way Way, run ForgeRun) (issuesyn
 			see(SyncEvent{Forge: names[key], Way: "push", What: "kept", Ops: n})
 		},
 		Left: func(key string, why error) {
+			left[key] = why
 			if run.DryRun && run.Sending != nil {
 				run.Sending.unread[key] = true
 				run.Sending.leave(names[key], why)

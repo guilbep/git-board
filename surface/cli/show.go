@@ -173,6 +173,9 @@ func fieldLines(is issues.Issue, s *issues.Schema) [][2]string {
 		if f.Number != "" {
 			v = "#" + f.Number + " " + f.URL
 		}
+		if s := f.State(); s != "" {
+			v += "  " + s
+		}
 		res = append(res, [2]string{f.Name, v})
 	}
 	return res

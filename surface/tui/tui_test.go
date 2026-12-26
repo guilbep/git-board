@@ -283,3 +283,27 @@ func TestBridgeKeys(t *testing.T) {
 		t.Errorf("labels not read back: %v", m.list.Items()[0].(item).issue.Labels)
 	}
 }
+
+// states is a backend whose issues' forges have a state.
+type states struct{ Backend }
+
+func (states) Forges(string) ([]issues.Forge, error) {
+	return []issues.Forge{{Name: "GitHub", Number: "1", Left: "timeout", Conflict: true}, {Name: "GitLab", Number: "2", Conflict: true}, {Name: "x.test", Number: "3"}}, nil
+}
+
+// An opened issue says what keeps it and a forge apart, as show and the
+// page do; the list's own copy does not know.
+func TestDetailSaysTheForgesState(t *testing.T) {
+	t.Parallel()
+	m, _ := model(t, map[string][]string{"One": nil})
+	m.backend = states{m.backend}
+	is := m.allIssues[0]
+	if m.withForges(is).Forges != nil {
+		t.Error("an issue on no forge was read again")
+	}
+	is.Forges = []issues.Forge{{Name: "GitHub", Number: "1"}}
+	got := renderDetail(m.withForges(is), m.cfg, "")
+	if want := "\nGitHub #1: out of reach (timeout)\n\nGitLab #2: changed here and there since the last sync\n\ne:"; !strings.Contains(got, want) {
+		t.Errorf("no %q in\n%s", want, got)
+	}
+}

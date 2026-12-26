@@ -74,6 +74,12 @@ func (s *Service) ThreadsMark(ctx context.Context) (string, error) {
 		}
 		fmt.Fprintf(h, "counter %s\n", v)
 	}
+	if s.Left != nil {
+		left := s.Left(ctx)
+		for _, id := range slices.Sorted(maps.Keys(left)) {
+			fmt.Fprintf(h, "left %s %q\n", id, left[id])
+		}
+	}
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
@@ -203,6 +209,17 @@ func (s *Service) thread(st *State, r *Row, log []kernel.Entry, dir people.Direc
 	if rd.now {
 		for _, r := range rd.of(string(st.ID), true) {
 			s.pending(&th, st, r, from, changed)
+			for i := range th.Forges {
+				if f := &th.Forges[i]; f.Sync == r.Forge && f.URL == webURL(r.URL) {
+					// once the value here went back, only the forge's edit is left
+					f.Conflict = r.Seen["unsent"] != "" && slices.ContainsFunc(th.Events, func(e Event) bool {
+						return slices.Contains(e.Pending, f.Name) || slices.Contains(e.EditPending, f.Name)
+					})
+				}
+			}
+		}
+		for i := range th.Forges {
+			th.Forges[i].Left = rd.left[th.Forges[i].Sync]
 		}
 	}
 	if len(st.Removed) > 0 { // deleted comments: no event, no text

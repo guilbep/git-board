@@ -717,7 +717,14 @@ it with the issue's version now, which asks the forge nothing:
 - nothing waits any more: the value is `""`.
 
 It is in the sync entity, not in the journal, so another clone knows it too.
+An issue with such a value, still waiting to go, shows as changed on both
+sides (its forge's `conflict`).
 A run that is cut records none: the next one lists the issue again.
+
+**Forges left out.** Which forges the last run could not reach, and why, is a
+file of the clone, `board/left-out.json`: another clone can reach them. A run
+or a check that reaches a forge takes its line out. An issue's page and `git
+board show` read it (`left`).
 
 **Going on after a cut.** The lock file also holds the run's journal:
 - its first line is the run's own, with its process id and start;

@@ -28,6 +28,9 @@ type Backend interface {
 	// answers its labels after and what was applied.
 	Set(id, field, value string) (labels []string, applied string, err error)
 	Labels(id string) ([]string, error)
+	// Forges are the forges an issue is on, with what keeps it and each
+	// apart (issues.Forge.State), which a list does not read.
+	Forges(id string) ([]issues.Forge, error)
 	// List is the issues a filter matches, as the board is now: what a
 	// command changed.
 	List(filter string) ([]issues.Issue, error)
@@ -312,7 +315,7 @@ func (m Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		switch msg.String() {
 		case "enter":
 			if it, ok := m.list.SelectedItem().(item); ok {
-				m.selected = it.issue
+				m.selected = m.withForges(it.issue)
 				m.status = ""
 				m.mode = modeDetail
 			}
@@ -382,6 +385,17 @@ func (m Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	var cmd tea.Cmd
 	m.list, cmd = m.list.Update(msg)
 	return m, cmd
+}
+
+// withForges is an issue of the list with its forges' state; as listed when
+// it does not read.
+func (m Model) withForges(is issues.Issue) issues.Issue {
+	if len(is.Forges) > 0 {
+		if fs, err := m.backend.Forges(is.ID); err == nil {
+			is.Forges = fs
+		}
+	}
+	return is
 }
 
 func (m Model) updateDetail(msg tea.KeyMsg) (tea.Model, tea.Cmd) {

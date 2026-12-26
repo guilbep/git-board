@@ -165,7 +165,7 @@ event for each issue pulled.
 |---|---|---|---|
 | 3 | `GET /api/issues` | `filter`, `sort`, `limit`, `cursor`, `at` | a page of issues |
 | 4 | `POST /api/issues` | `{title, body, labels, set, force}` | 201, the thread |
-| 5 | `GET /api/issues/{id}` | `at` | the thread |
+| 5 | `GET /api/issues/{id}` | `at` | the thread; each of its `forges` has `left`, why the last sync could not reach it, and `conflict`, when so |
 | 6 | `PATCH /api/issues/{id}` | `If-Match`; `{title, body, base, status, reason, duplicate_of, comment, labels, set, force}` | the thread |
 | 7 | `DELETE /api/issues/{id}` | `If-Match` | 204 |
 | 8 | `GET /api/issues/{id}/log` | `field`, `since` | `{"items": [log entry]}` |

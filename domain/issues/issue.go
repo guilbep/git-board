@@ -69,6 +69,23 @@ type Forge struct {
 	// project's key. It tells two projects of one host apart, which the
 	// URL doesn't for a GitLab table named by its numeric id.
 	Sync kernel.ID `json:"-"`
+	// Left is why the last sync left this forge out, "" when it reached it;
+	// Conflict says that a value here stands over an edit made there, which
+	// the forge did not take. Both are a thread's alone (Show).
+	Left     string `json:"left,omitempty"`
+	Conflict bool   `json:"conflict,omitempty"`
+}
+
+// State says what keeps the issue and its forge apart, in the page's words
+// and order (web/src/forgestate.ts); "" for nothing.
+func (f Forge) State() string {
+	switch {
+	case f.Left != "":
+		return "out of reach (" + f.Left + ")"
+	case f.Conflict:
+		return "changed here and there since the last sync"
+	}
+	return ""
 }
 
 // BareNumber is the number a bare mention names it by (3075, fix/3075-…):
