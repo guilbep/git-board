@@ -62,11 +62,17 @@ type finder struct {
 // place is where the walk met a clone.
 type place struct{ dir, gitDir, common string }
 
-func (f finder) find(ctx context.Context, root string) (Found, error) {
-	abs, err := filepath.Abs(root)
-	if err == nil {
-		abs, err = filepath.EvalSymlinks(abs)
+// real is a folder's absolute path, its links resolved.
+func real(dir string) (string, error) {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return "", err
 	}
+	return filepath.EvalSymlinks(abs)
+}
+
+func (f finder) find(ctx context.Context, root string) (Found, error) {
+	abs, err := real(root)
 	if err != nil {
 		return Found{}, err
 	}
@@ -215,17 +221,17 @@ func gitDirOf(dir string) (string, error) {
 			gitDir = filepath.Join(dir, to)
 		}
 	}
-	real, err := filepath.EvalSymlinks(gitDir)
+	at, err := filepath.EvalSymlinks(gitDir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", errors.New("its git directory is gone")
 	}
 	if err != nil {
 		return "", err
 	}
-	if _, err := os.Stat(filepath.Join(real, "HEAD")); err != nil {
+	if _, err := os.Stat(filepath.Join(at, "HEAD")); err != nil {
 		return "", errors.New("its git directory has no HEAD")
 	}
-	return real, nil
+	return at, nil
 }
 
 // isGitDir says dir is itself a git directory: a bare clone.
@@ -251,11 +257,11 @@ func commonOf(gitDir string) (string, error) {
 	if !filepath.IsAbs(common) {
 		common = filepath.Join(gitDir, common)
 	}
-	real, err := filepath.EvalSymlinks(common)
+	at, err := filepath.EvalSymlinks(common)
 	if err != nil {
 		return "", errors.New("its clone is gone")
 	}
-	return real, nil
+	return at, nil
 }
 
 // bare says the clone's own config has core.bare: its git directory may

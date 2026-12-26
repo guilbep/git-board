@@ -4,25 +4,108 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/guilbep/git-board/app"
 	"github.com/guilbep/git-board/home"
+	httpapi "github.com/guilbep/git-board/surface/http"
 )
 
 // newHome is home: many repositories at once (docs/plans/257-home.md).
 func newHome() *cobra.Command {
+	var addr string
+	var noOpen bool
+	var logs logFlags
 	cmd := &cobra.Command{
-		Use:   "home",
-		Short: "What waits for you in all the repositories of a folder",
-		Long: `Reads the boards of all the repositories under a folder, from this
-computer alone: nothing is fetched, no forge is asked, and no file of a
-repository is changed. "git board home ls" prints it.`,
+		Use:   "home [folder]",
+		Short: "One page over all the repositories of a folder: what waits for you",
+		Long: `Opens a page over all the repositories under a folder (default: this one):
+what waits for you, what waits for anyone, what is at work, and each
+repository. It runs here until Ctrl-C. Where it runs already for the
+folder, it opens that one. "git board home ls" prints the same.
+
+It reads this computer's disk alone: nothing is fetched, no forge is asked,
+and no file of a repository is changed. A click on an issue opens that
+repository's own board, which may fetch from origin and writes in its
+.git/board. A board started so stops with home.
+
+It answers this computer only. A folder named ls is written ./ls.`,
+		Example: `  git board home ~/git
+  git board home ls ~/git`,
+		Args: cobra.MaximumNArgs(1),
+		ValidArgsFunction: func(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective) {
+			return nil, cobra.ShellCompDirectiveFilterDirs
+		},
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if addr != "" && !httpapi.LoopbackAddr(addr) {
+				return usageError{fmt.Errorf("--addr %s: home answers this computer only: localhost:<port>", addr)}
+			}
+			h, err := homeOf(args, logs.me)
+			if err != nil {
+				return err
+			}
+			if me := resolveMe(logs.me); me != "" {
+				h.Before = append(h.Before, "GIT_BOARD_ME="+me)
+			}
+			out := cmd.OutOrStdout()
+			show := func(url string) {
+				flush(out)
+				if noOpen {
+					return
+				}
+				if err := openURL(url); err != nil {
+					fmt.Fprintf(out, "opening the browser: %v\n", err)
+				}
+			}
+			if url, ok := httpapi.HomeRunning(h); ok {
+				fmt.Fprintf(out, "git-board: home runs for this folder at %s\n", url)
+				show(url)
+				return nil
+			}
+			self, err := os.Executable()
+			if err != nil {
+				return err
+			}
+			o, err := logs.options(cmd.ErrOrStderr(), "", addr, nil)
+			if err != nil {
+				return err
+			}
+			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+			defer stop()
+			return httpapi.ServeHome(ctx, httpapi.HomeOptions{Home: h, Addr: addr, Log: o.Log, Static: httpapi.WebApp(),
+				Command: []string{self, "--no-open", "--log-level", "error"},
+				Ready: func(url string) {
+					fmt.Fprintf(out, "git-board: home is at %s (Ctrl-C stops it, and the boards it opened)\n", url)
+					show(url)
+				}})
+		},
 	}
+	cmd.Flags().StringVar(&addr, "addr", "", "listen address, of this computer only (default: localhost, port 8080 or the next free one)")
+	cmd.Flags().BoolVar(&noOpen, "no-open", false, "say where the page is, without opening a browser")
+	cmd.Flags().StringVar(&logs.me, "me", "", homeMe)
+	logs.add(cmd)
 	cmd.AddCommand(newHomeLs())
 	return cmd
+}
+
+const homeMe = "the login that is you in a clone without a board.me (env GIT_BOARD_ME)"
+
+// homeOf is the home of the folder args name, the current one for none.
+func homeOf(args []string, me string) (*home.Home, error) {
+	folder := "."
+	if len(args) == 1 {
+		folder = args[0]
+	}
+	if st, err := os.Stat(folder); err != nil {
+		return nil, usageError{err}
+	} else if !st.IsDir() {
+		return nil, usageError{fmt.Errorf("%s is not a folder", folder)}
+	}
+	return home.New(home.Options{Folder: folder, Me: resolveMe(me), Panes: home.TmuxPanes})
 }
 
 func newHomeLs() *cobra.Command {
@@ -53,23 +136,11 @@ A repository that is broken is a line that says why: the exit code is 0.`,
 			return nil, cobra.ShellCompDirectiveFilterDirs
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			folder := "."
-			if len(args) == 1 {
-				folder = args[0]
-			}
-			if st, err := os.Stat(folder); err != nil {
-				return usageError{err}
-			} else if !st.IsDir() {
-				return usageError{fmt.Errorf("%s is not a folder", folder)}
-			}
-			if me == "" {
-				me = os.Getenv("GIT_BOARD_ME")
-			}
-			h, err := home.New(home.Options{Folder: folder, Me: me, Panes: home.TmuxPanes})
+			h, err := homeOf(args, me)
 			if err != nil {
 				return err
 			}
-			r, err := h.Look(cmd.Context())
+			r, err := h.Look(cmd.Context(), nil)
 			if err != nil {
 				return err
 			}
@@ -80,7 +151,7 @@ A repository that is broken is a line that says why: the exit code is 0.`,
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&me, "me", "", "the login that is you in a clone without a board.me (env GIT_BOARD_ME)")
+	cmd.Flags().StringVar(&me, "me", "", homeMe)
 	js = addJSON(cmd, "print the lists as JSON", jsonFields(home.Rows{}), true)
 	return cmd
 }

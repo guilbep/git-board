@@ -159,10 +159,18 @@ func TestRows(t *testing.T) {
 	}
 	var opened atomic.Int32
 	h.opened = func() { opened.Add(1) }
+	first := true
 	look := func() string {
 		t.Helper()
 		opened.Store(0)
-		r, err := h.Look(ctx)
+		// before anything is read, the list: all of it still to read on the
+		// first look, the last look's rows on the next ones
+		r, err := h.Look(ctx, func() {
+			if now := h.Now(); len(now.Repositories) == 0 || first != (now.Left == len(now.Repositories)) || first != (len(now.Waits) == 0) {
+				t.Errorf("listed, first look %v: %d repositories, %d left, %d waits", first, len(now.Repositories), now.Left, len(now.Waits))
+			}
+		})
+		first = false
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -246,7 +254,7 @@ func TestSlowAndForgotten(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	r, err := h.Look(t.Context())
+	r, err := h.Look(t.Context(), nil)
 	if want := "repo slow | broken | 0 open, 0, 0 | too slow: not read in 20ms"; err != nil || text(r) != want {
 		t.Errorf("%v, %s, want %s", err, text(r), want)
 	}
@@ -269,7 +277,7 @@ func TestAnotherUser(t *testing.T) { // sets the environment: serial
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := h.Look(t.Context())
+	r, err := h.Look(t.Context(), nil)
 	if err != nil || !strings.HasPrefix(text(r), "repo theirs | broken | 0 open, 0, 0 | detected dubious ownership") {
 		t.Errorf("%v, %s", err, text(r))
 	}

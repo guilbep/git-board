@@ -31,7 +31,7 @@ func benchFolder(b *testing.B) string {
 }
 
 func benchLook(b *testing.B, h *Home) {
-	r, err := h.Look(b.Context())
+	r, err := h.Look(b.Context(), nil)
 	if err != nil || len(r.Repositories) != 200 || len(r.Waits) == 0 {
 		b.Fatalf("%v: %d repositories, %d issues that wait", err, len(r.Repositories), len(r.Waits))
 	}

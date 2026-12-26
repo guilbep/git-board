@@ -45,8 +45,8 @@ type Options struct {
 // Home reads the repositories under a folder. It keeps their rows, not
 // their boards.
 type Home struct {
-	// Before is the environment of the process before every git was told to
-	// only read (app.SealGit): for a program that a person asks for.
+	// Before is the environment for a program that a person asks for, as it
+	// was before every git was told to only read (app.SealGit).
 	Before []string
 
 	o        Options
@@ -56,6 +56,7 @@ type Home struct {
 
 	mu     sync.Mutex
 	kept   map[string]keptRows // by common git directory
+	last   *look
 	pruned time.Time
 }
 
@@ -68,9 +69,10 @@ type keptRows struct {
 // Rows are what home shows: a page, or git board home ls.
 type Rows struct {
 	Folder       string       `json:"folder"`
-	Waits        []Waiting    `json:"waits"`        // yours, then anyone's, each the oldest first
-	Work         []Checkout   `json:"work"`         // the last commit first
-	Repositories []Repository `json:"repositories"` // by path
+	Waits        []Waiting    `json:"waits"`          // yours, then anyone's, each the oldest first
+	Work         []Checkout   `json:"work"`           // the last commit first
+	Repositories []Repository `json:"repositories"`   // by path
+	Left         int          `json:"left,omitempty"` // how many of them are not read yet
 	Cut          string       `json:"cut,omitempty"`
 }
 
@@ -109,6 +111,7 @@ type Checkout struct {
 
 // The states of a Repository.
 const (
+	Reading = "reading" // not read yet
 	Read    = "read"
 	NoBoard = "no-board"
 	NotRead = "not-read" // its board can't be read from this disk
@@ -147,24 +150,50 @@ func New(o Options) (*Home, error) {
 }
 
 // Look finds the repositories and reads those that changed since the last
-// look. One that can't be read is a row that says so.
-func (h *Home) Look(ctx context.Context) (Rows, error) {
-	found, err := h.finder.find(ctx, h.o.Folder)
+// look. One that can't be read is a row that says so. One look at a time:
+// Now answers meanwhile. found, when set, is told once the list is known.
+func (h *Home) Look(ctx context.Context, found func()) (Rows, error) {
+	f, err := h.finder.find(ctx, h.o.Folder)
 	if err != nil {
 		return Rows{}, err
 	}
 	now := time.Now()
-	all := make([]rows, len(found.Repos))
+	l := &look{found: f, all: make([]rows, len(f.Repos))}
+	if h.o.Panes != nil {
+		l.panes = h.o.Panes(ctx)
+	}
+	h.mu.Lock()
+	had := map[string]rows{}
+	if h.last != nil {
+		for i, r := range h.last.found.Repos {
+			had[r.Common+"\n"+r.Path] = h.last.all[i]
+		}
+	}
+	for i, r := range f.Repos { // what the last look read, until this one has read it
+		var ok bool
+		if l.all[i], ok = had[r.Common+"\n"+r.Path]; !ok {
+			l.all[i].repo = Repository{Path: r.Path, State: Reading}
+		}
+	}
+	h.last = l
+	h.mu.Unlock()
+	if found != nil {
+		found()
+	}
+
 	next := make(chan int)
 	var wg sync.WaitGroup
-	for range min(atOnce, len(found.Repos)) {
+	for range min(atOnce, len(f.Repos)) {
 		wg.Go(func() {
 			for i := range next {
-				all[i] = h.rowsOf(ctx, found.Repos[i], now)
+				r := h.rowsOf(ctx, f.Repos[i], now)
+				h.mu.Lock()
+				l.all[i] = r
+				h.mu.Unlock()
 			}
 		})
 	}
-	for i := range found.Repos {
+	for i := range f.Repos {
 		next <- i
 	}
 	close(next)
@@ -172,13 +201,38 @@ func (h *Home) Look(ctx context.Context) (Rows, error) {
 	if err := ctx.Err(); err != nil {
 		return Rows{}, err
 	}
-	h.forget(found.Repos, now)
+	h.forget(f.Repos, now)
+	return h.Now(), nil
+}
 
-	out := Rows{Folder: found.Root, Waits: []Waiting{}, Work: []Checkout{}, Repositories: []Repository{}, Cut: found.Cut}
+// look is what a look found, and the rows read so far, in the same order.
+type look struct {
+	found Found
+	all   []rows
+	panes []string
+}
+
+// Now are the rows as far as they are read; none before the first list.
+func (h *Home) Now() Rows {
+	out := Rows{Waits: []Waiting{}, Work: []Checkout{}, Repositories: []Repository{}}
+	h.mu.Lock()
+	l := h.last
+	var all []rows
+	if l != nil {
+		all = slices.Clone(l.all)
+	}
+	h.mu.Unlock()
+	if l == nil {
+		return out
+	}
+	out.Folder, out.Cut = l.found.Root, l.found.Cut
 	for _, r := range all {
 		out.Waits = append(out.Waits, r.waits...)
 		out.Work = append(out.Work, r.work...)
 		out.Repositories = append(out.Repositories, r.repo)
+		if r.repo.State == Reading {
+			out.Left++
+		}
 	}
 	slices.SortStableFunc(out.Waits, func(a, b Waiting) int {
 		if a.Yours != b.Yours {
@@ -196,10 +250,30 @@ func (h *Home) Look(ctx context.Context) (Rows, error) {
 		return c.Commit.At
 	}
 	slices.SortStableFunc(out.Work, func(a, b Checkout) int { return at(b).Compare(at(a)) })
-	if h.o.Panes != nil && len(out.Work) > 0 {
-		terminals(out.Work, found.Repos, h.o.Panes(ctx))
+	terminals(out.Work, l.found.Repos, l.panes)
+	return out
+}
+
+// Repo is the repository of the last look at that path, as a row names it.
+func (h *Home) Repo(path string) (Repo, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.last == nil {
+		return Repo{}, false
 	}
-	return out, nil
+	i := slices.IndexFunc(h.last.found.Repos, func(r Repo) bool { return r.Path == path && r.Problem == "" })
+	if i < 0 {
+		return Repo{}, false
+	}
+	return h.last.found.Repos[i], true
+}
+
+// Server is the folder read, its real path, and the file where the page's
+// server for it says where it runs.
+func (h *Home) Server() (folder, file string, err error) {
+	folder, err = real(h.o.Folder)
+	sum := sha256.Sum256([]byte(folder))
+	return folder, filepath.Join(h.o.Cache, "servers", hex.EncodeToString(sum[:8])+".json"), err
 }
 
 // cacheOf is the repository's folder in the cache.

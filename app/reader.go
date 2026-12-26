@@ -66,21 +66,23 @@ var quietConfig = [][2]string{
 // what is in the repository: no hook, no program its config names, no lock
 // it can do without, no protocol, so no network, a partial clone's missing
 // objects included. It is the process's environment: call it before any
-// board is opened; a second call changes nothing. It answers the environment as it was, for a child
-// that a person asked for.
+// board is opened; a second call changes nothing. It answers the
+// environment as it was, but for the variables that name one repository or
+// one board: for a child that a person asked for.
 func SealGit() (before []string) { return sealGit() }
 
 var sealGit = sync.OnceValue(func() (before []string) {
-	before = os.Environ()
 	for _, k := range []string{
 		// a repository named for one command (git board run by an alias)
 		"GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
 		"GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE", "GIT_PREFIX", "GIT_CEILING_DIRECTORIES",
-		"GIT_EXTERNAL_DIFF",
-		"GIT_CONFIG_PARAMETERS", // git -c's, read after ours
+		DatastoreEnv, // one board, for every repository
 	} {
 		os.Unsetenv(k)
 	}
+	before = os.Environ()
+	os.Unsetenv("GIT_EXTERNAL_DIFF")
+	os.Unsetenv("GIT_CONFIG_PARAMETERS")                // git -c's, read after ours
 	n, _ := strconv.Atoi(os.Getenv("GIT_CONFIG_COUNT")) // the person's own stay, as safe.directory
 	for i, kv := range quietConfig {
 		os.Setenv(fmt.Sprintf("GIT_CONFIG_KEY_%d", n+i), kv[0])
