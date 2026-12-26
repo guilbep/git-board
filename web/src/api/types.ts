@@ -120,6 +120,8 @@ export interface IssueEvent {
 
 // a thread, as `show --json`, and its version
 export interface Thread extends Issue {
+  address?: string; // its full address: github.com/guilbep/git-board#222
+  markdown?: string; // a Markdown link to it that holds its id, to copy
   tag: string; // the version, and what the thread shows besides its log: asked again with it
   author: Person;
   edited_at: string;

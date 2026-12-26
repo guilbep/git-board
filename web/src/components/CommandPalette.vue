@@ -1,6 +1,6 @@
 <!-- ⌘K: what's typed is the board's filter (one syntax, the server's), on
      every issue, open first; its first row puts it into the board's Filter
-     box. An issue at once by its #number or id, and the commands (a view,
+     box. An issue at once by its #number, id or full address, and the commands (a view,
      New issue, Insights, Settings, Sync, the filters, shortcuts). Nothing
      typed: the issues opened lately, then the commands. -->
 <template>
@@ -64,10 +64,11 @@
 import GbDialog from '@/components/GbDialog.vue';
 import { computed, nextTick, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { listIssues, type Issue } from '@/api';
+import { findIssue, listIssues, type Found, type Issue } from '@/api';
 import { values } from '@/colors';
 import { filtersHidden, helpAfterPalette, newIssueRequested, openShortcuts, paletteOpen, recentIssues, recordRecent } from '@/commands';
 import { message } from '@/issue';
+import { isName, showIssue } from '@/openissue';
 import { when } from '@/me';
 import { forgeNumbers } from '@/idlabel';
 import { example, jumps, latest, numberName, rank, recentName } from '@/palette';
@@ -87,6 +88,7 @@ const query = ref('');
 const active = ref(0);
 const input = ref<HTMLInputElement | null>(null);
 const found = ref<Issue[] | null>(null); // the filter's answer; null: not yet
+const named = ref<Found | null>(null); // the issue of an address typed or pasted
 const searching = ref(false);
 const error = ref('');
 
@@ -143,6 +145,7 @@ watch(query, (typed) => {
   clearTimeout(timer);
   const f = typed.trim();
   error.value = '';
+  named.value = null;
   searching.value = !!f;
   if (!f) {
     found.value = null;
@@ -151,6 +154,14 @@ watch(query, (typed) => {
   const mine = ++asked;
   timer = setTimeout(async () => {
     try {
+      if (isName(f)) {
+        const res = await findIssue(f);
+        if (mine !== asked) return;
+        found.value = [];
+        if (res.id) named.value = res;
+        else error.value = res.note ?? '';
+        return;
+      }
       const res = (await listIssues({ filter: f, limit: 50 })).items;
       if (mine === asked) found.value = res;
     } catch (e) {
@@ -173,8 +184,7 @@ watch(paletteOpen, (open) => {
 // number: as a card names it, GB-30 or #36
 function openIssue(id: string, title: string, number?: string) {
   recordRecent({ id, title, number });
-  if (route.path === '/') void router.replace({ query: { ...route.query, issue: id } });
-  else void router.push(`/issues/${id}`);
+  showIssue(router, id);
 }
 const go = (path: string) => () => void router.push(path);
 
@@ -226,6 +236,10 @@ const results = computed<Entry[]>(() => {
   if (!f) {
     const recent = recentIssues().map((r): Entry => ({ key: `r-${r.id}`, label: r.title, group: 'Opened lately', icon: 'clock', hint: recentName(r) ?? r.id.slice(0, 7), act: () => openIssue(r.id, r.title, recentName(r)) }));
     return [...recent, ...commands.value];
+  }
+  if (isName(f)) { // an address is no filter: the issue it names, or why there is none
+    const n = named.value;
+    return n?.id ? [{ key: `n-${n.id}`, label: n.title ?? '', group: 'Jump to', icon: 'open', hint: n.id.slice(0, 7), act: () => { recordRecent({ id: n.id!, title: n.title ?? '' }); showIssue(router, n.id!, n.note); } }] : [];
   }
   const items = all.value.map((i) => ({ key: i.id, label: i.shown_title, id: i.id, numbers: forgeNumbers(i), project: i.number, counted: i.counted, issue: i }));
   const jumped = jumps(f, items).map((j) => j.issue);

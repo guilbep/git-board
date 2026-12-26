@@ -47,7 +47,9 @@
           <template #default="{ close }">
             <div class="gb-pop-menu" role="menu" aria-label="This issue">
               <button type="button" role="menuitem" class="gb-pop-item" @click="close(false), startRename()"><GbIcon name="edit" small /> Edit the title</button>
-              <button type="button" role="menuitem" class="gb-pop-item" @click="copyId"><GbIcon :name="idCopied ? 'check' : 'copy'" small /> {{ idCopied ? 'Copied' : `Copy the id, ${thread.id.slice(0, 7)}` }}</button>
+              <button type="button" role="menuitem" class="gb-pop-item" @click="copy('id', thread.id)"><GbIcon :name="textCopied === 'id' ? 'check' : 'copy'" small /> {{ textCopied === 'id' ? 'Copied' : `Copy the id, ${thread.id.slice(0, 7)}` }}</button>
+              <button v-if="thread.address" type="button" role="menuitem" class="gb-pop-item" @click="copy('address', thread.address)"><GbIcon :name="textCopied === 'address' ? 'check' : 'copy'" small /> {{ textCopied === 'address' ? 'Copied' : 'Copy address' }}</button>
+              <button v-if="thread.markdown" type="button" role="menuitem" class="gb-pop-item" @click="copy('markdown', thread.markdown)"><GbIcon :name="textCopied === 'markdown' ? 'check' : 'copy'" small /> {{ textCopied === 'markdown' ? 'Copied' : 'Copy as Markdown' }}</button>
               <button type="button" role="menuitem" class="gb-pop-item gb-narrow-only" @click="copyLink"><GbIcon :name="copied ? 'check' : 'link'" small /> {{ copied ? 'Link copied' : 'Copy link to this issue' }}</button>
               <router-link v-if="!page" role="menuitem" class="gb-pop-item gb-narrow-only" :to="`/issues/${id}`"><GbIcon name="external" small /> Open as a page of its own</router-link>
               <button type="button" role="menuitemcheckbox" class="gb-pop-item gb-mid-only" :aria-checked="fill" @click="close(), setWidth(fill ? 'fit' : 'fill')"><GbIcon name="maximize" small /> Fill the panel<GbIcon v-if="fill" name="check" small class="gb-pop-check" /></button>
@@ -351,15 +353,15 @@ const compact = computed(() => headDensity.value === 'compact');
 const setDensity = (d: 'comfortable' | 'compact') => (headDensity.value = d);
 // the bar's number: the project's (CO2-3075), else the first forge's (#2518), else the id
 const barNumber = computed(() => (thread.value ? idLabel(thread.value).split(' · ')[0]! : ''));
-const idCopied = ref(false);
-async function copyId() {
-  const id = thread.value?.id ?? '';
+// the menu's copies: the id, the full address, a Markdown link
+const textCopied = ref('');
+async function copy(what: 'id' | 'address' | 'markdown', text: string) {
   try {
-    await navigator.clipboard.writeText(id);
-    idCopied.value = true;
-    setTimeout(() => (idCopied.value = false), 2000);
+    await navigator.clipboard.writeText(text);
+    textCopied.value = what;
+    setTimeout(() => (textCopied.value = ''), 2000);
   } catch {
-    window.prompt('Copy the id', id);
+    window.prompt('Copy', text);
   }
 }
 

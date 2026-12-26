@@ -411,8 +411,10 @@ a.gb-bar-step:hover .gb-bar-name { text-decoration: underline; text-underline-of
 .gb-md li > input[type="checkbox"], .gb-md li > p:first-child > input[type="checkbox"]:first-child { position: absolute; left: 0; top: .3rem; width: 1rem; height: 1rem; margin: 0; accent-color: var(--fg); }
 .gb-md table { display: block; max-width: 100%; overflow-x: auto; }
 .gb-md img { max-width: 100%; height: auto; border: var(--border-w) solid var(--border-subtle); }
-.gb-md a.issue-ref, .gb-md a.mention { font-weight: 700; color: var(--fg); text-decoration: none; }
-.gb-md a.issue-ref:hover, .gb-md a.mention:hover { text-decoration: underline; }
+.gb-md a.issue-ref, .gb-md a.issue-address, .gb-md a.mention { font-weight: 700; color: var(--fg); text-decoration: none; }
+.gb-md a.issue-ref:hover, .gb-md a.issue-address:hover, .gb-md a.mention:hover { text-decoration: underline; }
+.gb-md a.issue-address { overflow-wrap: anywhere; }
+.gb-md .gb-elsewhere { color: var(--fg-muted); }
 .gb-md details { padding: .5rem .75rem; border: var(--border-w) solid var(--border-subtle); }
 .gb-md summary { cursor: pointer; font-weight: 700; }
 
