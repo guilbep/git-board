@@ -718,7 +718,10 @@ it with the issue's version now, which asks the forge nothing:
 
 It is in the sync entity, not in the journal, so another clone knows it too.
 An issue with such a value, still waiting to go, shows as changed on both
-sides (its forge's `conflict`).
+sides (its forge's `conflict`). A new comment that waits does not count, as
+it is over no edit. `unsent` does not say which value it was, though: when
+that value went back and another change to the issue waits, the issue shows
+as changed on both sides until the next run.
 A run that is cut records none: the next one lists the issue again.
 
 **Forges left out.** Which forges the last run could not reach, and why, is a

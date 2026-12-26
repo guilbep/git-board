@@ -620,7 +620,7 @@ func (b *Board) SyncForges(ctx context.Context, way Way, run ForgeRun) (issuesyn
 	rule, shown := newFindingRule(ctx, kb), run.Sending.visible(run.DryRun)
 	left, reached := map[string]error{}, map[string]bool{}
 	defer func() { // what this run found out of reach, a check's too: it asked the forge
-		if err := b.noteLeft(left, reached); err != nil {
+		if err := b.noteLeft(left, reached, run.Forges); err != nil {
 			see(SyncEvent{What: "warning", Line: err.Error()})
 		}
 	}()

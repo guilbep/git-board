@@ -211,9 +211,12 @@ func (s *Service) thread(st *State, r *Row, log []kernel.Entry, dir people.Direc
 			s.pending(&th, st, r, from, changed)
 			for i := range th.Forges {
 				if f := &th.Forges[i]; f.Sync == r.Forge && f.URL == webURL(r.URL) {
-					// once the value here went back, only the forge's edit is left
+					// once the value here went back, only the forge's edit is left; a
+					// new comment waits too, and is over nothing.
+					// ponytail: "unsent" doesn't say which value it was: another
+					// change that waits still counts (docs/spec/sync.md)
 					f.Conflict = r.Seen["unsent"] != "" && slices.ContainsFunc(th.Events, func(e Event) bool {
-						return slices.Contains(e.Pending, f.Name) || slices.Contains(e.EditPending, f.Name)
+						return e.Kind != "comment" && slices.Contains(e.Pending, f.Name) || slices.Contains(e.EditPending, f.Name)
 					})
 				}
 			}

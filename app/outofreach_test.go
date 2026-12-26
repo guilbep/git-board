@@ -41,9 +41,10 @@ func TestAForgeOutOfReachAndAConflict(t *testing.T) {
 	if out, err := exec.Command("git", "-C", dir, "init", "-q").CombinedOutput(); err != nil {
 		t.Fatalf("git init: %v\n%s", err, out)
 	}
+	project := "o/app"
 	conf := func(sync string) {
 		t.Helper()
-		text := "[forges.gh]\nkind = \"github\"\nproject = \"o/app\"\nsync = " + sync + "\n"
+		text := "[forges.gh]\nkind = \"github\"\nproject = \"" + project + "\"\nsync = " + sync + "\n"
 		if err := os.WriteFile(filepath.Join(dir, ".git-board.toml"), []byte(text), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -115,6 +116,10 @@ func TestAForgeOutOfReachAndAConflict(t *testing.T) {
 	}
 	conf("false")
 	says(open(), "its sync turned off", "", false, true)
+	project = "o/new" // on the same host
+	conf("true")
+	says(open(), "its project gone from the settings", "", false, false)
+	project = "O/App"
 	conf("true")
 	mark = ""
 	says(b, "on again", why, false, true)
@@ -143,6 +148,10 @@ func TestAForgeOutOfReachAndAConflict(t *testing.T) {
 	set("T") // only the forge's edit is left
 	sync(true)
 	says(b, "undone here", "", false, true)
+	if _, err := issuesync.DoIssue(ctx, b.Kernel, is.ID, issuesync.NewComment(me.ID, "a word")); err != nil {
+		t.Fatal(err)
+	}
+	says(b, "undone, and a new comment waits", "", false, false)
 	sync(false)
 	says(b, "taken", "", false, true)
 	if th, err := b.Issues.Show(ctx, is.ID); err != nil || th.Title != "theirs" {
@@ -154,4 +163,24 @@ func TestAForgeOutOfReachAndAConflict(t *testing.T) {
 		t.Fatal(err)
 	}
 	says(b, "a broken note", "", false, false)
+}
+
+// A forge left out is the one its settings name, by its number or its path.
+func TestLeftOutIsATablesForge(t *testing.T) {
+	t.Parallel()
+	l := leftOut{Key: "gitlab.example.org/12", Project: "o/app"}
+	for _, c := range []struct {
+		host, project string
+		want          bool
+	}{
+		{"gitlab.example.org", "12", true}, {"GitLab.example.org", "O/App", true},
+		{"gitlab.example.org", "13", false}, {"gitlab.example.org", "o/new", false}, {"gitlab.example.net", "o/app", false},
+	} {
+		if got := l.is(forge.Table{Host: c.host, Project: c.project}); got != c.want {
+			t.Errorf("%s/%s: %t, want %t", c.host, c.project, got, c.want)
+		}
+	}
+	if (leftOut{Key: "github.com/o/a"}).is(forge.Table{Host: "github.com"}) {
+		t.Error("a table with no project is it")
+	}
 }

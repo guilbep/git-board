@@ -23,9 +23,20 @@ import (
 
 // leftOut is a forge that the last run left out.
 type leftOut struct {
-	Host string    `json:"host"`
-	Why  string    `json:"why"`
-	At   time.Time `json:"at"`
+	Key string `json:"key"` // the forge's own (forge.Forge.Key)
+	// Project is as the settings or the remotes name it: a GitLab one's
+	// path, where the key has its number
+	Project string    `json:"project,omitempty"`
+	Why     string    `json:"why"`
+	At      time.Time `json:"at"`
+}
+
+// is says that a table names this forge, whatever the case: by its key, or
+// by the project as the table had it when the run left it out.
+func (l leftOut) is(t forge.Table) bool {
+	host, _, _ := strings.Cut(l.Key, "/")
+	return strings.EqualFold(tableKey(t), l.Key) ||
+		l.Project != "" && strings.EqualFold(tableKey(t), host+"/"+strings.Trim(l.Project, "/"))
 }
 
 func (b *Board) leftFile() string {
@@ -48,7 +59,7 @@ func (b *Board) readLeft() map[kernel.ID]leftOut {
 // run did not get to stays as it was.
 // ponytail: no lock: two runs that end at once can lose one's note, and the
 // next run writes it again.
-func (b *Board) noteLeft(left map[string]error, reached map[string]bool) error {
+func (b *Board) noteLeft(left map[string]error, reached map[string]bool, forges []NamedForge) error {
 	had := b.readLeft()
 	changed := false
 	for key := range reached {
@@ -59,8 +70,11 @@ func (b *Board) noteLeft(left map[string]error, reached map[string]bool) error {
 		}
 	}
 	for key, why := range left {
-		host, _, _ := strings.Cut(key, "/")
-		had[bsync.StateID(key)] = leftOut{Host: host, Why: cut(PlainLine(NoCredentials(why.Error())), 300), At: time.Now().UTC().Truncate(time.Second)}
+		project := ""
+		if i := slices.IndexFunc(forges, func(f NamedForge) bool { return f.Key() == key }); i >= 0 {
+			project = forges[i].Project
+		}
+		had[bsync.StateID(key)] = leftOut{Key: key, Project: project, Why: cut(PlainLine(NoCredentials(why.Error())), 300), At: time.Now().UTC().Truncate(time.Second)}
 		changed = true
 	}
 	if !changed {
@@ -102,7 +116,7 @@ func (b *Board) leftForges(ctx context.Context) map[kernel.ID]string {
 	tables, err := b.FoundForges(ctx, func(string) {})
 	out := map[kernel.ID]string{}
 	for id, l := range had {
-		if err != nil || slices.ContainsFunc(tables, func(t forge.Table) bool { return t.Sync && strings.EqualFold(t.Host, l.Host) }) {
+		if err != nil || slices.ContainsFunc(tables, func(t forge.Table) bool { return t.Sync && l.is(t) }) {
 			out[id] = l.Why
 		}
 	}
