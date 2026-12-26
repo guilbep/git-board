@@ -18,7 +18,8 @@ import (
 type plan struct {
 	ops, sops            []kernel.Op
 	text, comments, rest []func(*pushing) error
-	waits                int // the writes Options.May held
+	waits                int  // the writes Options.May held
+	behind               bool // the forge moved on from a value here (run.movedOn)
 }
 
 func (pl *plan) pushes() []func(*pushing) error { return slices.Concat(pl.text, pl.comments, pl.rest) }
@@ -62,6 +63,16 @@ func decide(g, f, s string, took bool, gt, ft int64) verdict {
 	default:
 		return pullIt
 	}
+}
+
+// movedOn says that a value here that the forge does not show was there
+// already, once it was made here (at): shows says it of a last seen value of
+// the field. The forge changed since, and its value is the later one. Only
+// the records of clones that synced apart can hide that: one pulled the
+// forge's change, and the order of the two logs puts the other's older
+// change after it. Sent again, it would undo the forge's.
+func (r *run) movedOn(p *project, issue, field string, at int64, shows func(seen string) bool) bool {
+	return p.st.forked && slices.ContainsFunc(p.st.wasSeen(issue, field), func(w wasSeen) bool { return w.at >= at && shows(w.value) })
 }
 
 // changedAt is the forge's time of a field's last change.
@@ -164,7 +175,11 @@ func (r *run) plan(p *project, is *Issue, fi forge.Issue, who map[string]string,
 		if bsync.Unwrap(sv).Forked() {
 			gv, fv, sv = forkText(gv), forkText(fv), forkText(sv)
 		}
-		v := decide(gv, fv, sv, origin(t.ch) == key, t.ch.Time, t.ft)
+		took := origin(t.ch) == key
+		if !took && gv != fv && r.movedOn(p, is.ID, t.name, t.ch.Time, func(v string) bool { return v == t.g }) {
+			took, pl.behind = true, true
+		}
+		v := decide(gv, fv, sv, took, t.ch.Time, t.ft)
 		if v == pullIt && p.way == bsync.Push { // a backup takes nothing: its own edit is put back
 			v, p.putBack[is.ID] = pushIt, true
 		}
@@ -531,6 +546,15 @@ func sets(items map[string]*item, pull, push, backup bool) (pulled, pushed []str
 	return pulled, pushed, base, putBack
 }
 
+// itemsMovedOn is movedOn for each item of a set.
+func (r *run) itemsMovedOn(pl *plan, p *project, is *Issue, field string, items map[string]*item) {
+	for k, it := range items {
+		if it.g != it.f && !it.took && r.movedOn(p, is.ID, field, it.ch.Time, func(v string) bool { return slices.Contains(split(v), k) == it.g }) {
+			it.took, pl.behind = true, true
+		}
+	}
+}
+
 func sign(on bool) string {
 	if on {
 		return "+"
@@ -567,6 +591,7 @@ func (r *run) planLabels(pl *plan, p *project, is *Issue, fi forge.Issue, pull, 
 			at(l).s = true
 		}
 	}
+	r.itemsMovedOn(pl, p, is, "labels", items)
 	pulled, pushed, base, back := sets(items, pull, push, p.way == bsync.Push)
 	p.putBack[is.ID] = p.putBack[is.ID] || back
 	base = slices.Sorted(slices.Values(append(base, held...)))
@@ -698,6 +723,7 @@ func (r *run) planAssignees(pl *plan, p *project, is *Issue, fi forge.Issue, pul
 	for _, id := range split(seen["assignees"]) {
 		at(id).s = true
 	}
+	r.itemsMovedOn(pl, p, is, "assignees", items)
 	pulled, pushed, base, back := sets(items, pull, push, p.way == bsync.Push)
 	p.putBack[is.ID] = p.putBack[is.ID] || back
 	for _, id := range pulled {

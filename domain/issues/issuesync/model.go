@@ -300,6 +300,36 @@ type state struct {
 	postedBy map[string]string
 	refused  map[[3]string]bool
 	lastRun  int64
+
+	since   int64          // where a listing goes from (bsync.Since)
+	forked  bool           // its log holds what clones wrote apart
+	log     []kernel.Entry // as the run read it
+	was     map[[2]string][]wasSeen
+	version kernel.Version // as the run knows it: read, or written by it
+	began   int64          // the run's start, for the mark of moved; 0 for a state only read
+	moved   bool           // another's records came in while the run was on
+	told    func(version string)
+}
+
+// wasSeen is one last seen value a field had, and when it was recorded.
+type wasSeen struct {
+	at    int64
+	value string
+}
+
+// wasSeen are the values the log says an issue's field had on the forge.
+func (st *state) wasSeen(issue, field string) []wasSeen {
+	if st.was == nil {
+		st.was = map[[2]string][]wasSeen{}
+		for _, e := range st.log {
+			var d bsync.SeenData
+			if e.Kind == "seen" && json.Unmarshal(e.Data, &d) == nil {
+				k := [2]string{d.Issue, d.Field}
+				st.was[k] = append(st.was[k], wasSeen{e.Time, d.Value})
+			}
+		}
+	}
+	return st.was[[2]string{issue, field}]
 }
 
 func (st *state) set(s bsync.State) {
@@ -316,20 +346,28 @@ func emptyState() *state {
 
 func loadState(b *kernel.Board, key string) (*state, error) {
 	st := emptyState()
-	e, err := bsync.Kind.Get(context.Background(), b, bsync.StateID(key))
+	log, merges, v, err := bsync.Kind.LogMerges(context.Background(), b, bsync.StateID(key))
 	if errors.Is(err, kernel.ErrNotFound) {
 		return st, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	st.set(e.State)
-	st.exists = true
+	s, err := bsync.Kind.Fold(bsync.StateID(key), log)
+	if err != nil {
+		return nil, err
+	}
+	st.set(s)
+	st.exists, st.log, st.version = true, log, v
+	st.since, st.forked = bsync.Since(log, merges)
 	return st, nil
 }
 
 // write appends ops to the entity, creating it if needed, and folds
-// them. It refuses an op with no author, which would break the entity.
+// them. It refuses an op with no author, which would break the entity. When
+// the entity is not as the run knows it (a fetch merged another clone's
+// records), what the run writes can be older than those: it marks that
+// first (RunData.Since), so that the next run lists from this one's start.
 func (st *state) write(ctx context.Context, b *kernel.Board, key string, ops []kernel.Op) error {
 	if len(ops) == 0 {
 		return nil
@@ -340,27 +378,54 @@ func (st *state) write(ctx context.Context, b *kernel.Board, key string, ops []k
 		}
 	}
 	id := bsync.StateID(key)
-	e, err := writeOps(ctx, b, id, st.exists, ops)
+	e, err := writeOps(ctx, b, id, st.exists, func(cur kernel.Entity[bsync.State]) []kernel.Op {
+		out := slices.Clone(ops)
+		if st.began != 0 && cur.Version != st.version {
+			st.moved = true
+			out = append([]kernel.Op{syncOp("run", ops[0].Author, ops[0].Time, bsync.RunData{Since: st.began})}, out...)
+		}
+		return numbered(out, cur.State.Ops)
+	})
 	if err != nil {
 		return err
 	}
 	st.set(e.State)
+	st.version = e.Version
+	if st.told != nil {
+		v := string(e.Version)
+		if st.moved {
+			v = ""
+		}
+		st.told(v)
+	}
 	st.exists, st.wrote = true, true
 	st.writes++
 	return nil
 }
 
-// writeOps appends ops to the sync entity id, or creates it with them
+// numbered is ops with each run told how many operations it is written after.
+func numbered(ops []kernel.Op, before int) []kernel.Op {
+	for i, op := range ops {
+		var d bsync.RunData
+		if op.Kind == "run" && json.Unmarshal(op.Data, &d) == nil && d.Since == 0 {
+			d.Ops = before + i
+			ops[i].Data, _ = json.Marshal(d)
+		}
+	}
+	return ops
+}
+
+// writeOps appends the operations opsOn gives to the sync entity id, or creates it with them
 // when it doesn't exist. A create that finds the entity made by another
 // write since appends to it instead; not there yet, the other write still
 // holds the ref's lock, so it creates again. It tries 5 times, as the
 // kernel's writes do.
-func writeOps(ctx context.Context, b *kernel.Board, id kernel.ID, exists bool, ops []kernel.Op) (kernel.Entity[bsync.State], error) {
+func writeOps(ctx context.Context, b *kernel.Board, id kernel.ID, exists bool, opsOn func(cur kernel.Entity[bsync.State]) []kernel.Op) (kernel.Entity[bsync.State], error) {
 	for try := 1; ; try++ {
 		if exists {
-			return bsync.Kind.Do(ctx, b, id, func(kernel.Entity[bsync.State]) ([]kernel.Op, error) { return ops, nil })
+			return bsync.Kind.Do(ctx, b, id, func(cur kernel.Entity[bsync.State]) ([]kernel.Op, error) { return opsOn(cur), nil })
 		}
-		e, err := bsync.Kind.Create(ctx, b, id, ops...)
+		e, err := bsync.Kind.Create(ctx, b, id, opsOn(kernel.Entity[bsync.State]{})...)
 		if err == nil || !errors.Is(err, kernel.ErrMoved) || try == 5 {
 			return e, err
 		}

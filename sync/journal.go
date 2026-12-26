@@ -3,6 +3,7 @@ package sync
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -40,7 +41,12 @@ type journal struct {
 	same   map[[2]string]bool  // of those, the ones whose pull wrote nothing (Adopt's)
 	totals map[string]listing  // forge key -> its last listing
 	quiet  map[string]int64    // forge key -> the start of the run that left it quiet
+	at     map[string]records  // forge key -> its records' versions, for which the rest is right
 }
+
+// records are the versions of a project's sync entity that a run knew: as it
+// started, and after its own last write.
+type records struct{ from, to string }
 
 // listing is a project's last listing: how many issues it held, and
 // whether the pull walked it to its end.
@@ -51,8 +57,8 @@ type listing struct {
 
 // journalLine is one line: the run's (PID, Started), an issue read (Forge,
 // ID, Run, and Same when its pull wrote nothing), a listing (Forge, Total,
-// and Done once walked to its end), or a project left quiet (Forge,
-// Since).
+// and Done once walked to its end), a project left quiet (Forge, Since), or
+// the versions of its records (Forge, From, To).
 type journalLine struct {
 	PID     int    `json:"pid,omitempty"`
 	Started int64  `json:"started,omitempty"`
@@ -63,12 +69,14 @@ type journalLine struct {
 	Total   int    `json:"total,omitempty"`
 	Done    bool   `json:"done,omitempty"`
 	Since   int64  `json:"since,omitempty"`
+	From    string `json:"from,omitempty"`
+	To      string `json:"to,omitempty"`
 }
 
 // readJournal reads a lock file's text: its run's line, and what the
 // Journal holds. A line it can't read, as a cut write leaves, is skipped.
 func readJournal(data []byte) journal {
-	j := journal{read: map[[2]string]int64{}, same: map[[2]string]bool{}, totals: map[string]listing{}, quiet: map[string]int64{}}
+	j := journal{read: map[[2]string]int64{}, same: map[[2]string]bool{}, totals: map[string]listing{}, quiet: map[string]int64{}, at: map[string]records{}}
 	sc := bufio.NewScanner(bytes.NewReader(data))
 	for first := true; sc.Scan(); first = false {
 		var l journalLine
@@ -85,6 +93,8 @@ func readJournal(data []byte) journal {
 			} else {
 				delete(j.same, k)
 			}
+		case l.To != "":
+			j.at[l.Forge] = records{l.From, l.To}
 		case l.Since != 0:
 			j.quiet[l.Forge] = l.Since
 		case l.Forge != "":
@@ -140,6 +150,9 @@ func (j *journal) lines() []journalLine {
 	for k, since := range j.quiet {
 		out = append(out, journalLine{Forge: k, Since: since})
 	}
+	for k, at := range j.at {
+		out = append(out, journalLine{Forge: k, From: at.from, To: at.to})
+	}
 	return out
 }
 
@@ -147,6 +160,33 @@ func (j *Journal) add(l journalLine) {
 	data, _ := json.Marshal(l)
 	_, _ = j.f.Write(append(data, '\n'))
 }
+
+// At says the version of a project's records as a run starts, "" for none
+// yet. What the Journal holds of the project is right for the records its
+// run left: once another clone's came in, by a fetch, their values can be
+// older than what was read, and all of it is dropped.
+func (j *Journal) At(key, version string) {
+	if version == "" || j.at[key].to != version {
+		j.forget(key)
+		delete(j.quiet, key)
+	}
+	delete(j.at, key)
+	if version != "" {
+		j.at[key] = records{version, version}
+	}
+	_ = j.rewrite()
+}
+
+// Wrote says the version of a project's records after the run's own write;
+// "" when they had moved under it, and the Journal is right for none.
+func (j *Journal) Wrote(key, version string) {
+	at := records{j.at[key].from, cmp.Or(version, moved)}
+	j.at[key] = at
+	j.add(journalLine{Forge: key, From: at.from, To: at.to})
+}
+
+// moved is a version that no records have.
+const moved = "moved"
 
 // Since is the start of the run that read a forge issue, if one did.
 func (j *Journal) Since(key, id string) (int64, bool) {
@@ -201,6 +241,7 @@ func (j *Journal) Drop(keys []string) {
 	for _, key := range keys {
 		j.forget(key)
 		delete(j.quiet, key)
+		delete(j.at, key)
 	}
 	_ = j.rewrite()
 }
@@ -232,6 +273,12 @@ func (j *Journal) Keep(keys []string) {
 	}
 	for k := range j.quiet {
 		if !slices.Contains(keys, k) {
+			out = append(out, k)
+		}
+	}
+	for k := range j.at {
+		if !slices.Contains(keys, k) {
+			delete(j.at, k)
 			out = append(out, k)
 		}
 	}
@@ -363,6 +410,13 @@ func Adopt(board, scratch store.Datastore, was []byte) error {
 		return nil
 	}
 	j := &Journal{f: f, journal: readJournal(now)}
+	for key, at := range checked.at {
+		if at.from != "" && j.at[key].to != at.from { // another clone's records came in before the check
+			j.forget(key)
+			delete(j.quiet, key)
+			j.at[key] = records{at.from, at.from}
+		}
+	}
 	for _, k := range same {
 		j.read[k], j.same[k] = started, true
 	}

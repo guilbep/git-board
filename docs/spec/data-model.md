@@ -639,7 +639,7 @@ A sync entity has five operations:
 | `seen` | `issue`, `field`, `value` | the value of one field of a linked issue that git-board and the forge last agreed on |
 | `posted` | `issue`, `comment`, `forge_id` | a comment sync posted, and the forge comment it became |
 | `refused` | `issue`, `field`, `value`, `reason` | a value the forge refused, not to send again |
-| `run` | `started` | a run that wrote something, and when it started |
+| `run` | `started`, `ops`, `since` | a run that wrote something, and when it started |
 
 ### `link`
 
@@ -730,7 +730,15 @@ forge's answer. All four are strings.
 ### `run`
 
 `started` is when the run started, in Unix seconds. Its author is the
-posting account's person, as a run belongs to no issue.
+posting account's person, as a run belongs to no issue. `ops` is how many
+operations come before it in the log that it is written on. When clones that
+wrote apart are merged, more come before it, and the sync knows that this run
+did not see them ([Clones that sync apart](sync.md#clones-that-sync-apart)).
+An older git-board writes no `ops`, and ignores it.
+
+A `run` with `since` and a `started` of 0 is a mark, not a run's end: a run
+that started at `since` found that another clone's records had come in. No
+`run` before it counts beyond that time.
 
 ```json
 {
@@ -738,7 +746,8 @@ posting account's person, as a run belongs to no issue.
   "author": "4a9d2e7f1b0c6e38d5a2f9b4c7e1d0a36b8f2c95",
   "time": 1792837100,
   "data": {
-    "started": 1792837050
+    "started": 1792837050,
+    "ops": 42
   }
 }
 ```
@@ -762,7 +771,8 @@ A sync entity's state follows from its operations, applied in order:
   link at that point in the order.
 - Its refusals, each an issue, a field and a value.
 - The time of the last run: the highest `started` of its `run` operations,
-  0 when there is none.
+  0 when there is none. A listing goes from the last `run` that counts
+  ([Clones that sync apart](sync.md#clones-that-sync-apart)).
 - An operation whose `author` is empty is an error.
 - Any other `kind` is an error, which names the kind.
 

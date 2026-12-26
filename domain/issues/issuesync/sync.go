@@ -306,6 +306,8 @@ func start(ctx context.Context, s *kernel.Board, opt Options, forges []forge.For
 		if p.st, err = loadState(s, p.key); err != nil {
 			return r.report, err
 		}
+		p.st.began, p.st.told = now, func(v string) { j.Wrote(p.key, v) }
+		j.At(p.key, string(p.st.version))
 		p.first = !p.st.exists
 		{
 			var lerr error
@@ -379,7 +381,12 @@ func start(ctx context.Context, s *kernel.Board, opt Options, forges []forge.For
 			// the forge's edit there, never seen
 			continue
 		}
-		if !p.st.wrote {
+		if p.st.moved {
+			continue // another clone's records came in: the next run lists from its mark, or before
+		}
+		// where clones synced apart, a run is recorded even when quiet: it saw
+		// what each did not, and no clone lists from before it again
+		if !p.st.wrote && p.st.since >= p.st.lastRun {
 			// a quiet run doesn't grow the entity: the journal says when it
 			// was, and the next lists from then. Not a first pull, which may
 			// have held back what it read: the next reads it all again.
@@ -686,9 +693,10 @@ func (r *run) recordUnsent(p *project) error {
 	return p.st.write(r.ctx, r.s, p.key, ops)
 }
 
-// since is when p's last run was: the last recorded in its sync entity,
-// or a later one that left it quiet (Journal.Quiet).
-func (r *run) since(p *project) int64 { return max(p.st.lastRun, r.j.QuietSince(p.key)) }
+// since is when p's last run was: the last recorded in its sync entity that
+// counts for all of it (bsync.Since), or a later one that left it quiet
+// (Journal.Quiet).
+func (r *run) since(p *project) int64 { return max(p.st.since, r.j.QuietSince(p.key)) }
 
 // pullFrom reads p's issues and pulls each, as sync.md's pull says. Each
 // is completed first, the one place a listed issue is: what follows, and
@@ -1201,7 +1209,7 @@ func (r *run) pushTo(p *project) error {
 			if err != nil {
 				return err
 			}
-			if len(pl.pushes()) == 0 && pl.waits == 0 {
+			if len(pl.pushes()) == 0 && pl.waits == 0 && !(pl.behind && p.pull && r.opt.runs(PullChanges)) {
 				continue
 			}
 			got, err := p.f.Issue(r.ctx, forge.Ref{ID: l.ForgeID, Number: l.Number})
