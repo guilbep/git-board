@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -44,9 +45,11 @@ type Board struct {
 	Files *mdfiles.Folder
 	// PRs are the pull requests the cycle reads, the server's cache for
 	// its life; nil reads none (the CLI).
-	PRs   *PullCache
-	clone *clone
-	work  workKept // what the Work page computed (work.go)
+	PRs      *PullCache
+	clone    *clone
+	folder   string   // the clone's own, <common dir>/board: a Reader's datastore names another
+	readOnly bool     // a Reader's
+	work     workKept // what the Work page computed (work.go)
 	// forges keeps the remotes and the forges found in them (forges.go)
 	forges forgeCache
 	came   kept[map[kernel.ID]cameFrom] // what the last sync brought in (camein.go)
@@ -68,6 +71,9 @@ type Options struct {
 	// Server is a long-lived process: it keeps the forges' records whole
 	// in memory (issues.Service.Long), where a command reads what it asks.
 	Server bool
+	// cache makes the board one to read (OpenReader): every write is
+	// refused, and what is written beside a board goes in this folder.
+	cache string
 }
 
 // Open opens the board of the repository holding dir: the datastore the
@@ -77,18 +83,28 @@ type Options struct {
 // v1's index is v1's), .git-board.toml, and with o.Who who writes.
 func Open(ctx context.Context, dir string, o Options) (*Board, error) {
 	settled := make(chan set, 1)
-	go func() { settled <- settings(ctx, dir) }() // git config runs while the rest opens
-	g, err := git.Open(ctx, dir)
+	go func() { settled <- settings(ctx, dir, o.cache == "") }() // git config runs while the rest opens
+	var g *git.Store
+	var path string
+	var err error
+	if o.cache != "" {
+		g, path, err = readerGit(ctx, dir)
+	} else if g, err = git.Open(ctx, dir); err == nil {
+		path = configPath(dir)
+	}
 	if err != nil {
 		return nil, err
 	}
-	f, err := conf.Load(configPath(dir))
+	f, err := conf.Load(path)
 	if err != nil {
 		return nil, err
 	}
 	set := <-settled
 	if set.err != nil {
 		return nil, set.err
+	}
+	if o.cache != "" && set.partial && !lazyFetchOff(ctx, o.cache) {
+		return nil, errors.New("a partial clone, and this git fetches what it lacks into it: git 2.45 can be told not to")
 	}
 	cfg, err := ReadConfig(f, set.experimental)
 	if err != nil {
@@ -103,9 +119,13 @@ func Open(ctx context.Context, dir string, o Options) (*Board, error) {
 		}
 	}
 	schema, views := cfg.Schema, cfg.Views
-	ds, err := OpenDatastore(ctx, g, dir, set.datastore)
+	ds, err := openDatastore(ctx, g, dir, set.datastore, o.cache)
 	if err != nil {
 		return nil, err
+	}
+	mine := ds.Folder() // the clone's: the inbox, the security findings
+	if o.cache != "" {
+		ds = readOnly{ds, o.cache}
 	}
 	if o.Warm && ds == store.Datastore(g) {
 		go g.Warm(ctx)
@@ -131,9 +151,12 @@ func Open(ctx context.Context, dir string, o Options) (*Board, error) {
 	rows, _ := v.(kernel.Records)
 	c := &clone{dir: dir}
 	b := &Board{Kernel: kb, Config: cfg, Views: views, Dir: dir, clone: c,
-		Issues: &issues.Service{Board: kb, Schema: schema, Avatars: people.Forge, Notice: o.Notice, Kept: &issues.KeptList{}, Records: &issues.KeptRecords{}, RecordRows: rows, Long: o.Server, Folder: ds.Folder(), Views: views, Held: cfg.Held,
+		Issues: &issues.Service{Board: kb, Schema: schema, Avatars: people.Forge, Notice: o.Notice, Kept: &issues.KeptList{}, Records: &issues.KeptRecords{}, RecordRows: rows, Long: o.Server, Folder: mine, ReadOnly: o.cache != "", Views: views, Held: cfg.Held,
 			GitHub: cfg.gitHubRepo()},
 		People: &people.Service{Board: kb, Avatars: people.Forge, SetMe: c.setMe}}
+	if b.folder, b.readOnly = mine, o.cache != ""; b.readOnly {
+		b.People.SetMe = refuseMe
+	}
 	b.Issues.Left, b.Issues.CameIn, b.Issues.Sites = b.leftForges, b.cameIn, b.sites
 	b.Issues.StatusGate = b.statusGate // the cycle's gates, when it is on
 	if o.Who {
@@ -160,6 +183,12 @@ const DatastoreKey = "board.datastore"
 // the repository g at dir: g itself for "" and git. Its own folder stays
 // g's (<common dir>/board): the view, the inbox, the sync lock.
 func OpenDatastore(ctx context.Context, g *git.Store, dir, name string) (store.Datastore, error) {
+	return openDatastore(ctx, g, dir, name, "")
+}
+
+// openDatastore is OpenDatastore; with cache, a Reader's folder, it makes
+// nothing, and a datastore that isn't on this disk is ErrNotHere.
+func openDatastore(ctx context.Context, g *git.Store, dir, name, cache string) (store.Datastore, error) {
 	switch {
 	case name == "" || name == "git":
 		return g, nil
@@ -172,13 +201,24 @@ func OpenDatastore(ctx context.Context, g *git.Store, dir, name string) (store.D
 			}
 			folder = filepath.Join(strings.TrimSpace(top), folder)
 		}
+		if cache != "" {
+			return md.OpenToRead(folder, g.Folder(), cache)
+		}
 		return md.Open(folder, g.Folder())
+	case pg.IsURL(name) && cache != "":
+		return nil, fmt.Errorf("%w: it is in a PostgreSQL database", ErrNotHere)
 	case pg.IsURL(name):
 		p, err := pg.Open(ctx, name, g.Folder())
 		if err != nil {
 			return nil, fmt.Errorf("opening the board's datastore (%s): %s", DatastoreKey, pg.Redact(err.Error()))
 		}
 		return p, nil
+	case name == forgecopy.Name && cache != "":
+		s, err := forgecopy.OpenToRead(g.Folder())
+		if errors.Is(err, fs.ErrNotExist) {
+			err = fmt.Errorf("%w: it is on its forge, and was never read here", ErrNotHere)
+		}
+		return s, err
 	case name == forgecopy.Name: // filled by the sync, M4's
 		return forgecopy.Open(ctx, g.Folder())
 	}
@@ -211,20 +251,21 @@ func configPath(dir string) string {
 type set struct {
 	me, avatars, datastore string
 	experimental           []string // nil: unset
+	partial                bool     // a partial clone: git fetches the objects it lacks
 	err                    error
 }
 
 // settings are the clone's board.me and board.datastore, from its own
 // config only (data-model.md, Me; v1's board.datastore), and
 // board.avatars, from any level: one git. GIT_BOARD_DATASTORE wins over
-// board.datastore.
-func settings(ctx context.Context, dir string) (s set) {
+// board.datastore, but for a Reader (env false).
+func settings(ctx context.Context, dir string, env bool) (s set) {
 	defer func() {
-		if v := os.Getenv(DatastoreEnv); v != "" {
+		if v := os.Getenv(DatastoreEnv); v != "" && env {
 			s.datastore = v
 		}
 	}()
-	out, err := gitRun(ctx, dir, "config", "--show-scope", "--get-regexp", `^board\.(me|avatars|datastore|experimental)$`)
+	out, err := gitRun(ctx, dir, "config", "--show-scope", "--get-regexp", `^(board\.(me|avatars|datastore|experimental)|remote\..*\.promisor|extensions\.partialclone)$`)
 	if ee := (*exec.ExitError)(nil); errors.As(err, &ee) && ee.ExitCode() == 1 {
 		return s // none is set
 	}
@@ -243,6 +284,8 @@ func settings(ctx context.Context, dir string) (s set) {
 			s.avatars = v // the last level wins, as git's --get
 		case k == LocalExperimental:
 			s.experimental = SplitFeatures(v)
+		case strings.HasSuffix(k, ".promisor") || k == "extensions.partialclone":
+			s.partial = true
 		}
 	}
 	return s

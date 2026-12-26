@@ -108,7 +108,12 @@ func mergeEntries(had, add []findingEntry) []findingEntry {
 // findingFiles keeps the entries in one file for each issue,
 // <issue id>.json. In the git directory no git command sends it: no push,
 // no mirror, no bundle.
-type findingFiles struct{ dir string }
+type findingFiles struct {
+	dir string
+	// readOnly refuses a write, and leaves the rights of the files as they
+	// are: a board opened to be read (Reader)
+	readOnly bool
+}
 
 func (s findingFiles) Where(issue string) string { return filepath.Join(s.dir, issue+".json") }
 
@@ -125,7 +130,7 @@ func (s findingFiles) there() (bool, error) {
 		return false, nil
 	}
 	if err == nil {
-		err = private(s.dir, st, true)
+		err = private(s.dir, st, true, s.readOnly)
 	}
 	if err != nil {
 		return false, errFindings{fmt.Errorf("reading the security findings of this clone: %w", err)}
@@ -134,8 +139,9 @@ func (s findingFiles) there() (bool, error) {
 }
 
 // private refuses what is no plain file, or folder, and takes the rights
-// others have on it: a file copied or restored by hand has some.
-func private(path string, st fs.FileInfo, dir bool) error {
+// others have on it, unless readOnly: a file copied or restored by hand has
+// some.
+func private(path string, st fs.FileInfo, dir, readOnly bool) error {
 	kind, want := "file", fs.FileMode(0o600)
 	ok := st.Mode().IsRegular()
 	if dir {
@@ -144,7 +150,7 @@ func private(path string, st fs.FileInfo, dir bool) error {
 	switch {
 	case !ok:
 		return fmt.Errorf("%s is no plain %s", path, kind)
-	case runtime.GOOS != "windows" && st.Mode().Perm()&0o077 != 0:
+	case !readOnly && runtime.GOOS != "windows" && st.Mode().Perm()&0o077 != 0:
 		if err := os.Chmod(path, want); err != nil {
 			return fmt.Errorf("others on this machine can read %s: %w", path, err)
 		}
@@ -166,7 +172,7 @@ func (s findingFiles) Read(_ context.Context, issue string) ([]findingEntry, err
 		return nil, nil
 	}
 	if err == nil {
-		err = private(path, st, false)
+		err = private(path, st, false, s.readOnly)
 	}
 	if err == nil && st.Size() > maxFindings {
 		err = fmt.Errorf("%s has %d MB, more than the %d MB git-board reads", path, st.Size()>>20, maxFindings>>20)
@@ -201,6 +207,9 @@ func (s findingFiles) Take(ctx context.Context, issue string, ids ...string) err
 
 // hold makes the folder and is its only writer until release.
 func (s findingFiles) hold(ctx context.Context) (release func(), err error) {
+	if s.readOnly {
+		return nil, ErrReadOnly
+	}
 	if there, err := s.there(); err != nil {
 		return nil, err
 	} else if !there {
@@ -222,7 +231,7 @@ func (s findingFiles) hold(ctx context.Context) (release func(), err error) {
 // securityFolder is the clone's folder of them, which has the key of an
 // import's hashes too (scanKey).
 func (b *Board) securityFolder() findingFiles {
-	return findingFiles{dir: filepath.Join(b.Kernel.Store().Folder(), "security")}
+	return findingFiles{dir: filepath.Join(b.folder, "security"), readOnly: b.readOnly}
 }
 
 // change reads the issue's entries, changes them and writes them, as the

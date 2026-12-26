@@ -104,6 +104,18 @@ func SaveInbox(folder string, id kernel.ID, in Inbox) error {
 	return os.Rename(p+".tmp", p)
 }
 
+// saveInbox is SaveInbox in the clone's folder, refused on a board opened
+// to be read.
+func (s *Service) saveInbox(id kernel.ID, in Inbox) error {
+	if s.ReadOnly {
+		return ErrReadOnly
+	}
+	return SaveInbox(s.Folder, id, in)
+}
+
+// ErrReadOnly is a write to a file of a clone that is only read.
+var ErrReadOnly = errors.New("this board is open to be read only")
+
 // MarkSeen takes every event th has now as seen, counted or not.
 func (in *Inbox) MarkSeen(th Thread) {
 	if in.Seen == nil {
@@ -468,7 +480,7 @@ func (s *Service) follow(ctx context.Context, name string, write bool, set *bool
 	}
 	if write {
 		in.SetFollow(th.ID, set)
-		if err := SaveInbox(s.Folder, kernel.ID(m.ID), in); err != nil {
+		if err := s.saveInbox(kernel.ID(m.ID), in); err != nil {
 			return "", FollowState{}, err
 		}
 	}
@@ -578,7 +590,7 @@ func (s *Service) Status(ctx context.Context, login string, markRead bool, now t
 		}
 	}
 	in.Prune(keep)
-	return rep, SaveInbox(s.Folder, kernel.ID(m.ID), in)
+	return rep, s.saveInbox(kernel.ID(m.ID), in)
 }
 
 // Seen takes every event of the issues names give as seen by who writes,
@@ -600,7 +612,7 @@ func (s *Service) Seen(ctx context.Context, names []string, login string) error 
 		}
 		in.MarkSeen(th)
 	}
-	return SaveInbox(s.Folder, kernel.ID(m.ID), in)
+	return s.saveInbox(kernel.ID(m.ID), in)
 }
 
 // FollowViews sets what who writes follows beyond their issues: views by
@@ -621,5 +633,5 @@ func (s *Service) FollowViews(ctx context.Context, views []string, fields bool, 
 		return err
 	}
 	in.Views, in.Fields = slices.Clone(views), fields
-	return SaveInbox(s.Folder, kernel.ID(m.ID), in)
+	return s.saveInbox(kernel.ID(m.ID), in)
 }

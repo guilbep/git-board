@@ -34,6 +34,9 @@ type Service struct {
 	Notice Notice
 	// Folder is the clone's own folder, the inbox's files' (v1's).
 	Folder string
+	// ReadOnly refuses a write to a file of Folder, as the datastore of such
+	// a board refuses the others.
+	ReadOnly bool
 	// Views are .git-board.toml's, which an inbox follows by name.
 	Views map[string]View
 	// StatusGate, when set, may refuse a move of an issue's status from

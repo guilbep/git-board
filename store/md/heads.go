@@ -55,7 +55,7 @@ type versions struct {
 
 func (s *Store) versionsPath() string {
 	h := sha256.Sum256([]byte(s.dir))
-	return filepath.Join(s.folder, "v2", "md-"+hex.EncodeToString(h[:8])+".versions")
+	return filepath.Join(s.cache, "v2", "md-"+hex.EncodeToString(h[:8])+".versions")
 }
 
 // cached is the version of the file named key (<kind>/<id>) at path,

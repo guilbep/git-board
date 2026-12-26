@@ -59,7 +59,7 @@ var mayImport = map[string][]string{
 	"tools/ship":                  {"domain/releases", "domain/issues", "forge", "tools/branches", "tools/code", "domain/releases/proof"},
 	"tools/ship/shiptest":         {"app", "domain/releases", "domain/issues/issuesync", "hermetic", "kernel", "sync", "tools/ship"},
 	"app":                         {"kernel", "kernel/pack", "conf", "domain/issues", "domain/issues/mdfiles", "domain/people", "domain/releases", "domain/cycle", "forge", "forge/github", "forge/gitlab", "domain/issues/issuesync", "tools", "store", "store/git", "store/md", "store/pg", "store/forgecopy", "view", "sync", "domain/releases/releasesync", "tools/ship", "tools/branches", "tools/code", "domain/releases/proof", "tools/ghproject", "tools/insights", "domain/cycle/work", "tools/uploads", "tools/argocd", "tools/sarif", "obs"},
-	"home":                        {},
+	"home":                        {"app"},
 	"web":                         {},
 	"surface/http":                {"web", "app", "store", "conf", "kernel", "domain/issues", "domain/people", "forge", "tools/ghproject", "domain/releases", "tools/ship", "obs"},
 	"surface/cli":                 {"app", "conf", "kernel", "domain/issues", "domain/people", "forge", "domain/releases", "tools/ship", "tools/branches", "surface/tui", "surface/http", "tools/ghproject", "obs"},

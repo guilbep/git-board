@@ -153,7 +153,12 @@ func (b *Board) solo(ctx context.Context) bool {
 }
 
 // Code is the repository's code, beside its board.
-func (b *Board) Code() code.Repo { return code.Repo{Dir: b.Dir} }
+func (b *Board) Code() code.Repo {
+	if b.readOnly {
+		return code.Repo{Dir: b.Dir, Scratch: b.Kernel.Store().Folder()}
+	}
+	return code.Repo{Dir: b.Dir}
+}
 
 // repo is the code as the cycle reads it (cycle.Repo).
 type repo struct {
