@@ -73,6 +73,8 @@ func TestPrivateNamesWait(t *testing.T) {
 			x.SetVisibility(forge.Internal)
 		case "lab/secret":
 			x.SetVisibility(forge.Private)
+		case "docs/x", "js/express", "o/gone", "g/sub/gone", "a/b/c":
+			return nil, forge.ErrNotFound
 		default:
 			return nil, forge.ErrNoToken
 		}
@@ -102,12 +104,31 @@ func TestPrivateNamesWait(t *testing.T) {
 		{"gitlab.evil.example/lab/public#1", "1 text names a project that may be private: gitlab.evil.example/lab/public", 0}, // never asked
 		{"gitlab.com/lab/public#12", "", 1},
 		{"github.com/o/r#12 and https://github.com/o/r/pull/3", "", 0}, // the forge's own
+
+		// the short form a forge links itself: a project on the target's host
+		{"as _lab/secret#12_ says", "1 text names a private project: github.com/lab/secret", 1},
+		{"parent:lab/secret!12", "1 text names a private project: github.com/lab/secret", 1},
+		{"see...lab/secret#12, x/lab/secret#13", "1 text names a private project: github.com/lab/secret", 1},
+		{"lab/public#12, o/r#3, lab/secret and/or #4", "", 1},
+		{"lab/other#1", "1 text names a project that may be private: github.com/lab/other", 1}, // no answer
+		{"node.js/express#12 and docs/x#3", "", 2},                                             // not there: no project
+		{"O/gone#12", "1 text names a project that may be private: github.com/O/gone", 1},      // but its owner is ours
+		{"github.com/docs/x#3", "1 text names a project that may be private: github.com/docs/x", 1},
+		{"GL lab/secret#12", "1 text names a private project: gitlab.com/lab/secret", 1},
+		{"GL g/r#1 and a/b/c#3", "", 1},
+		{"GL g/sub/gone#12", "1 text names a project that may be private: gitlab.com/g/sub/gone", 1},
 	} {
 		clear(asked)
-		r := newNameRule(t.Context(), b, run, map[string]forge.Visibility{"github.com/o/r": forge.Public})
-		goes := r.mayIssue(issuesync.Write{Forge: "github.com/o/r", What: issuesync.WriteComment, New: c.text})
-		if goes != (c.says == "") || r.says("github.com/o/r") != c.says || len(asked) != c.asks {
-			t.Errorf("%s: goes %v, says %q, asked %v; want %q, %d asked", c.text, goes, r.says("github.com/o/r"), asked, c.says, c.asks)
+		key, both := "github.com/o/r", run
+		both.Forges = append(slices.Clone(run.Forges), NamedForge{Kind: "gitlab", Project: "g/r", Forge: fake.New("gitlab.com/g/r")})
+		text, gl := strings.CutPrefix(c.text, "GL ")
+		if gl {
+			key = "gitlab.com/g/r"
+		}
+		r := newNameRule(t.Context(), b, both, map[string]forge.Visibility{"github.com/o/r": forge.Public, "gitlab.com/g/r": forge.Public})
+		goes := r.mayIssue(issuesync.Write{Forge: key, What: issuesync.WriteComment, New: text})
+		if goes != (c.says == "") || r.says(key) != c.says || len(asked) != c.asks {
+			t.Errorf("%s: goes %v, says %q, asked %v; want %q, %d asked", c.text, goes, r.says(key), asked, c.says, c.asks)
 		}
 	}
 
@@ -216,6 +237,7 @@ func TestPrivateNamesHoweverWritten(t *testing.T) {
 	rule := func() *nameRule {
 		r := newNameRule(t.Context(), nil, ForgeRun{}, map[string]forge.Visibility{key: forge.Public})
 		r.asked["gitlab.com/lab/secret"], r.asked["gitlab.com/lab/public"] = forge.Private, forge.Public
+		r.asked["github.com/a/b"] = notThere
 		for range maxPlacesAsked { // nothing else is asked, and is not known
 			r.asked[fmt.Sprint(len(r.asked))] = ""
 		}
@@ -232,6 +254,9 @@ func TestPrivateNamesHoweverWritten(t *testing.T) {
 		"<https://gitlab.com/lab/secret/-/issues/12>":                              true, "gitlab.com/lab/secret/-/merge_requests/3": true, "https://me:x@gitlab.com/lab/secret/-/issues/12?a=b": true,
 		"[x](https://gitlab.com/lab/secret#12)": true, "`git@gitlab.com:lab/secret.git`": true, "ssh://git@gitlab.com:22/lab/secret": true, "https://gitlab.com/lab/secret.git.": true,
 		"gitlab.com/lab/secret&#35;12": true, `gitlab.com/lab/secret\#12`: true, "gitlab.com/lab\u200b/secret#12": true, "gitlab\u00ad.com/lab/secret#12": true,
+
+		"gitlab.com/lab/secret!12": true, "https://gitlab.com/lab/secret/discussions/4": true, "https://gitlab.com/lab/secret/-/issues/incident/12": true,
+		"https://gitlab.com/lab/secret#GB-12": true, "gitlab.com:lab/secret#12": true,
 
 		"gitlab.com/lab/public#12, git@gitlab.com:lab/public.git and https://gitlab.com/lab/public/-/issues/2": false,
 		"https://github.com/o/r/issues/2#git-board-" + id:                                                      false,

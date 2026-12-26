@@ -3,8 +3,10 @@ package app
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -30,6 +32,13 @@ const maxPlacesAsked = 50
 // answer by then is not known.
 const namesWait = 20 * time.Second
 
+// notThere is the answer of a host that shows the person no such project: it
+// is private to others, or no project at all.
+const notThere forge.Visibility = "not there"
+
+// githubPath is the owner/repo at the end of a path, as GitHub reads it.
+var githubPath = regexp.MustCompile(`[A-Za-z0-9][A-Za-z0-9-]*/[^/]+$`)
+
 // nameRule holds, in one forge run, the writes whose text names such a
 // project.
 type nameRule struct {
@@ -37,7 +46,7 @@ type nameRule struct {
 	b     *Board
 	run   ForgeRun
 	vis   map[string]forge.Visibility // the run's forges, as it reads them (findingRule's)
-	asked map[string]forge.Visibility // a place in lower case -> who reads it, "" for no answer
+	asked map[string]forge.Visibility // a place in lower case -> who reads it, "" for no answer, or notThere
 	left  time.Duration               // of namesWait
 	found map[string]*namesFound      // forge key -> what it held, or told a check
 }
@@ -61,15 +70,17 @@ func (r *nameRule) holds(key, write, issue, was string, texts ...string) bool {
 	if r.vis[key] == forge.Private {
 		return false
 	}
-	there := issues.PlacesIn(was)
+	there := r.places(key, was)
 	var names []issues.Place
 	unknown := false
-	for _, p := range issues.PlacesIn(strings.Join(texts, "\n")) {
-		if slices.ContainsFunc(there, p.Same) || slices.ContainsFunc(names, p.Same) || r.goes(key, p) {
+	for _, p := range r.places(key, strings.Join(texts, "\n")) {
+		known := func(q namedPlace) bool { return q.Same(p.Place) }
+		if slices.ContainsFunc(there, known) || slices.ContainsFunc(names, p.Same) || r.goes(key, p) {
 			continue
 		}
-		names = append(names, p)
-		unknown = unknown || r.reads(p) == ""
+		names = append(names, p.Place)
+		v := r.reads(p.Place)
+		unknown = unknown || v == "" || v == notThere
 	}
 	s := r.run.Sending
 	if len(names) == 0 || s != nil && !r.run.DryRun && s.told[write] {
@@ -93,14 +104,69 @@ func (r *nameRule) holds(key, write, issue, was string, texts ...string) bool {
 	return true
 }
 
+// namedPlace is a project that a text names. short is one named without its
+// host, owner/repo#12.
+type namedPlace struct {
+	issues.Place
+	short bool
+}
+
+// places are the projects a text names on the forge of key: a short form is
+// one on that forge's host.
+func (r *nameRule) places(key, text string) []namedPlace {
+	host, _, _ := strings.Cut(key, "/")
+	gitlab := slices.ContainsFunc(r.run.Forges, func(f NamedForge) bool { return f.Key() == key && f.Kind == "gitlab" })
+	var out []namedPlace
+	for _, p := range issues.PlacesIn(text) {
+		short := p.Host == ""
+		if short {
+			p.Host = host
+			if !gitlab { // no groups there
+				p.Path = githubPath.FindString(p.Path)
+			}
+		}
+		if p.Path != "" {
+			out = append(out, namedPlace{p, short})
+		}
+	}
+	return out
+}
+
+// ours says a project's owner, or its first group, is one of this board's.
+func (r *nameRule) ours(p issues.Place) bool {
+	owner, _, _ := strings.Cut(p.Path, "/")
+	var paths []string
+	for key := range r.vis {
+		_, path, _ := strings.Cut(key, "/")
+		paths = append(paths, path)
+	}
+	for _, f := range r.run.Forges {
+		paths = append(paths, f.Project)
+	}
+	if r.b != nil {
+		for _, s := range r.b.sites(r.ctx) {
+			paths = append(paths, s.Path)
+		}
+	}
+	return slices.ContainsFunc(paths, func(path string) bool {
+		own, _, _ := strings.Cut(path, "/")
+		return strings.EqualFold(own, owner)
+	})
+}
+
 // goes says that who reads the forge of key may read the name of the
 // project at p: it is the forge's own, it is public, or it is on the same
-// host and read there by as many.
-func (r *nameRule) goes(key string, p issues.Place) bool {
-	if r.on(key, p) {
+// host and read there by as many. A short form that is not there goes too
+// (docs/x#3), but for an owner of ours: then a login without access is
+// likelier than no project.
+func (r *nameRule) goes(key string, p namedPlace) bool {
+	if r.on(key, p.Place) {
 		return true
 	}
-	v := r.reads(p)
+	v := r.reads(p.Place)
+	if v == notThere {
+		return p.short && !r.ours(p.Place)
+	}
 	host, _, _ := strings.Cut(key, "/")
 	return v == forge.Public || v != "" && strings.EqualFold(host, p.Host) && width(v) >= width(r.vis[key])
 }
@@ -148,10 +214,13 @@ func (r *nameRule) ask(p issues.Place) forge.Visibility {
 	ctx, cancel := context.WithTimeout(r.ctx, min(privateWait, r.left))
 	defer cancel()
 	f, err := OpenForge(ctx, forge.Table{Name: p.String(), Kind: known[i].Kind, Host: known[i].Host, Login: known[i].Login, Project: p.Path, Path: p.Path})
-	if err != nil {
-		return ""
+	var v forge.Visibility
+	if err == nil {
+		v, err = f.Visibility(ctx)
 	}
-	v, err := f.Visibility(ctx)
+	if errors.Is(err, forge.ErrNotFound) {
+		return notThere
+	}
 	if err != nil {
 		return ""
 	}

@@ -31,8 +31,9 @@ type Found struct {
 	// Note is what the person should know, "" for nothing: the link's id
 	// is another one than the issue's.
 	Note string
-	// Mismatch is a link that shows another issue than its id's: the id
-	// wins to read it, and no write takes it (Resolve).
+	// Mismatch is a link that shows another issue of this repository than
+	// its id's: the id wins to read it, and no write takes it (Resolve). An
+	// address under a project's old name, or of no issue here, is a Note.
 	Mismatch bool
 }
 
@@ -297,7 +298,7 @@ func findAddress(all []Issue, sites []Site, name string) (Issue, Found, error) {
 			if use == "" {
 				use = shortID(is.ID)
 			}
-			return is, Found{Note: fmt.Sprintf("the link shows %s, its id is %s", a, use), Mismatch: true}, nil
+			return is, Found{Note: fmt.Sprintf("the link shows %s, its id is %s", a, use), Mismatch: len(ms) > 0 && slices.ContainsFunc(sites, func(s Site) bool { return s.Same(a.Place) })}, nil
 		}
 	}
 	if !here {

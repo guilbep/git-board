@@ -110,8 +110,9 @@ With nothing to send, there is no box: the sync runs at once. When the box waite
 
 - It reads the issues' titles and texts, the comments, the labels and the notes of a release.
 - It asks only github.com, gitlab.com and the hosts of this repository's forges. A project on another host counts as one that may be private.
-- It reads an address, the link of an issue or of a pull request, and a clone URL (`git@host:o/r.git`), also inside Markdown or behind an escape. Now and then it holds a text for nothing: say yes.
-- **It does not see** a project named in words (`lab-a/secret`), the link of a project's own page, a file or a commit, an address with formatting in its middle, nor letters that only look like ASCII.
+- It reads an address, the link of an issue or of a pull request, a clone URL (`git@host:o/r.git`), and the short form that a forge links itself (`owner/repo#12`, `group/sub/repo!12`), also inside Markdown or behind an escape. Now and then it holds a text for nothing: say yes.
+- **A short form is a project on the forge that the text goes to.** When that forge finds none, it is private to others, or no project at all (`docs/x#3`). The text waits only when the owner is one of this board's own owners or groups. Else it goes: git-board can't tell you about a private project that your login can't see.
+- **It does not see** a project named in words (`lab-a/secret`) or without its owner (`secret#12`), the link of a project's own page, a file or a commit, an address with formatting in its middle, nor letters that only look like ASCII.
 - A run waits 20 seconds at most for all the forges it asks. What did not answer counts as one that may be private.
 - **The git push is not held.** The board's texts go to origin whole.
 - `git board release cut` publishes its notes itself, and does not ask.

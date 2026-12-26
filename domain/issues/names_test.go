@@ -78,7 +78,9 @@ func TestFindIn(t *testing.T) {
 		{"o/r#222", "not an issue's address"},
 
 		// a link: its id first, whatever its address says now
-		{gh + "222#git-board-" + id(1), "b1"}, {gh + "7#git-board-" + id(1), "b1 the link shows github.com/o/r#7, its id is GB-5"},
+		{gh + "222#git-board-" + id(1), "b1"}, {gh + "7#git-board-" + id(1), "b1 the link shows github.com/o/r#7, its id is GB-5, refused"},
+		{gh + "99#git-board-" + id(1), "b1 the link shows github.com/o/r#99, its id is GB-5"},                              // no issue's
+		{"https://github.com/o/old/issues/40#git-board-" + id(1), "b1 the link shows github.com/o/old#40, its id is GB-5"}, // a project's old name
 		{"https://moved.ch/x/y/issues/222#git-board-" + id(1), "b1 the link shows moved.ch/x/y#222, its id is GB-5"},
 		{"https://moved.ch/x/y#git-board-" + id(1), "b1"},
 		{gh + "7#git-board-" + anID, "a1b2c3d the link's id, 1f3c222, is not here: github.com/o/r#7 is a1b2c3d now"},
@@ -87,6 +89,9 @@ func TestFindIn(t *testing.T) {
 	} {
 		is, f, err := FindIn(board, sites, c.name, 1)
 		got := strings.TrimSpace(strings.TrimRight(is.ID, "a") + " " + f.Note)
+		if f.Mismatch {
+			got += ", refused"
+		}
 		var other *ElsewhereError
 		switch {
 		case errors.As(err, &other):
