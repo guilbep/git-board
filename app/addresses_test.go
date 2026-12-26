@@ -126,6 +126,7 @@ func TestPrivateNamesWait(t *testing.T) {
 		{"lab-a/secret#12", "1 text names a project that may be private: github.com/lab-a/secret", 0}, // ours on GitLab: not GitHub's to hear
 		{"lab-a/board#3", "1 text names a project that may be private: github.com/lab-a/board", 0},
 		{"x/LAB-A/sub/board#3", "1 text names a project that may be private: github.com/LAB-A/sub/board", 0}, // in a subgroup
+		{"o/sub/board#3", "1 text names a project that may be private: github.com/o/sub/board", 0},
 		{"GL lab-a/gone#3", "1 text names a project that may be private: gitlab.com/lab-a/gone", 1},
 		{"GL lab/secret#12", "1 text names a private project: gitlab.com/lab/secret", 1},
 		{"GL g/r#1 and a/b/c#3", "", 1},
@@ -133,7 +134,8 @@ func TestPrivateNamesWait(t *testing.T) {
 	} {
 		clear(asked)
 		key, both := "github.com/o/r", run
-		both.Forges = append(slices.Clone(run.Forges), NamedForge{Kind: "gitlab", Project: "g/r", Forge: fake.New("gitlab.com/g/r")})
+		both.Forges = append(slices.Clone(run.Forges), NamedForge{Kind: "gitlab", Project: "g/r", Forge: fake.New("gitlab.com/g/r")},
+			NamedForge{Kind: "gitlab", Project: "o/x", Forge: fake.New("gitlab.com/o/x")}) // o is ours on both hosts
 		text, gl := strings.CutPrefix(c.text, "GL ")
 		if gl {
 			key = "gitlab.com/g/r"

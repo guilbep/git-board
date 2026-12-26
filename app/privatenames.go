@@ -105,10 +105,11 @@ func (r *nameRule) holds(key, write, issue, was string, texts ...string) bool {
 }
 
 // namedPlace is a project that a text names. short is one named without its
-// host, owner/repo#12.
+// host, owner/repo#12; ours, one whose owner is this board's on another host
+// (elsewhere): nobody is asked about it.
 type namedPlace struct {
 	issues.Place
-	short bool
+	short, ours bool
 }
 
 // places are the projects a text names on the forge of key: a short form is
@@ -118,19 +119,19 @@ func (r *nameRule) places(key, text string) []namedPlace {
 	gitlab := slices.ContainsFunc(r.run.Forges, func(f NamedForge) bool { return f.Key() == key && f.Kind == "gitlab" })
 	var out []namedPlace
 	for _, p := range issues.PlacesIn(text) {
-		short := p.Host == ""
+		short, ours := p.Host == "", false
 		if short {
 			p.Host = host
 			if !gitlab { // no groups there, but a project of ours in one on GitLab
 				if whole := r.elsewhere(host, p.Path); whole != "" {
-					p.Path = whole
+					p.Path, ours = whole, true
 				} else {
 					p.Path = githubPath.FindString(p.Path)
 				}
 			}
 		}
 		if p.Path != "" {
-			out = append(out, namedPlace{p, short})
+			out = append(out, namedPlace{p, short, ours})
 		}
 	}
 	return out
@@ -179,13 +180,13 @@ func (r *nameRule) owners() map[string][]string {
 	return owned
 }
 
-// elsewhere is path from the owner in it that is ours on other hosts than
-// host alone, "" without one: lab-a/sub/board, whose last two parts would
+// elsewhere is path from the owner in it that is ours on another host than
+// host, "" without one: lab-a/sub/board, whose last two parts would
 // hide lab-a.
 func (r *nameRule) elsewhere(host, path string) string {
 	parts := strings.Split(path, "/")
 	for i := 0; i < len(parts)-2; i++ { // the last two are what stays anyway
-		if hosts := r.owners()[strings.ToLower(parts[i])]; len(hosts) > 0 && !slices.Contains(hosts, strings.ToLower(host)) {
+		if hosts := r.owners()[strings.ToLower(parts[i])]; slices.ContainsFunc(hosts, func(h string) bool { return !strings.EqualFold(h, host) }) {
 			return strings.Join(parts[i:], "/")
 		}
 	}
@@ -199,6 +200,9 @@ func (r *nameRule) elsewhere(host, path string) string {
 func (r *nameRule) who(p namedPlace) forge.Visibility {
 	if !p.short {
 		return known(r.reads(p.Place))
+	}
+	if p.ours {
+		return ""
 	}
 	owned := r.owners()
 	owner, _, _ := strings.Cut(strings.ToLower(p.Path), "/")
