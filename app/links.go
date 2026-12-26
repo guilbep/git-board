@@ -57,8 +57,8 @@ func copyOn(is issues.Issue, key string) string {
 // (issues.FindIn), an id by 4 characters at least. None, several, or an
 // address of another repository: the value stays here.
 func (b *Board) named(ctx context.Context, all []issues.Issue, value string) (issues.Issue, bool) {
-	is, _, err := issues.FindIn(all, b.sites(ctx), value, 4)
-	return is, err == nil
+	is, f, err := issues.FindIn(all, b.sites(ctx), value, 4)
+	return is, err == nil && !f.Mismatch
 }
 
 // LinkOut is the number on the forge project of key of the issue value

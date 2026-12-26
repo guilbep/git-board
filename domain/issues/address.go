@@ -58,7 +58,6 @@ var (
 	idName      = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
 	wholeID     = regexp.MustCompile(`^[0-9a-f]{40}$`)
 	request     = regexp.MustCompile(`^![0-9]+$`)
-	inText      = regexp.MustCompile(`https?://[^\s<>()\[\]"'` + "`" + `]+#` + linkMark + `[0-9a-f]{40}|[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:/[A-Za-z0-9_.~+-]+)+#[A-Za-z0-9-]+`)
 )
 
 // linkMark comes before the id, after the last # of a link git-board made.
@@ -152,26 +151,6 @@ func parsePage(s string) (a Address, page string, err error) {
 	}
 	a.Place = p
 	return a, page, nil
-}
-
-// AddressesIn are the addresses a text holds, in the forms git-board gives:
-// host/path#name, and a link that holds an id. A forge's link that a person
-// pasted is none of them. web/src/richtext.ts reads the first form the same.
-func AddressesIn(text string) []Address {
-	var out []Address
-	for _, m := range inText.FindAllStringIndex(text, -1) {
-		s := text[m[0]:m[1]]
-		if m[0] > 0 && !strings.Contains(s, "://") && strings.ContainsRune("/@#_~+", rune(text[m[0]-1])) {
-			continue // the end of a longer word: a URL, a path
-		}
-		if m[1] < len(text) && text[m[1]] == '_' {
-			continue
-		}
-		if a, err := ParseAddress(s); err == nil {
-			out = append(out, a)
-		}
-	}
-	return out
 }
 
 // markdownLink is a link to an issue that holds its id: the address and the

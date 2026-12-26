@@ -4,6 +4,8 @@ import (
 	"fmt"
 
 	"github.com/spf13/cobra"
+
+	"github.com/guilbep/git-board/domain/issues"
 )
 
 // newGet is v1's get: an issue's own labels, one a line.
@@ -19,7 +21,7 @@ func newGet() *cobra.Command {
 				return err
 			}
 			defer b.Close()
-			is, err := b.issues.Get(cmd.Context(), args[0])
+			is, err := b.issues.Get(issues.Reading(cmd.Context()), args[0])
 			if err != nil {
 				return err
 			}

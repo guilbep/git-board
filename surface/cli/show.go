@@ -50,9 +50,9 @@ func newShow() *cobra.Command {
 			defer b.Close()
 			var th issues.Thread
 			if then.IsZero() {
-				th, err = b.issues.Show(ctx, args[0])
+				th, err = b.issues.Show(issues.Reading(ctx), args[0])
 			} else {
-				th, err = b.issues.ShowAt(ctx, args[0], then)
+				th, err = b.issues.ShowAt(issues.Reading(ctx), args[0], then)
 			}
 			if err != nil {
 				return err
@@ -113,7 +113,7 @@ func showOpen(cmd *cobra.Command, name string, forge bool) error {
 	if err != nil {
 		return err
 	}
-	is, err := b.issues.Get(cmd.Context(), name)
+	is, err := b.issues.Get(issues.Reading(cmd.Context()), name)
 	b.Close() // before a server opens the board
 	if err != nil {
 		return err
@@ -279,7 +279,7 @@ func newLog() *cobra.Command {
 				return err
 			}
 			defer b.Close()
-			entries, th, err := b.issues.Log(ctx, req)
+			entries, th, err := b.issues.Log(issues.Reading(ctx), req)
 			if err != nil {
 				return err
 			}

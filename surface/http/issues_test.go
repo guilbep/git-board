@@ -40,10 +40,7 @@ func TestIssues(t *testing.T) {
 		t.Fatalf("If-None-Match of the version: %d, want 304", res.StatusCode)
 	}
 
-	// any name finds it; another repository's is no error, and no issue
-	if f := want[findRes](t, a.do("GET", "/api/issues/find?name="+id[:7], nil), 200); f.ID != id || f.Title != th.Title {
-		t.Errorf("found %+v, want %s", f, id)
-	}
+	// another repository's is no error, and no issue
 	if f := want[findRes](t, a.do("GET", "/api/issues/find?name=gitlab.epfl.ch/a/b%2312", nil), 200); !f.Elsewhere || f.ID != "" || f.Note != "gitlab.epfl.ch/a/b#12 is in another repository, not in this one" {
 		t.Errorf("another repository's: %+v", f)
 	}

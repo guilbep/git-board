@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -100,7 +101,7 @@ func TestPrivateNamesWait(t *testing.T) {
 		{"gitlab.com/lab/gone#1", "1 text names a project that may be private: gitlab.com/lab/gone", 1},
 		{"gitlab.evil.example/lab/public#1", "1 text names a project that may be private: gitlab.evil.example/lab/public", 0}, // never asked
 		{"gitlab.com/lab/public#12", "", 1},
-		{"github.com/o/r#12 and https://gitlab.com/lab/secret/-/issues/12", "", 0}, // the forge's own; a pasted link
+		{"github.com/o/r#12 and https://github.com/o/r/pull/3", "", 0}, // the forge's own
 	} {
 		clear(asked)
 		r := newNameRule(t.Context(), b, run, map[string]forge.Visibility{"github.com/o/r": forge.Public})
@@ -108,6 +109,14 @@ func TestPrivateNamesWait(t *testing.T) {
 		if goes != (c.says == "") || r.says("github.com/o/r") != c.says || len(asked) != c.asks {
 			t.Errorf("%s: goes %v, says %q, asked %v; want %q, %d asked", c.text, goes, r.says("github.com/o/r"), asked, c.says, c.asks)
 		}
+	}
+
+	// the run's time for the answers is over: nobody is asked, and it waits
+	clear(asked)
+	r := newNameRule(t.Context(), b, run, map[string]forge.Visibility{"github.com/o/r": forge.Public})
+	r.left = 0
+	if r.mayIssue(issuesync.Write{Forge: "github.com/o/r", What: issuesync.WriteComment, New: "gitlab.com/lab/public#12"}) || len(asked) != 0 {
+		t.Errorf("no time left: it went, or asked %v", asked)
 	}
 
 	// a whole run
@@ -180,7 +189,6 @@ func TestPrivateNamesInEachText(t *testing.T) {
 		goes bool
 	}{
 		"a title":           {issuesync.Write{Forge: key, What: issuesync.WriteCreate, Title: at}, false},
-		"a text":            {issuesync.Write{Forge: key, What: issuesync.WriteCreate, New: at}, false},
 		"a comment's edit":  {issuesync.Write{Forge: key, What: issuesync.WriteEdit, Old: "x", New: at}, false},
 		"a label":           {issuesync.Write{Forge: key, What: issuesync.WriteChange, Field: "label", New: "parent:" + at}, false},
 		"there already":     {issuesync.Write{Forge: key, What: issuesync.WriteEdit, Old: at, New: at + " again"}, true},
@@ -197,5 +205,44 @@ func TestPrivateNamesInEachText(t *testing.T) {
 	r.run.Sending = NewSending() // its summary told no name
 	if r.mayIssue(issuesync.Write{Forge: key, What: issuesync.WriteComment, New: at}) {
 		t.Error("a yes to a summary that named no project sent its name")
+	}
+}
+
+// A name in ordinary Markdown, in a pasted link or behind an escape is one:
+// a miss is public, and a false hold costs a yes.
+func TestPrivateNamesHoweverWritten(t *testing.T) {
+	t.Parallel()
+	const key, id = "github.com/o/r", "1f3c222222222222222222222222222222222222"
+	rule := func() *nameRule {
+		r := newNameRule(t.Context(), nil, ForgeRun{}, map[string]forge.Visibility{key: forge.Public})
+		r.asked["gitlab.com/lab/secret"], r.asked["gitlab.com/lab/public"] = forge.Private, forge.Public
+		for range maxPlacesAsked { // nothing else is asked, and is not known
+			r.asked[fmt.Sprint(len(r.asked))] = ""
+		}
+		return r
+	}
+	for text, holds := range map[string]bool{
+		"_gitlab.com/lab/secret#12_": true, "~~gitlab.com/lab/secret#12~~": true, "see...gitlab.com/lab/secret#12": true,
+		"-gitlab.com/lab/secret#12": true, "gitlab.com/lab/secret#12-see": true, "gitlab.com/lab/secret#12-": true, "gitlab.com/lab/secret#12_x": true,
+		"a/gitlab.com/lab/secret#12": true, "parent:GitLab.com/lab/secret#GB-1": true, "gitlab.com/lab/secret#1f3c222x": true,
+		"HTTPS://gitlab.com/lab/secret/-/issues/12#git-board-" + id:                true,
+		"https://gitlab.com/lab/secret#GIT-BOARD-" + id:                            true,
+		"http://localhost:8080/#/open?name=gitlab.com%2Flab%2Fsecret%2312":         true,
+		"http://localhost:8080/#/open?name=gitlab.com%252Flab%252Fsecret%2523GB-1": true,
+		"<https://gitlab.com/lab/secret/-/issues/12>":                              true, "gitlab.com/lab/secret/-/merge_requests/3": true, "https://me:x@gitlab.com/lab/secret/-/issues/12?a=b": true,
+		"[x](https://gitlab.com/lab/secret#12)": true, "`git@gitlab.com:lab/secret.git`": true, "ssh://git@gitlab.com:22/lab/secret": true, "https://gitlab.com/lab/secret.git.": true,
+		"gitlab.com/lab/secret&#35;12": true, `gitlab.com/lab/secret\#12`: true, "gitlab.com/lab\u200b/secret#12": true, "gitlab\u00ad.com/lab/secret#12": true,
+
+		"gitlab.com/lab/public#12, git@gitlab.com:lab/public.git and https://gitlab.com/lab/public/-/issues/2": false,
+		"https://github.com/o/r/issues/2#git-board-" + id:                                                      false,
+		"see #12, a/b#3, docs/x.md, v1.2/3, me@example.com and https://go.dev/doc/x#section-2":                 false,
+		"https://example.com/docs/page and 10:30":                                                              false,
+	} {
+		r := rule()
+		if goes := r.mayIssue(issuesync.Write{Forge: key, What: issuesync.WriteComment, New: text}); goes == holds {
+			t.Errorf("%q: goes %v, want %v; %s", text, goes, !holds, r.says(key))
+		} else if holds && r.says(key) != "1 text names a private project: gitlab.com/lab/secret" && r.says(key) != "1 text names a private project: GitLab.com/lab/secret" {
+			t.Errorf("%q: %s", text, r.says(key))
+		}
 	}
 }

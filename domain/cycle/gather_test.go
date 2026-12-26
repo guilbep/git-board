@@ -119,8 +119,8 @@ func (r planRepo) ReadFile(_, name string) ([]byte, error) {
 	return []byte("---\nissue: " + r.issue[slices.Index(r.names, name)] + "\n---\n"), nil
 }
 
-// A plan names its issue by the project's number, its id, its number on a
-// forge or its address; the project's own number wins over a forge's.
+// A plan names its issue by the project's number, its id or its address. A
+// bare number is never a forge's: GB-300's plan is not the one of #300.
 func TestPlanNamesItsIssue(t *testing.T) {
 	t.Parallel()
 	th := issues.Thread{Address: "github.com/o/r#300", Issue: issues.Issue{ID: "abcdef1234", Number: "GB-251", Counted: true,
@@ -130,9 +130,11 @@ func TestPlanNamesItsIssue(t *testing.T) {
 		want  string
 	}{
 		{[]string{`"#251"`}, "0"}, {[]string{"GB-251"}, "0"}, {[]string{"abcdef12"}, "0"},
-		{[]string{`"#300"`}, "0"}, {[]string{"github.com/O/R#300"}, "0"}, {[]string{"'gitlab.epfl.ch/a/b#9'"}, "0"},
+		{[]string{`"#300"`}, ""}, {[]string{"github.com/O/R#300"}, "0"}, {[]string{"'gitlab.epfl.ch/a/b#9'"}, "0"},
 		{[]string{"300"}, ""}, {[]string{`"#3001"`}, ""}, {[]string{"github.com/o/r#3001"}, ""}, {[]string{"githubxcom/o/r#300"}, ""}, {[]string{"github.com/x/r#300"}, ""},
-		{[]string{`"#300"`, "github.com/o/r#300", "GB-251"}, "2"},
+		// its address before the sync gave it a number there
+		{[]string{"github.com/o/r#GB-251"}, "0"}, {[]string{"gitlab.epfl.ch/a/b#abcdef1"}, "0"}, {[]string{"github.com/o/r#abcdef12"}, "0"},
+		{[]string{"github.com/o/r#GB-2511"}, ""}, {[]string{"github.com/x/r#GB-251"}, ""},
 	} {
 		names := []string{"0", "1", "2"}[:len(c.files)]
 		in, err := Gather(th, Sources{Base: "dev", Repo: planRepo{names: names, issue: c.files}})

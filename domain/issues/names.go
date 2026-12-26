@@ -31,7 +31,16 @@ type Found struct {
 	// Note is what the person should know, "" for nothing: the link's id
 	// is another one than the issue's.
 	Note string
+	// Mismatch is a link that shows another issue than its id's: the id
+	// wins to read it, and no write takes it (Resolve).
+	Mismatch bool
 }
+
+type readingKey struct{}
+
+// Reading marks ctx as one that only reads: Resolve then takes a link that
+// shows another issue than its id's, and tells Notice.
+func Reading(ctx context.Context) context.Context { return context.WithValue(ctx, readingKey{}, true) }
 
 // ElsewhereError is an address of another repository: a not found, and an
 // answer of its own.
@@ -97,14 +106,18 @@ func shortTitle(s string) string {
 	return s
 }
 
-// shortDigits is a name that can be a number or an id: 7 digits and more
-// are an id's.
+// shortDigits is an issue's number, the project's or a forge's: 7 digits and
+// more are an id's. Where no issue has a number, it starts an id.
 var shortDigits = regexp.MustCompile(`^[0-9]{1,6}$`)
 
 // Resolve is the whole id an issue's name gives (Find). What the person
-// should know is told to Notice.
+// should know is told to Notice. A link that shows one issue and holds the
+// id of another is refused, but to read (Reading).
 func (s *Service) Resolve(ctx context.Context, name string) (kernel.ID, error) {
 	f, err := s.Find(ctx, name)
+	if f.Mismatch && ctx.Value(readingKey{}) == nil {
+		return "", usage{fmt.Errorf("%s: name the one you mean", f.Note)}
+	}
 	if f.Note != "" {
 		s.notice("%s", f.Note)
 	}
@@ -122,8 +135,8 @@ func (s *Service) Find(ctx context.Context, name string) (Found, error) {
 	if err != nil {
 		return Found{}, err
 	}
-	is, note, err := FindIn(all, s.sites(ctx), name, 1)
-	return Found{kernel.ID(is.ID), note}, err
+	_, f, err := FindIn(all, s.sites(ctx), name, 1)
+	return f, err
 }
 
 func (s *Service) sites(ctx context.Context) []Site {
@@ -134,36 +147,67 @@ func (s *Service) sites(ctx context.Context) []Site {
 }
 
 // FindIn is the issue of all that name gives, in a repository that answers
-// to sites. A prefix of an id has minID characters at least. note is
-// Found's.
-func FindIn(all []Issue, sites []Site, name string, minID int) (is Issue, note string, err error) {
+// to sites. A prefix of an id has minID characters at least.
+func FindIn(all []Issue, sites []Site, name string, minID int) (Issue, Found, error) {
+	is, f, err := findIn(all, sites, name, minID)
+	f.ID = kernel.ID(is.ID)
+	return is, f, err
+}
+
+func findIn(all []Issue, sites []Site, name string, minID int) (Issue, Found, error) {
 	if IsAddress(name) {
 		return findAddress(all, sites, name)
 	}
-	var ms []match
+	var numbers, ids []match
 	number, forge := strings.CutPrefix(name, "#")
 	digits := shortDigits.MatchString(name)
 	id := strings.ToLower(name)
+	numbered := false
 	for i := range all {
 		is := &all[i]
+		numbered = numbered || is.Number != "" || slices.ContainsFunc(is.Forges, func(f Forge) bool { return f.Number != "" })
 		switch {
 		case !forge && is.Number != "" && (strings.EqualFold(is.Number, name) || digits && strings.HasSuffix(is.Number, "-"+name)):
-			ms = append(ms, match{is, byNumber})
+			numbers = append(numbers, match{is, byNumber})
 		case (forge || digits) && is.HasForgeNumber(number):
-			ms = append(ms, match{is, byForge})
+			numbers = append(numbers, match{is, byForge})
 		case !forge && len(name) >= minID && strings.HasPrefix(is.ID, id):
-			ms = append(ms, match{is, byID})
+			ids = append(ids, match{is, byID})
 		}
 	}
-	if len(ms) == 0 && forge {
+	if len(numbers) == 0 && forge {
 		for _, is := range all {
 			if strings.HasSuffix(is.Number, "-"+number) {
-				return Issue{}, "", fmt.Errorf("%w: no issue is %s on a forge. %s is %s: use that name", ErrNotFound, name, is.Number, shortTitle(is.Title))
+				return Issue{}, Found{}, fmt.Errorf("%w: no issue is %s on a forge. %s is %s: use that name", ErrNotFound, name, is.Number, shortTitle(is.Title))
 			}
 		}
 	}
-	is, err = one(name, number, ms)
-	return is, "", err
+	ms := append(numbers, ids...)
+	if digits && numbered { // digits are a number where there are any: never the start of an id
+		if len(numbers) == 0 && len(ids) > 0 {
+			return Issue{}, Found{}, startsWith(name, ids)
+		}
+		ms = numbers
+	}
+	is, err := one(name, number, ms)
+	return is, Found{}, err
+}
+
+// startsWith says that no issue has a number, and which ids start with it.
+func startsWith(name string, ids []match) error {
+	var l []string
+	for i, m := range ids {
+		if i == maxMeanings {
+			l = append(l, fmt.Sprintf("%d more", len(ids)-i))
+			break
+		}
+		l = append(l, shortID(m.is.ID)+" ("+shortTitle(m.is.Title)+")")
+	}
+	end := " starts with it: use that name"
+	if len(l) > 1 {
+		end = " start with it: use one of those names"
+	}
+	return fmt.Errorf("%w: no issue has number %s; %s%s", ErrNotFound, name, strings.Join(l, ", "), end)
 }
 
 // match is an issue a name can mean, and how.
@@ -234,23 +278,48 @@ func shortID(id string) string {
 
 // findAddress reads an address: the id of a link first, as it holds when the
 // project has another name, then the place and the name.
-func findAddress(all []Issue, sites []Site, name string) (Issue, string, error) {
+func findAddress(all []Issue, sites []Site, name string) (Issue, Found, error) {
 	a, err := ParseAddress(name)
 	if errors.Is(err, ErrRequest) {
-		return Issue{}, "", fmt.Errorf("%w: %s is %w", ErrNotFound, shortTitle(name), err)
+		return Issue{}, Found{}, fmt.Errorf("%w: %s is %w", ErrNotFound, shortTitle(name), err)
 	}
 	if err != nil {
-		return Issue{}, "", fmt.Errorf("%w: %s: %w", ErrNotFound, shortTitle(name), err)
+		return Issue{}, Found{}, fmt.Errorf("%w: %s: %w", ErrNotFound, shortTitle(name), err)
 	}
+	ms, here := matchAddress(all, sites, a)
 	if a.ID != "" {
 		if i := slices.IndexFunc(all, func(is Issue) bool { return is.ID == a.ID }); i >= 0 {
-			return all[i], "", nil
+			is := all[i]
+			if a.Name == "" || slices.ContainsFunc(ms, func(m match) bool { return m.is.ID == a.ID }) {
+				return is, Found{}, nil
+			}
+			use := is.Number
+			if use == "" {
+				use = shortID(is.ID)
+			}
+			return is, Found{Note: fmt.Sprintf("the link shows %s, its id is %s", a, use), Mismatch: true}, nil
 		}
 	}
-	// the project's links: by the name each kept, and by the sync entity,
-	// one for a project whatever its name was
+	if !here {
+		return Issue{}, Found{}, &ElsewhereError{a}
+	}
+	if a.Name == "" {
+		return Issue{}, Found{}, fmt.Errorf("%w: the issue of this link, %s on %s", ErrNotFound, shortID(a.ID), a.Place)
+	}
+	is, err := one(a.String(), a.Name, ms)
+	if err == nil && a.ID != "" {
+		return is, Found{Note: fmt.Sprintf("the link's id, %s, is not here: %s is %s now", shortID(a.ID), a, shortID(is.ID))}, nil
+	}
+	return is, Found{}, err
+}
+
+// matchAddress are the issues an address can mean by its place and name;
+// here is whether this repository answers to the place. A project of the
+// settings has one sync entity, whatever name its links kept; on any other
+// place only an issue's own link counts, as one link there says nothing of
+// the others.
+func matchAddress(all []Issue, sites []Site, a Address) (ms []match, here bool) {
 	syncs := map[kernel.ID]bool{}
-	here := false
 	for _, s := range sites {
 		if s.Same(a.Place) {
 			here = true
@@ -259,41 +328,25 @@ func findAddress(all []Issue, sites []Site, name string) (Issue, string, error) 
 			}
 		}
 	}
-	for _, is := range all {
-		for _, f := range is.Forges {
-			if !syncs[f.Sync] && onPlace(f.URL, a.Place) {
-				here = true
-				if f.Sync != "" {
-					syncs[f.Sync] = true
-				}
-			}
-		}
-	}
-	if !here {
-		return Issue{}, "", &ElsewhereError{a}
-	}
-	if a.Name == "" {
-		return Issue{}, "", fmt.Errorf("%w: the issue of this link, %s on %s", ErrNotFound, shortID(a.ID), a.Place)
-	}
-	var ms []match
 	for i := range all {
 		is := &all[i]
+		copied := false
+		for _, f := range is.Forges {
+			on := onPlace(f.URL, a.Place)
+			here = here || on
+			copied = copied || a.Name != "" && f.Number == a.Name && (on || syncs[f.Sync])
+		}
 		switch {
+		case a.Name == "":
 		case strings.EqualFold(is.Number, a.Name):
 			ms = append(ms, match{is, byNumber})
-		case slices.ContainsFunc(is.Forges, func(f Forge) bool {
-			return f.Number == a.Name && (syncs[f.Sync] || onPlace(f.URL, a.Place))
-		}):
+		case copied:
 			ms = append(ms, match{is, byForge})
 		case len(a.Name) >= 7 && strings.HasPrefix(is.ID, a.Name):
 			ms = append(ms, match{is, byID})
 		}
 	}
-	is, err := one(a.String(), a.Name, ms)
-	if err == nil && a.ID != "" {
-		return is, fmt.Sprintf("the link's id, %s, is not here: %s is %s now", shortID(a.ID), a, shortID(is.ID)), nil
-	}
-	return is, "", err
+	return ms, here
 }
 
 // onPlace says an issue's page is on a project: parsePage's answer, for the
@@ -355,6 +408,18 @@ func (is Issue) addressOf(sites []Site) (a Address, page string, ok bool) {
 	return a, "https://" + origin[0].String(), true
 }
 
+// Places are the projects whose address can name the issue: origin, and
+// each it is on.
+func (th Thread) Places() []Place {
+	out := slices.Clone(th.origin)
+	for _, s := range th.Addresses() {
+		if a, err := ParseAddress(s); err == nil && !slices.ContainsFunc(out, a.Same) {
+			out = append(out, a.Place)
+		}
+	}
+	return out
+}
+
 // Addresses are the full addresses that name the issue: its own, and the one
 // of each forge it is on.
 func (th Thread) Addresses() []string {
@@ -384,6 +449,11 @@ func (s *Service) WithAddress(ctx context.Context, all []Issue, prefix string) (
 
 // addressed gives the thread its address, and the link to copy.
 func (th *Thread) addressed(sites []Site) {
+	for _, s := range sites {
+		if s.Origin {
+			th.origin = append(th.origin, s.Place)
+		}
+	}
 	if a, page, ok := th.addressOf(sites); ok {
 		th.Address, th.Link = a.String(), markdownLink(a, th.ShownTitle(), page, th.ID)
 	}

@@ -47,7 +47,6 @@ test('refLinks: an href that is not http(s), or none, keeps the token as text', 
   assert.deepEqual(refLinks('#3', { refHref: () => undefined, mentionHref: () => undefined, addressHref: () => undefined }), [{ text: '#3' }]);
 });
 
-// the same forms as domain/issues/address_test.go's TestAddressesIn
 test('a full address is a link, a URL or a path that looks like one is not', () => {
   const found = (t: string) => refTokens(t).flatMap((x) => (x.address ? [x.address] : []));
   assert.deepEqual(found('see gitlab.epfl.ch/a/b#12, (gitlab.lab.ch:8443/a/c#GB-1) and x.ch/a/d#1f3c222.'), ['gitlab.epfl.ch/a/b#12', 'gitlab.lab.ch:8443/a/c#GB-1', 'x.ch/a/d#1f3c222']);

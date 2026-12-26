@@ -7,6 +7,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/guilbep/git-board/domain/issues"
 	"github.com/guilbep/git-board/domain/issues/issuesync"
@@ -16,14 +17,18 @@ import (
 
 // The texts that name a private project
 // (docs/plans/256-full-issue-addresses.md, decision 7): an address that
-// git-board gave holds a project's name and an issue's title. On its way to
-// a forge that is not private, such a text waits until a person says yes to
-// a summary that names the project. It is a guard against accidents: a
-// forge's link that a person pasted goes, and so does the git push.
+// git-board gave holds a project's name and an issue's title, and so does a
+// forge's link. On its way to a forge that is not private, such a text waits
+// until a person says yes to a summary that names the project. It is a guard
+// against accidents (issues.PlacesIn), and the git push is not held.
 
 // maxPlacesAsked is how many projects one run asks about. A text can name
 // any number of them: the others count as not known.
 const maxPlacesAsked = 50
+
+// namesWait is how long one run waits for all of their answers. What did not
+// answer by then is not known.
+const namesWait = 20 * time.Second
 
 // nameRule holds, in one forge run, the writes whose text names such a
 // project.
@@ -33,6 +38,7 @@ type nameRule struct {
 	run   ForgeRun
 	vis   map[string]forge.Visibility // the run's forges, as it reads them (findingRule's)
 	asked map[string]forge.Visibility // a place in lower case -> who reads it, "" for no answer
+	left  time.Duration               // of namesWait
 	found map[string]*namesFound      // forge key -> what it held, or told a check
 }
 
@@ -44,7 +50,7 @@ type namesFound struct {
 }
 
 func newNameRule(ctx context.Context, b *Board, run ForgeRun, vis map[string]forge.Visibility) *nameRule {
-	return &nameRule{ctx: ctx, b: b, run: run, vis: vis, asked: map[string]forge.Visibility{}, found: map[string]*namesFound{}}
+	return &nameRule{ctx: ctx, b: b, run: run, vis: vis, asked: map[string]forge.Visibility{}, left: namesWait, found: map[string]*namesFound{}}
 }
 
 // holds says a write waits for a person: it takes to the forge of key texts
@@ -55,17 +61,15 @@ func (r *nameRule) holds(key, write, issue, was string, texts ...string) bool {
 	if r.vis[key] == forge.Private {
 		return false
 	}
-	var there, names []issues.Place
-	for _, a := range issues.AddressesIn(was) {
-		there = append(there, a.Place)
-	}
+	there := issues.PlacesIn(was)
+	var names []issues.Place
 	unknown := false
-	for _, a := range issues.AddressesIn(strings.Join(texts, "\n")) {
-		if slices.ContainsFunc(append(there, names...), a.Same) || r.goes(key, a.Place) {
+	for _, p := range issues.PlacesIn(strings.Join(texts, "\n")) {
+		if slices.ContainsFunc(there, p.Same) || slices.ContainsFunc(names, p.Same) || r.goes(key, p) {
 			continue
 		}
-		names = append(names, a.Place)
-		unknown = unknown || r.reads(a.Place) == ""
+		names = append(names, p)
+		unknown = unknown || r.reads(p) == ""
 	}
 	s := r.run.Sending
 	if len(names) == 0 || s != nil && !r.run.DryRun && s.told[write] {
@@ -136,10 +140,12 @@ func (r *nameRule) ask(p issues.Place) forge.Visibility {
 	known, _ := r.b.FoundForges(r.ctx, func(string) {})
 	known = append(known, forge.Table{Kind: "github", Host: "github.com"}, forge.Table{Kind: "gitlab", Host: "gitlab.com"})
 	i := slices.IndexFunc(known, func(t forge.Table) bool { return strings.EqualFold(t.Host, p.Host) })
-	if i < 0 {
+	if i < 0 || r.left <= 0 {
 		return ""
 	}
-	ctx, cancel := context.WithTimeout(r.ctx, privateWait)
+	began := time.Now()
+	defer func() { r.left -= time.Since(began) }()
+	ctx, cancel := context.WithTimeout(r.ctx, min(privateWait, r.left))
 	defer cancel()
 	f, err := OpenForge(ctx, forge.Table{Name: p.String(), Kind: known[i].Kind, Host: known[i].Host, Login: known[i].Login, Project: p.Path, Path: p.Path})
 	if err != nil {

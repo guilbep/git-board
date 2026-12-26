@@ -37,6 +37,8 @@ func TestFindIn(t *testing.T) {
 	const gh, gl = "https://github.com/o/r/issues/", "https://gitlab.lab.ch:8443/a/b/c/-/issues/"
 	renamed := on("e5", "GB-9", "Renamed", "https://github.com/o/old/issues/40")
 	renamed.Forges[0].Sync = bsync.StateID("github.com/o/r")
+	strayed := on("9a", "GB-14", "Its link is on another project", "https://github.com/o/other/issues/8") // in o/r's records
+	strayed.Forges[0].Sync = bsync.StateID("github.com/o/r")
 	board := []Issue{
 		on("a1b2c3d", "GB-222", "Export\x1b CSV", gh+"7"),
 		on("b1", "GB-5", "Say what a send writes", gh+"222"),
@@ -46,14 +48,16 @@ func TestFindIn(t *testing.T) {
 		renamed,
 		on("333555e", "", "No number yet"),
 		on("f1", "GB-12", "Its own number twice", gh+"12"),
+		strayed,
+		on("d7", "GB-13", "Ours", gh+"70"),
 	}
-	sites := []Site{site("github.com", "me/r", isOrigin), site("github.com", "O/R"), site("git.lab.ch", "x")}
+	sites := []Site{site("github.com", "me/r", isOrigin), site("github.com", "o/r"), site("git.lab.ch", "x")}
 	id := func(n int) string { return board[n].ID }
 	for _, c := range []struct{ name, want string }{
 		{"GB-222", "a1b2c3d"}, {"gb-222", "a1b2c3d"}, {"#222", "b1"},
 		{"222", "222 can mean GB-222 (Export CSV) or #222 on github.com/o/r (Say what a send writes). Use GB-222 or #222."},
-		{"5", "b1"}, {"30", "c1"}, {"3334", "333444e"}, {"12", "f1"},
-		{"333", "333 can mean 333444e (Digits) or 333555e (No number yet). Use 333444e or 333555e."},
+		{"5", "b1"}, {"30", "c1"}, {"3334", "no issue has number 3334; 333444e (Digits) starts with it: use that name"}, {"9", "e5"}, {"12", "f1"},
+		{"333", "no issue has number 333; 333444e (Digits), 333555e (No number yet) start with it: use one of those names"},
 		{"333444e", "333444e"}, {"a1b2", "a1b2c3d"},
 		{"#31", "Use gitlab.lab.ch:8443/a/b/c#31 or github.com/o/r#31."},
 		{"#5", "no issue is #5 on a forge. GB-5 is Say what a send writes"},
@@ -66,6 +70,7 @@ func TestFindIn(t *testing.T) {
 		{"github.com/me/r#gb-222", "a1b2c3d"}, {"git.lab.ch/x#GB-222", "a1b2c3d"}, // a fork, an unknown host
 		{"github.com/me/r#222", "not found"},                       // the fork has no such issue: not the original's
 		{"github.com/o/old#40", "e5"}, {"github.com/o/r#40", "e5"}, // its old name and its new one
+		{"github.com/o/other#70", "not found"}, {"github.com/o/other#8", "9"}, // one link there lends no other
 		{"github.com/o/r#99", "not found: issue github.com/o/r#99"},
 		{"github.com/o/rr#222", "elsewhere"}, {"gitlab.epfl.ch/lab-a/project#12", "elsewhere"},
 		{"https://gitlab.epfl.ch/lab-a/project/-/issues/222", "elsewhere"},
@@ -73,13 +78,15 @@ func TestFindIn(t *testing.T) {
 		{"o/r#222", "not an issue's address"},
 
 		// a link: its id first, whatever its address says now
-		{gh + "7#git-board-" + id(1), "b1"}, {"https://moved.ch/x/y#git-board-" + id(1), "b1"},
+		{gh + "222#git-board-" + id(1), "b1"}, {gh + "7#git-board-" + id(1), "b1 the link shows github.com/o/r#7, its id is GB-5"},
+		{"https://moved.ch/x/y/issues/222#git-board-" + id(1), "b1 the link shows moved.ch/x/y#222, its id is GB-5"},
+		{"https://moved.ch/x/y#git-board-" + id(1), "b1"},
 		{gh + "7#git-board-" + anID, "a1b2c3d the link's id, 1f3c222, is not here: github.com/o/r#7 is a1b2c3d now"},
 		{"https://github.com/o/r#git-board-" + anID, "not found"},
 		{"https://moved.ch/x/y/issues/7#git-board-" + anID, "elsewhere"},
 	} {
-		is, note, err := FindIn(board, sites, c.name, 1)
-		got := strings.TrimSpace(strings.TrimRight(is.ID, "a") + " " + note)
+		is, f, err := FindIn(board, sites, c.name, 1)
+		got := strings.TrimSpace(strings.TrimRight(is.ID, "a") + " " + f.Note)
 		var other *ElsewhereError
 		switch {
 		case errors.As(err, &other):
@@ -93,6 +100,14 @@ func TestFindIn(t *testing.T) {
 		if err != nil && !errors.Is(err, kernel.ErrNotFound) && !errors.Is(err, kernel.ErrAmbiguous) {
 			t.Errorf("%s: %v is no not-found and no ambiguous name", c.name, err)
 		}
+	}
+	// no issue has any number: digits start an id
+	bare := []Issue{on("333444e", "", "One"), on("333555e", "", "Two")}
+	if is, _, err := FindIn(bare, nil, "3334", 1); err != nil || is.ID != bare[0].ID {
+		t.Errorf("3334 with no numbers: %q, %v", is.ID, err)
+	}
+	if _, _, err := FindIn(bare, nil, "333", 1); !errors.Is(err, kernel.ErrAmbiguous) {
+		t.Errorf("333 with no numbers: %v, want both named", err)
 	}
 	// a field's value: an id by 4 characters at least
 	if is, _, err := FindIn(board, sites, "a1b", 4); err == nil {

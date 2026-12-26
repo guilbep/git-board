@@ -23,7 +23,7 @@ Every command taking `<id>` takes any of:
 | a prefix of its id | `a1b2c3d` | 7 characters or more, as `ls` shows them |
 | its project number | `CO2-3075` | once the project numbers its issues (`git board numbers`) |
 | a forge's number | `"#2528"` | quoted: `#` starts a shell comment |
-| digits alone, up to 6 | `222` | `CO2-222`, or `#222` on a forge, or an id that starts with 222 |
+| digits alone, up to 6 | `222` | `CO2-222`, or `#222` on a forge; never the start of an id, but on a board where no issue has a number |
 | its full address | `github.com/guilbep/git-board#222` | the number on that project. For an issue on no forge, `#GB-121`, or `#` and 7 characters or more of its id |
 | its page on the forge | `https://github.com/guilbep/git-board/issues/222` | the same as its address |
 
@@ -33,6 +33,17 @@ them, and what to write instead:
 ```
 error: 222 can mean GB-222 (Export CSV) or #222 on github.com/guilbep/git-board (Say what a send writes). Use GB-222 or #222.
 ```
+
+Digits that are no issue's number open nothing, and the answer names the
+issue whose id starts with them:
+
+```
+error: not found: no issue has number 6781; 6781abc (Export CSV) starts with it: use that name
+```
+
+A link that git-board made holds an id. When it shows another issue than the
+id's, `show`, `log`, `diff` and `get` read the id's issue and say so. Every
+other command refuses the link (exit code 2).
 
 **The full address** is good in a message, another repository or a plan.
 `show` prints it, and `show --json` has it as `address`. It is the issue's

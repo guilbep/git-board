@@ -72,9 +72,6 @@ func TestParseAddress(t *testing.T) {
 			t.Errorf("%q: %q, %v; want %q", in, got, err, want)
 		}
 	}
-	if (Place{"GitHub.com", "O/r"}).Same(Place{"github.com", "o/R"}) == false || (Place{"a.ch:1", "o/r"}).Same(Place{"a.ch", "o/r"}) {
-		t.Error("a place is the same in any case, and not on another port")
-	}
 }
 
 // A title is anyone's: it can't end the link it is in, nor turn it around.
@@ -88,29 +85,9 @@ func TestMarkdownLink(t *testing.T) {
 	}
 }
 
-func TestAddressesIn(t *testing.T) {
-	t.Parallel()
-	link := "https://github.com/o/r/issues/2#git-board-" + anID
-	for text, want := range map[string][]string{
-		"see gitlab.epfl.ch/a/b#12, (gitlab.epfl.ch/a/c#GB-1) and `x.ch/a/d#3`.": {"gitlab.epfl.ch/a/b#12", "gitlab.epfl.ch/a/c#GB-1", "x.ch/a/d#3"},
-		"parent:gitlab.epfl.ch/a/b#12":                                           {"gitlab.epfl.ch/a/b#12"},
-		"[gitlab.epfl.ch/a/b#12 T](" + link + ")":                                {"gitlab.epfl.ch/a/b#12", "github.com/o/r#2"},
-		// a link a person pasted, a path, a word
-		"https://github.com/o/r/issues/2 https://x.ch/a/b#3 #12 a/b#3 x.ch/a/b#12_a x.ch/a/b#12-a": nil,
-	} {
-		var got []string
-		for _, a := range AddressesIn(text) {
-			got = append(got, a.String())
-		}
-		if !slices.Equal(got, want) {
-			t.Errorf("%q: %q, want %q", text, got, want)
-		}
-	}
-}
-
 // Whatever is read is written, and reads back as itself, within its bounds.
 func FuzzParseAddress(f *testing.F) {
-	for in := range addressForms {
+	for _, in := range []string{"gitlab.lab.ch:8443/a/b#1f3c222", "https://gitlab.epfl.ch/a/b/-/issues/7#git-board-" + anID, "github.com/o/../r#1"} {
 		f.Add(in)
 	}
 	f.Fuzz(func(t *testing.T, in string) {

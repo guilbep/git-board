@@ -110,7 +110,9 @@ With nothing to send, there is no box: the sync runs at once. When the box waite
 
 - It reads the issues' titles and texts, the comments, the labels and the notes of a release.
 - It asks only github.com, gitlab.com and the hosts of this repository's forges. A project on another host counts as one that may be private.
-- It counts the addresses and links that git-board gives. A forge link that you paste goes as it is.
+- It reads an address, the link of an issue or of a pull request, and a clone URL (`git@host:o/r.git`), also inside Markdown or behind an escape. Now and then it holds a text for nothing: say yes.
+- **It does not see** a project named in words (`lab-a/secret`), the link of a project's own page, a file or a commit, an address with formatting in its middle, nor letters that only look like ASCII.
+- A run waits 20 seconds at most for all the forges it asks. What did not answer counts as one that may be private.
 - **The git push is not held.** The board's texts go to origin whole.
 - `git board release cut` publishes its notes itself, and does not ask.
 - A board kept outside plain git has no list of what a sync sends, so such a text stays there: take the address out to send it.

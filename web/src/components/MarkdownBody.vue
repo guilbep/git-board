@@ -133,7 +133,7 @@ async function openAddress(a: HTMLAnchorElement, name: string) {
   const forge = a.dataset.address ? undefined : safeHref(name);
   if (forge) {
     const out = document.createElement('a');
-    out.href = forge.replace(/#git-board-[0-9a-f]+$/, ''); // the forge's alone: a click follows it
+    out.href = forge.replace(/#git-board-[0-9a-f]+$/i, ''); // the forge's alone: a click follows it
     out.target = '_blank';
     out.rel = 'noopener noreferrer';
     out.textContent = 'open it on its forge';

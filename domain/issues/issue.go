@@ -174,6 +174,7 @@ type Thread struct {
 	Address string `json:"address,omitempty"`
 	// Link is a Markdown link to it that holds its id: the API adds it.
 	Link         string       `json:"-"`
+	origin       []Place      // origin's (Places)
 	Author       people.Who   `json:"author"`
 	EditedAt     time.Time    `json:"edited_at"`
 	Participants []people.Who `json:"participants"`

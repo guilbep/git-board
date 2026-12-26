@@ -8,10 +8,10 @@ import { safeHref } from './links.ts';
 export type RefToken = { text: string; ref?: string; mention?: string; address?: string };
 
 // An issue's full address, host/path#222, #GB-121 or an id, as the server
-// writes it (domain/issues/address.go, AddressesIn, reads the same): not in
-// a URL. A page never asks which of them are here: a click does.
+// writes it (domain/issues/address.go): not in a URL. The hold of private
+// names reads more (domain/issues/placesin.go). A page never asks which of them are here: a click does.
 const name = String.raw`(?:[1-9]\d{0,9}|[A-Za-z][A-Za-z0-9]*-[1-9]\d{0,9}|[0-9a-f]{7,40})`;
-const host = String.raw`(?:(?:[A-Za-z0-9-]+\.)+[A-Za-z0-9-]+(?::\d{1,5})?|[A-Za-z0-9-]+:\d{1,5}|localhost)`;
+export const host = String.raw`(?:(?:[A-Za-z0-9-]+\.)+[A-Za-z0-9-]+(?::\d{1,5})?|[A-Za-z0-9-]+:\d{1,5}|localhost)`;
 const address = String.raw`(^|[^\w.\-/@#~+])(${host}(?:/[\w.~+-]+)+#${name})(?![\w-])`;
 const maxAddress = 500;
 export const isAddress = (s: string): boolean => {

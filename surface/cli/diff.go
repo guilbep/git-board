@@ -41,7 +41,7 @@ func newDiff() *cobra.Command {
 			}
 			defer b.Close()
 			ctx := cmd.Context()
-			now, err := b.issues.Show(ctx, args[0])
+			now, err := b.issues.Show(issues.Reading(ctx), args[0])
 			if err != nil {
 				return err
 			}

@@ -250,7 +250,7 @@ func gatherCode(src Sources, th issues.Thread, in *Input) error {
 		}
 	}
 
-	old, re := planRefs(th)
+	re := planRef(th)
 	refs := make([]string, 0, len(in.Lanes)+2)
 	for _, l := range in.Lanes {
 		refs = append(refs, l.Ref)
@@ -264,20 +264,12 @@ func gatherCode(src Sources, th issues.Thread, in *Input) error {
 		if len(files) == 0 {
 			continue
 		}
-		file := files[0]
-		data, _ := r.ReadFile(at, file)
-		// #251 can be this issue on its forge and GB-251 for another plan:
-		// the project's own number and the id come first
-		for i := 1; i < len(files) && !old.Match(data); i++ {
-			if d, _ := r.ReadFile(at, files[i]); old.Match(d) {
-				file, data = files[i], d
-			}
-		}
-		in.Plan = &Plan{Path: file, Ref: at, Status: frontMatter(string(data), "status"), Issue: frontMatter(string(data), "issue")}
+		data, _ := r.ReadFile(at, files[0])
+		in.Plan = &Plan{Path: files[0], Ref: at, Status: frontMatter(string(data), "status"), Issue: frontMatter(string(data), "issue")}
 		if src.Render != nil {
 			in.Plan.HTML = src.Render(body(string(data)))
 		}
-		if sha := r.FirstCommitAdding(in.Base, at, file); sha != "" {
+		if sha := r.FirstCommitAdding(in.Base, at, files[0]); sha != "" {
 			if by, err := r.Author(sha); err == nil {
 				in.Plan.By = by
 			}
@@ -288,32 +280,32 @@ func gatherCode(src Sources, th issues.Thread, in *Input) error {
 	return nil
 }
 
-// planRefs are the lines of a plan's front matter that name the issue: all,
-// as git grep reads it, and own, those by its project number or its id. The
-// id's first 7 characters, or longer, always count: a plan named by the id
-// stays found once a sync numbers the issue. The others are its number on
-// each forge, #222, and its addresses.
-func planRefs(th issues.Thread) (own *regexp.Regexp, all string) {
+// planRef is the line of a plan's front matter that names the issue, as a
+// regexp of git grep. The id's first 7 characters, or longer, always count: a
+// plan named by the id stays found once a sync numbers the issue. A bare
+// number is the issue's own (BareNumber), never another one that a forge has
+// for it: #300 is GB-300's plan, not the one of GB-251 that is #300 there.
+// That one is named by its address, and a place it is on takes the project's
+// number and the id too, as an address had them before the sync.
+func planRef(th issues.Thread) string {
 	const start, end = `^issue: *["']?`, `["']? *$`
 	is := th.Issue
-	mine := regexp.QuoteMeta(is.ID[:7])
+	id := regexp.QuoteMeta(is.ID[:7])
+	refs := []string{id}
 	if n := is.BareNumber(); n != "" {
-		mine = `(([A-Za-z0-9]+-|#)?` + regexp.QuoteMeta(n) + end + `|` + mine + `)`
-	}
-	all = start + mine
-	var more []string
-	for _, f := range is.Forges {
-		if f.Number != "" && f.Number != is.BareNumber() {
-			more = append(more, "#"+regexp.QuoteMeta(f.Number))
-		}
+		refs = append(refs, `([A-Za-z0-9]+-|#)?`+regexp.QuoteMeta(n)+end)
 	}
 	for _, a := range th.Addresses() {
-		more = append(more, anyCase(a))
+		refs = append(refs, anyCase(a)+end)
 	}
-	if len(more) > 0 {
-		all = start + `(` + mine + `|(` + strings.Join(more, "|") + `)` + end + `)`
+	for _, p := range th.Places() {
+		at := anyCase(p.String() + "#")
+		refs = append(refs, at+id+`[0-9a-f]*`+end)
+		if is.Number != "" {
+			refs = append(refs, at+anyCase(is.Number)+end)
+		}
 	}
-	return regexp.MustCompile(`(?m)` + start + mine), all
+	return start + `(` + strings.Join(refs, "|") + `)`
 }
 
 // anyCase is a regexp of an address in small and capital letters, for git
