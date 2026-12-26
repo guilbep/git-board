@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/guilbep/git-board/tools/code"
@@ -95,5 +96,49 @@ func TestGrepFilesKept(t *testing.T) {
 				t.Errorf("GrepFiles(%s, %s, %q) kept = %v, %v; want %v, %v", at.ref, at.dir, re, got, gerr, want, werr)
 			}
 		}
+	}
+}
+
+// A name that git would read as an option is no branch, and no revision: a
+// repository cloned from anywhere names its own.
+func TestANameIsNoOption(t *testing.T) {
+	t.Parallel()
+	dir, ctx := t.TempDir(), t.Context()
+	git(t, dir, "init", "-q", "-b", "main")
+	git(t, dir, "commit", "-q", "--allow-empty", "-m", "one")
+	const odd = "--output=x"
+	for _, ref := range []string{"refs/heads/" + odd, "refs/remotes/origin/" + odd, "refs/heads/a/-b"} {
+		git(t, dir, "update-ref", ref, "main")
+	}
+	r := code.Repo{Dir: dir}
+	all, err := r.Branches(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, b := range all {
+		names = append(names, b.Name)
+	}
+	if !slices.Equal(names, []string{"a/-b", "main"}) {
+		t.Errorf("branches %q", names)
+	}
+	for name, read := range map[string]func(ref string) error{
+		"ChangedFiles": func(ref string) error { _, err := r.ChangedFiles(ctx, ref, "main"); return err },
+		"GrepFiles":    func(ref string) error { _, err := r.GrepFiles(ctx, ref, "docs", "^issue: 1"); return err },
+		"kept": func(ref string) error {
+			_, err := code.Repo{Dir: dir, Kept: code.NewKept()}.GrepFiles(ctx, ref, "docs", "^issue: 1")
+			return err
+		},
+		"ReadFile": func(ref string) error { _, err := r.ReadFile(ctx, ref, "a"); return err },
+	} {
+		if err := read(odd); err == nil || !strings.Contains(err.Error(), "not a revision") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if r.ChangesIn(ctx, odd, "main") || r.ChangesIn(ctx, "main", odd) || r.FirstCommitAdding(ctx, odd, "main", "a") != "" {
+		t.Error("an option is read as a revision")
+	}
+	if left, _ := filepath.Glob(filepath.Join(dir, "x*")); len(left) > 0 {
+		t.Errorf("git wrote %v", left)
 	}
 }

@@ -92,8 +92,14 @@ type Target struct {
 // to, or binaries to publish.
 func (r Config) Enabled() bool { return len(r.Environments) > 0 || len(r.Binaries) > 0 }
 
-// RemoteName is the authority remote.
-func (r Config) RemoteName() string { return cmp.Or(r.Remote, "origin") }
+// RemoteName is the authority remote. One that git would read as an option
+// is a path that is not there: git then refuses it by its name.
+func (r Config) RemoteName() string {
+	if strings.HasPrefix(r.Remote, "-") {
+		return "./" + r.Remote
+	}
+	return cmp.Or(r.Remote, "origin")
+}
 
 // Followed is the environment that follows the trunk, "" when none does.
 func (r Config) Followed() string {

@@ -281,7 +281,7 @@ func OpenConfigRepo(ctx context.Context, cacheDir, url string) (*ConfigRepo, err
 		return nil, err
 	}
 	defer func() { _ = os.RemoveAll(tmp) }()
-	if _, err := Git(ctx, cacheDir, "clone", url, tmp); err != nil {
+	if _, err := Git(ctx, cacheDir, "clone", "--", url, tmp); err != nil {
 		return nil, err
 	}
 	if err := os.Rename(tmp, dir); err != nil {

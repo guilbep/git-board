@@ -92,11 +92,14 @@ func (r Repo) branches(ctx context.Context) ([]Branch, error) {
 			continue
 		}
 		if name, ok := strings.CutPrefix(f[0], "refs/heads/"); ok {
+			if rev(name) != nil { // git makes no such branch, but a clone can bring one
+				continue
+			}
 			res = append(res, Branch{Name: name, Hash: f[1]})
 			continue
 		}
 		rem, name, ok := strings.Cut(strings.TrimPrefix(f[0], "refs/remotes/"), "/")
-		if !ok || gitBugID.MatchString(filepath.Base(name)) {
+		if !ok || rev(name) != nil || gitBugID.MatchString(filepath.Base(name)) {
 			continue
 		}
 		res = append(res, Branch{Name: name, Remote: rem, Hash: f[1]})
@@ -176,6 +179,9 @@ func (r Repo) ReadCommit(ctx context.Context, hash string) (Commit, error) {
 // squashed or rebased into base shows, which ancestry can't tell. False
 // whenever git can't say (a conflict, a git before 2.38).
 func (r Repo) ChangesIn(ctx context.Context, base, branch string) bool {
+	if rev(base, branch) != nil {
+		return false
+	}
 	merged, err := r.git(ctx, "merge-tree", "--write-tree", base, branch)
 	if err != nil {
 		return false
@@ -226,6 +232,9 @@ func (r Repo) PushBranch(ctx context.Context, remote, name string) error {
 // ChangedFiles is `git diff --name-only base...branch`: the files branch
 // changed since it left base.
 func (r Repo) ChangedFiles(ctx context.Context, base, branch string) ([]string, error) {
+	if err := rev(base, branch); err != nil {
+		return nil, err
+	}
 	out, err := r.git(ctx, "diff", "--name-only", base+"..."+branch)
 	return lines(out), err
 }
@@ -247,6 +256,9 @@ func (r Repo) AgentTrailer(ctx context.Context, hash string) string {
 // FirstCommitAdding is the first commit of base..branch that added path,
 // "" when none did.
 func (r Repo) FirstCommitAdding(ctx context.Context, base, branch, path string) string {
+	if rev(base, branch) != nil {
+		return ""
+	}
 	out, _ := r.git(ctx, "log", "--reverse", "--format=%H", "--diff-filter=A", base+".."+branch, "--", path)
 	if l := lines(out); len(l) > 0 {
 		return l[0]
@@ -261,6 +273,9 @@ func (r Repo) FirstCommitAdding(ctx context.Context, base, branch, path string) 
 // the lines it found: a page asking for many issues' plan files starts
 // one git, not one each.
 func (r Repo) GrepFiles(ctx context.Context, ref, dir, re string) ([]string, error) {
+	if err := rev(ref); err != nil {
+		return nil, err
+	}
 	if r.Kept != nil {
 		if lead := anchored(re); lead != "" {
 			if m, err := regexp.Compile(re); err == nil {
@@ -349,6 +364,9 @@ func anchored(re string) string {
 
 // ReadFile is `git show ref:path`.
 func (r Repo) ReadFile(ctx context.Context, ref, path string) ([]byte, error) {
+	if err := rev(ref); err != nil {
+		return nil, err
+	}
 	return r.git(ctx, "show", ref+":"+path)
 }
 
