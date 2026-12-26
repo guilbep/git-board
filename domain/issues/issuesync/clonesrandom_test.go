@@ -29,7 +29,7 @@ func TestTwoClonesAtRandom(t *testing.T) {
 		t.Skip("slow: make ci-full runs it")
 	}
 	t.Parallel()
-	seeds := []int{26, 49, 54, 59} // each fails when a listing goes from the latest run
+	seeds := []int{44, 78, 61, 63} // two fail when a listing goes from the latest run, two when words pair comments
 	if v := os.Getenv("GIT_BOARD_CLONE_SEEDS"); v != "" {
 		var first, n int
 		if _, err := fmt.Sscan(v, &first, &n); err != nil {
@@ -60,9 +60,8 @@ func atRandom(t *testing.T, seed uint64) {
 			more = append(more, second)
 		}
 	}
-	twice := false // a clone said that a comment is there twice
 	c := newClones(t, more...)
-	c.opt.Warn = func(msg string) { twice = twice || strings.Contains(msg, "has a comment twice") }
+	said := wordsOf{}
 	id := only(t, c.a).ID
 	var did []string
 	say := func(f string, a ...any) { did = append(did, fmt.Sprintf(f, a...)) }
@@ -103,13 +102,21 @@ func atRandom(t *testing.T, seed uint64) {
 				c.do(s, id, ChangeLabels("a", []string{l}, nil))
 			}
 		case 3:
+			v := fmt.Sprintf("%s%d", name, n)
 			if cs := must(LoadIssue(s, id)).Comments; len(cs) > 0 && rnd.IntN(2) == 0 {
-				say("%s: edit a comment %s%d", name, name, n)
-				c.do(s, id, EditText("a", cs[rnd.IntN(len(cs))].ID, fmt.Sprintf("%s%d", name, n)))
-			} else {
-				say("%s: comment %s%d", name, name, n)
-				c.do(s, id, NewComment("a", fmt.Sprintf("%s%d", name, n)))
+				k := cs[rnd.IntN(len(cs))]
+				say("%s: edit the comment %q: %s", name, k.Body, v)
+				c.do(s, id, EditText("a", k.ID, v))
+				said.add(commentName(k), v)
+				break
 			}
+			by := "a" // with a header there, or the sync's own account, with none
+			if rnd.IntN(2) == 0 {
+				by, v = personOfAccount(t, s, "1").ID, "done"
+			}
+			say("%s: comment %s", name, v)
+			is := must(DoIssue(t.Context(), s, id, NewComment(by, v)))
+			said.add(is.Comments[len(is.Comments)-1].ID, v)
 		case 4, 5:
 			last = edit{fmt.Sprintf("forge%d", n), time.Now().Unix()}
 			say("forge: title %s", last.title)
@@ -124,24 +131,32 @@ func atRandom(t *testing.T, seed uint64) {
 				}
 			})
 		case 7:
-			if rnd.IntN(2) == 0 {
-				say("forge: comment forge%d", n)
+			fi, _ := c.f.Get("1")
+			if len(fi.Comments) == 0 || rnd.IntN(2) == 0 {
+				// often in words that another comment has, by a person or by the
+				// sync's own account
+				fc := forge.Comment{ID: fmt.Sprint(5000 + n), Author: forge.Account{ID: "9", Login: "bob"}, Body: "+1"}
+				if rnd.IntN(2) == 0 {
+					fc.Author, fc.Body = forge.Account{ID: "1", Login: "board"}, "done"
+				}
+				say("forge: %s comments %s", fc.Author.Login, fc.Body)
+				c.f.Edit("1", func(fi *forge.Issue) { fi.Comments = append(fi.Comments, fc) })
+				said.add("comment:"+fc.ID, fc.Body)
+				break
+			}
+			if rnd.IntN(4) == 0 {
+				say("forge: turn the status")
 				c.f.Edit("1", func(fi *forge.Issue) {
-					fi.Comments = append(fi.Comments, forge.Comment{ID: fmt.Sprint(5000 + n), Author: forge.Account{ID: "9", Login: "bob"}, Body: fmt.Sprintf("forge%d", n)})
+					fi.Status = map[string]string{"open": "closed", "closed": "open"}[fi.Status]
 				})
 				break
 			}
-			say("forge: edit a comment, or the status")
-			c.f.Edit("1", func(fi *forge.Issue) {
-				if len(fi.Comments) > 0 {
-					fc := &fi.Comments[rnd.IntN(len(fi.Comments))]
-					w := bsync.Unwrap(fc.Body)
-					w.Body = fmt.Sprintf("forge%d", n)
-					fc.Body = w.String()
-				} else if fi.Status = "closed"; rnd.IntN(2) == 0 {
-					fi.Status = "open"
-				}
-			})
+			i := rnd.IntN(len(fi.Comments))
+			w, v := bsync.Unwrap(fi.Comments[i].Body), fmt.Sprintf("forge%d", n)
+			say("forge: edit the comment %q: %s", w.Body, v)
+			said.add(cmp.Or(w.ID, "comment:"+fi.Comments[i].ID), v)
+			w.Body = v
+			c.f.Edit("1", func(fi *forge.Issue) { fi.Comments[i].Body = w.String() })
 		case 8, 9:
 			say("%s: sync", name)
 			c.sync(s)
@@ -191,18 +206,14 @@ func atRandom(t *testing.T, seed uint64) {
 			t.Errorf("clone %s has %s\nthe forge has %s", name, got, want)
 		}
 	}
+	is := must(LoadIssue(c.a, id))
+	said.check(t, is, "the forge", fi)
 	if second != nil {
 		si, _ := second.Get("1")
-		there := texts(si.Comments, func(fc forge.Comment) string { return bsync.Unwrap(fc.Body).Body })
-		if twice { // its text moved between the two clones' syncs: the other copy stays, in the text it had
-			ours := texts(fi.Comments, func(fc forge.Comment) string { return bsync.Unwrap(fc.Body).Body })
-			if missing := slices.DeleteFunc(slices.Clone(ours), func(v string) bool { return slices.Contains(there, v) }); len(missing) == 0 {
-				there = ours
-			}
-		}
-		if got := shown(si.Title, si.Status, si.Labels, there); got != want {
+		if got := shown(si.Title, si.Status, si.Labels, nil); got != shown(fi.Title, fi.Status, fi.Labels, nil) {
 			t.Errorf("the second forge has %s\nthe first has %s", got, want)
 		}
+		said.check(t, is, "the second forge", si)
 	}
 	taken := slices.ContainsFunc(must(loadIssueLog(t, c.a, id)), func(e kernel.Entry) bool { return strings.Contains(string(e.Data), `"`+last.title+`"`) })
 	if last.title != "" && !taken && local <= last.at {
@@ -216,6 +227,56 @@ func atRandom(t *testing.T, seed uint64) {
 	c.f.reads(t, "a quiet sync", 0, 0)
 	if len(c.f.Writes()) != writes || len(stateLog(t, c.a, key)) != records {
 		t.Error("a quiet sync wrote")
+	}
+}
+
+// wordsOf are the texts that each comment ever had, by its name.
+type wordsOf map[string][]string
+
+func (w wordsOf) add(name, text string) { w[name] = append(w[name], text) }
+
+// commentName is a comment's name in every clone: the forge comment it was
+// pulled from, else its id.
+func commentName(c Comment) string {
+	if c.Origin != nil {
+		return c.Origin.Event
+	}
+	return c.ID
+}
+
+// check holds each comment of the board to its own words, and the forge to
+// one copy of each, with the text that the board has.
+func (w wordsOf) check(t *testing.T, is *Issue, where string, fi forge.Issue) {
+	t.Helper()
+	copies := map[string][]string{} // a comment's id here -> its copies' texts
+	for _, fc := range fi.Comments {
+		u := bsync.Unwrap(fc.Body)
+		id := is.commentID(u.ID)
+		if i := slices.IndexFunc(is.Comments, func(c Comment) bool { return c.Origin != nil && c.Origin.Event == "comment:"+fc.ID }); u.ID == "" && i >= 0 {
+			id = is.Comments[i].ID
+		}
+		copies[id] = append(copies[id], u.Body)
+	}
+	for _, c := range is.Comments {
+		if !slices.Contains(w[commentName(c)], c.Body) {
+			t.Errorf("wrong text: %q is of another comment, not %q", c.Body, w[commentName(c)])
+		}
+		got := copies[c.ID]
+		if len(got) != 1 {
+			t.Errorf("copies: %s has %d of %q", where, len(got), c.Body)
+		}
+		for _, v := range got {
+			if !slices.Contains(w[commentName(c)], v) {
+				t.Errorf("wrong text: %s has %q in the place of %q", where, v, c.Body)
+			}
+		}
+		if len(got) == 1 && got[0] != c.Body {
+			t.Errorf("behind: %s has %q, the board %q", where, got[0], c.Body)
+		}
+		delete(copies, c.ID)
+	}
+	if len(copies) > 0 {
+		t.Errorf("copies: %s has comments of none here: %q", where, copies)
 	}
 }
 
