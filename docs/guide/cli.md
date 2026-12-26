@@ -23,8 +23,33 @@ Every command taking `<id>` takes any of:
 | a prefix of its id | `a1b2c3d` | 7 characters or more, as `ls` shows them |
 | its project number | `CO2-3075` | once the project numbers its issues (`git board numbers`) |
 | a forge's number | `"#2528"` | quoted: `#` starts a shell comment |
+| digits alone, up to 6 | `222` | `CO2-222`, or `#222` on a forge, or an id that starts with 222 |
+| its full address | `github.com/guilbep/git-board#222` | the number on that project. For an issue on no forge, `#GB-121`, or `#` and 7 characters or more of its id |
+| its page on the forge | `https://github.com/guilbep/git-board/issues/222` | the same as its address |
 
-A prefix matching two issues is refused (exit code 3); give more of it.
+A name that can mean two issues opens none (exit code 3). git-board names
+them, and what to write instead:
+
+```
+error: 222 can mean GB-222 (Export CSV) or #222 on github.com/guilbep/git-board (Say what a send writes). Use GB-222 or #222.
+```
+
+**The full address** is good in a message, another repository or a plan.
+`show` prints it, and `show --json` has it as `address`. It is the issue's
+number on origin's project, else on its first forge that is not a backup,
+else origin's project with the issue's project number or its id. Small and
+capital letters are the same in the host and the path, and the port is the
+web page's. An older address works while an issue of the board has a link
+under that name. git-board reads an address without the network.
+
+An address of another repository opens nothing here (exit code 3):
+
+```
+error: gitlab.epfl.ch/lab-a/project#12 is in another repository, not in this one
+```
+
+Merge requests and pull requests (`!12`, `/pull/12`) are not issues, and the
+answer says so. `project resolve` takes a GitHub number only.
 
 ## Who you write as
 
@@ -1009,7 +1034,7 @@ completion, which doesn't know this command's words. Tab then completes:
 
 | Where | What |
 |---|---|
-| `<id>` (`show`, `comment`, `edit`, `set`, `close`, `reopen`, `move`, `log`, `branch`, `get`, `delete`, `diff`, `follow`, `unfollow`, `undo`) | the issues by short id or project number, each with its title |
+| `<id>` (`show`, `comment`, `edit`, `set`, `close`, `reopen`, `move`, `log`, `branch`, `get`, `delete`, `diff`, `follow`, `unfollow`, `undo`) | the issues by short id or project number, each with its title; by full address, once a `/` is typed |
 | `set` and `new`'s `field=value` | the fields, then their options; `@current`, `@next` and the sprints for a sprint; `@me` for a person; else the values on the issues. After `+` or `-` too |
 | `move`, after the id | the status options |
 | a filter (`ls`, `tui`, `set --filter`) | the qualifiers, `is:` and the fields, then their values, for the filter's last word |
@@ -1051,7 +1076,7 @@ a token, a cookie, a header or a request's body.
 | 0 | done; an empty `ls` too |
 | 1 | an error not below |
 | 2 | a wrong command line: a flag, an argument, an assignment malformed or not allowed by the config; a config key git-board doesn't read; an undo refused; a delete with no terminal to ask and no `--yes` |
-| 3 | no such issue, comment or person, or a prefix naming several |
+| 3 | no such issue, comment or person, a name of several, or an address of another repository |
 | 4 | no one chosen to write as: `git board me` |
 | 5 | someone changed the text meanwhile: your edit is refused, your text kept |
 

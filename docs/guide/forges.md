@@ -106,6 +106,25 @@ With nothing to send, there is no box: the sync runs at once. When the box waite
 
 **Security findings.** On a public repository a finding stays in your clone, so a sync does not see it ([where a finding is kept](configuration.md#the-security-step)). Once a person published it, it goes, and the box says "1 security finding among them: everyone who can read it there will read what is wrong". A finding that the board has from before, and that nobody published, does not go to a forge that is not private. The sync says "2 security findings in the board wait", why, and on which issues. This holds with `--yes` too. The git push is not held: it sends them, and says "This push sends 2 security findings, and everyone can read origin."
 
+**A text that names a private project.** A [full address](cli.md#naming-an-issue) holds a project's name, and a copied link holds the issue's title too. When a sync would take one to a forge that is not private, git-board asks the named project's forge who can read it. A public project: the text goes. A private one, or no answer: the text waits, and the box says "1 text names a private project: gitlab.epfl.ch/lab-a/secret". **Send** sends it. `--yes` alone does not: the sync sends the rest, and says which issues wait.
+
+- It reads the issues' titles and texts, the comments, the labels and the notes of a release.
+- It asks only github.com, gitlab.com and the hosts of this repository's forges. A project on another host counts as one that may be private.
+- It counts the addresses and links that git-board gives. A forge link that you paste goes as it is.
+- **The git push is not held.** The board's texts go to origin whole.
+- `git board release cut` publishes its notes itself, and does not ask.
+- A board kept outside plain git has no list of what a sync sends, so such a text stays there: take the address out to send it.
+
+## A link to an issue
+
+In an issue, **More** has **Copy address** and **Copy as Markdown**. The Markdown link opens the issue's page on its forge, and holds the issue's id, so git-board finds the issue when the project has another name:
+
+```
+[github.com/guilbep/git-board#222 Say what a send writes](https://github.com/guilbep/git-board/issues/222#git-board-1f3c…)
+```
+
+Paste an address or a link in the command palette (`Ctrl K`), or open `#/open?name=<address>`. In a text, a click on an address opens the issue. One of another repository says "not in this repository".
+
 ## One issue
 
 In the header of an issue, the icon of each forge opens a box. The box lists each forge the issue is on, and the changes that did not reach a forge yet. You can sync this one issue from there:

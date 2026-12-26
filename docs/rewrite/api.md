@@ -85,7 +85,7 @@ that gives the CLI its exit code.
 |---|---|---|---|---|
 | `invalid` | 400 | Usage | 2 | a wrong request: a value, a field, a filter, a key `.git-board.toml` doesn't read |
 | `not-json` | 415 | Usage | | a write whose body isn't JSON |
-| `not-found` | 404 | NotFound | 3 | no such issue, comment, person or route, or a prefix naming several |
+| `not-found` | 404 | NotFound | 3 | no such issue, comment, person or route, or a name of several issues |
 | `experimental` | 404 | Off | 1 | a feature behind `[experimental]` that is off |
 | `no-identity` | 409 | NoMe | 4 | no one chosen to write as |
 | `changed` | 409 | Changed | 5 | a comment's text changed since the edit started (its `base`); the security findings changed since they were shown (`publish-findings`) |
@@ -165,7 +165,7 @@ event for each issue pulled.
 |---|---|---|---|
 | 3 | `GET /api/issues` | `filter`, `sort`, `limit`, `cursor`, `at` | a page of issues |
 | 4 | `POST /api/issues` | `{title, body, labels, set, force}` | 201, the thread |
-| 5 | `GET /api/issues/{id}` | `at` | the thread; each of its `forges` has `left`, why the last sync could not reach it, `conflict`, and `came_in`, how many changes the last whole sync brought in, when so |
+| 5 | `GET /api/issues/{id}` | `at` | the thread; `address`, its full address, and `markdown`, a link that holds its id, when it has one; each of its `forges` has `left`, why the last sync could not reach it, `conflict`, and `came_in`, how many changes the last whole sync brought in, when so |
 | 6 | `PATCH /api/issues/{id}` | `If-Match`; `{title, body, base, status, reason, duplicate_of, comment, labels, set, force}` | the thread |
 | 7 | `DELETE /api/issues/{id}` | `If-Match` | 204 |
 | 8 | `GET /api/issues/{id}/log` | `field`, `since` | `{"items": [log entry]}` |
@@ -178,6 +178,7 @@ event for each issue pulled.
 | 64 | `GET /api/snapshot` | `If-None-Match` | `{stamp, cursor, issues}`: every issue, open and closed, as a list shows it; `ETag` its stamp, 304 when held |
 | 65 | `GET /api/changes` | `since`: a cursor | `{cursor, put, dropped}`: the issues changed since, as they are now, and those gone; 410 `gone` when the cursor is older than the server holds |
 | 66 | `GET /api/issues/ids` | `f` (up to 64), `sort`, `limit` (0: all), `offset` | `{stamp, lists, totals}`: the ids each filter matches, sorted, from `offset`, `limit` of them, and how many it matches, in the order asked |
+| 76 | `GET /api/issues/find` | `name`: any name of an issue, a full address too | `{id, title, note}`; an address of another repository is `{elsewhere: true, note}`, no error; 404 for none and for a name of several, its message naming them. `note` with an `id`: the link's own id is not here |
 
 **The board a page keeps (64 to 66; ADR 0023).** A page takes the
 snapshot once, then the changes since its cursor, as the change events
@@ -442,6 +443,8 @@ among the comments, when others than the team can read the place.
 A security finding in the board that nobody published is not sent to a forge
 that is not private, whatever `confirm` or `yes` says. A step of the run
 says it, `what: "findings"`, with its `line`; `unsent` does not count it.
+A text that names a private project waits too with `yes: true` (`what:
+"names"`): the `says` of its place names the project, and `confirm` sends it.
 
 A summary's `id` is random, and good once. The server keeps the last eight,
 in memory. It drops them when the board opens again (another datastore,
