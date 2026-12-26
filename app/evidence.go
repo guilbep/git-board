@@ -173,11 +173,27 @@ func (g repo) ChangedFiles(base, ref string) ([]string, error) {
 	// a branch that shares no commit with the base, as in a shallow clone:
 	// a list to read shows the issue without its files. Where a person acts
 	// on the answer, it stays an error.
-	if ee := (*exec.ExitError)(nil); g.r.Scratch != "" && g.ctx.Err() == nil && errors.As(err, &ee) {
-		return nil, nil
+	if ee := (*exec.ExitError)(nil); g.ctx.Err() == nil && errors.As(err, &ee) {
+		if apart, _ := g.ctx.Value(apartKey{}).(bool); apart || g.r.Scratch != "" {
+			return nil, nil
+		}
+		return nil, errBranch{fmt.Errorf("the changes of the branch %s can't be read from %s: %w", ref, base, err), ref}
 	}
 	return files, err
 }
+
+// errBranch is a branch whose changes do not read: which one, and why.
+type errBranch struct {
+	error
+	branch string
+}
+
+func (e errBranch) Unwrap() error { return e.error }
+
+// apartKey marks a ctx whose reads take such a branch as one without
+// files: a row that says the branch does not read.
+type apartKey struct{}
+
 func (g repo) FirstCommitAdding(base, ref, path string) string {
 	return g.r.FirstCommitAdding(g.ctx, base, ref, path)
 }

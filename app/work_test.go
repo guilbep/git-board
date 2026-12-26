@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -175,4 +176,32 @@ func TestWorkAsShow(t *testing.T) {
 		t.Fatal(err)
 	}
 	sameWork(t, b, "a close")
+}
+
+// A branch that shares no commit with the base (an orphan, a shallow clone)
+// holds back its own issue, and says so: the other rows stand.
+func TestWorkWithABranchApart(t *testing.T) {
+	t.Parallel()
+	dir, b := workBoard(t)
+	me := string(b.Issues.Me)
+	ready := issuesync.ChangeLabels(me, []string{"status:in-progress"}, nil)
+	apart, other := linkedIssue(t, b, 2518, "Apart", ready), linkedIssue(t, b, 2519, "Beside", ready)
+	gitT(t, dir, "switch", "-q", "--orphan", "fix/2518-apart")
+	commitFile(t, dir, "a.go", "package a\n")
+	gitT(t, dir, "switch", "-q", "dev")
+
+	g, err := b.Work(t.Context(), "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := map[string]work.Row{}
+	for _, r := range slices.Concat(g.Needs, g.Waiting) {
+		rows[r.Issue.ID] = r
+	}
+	if r := rows[apart]; !strings.Contains(r.Problem, "fix/2518-apart") || !strings.Contains(r.Waits.What, "fix/2518-apart") || len(r.Actions) != 0 {
+		t.Errorf("the issue of the branch: %+v", r)
+	}
+	if r, ok := rows[other]; !ok || r.Problem != "" || r.Waits.What == "" {
+		t.Errorf("the other issue: %+v", r)
+	}
 }
