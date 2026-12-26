@@ -140,7 +140,7 @@ func (r Repo) DiffStat(ctx context.Context, from, to string) ([]FileStat, error)
 // Touched is a file that a range of commits added, changed or renamed: its
 // lines that are new at the end of the range, as first and last ones. None
 // for one that only lost lines, or its name; all of them for one that changed
-// while git tells no line of it.
+// while git tells no line of it, or that is too large to ask (MaxText).
 type Touched [][2]int
 
 // Has says that the range wrote one of the lines from first to last.
@@ -149,19 +149,18 @@ func (t Touched) Has(first, last int) bool {
 }
 
 // Touched are the files at to that the commits since from changed, by
-// path, with their lines: one git for all of them. A deleted file has none.
+// path, with their lines: three gits for all of them. A deleted file has none.
 func (r Repo) Touched(ctx context.Context, from, to string) (map[string]Touched, error) {
 	if err := rev(from, to); err != nil {
 		return nil, err
 	}
 	// each option is said, whatever the person's settings of git are
-	out, err := r.git(ctx, append(diffArgs, "--raw", "--no-abbrev", "-z", "--patch", "-U0", "--inter-hunk-context=0", "--submodule=short",
-		"--text", "--no-relative", // a file that .gitattributes keeps out of diffs has lines too
-		"--src-prefix=a/", "--dst-prefix=b/", from, to, "--")...)
+	out, err := r.git(ctx, append(diffArgs, "--raw", "--no-abbrev", "-z", "--no-relative", from, to, "--")...)
 	if err != nil {
 		return nil, err
 	}
-	// the --raw entries as DiffStat reads them, one NUL more, then the patch
+	// the --raw entries, as DiffStat reads them
+	var blobs, names []string // a blob of the diff, and the file that has it
 	files, changed, rest := map[string]Touched{}, map[string]bool{}, string(out)
 	for strings.HasPrefix(rest, ":") {
 		head, more, _ := strings.Cut(rest, "\x00")
@@ -170,17 +169,36 @@ func (r Repo) Touched(ctx context.Context, from, to string) (map[string]Touched,
 		if len(f) < 5 {
 			return nil, fmt.Errorf("git diff --raw: an entry of %d fields", len(f))
 		}
+		blobs, names = append(blobs, f[2]), append(names, path)
 		if f[4][0] == 'R' || f[4][0] == 'C' {
 			path, more, _ = strings.Cut(more, "\x00")
 		}
+		blobs, names = append(blobs, f[3]), append(names, path)
 		if f[4][0] != 'D' {
 			files[path], changed[path] = nil, f[2] != f[3]
 		}
 		rest = more
 	}
+	// a file of 150 MB would have a diff as large. It is left out, by both
+	// its names: a file of its other name is then known to have changed
+	sizes, err := r.sizes(ctx, blobs)
+	if err != nil {
+		return nil, err
+	}
+	args := append(slices.Clone(diffArgs), "--patch", "-U0", "--inter-hunk-context=0", "--submodule=short",
+		"--text", "--no-relative", // a file that .gitattributes keeps out of diffs has lines too
+		"--src-prefix=a/", "--dst-prefix=b/", from, to, "--", ":(top)")
+	for i, n := range sizes {
+		if n > MaxText {
+			args = append(args, ":(top,exclude,literal)"+names[i])
+		}
+	}
+	if out, err = r.git(ctx, args...); err != nil {
+		return nil, err
+	}
 	path, lost, kept, line := "", 0, 0, 0 // a hunk's lines still to come, which may look like a header, and the next one's number
 	known := map[string]bool{}            // the files git told the changes of
-	for l := range strings.SplitSeq(strings.TrimPrefix(rest, "\x00"), "\n") {
+	for l := range strings.SplitSeq(string(out), "\n") {
 		switch {
 		case strings.HasPrefix(l, "\\"): // "\ No newline at end of file"
 		case lost+kept > 0:
@@ -223,6 +241,62 @@ func (r Repo) Touched(ctx context.Context, from, to string) (map[string]Touched,
 		}
 	}
 	return files, nil
+}
+
+// MaxText is how large a file is read as text, line by line: no one wrote
+// a larger one by hand.
+const MaxText = 5 << 20
+
+// Sizes are how many bytes files have at a commit, by path; one that is
+// not there is left out.
+func (r Repo) Sizes(ctx context.Context, commit string, paths []string) (map[string]int64, error) {
+	if err := rev(commit); err != nil {
+		return nil, err
+	}
+	objects := make([]string, len(paths))
+	for i, p := range paths {
+		if strings.Contains(p, "\n") { // git asks for a name on a line
+			return nil, errors.New("a file's name with a line break is not read")
+		}
+		objects[i] = commit + ":" + p
+	}
+	sizes, err := r.sizes(ctx, objects)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]int64{}
+	for i, n := range sizes {
+		if n >= 0 {
+			out[paths[i]] = n
+		}
+	}
+	return out, nil
+}
+
+// sizes are how many bytes objects have, in their order, -1 for one that
+// is no blob here.
+func (r Repo) sizes(ctx context.Context, objects []string) ([]int64, error) {
+	if len(objects) == 0 {
+		return nil, nil
+	}
+	got, err := r.gitIn(ctx, strings.NewReader(strings.Join(objects, "\n")+"\n"), "cat-file", "--batch-check=%(objecttype) %(objectsize)")
+	if err != nil {
+		return nil, err
+	}
+	answers := lines(got)
+	if len(answers) != len(objects) {
+		return nil, errors.New("git cat-file: an answer that does not read")
+	}
+	out := make([]int64, len(objects))
+	for i, a := range answers {
+		out[i] = -1
+		if n, ok := strings.CutPrefix(a, "blob "); ok {
+			if size, err := strconv.ParseInt(n, 10, 64); err == nil {
+				out[i] = size
+			}
+		}
+	}
+	return out, nil
 }
 
 // hunkSide reads a side of a hunk's header: "+12,3", or "+12" for one line.

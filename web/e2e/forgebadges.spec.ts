@@ -1,0 +1,37 @@
+// The badges of a forge's icon on an issue: one that the last sync could
+// not reach, one where a value changed on both sides. The server's own part
+// is app/outofreach_test.go; here its answer is given.
+import { expect, test } from '@playwright/test';
+import { errors, identity, issue } from './board';
+
+test('a forge out of reach and a change on both sides: a badge each, said in words, and nothing more is asked', async ({ page, request }) => {
+  const errs = errors(page);
+  await identity(request);
+  const made = await issue(request, 'Two forges');
+  let reads = 0;
+  await page.route(`**/api/issues/${made.id}`, async (route) => {
+    reads++;
+    const res = await route.fetch();
+    const forges = [
+      { name: 'GitHub', url: 'https://github.com/o/r/issues/12', number: '12', left: 'visibility: timeout', conflict: true },
+      { name: 'GitLab', url: 'https://gitlab.example.org/o/r/-/issues/3', number: '3', conflict: true },
+      { name: 'git.example.org', url: 'https://git.example.org/o/r/issues/4', number: '4' },
+    ];
+    await route.fulfill({ response: res, json: { ...((await res.json()) as object), forges } });
+  });
+  await page.goto(`/#/issues/${made.id}`);
+  const left = page.getByRole('button', { name: 'GitHub #12: out of reach (visibility: timeout)' });
+  const both = page.getByRole('button', { name: 'GitLab #3: changed here and there since the last sync' });
+  await expect(left.getByTestId('forge-left')).toBeVisible();
+  await expect(left.getByTestId('forge-conflict')).toHaveCount(0); // out of reach comes first
+  await expect(both.getByTestId('forge-conflict')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'git.example.org #4: in sync' }).locator('.gb-fbadge')).toHaveCount(0);
+  // a badge does not hide the number beside it
+  const box = async (l: typeof left) => (await l.boundingBox())!;
+  const [number, badge] = [await box(left.locator('.gb-fnum')), await box(left.getByTestId('forge-left'))];
+  expect(badge.x).toBeGreaterThanOrEqual(number.x + number.width);
+  await both.click();
+  await expect(page.getByRole('dialog', { name: 'On the forges' })).toContainText(/out of reach \(visibility: timeout\)[\s\S]*changed here and there since the last sync/);
+  expect(reads).toBe(1);
+  expect(errs).toEqual([]);
+});

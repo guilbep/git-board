@@ -32,6 +32,9 @@ export interface Call {
   // A background write (the fetch on open) changes nothing the page shows:
   // it starts no act, and the GETs kept stay kept
   background?: boolean | undefined;
+  // reads: a write by its method that changes nothing (a dry run, a text
+  // rendered): the GETs on their way are still shared, and those kept stay
+  reads?: boolean | undefined;
 }
 
 export interface Answer<T> {
@@ -101,7 +104,8 @@ onSlow((i, ms) => {
 
 // The GETs on their way, by URL: the parts of a page that ask the same
 // thing at once (a change event heard by five of them) share one request.
-// A write, or a change event (forgetPending), ends the sharing: what is
+// A write (but one that only reads: Call.reads), or a change event
+// (forgetPending), ends the sharing: what is
 // asked after it is asked again, never answered from before it. A GET
 // with a signal goes alone: another caller's abort isn't its own.
 const pending = new Map<string, Promise<Raw>>();
@@ -146,7 +150,7 @@ function remember(key: string, r: Raw) {
 
 export async function call<T>(method: string, path: string, c: Call = {}): Promise<Answer<T>> {
   if (method !== 'GET' && !c.background) {
-    forgetPending();
+    if (!c.reads) forgetPending();
     if (!active()) begin(`${method} ${routeName(path)}`); // a write is an interaction, unless a named one goes on
   }
   const key = c.keep && method === 'GET' && !c.ifNoneMatch ? url(path, c.query) : '';

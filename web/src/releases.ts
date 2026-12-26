@@ -182,6 +182,25 @@ export function takenOf(version: string, final: boolean, rows: ReleaseRow[]): st
   return of.filter((r) => r.tag.version.rc && !r.tag.version.pre).map((r) => `rc.${r.tag.version.rc}`).reverse();
 }
 
+// draftGaps: what whoever cuts should look at in a draft: the issues that
+// are still open, the merges that name none, what is breaking without the
+// label, what was reverted, and how many commits are not read
+export function draftGaps(d: Draft): { says: string; items: string[] }[] {
+  const open = d.issues.filter((i) => i.open).map((i) => `${i.number} ${i.title}`);
+  const nameless = d.nameless.map((m) => `${sha7(m.commit)} ${m.title || m.subject}`);
+  const gaps = [
+    { says: `${plural(open.length, 'issue')} still open:`, items: open },
+    { says: nameless.length === 1 ? '1 merge names no issue, so the notes leave it out:' : `${nameless.length} merges name no issue, so the notes leave them out:`, items: nameless },
+    { says: 'Breaking, but its issue has no `breaking` label, so the version does not count it:', items: (d.unlabelled ?? []).map((u) => `${sha7(u.merge)} ${u.number ? `${u.number} ${u.title}: ` : ''}${u.text}`) },
+    { says: 'Reverted since, so not in the notes:', items: (d.reverted ?? []).map((i) => `${sha7(i.merge)} ${i.number} ${i.title}`) },
+  ].filter((g) => g.items.length);
+  if (d.direct) {
+    const one = d.direct === 1;
+    gaps.push({ says: `${plural(d.direct, 'commit')} made on the trunk without a merge (a squash, say) ${one ? 'is' : 'are'} not read: look at ${one ? 'it' : 'them'}, and add to the notes what they miss.`, items: [] });
+  }
+  return gaps;
+}
+
 const list = new Intl.ListFormat('en', { type: 'conjunction' });
 
 // proposal: why the draft proposes its version
@@ -191,7 +210,7 @@ function proposal(d: Draft): string {
   if (!p) return `Proposed: ${finalOf(d.proposed)}, the first release.`;
   if (d.proposed.major !== p.major) return 'Proposed: a major, because an issue is labelled breaking.';
   if (d.proposed.minor !== p.minor) return `Proposed: a minor, because ${n === 1 ? 'its issue' : 'one of the issues'} is a feat.`;
-  if (!n) return 'Proposed: a patch, since no merged branch names an issue.';
+  if (!n) return 'Proposed: a patch, since no merge names an issue.';
   return `Proposed: a patch, because ${n === 1 ? 'its one issue isn’t' : `none of the ${n} issues is`} a feat.`;
 }
 

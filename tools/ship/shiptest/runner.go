@@ -169,6 +169,21 @@ func (fx *Fixture) Merge(t *testing.T, branch, subject string) string {
 	return Git(t, fx.App, "rev-parse", "HEAD")
 }
 
+// MergeOf merges a new branch holding a commit of each message into the
+// trunk as Merge does, with this message.
+func (fx *Fixture) MergeOf(t *testing.T, branch, message string, commits ...string) string {
+	t.Helper()
+	Git(t, fx.App, "checkout", "-q", "-b", branch)
+	for _, c := range commits {
+		Commit(t, fx.App, c)
+	}
+	Git(t, fx.App, "checkout", "-q", "dev")
+	Git(t, fx.App, "merge", "-q", "--no-ff", "-m", message, branch)
+	Git(t, fx.App, "branch", "-q", "-D", branch)
+	Git(t, fx.App, "push", "-q", "origin", "dev")
+	return Git(t, fx.App, "rev-parse", "HEAD")
+}
+
 // Tag puts annotated tags on commit and pushes them.
 func (fx *Fixture) Tag(t *testing.T, commit string, names ...string) {
 	t.Helper()
@@ -254,4 +269,13 @@ func Issue(t *testing.T, book ship.Book, n int, title string, labels ...string) 
 		t.Fatalf("link %s: %v", u, err)
 	}
 	return is.ID
+}
+
+// Close closes an issue of the runner's board.
+func Close(t *testing.T, book ship.Book, id string) {
+	t.Helper()
+	b := book.(*app.Book).Board()
+	if _, err := issuesync.DoIssue(context.Background(), b.Kernel, id, issuesync.SetStatus(string(b.Issues.Me), "closed")); err != nil {
+		t.Fatal(err)
+	}
 }

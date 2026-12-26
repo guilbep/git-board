@@ -220,18 +220,22 @@ type project struct {
 	// the listing shows that edit, so the next run lists it again
 	relist map[string]bool
 	// issue id -> the pull found an edit of the forge's older than
-	// git-board's: it takes nothing, and the push is to write over it
-	older  map[string]bool
-	vis    forge.Visibility
-	me     forge.Account
-	st     *state
-	first  bool                     // no sync entity when the run started
-	list   []forge.Issue            // the pull's listing, read before any write
-	listed map[string]forge.Issue   // forge id -> as read this run
-	tokens map[string]forge.Forge   // account id -> its view, nil when it has no token
-	acc    map[string]forge.Account // person id -> their account on this server
-	kept   map[string]bool          // issue id -> something of it held back (blocked)
-	waits  map[string]bool          // forge id -> skipped: its marker names an id not here
+	// git-board's: it takes nothing, and the push is to write over it. By
+	// field, those the push did not write over yet
+	older map[string]map[string]bool
+	// issue id -> its version here as this run last compared it with the
+	// forge, and as it was when the listing read it again (unsent)
+	compared, again map[string]string
+	vis             forge.Visibility
+	me              forge.Account
+	st              *state
+	first           bool                     // no sync entity when the run started
+	list            []forge.Issue            // the pull's listing, read before any write
+	listed          map[string]forge.Issue   // forge id -> as read this run
+	tokens          map[string]forge.Forge   // account id -> its view, nil when it has no token
+	acc             map[string]forge.Account // person id -> their account on this server
+	kept            map[string]bool          // issue id -> something of it held back (blocked)
+	waits           map[string]bool          // forge id -> skipped: its marker names an id not here
 }
 
 func start(ctx context.Context, s *kernel.Board, opt Options, forges []forge.Forge, pull, push bool) (_ Report, err error) {
@@ -291,7 +295,7 @@ func start(ctx context.Context, s *kernel.Board, opt Options, forges []forge.For
 			continue
 		}
 		way := wayOf(f)
-		p := &project{f: f, key: f.Key(), way: way, pull: pull && way.Pulls(), push: push && way.Pushes(), putBack: map[string]bool{}, relist: map[string]bool{}, older: map[string]bool{}, vis: vis, listed: map[string]forge.Issue{}, tokens: map[string]forge.Forge{}, acc: map[string]forge.Account{}}
+		p := &project{f: f, key: f.Key(), way: way, pull: pull && way.Pulls(), push: push && way.Pushes(), putBack: map[string]bool{}, relist: map[string]bool{}, older: map[string]map[string]bool{}, compared: map[string]string{}, again: map[string]string{}, vis: vis, listed: map[string]forge.Issue{}, tokens: map[string]forge.Forge{}, acc: map[string]forge.Account{}}
 		var merr error
 		if p.me, merr = f.Me(ctx); merr != nil {
 			if err := leave(p.key, fmt.Errorf("posting account: %w", merr)); err != nil {
@@ -360,6 +364,11 @@ func start(ctx context.Context, s *kernel.Board, opt Options, forges []forge.For
 	}
 	if !pull || !push || opt.Issue != "" || !opt.every() {
 		return r.report, nil // a part left out: the next run lists its issues again
+	}
+	for _, p := range r.projects {
+		if err := r.recordUnsent(p); err != nil {
+			return r.report, err
+		}
 	}
 	var recorded []string
 	defer func() { j.Drop(recorded) }() // listed from this run's start next time: what the journal says of them is older
@@ -597,7 +606,84 @@ func (r *run) listing(p *project) ([]forge.Issue, error) {
 	if r.opt.Issue != "" {
 		return r.alone(p)
 	}
-	return p.f.Issues(r.ctx, r.since(p))
+	list, err := p.f.Issues(r.ctx, r.since(p))
+	if err != nil {
+		return nil, err
+	}
+	return r.withUnsent(p, list)
+}
+
+// unsent is the seen field of an issue with a value that p's forge did not
+// take (refused, private, or a forge that is only read) over an edit made
+// there. No later listing shows that edit, and it is due again when the
+// value here goes back. Its value is the issue's version here when the two
+// were compared, "" once nothing waits.
+const unsent = "unsent"
+
+// withUnsent adds to a listing the issues with a value unsent that moved
+// here since. One that did not move is not read: it can wait for ever.
+func (r *run) withUnsent(p *project, list []forge.Issue) ([]forge.Issue, error) {
+	var ids []string
+	for id, seen := range p.st.seen {
+		if _, linked := p.st.link[id]; linked && seen[unsent] != "" {
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		return list, nil
+	}
+	heads, err := r.s.Store().Heads(r.ctx, issues.Kind.Name())
+	if err != nil {
+		return nil, err
+	}
+	at := make(map[string]string, len(heads))
+	for _, h := range heads {
+		at[h.ID] = h.Version
+	}
+	inList := make(map[string]bool, len(list))
+	for _, fi := range list {
+		inList[fi.ID] = true
+	}
+	slices.Sort(ids)
+	for _, id := range ids {
+		if at[id] == "" || at[id] == p.st.seen[id][unsent] {
+			continue
+		}
+		p.again[id] = at[id]
+		l := p.st.link[id]
+		if inList[l.ForgeID] {
+			continue
+		}
+		fi, err := p.f.Issue(r.ctx, forge.Ref{ID: l.ForgeID, Number: l.Number})
+		if errors.Is(err, forge.ErrNotFound) || errors.Is(err, forge.ErrConfidential) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		list = append(list, fi)
+	}
+	return list, nil
+}
+
+// recordUnsent records, at the end of a whole run, which issues have a
+// value unsent. Not one whose write Options.May held: the next run lists it
+// again (project.relist).
+func (r *run) recordUnsent(p *project) error {
+	now := maps.Clone(p.again) // read again and not compared: deleted, or gone
+	for id, version := range p.compared {
+		now[id] = version
+		if len(p.older[id]) == 0 {
+			now[id] = ""
+		}
+	}
+	var ops []kernel.Op
+	for _, id := range slices.Sorted(maps.Keys(now)) {
+		if is := r.issues[id]; is != nil && !p.relist[id] && p.st.seen[id][unsent] != now[id] {
+			ops = append(ops, seenOp(is.Author, time.Now().Unix(), id, unsent, now[id]))
+		}
+	}
+	return p.st.write(r.ctx, r.s, p.key, ops)
 }
 
 // since is when p's last run was: the last recorded in its sync entity,
@@ -761,7 +847,7 @@ func (r *run) pullReached(p *project, fi forge.Issue, final bool) error {
 	if err != nil {
 		return err
 	}
-	if reached && r.opt.Issue == "" && !p.older[p.st.links[fi.ID]] {
+	if reached && r.opt.Issue == "" && len(p.older[p.st.links[fi.ID]]) == 0 {
 		r.j.Reached(p.key, fi.ID, r.now, !wrote && p.st.writes == writes)
 	}
 	return nil

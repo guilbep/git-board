@@ -169,8 +169,13 @@ func (r *run) plan(p *project, is *Issue, fi forge.Issue, who map[string]string,
 			v, p.putBack[is.ID] = pushIt, true
 		}
 		over := v == pushIt && fv != sv // the push writes over the forge's own edit
-		if over && !push {
-			p.older[is.ID] = true
+		if over && p.older[is.ID] == nil {
+			p.older[is.ID] = map[string]bool{}
+		}
+		if over {
+			p.older[is.ID][t.name] = true
+		} else {
+			delete(p.older[is.ID], t.name)
 		}
 		switch v {
 		case agreed:
@@ -204,7 +209,11 @@ func (r *run) plan(p *project, is *Issue, fi forge.Issue, who map[string]string,
 			}
 			*bucket = append(*bucket, func(x *pushing) error {
 				return r.send(x, t.ch.Author, t.name, []string{t.g}, []Write{t.says}, func(fw forge.Forge) ([]kernel.Op, error) {
-					return []kernel.Op{rec(t.name, t.g)}, t.write(fw, t.g)
+					err := t.write(fw, t.g)
+					if err == nil {
+						delete(p.older[is.ID], t.name)
+					}
+					return []kernel.Op{rec(t.name, t.g)}, err
 				})
 			})
 		}

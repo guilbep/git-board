@@ -102,7 +102,7 @@ const labelsDraft = new SectionDraft<{ list: string[]; colors: Pair[]; descripti
 function resetLabels() {
   if (configModel.value) labelsDraft.reset(configModel.value);
 }
-onMounted(() => void labelsDraft.load());
+onMounted(() => void labelsDraft.open());
 </script>
 
 <style scoped>

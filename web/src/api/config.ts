@@ -10,13 +10,13 @@ export function getConfig(): Promise<ConfigFile> {
 
 // the whole text; dryRun checks it and writes nothing
 export function putConfig(text: string, version: string, dryRun = false): Promise<ConfigFile> {
-  return send('PUT', '/api/config', { body: { text }, ifMatch: version, query: { dry_run: dryRun ? 1 : undefined } });
+  return send('PUT', '/api/config', { reads: dryRun, body: { text }, ifMatch: version, query: { dry_run: dryRun ? 1 : undefined } });
 }
 
 // dotted keys, each a value or a whole table (an object), null removing
 // it: what a settings form saves
 export function patchConfig(set: Record<string, unknown>, version: string, dryRun = false): Promise<ConfigFile> {
-  return send('PATCH', '/api/config', { body: { set }, ifMatch: version, query: { dry_run: dryRun ? 1 : undefined } });
+  return send('PATCH', '/api/config', { reads: dryRun, body: { set }, ifMatch: version, query: { dry_run: dryRun ? 1 : undefined } });
 }
 
 // MigratePlan is what a field's forge-mapping migration does on one forge
@@ -34,5 +34,5 @@ export interface MigratePlan {
 // name: the old labels off the forges' issues, the assignees set
 // (sync --migrate). dryRun counts, and writes nothing.
 export function migrateField(field: string, dryRun = false): Promise<{ plans: MigratePlan[]; error?: string }> {
-  return send('POST', `/api/fields/${encodeURIComponent(field)}/migrate`, { body: {}, query: { dry_run: dryRun ? 1 : undefined } });
+  return send('POST', `/api/fields/${encodeURIComponent(field)}/migrate`, { reads: dryRun, body: {}, query: { dry_run: dryRun ? 1 : undefined } });
 }

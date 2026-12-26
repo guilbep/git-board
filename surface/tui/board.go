@@ -48,6 +48,11 @@ func (o *board) Labels(id string) ([]string, error) {
 	return th.Labels, err
 }
 
+func (o *board) Forges(id string) ([]issues.Forge, error) {
+	th, err := o.b.Issues.Show(o.ctx, id)
+	return th.Forges, err
+}
+
 func (o *board) List(filter string) ([]issues.Issue, error) {
 	return o.b.Issues.List(o.ctx, issues.ListReq{Filter: filter, Me: o.me})
 }

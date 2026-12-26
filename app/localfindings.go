@@ -62,7 +62,7 @@ type findingStore interface {
 // hereFindings is this clone's place: one folder beside the board, the
 // same for every worktree and every datastore of the clone.
 func (b *Board) hereFindings() findingStore {
-	return findingFiles{dir: filepath.Join(b.Kernel.Store().Folder(), "security")}
+	return b.securityFolder()
 }
 
 var (
@@ -199,26 +199,40 @@ func (s findingFiles) Take(ctx context.Context, issue string, ids ...string) err
 	})
 }
 
-// change reads the issue's entries, changes them and writes them, as the
-// only writer of the folder: a crash leaves the old file or the new one.
-func (s findingFiles) change(ctx context.Context, issue string, change func([]findingEntry) []findingEntry) error {
+// hold makes the folder and is its only writer until release.
+func (s findingFiles) hold(ctx context.Context) (release func(), err error) {
 	if there, err := s.there(); err != nil {
-		return err
+		return nil, err
 	} else if !there {
 		if err := os.MkdirAll(s.dir, 0o700); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	release, err := bsync.HoldFile(ctx, filepath.Join(s.dir, "lock"))
-	if err != nil {
-		return err
+	if release, err = bsync.HoldFile(ctx, filepath.Join(s.dir, "lock")); err != nil {
+		return nil, err
 	}
-	defer release()
 	// what a crash left: under the lock, no writer is at work
 	left, _ := filepath.Glob(filepath.Join(s.dir, "*.tmp"))
 	for _, p := range left {
 		_ = os.Remove(p)
 	}
+	return release, nil
+}
+
+// securityFolder is the clone's folder of them, which has the key of an
+// import's hashes too (scanKey).
+func (b *Board) securityFolder() findingFiles {
+	return findingFiles{dir: filepath.Join(b.Kernel.Store().Folder(), "security")}
+}
+
+// change reads the issue's entries, changes them and writes them, as the
+// only writer of the folder.
+func (s findingFiles) change(ctx context.Context, issue string, change func([]findingEntry) []findingEntry) error {
+	release, err := s.hold(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
 	had, err := s.Read(ctx, issue)
 	if err != nil {
 		return err
@@ -237,11 +251,17 @@ func (s findingFiles) change(ctx context.Context, issue string, change func([]fi
 	if len(data) >= maxFindings {
 		return fmt.Errorf("%s would have more than the %d MB git-board reads", path, maxFindings>>20)
 	}
+	return s.put(path, append(data, '\n'))
+}
+
+// put writes a file of the folder, which is held: a crash leaves the old
+// one or the new one.
+func (s findingFiles) put(path string, data []byte) error {
 	f, err := os.CreateTemp(s.dir, "*.tmp") // 0600
 	if err != nil {
 		return err
 	}
-	_, err = f.Write(append(data, '\n'))
+	_, err = f.Write(data)
 	if err == nil {
 		err = f.Sync()
 	}

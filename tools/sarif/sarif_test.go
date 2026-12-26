@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 )
 
@@ -249,6 +250,50 @@ func TestSmallFileTakesLittle(t *testing.T) {
 	}
 	if got := (message{Text: "{0}é{0}", Arguments: []string{strings.Repeat("é", maxText)}}).say(); len(got) > maxText || !utf8.ValidString(got) {
 		t.Errorf("a cut character: %d bytes", len(got))
+	}
+}
+
+// 20,000 results that share one long text, filled or not, are read in a
+// moment: 23 s before, about one now. The bound is far from both.
+func TestManyResultsOfOneLongText(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
+	t.Parallel()
+	text := strings.Repeat("a [b](1) {{ {0} ", 1000)
+	one := `{"ruleId":"r","message":{"id":"m","arguments":["x"]}},{"ruleId":"r","message":{"id":"m"}},`
+	file := `{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"T","rules":[{"id":"r","messageStrings":{"m":{"text":"` + text + `"}}}]}},"results":[` +
+		strings.TrimSuffix(strings.Repeat(one, 10_000), ",") + `]}]}`
+	began := time.Now()
+	got, err := Read(strings.NewReader(file))
+	if took := time.Since(began); err != nil || took > 10*time.Second {
+		t.Fatalf("%v, %v", took, err)
+	}
+	for i, want := range []string{"a b { x a b { x", "a b {{ {0} a b {{ {0}"} {
+		if m := got[0].Results[i].Message; !strings.HasPrefix(m, want) {
+			t.Errorf("result %d: %.60q", i, m)
+		}
+	}
+}
+
+// The words of a message: what is filled, and what a link leaves.
+func TestSay(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string]string{
+		"{0} and {1} and {2}":     "x and y and {2}",
+		"{{0}} {{{0}}} { } {a} {": "{0} {x} { } {a} {",
+		"{99999999999999999999}":  "{99999999999999999999}",
+		"[a](1) [b](22)":          "a b",
+		"[a](x) [b] (1) [c]()":    "[a](x) [b] (1) [c]()",
+		`[a \[b\] c](1)`:          `a \[b\] c`,
+		"[a [b](1)":               "[a b",
+		"[a](1":                   "[a](1",
+		"[](3)é":                  "é",
+		`[a\`:                     `[a\`,
+	} {
+		if got := (message{Text: text, Arguments: []string{"x", "y"}}).say(); got != want {
+			t.Errorf("%q says %q, want %q", text, got, want)
+		}
 	}
 }
 

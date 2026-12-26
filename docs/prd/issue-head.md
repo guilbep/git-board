@@ -35,8 +35,8 @@ cycle branches out with it. Three things stop it from being *the* head:
   board has two heads.
 
 Behind those, the first plan's leftovers: the forge badges for *out of
-reach* and *changed on both sides* exist in `forgestate.ts` and `head.css`
-but `ForgeIcons.vue` never shows them (W2-2); *new on the forge* is not
+reach* and *changed on both sides* are shown since #222, from what the last
+sync recorded (the thread's `left` and `conflict`); *new on the forge* is not
 built (W3-6, open point 8); the cycle's own pages still say PR where the
 head says branch, review, merge (W3-4); the value colors sit in
 `gitboard.css`'s `:root` where the adherence linter counts them (W0-2); the

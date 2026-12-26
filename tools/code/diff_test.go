@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -138,5 +139,51 @@ func TestTouchedWithContext(t *testing.T) { // sets the environment: serial
 	lines := code.Touched{{3, 3}, {6, 6}}
 	if want := (map[string]code.Touched{"a.go": lines, "b.go": lines}); err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("%v, %v", got, err)
+	}
+}
+
+// A very large file is not read: it counts as changed throughout, under
+// its new name, and one that took its old name too. The others have their
+// lines. What git writes is small. Not parallel: it counts what the whole
+// process takes.
+func TestTouchedLeavesOutLargeFiles(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
+	dir := t.TempDir()
+	large := strings.Repeat("0123456789abcde\n", code.MaxText/16+1)
+	commit := func(files map[string]string) {
+		t.Helper()
+		for f, text := range files {
+			if err := os.WriteFile(filepath.Join(dir, f), []byte(text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		git(t, dir, "add", "-A")
+		git(t, dir, "commit", "-q", "-m", "x")
+	}
+	git(t, dir, "init", "-q", "-b", "main")
+	commit(map[string]string{"gone": large + "g", "was": large + "w", "a.go": "1\n", "shrinks": large + "s", "same": large})
+	for _, f := range []string{"gone", "was"} {
+		if err := os.Remove(filepath.Join(dir, f)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	commit(map[string]string{"new *": large + "n", "is": large + "w2", "was": "small\n", "a.go": "1\n2\n", "shrinks": "s\n", "new 1": "x\n"})
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	got, err := code.Repo{Dir: dir}.Touched(t.Context(), "HEAD^", "HEAD")
+	runtime.ReadMemStats(&after)
+	all := code.Touched{{1, math.MaxInt}}
+	want := map[string]code.Touched{"new *": all, "is": all, "was": all, "shrinks": all, "a.go": {{2, 2}}, "new 1": {{1, 1}}}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("%v, %v", got, err)
+	}
+	if took := (after.TotalAlloc - before.TotalAlloc) >> 20; took > 5 {
+		t.Errorf("it took %d MB", took)
+	}
+	sizes, err := code.Repo{Dir: dir}.Sizes(t.Context(), "HEAD", []string{"a.go", "gone", "same"})
+	if err != nil || !reflect.DeepEqual(sizes, map[string]int64{"a.go": 4, "same": int64(len(large))}) {
+		t.Errorf("sizes %v, %v", sizes, err)
 	}
 }

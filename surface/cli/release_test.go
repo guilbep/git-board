@@ -19,7 +19,15 @@ import (
 // fixture's board stays open beside the CLI's: v2's boards take no lock.
 func releaseRepo(t *testing.T) (*shiptest.Tools, *shiptest.Fixture) {
 	t.Helper()
-	_, tools, fx := shiptest.NewRunner(t)
+	_, tools, fx := releaseRunner(t)
+	return tools, fx
+}
+
+// releaseRunner is releaseRepo, with the fixture's runner: its B takes
+// shiptest.Issue's issues.
+func releaseRunner(t *testing.T) (*ship.Runner, *shiptest.Tools, *shiptest.Fixture) {
+	t.Helper()
+	r, tools, fx := shiptest.NewRunner(t)
 	if err := os.WriteFile(filepath.Join(fx.App, ".git-board.toml"), []byte(fx.Config(t)), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -27,7 +35,7 @@ func releaseRepo(t *testing.T) (*shiptest.Tools, *shiptest.Fixture) {
 	old := app.ShipTools
 	app.ShipTools = func(ship.Publisher) ship.Tools { return tools }
 	t.Cleanup(func() { app.ShipTools = old })
-	return tools, fx
+	return r, tools, fx
 }
 
 func both(t *testing.T, fx *shiptest.Fixture, env string, d releases.Deployed) {
@@ -120,6 +128,46 @@ func TestDeployDev(t *testing.T) {
 	}
 	if _, err := execute(t, []string{"deploy", "stage"}); err == nil || !strings.Contains(err.Error(), "--release") {
 		t.Errorf("deploy stage without --release: %v", err)
+	}
+}
+
+// --dry-run prints the draft that the page's dialog shows, and tags nothing.
+func TestCutDryRun(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
+	r, _, fx := releaseRunner(t)
+	c := first(t, fx)
+	fx.Tag(t, c, "v1.0.0")
+	both(t, fx, "stage", releases.Deployed{Commit: c, Version: "v1.0.0"})
+	both(t, fx, "prod", releases.Deployed{Commit: c, Version: "v1.0.0"})
+	id := shiptest.Issue(t, r.B, 12, "A flag goes", "breaking")
+	fx.Merge(t, "fix/"+id[:7]+"-x", "")
+	shiptest.Issue(t, r.B, 13, "Plain")
+	shiptest.Issue(t, r.B, 14, "Undone")
+	b := fx.MergeOf(t, "claude/b", "Merge branch 'b'", "y (#13)\n\nBREAKING CHANGE: ask first")
+	u := fx.MergeOf(t, "claude/u", "Merge branch 'u'", "z (#14)")
+	fx.Commit(t, "Revert \"Merge branch 'u'\"\n\nThis reverts commit "+u+", reversing\nchanges made to "+b+".")
+	fx.Commit(t, "squashed (#12)")
+	m := fx.MergeOf(t, "claude/x", "Merge pull request #8 from org/claude/x\n\nA title", "x")
+	both(t, fx, "dev", releases.Deployed{Commit: m, Version: "1.0.1-dev.1.g" + m[:7]})
+	tags := shiptest.Git(t, fx.App, "tag", "-l")
+	out := runOK(t, "release", "cut", "--dry-run")
+	for _, want := range []string{"v2.0.0-rc.1 on " + m[:7] + ", since v1.0.0\n", "A flag goes  breaking  still open\n",
+		"merges that name no issue\n  " + m[:7] + "  A title\n",
+		"\nbreaking, but its issue has no `breaking` label, so the version does not count it\n  " + b[:7] + "  #13 Plain: ask first\n",
+		"\nreverted since, so not in the notes\n  " + u[:7] + "  #14 Undone\n",
+		"\n1 commit made on the trunk without a merge (a squash, say) is not read: look at it, and add to the notes what they miss\n",
+		"\n### Breaking changes\n"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in\n%s", want, out)
+		}
+	}
+	if got := shiptest.Git(t, fx.App, "tag", "-l"); got != tags {
+		t.Errorf("tags %q, had %q", got, tags)
+	}
+	if _, err := execute(t, []string{"release", "cut", "--dry-run", "--version", "1.2.3"}); err == nil {
+		t.Error("--dry-run with --version")
 	}
 }
 

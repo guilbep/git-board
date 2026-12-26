@@ -214,7 +214,7 @@
 
     <SendDialog :asks="asks" />
 
-    <ForgeTokens :key="forges.map((f) => f.name).join(',')" @changed="reload" />
+    <ForgeTokens :forges="st?.forges.map((f) => f.name).join(',')" @changed="reload" />
 
     <AddForgeDialog v-model="adding" :found="forges.filter((f) => f.discovered)" @added="reload" @guide="guideOpen = true" />
     <ForgesGuide v-model="guideOpen" />

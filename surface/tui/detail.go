@@ -85,6 +85,12 @@ func renderDetail(issue issues.Issue, cfg *issues.Schema, status string) string 
 		}
 	}
 
+	for _, f := range issue.Forges {
+		if s := f.State(); s != "" {
+			fmt.Fprintf(&b, "\n%s #%s: %s\n", f.Name, f.Number, s)
+		}
+	}
+
 	if status != "" {
 		fmt.Fprintf(&b, "\n%s\n", status)
 	}

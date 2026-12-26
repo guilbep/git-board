@@ -25,6 +25,9 @@ test('a run going, out of reach, changed on both sides', () => {
   assert.equal(forgeState(gitlab, 6, { running: true }).badge, 'syncing');
   assert.equal(forgeState(gitlab, 0, { left: 'no token' }).label, 'GitLab #1: out of reach (no token)');
   assert.equal(forgeState(gitlab, 0, { conflict: true }).badge, 'conflict');
+  assert.equal(forgeState(gitlab, 0, { conflict: true }).label, 'GitLab #1: changed here and there since the last sync');
+  // as the server sends a forge with nothing to say
+  assert.equal(forgeState(gitlab, 0, { left: undefined, conflict: undefined }).badge, null);
 });
 
 test('out of reach wins over a count and a run', () => {

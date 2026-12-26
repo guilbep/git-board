@@ -71,7 +71,7 @@ async function toggle(name: string, on: boolean) {
   if (await draft.save()) void loadMe();
 }
 
-onMounted(() => void draft.load());
+onMounted(() => void draft.open());
 </script>
 
 <style scoped>

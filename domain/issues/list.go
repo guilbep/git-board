@@ -49,6 +49,9 @@ type Service struct {
 	// Held, when set, says which labels the sync keeps off the forge of
 	// a key (forge.Forges.Held): none of them waits for that forge.
 	Held func(key, label string) bool
+	// Left, when set, says which forges the last sync left out, by their
+	// sync entity, and why (Forge.Left).
+	Left func(ctx context.Context) map[kernel.ID]string
 	// Kept, when set, keeps the issues List builds while the board stays
 	// (KeptList): a board's lanes and counts filter one build, not one
 	// each. Nil builds them each time.

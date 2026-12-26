@@ -1,6 +1,7 @@
 package ship_test
 
 import (
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -29,11 +30,19 @@ func TestSuggestRemote(t *testing.T) {
 	if err := ship.CanPush(ctx, dir, "origin"); err == nil {
 		t.Fatal("origin takes a push")
 	}
+	// nothing is pushed: the clone's own hook, which can do anything, is not run
+	ran := filepath.Join(t.TempDir(), "ran")
+	if err := os.WriteFile(filepath.Join(dir, ".git", "hooks", "pre-push"), []byte("#!/bin/sh\ntouch '"+ran+"'\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if err := ship.CanPush(ctx, dir, "fork"); err != nil {
 		t.Fatalf("fork: %v", err)
 	}
 	if out, _ := exec.Command("git", "-C", bare, "tag").Output(); len(out) != 0 {
 		t.Fatalf("the check wrote a tag: %s", out)
+	}
+	if _, err := os.Stat(ran); err == nil {
+		t.Error("the check ran the pre-push hook")
 	}
 	name, note := ship.SuggestRemote(ctx, dir, "origin")
 	if name != "fork" || !strings.Contains(note, "origin doesn't take a push") || !strings.Contains(note, "fork does") {

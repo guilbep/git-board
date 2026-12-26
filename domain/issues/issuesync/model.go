@@ -61,6 +61,7 @@ type Issue struct {
 	Changes                         map[string]Change
 	Deleted                         bool
 	Removed                         []Comment
+	Version                         string // its head, as read or written; "" for a fold of a part of its log
 }
 
 // IsRemoved says a delete hid the comment with this id.
@@ -147,7 +148,14 @@ func LoadIssue(b *kernel.Board, id string) (*Issue, error) {
 	if err != nil {
 		return nil, err
 	}
-	return issueOf(&e.State), nil
+	return issueAt(e), nil
+}
+
+// issueAt is an issue at its head.
+func issueAt(e kernel.Entity[issues.State]) *Issue {
+	is := issueOf(&e.State)
+	is.Version = string(e.Version)
+	return is
 }
 
 // issueFold is the issue a part of its log adds up to.
@@ -167,7 +175,7 @@ func CreateIssue(ctx context.Context, b *kernel.Board, ops ...kernel.Op) (*Issue
 	if err != nil {
 		return nil, err
 	}
-	return issueOf(&e.State), nil
+	return issueAt(e), nil
 }
 
 func DoIssue(ctx context.Context, b *kernel.Board, id string, ops ...kernel.Op) (*Issue, error) {
@@ -184,7 +192,7 @@ func DecideIssue(ctx context.Context, b *kernel.Board, id string, decide func(cu
 	if err != nil {
 		return nil, err
 	}
-	return issueOf(&e.State), nil
+	return issueAt(e), nil
 }
 
 // Account is one user on one forge server.

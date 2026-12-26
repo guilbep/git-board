@@ -137,7 +137,17 @@ export class SectionDraft<T> {
     this.saved.value = false;
   }
 
-  // the file, and the forges (a field's places are theirs): a draft made
+  // open is a tab's first look: the file as the page has it, which its
+  // events keep fresh, else as the read on its way brings it. A tab that
+  // shows late (the Cycle's, once the board says it is on) reads nothing
+  // again.
+  async open(): Promise<void> {
+    if (pending || !configModel.value) return this.load();
+    if (!syncStatus.value) await loadSync();
+    if (configModel.value) this.reset(configModel.value);
+  }
+
+  // the file read again, and the forges (a field's places are theirs): a draft made
   // before they came would differ from the model they make
   load(): Promise<void> {
     return Promise.all([loadConfigModel(), syncStatus.value ? null : loadSync()]).then(() => {

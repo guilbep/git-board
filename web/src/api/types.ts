@@ -45,6 +45,8 @@ export interface Forge {
   name: string; // GitHub, GitLab, or the host
   url: string;
   number?: string;
+  left?: string; // why the last sync left it out (an issue's page alone)
+  conflict?: boolean; // a value here stands over an edit made there (idem)
 }
 
 // an issue, as `ls --json`, and its version

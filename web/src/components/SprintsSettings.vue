@@ -141,7 +141,7 @@ async function save() {
   await draft.save();
 }
 
-onMounted(() => void draft.load());
+onMounted(() => void draft.open());
 </script>
 
 <style scoped>

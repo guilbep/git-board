@@ -101,7 +101,7 @@ async function save(overwrite = false) {
   await draft.save(overwrite);
 }
 
-onMounted(() => void draft.load());
+onMounted(() => void draft.open());
 </script>
 
 <style scoped>

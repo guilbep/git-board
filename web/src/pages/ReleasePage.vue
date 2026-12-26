@@ -90,7 +90,7 @@
               <h2 id="issues" class="gb-h2">Issues it carries</h2>
               <span class="gb-note">Merged {{ record?.previous ? `between ${previousCommit ? sha7(previousCommit) : record.previous} and` : 'up to' }} {{ sha7(row.tag.commit) }}</span>
             </div>
-            <p v-if="!detail.issues.length" class="gb-hint">No merged branch names an issue.</p>
+            <p v-if="!detail.issues.length" class="gb-hint">No merge names an issue.</p>
             <div v-else class="gb-table-wrap">
               <table class="gb-table">
                 <thead><tr><th scope="col">Issue</th><th scope="col">Title</th><th scope="col">Kind</th><th scope="col">Merge</th></tr></thead>

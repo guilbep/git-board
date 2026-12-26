@@ -76,6 +76,10 @@
         <div class="gb-composer">
           <textarea id="cut-notes" v-model="notes" class="gb-textarea gb-cut-notes" />
         </div>
+        <div v-for="g in draftGaps(draft)" :key="g.says" class="gb-note gb-cut-gap" data-testid="cut-gap">
+          {{ g.says }}
+          <ul v-if="g.items.length" class="gb-cut-list"><li v-for="(l, i) in g.items" :key="i">{{ l }}</li></ul>
+        </div>
       </section>
 
       <section aria-labelledby="cut-what">
@@ -112,7 +116,7 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { cutRelease, getDraft, type CutRequest, type Draft, type EnvState, type ReleaseJob, type ReleaseRow } from '@/api';
 import { message } from '@/issue';
-import { checkIcon, cutHint, cutLabel, finalOf, newest, nextTag, plural, registryName, repoName, sha7, tagPattern, takenOf } from '@/releases';
+import { checkIcon, cutHint, cutLabel, draftGaps, finalOf, newest, nextTag, plural, registryName, repoName, sha7, tagPattern, takenOf } from '@/releases';
 import { when } from '@/when';
 import GbIcon from '@/components/GbIcon.vue';
 
@@ -223,6 +227,7 @@ async function cut() {
 .gb-cut-stale { opacity: .5; }
 .gb-cut-notes { min-height: 13rem; font-family: var(--font-mono); font-size: .8125rem; }
 .gb-cut-gap { margin-top: .75rem; }
+.gb-cut-list { max-height: 9rem; overflow-y: auto; margin: .25rem 0 0; padding-left: 1.25rem; overflow-wrap: anywhere; }
 @media (max-width: 47.99rem) {
   .gb-cut-version { grid-template-columns: minmax(0, 1fr); }
 }

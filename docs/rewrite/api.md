@@ -165,7 +165,7 @@ event for each issue pulled.
 |---|---|---|---|
 | 3 | `GET /api/issues` | `filter`, `sort`, `limit`, `cursor`, `at` | a page of issues |
 | 4 | `POST /api/issues` | `{title, body, labels, set, force}` | 201, the thread |
-| 5 | `GET /api/issues/{id}` | `at` | the thread |
+| 5 | `GET /api/issues/{id}` | `at` | the thread; each of its `forges` has `left`, why the last sync could not reach it, and `conflict`, when so |
 | 6 | `PATCH /api/issues/{id}` | `If-Match`; `{title, body, base, status, reason, duplicate_of, comment, labels, set, force}` | the thread |
 | 7 | `DELETE /api/issues/{id}` | `If-Match` | 204 |
 | 8 | `GET /api/issues/{id}/log` | `field`, `since` | `{"items": [log entry]}` |
@@ -582,7 +582,7 @@ Until then they answer 404 `not-found`.
 |---|---|---|
 | 43 | `GET /api/releases` | `local`: `{enabled, remote, trunk, environments, binaries, releases, proposals, tagBuilds, job}`, as `release status` reads it, each release row with `missing`, what its project declares and its record lacks, and `tagBuilds` the trunk's CI files that build on a tag; with no `[release]`, `enabled` false and the release tags with their records, fetched from nowhere (ADR 0024) (built) |
 | 44 | `POST /api/releases` | `{version, final, hotfix, commit, notes, deploy}`: cut one; 202, the job, its steps as `release` events (built) |
-| 45 | `GET /api/releases/{tag}` | one release, `{row, issues, candidates, history, tagSigner, checks}`, `tagSigner` who signed its tag by the base branch's signers file, "" for no one known, `checks` the base branch's checks at its commit, each with its verdict and signer; the tag `next` is the draft (`final`), v1's `/releases/draft`; with no `[release]`, `issues` and `history` empty; each signature of the row's `published` lines carries its `signer`, as the base branch's signers file names it, when it verifies (built) |
+| 45 | `GET /api/releases/{tag}` | one release, `{row, issues, candidates, history, tagSigner, checks}`, `tagSigner` who signed its tag by the base branch's signers file, "" for no one known, `checks` the base branch's checks at its commit, each with its verdict and signer; the tag `next` is the draft (`final`), v1's `/releases/draft`, each issue with `open`, `breaking` and `toDo`, `nameless` the merges that name none, `unlabelled` what a commit calls breaking with no issue that has the label (`{number, title, text, merge}`), `reverted` the issues whose work was reverted since, and `direct` how many commits on the trunk no merge brought; with no `[release]`, `issues` and `history` empty; each signature of the row's `published` lines carries its `signer`, as the base branch's signers file names it, when it verifies (built) |
 | 46 | `PATCH /api/releases/{tag}` | `{notes}`, `{state: "yanked", reason}`, `{adopt: [proposal]}`: `{}`; `{state: "promoted"}`: 202, the job; `{state: "finished"}`: 202, the job that builds and records what the release lacks, as `release cut <tag>` does (built) |
 | 47 | `POST /api/releases/{tag}/comments` | `{body}`: a comment on its record (built) |
 | 48 | `POST /api/environments/{env}/deploy` | `{tag}` (none: the trunk's head, to the followed environment); a rollback is a deploy of an older tag with `reason`; 202, the job (built) |

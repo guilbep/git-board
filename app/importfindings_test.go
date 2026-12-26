@@ -8,10 +8,12 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/extension"
@@ -20,6 +22,8 @@ import (
 	"github.com/guilbep/git-board/domain/cycle"
 	"github.com/guilbep/git-board/domain/issues"
 	"github.com/guilbep/git-board/forge"
+	"github.com/guilbep/git-board/tools/code"
+	"github.com/guilbep/git-board/tools/sarif"
 )
 
 // hit is a result of a scan in a test.
@@ -103,7 +107,10 @@ func findingAt(t testing.TB, v CycleView, path string, line int) cycle.Finding {
 // an agent's fix and a person's; the merge waits for the person, before
 // the entries are published and after.
 func TestImportFindings(t *testing.T) {
-	// over 0.5 s, and in make ci too, short or not: it guards the merge
+	// TestAScanHoldsTheMerge is the quick one, in make ci
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	ctx := t.Context()
 	dir, b, id, first := secured(t)
@@ -219,6 +226,22 @@ func TestImportFindings(t *testing.T) {
 	// accepted one, the other this
 	i.says(i.act(CycleAct{Action: "import-findings", Scan: scanOf(t, "Semgrep", shell, shell, pkg)}), "No new finding, 3 already known.", listed[1])
 	left("")
+}
+
+// A high finding of a scan holds the merge, and still does when an agent
+// marks it fixed and the scan reports it again.
+func TestAScanHoldsTheMerge(t *testing.T) {
+	t.Parallel()
+	_, b, id, _ := secured(t)
+	i := importing{t, b, id}
+	scan := CycleAct{Action: "import-findings", Scan: scanOf(t, "Semgrep", hit{rule: "go/shell", level: "error", uri: "a.go", line: 2, text: "The name goes to the shell."})}
+	v := i.act(scan)
+	if v.SecurityLeft != "1 high security finding is open" {
+		t.Errorf("the merge waits for %q", v.SecurityLeft)
+	}
+	i.act(CycleAct{Action: "settle-finding", Comment: findingAt(t, v, "a.go", 2).ID, State: "fixed", Agent: "coder"})
+	i.act(scan)
+	i.refused(CycleAct{Action: "merge"}, "an agent marked 1 high security finding fixed, and a scan still reports it: a person confirms")
 }
 
 // What an import refuses writes nothing, and says it without the file's
@@ -456,7 +479,7 @@ func TestImportOfAnIgnoredResult(t *testing.T) {
 		}
 	}
 	settle(3, "accepted", "")
-	if v, err := b.Cycle(ctx, id, ""); err != nil || !strings.HasPrefix(v.SecurityLeft, "agents marked 2 high") || v.Evidence.Head != head {
+	if v, err := b.Cycle(ctx, id, ""); err != nil || v.SecurityLeft != "agents marked 2 high security findings fixed, and a scan still finds them: a person confirms" || v.Evidence.Head != head {
 		t.Errorf("the merge waits for %q, %v", v.SecurityLeft, err)
 	}
 	settle(0, "fixed", "")
@@ -561,7 +584,7 @@ func TestImportOfASkippedResult(t *testing.T) {
 		i.act(CycleAct{Action: "settle-finding", Comment: ids[n], State: "fixed", Agent: "coder"})
 	}
 	v = i.act(CycleAct{Action: "import-findings", Scan: scanOf(t, "T", hits(true)...)})
-	if v.Import.Known != 2 || v.Import.Left != 2 {
+	if v.Import.Known != 2 || v.Import.Left != 2 || !slices.Contains(v.Import.Says, "Left out: 2 checks that passed.") {
 		t.Errorf("%+v", v.Import)
 	}
 	for n, id := range ids {
@@ -572,6 +595,97 @@ func TestImportOfASkippedResult(t *testing.T) {
 		if f := findingOf(v, id); f.Still != want {
 			t.Errorf("%s: %q", hits(true)[n].more, f.Still)
 		}
+	}
+}
+
+// Of two equal lines, one passed and one suppressed, the finding is the
+// suppressed one's, whichever the file says first.
+func TestImportOfAPassAndASuppressedResult(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
+	t.Parallel()
+	dir, b, id, _ := secured(t)
+	i := importing{t, b, id}
+	commitFile(t, dir, "k.go", "x\nrun(a)\nrun(a)\n")
+	at := func(line int, more string) hit {
+		return hit{rule: "r", level: "error", uri: "k.go", line: line, text: "m", more: more}
+	}
+	f := findingAt(t, i.act(CycleAct{Action: "import-findings", Scan: scanOf(t, "T", at(2, ""))}), "k.go", 2)
+	i.act(CycleAct{Action: "settle-finding", Comment: f.ID, State: "fixed", Agent: "coder"})
+	v := i.act(CycleAct{Action: "import-findings", Scan: scanOf(t, "T", at(2, `,"kind":"pass"`), at(3, `,"suppressions":[{"kind":"inSource"}]`))})
+	if findingOf(v, f.ID).Still == "" || v.Import.Says[1] != "Left out: 1 check that passed." {
+		t.Errorf("%+v", v.Import)
+	}
+}
+
+// The key of the clone's hashes is kept as the findings are: a link in its
+// place is refused, and the rights others have on it are taken.
+func TestScanKeyIsPrivate(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
+	if runtime.GOOS == "windows" {
+		t.Skip("no rights there")
+	}
+	t.Parallel()
+	ctx := t.Context()
+	_, b, _, _ := secured(t)
+	if key, err := b.scanKey(ctx, false); key != nil || err != nil {
+		t.Fatalf("none was made yet: %x, %v", key, err)
+	}
+	made, err := b.scanKey(ctx, true)
+	if err != nil || len(made) != 32 {
+		t.Fatalf("%x, %v", made, err)
+	}
+	path := filepath.Join(b.securityFolder().dir, "scan.key")
+	if err := os.Chmod(path, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if key, err := b.scanKey(ctx, true); err != nil || !slices.Equal(key, made) {
+		t.Errorf("read again: %x, %v", key, err)
+	}
+	if st, err := os.Stat(path); err != nil || st.Mode().Perm() != 0o600 {
+		t.Errorf("its rights: %v, %v", st.Mode(), err)
+	}
+	other := filepath.Join(t.TempDir(), "k")
+	if err := os.Rename(path, other); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(other, path); err != nil {
+		t.Fatal(err)
+	}
+	if key, err := b.scanKey(ctx, true); err == nil {
+		t.Errorf("a link was followed: %x", key)
+	}
+}
+
+// 3,000 results on one line of 2 MB: its text is worked out once. It took
+// 43 s, and takes well under one; the bound is far from both. A file too
+// large to read keeps the scan's line.
+func TestImportOfALongLine(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
+	t.Parallel()
+	dir, b, _, _ := secured(t)
+	commitFile(t, dir, "big.bin", strings.Repeat("0123456789abcde\n", code.MaxText/16+1))
+	commit := commitFile(t, dir, "min.js", "x\n"+strings.Repeat("run( a );//", 2<<20/11)+"\n")
+	run := sarif.Run{Tool: "T"}
+	for n := range 3000 {
+		run.Results = append(run.Results, sarif.Result{Rule: fmt.Sprint(n % 7), Message: "m", Severity: "high", Skip: sarif.Suppressed, Files: []string{"min.js"}, Line: 2, End: 2})
+	}
+	run.Results = append(run.Results, sarif.Result{Rule: "r", Message: "m", Severity: "high", Files: []string{"big.bin"}, Line: 7, End: 7})
+	began := time.Now()
+	got, err := b.placeResults(t.Context(), commit, []sarif.Run{run})
+	if took := time.Since(began); err != nil || took > 10*time.Second {
+		t.Fatalf("%v, %v", took, err)
+	}
+	if x := got[0]; len(x.starts) != 10 || x.prints[0] != got[7].prints[0] || x.prints[0] == got[1].prints[0] {
+		t.Errorf("the long line: %+v", x)
+	}
+	if x := got[3000]; x.path != "big.bin" || x.Line != 7 || x.prints[0] != hashed("message", "T", "r", "big.bin", hashed("m"))[:32] {
+		t.Errorf("the large file: %+v", x)
 	}
 }
 
@@ -589,7 +703,7 @@ func TestImportAfterPublishing(t *testing.T) {
 	hits := []hit{{rule: "r", level: "error", uri: "a.go", line: 2, text: "m", print: "0123456789abcdef"}}
 	v := i.act(CycleAct{Action: "import-findings", Scan: scanOf(t, "T", hits...)})
 	f := findingAt(t, v, "a.go", 2)
-	plain := hashed("text", "T", "r", "a.go", "run(name)")[:32]
+	plain := hashed("text", "T", "r", "a.go", hashed("run(name)"))[:32]
 	print := hashed("print", "T", "r", "a.go", "line/v1", "0123456789abcdef")[:32]
 	noGuess := func(where, text string) {
 		t.Helper()

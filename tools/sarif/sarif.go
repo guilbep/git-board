@@ -15,7 +15,6 @@ import (
 	"maps"
 	"math"
 	"net/url"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -296,6 +295,7 @@ func (r run) read() Run {
 			seen[k+"\x00"+v]++
 		}
 	}
+	done := map[string]string{}
 	for _, x := range *r.Results {
 		if x.Baseline == "absent" { // of an older scan
 			continue
@@ -305,7 +305,7 @@ func (r run) read() Run {
 		o := Result{Rule: first(x.RuleID, x.Rule.ID, about.ID), About: about.Short.Text}
 		o.Severity, o.Skip = x.severity(about)
 		o.InCode = o.Skip == Suppressed && slices.ContainsFunc(x.Suppressions, func(s suppression) bool { return s.holds() && s.Kind == "inSource" })
-		o.Message = first(x.Message.say(about.Messages, from.Messages), o.About, "The scanner gives no message.")
+		o.Message = first(x.Message.saying(done, about.Messages, from.Messages), o.About, "The scanner gives no message.")
 		if len(x.Locations) > 0 {
 			at := x.Locations[0].Physical
 			o.Files = r.files(at.File)
@@ -409,15 +409,14 @@ func (x result) severity(of rule) (severity, skip string) {
 	return severity, skip
 }
 
-var (
-	link        = regexp.MustCompile(`\[((?:[^\[\]\\]|\\.)*)\]\(\d+\)`)
-	placeholder = regexp.MustCompile(`\{\{|\}\}|\{\d+\}`)
-)
-
 // say is a message's text: its own, or the one its id names in the rule or
 // the tool, its {0} filled and a link to a place of the result, [text](1),
 // as its text.
-func (m message) say(in ...texts) string {
+func (m message) say(in ...texts) string { return m.saying(nil, in...) }
+
+// saying is say, with the texts done before that nothing fills: many
+// results of a rule have the same one.
+func (m message) saying(done map[string]string, in ...texts) string {
 	text := m.Text
 	for _, t := range in {
 		if text == "" && m.ID != "" {
@@ -426,28 +425,81 @@ func (m message) say(in ...texts) string {
 	}
 	text = clip(text, maxText)
 	if len(m.Arguments) > 0 {
-		var b strings.Builder
-		done := 0
-		for _, at := range placeholder.FindAllStringIndex(text, -1) {
-			p := text[at[0]:at[1]]
-			if p == "{{" || p == "}}" {
-				p = p[:1]
-			} else if n, err := strconv.Atoi(p[1 : len(p)-1]); err == nil && n < len(m.Arguments) {
-				p = m.Arguments[n]
-			}
-			b.WriteString(text[done:at[0]])
-			b.WriteString(clip(p, maxText-min(b.Len(), maxText)))
-			done = at[1]
-			if b.Len() >= maxText {
-				done = len(text) // full: a short text can ask for a long one many times
-				break
+		return strings.TrimSpace(unlink(fill(text, m.Arguments)))
+	}
+	out, ok := done[text]
+	if !ok {
+		if out = strings.TrimSpace(unlink(text)); done != nil {
+			done[text] = out
+		}
+	}
+	return out
+}
+
+// fill is a text with its {0}, {1}... filled, {{ and }} as one, no longer
+// than maxText. By hand, as unlink is: a file can have a long text for each
+// of many results, and a regular expression takes a millisecond for one.
+func fill(text string, args []string) string {
+	var b strings.Builder
+	for b.Len() < maxText {
+		i := strings.IndexAny(text, "{}")
+		if i < 0 {
+			break
+		}
+		b.WriteString(text[:i])
+		text = text[i:]
+		n := 1 // how much of the text is read
+		p := text[:1]
+		if strings.HasPrefix(text, "{{") || strings.HasPrefix(text, "}}") {
+			n = 2
+		} else if d := digits(text[1:]); text[0] == '{' && d > 0 && strings.HasPrefix(text[1+d:], "}") {
+			n = d + 2
+			if p = text[:n]; d < 10 {
+				if k, _ := strconv.Atoi(text[1 : 1+d]); k < len(args) {
+					p = args[k]
+				}
 			}
 		}
-		b.WriteString(text[done:])
-		text = clip(b.String(), maxText)
+		b.WriteString(clip(p, maxText-min(b.Len(), maxText))) // a short text can ask for a long one many times
+		text = text[n:]
 	}
-	return strings.TrimSpace(link.ReplaceAllString(text, "$1"))
+	if b.Len() < maxText {
+		b.WriteString(text)
+	}
+	return clip(b.String(), maxText)
 }
+
+// unlink is a text with each [text](1) as its text.
+func unlink(text string) string {
+	if !strings.Contains(text, "](") {
+		return text
+	}
+	var b strings.Builder
+	from, open := 0, -1 // what is written, and the last [ that can begin a link
+	for i := 0; i < len(text); i++ {
+		switch text[i] {
+		case '[':
+			open = i
+		case '\\':
+			if open >= 0 {
+				i++ // \] ends no link
+			}
+		case ']':
+			if d := digits(strings.TrimPrefix(text[i+1:], "(")); open >= 0 && d > 0 && text[i+1] == '(' && strings.HasPrefix(text[i+2+d:], ")") {
+				b.WriteString(text[from:open])
+				b.WriteString(text[open+1 : i])
+				i += d + 2
+				from = i + 1
+			}
+			open = -1
+		}
+	}
+	b.WriteString(text[from:])
+	return b.String()
+}
+
+// digits is how many digits a text begins with.
+func digits(s string) int { return len(s) - len(strings.TrimLeft(s, "0123456789")) }
 
 // clip is no more than n bytes of a text, whole characters.
 func clip(s string, n int) string {

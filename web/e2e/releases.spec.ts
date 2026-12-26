@@ -39,7 +39,16 @@ test('a release cut from the page, its page, its notes, a comment and a yank', a
     await expect(page.locator('.gb-env')).toHaveCount(2);
     await expect(page.getByText('No release tag yet.')).toBeVisible();
 
+    // the draft says which issues are open, and which merges name none
+    await page.route('**/api/releases/next*', async (route) => {
+      const res = await route.fetch();
+      const d = (await res.json()) as object;
+      await route.fulfill({ response: res, json: { ...d, issues: [{ number: '#12', title: 'Half done', kind: 'fix', merge: 'a', open: true }], nameless: [{ commit: '0123456789', subject: 'Merge x', title: 'A title' }],
+        unlabelled: [{ number: '#13', title: 'Plain', text: 'ask <b>first</b>', merge: '0123456789' }], reverted: [{ number: '#14', title: 'Undone', kind: '', merge: '0123456789' }], direct: 1 } });
+    });
     await page.getByRole('button', { name: 'Cut a release' }).click();
+    await expect(page.getByTestId('cut-gap')).toHaveText([/^\s*1 issue still open:\s*#12 Half done\s*$/, /^\s*1 merge names no issue, so the notes leave it out:\s*0123456 A title\s*$/,
+      /^\s*Breaking, but its issue has no `breaking` label, so the version does not count it:\s*0123456 #13 Plain: ask <b>first<\/b>\s*$/, /^\s*Reverted since, so not in the notes:\s*0123456 #14 Undone\s*$/, /^\s*1 commit made on the trunk without a merge \(a squash, say\) is not read: look at it, and add to the notes what they miss\.\s*$/]);
     const cut = page.locator('dialog[open]').getByRole('button', { name: /^Cut v/ });
     await expect(cut).toBeEnabled({ timeout: 10_000 });
     const tag = ((await cut.textContent()) ?? '').trim().replace(/^Cut /, '').split(' ')[0]!;
