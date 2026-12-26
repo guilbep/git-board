@@ -51,7 +51,8 @@ type Board struct {
 	folder   string // the clone's own, <common dir>/board: a Reader's datastore names another
 	readOnly bool   // a Reader's
 	limit    *code.Limit
-	work     workKept // what the Work page computed (work.go)
+	view     *view.View // a Reader's, which rests between two reads
+	work     workKept   // what the Work page computed (work.go)
 	// forges keeps the remotes and the forges found in them (forges.go)
 	forges forgeCache
 	came   kept[map[kernel.ID]cameFrom] // what the last sync brought in (camein.go)
@@ -167,6 +168,7 @@ func Open(ctx context.Context, dir string, o Options) (*Board, error) {
 	if b.folder, b.readOnly = mine, o.cache != ""; b.readOnly {
 		b.People.SetMe = refuseMe
 		b.limit = &code.Limit{Max: 256 << 20}
+		b.view, _ = v.(*view.View)
 	}
 	b.Issues.Left, b.Issues.CameIn, b.Issues.Sites = b.leftForges, b.cameIn, b.sites
 	b.Issues.StatusGate = b.statusGate // the cycle's gates, when it is on

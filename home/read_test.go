@@ -163,6 +163,7 @@ func hostile(t testing.TB, dir string, b *boardgen.Board, ran string) {
 	// an index in two files: reading it sets the time of the shared one
 	git(t, dir, "config", "core.splitIndex", "true")
 	git(t, dir, "update-index", "--split-index")
+	var config strings.Builder
 	for _, kv := range [][2]string{
 		{"core.fsmonitor", script}, {"core.sshCommand", script}, {"core.askPass", script}, {"core.pager", script},
 		{"core.hooksPath", filepath.Join(dir, ".git/hooks")},
@@ -172,9 +173,19 @@ func hostile(t testing.TB, dir string, b *boardgen.Board, ran string) {
 		{"trailer.agent.command", script}, {"merge.evil.driver", script + " driver %O %A %B"},
 		{"extensions.partialClone", "origin"}, {"core.repositoryFormatVersion", "1"}, {"protocol.ext.allow", "always"},
 		{"remote.origin.promisor", "true"}, {"remote.origin.url", "ext::" + script + " fetch"},
-	} {
-		git(t, dir, "config", kv[0], kv[1])
+	} { // as git writes them: a git for each would be slow
+		at := strings.LastIndex(kv[0], ".")
+		section, key := kv[0][:at], kv[0][at+1:]
+		if name, sub, ok := strings.Cut(section, "."); ok {
+			section = fmt.Sprintf("%s %q", name, sub)
+		}
+		fmt.Fprintf(&config, "[%s]\n\t%s = %q\n", section, key, kv[1])
 	}
+	was, err := os.ReadFile(filepath.Join(dir, ".git/config"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(dir, ".git/config"), string(was)+config.String())
 	// a branch that git would read as an option, to write a file
 	git(t, dir, "update-ref", fmt.Sprintf("refs/heads/--output=%s-x", b.Issues[1]), open)
 	for _, h := range []string{"post-index-change", "reference-transaction", "post-checkout", "pre-auto-gc", "fsmonitor-watchman"} {
@@ -265,22 +276,34 @@ func TestReadChangesNothing(t *testing.T) {
 			before := snapshot(t, clones)
 
 			cache := filepath.Join(top, "cache", "one")
-			for range 2 { // no view yet, then with one
-				r, err := app.OpenReader(ctx, dir, cache, "")
-				if err != nil {
-					t.Fatal(err)
-				}
-				if r.CycleOn() == c.cycleOff {
-					t.Fatalf("the cycle on: %v", r.CycleOn())
-				}
-				got := read(r.CycleOn(), func() (app.WorkGroups, error) { return r.Work(ctx) },
-					func() (any, error) { return r.Status(ctx, now) })
-				if err := r.Close(); err != nil {
-					t.Fatal(err)
-				}
-				if got != want && !c.hostile { // its branch is another commit, and its plan is gone
-					t.Errorf("read\n%s\nwant\n%s", got, want)
-				}
+			r, err := app.OpenReader(ctx, dir, cache, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if r.CycleOn() == c.cycleOff {
+				t.Fatalf("the cycle on: %v", r.CycleOn())
+			}
+			got := read(r.CycleOn(), func() (app.WorkGroups, error) { return r.Work(ctx) },
+				func() (any, error) { return r.Status(ctx, now) })
+			if err := r.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if got != want && !c.hostile { // its branch is another commit, and its plan is gone
+				t.Errorf("read\n%s\nwant\n%s", got, want)
+			}
+			// and all that home itself asks of it, the text index built and used
+			h, err := New(Options{Folder: clones, Cache: filepath.Join(top, "cache")})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := h.Look(ctx, nil); err != nil {
+				t.Fatal(err)
+			}
+			if found, err := h.Search(ctx, SearchReq{Filter: "a in:title,body,comments", Wait: true}); err != nil || found.Total == 0 || len(found.Missing) > 0 {
+				t.Errorf("search: %d issues, %v, %v", found.Total, found.Missing, err)
+			}
+			if th, err := h.Issue(ctx, "app#"+string(b.Issues[0])); err != nil || th.Title == "" {
+				t.Errorf("an issue: %q, %v", th.Title, err)
 			}
 			sameFiles(t, before, clones)
 			if left, _ := os.ReadDir(ran); len(left) > 0 {

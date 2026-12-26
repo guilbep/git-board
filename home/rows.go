@@ -42,8 +42,8 @@ type Options struct {
 	Panes func(context.Context) []string
 }
 
-// Home reads the repositories under a folder. It keeps their rows, not
-// their boards.
+// Home reads the repositories under a folder. It keeps their rows, and
+// their boards at rest: the issues' lists in memory, no file open.
 type Home struct {
 	// Before is the environment for a program that a person asks for, as it
 	// was before every git was told to only read (app.SealGit).
@@ -57,14 +57,41 @@ type Home struct {
 	mu     sync.Mutex
 	kept   map[string]keptRows // by common git directory
 	last   *look
-	stuck  map[string]bool // reads that have not ended, by common git directory
+	reads  map[string]reading // those that have not ended, by common git directory
 	pruned time.Time
+	slots  chan struct{} // one for each board at work
+}
+
+// reading is a read going on, or one that hangs.
+type reading struct {
+	since time.Time
+	done  chan struct{}
 }
 
 type keptRows struct {
-	mark string
-	more []string // markOf's
-	rows rows
+	mark      string
+	more      []string // markOf's
+	rows      rows
+	partly    bool              // it did not read, or a search read it, which needs no rows: a look reads it again
+	board     *resting          // nil without one
+	addresses map[string]string // the issues' full ones, by id
+}
+
+// resting is a repository's board, at rest but for who holds it.
+type resting struct {
+	mu sync.Mutex
+	r  *app.Reader // nil once a newer read took its place
+}
+
+func (b *resting) close() {
+	if b != nil {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		if b.r != nil {
+			b.r.Close()
+			b.r = nil
+		}
+	}
 }
 
 // Rows are what home shows: a page, or git board home ls.
@@ -146,7 +173,7 @@ func New(o Options) (*Home, error) {
 		}
 		o.Cache = filepath.Join(dir, "git-board", "home")
 	}
-	return &Home{Before: app.SealGit(), o: o, patience: patience, kept: map[string]keptRows{}, stuck: map[string]bool{},
+	return &Home{Before: app.SealGit(), o: o, patience: patience, kept: map[string]keptRows{}, reads: map[string]reading{}, slots: make(chan struct{}, atOnce),
 		finder: finder{readDir: os.ReadDir, levels: maxLevels, folders: maxFolders}}, nil
 }
 
@@ -182,28 +209,37 @@ func (h *Home) Look(ctx context.Context, found func()) (Rows, error) {
 		found()
 	}
 
-	next := make(chan int)
-	var wg sync.WaitGroup
-	for range min(atOnce, len(f.Repos)) {
-		wg.Go(func() {
-			for i := range next {
-				r := h.rowsOf(ctx, f.Repos[i], now)
-				h.mu.Lock()
-				l.all[i] = r
-				h.mu.Unlock()
-			}
-		})
-	}
-	for i := range f.Repos {
-		next <- i
-	}
-	close(next)
-	wg.Wait()
+	h.each(len(f.Repos), func(i int) {
+		r := h.rowsOf(ctx, f.Repos[i], now, true)
+		h.mu.Lock()
+		l.all[i] = r
+		h.mu.Unlock()
+	})
 	if err := ctx.Err(); err != nil {
 		return Rows{}, err
 	}
 	h.forget(f.Repos, now)
 	return h.Now(), nil
+}
+
+// each runs f for 0 to n-1, atOnce at a time for all who ask.
+func (h *Home) each(n int, f func(i int)) {
+	next := make(chan int)
+	var wg sync.WaitGroup
+	for range min(atOnce, n) {
+		wg.Go(func() {
+			for i := range next {
+				h.slots <- struct{}{}
+				f(i)
+				<-h.slots
+			}
+		})
+	}
+	for i := range n {
+		next <- i
+	}
+	close(next)
+	wg.Wait()
 }
 
 // look is what a look found, and the rows read so far, in the same order.
@@ -284,24 +320,42 @@ func (h *Home) cacheOf(common string) string {
 }
 
 // rowsOf are a repository's rows: the kept ones while nothing they were
-// read from moved.
-func (h *Home) rowsOf(ctx context.Context, r Repo, now time.Time) rows {
+// read from moved. Without look the board alone is asked for: rows may be
+// missing.
+func (h *Home) rowsOf(ctx context.Context, r Repo, now time.Time, look bool) rows {
 	out := rows{repo: Repository{Path: r.Path, State: Broken, Reason: r.Problem}}
 	if r.Problem != "" {
 		return out
 	}
 	day := now.Format(time.DateOnly) // an inbox looks some days back
-	h.mu.Lock()
-	had, ok := h.kept[r.Common]
-	stuck := h.stuck[r.Common]
-	h.mu.Unlock()
 	slow := "too slow: not read in " + h.patience.String()
-	if stuck { // a second read would wait beside the first
-		out.repo.Reason = slow
-		return out
-	}
-	if ok && had.rows.repo.Path == r.Path && had.mark == day+markOf(r, had.more) {
-		return had.rows
+	mine := reading{time.Now(), make(chan struct{})}
+	for {
+		h.mu.Lock()
+		had, ok := h.kept[r.Common]
+		other, reads := h.reads[r.Common]
+		h.mu.Unlock()
+		if reads { // a second read would wait beside the first
+			select {
+			case <-other.done:
+				continue
+			case <-ctx.Done():
+			case <-time.After(h.patience - time.Since(other.since)):
+			}
+			out.repo.Reason = slow
+			return out
+		}
+		if ok && !(look && had.partly) && had.rows.repo.Path == r.Path && had.mark == day+markOf(r, had.more) {
+			return had.rows
+		}
+		h.mu.Lock()
+		if _, reads = h.reads[r.Common]; !reads {
+			h.reads[r.Common] = mine
+		}
+		h.mu.Unlock()
+		if !reads {
+			break
+		}
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, h.patience)
@@ -311,9 +365,6 @@ func (h *Home) rowsOf(ctx context.Context, r Repo, now time.Time) rows {
 		err error
 	}
 	done := make(chan answer, 1)
-	h.mu.Lock()
-	h.stuck[r.Common] = true
-	h.mu.Unlock()
 	// on its own: a read of a file that never ends hears no cancel. It is
 	// left behind then, and the others go on.
 	go func() {
@@ -323,14 +374,23 @@ func (h *Home) rowsOf(ctx context.Context, r Repo, now time.Time) rows {
 					a = answer{err: fmt.Errorf("git-board broke on it: %v", p)}
 				}
 			}()
-			a.keptRows, a.err = h.read(ctx, r, now)
+			a.keptRows, a.err = h.read(ctx, r, now, look)
 			a.mark = day + a.mark
+			if a.err == nil {
+				a.err = ctx.Err() // too late: no one took its rows
+			}
 			return a
 		}()
 		h.mu.Lock()
-		delete(h.stuck, r.Common)
+		var old *resting
+		if a.err == nil {
+			old, h.kept[r.Common] = h.kept[r.Common].board, a.keptRows
+		}
+		delete(h.reads, r.Common)
 		h.mu.Unlock()
+		close(mine.done)
 		done <- a
+		old.close()
 	}()
 	var a answer
 	select {
@@ -340,9 +400,6 @@ func (h *Home) rowsOf(ctx context.Context, r Repo, now time.Time) rows {
 	}
 	switch err := a.err; {
 	case err == nil:
-		h.mu.Lock()
-		h.kept[r.Common] = a.keptRows
-		h.mu.Unlock()
 		return a.rows
 	case ctx.Err() != nil:
 		out.repo.Reason = slow
@@ -351,12 +408,19 @@ func (h *Home) rowsOf(ctx context.Context, r Repo, now time.Time) rows {
 	default:
 		out.repo.Reason = app.PlainLine(app.NoCredentials(err.Error()))
 	}
+	if a.mark != "" && ctx.Err() == nil {
+		h.mu.Lock()
+		old := h.kept[r.Common]
+		h.kept[r.Common] = keptRows{mark: a.mark, rows: out, partly: true}
+		h.mu.Unlock()
+		old.board.close()
+	}
 	return out
 }
 
-// read opens the board, computes its rows, and closes it.
-func (h *Home) read(ctx context.Context, r Repo, now time.Time) (keptRows, error) {
-	k := keptRows{rows: rows{repo: Repository{Path: r.Path, State: Read}}}
+// read opens the board, computes its rows, and puts it to rest.
+func (h *Home) read(ctx context.Context, r Repo, now time.Time, look bool) (k keptRows, err error) {
+	k = keptRows{rows: rows{repo: Repository{Path: r.Path, State: Read}}}
 	k.mark = markOf(r, nil) // before the read: what moves meanwhile is read again
 	if h.opened != nil {
 		h.opened()
@@ -370,7 +434,12 @@ func (h *Home) read(ctx context.Context, r Repo, now time.Time) (keptRows, error
 	if err != nil {
 		return k, err
 	}
-	defer b.Close()
+	k.board = &resting{r: b}
+	defer func() {
+		if b.Rest(); err != nil || ctx.Err() != nil { // no one waits for it
+			k.board.close()
+		}
+	}()
 	if k.more = b.Files(); len(k.more) > 0 {
 		k.mark = markOf(r, k.more)
 	}
@@ -378,13 +447,11 @@ func (h *Home) read(ctx context.Context, r Repo, now time.Time) (keptRows, error
 	if err != nil {
 		return k, err
 	}
-	addresses := b.Addresses(ctx, list)
-	name := func(is issues.Issue) string {
-		if a := addresses[is.ID]; a != "" {
-			return a
-		}
-		return label(r, is)
+	k.addresses = b.Addresses(ctx, list)
+	if k.partly = !look; k.partly {
+		return k, nil
 	}
+	name := func(is issues.Issue) string { return k.name(r, is) }
 	steps := map[string]*Step{}
 	repo := &k.rows.repo
 	for _, is := range list {
@@ -449,11 +516,13 @@ func (h *Home) read(ctx context.Context, r Repo, now time.Time) (keptRows, error
 		why(fmt.Sprintf("%d issues do not read", n))
 	}
 	if b.Anonymous() {
-		why("no one is you here: git board me <id> in it, or --me <login>")
+		why(nobody)
 	}
 	k.rows.work, err = checkouts(ctx, r, list, steps, name)
 	return k, err
 }
+
+const nobody = "no one is you here: git board me <id> in it, or --me <login>"
 
 // checkouts are the repository's worktrees, and its main checkout when its
 // branch names an issue.
@@ -485,6 +554,14 @@ func checkouts(ctx context.Context, r Repo, list []issues.Issue, steps map[strin
 }
 
 var isCommit = regexp.MustCompile(`^[0-9a-f]{40}$`)
+
+// name is what a person calls an issue: its full address, else a label.
+func (k keptRows) name(r Repo, is issues.Issue) string {
+	if a := k.addresses[is.ID]; a != "" {
+		return a
+	}
+	return label(r, is)
+}
 
 // label names an issue that has no full address: its repository's folder,
 // and its number or id. No address: nothing reads it back.
@@ -537,8 +614,9 @@ func (h *Home) forget(repos []Repo, now time.Time) {
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	for common := range h.kept {
+	for common, k := range h.kept {
 		if !here[common] {
+			go k.board.close() // who holds it may wait for h.mu
 			delete(h.kept, common)
 		}
 	}

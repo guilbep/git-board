@@ -5,7 +5,7 @@ import { errors } from './board.ts';
 
 const home = `http://127.0.0.1:${Number(process.env.E2E_PORT ?? '18421') + 11}/home/`;
 
-test('home lists what waits, shows a folder alone, and opens an issue on its board', async ({ page }) => {
+test('home lists what waits, shows a folder alone, searches, and opens an issue on its board', async ({ page }) => {
   const thrown = errors(page);
   await page.setViewportSize({ width: 390, height: 844 });
   // while it reads: a folder with none read has no total, one with some says
@@ -28,7 +28,17 @@ test('home lists what waits, shows a folder alone, and opens an issue on its boa
   await expect(row).toBeHidden();
   await page.getByRole('link', { name: 'All repositories' }).press('Enter');
 
-  await row.press('Enter');
+  // a search, and an issue read here: its text is data
+  await page.getByRole('searchbox').fill('is:open scale');
+  await page.getByRole('searchbox').press('Enter');
+  await expect(page.getByText('Not searched')).toBeVisible();
+  await page.getByRole('link', { name: /Draw the scale/ }).press('Enter');
+  await expect(page.getByRole('heading', { level: 1, name: 'Draw the scale' })).toBeFocused();
+  await expect(page.getByText('In metres.')).toBeVisible();
+  await expect(page.locator('.gb-md img')).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+  await page.getByRole('button', { name: 'Open its board' }).press('Enter');
   await page.waitForURL(/#\/issues\/[0-9a-f]{40}/);
   await expect(page.getByRole('heading', { name: /Draw the scale/ })).toBeVisible();
   expect(thrown).toEqual([]);

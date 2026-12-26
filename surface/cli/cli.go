@@ -61,6 +61,9 @@ func Main(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if code == exitNoMe {
 		fmt.Fprintln(stderr, "hint: git board me --new writes as you (git user.name and user.email); git board me --ls lists who is on the board, git board me <id> writes as one of them")
 	}
+	if e := (*issues.ElsewhereError)(nil); errors.As(err, &e) {
+		fmt.Fprintf(stderr, "hint: with a clone of it on this computer: git board home show %s --folder <the folder of your clones>\n", e.Address)
+	}
 	return code
 }
 

@@ -162,6 +162,34 @@ func (r *Reader) as(ctx context.Context, login string) error {
 // Close lets the board go.
 func (r *Reader) Close() error { return r.b.Close() }
 
+// Rest lets go of the view's file and of the gits that wait for the next
+// read: a Reader kept for later costs its lists in memory, and no handle.
+func (r *Reader) Rest() {
+	r.b.view.Rest()
+	_ = r.b.Kernel.Store().Close() // its idle gits; the store reads on
+}
+
+// Wake is Rest undone, for more than one read.
+func (r *Reader) Wake() { r.b.view.Wake() }
+
+// Search is the issues a filter matches, as ls answers it.
+func (r *Reader) Search(ctx context.Context, filter string, now time.Time) ([]issues.Issue, error) {
+	return r.b.Issues.List(ctx, issues.ListReq{Filter: filter, Me: r.me.Login, Today: now})
+}
+
+// Show is an issue with its history, by any name that show takes.
+func (r *Reader) Show(ctx context.Context, name string) (issues.Thread, error) {
+	return r.b.Issues.Show(issues.Reading(ctx), name)
+}
+
+// Has says that this repository answers to a place, host/path.
+func (r *Reader) Has(ctx context.Context, p issues.Place) bool {
+	return slices.ContainsFunc(r.b.Issues.Sites(ctx), func(s issues.Site) bool { return s.Same(p) })
+}
+
+// Schema is what the board's settings say of its fields.
+func (r *Reader) Schema() *issues.Schema { return r.b.Issues.Schema }
+
 // Anonymous says that no one reads: the clone has no board.me, and no
 // login was given.
 func (r *Reader) Anonymous() bool { return r.me == issues.InboxMe{} }

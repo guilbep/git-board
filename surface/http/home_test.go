@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -120,6 +121,40 @@ while :; do sleep 0.02; done`
 	open := func(repo, issue string) string {
 		data, _ := json.Marshal(openReq{repo, issue})
 		return string(data)
+	}
+	if _, err := h.Look(ctx, nil); err != nil { // all read
+		t.Fatal(err)
+	}
+	get := func(route, name, value string) (int, string) {
+		return do("GET", "/api/home/"+route+"?"+url.Values{name: {value}}.Encode(), "", nil)
+	}
+	for _, c := range []struct {
+		route, name, value string
+		status             int
+		has                string
+	}{
+		{"search", "filter", "repo:lab", 200, `"id":"` + issue},
+		{"search", "filter", "repo:runs", 200, `"total":0`},
+		{"search", "filter", "updated:soon", 400, `"field":"filter"`},
+		{"issue", "name", "lab/app#" + issue, 200, `"html":"`},
+		{"issue", "name", "lab/app#nope", 404, "not-found"},
+		{"issue", "name", "../src/lab/app#" + issue, 404, "not-found"},
+	} {
+		if status, body := get(c.route, c.name, c.value); status != c.status || !strings.Contains(body, c.has) {
+			t.Errorf("%s %s: %d, %s; want %d, %q", c.route, c.value, status, body, c.status, c.has)
+		}
+	}
+	// an issue's text asks nothing of any host, and leads nowhere in the page
+	for text, want := range map[string]string{
+		"![a map](https://x.example/a.png)": `<a href="https://x.example/a.png" target="_blank" rel="nofollow noopener noreferrer">Picture: a map</a>`,
+		"![](/api/home/open)":               "Picture: without a name",
+		`<img alt="<b>" src="//x.example">`: "Picture: without a name",
+		"[all](#/search/x) [up](../x)":      "<a>all</a> <a>up</a>",
+		"[good](https://x.example)":         `<a href="https://x.example" rel="nofollow noopener" target="_blank">good</a>`,
+	} {
+		if got := strings.TrimSpace(quiet(render(text, nil))); strings.TrimSuffix(strings.TrimPrefix(got, "<p>"), "</p>") != want {
+			t.Errorf("%s: %s, want %s", text, got, want)
+		}
 	}
 	for _, c := range []struct {
 		name, method, body string

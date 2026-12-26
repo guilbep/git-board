@@ -36,9 +36,38 @@ best on the page. Home also finds worktrees. It does not follow links, or
 look inside a repository for others, or in hidden folders and
 `node_modules`.
 
-## Opening an issue
+## Search
 
-A click opens the issue on its repository's own board. Home uses the board
+The box at the top searches every board under the folder, the last changed
+issue first. On a folder's page it searches that folder.
+
+```bash
+git board home search --folder ~/git "is:open assignee:@me"
+git board home search --folder ~/git "repo:lab-a export in:title,comments"
+```
+
+The words are those of [the filter of one board](configuration.md#filters), and each
+board reads them with its own fields. One word is home's own:
+`repo:lab-a/project` is one repository, and `repo:lab-a` all those of a
+folder. The end says which repositories were not searched.
+
+## Reading an issue
+
+A result opens the issue in home: its fields, text and comments, from the
+disk. Nothing can be changed there. A picture in a text is a link, so that
+reading asks no other host.
+
+```bash
+git board home show --folder ~/git github.com/lab-a/project#12
+```
+
+An issue that is on no forge has no address: write its repository in the
+folder, `#`, and its number or id, as `lab-a/notes#1f3c222`.
+
+## Opening a board
+
+A click on what waits, on what is at work, or on "Open its board" opens the
+issue on its repository's own board. Home uses the board
 that runs, or starts one, and stops the ones it started when it stops.
 
 **A board does more than home:** it may fetch from origin, and it writes in

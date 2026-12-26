@@ -34,7 +34,7 @@ summary: One page over all repositories of your folder, your GitHub organization
 - The walk is done again every 10 seconds while a page is visible, and on "Read again". A new clone then shows alone.
 
 ### 2. One home server, and boards opened for a moment
-- `git board home` is its own small server. It opens a board, computes its rows, closes it, and keeps the rows only. At most 8 boards are open at once, so memory and file handles do not grow with the folder. No idle timer is needed.
+- `git board home` is its own small server. It opens a board, computes its rows, and puts it to rest: its files closed, its list of issues kept in memory (changed with the search, 2026-12-26: a search that opens 200 boards again takes 2 s). At most 8 boards are at work at once, so file handles do not grow with the folder. No idle timer is needed.
 - **It does not serve the boards.** Many full boards in one server needs a repository in each route, event and cache. That is #1's work. The package here, `home/` (find, open, rows), is the part #1 reuses.
 - Opening an issue goes to that repository's own server (decision 7).
 
@@ -163,7 +163,8 @@ Counted, not measured: 30,000 issues with 60,000 comments on GitHub are about 1,
 ### 16. Reading an issue in home
 Search and news need a page for an issue that has no board to open. `#/issue/<address>` and `git board home show <address>` show the title, fields, text and comments, from the disk.
 - It is read-only. The buttons are "Open its board" (decision 7) and "Open on GitHub". A repository without a board has the second only.
-- Pictures from elsewhere are links, so that reading tells no other host.
+- Pictures are links, so that reading tells no other host.
+- An issue without an address is named by its repository in the tree and its number or id: `lab-a/notes#1f3c222`.
 - This is also where #256 looks for an address of another repository. Its answer "elsewhere" gets one more line: `git board home show <address>`.
 
 ### 17. What is new, and addressed to you
@@ -191,6 +192,7 @@ One box at the top of the page, and `git board home search "<filter>"`.
 - **Measured** with today's code, 300 boards with 30,000 issues, one process, 4 cores: **0.38 to 0.47 s** for each filter tried, with up to 28,000 answers. The full-text part alone takes 0.14 s. Building all the views took 2.6 s, and their text index 4.7 s more, so the refresh builds both before you search.
 - Target: 0.5 s for that size, and answers appear as they come. Searching never asks the network.
 - Newest first, 50 at a time, each with its address, title and state. The end says what is missing: "Not searched: lab-a/old (broken). The comments of 1,240 issues are not read yet."
+- **Measured** as built, 200 boards with 20,000 issues, a running home, 4 cores: 0.11 to 0.21 s. A `home search` in the terminal opens every board first: 1.4 s, and 9 s the first time, which builds the text indexes (on a busy machine).
 - A repository without a board has labels and no fields, so `status:ready` finds nothing there. The help says so.
 
 ### 19. Every surface

@@ -3,6 +3,7 @@ package httpapi
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -21,6 +22,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	xhtml "golang.org/x/net/html"
 
 	"github.com/guilbep/git-board/app"
 	"github.com/guilbep/git-board/home"
@@ -173,6 +176,8 @@ func (s *homeServer) handler() http.Handler {
 	mux := http.NewServeMux()
 	Route(mux, "GET /api/home", s.rows)
 	Route(mux, "POST /api/home/open", s.open)
+	Route(mux, "GET /api/home/search", s.search)
+	Route(mux, "GET /api/home/issue", s.issue)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, s.o.Log, &coded{code: "not-found", status: http.StatusNotFound, err: errNoRoute(r)})
 	})
@@ -237,6 +242,73 @@ func (s *homeServer) rows(ctx context.Context, r homeReq) (homeRes, error) {
 		return homeRes{}, err
 	}
 	return homeRes{Rows: s.o.Home.Now(), Reading: reading}, nil
+}
+
+type homeSearchReq struct {
+	Filter string `query:"filter"`
+	Offset int    `query:"offset"`
+	Limit  int    `query:"limit"` // 0: 50
+}
+
+// search asks the boards read so far: a page that sees some left asks
+// again.
+func (s *homeServer) search(ctx context.Context, r homeSearchReq) (home.Results, error) {
+	res, err := s.o.Home.Search(ctx, home.SearchReq{Filter: r.Filter, Offset: r.Offset, Limit: cmp.Or(max(r.Limit, 0), 50)})
+	return res, on("filter", err)
+}
+
+type homeIssueReq struct {
+	Name string `query:"name"` // home.Issue's
+}
+
+// issue is one issue to read. Its texts are another person's: no picture
+// in them is fetched, and no link of them leads into this page.
+func (s *homeServer) issue(ctx context.Context, r homeIssueReq) (home.Shown, error) {
+	th, err := s.o.Home.Issue(ctx, r.Name)
+	for i := range th.Events {
+		if e := &th.Events[i]; e.Body != "" {
+			e.HTML = quiet(render(e.Body, nil))
+		}
+	}
+	return th, err
+}
+
+// quiet is clean HTML that asks nothing of any host: a picture is a link to
+// it, and a link that is no whole address is its text.
+func quiet(clean string) string {
+	var out strings.Builder
+	z := xhtml.NewTokenizer(strings.NewReader(clean))
+	whole := func(raw string) bool {
+		u, err := url.Parse(raw)
+		return err == nil && u.Host != "" && (u.Scheme == "https" || u.Scheme == "http")
+	}
+	for {
+		switch z.Next() {
+		case xhtml.ErrorToken:
+			return out.String()
+		case xhtml.StartTagToken, xhtml.SelfClosingTagToken:
+			tok := z.Token()
+			at := map[string]string{}
+			for _, a := range tok.Attr {
+				at[a.Key] = a.Val
+			}
+			switch {
+			case tok.Data == "img":
+				name := xhtml.EscapeString("Picture: " + cmp.Or(at["alt"], "without a name"))
+				if !whole(at["src"]) {
+					out.WriteString(name)
+					continue
+				}
+				fmt.Fprintf(&out, `<a href="%s" target="_blank" rel="nofollow noopener noreferrer">%s</a>`, xhtml.EscapeString(at["src"]), name)
+				continue
+			case tok.Data == "a" && !whole(at["href"]) && !strings.HasPrefix(at["href"], "mailto:"):
+				tok.Attr = nil
+			}
+			out.WriteString(tok.String())
+		default:
+			out.Write(z.Raw())
+		}
+	}
 }
 
 type openReq struct {

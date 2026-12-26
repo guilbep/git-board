@@ -1,6 +1,7 @@
 // The home server's API (docs/rewrite/api.md, Home): the repositories of a
 // folder, read on this computer, and the board of one opened.
 import { get, send } from './http.ts';
+import type { Forge, IssueEvent, Person } from './types.ts';
 
 export interface HomeStep {
   number: number;
@@ -55,3 +56,42 @@ export const getHome = (again = false) => get<HomeRows>('/api/home', { query: { 
 
 // opening may take some seconds: no act of this page waits for it
 export const openBoard = (repository: string, issue = '') => send<{ url: string }>('POST', '/api/home/open', { body: { repository, issue }, background: true });
+
+export interface HomeHit {
+  repository: string;
+  id: string;
+  address: string; // a full one, else what a person calls it
+  title: string;
+  status: 'open' | 'closed';
+  updated: string;
+}
+
+export interface HomeResults {
+  issues: HomeHit[];
+  total: number;
+  missing: HomeRepository[]; // not searched, with the reason
+  no_board?: number;
+  left?: number; // not read yet: asked again
+}
+
+// one filter over every board, 50 answers at a time
+export const searchHome = (filter: string, offset: number, signal: AbortSignal) => get<HomeResults>('/api/home/search', { query: { filter, offset }, background: true, signal });
+
+export interface HomeIssue {
+  repository: string;
+  id: string;
+  address?: string;
+  number?: string;
+  shown_title: string;
+  status: 'open' | 'closed';
+  labels: string[];
+  forges?: Forge[];
+  author: Person;
+  created_at: string;
+  events: IssueEvent[] | null;
+}
+
+// how the API names an issue: its id in a repository of the list, as not
+// each issue has an address
+export const nameInHome = (x: { repository: string; id: string }) => `${x.repository}#${x.id}`;
+export const getHomeIssue = (name: string) => get<HomeIssue>('/api/home/issue', { query: { name }, background: true });

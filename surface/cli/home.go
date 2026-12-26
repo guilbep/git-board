@@ -5,8 +5,10 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
+	"unicode"
 
 	"github.com/spf13/cobra"
 
@@ -33,9 +35,10 @@ and no file of a repository is changed. A click on an issue opens that
 repository's own board, which may fetch from origin and writes in its
 .git/board. A board started so stops with home.
 
-It answers this computer only. A folder named ls is written ./ls.`,
+It answers this computer only. A folder named as a command of home, such as ls, is written ./ls.`,
 		Example: `  git board home ~/git
-  git board home ls ~/git`,
+  git board home ls ~/git
+  git board home search --folder ~/git "is:open export"`,
 		Args: cobra.MaximumNArgs(1),
 		ValidArgsFunction: func(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective) {
 			return nil, cobra.ShellCompDirectiveFilterDirs
@@ -88,7 +91,7 @@ It answers this computer only. A folder named ls is written ./ls.`,
 	cmd.Flags().BoolVar(&noOpen, "no-open", false, "say where the page is, without opening a browser")
 	cmd.Flags().StringVar(&logs.me, "me", "", homeMe)
 	logs.add(cmd)
-	cmd.AddCommand(newHomeLs())
+	cmd.AddCommand(newHomeLs(), newHomeSearch(), newHomeShow())
 	return cmd
 }
 
@@ -247,4 +250,116 @@ func clip(s string) string {
 		return string(r[:49]) + "…"
 	}
 	return s
+}
+
+// homeFolder adds the flags that name a home: its folder, and who you are.
+func homeFolder(cmd *cobra.Command) func() (*home.Home, error) {
+	var folder, me string
+	cmd.Flags().StringVar(&folder, "folder", ".", "the folder that holds the repositories")
+	cmd.Flags().StringVar(&me, "me", "", homeMe)
+	_ = cmd.MarkFlagDirname("folder")
+	return func() (*home.Home, error) { return homeOf([]string{folder}, me) }
+}
+
+func newHomeSearch() *cobra.Command {
+	var limit int
+	var js *jsonOut
+	var open func() (*home.Home, error)
+	cmd := &cobra.Command{
+		Use:   "search <filter>",
+		Short: "Find issues in all the repositories of a folder",
+		Long: `Prints the issues that a filter matches, in every board under the folder,
+the last changed first. The filter is the one of "git board ls", and each
+board reads it with its own fields. One word more: repo:lab-a/project is one
+repository, and repo:lab-a all those of a folder.
+
+It reads the disk alone. The end says which repositories were not searched.`,
+		Example: `  git board home search --folder ~/git "is:open assignee:@me"
+  git board home search "repo:lab-a export in:title,comments"`,
+		Args: cobra.MinimumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if limit < 0 {
+				return usageError{fmt.Errorf("--limit %d: a count, 0 for all", limit)}
+			}
+			h, err := open()
+			if err != nil {
+				return err
+			}
+			r, err := h.Search(cmd.Context(), home.SearchReq{Filter: strings.Join(args, " "), Limit: limit, Wait: true})
+			if err != nil {
+				return err
+			}
+			out := cmd.OutOrStdout()
+			if js.on() {
+				return js.write(out, r)
+			}
+			var rows [][]string
+			for _, x := range r.Issues {
+				rows = append(rows, []string{app.PlainLine(x.Address), app.PlainLine(clip(x.Title)), x.Status, x.Updated.Local().Format(time.DateOnly)})
+			}
+			writeColumns(out, rows)
+			if n := r.Total - len(r.Issues); n > 0 {
+				fmt.Fprintf(out, "%d more: --limit 0 prints all\n", n)
+			}
+			if r.Total == 0 {
+				fmt.Fprintln(out, "No issue matches.")
+			}
+			for _, m := range r.Missing {
+				fmt.Fprintf(cmd.ErrOrStderr(), "not searched: %s: %s\n", app.PlainLine(m.Path), app.PlainLine(m.Reason))
+			}
+			return nil
+		},
+	}
+	open = homeFolder(cmd)
+	cmd.Flags().IntVarP(&limit, "limit", "L", 50, "print at most this many issues, 0 for all")
+	js = addJSON(cmd, "print the answer as JSON", jsonFields(home.Results{}), true)
+	return cmd
+}
+
+func newHomeShow() *cobra.Command {
+	var js *jsonOut
+	var open func() (*home.Home, error)
+	cmd := &cobra.Command{
+		Use:   "show <address>",
+		Short: "Show an issue of any repository of a folder",
+		Long: `Shows an issue by its full address, from the disk, without opening its
+board: its fields, description and comments. An issue that is on no forge
+has no address: name its repository, # and its number or id.
+
+It marks nothing as read.`,
+		Example: `  git board home show --folder ~/git github.com/lab-a/project#12
+  git board home show "lab-a/notes#1f3c222"`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			h, err := open()
+			if err != nil {
+				return err
+			}
+			th, err := h.Issue(cmd.Context(), args[0])
+			if err != nil {
+				return err
+			}
+			if js.on() {
+				return js.write(cmd.OutOrStdout(), th)
+			}
+			var text strings.Builder
+			writeThread(&text, th.Thread, th.Schema, true)
+			_, err = io.WriteString(cmd.OutOrStdout(), plainText(text.String()))
+			return err
+		},
+	}
+	open = homeFolder(cmd)
+	js = addJSON(cmd, "print the issue as JSON, as show does", jsonFields(home.Shown{}), true)
+	return cmd
+}
+
+// plainText is a text of several lines without what moves a terminal's
+// cursor or turns the text around.
+func plainText(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r != '\n' && r != '\t' && unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) {
+			return -1
+		}
+		return r
+	}, s)
 }

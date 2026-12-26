@@ -59,6 +59,7 @@ An address of another repository opens nothing here (exit code 3):
 
 ```
 error: gitlab.epfl.ch/lab-a/project#12 is in another repository, not in this one
+hint: with a clone of it on this computer: git board home show gitlab.epfl.ch/lab-a/project#12 --folder <the folder of your clones>
 ```
 
 Merge requests and pull requests (`!12`, `/pull/12`) are not issues, and the
@@ -692,6 +693,15 @@ your account only, texts of the issues too. You can delete it at any time.
 A PostgreSQL board is listed, not read.
 
 The exit code is 0 when a repository is broken: its line says why.
+
+`home search "<filter>"` finds issues in all of them, and `home show
+<address>` prints one, both with `--folder <the folder>`, default here
+([Home](home.md)):
+
+```bash
+git board home search --folder ~/git "is:open repo:lab-a export"
+git board home show --folder ~/git github.com/lab-a/project#12
+```
 
 ## The board as it was
 

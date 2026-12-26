@@ -289,7 +289,7 @@ async function set() {
   const maps = join(clones, 'github.com/lab-a/maps');
   repo(maps, 'git@github.com:lab-a/maps.git', '[fields.status]\nsingle = true\noptions = ["todo", "done"]\n[experimental]\nfeatures = ["cycle"]\n', { 'user.name': 'E2E', 'user.email': 'e2e@example.com' });
   run(bin, ['me', '--new'], maps);
-  run(bin, ['new', 'Draw the scale'], maps);
+  run(bin, ['new', 'Draw the scale', '-b', 'In metres. ![a map](https://pictures.example/map.png)'], maps);
   mkdirSync(join(clones, 'gitlab.example.org/lab-b/old/.git'), { recursive: true });
   // the new board (start.spec.ts): a repository with no file, no origin,
   // no identity and no issue, as on a first run

@@ -1011,7 +1011,7 @@ switch (M7).
 ## Home
 
 `git board home <folder>` is a server of its own (`surface/http/home.go`,
-[the guide](../guide/home.md)), not a board's: it has two routes, no events
+[the guide](../guide/home.md)), not a board's: it has a few routes, no events
 and no cache in the browser. Its page is `/home/`, as `/` may be a board's
 on the same port. It listens on loopback addresses alone, and refuses a
 request that a proxy forwards.
@@ -1020,8 +1020,12 @@ request that a proxy forwards.
 |---|---|---|
 | `GET /api/home` | `again=1`: read now, however recent the rows | `{folder, waits, work, repositories, left, cut, reading}`, the rows as `home ls --json` |
 | `POST /api/home/open` | `{repository, issue}`: a `path` of the list, and an issue's whole id or `""` | `{url}`: the board that runs for it, else one started here |
+| `GET /api/home/search` | `filter` (ls's grammar, and `repo:<folder>`), `offset`, `limit` (50) | `{issues, total, missing, no_board, left}`: the last changed first; `missing` are the repositories not searched, each with its `reason` |
+| `GET /api/home/issue` | `name`: a full address, or `<path>#<number or id>` | the thread, as `show --json`, with its `repository`. In the `html` of its texts a picture is a link, and a link is a whole address |
 
-- `GET` waits for the list of repositories alone. It answers the rows known
+- `search` asks the boards that were read once, and counts the others in
+  `left`: the page asks again until none is left.
+- `GET /api/home` waits for the list of repositories alone. It answers the rows known
   so far while the rest is read: `reading` is true, and `left` counts the
   repositories in the state `reading`. Rows older than 10 seconds are read
   again.
