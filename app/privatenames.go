@@ -121,8 +121,12 @@ func (r *nameRule) places(key, text string) []namedPlace {
 		short := p.Host == ""
 		if short {
 			p.Host = host
-			if !gitlab { // no groups there
-				p.Path = githubPath.FindString(p.Path)
+			if !gitlab { // no groups there, but a project of ours in one on GitLab
+				if whole := r.elsewhere(host, p.Path); whole != "" {
+					p.Path = whole
+				} else {
+					p.Path = githubPath.FindString(p.Path)
+				}
 			}
 		}
 		if p.Path != "" {
@@ -173,6 +177,19 @@ func (r *nameRule) owners() map[string][]string {
 	}
 	r.owned = owned
 	return owned
+}
+
+// elsewhere is path from the owner in it that is ours on other hosts than
+// host alone, "" without one: lab-a/sub/board, whose last two parts would
+// hide lab-a.
+func (r *nameRule) elsewhere(host, path string) string {
+	parts := strings.Split(path, "/")
+	for i := 0; i < len(parts)-2; i++ { // the last two are what stays anyway
+		if hosts := r.owners()[strings.ToLower(parts[i])]; len(hosts) > 0 && !slices.Contains(hosts, strings.ToLower(host)) {
+			return strings.Join(parts[i:], "/")
+		}
+	}
+	return ""
 }
 
 // who is who may read a project that a text names: reads, and notThere for
