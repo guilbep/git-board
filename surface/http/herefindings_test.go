@@ -194,7 +194,10 @@ func TestAForwardedRequestIsFromElsewhere(t *testing.T) {
 // or run's summary, no log at its most verbose, no event, no write to the
 // forge. A plain comment's word is found where it should be.
 func TestNoFindingLeavesTheServer(t *testing.T) {
-	// in make ci too, short or not: what it guards can't be taken back
+	// TestFindingsOfThisClone is the quick one, in make ci
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	const secret, plain = "zqsecretqz", "zqplainqz"
 	old, f, ids := sendingAPI(t)
 	f.SetVisibility(forge.Public)

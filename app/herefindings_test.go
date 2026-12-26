@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 	"github.com/guilbep/git-board/domain/issues"
 	"github.com/guilbep/git-board/domain/issues/issuesync"
 	"github.com/guilbep/git-board/forge"
+	"github.com/guilbep/git-board/forge/fake"
 	"github.com/guilbep/git-board/kernel"
 )
 
@@ -441,5 +443,35 @@ func TestAnUnreadableFolderOnTheWorkPage(t *testing.T) {
 	}
 	if g, err := b.Work(Elsewhere(ctx), "", true); err != nil || g.Problem != "" || g.Needs[0].Problem != "" {
 		t.Errorf("from another machine: %+v, %v", g, err)
+	}
+}
+
+// A finding that is only in this clone is on no forge that a sync writes,
+// though nobody was asked, and in no git object that a push takes. What a
+// comment beside it says is in both, so the test can see there.
+func TestAFindingHereStaysHere(t *testing.T) {
+	t.Parallel()
+	const secret, plain = "zqsecretqz", "zqplainqz"
+	dir, b, id, _ := secured(t)
+	i := importing{t, b, id}
+	if v := i.act(CycleAct{Action: "import-findings", Scan: scanOf(t, secret, hit{rule: secret, level: "error", uri: "a.go", line: 2, text: secret})}); v.KeptHere == nil || v.Import.New != 1 {
+		t.Fatalf("not kept here: %+v", v.Import)
+	}
+	if _, _, err := b.Issues.Comment(t.Context(), id, plain); err != nil {
+		t.Fatal(err)
+	}
+	f := fake.New("example.com/p")
+	f.SetVisibility(forge.Public)
+	syncRun(t, b, ForgeRun{Forges: []NamedForge{{Name: "p", Kind: "github", Project: "o/r", Forge: f}}, AllowCreate: true})
+	for place, has := range map[string]string{
+		"the forge":   onForge(f),
+		"git objects": gitT(t, dir, "for-each-ref") + gitT(t, dir, "cat-file", "--batch-all-objects", "--unordered", "--batch"),
+	} {
+		if strings.Contains(has, secret) || !strings.Contains(has, plain) {
+			t.Errorf("%s: the finding is there (%t), or the comment is not", place, strings.Contains(has, secret))
+		}
+	}
+	if s := fmt.Sprint(entriesOf(t, b.hereFindings(), id)); !strings.Contains(s, secret) {
+		t.Error("the clone lost it")
 	}
 }

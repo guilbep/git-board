@@ -107,7 +107,10 @@ func findingAt(t testing.TB, v CycleView, path string, line int) cycle.Finding {
 // an agent's fix and a person's; the merge waits for the person, before
 // the entries are published and after.
 func TestImportFindings(t *testing.T) {
-	// over 0.5 s, and in make ci too, short or not: it guards the merge
+	// TestAScanHoldsTheMerge is the quick one, in make ci
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	t.Parallel()
 	ctx := t.Context()
 	dir, b, id, first := secured(t)
@@ -223,6 +226,22 @@ func TestImportFindings(t *testing.T) {
 	// accepted one, the other this
 	i.says(i.act(CycleAct{Action: "import-findings", Scan: scanOf(t, "Semgrep", shell, shell, pkg)}), "No new finding, 3 already known.", listed[1])
 	left("")
+}
+
+// A high finding of a scan holds the merge, and still does when an agent
+// marks it fixed and the scan reports it again.
+func TestAScanHoldsTheMerge(t *testing.T) {
+	t.Parallel()
+	_, b, id, _ := secured(t)
+	i := importing{t, b, id}
+	scan := CycleAct{Action: "import-findings", Scan: scanOf(t, "Semgrep", hit{rule: "go/shell", level: "error", uri: "a.go", line: 2, text: "The name goes to the shell."})}
+	v := i.act(scan)
+	if v.SecurityLeft != "1 high security finding is open" {
+		t.Errorf("the merge waits for %q", v.SecurityLeft)
+	}
+	i.act(CycleAct{Action: "settle-finding", Comment: findingAt(t, v, "a.go", 2).ID, State: "fixed", Agent: "coder"})
+	i.act(scan)
+	i.refused(CycleAct{Action: "merge"}, "an agent marked 1 high security finding fixed, and a scan still reports it: a person confirms")
 }
 
 // What an import refuses writes nothing, and says it without the file's

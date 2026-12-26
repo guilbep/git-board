@@ -22,7 +22,10 @@ import (
 // written beside them, is found in each place looked at, so that a place
 // the test can't read fails it.
 func TestNoFindingLeavesTheClone(t *testing.T) {
-	// in make ci too, short or not: what it guards can't be taken back
+	// app.TestAFindingHereStaysHere is the quick one, in make ci
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	const secret, plain = "zqsecretqz", "zqplainqz"
 	p := projectfake.New("o", 1)
 	p.AddField(projectfake.Field{ID: "F-status", Name: "Status", DataType: "SINGLE_SELECT", Choices: []projectfake.Choice{
