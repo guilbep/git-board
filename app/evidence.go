@@ -2,9 +2,11 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 
@@ -155,7 +157,7 @@ func (b *Board) solo(ctx context.Context) bool {
 // Code is the repository's code, beside its board.
 func (b *Board) Code() code.Repo {
 	if b.readOnly {
-		return code.Repo{Dir: b.Dir, Scratch: b.Kernel.Store().Folder()}
+		return code.Repo{Dir: b.Dir, Scratch: b.Kernel.Store().Folder(), Limit: b.limit}
 	}
 	return code.Repo{Dir: b.Dir}
 }
@@ -167,7 +169,14 @@ type repo struct {
 }
 
 func (g repo) ChangedFiles(base, ref string) ([]string, error) {
-	return g.r.ChangedFiles(g.ctx, base, ref)
+	files, err := g.r.ChangedFiles(g.ctx, base, ref)
+	// a branch that shares no commit with the base, as in a shallow clone:
+	// a list to read shows the issue without its files. Where a person acts
+	// on the answer, it stays an error.
+	if ee := (*exec.ExitError)(nil); g.r.Scratch != "" && g.ctx.Err() == nil && errors.As(err, &ee) {
+		return nil, nil
+	}
+	return files, err
 }
 func (g repo) FirstCommitAdding(base, ref, path string) string {
 	return g.r.FirstCommitAdding(g.ctx, base, ref, path)

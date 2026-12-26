@@ -124,13 +124,29 @@ func TestRows(t *testing.T) {
 	})
 	git(t, at("cycle"), "worktree", "add", "-q", "-b", "fix/gb-12-save", at("cycle-fix"))
 	git(t, at("cycle-fix"), "commit", "-q", "--allow-empty", "-m", "half\n\nAgent: coder (some-model)")
-	git(t, at("cycle"), "worktree", "add", "-q", "--detach", at("cycle/look")) // inside the clone
+	git(t, at("cycle"), "worktree", "add", "-q", "--detach", at("cycle/look"))       // inside the clone
+	if err := os.Rename(at("cycle/.git/refs"), at("cycle/.git/moved")); err != nil { // refs may be a link
+		t.Fatal(err)
+	}
+	if err := os.Symlink("moved", at("cycle/.git/refs")); err != nil {
+		t.Fatal(err)
+	}
 	board(t, at("off"), statusField, func(b *app.Board) {
 		issue(t, b, "Same number", "assignee=ana")
 		numbered(b)
 		issue(t, b, "Not yours")
 	})
-	board(t, at("nobody"), cycleOn, func(b *app.Board) { issue(t, b, "Whose?") })
+	var whose string
+	board(t, at("nobody"), cycleOn, func(b *app.Board) { whose = issue(t, b, "Whose?") })
+	// a branch of its issue that shares no commit with main, as in a shallow clone
+	git(t, at("nobody"), "worktree", "add", "-q", "--orphan", "-b", "fix/"+whose+"/1-orphan", at("orphan"))
+	alone := exec.Command("git", "-C", at("orphan"), "commit", "-q", "--allow-empty", "-m", "alone")
+	alone.Env = append(os.Environ(), "GIT_COMMITTER_DATE=2020-01-01T00:00:00Z") // the last at work
+	if out, err := alone.CombinedOutput(); err != nil {
+		t.Fatalf("%v, %s", err, out)
+	}
+	// an issue that does not read
+	git(t, at("nobody"), "update-ref", "refs/board/issue/"+strings.Repeat("a", 40), "HEAD")
 	git(t, at("nobody"), "config", "--unset", "board.me")
 	if _, err := boardgen.Git(ctx, at("old"), boardgen.Options{Issues: 4, People: 2, Seed: 1}); err != nil { // of 2023: before all others
 		t.Fatal(err)
@@ -174,7 +190,7 @@ func TestRows(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return strings.ReplaceAll(ids.ReplaceAllString(text(r), " <id> |"), r.Folder, "<root>")
+		return strings.NewReplacer(r.Folder, "<root>", whose, "<whose>").Replace(ids.ReplaceAllString(text(r), " <id> |"))
 	}
 	got := look()
 	const nobody = "no one is you here: git board me <id> in it, or --me <login>"
@@ -185,11 +201,12 @@ waits old | old <id> | broken page cache double | 7/7 | sign off qa | yours fals
 waits nobody | nobody <id> | Whose? | 1/7 | add acceptance criteria | yours false
 work cycle | cycle-fix | fix/gb-12-save | github.com/o/cycle#GB-12 | 4/7 | coder | half | terminal false
 work cycle | cycle/look |  |  | - |  | start | terminal true
+work nobody | orphan | fix/<whose>/1-orphan | nobody <id> | 1/7 |  | alone | terminal false
 repo bad | broken | 0 open, 0, 0 | parsing <root>/bad/.git-board.toml: toml: line 2: expected '.' or ']' to end table name, but got '\n' instead
 repo bare | no-board | 0 open, 0, 0 | no board here yet: open it to look on origin
 repo cycle | read | 1 open, 1, 0 | 
 repo forge | not-read | 0 open, 0, 0 | its board is not on this disk: it is on its forge, and was never read here. Open it to read it
-repo nobody | read | 1 open, 0, 1 | ` + nobody + `
+repo nobody | read | 1 open, 0, 1 | 1 issue does not read; ` + nobody + `
 repo notes | read | 0 open, 0, 0 | 
 repo off | read | 2 open, 1, 0 | 
 repo old | read | 3 open, 1, 1 | 
@@ -213,6 +230,7 @@ repo pipe | broken | 0 open, 0, 0 | .git-board.toml is no plain file, or is too 
 		{"a branch left", func() { git(t, at("cycle-fix"), "switch", "-q", "--detach") }},
 		{"the settings", func() { write(t, at("off/.git-board.toml"), cycleOn) }},
 		{"the clone's config", func() { git(t, at("off"), "config", "board.experimental", "none") }},
+		{"a worktree's own config", func() { write(t, at("off/.git/config.worktree"), "[board]\n") }},
 		{"an inbox", func() { write(t, at("off/.git/board/git-board/inbox/x.json"), "{}") }},
 		{"a security finding", func() { write(t, at("off/.git/board/security/x.json"), "[]") }},
 		{"a Markdown pack", func() { write(t, at("notes/board/.board/issue/x.jsonl"), "") }},
@@ -230,7 +248,7 @@ repo pipe | broken | 0 open, 0, 0 | .git-board.toml is no plain file, or is too 
 		t.Error("without board.me the rows are the same")
 	}
 	h.o.Me, h.kept = "dev0", map[string]keptRows{}
-	if after, want := look(), strings.Replace(before, nobody, "", 1); after != want {
+	if after, want := look(), strings.Replace(before, "; "+nobody, "", 1); after != want {
 		t.Errorf("with --me dev0:\n%s\nwant\n%s", after, want)
 	}
 }
@@ -246,6 +264,8 @@ func TestSlowAndForgotten(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	opened := 0
+	h.opened = func() { opened++ }
 	h.patience = 20 * time.Millisecond // a read by git-board itself, that would wait for ever
 	old, recent, other := strings.Repeat("a", 64), strings.Repeat("b", 64), "notes"
 	for name, days := range map[string]int{old: 31, recent: 29, other: 400} {
@@ -257,6 +277,10 @@ func TestSlowAndForgotten(t *testing.T) {
 	r, err := h.Look(t.Context(), nil)
 	if want := "repo slow | broken | 0 open, 0, 0 | too slow: not read in 20ms"; err != nil || text(r) != want {
 		t.Errorf("%v, %s, want %s", err, text(r), want)
+	}
+	// that read still waits: no second one beside it
+	if again, err := h.Look(t.Context(), nil); err != nil || text(again) != text(r) || opened != 1 {
+		t.Errorf("a look again: %v, %s, %d opened, want 1", err, text(again), opened)
 	}
 	for name, want := range map[string]bool{old: false, recent: true, other: true} {
 		if _, err := os.Stat(filepath.Join(cache, name)); (err == nil) != want {

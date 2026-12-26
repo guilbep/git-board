@@ -19,11 +19,12 @@ type entry struct{ mode, oid string }
 // changesInRead tells whether merging branch into base would change no
 // file of base: each file branch changed since they parted is, in base, as
 // the branch has it, or merges to what base has.
-// ponytail: a file renamed in the base after the branch was merged counts
-// as not merged, where merge-tree follows it; read the renames if that
+// A file that the branch renamed is followed.
+// ponytail: one that the base renamed after the branch was merged counts as
+// not merged, where merge-tree follows it; read the base's renames if that
 // shows in a real repository.
 func (r Repo) changesInRead(ctx context.Context, base, branch string) bool {
-	changed, err := r.git(ctx, "diff-tree", "-r", "-z", "--raw", "--no-renames", "--merge-base", base, branch)
+	changed, err := r.git(ctx, "diff-tree", "-r", "-z", "--raw", "-M", "--merge-base", base, branch)
 	if err != nil {
 		return false // no common commit, or several
 	}
@@ -47,11 +48,17 @@ func (r Repo) changesInRead(ctx context.Context, base, branch string) bool {
 	type merge struct{ ours, old, theirs string }
 	var merges []merge
 	var oids []string
-	f := strings.Split(strings.TrimSuffix(string(changed), "\x00"), "\x00") // ":<old mode> <new mode> <old id> <new id> <letter>", then the path
+	f := strings.Split(strings.TrimSuffix(string(changed), "\x00"), "\x00") // ":<old mode> <new mode> <old id> <new id> <letter>", then the path, and a renamed one's new path
 	for i := 0; i+1 < len(f); i += 2 {
 		h := strings.Fields(strings.TrimPrefix(f[i], ":"))
 		if len(h) != 5 {
 			return false
+		}
+		if strings.HasPrefix(h[4], "R") {
+			if _, there := files[f[i+1]]; there || i+2 >= len(f) { // the old name is in the base
+				return false
+			}
+			i++
 		}
 		there := func(mode, oid string) entry {
 			if strings.Trim(mode, "0") == "" {

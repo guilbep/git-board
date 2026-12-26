@@ -19,8 +19,9 @@ folder, it opens that one.
 - **At work**: each worktree, and each checkout on an issue's branch, with
   its last commit and the agent named in it. "Terminal open" says that a tmux
   pane is in that folder. It does not say that an agent works.
-- **Repositories**, by folder, with their counts. One that can't be read
-  says why.
+- **Repositories**, by folder, a line each: where something waits first. Those
+  with nothing open, or without a board, are behind one line. One that can't
+  be read says why.
 
 A folder is the same page with fewer rows, and has its own address:
 `/home/#/gitlab.epfl.ch/lab-a`. The links above its title go back up.
@@ -62,4 +63,6 @@ the repository's `.git/board`. Home alone does neither.
 | "No one is you here" | Run `git board me <id>` in that repository, or start home with `--me <login>` |
 | "Can't be read", with a reason | Run `git status` in that repository |
 | A PostgreSQL board is not read | Open its repository: home reads boards kept on this computer |
+| "Too slow" or "too large" | Home gives a repository 30 seconds, and 256 MB for one answer of git. Open that repository alone |
+| A merged branch still asks for work | The base renamed a file after the branch was squashed. Delete the branch |
 | A repository is not there | It must be under the folder you gave |

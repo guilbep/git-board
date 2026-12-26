@@ -37,6 +37,38 @@ type Repo struct {
 	// written in it, and no merge driver its config names runs. Files that
 	// git must have to answer go in a folder made in Scratch, then removed.
 	Scratch string
+	// Limit, when set, bounds what one git may answer.
+	Limit *Limit
+}
+
+// Limit is the most bytes that one git may answer. A small repository can
+// name a tree of trees that lists without an end: once a git went over, no
+// other starts, and Over says so.
+type Limit struct {
+	Max  int
+	over atomic.Bool
+}
+
+// Over is the error of a repository whose answers went over the limit.
+func (l *Limit) Over() error {
+	if l != nil && l.over.Load() {
+		return fmt.Errorf("too large: git answers more than %d MB", l.Max>>20)
+	}
+	return nil
+}
+
+// answer keeps what git writes, up to the limit.
+type answer struct {
+	text  bytes.Buffer // not embedded: its ReadFrom would read past the limit
+	limit *Limit
+}
+
+func (a *answer) Write(p []byte) (int, error) {
+	if a.limit != nil && a.text.Len()+len(p) > a.limit.Max {
+		a.limit.over.Store(true)
+		return 0, a.limit.Over() // git's next write ends it
+	}
+	return a.text.Write(p)
 }
 
 // errReadOnly is a write to a Repo with a Scratch.
@@ -459,9 +491,26 @@ func (r Repo) gitIn(ctx context.Context, in io.Reader, args ...string) (_ []byte
 	if n, _ := ctx.Value(countingKey{}).(*atomic.Int64); n != nil {
 		n.Add(1)
 	}
+	if err := r.Limit.Over(); err != nil {
+		return nil, err
+	}
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", r.Dir}, args...)...)
-	cmd.Stdin = in
-	return cmd.Output()
+	if r.Scratch != "" { // to read a split index sets the time of its shared file
+		cmd.Env = append(os.Environ(), "GIT_INDEX_FILE="+filepath.Join(r.Scratch, "no-index"))
+	}
+	out, stderr := answer{limit: r.Limit}, answer{}
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = in, &out, &stderr
+	err = cmd.Run()
+	if over := r.Limit.Over(); over != nil {
+		return nil, over
+	}
+	if ee := (*exec.ExitError)(nil); errors.As(err, &ee) {
+		ee.Stderr = stderr.text.Bytes() // as Output does
+		if why := strings.TrimSpace(stderr.text.String()); why != "" {
+			err = fmt.Errorf("%w: %s", err, why)
+		}
+	}
+	return out.text.Bytes(), err
 }
 
 type countingKey struct{}

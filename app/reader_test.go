@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/guilbep/git-board/domain/issues"
@@ -40,6 +41,17 @@ func TestReaderRefusesWrites(t *testing.T) {
 	}
 	if err := b.Code().CreateBranch(ctx, "x", "HEAD"); err == nil {
 		t.Error("a branch made")
+	}
+	if _, err := gitRun(ctx, dir, "config", "remote.origin.partialCloneFilter", "blob:none"); err != nil || !settings(ctx, dir, false).partial {
+		t.Errorf("a partial clone is not known by its filter, %v", err)
+	}
+	// a git that answers more than a read should hold is an error, not a page
+	if _, err := gitRun(ctx, dir, "-c", "user.name=x", "-c", "user.email=x@example.com", "commit", "-q", "--allow-empty", "-m", "x"); err != nil {
+		t.Fatal(err)
+	}
+	b.limit.Max = 10
+	if _, err := (&Reader{b: b}).Work(ctx); err == nil || !strings.Contains(err.Error(), "too large") {
+		t.Errorf("a git that answers too much: %v", err)
 	}
 	if _, err := OpenReader(ctx, dir, t.TempDir(), ""); err == nil {
 		t.Error("a Reader in a process whose git was not told to write nothing")

@@ -181,7 +181,8 @@ func clone(common string, places []place, path func(string) string) Repo {
 		if err != nil {
 			continue // its folder is gone: git worktree prune's
 		}
-		if _, err := os.Stat(filepath.Join(dir, ".git")); err != nil {
+		// a copied clone still names the first one's worktrees
+		if back, err := gitDirOf(dir); err != nil || back != admin {
 			continue
 		}
 		r.Worktrees = append(r.Worktrees, Worktree{Dir: dir}.at(admin))

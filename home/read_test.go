@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -18,6 +19,18 @@ import (
 	"github.com/guilbep/git-board/app"
 	"github.com/guilbep/git-board/tools/boardgen"
 )
+
+// changed is when git, or anyone, last touched the file, its times too:
+// they can be set back, this can't. The field's name is the system's.
+func changed(st fs.FileInfo) string {
+	sys := reflect.Indirect(reflect.ValueOf(st.Sys()))
+	for _, name := range []string{"Ctim", "Ctimespec"} {
+		if f := sys.FieldByName(name); f.IsValid() {
+			return fmt.Sprint(f.Interface())
+		}
+	}
+	return ""
+}
 
 // snapshot is every file under dir: its kind and rights, size, time and
 // content.
@@ -32,7 +45,7 @@ func snapshot(t testing.TB, dir string) map[string]string {
 		if err != nil {
 			return err
 		}
-		s := fmt.Sprintf("%s %d %d", st.Mode(), st.Size(), st.ModTime().UnixNano())
+		s := fmt.Sprintf("%s %d %d %s", st.Mode(), st.Size(), st.ModTime().UnixNano(), changed(st))
 		if st.Mode().IsRegular() {
 			data, err := os.ReadFile(p)
 			if err != nil {
@@ -147,18 +160,23 @@ func hostile(t testing.TB, dir string, b *boardgen.Board, ran string) {
 	if err := os.Remove(filepath.Join(dir, ".git/objects", plan[:2], plan[2:])); err != nil {
 		t.Fatal(err)
 	}
+	// an index in two files: reading it sets the time of the shared one
+	git(t, dir, "config", "core.splitIndex", "true")
+	git(t, dir, "update-index", "--split-index")
 	for _, kv := range [][2]string{
 		{"core.fsmonitor", script}, {"core.sshCommand", script}, {"core.askPass", script}, {"core.pager", script},
 		{"core.hooksPath", filepath.Join(dir, ".git/hooks")},
 		{"credential.helper", "!" + script}, {"gpg.program", script}, {"log.showSignature", "true"},
 		{"diff.external", script}, {"diff.evil.command", script}, {"diff.evil.textconv", script},
 		{"filter.evil.clean", script}, {"filter.evil.smudge", script}, {"merge.renormalize", "true"},
-		{"trailer.agent.command", script},
+		{"trailer.agent.command", script}, {"merge.evil.driver", script + " driver %O %A %B"},
 		{"extensions.partialClone", "origin"}, {"core.repositoryFormatVersion", "1"}, {"protocol.ext.allow", "always"},
 		{"remote.origin.promisor", "true"}, {"remote.origin.url", "ext::" + script + " fetch"},
 	} {
 		git(t, dir, "config", kv[0], kv[1])
 	}
+	// a branch that git would read as an option, to write a file
+	git(t, dir, "update-ref", fmt.Sprintf("refs/heads/--output=%s-x", b.Issues[1]), open)
 	for _, h := range []string{"post-index-change", "reference-transaction", "post-checkout", "pre-auto-gc", "fsmonitor-watchman"} {
 		if err := os.Symlink(script, filepath.Join(dir, ".git/hooks", h)); err != nil && !errors.Is(err, fs.ErrExist) {
 			t.Fatal(err)
@@ -173,7 +191,7 @@ func TestReadChangesNothing(t *testing.T) {
 	app.SealGit()
 	for _, c := range []struct {
 		name, datastore string
-		hostile, driver bool
+		hostile         bool
 		cycleOff        bool
 	}{
 		{name: "git"},
@@ -181,7 +199,6 @@ func TestReadChangesNothing(t *testing.T) {
 		{name: "a forge's copy", datastore: "forge"},
 		{name: "Markdown", datastore: "markdown:docs/board"},
 		{name: "hostile", hostile: true},
-		{name: "hostile, a merge driver", hostile: true, driver: true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			if testing.Short() && c.name != "hostile" { // the short run keeps the case that asks the most
@@ -239,9 +256,6 @@ func TestReadChangesNothing(t *testing.T) {
 			}
 			if c.hostile {
 				hostile(t, dir, b, ran)
-			}
-			if c.driver {
-				git(t, dir, "config", "merge.evil.driver", filepath.Join(top, "leave")+" driver %O %A %B")
 			}
 			if c.name == "Markdown" { // as a person may have left it: opening the board to write makes it again
 				if err := os.Remove(filepath.Join(dir, "docs/board/.board/.gitignore")); err != nil {

@@ -13,8 +13,8 @@ import (
 // without git and without a content: the refs, the settings, the inbox, the
 // security findings, the worktrees, and the files of more (a Markdown
 // board's packs). Rows are kept while it holds.
-// ponytail: git's global config is not in it: a change there shows when
-// home starts again.
+// ponytail: git's global config, and the files that a config includes, are
+// not in it: a change there shows when home starts again.
 func markOf(r Repo, more []string) string {
 	h := sha256.New()
 	stat := func(path string, st fs.FileInfo) {
@@ -30,6 +30,9 @@ func markOf(r Repo, more []string) string {
 	// a ref is a file renamed into place, which moves its folder's time:
 	// the folders are enough
 	tree := func(root string, foldersOnly bool) {
+		if real, err := filepath.EvalSymlinks(root); err == nil { // a walk does not follow its root
+			root = real
+		}
 		_ = filepath.WalkDir(root, func(p string, e fs.DirEntry, err error) error {
 			if err != nil || foldersOnly && !e.IsDir() || strings.HasSuffix(p, ".lock") {
 				return nil
@@ -45,9 +48,11 @@ func markOf(r Repo, more []string) string {
 		files(filepath.Join(git, "packed-refs"), filepath.Join(git, "reftable"), filepath.Join(git, "config"))
 		tree(filepath.Join(git, "refs"), true)
 	}
-	files(in("HEAD"), filepath.Join(r.Dir, ".git-board.toml"))
+	files(in("HEAD"), in("config.worktree"), filepath.Join(r.Dir, ".git-board.toml"))
 	tree(in("board", "git-board", "inbox"), false)
 	tree(in("board", "security"), false)
+	own, _ := filepath.Glob(in("worktrees", "*", "config.worktree"))
+	files(own...)
 	for _, w := range r.Worktrees {
 		fmt.Fprintf(h, "worktree %s %s %s\n", w.Dir, w.Branch, w.Head)
 	}

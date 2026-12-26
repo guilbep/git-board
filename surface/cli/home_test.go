@@ -42,7 +42,7 @@ func TestHomeLs(t *testing.T) {
 	}
 	git("remote", "add", "origin", "git@github.com:lab/app.git")
 	git("symbolic-ref", "HEAD", "refs/heads/fix/"+string(b.Issues[0])+"/1-x")
-	git("-c", "user.name=ana\x1b[31m", "commit", "-q", "--allow-empty", "--date", "2026-01-02T12:00:00", "-m", "red \x1b[31m text\n\nAgent: coder")
+	git("-c", "user.name=ana\x1b[31m", "commit", "-q", "--allow-empty", "--date", "2026-01-02T12:00:00", "-m", "red \x1b[31m\u202e\u009b text\n\nAgent: coder")
 	if err := os.MkdirAll(filepath.Join(root, "bad", ".git"), 0o755); err != nil {
 		t.Fatal(err)
 	}

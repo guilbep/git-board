@@ -27,6 +27,7 @@ import (
 	"github.com/guilbep/git-board/store/git"
 	"github.com/guilbep/git-board/store/md"
 	"github.com/guilbep/git-board/store/pg"
+	"github.com/guilbep/git-board/tools/code"
 	"github.com/guilbep/git-board/view"
 
 	"github.com/guilbep/git-board/obs"
@@ -47,8 +48,9 @@ type Board struct {
 	// its life; nil reads none (the CLI).
 	PRs      *PullCache
 	clone    *clone
-	folder   string   // the clone's own, <common dir>/board: a Reader's datastore names another
-	readOnly bool     // a Reader's
+	folder   string // the clone's own, <common dir>/board: a Reader's datastore names another
+	readOnly bool   // a Reader's
+	limit    *code.Limit
 	work     workKept // what the Work page computed (work.go)
 	// forges keeps the remotes and the forges found in them (forges.go)
 	forges forgeCache
@@ -164,6 +166,7 @@ func Open(ctx context.Context, dir string, o Options) (*Board, error) {
 		People: &people.Service{Board: kb, Avatars: people.Forge, SetMe: c.setMe}}
 	if b.folder, b.readOnly = mine, o.cache != ""; b.readOnly {
 		b.People.SetMe = refuseMe
+		b.limit = &code.Limit{Max: 256 << 20}
 	}
 	b.Issues.Left, b.Issues.CameIn, b.Issues.Sites = b.leftForges, b.cameIn, b.sites
 	b.Issues.StatusGate = b.statusGate // the cycle's gates, when it is on
@@ -273,7 +276,7 @@ func settings(ctx context.Context, dir string, env bool) (s set) {
 			s.datastore = v
 		}
 	}()
-	out, err := gitRun(ctx, dir, "config", "--show-scope", "--get-regexp", `^(board\.(me|avatars|datastore|experimental)|remote\..*\.promisor|extensions\.partialclone)$`)
+	out, err := gitRun(ctx, dir, "config", "--show-scope", "--get-regexp", `^(board\.(me|avatars|datastore|experimental)|remote\..*\.(promisor|partialclonefilter)|extensions\.partialclone)$`)
 	if ee := (*exec.ExitError)(nil); errors.As(err, &ee) && ee.ExitCode() == 1 {
 		return s // none is set
 	}
@@ -292,7 +295,7 @@ func settings(ctx context.Context, dir string, env bool) (s set) {
 			s.avatars = v // the last level wins, as git's --get
 		case k == LocalExperimental:
 			s.experimental = SplitFeatures(v)
-		case strings.HasSuffix(k, ".promisor") || k == "extensions.partialclone":
+		case strings.HasSuffix(k, ".promisor") || strings.HasSuffix(k, ".partialclonefilter") || k == "extensions.partialclone":
 			s.partial = true
 		}
 	}

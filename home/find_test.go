@@ -97,6 +97,11 @@ func TestFind(t *testing.T) {
 	write(t, filepath.Join(root, "org/tree/.bare/worktrees/dev/gitdir"), "../../../dev/.git\n") // relative, as git 2.48 can
 	write(t, filepath.Join(root, "org/tree/.bare/worktrees/dev/HEAD"), "ref: refs/heads/dev\n")
 	write(t, filepath.Join(root, "org/tree/dev/.git"), "gitdir: ../.bare/worktrees/dev\n")
+	// a copy of a clone and of its worktree, as cp -a makes: its files still
+	// name the first ones
+	bareAt(t, filepath.Join(root, "copy", ".git"))
+	write(t, filepath.Join(root, "copy/.git/worktrees/app-fix/gitdir"), filepath.Join(root, "app-fix/.git")+"\n")
+	write(t, filepath.Join(root, "copy/.git/worktrees/app-fix/HEAD"), "ref: refs/heads/other\n")
 	// folders that are none, or skipped
 	bareAt(t, filepath.Join(root, ".cache", "x"))
 	bareAt(t, filepath.Join(root, "node_modules", "x"))
@@ -117,6 +122,7 @@ func TestFind(t *testing.T) {
 	want := []string{
 		"app in app [app *main] [app-fix fix/12-a] [../outside ]",
 		"broken: its git directory has no HEAD",
+		"copy in copy [copy *main]",
 		"moved: its git directory is gone",
 		"near in ../far [../far *main] [near near]",
 		"org/mirror.git in org/mirror.git",
@@ -155,7 +161,7 @@ func TestFind(t *testing.T) {
 		cut             string
 		repos           int
 	}{
-		{1, maxFolders, "stopped at 1 levels: notes/2026 and deeper folders are not read", 6},
+		{1, maxFolders, "stopped at 1 levels: notes/2026 and deeper folders are not read", 7},
 		{maxLevels, 3, "stopped at 3 folders: broken and those after it are not read", 1},
 	} {
 		f.levels, f.folders = c.levels, c.folders

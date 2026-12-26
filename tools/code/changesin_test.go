@@ -31,6 +31,9 @@ func TestChangesInRead(t *testing.T) {
 		{"removed in the base", files{"b": "x\n"}, files{"b": ""}, false},
 		{"added in both, not the same", files{"new": "n\n"}, files{"new": "m\n"}, false},
 		{"a program in the branch", files{"b": "+x"}, files{"b": "x\n"}, false},
+		{"renamed, squashed, then changed", files{"a": "", "to": "x\n" + text}, files{"a": "", "to": "x\n" + text + "10\n"}, true},
+		{"renamed, squashed, and the old name is back", files{"a": "", "to": "x\n" + text}, files{"to": "x\n" + text + "10\n"}, false},
+		{"renamed in the branch alone", files{"a": "", "to": "x\n" + text}, files{"a": text + "10\n"}, false},
 		{"a program in both", files{"b": "+x"}, files{"b": "+x", "a": "x\n"}, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {

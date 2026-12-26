@@ -175,7 +175,11 @@ func (r *Reader) Work(ctx context.Context) (WorkGroups, error) {
 	if !r.CycleOn() {
 		return WorkGroups{}, ErrCycleOff
 	}
-	return r.b.workOf(r.b.Kernel.Snapshot(ctx), r.me, true)
+	g, err := r.b.workOf(r.b.Kernel.Snapshot(ctx), r.me, true)
+	if over := r.b.limit.Over(); over != nil {
+		return WorkGroups{}, over
+	}
+	return g, err
 }
 
 // Status is what the reader has to do, the cycle off: the open issues
@@ -195,6 +199,18 @@ func (r *Reader) Status(ctx context.Context, now time.Time) (issues.StatusReport
 // Issues are all the board's.
 func (r *Reader) Issues(ctx context.Context) ([]issues.Issue, error) {
 	return r.b.Issues.List(ctx, issues.ListReq{Me: r.me.Login})
+}
+
+// Unread is how many issues do not read: no list has them.
+func (r *Reader) Unread(ctx context.Context) (int, error) {
+	broken, err := r.b.Kernel.Broken(ctx)
+	n := 0
+	for _, b := range broken {
+		if b.Kind == issues.Kind.Name() {
+			n++
+		}
+	}
+	return n, err
 }
 
 // Addresses are the full addresses of those issues that have one, by id.

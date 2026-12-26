@@ -57,6 +57,7 @@ type Home struct {
 	mu     sync.Mutex
 	kept   map[string]keptRows // by common git directory
 	last   *look
+	stuck  map[string]bool // reads that have not ended, by common git directory
 	pruned time.Time
 }
 
@@ -145,7 +146,7 @@ func New(o Options) (*Home, error) {
 		}
 		o.Cache = filepath.Join(dir, "git-board", "home")
 	}
-	return &Home{Before: app.SealGit(), o: o, patience: patience, kept: map[string]keptRows{},
+	return &Home{Before: app.SealGit(), o: o, patience: patience, kept: map[string]keptRows{}, stuck: map[string]bool{},
 		finder: finder{readDir: os.ReadDir, levels: maxLevels, folders: maxFolders}}, nil
 }
 
@@ -292,7 +293,13 @@ func (h *Home) rowsOf(ctx context.Context, r Repo, now time.Time) rows {
 	day := now.Format(time.DateOnly) // an inbox looks some days back
 	h.mu.Lock()
 	had, ok := h.kept[r.Common]
+	stuck := h.stuck[r.Common]
 	h.mu.Unlock()
+	slow := "too slow: not read in " + h.patience.String()
+	if stuck { // a second read would wait beside the first
+		out.repo.Reason = slow
+		return out
+	}
 	if ok && had.rows.repo.Path == r.Path && had.mark == day+markOf(r, had.more) {
 		return had.rows
 	}
@@ -304,17 +311,26 @@ func (h *Home) rowsOf(ctx context.Context, r Repo, now time.Time) rows {
 		err error
 	}
 	done := make(chan answer, 1)
+	h.mu.Lock()
+	h.stuck[r.Common] = true
+	h.mu.Unlock()
 	// on its own: a read of a file that never ends hears no cancel. It is
 	// left behind then, and the others go on.
 	go func() {
-		defer func() { // a board made to break git-board hides no other
-			if p := recover(); p != nil {
-				done <- answer{err: fmt.Errorf("git-board broke on it: %v", p)}
-			}
+		a := func() (a answer) {
+			defer func() { // a board made to break git-board hides no other
+				if p := recover(); p != nil {
+					a = answer{err: fmt.Errorf("git-board broke on it: %v", p)}
+				}
+			}()
+			a.keptRows, a.err = h.read(ctx, r, now)
+			a.mark = day + a.mark
+			return a
 		}()
-		k, err := h.read(ctx, r, now)
-		k.mark = day + k.mark
-		done <- answer{k, err}
+		h.mu.Lock()
+		delete(h.stuck, r.Common)
+		h.mu.Unlock()
+		done <- a
 	}()
 	var a answer
 	select {
@@ -329,7 +345,7 @@ func (h *Home) rowsOf(ctx context.Context, r Repo, now time.Time) rows {
 		h.mu.Unlock()
 		return a.rows
 	case ctx.Err() != nil:
-		out.repo.Reason = "too slow: not read in " + h.patience.String()
+		out.repo.Reason = slow
 	case errors.Is(err, app.ErrNotHere):
 		out.repo.State, out.repo.Reason = NotRead, err.Error()+". Open it to read it"
 	default:
@@ -423,8 +439,17 @@ func (h *Home) read(ctx context.Context, r Repo, now time.Time) (keptRows, error
 			wait(n.Issue, nil, strings.Join(n.News, ", "), true, n.Latest)
 		}
 	}
+	why := func(s string) { repo.Reason = strings.TrimPrefix(repo.Reason+"; "+s, "; ") }
+	switch n, err := b.Unread(ctx); {
+	case err != nil:
+		return k, err
+	case n == 1:
+		why("1 issue does not read")
+	case n > 1:
+		why(fmt.Sprintf("%d issues do not read", n))
+	}
 	if b.Anonymous() {
-		repo.Reason = strings.TrimPrefix(repo.Reason+"; no one is you here: git board me <id> in it, or --me <login>", "; ")
+		why("no one is you here: git board me <id> in it, or --me <login>")
 	}
 	k.rows.work, err = checkouts(ctx, r, list, steps, name)
 	return k, err
