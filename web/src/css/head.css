@@ -43,7 +43,7 @@
   line-height: 1;
 }
 .gb-fcount .gb-icon { width: 0.5625rem; height: 0.5625rem; }
-/* new there since the last sync: blue, the arrow down; with a count to
+/* came in with the last sync: blue, the arrow down; with a count to
    send as well, in the bottom corner, so the forge's shape still shows */
 .gb-fcount.is-in { background: var(--info-fg); color: var(--fg-inverse); }
 .gb-fcount.is-under { top: auto; bottom: 0; }

@@ -47,9 +47,9 @@ const job = (o: { state?: 'running' | 'done' | 'failed' | undefined; dry?: boole
 });
 const check = (bridges: Record<string, ReturnType<typeof tally>>, o: { dry?: boolean; ended?: string } = {}) => ({ dry_run: o.dry ?? true, writes: 0, errors: 0, bridges, ended: o.ended ?? '2026-10-30T10:05:00Z' });
 
-test('new there since the last sync: on its own, and beside a count', () => {
-  assert.deepEqual(forgeState(gitlab, 0, { incoming: 3 }), { kind: 'gitlab', badge: 'count', n: 0, incoming: 3, label: 'GitLab #1: 3 new there since the last sync' });
-  assert.equal(forgeState(gitlab, 6, { incoming: 1 }).label, 'GitLab #1: 6 changes wait to be sent, 1 new there since the last sync');
+test('changes that came in with the last sync: on its own, and beside a count', () => {
+  assert.deepEqual(forgeState(gitlab, 0, { incoming: 3 }), { kind: 'gitlab', badge: 'count', n: 0, incoming: 3, label: 'GitLab #1: 3 changes came in with the last sync' });
+  assert.equal(forgeState(gitlab, 6, { incoming: 1 }).label, 'GitLab #1: 6 changes wait to be sent, 1 change came in with the last sync');
   assert.equal(forgeState(gitlab, 6, { incoming: 1, running: true }).badge, 'syncing');
 });
 

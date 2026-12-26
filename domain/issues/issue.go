@@ -1,6 +1,7 @@
 package issues
 
 import (
+	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -71,19 +72,25 @@ type Forge struct {
 	Sync kernel.ID `json:"-"`
 	// Left is why the last sync left this forge out, "" when it reached it;
 	// Conflict says that a value here stands over an edit made there, which
-	// the forge did not take. Both are a thread's alone (Show).
+	// the forge did not take; CameIn is how many changes the last whole sync
+	// brought into the issue from there. They are a thread's alone (Show).
 	Left     string `json:"left,omitempty"`
 	Conflict bool   `json:"conflict,omitempty"`
+	CameIn   int    `json:"came_in,omitempty"`
 }
 
-// State says what keeps the issue and its forge apart, in the page's words
-// and order (web/src/forgestate.ts); "" for nothing.
+// State says what the last sync found of the issue on its forge, in the
+// page's words and order (web/src/forgestate.ts); "" for nothing.
 func (f Forge) State() string {
 	switch {
 	case f.Left != "":
 		return "out of reach (" + f.Left + ")"
 	case f.Conflict:
 		return "changed here and there since the last sync"
+	case f.CameIn == 1:
+		return "1 change came in with the last sync"
+	case f.CameIn > 1:
+		return fmt.Sprintf("%d changes came in with the last sync", f.CameIn)
 	}
 	return ""
 }

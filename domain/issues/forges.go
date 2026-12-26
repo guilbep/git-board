@@ -16,6 +16,13 @@ import (
 	bsync "github.com/guilbep/git-board/sync"
 )
 
+// CameIn is how many changes the last whole sync brought into each issue, by
+// the forge's sync entity and the issue's id. Mark moves with them.
+type CameIn struct {
+	Mark string
+	Of   map[kernel.ID]map[string]int
+}
+
 // reading is what turning rows into issues reads once: the counter, and
 // the sync entities' records (docs/spec/sync.md, Records). now marks, in
 // a thread, what waits for a forge: not on a board as it was then.
@@ -25,6 +32,7 @@ type reading struct {
 	kept *keptRows                 // else read from the view as asked
 	sum  string                    // the sync entities' versions, for a cache's key
 	left map[kernel.ID]string      // the forges the last sync left out (Service.Left), read with now
+	came CameIn                    // what the last sync brought in (Service.CameIn), idem
 	now  bool
 	bare bool // of reads none: a list's forges come later (ListLate)
 }
@@ -65,6 +73,9 @@ func (s *Service) read1(ctx context.Context, notice Notice, now bool) (rd readin
 	rd = reading{cnt: s.counter(ctx, notice), now: now}
 	if now && s.Left != nil {
 		rd.left = s.Left(ctx)
+	}
+	if now && s.CameIn != nil {
+		rd.came = s.CameIn(ctx)
 	}
 	defer func() { // the counter's GitHub repository, from the records too
 		if rd.cnt != nil {

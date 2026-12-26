@@ -273,6 +273,9 @@ func (r *run) reconcile(p *project, id string, fi forge.Issue, pull, push bool) 
 			return false, false, 0, err
 		}
 		r.issues[id] = is
+		if pl.came > 0 && r.opt.CameIn != nil {
+			r.opt.CameIn(p.key, id, pl.came)
+		}
 	}
 	p.compared[id] = is.Version
 	if err := p.st.write(r.ctx, r.s, p.key, pl.sops); err != nil {

@@ -732,6 +732,24 @@ file of the clone, `board/left-out.json`: another clone can reach them. A run
 or a check that reaches a forge takes its line out. An issue's page and `git
 board show` read it (`left`).
 
+**What came in.** For each forge and issue, a whole sync counts the changes
+that it brought into the issue from that forge:
+
+- the title, the description, the status, the labels and the assignees count
+  one each, however many labels moved;
+- each comment counts one, new or edited;
+- an issue pulled as new counts nothing: all of it is new. Nor does what
+  git-board sent, nor a forge's edit that lost to a later change here.
+
+The count is in a file of the clone, `board/came-in.json`, as the last sync is
+the clone's own. An issue's page and `git board show` read it (`came_in`),
+and nothing is asked of the forge. It goes away at the next whole sync that
+pulls from that forge, which writes its own count. A sync that is cut keeps
+its count, and the next one adds to it. These leave the count as it is: a check, a
+sync of one issue, a push alone, a sync that leaves the forges' changes for
+the next (`--only`), and a sync that could not reach the forge. The count of a forge whose
+sync is off is not shown.
+
 **Going on after a cut.** The lock file also holds the run's journal:
 - its first line is the run's own, with its process id and start;
 - then comes a line for each forge issue the pull finished, naming the forge, the issue's id, and the start of the run that read it, marked `same` when its pull wrote nothing;

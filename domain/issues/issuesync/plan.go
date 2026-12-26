@@ -18,6 +18,7 @@ import (
 type plan struct {
 	ops, sops            []kernel.Op
 	text, comments, rest []func(*pushing) error
+	came                 int  // the changes ops bring in (Options.CameIn)
 	waits                int  // the writes Options.May held
 	behind               bool // the forge moved on from a value here (run.movedOn)
 }
@@ -205,6 +206,9 @@ func (r *run) plan(p *project, is *Issue, fi forge.Issue, who map[string]string,
 			if w := bsync.Unwrap(t.f); t.posted && w.Marker != "" || w.Forked() {
 				v = w.Body
 			}
+			if v != t.cur {
+				pl.came++
+			}
 			if v != t.cur || origin(t.ch) != key {
 				pl.ops = append(pl.ops, t.pullOp(v))
 			}
@@ -261,8 +265,14 @@ func (r *run) plan(p *project, is *Issue, fi forge.Issue, who map[string]string,
 		says:  writeOf(p, is, WriteChange, "status", fi.Status, string(is.Status))})
 
 	pullAdd, pullRemove := r.planLabels(pl, p, is, fi, pull, push)
+	if len(pullAdd)+len(pullRemove) > 0 {
+		pl.came++
+	}
 	if r.pullsAssignees(p) {
 		aAdd, aRemove := r.planAssignees(pl, p, is, fi, pull, push)
+		if len(aAdd)+len(aRemove) > 0 {
+			pl.came++
+		}
 		pullAdd, pullRemove = append(pullAdd, aAdd...), append(pullRemove, aRemove...)
 	}
 	if len(pullAdd) > 0 || len(pullRemove) > 0 {
@@ -338,6 +348,7 @@ func (r *run) plan(p *project, is *Issue, fi forge.Issue, who map[string]string,
 		}
 		if c == nil {
 			if pull {
+				pl.came++
 				pl.ops = append(pl.ops, from(NewComment(who[fc.Author.ID], plain(fc.Body)), key, field, fc.Time))
 				pl.sops = append(pl.sops, seenOp(is.Author, now, is.ID, field, fc.Body))
 			}

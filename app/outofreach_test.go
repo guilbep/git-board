@@ -30,7 +30,8 @@ func (a *away) Visibility(ctx context.Context) (forge.Visibility, error) {
 
 // An issue says of each forge that the last sync could not reach it, and
 // that a value here stands over an edit made there: to whoever shows it, a
-// run of a command that ended included.
+// run of a command that ended included. It says too how many changes came in
+// with the last whole sync.
 func TestAForgeOutOfReachAndAConflict(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow: make ci-full runs it")
@@ -163,6 +164,59 @@ func TestAForgeOutOfReachAndAConflict(t *testing.T) {
 		t.Fatal(err)
 	}
 	says(b, "a broken note", "", false, false)
+
+	// what came in: counted from the last whole sync, and gone at the next
+	came := func(b *Board, when string, want int) {
+		t.Helper()
+		th, err := b.Issues.Show(ctx, is.ID)
+		if err != nil || len(th.Forges) != 1 || th.Forges[0].CameIn != want {
+			t.Errorf("%s: %+v (%v), want %d changes that came in", when, th.Forges, err, want)
+		}
+	}
+	came(b, "the title the sync took", 1)
+	f.Before(nil)
+	f.Edit("1", func(fi *forge.Issue) {
+		fi.Title, fi.Status, fi.Labels = "again", "closed", []string{"x", "y"}
+		fi.Comments = append(fi.Comments, forge.Comment{Body: "hello", Author: forge.Account{ID: "9", Login: "bob"}})
+	})
+	set("T") // older than the next edit, and sent by none
+	f.Edit("1", func(fi *forge.Issue) { fi.Title, fi.Changed["title"] = "later", 1<<40 })
+	sync(true)
+	came(b, "after a check", 1)
+	f.why = errors.New("gone")
+	sync(false)
+	came(b, "the forge out of reach", 1)
+	f.why = nil
+	// cut after the pull: the next goes on, and says the same
+	broken := errors.New("cut")
+	if _, err := issuesync.DoIssue(ctx, b.Kernel, is.ID, issuesync.NewComment(me.ID, "to send")); err != nil {
+		t.Fatal(err)
+	}
+	f.Before(func(fake.Write) error { return broken })
+	if _, err := b.SyncForges(ctx, WaySync, run); !errors.Is(err, broken) {
+		t.Fatalf("not cut: %v", err)
+	}
+	came(b, "a sync cut: title, status, labels, a comment", 4)
+	f.Before(nil)
+	f.Edit("1", func(fi *forge.Issue) { fi.Body += " more" })
+	sync(false)
+	came(open(), "the sync that went on, in another process", 5)
+	run.Issue = is.ID
+	f.Edit("1", func(fi *forge.Issue) { fi.Status = "open" })
+	sync(false)
+	came(b, "this issue alone", 5)
+	run.Issue = ""
+	if _, err := b.SyncForges(ctx, WayPush, run); err != nil {
+		t.Fatal(err)
+	}
+	came(b, "a push", 5)
+	conf("false")
+	came(open(), "its sync turned off", 0)
+	conf("true")
+	says(b, "before a quiet sync", "", false, true)
+	sync(false)
+	came(b, "a sync that brought nothing", 0)
+	says(b, "a quiet sync moves the page's mark", "", false, true)
 }
 
 // A forge left out is the one its settings name, by its number or its path.

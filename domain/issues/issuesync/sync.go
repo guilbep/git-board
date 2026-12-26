@@ -82,6 +82,12 @@ type Options struct {
 	// "pushed". name is the issue's forge number and title, "#12 Export
 	// CSV", as the run holds them. Nil hears nothing.
 	Did func(forge, what, issue, name string, ops int)
+	// CameIn hears how many changes the pull brought into an issue from the
+	// project named by its key, once they are written: its title, its
+	// description, its status, its labels and its assignees count one each,
+	// and so does each comment, new or edited. Not an issue pulled as new. Nil
+	// hears nothing.
+	CameIn func(key, issue string, n int)
 	// Only are the parts the run writes (Part): nil is every part. A part
 	// left out is left for the next run: its issues are not written, not
 	// journaled as read, and the run records no run, so the next one lists

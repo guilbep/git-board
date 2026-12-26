@@ -13,7 +13,9 @@ func TestShowSaysTheForgesState(t *testing.T) {
 	for want, f := range map[string]issues.Forge{
 		"#7 " + u:                              {},
 		"#7 " + u + "  out of reach (timeout)": {Left: "timeout", Conflict: true},
-		"#7 " + u + "  changed here and there since the last sync": {Conflict: true},
+		"#7 " + u + "  changed here and there since the last sync": {Conflict: true, CameIn: 2},
+		"#7 " + u + "  1 change came in with the last sync":        {CameIn: 1},
+		"#7 " + u + "  3 changes came in with the last sync":       {CameIn: 3},
 	} {
 		f.Name, f.URL, f.Number = "GitHub", u, "7"
 		if got := fieldLines(issues.Issue{Forges: []issues.Forge{f}}, &issues.Schema{}); len(got) != 1 || got[0] != [2]string{"GitHub", want} {

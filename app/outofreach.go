@@ -80,14 +80,23 @@ func (b *Board) noteLeft(left map[string]error, reached map[string]bool, forges 
 	if !changed {
 		return nil
 	}
-	data, err := json.MarshalIndent(had, "", "  ")
+	if err := writeNote(b.leftFile(), had); err != nil {
+		return fmt.Errorf("noting the forges left out: %w", err)
+	}
+	return nil
+}
+
+// writeNote writes v at path, a note of the last sync in the clone's folder,
+// in one move: a reader has the old one or the new one.
+func writeNote(path string, v any) error {
+	data, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(b.leftFile()), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	f, err := os.CreateTemp(filepath.Dir(b.leftFile()), "left-out-*")
+	f, err := os.CreateTemp(filepath.Dir(path), strings.TrimSuffix(filepath.Base(path), ".json")+"-*")
 	if err != nil {
 		return err
 	}
@@ -96,13 +105,12 @@ func (b *Board) noteLeft(left map[string]error, reached map[string]bool, forges 
 		err = cerr
 	}
 	if err == nil {
-		err = os.Rename(f.Name(), b.leftFile())
+		err = os.Rename(f.Name(), path)
 	}
 	if err != nil {
 		_ = os.Remove(f.Name())
-		return fmt.Errorf("noting the forges left out: %w", err)
 	}
-	return nil
+	return err
 }
 
 // leftForges is why each forge is out of reach (issues.Service.Left). One

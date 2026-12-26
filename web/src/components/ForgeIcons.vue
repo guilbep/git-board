@@ -1,6 +1,7 @@
 <!-- The issue's forges, in the bar (docs/design/issue-head/README.md, 16e
      and 18): GitHub's or GitLab's icon each; nothing waiting, the bare
-     icon; changes to send, a count with an up arrow; a sync running, a
+     icon; changes to send, a count with an up arrow; changes that came in
+     with the last sync, one with a down arrow; a sync running, a
      forge the last sync could not reach, a value changed on both sides, a
      small badge each. Each opens the forges: their links, their state in words,
      the waiting changes, and this issue's own run (POST /api/sync with
@@ -16,7 +17,8 @@
         <!-- the number beside the logo: which issue there, said once -->
         <span v-if="f.forge.number" class="gb-fnum" aria-hidden="true">#{{ f.forge.number }}</span>
         <span v-if="f.state.badge === 'count' && f.state.n" class="gb-fcount" aria-hidden="true"><GbIcon name="arrow-up" small />{{ f.state.n }}</span>
-        <span v-else-if="f.state.badge === 'syncing'" class="gb-fbadge is-syncing" aria-hidden="true"><GbIcon name="sync" small /></span>
+        <span v-if="f.state.badge === 'count' && f.state.incoming" class="gb-fcount is-in" data-testid="forge-came-in" aria-hidden="true"><GbIcon name="arrow-down" small />{{ f.state.incoming }}</span>
+        <span v-if="f.state.badge === 'syncing'" class="gb-fbadge is-syncing" aria-hidden="true"><GbIcon name="sync" small /></span>
         <span v-else-if="f.state.badge === 'unreachable'" class="gb-fbadge is-unreachable" data-testid="forge-left" aria-hidden="true"><GbIcon name="cloud-off" small /></span>
         <span v-else-if="f.state.badge === 'conflict'" class="gb-fbadge is-conflict" data-testid="forge-conflict" aria-hidden="true"><GbIcon name="warn" small /></span>
       </template>
@@ -85,7 +87,7 @@ const emit = defineEmits<{ changed: []; reveal: [id: string] }>();
 // texts and changes not on a forge yet, as the side column counts them
 const waitingFor = (forge: string) => props.events.filter((e) => e.pending?.includes(forge) || e.edit_pending?.includes(forge)).length;
 const running = computed(() => syncStatus.value?.run?.state === 'running');
-const states = computed(() => (props.forges ?? []).map((forge) => ({ forge, state: forgeState(forge, waitingFor(forge.name), { running: running.value, left: forge.left, conflict: forge.conflict }) })));
+const states = computed(() => (props.forges ?? []).map((forge) => ({ forge, state: forgeState(forge, waitingFor(forge.name), { running: running.value, left: forge.left, conflict: forge.conflict, incoming: forge.came_in }) })));
 const waiting = computed(() => waitingChanges(props.events));
 const showWaiting = ref(false);
 // a forge whose sync is on and that takes issues: GET /api/sync, which
@@ -160,11 +162,11 @@ watch(
 
 <style scoped>
 .gb-fnum { margin-left: .25rem; font-size: .8125rem; font-weight: 700; }
-/* these two stay until a sync: beside the number, not over it */
-.gb-fbadge.is-unreachable, .gb-fbadge.is-conflict { position: static; margin-left: .25rem; }
+/* these stay until a sync: beside the number, not over it */
+.gb-fcount, .gb-fbadge.is-unreachable, .gb-fbadge.is-conflict { position: static; margin-left: .25rem; }
 /* a phone's bar has no room for both: the button's name and the panel say the number */
 @media (max-width: 47.99rem) {
-  .gb-fnum:has(+ .gb-fbadge.is-unreachable), .gb-fnum:has(+ .gb-fbadge.is-conflict) { display: none; }
+  .gb-fnum:has(+ .gb-fcount), .gb-fnum:has(+ .gb-fbadge.is-unreachable), .gb-fnum:has(+ .gb-fbadge.is-conflict) { display: none; }
 }
 .gb-pop-run { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem; }
 .gb-pop-result { margin: .5rem 0 0; font-size: .875rem; }
