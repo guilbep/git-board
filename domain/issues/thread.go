@@ -19,7 +19,12 @@ import (
 // Show is an issue with its whole history, by name; not found once a
 // delete hid it.
 func (s *Service) Show(ctx context.Context, name string) (Thread, error) {
+	sites := make(chan []Site, 1)
+	go func() { sites <- s.sites(ctx) }() // git reads origin while the issue is read
 	th, _, err := s.read(ctx, name)
+	if err == nil {
+		th.addressed(<-sites)
+	}
 	return th, err
 }
 

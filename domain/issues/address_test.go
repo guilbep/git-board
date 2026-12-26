@@ -22,8 +22,9 @@ var addressForms = map[string]string{
 	"https://github.com/o/r#git-board-" + anID:                      "github.com/o/r " + anID,
 	"https://github.com/o/r/issues/222#git-board-1f3c":              "github.com/o/r#222", // no whole id: none
 
-	"guilbep/git-board#222":                                        "", // no host
-	"github.com#222":                                               "",
+	"guilbep/git-board#222": "", // no host
+	"github.com#222":        "",
+	"https://github.com/o/r/issues/1?q=" + strings.Repeat("a", 500): "",
 	"github.com/o/r":                                               "",
 	"github.com/o/r#":                                              "",
 	"github.com/o/r#0222":                                          "",

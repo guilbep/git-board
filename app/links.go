@@ -53,29 +53,18 @@ func copyOn(is issues.Issue, key string) string {
 	return ""
 }
 
-// named is the one issue value names, as issues.Service.Resolve reads a
-// name: #N a forge's number, X-N a project number, else an id's prefix.
-func named(all []issues.Issue, value string) (issues.Issue, bool) {
-	var found []issues.Issue
-	n, forgeNumber := strings.CutPrefix(value, "#")
-	for _, is := range all {
-		switch {
-		case forgeNumber && is.HasForgeNumber(n),
-			!forgeNumber && is.Number != "" && strings.EqualFold(is.Number, value),
-			!forgeNumber && len(value) >= 4 && strings.HasPrefix(is.ID, strings.ToLower(value)):
-			found = append(found, is)
-		}
-	}
-	if len(found) != 1 {
-		return issues.Issue{}, false // none, or several: an ambiguous value stays here
-	}
-	return found[0], true
+// named is the one issue value names, read as every name is
+// (issues.FindIn), an id by 4 characters at least. None, several, or an
+// address of another repository: the value stays here.
+func (b *Board) named(ctx context.Context, all []issues.Issue, value string) (issues.Issue, bool) {
+	is, _, err := issues.FindIn(all, b.sites(ctx), value, 4)
+	return is, err == nil
 }
 
 // LinkOut is the number on the forge project of key of the issue value
 // names: "" when the value names no issue, or one with no copy there.
 func (b *Board) LinkOut(ctx context.Context, key, value string) string {
-	is, ok := named(b.issuesNow(ctx), value)
+	is, ok := b.named(ctx, b.issuesNow(ctx), value)
 	if !ok {
 		return ""
 	}
@@ -94,7 +83,7 @@ func (b *Board) LinkIn(ctx context.Context, key, field, child, number string) st
 		}
 		for _, l := range is.Labels {
 			if v, ok := strings.CutPrefix(l, field+":"); ok {
-				if o, ok := named(all, v); ok && copyOn(o, key) == number {
+				if o, ok := b.named(ctx, all, v); ok && copyOn(o, key) == number {
 					return v
 				}
 			}
