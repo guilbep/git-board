@@ -302,7 +302,7 @@ type state struct {
 	lastRun  int64
 
 	since   int64          // where a listing goes from (bsync.Since)
-	forked  bool           // its log holds what clones wrote apart
+	forked  bool           // its log holds what clones wrote apart, that no run saw whole yet
 	log     []kernel.Entry // as the run read it
 	was     map[[2]string][]wasSeen
 	version kernel.Version // as the run knows it: read, or written by it

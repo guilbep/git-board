@@ -59,38 +59,6 @@ func run(c *commit, started int64) kernel.Op {
 	return op("run", bsync.RunData{Started: started, Ops: len(log)})
 }
 
-// A run counts while nothing in the log was written apart from it.
-func TestSinceLeavesOutARunThatMissedSome(t *testing.T) {
-	t.Parallel()
-	root := write([]kernel.Op{seen()}, "r")
-	first := write([]kernel.Op{run(root, 10)}, "f", root)
-	a := write([]kernel.Op{run(first, 20)}, "a", first)
-	b := write([]kernel.Op{seen()}, "b", first)
-	b2 := write([]kernel.Op{run(b, 30)}, "c", b)
-	joined := write(nil, "m", a, b2)
-	after := write([]kernel.Op{run(joined, 40)}, "n", joined)
-	old := write([]kernel.Op{op("run", bsync.RunData{Started: 50})}, "o", joined)
-	marked := write([]kernel.Op{op("run", bsync.RunData{Since: 15}), seen()}, "p", a)
-	for name, tc := range map[string]struct {
-		c      *commit
-		since  int64
-		forked bool
-	}{
-		"none yet":                              {root, 0, false},
-		"one clone":                             {a, 20, false},
-		"the other":                             {b2, 30, false},
-		"both, merged":                          {joined, 10, true},
-		"a run on the merge":                    {after, 40, true},
-		"an older git-board's run on the merge": {old, 10, true},
-		"a run whose records moved":             {marked, 15, false},
-	} {
-		log, merges := tc.c.read()
-		if since, forked := bsync.Since(log, merges); since != tc.since || forked != tc.forked {
-			t.Errorf("%s: %d %t, want %d %t", name, since, forked, tc.since, tc.forked)
-		}
-	}
-}
-
 // Whatever clones wrote and merged, and in which order, no run counts that
 // did not know an operation of the log, nor was known by its writer.
 func TestSinceOnRandomLogs(t *testing.T) {

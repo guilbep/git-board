@@ -25,27 +25,31 @@ import (
 // nothing sent twice. GIT_BOARD_CLONE_SEEDS="<first> <count>" runs others; a
 // failure names its seed and its steps.
 func TestTwoClonesAtRandom(t *testing.T) {
-	t.Parallel()
-	first, seeds, steps := 1, 1, 6
-	if !testing.Short() {
-		seeds, steps = 4, 25
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
 	}
+	t.Parallel()
+	seeds := []int{5, 9, 16, 18} // each fails when a listing goes from the latest run
 	if v := os.Getenv("GIT_BOARD_CLONE_SEEDS"); v != "" {
-		if _, err := fmt.Sscan(v, &first, &seeds); err != nil {
+		var first, n int
+		if _, err := fmt.Sscan(v, &first, &n); err != nil {
 			t.Fatal(err)
 		}
-		steps = 25
+		seeds = nil
+		for i := range n {
+			seeds = append(seeds, first+i)
+		}
 	}
-	for seed := first; seed < first+seeds; seed++ {
+	for _, seed := range seeds {
 		t.Run(strconv.Itoa(seed), func(t *testing.T) {
 			t.Parallel()
 			t.Context().Done() // as inClones
-			synctest.Test(t, func(t *testing.T) { atRandom(t, uint64(seed), steps) })
+			synctest.Test(t, func(t *testing.T) { atRandom(t, uint64(seed)) })
 		})
 	}
 }
 
-func atRandom(t *testing.T, seed uint64, steps int) {
+func atRandom(t *testing.T, seed uint64) {
 	rnd := rand.New(rand.NewPCG(seed, 260))
 	var more []forge.Forge
 	if rnd.IntN(3) == 0 {
@@ -67,7 +71,7 @@ func atRandom(t *testing.T, seed uint64, steps int) {
 	}
 	var last edit   // the forge's last title edit made by its users
 	var local int64 // the last title edit made in a clone
-	for n := range steps {
+	for n := range 25 {
 		s, name := c.a, "a"
 		if rnd.IntN(2) == 0 {
 			s, name = c.b, "b"
@@ -137,6 +141,21 @@ func atRandom(t *testing.T, seed uint64, steps int) {
 			say("%s: fetch", name)
 			c.take(s)
 		}
+	}
+	// the last steps are often those that a merge can hide: one clone sends a
+	// title, the forge's users change it, and the other clone syncs
+	if s, o := c.a, c.b; rnd.IntN(4) > 0 {
+		if rnd.IntN(2) == 0 {
+			s, o = o, s
+		}
+		say("-- one clone sends a title, the forge changes it, the other syncs")
+		c.title(s, id, "sent")
+		local = time.Now().Unix()
+		c.sync(s)
+		c.later()
+		last = edit{"changed", time.Now().Unix()}
+		c.f.Edit("1", retitle(last.title))
+		c.sync(o)
 	}
 	say("-- both exchange, and sync")
 	c.exchange()

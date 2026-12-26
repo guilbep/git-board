@@ -179,8 +179,9 @@ func (st *State) Apply(e kernel.Entry) error {
 // of this one with nothing written apart from it. A run of one clone says
 // nothing of what another wrote without it: merged, the other's values can
 // come after its own (sync.md, Clones that sync apart). merges are the
-// clocks of the merges (kernel's LogMerges). forked says that the log holds
-// packs written apart.
+// clocks of the merges (kernel's LogMerges). forked says that what was
+// written apart is still to be seen by one run: no run that counts comes
+// after it.
 //
 // A commit's clock is one more than its highest parent's. So a commit apart
 // from a run's, with a clock no lower, has an ancestor at the run's own
@@ -188,10 +189,10 @@ func (st *State) Apply(e kernel.Entry) error {
 // operations it knew.
 func Since(log []kernel.Entry, merges []uint64) (since int64, forked bool) {
 	merged := make(map[uint64]bool, len(merges))
+	var top uint64 // the last merge's clock
 	for _, c := range merges {
-		merged[c] = true
+		merged[c], top = true, max(top, c)
 	}
-	forked = len(merges) > 0
 	apart := func(i int) bool { // another pack has this one's clock
 		c, id := log[i].Clock, log[i].ID.Pack()
 		if merged[c] {
@@ -207,14 +208,12 @@ func Since(log []kernel.Entry, merges []uint64) (since int64, forked bool) {
 		}
 		return a >= 0 && log[a].Clock == c || b < len(log) && log[b].Clock == c
 	}
-	for i := 1; i < len(log) && !forked; i++ {
-		forked = log[i].Clock == log[i-1].Clock && log[i].ID.Pack() != log[i-1].ID.Pack()
-	}
+	forked = top > 0
 	var last uint64 // the clock of the pack before
 	split := false  // two packs had one clock, up to here
 	for i, e := range log {
 		if i > 0 && e.Clock == last && e.ID.Pack() != log[i-1].ID.Pack() || merged[e.Clock] {
-			split = true
+			split, forked = true, true
 		}
 		last = e.Clock
 		var d RunData
@@ -223,10 +222,10 @@ func Since(log []kernel.Entry, merges []uint64) (since int64, forked bool) {
 		}
 		switch {
 		case d.Since > 0:
-			since = min(since, d.Since)
+			since, forked = min(since, d.Since), true
 		case apart(i):
 		case d.Ops == i || d.Ops == 0 && !split:
-			since = max(since, d.Started)
+			since, forked = max(since, d.Started), top > e.Clock
 		}
 	}
 	return since, forked

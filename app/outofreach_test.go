@@ -19,6 +19,14 @@ import (
 type away struct {
 	*fake.Forge
 	why error
+	cut string // the number of an issue whose read breaks the pull
+}
+
+func (a *away) Complete(ctx context.Context, fi forge.Issue) (forge.Issue, error) {
+	if fi.Number == a.cut {
+		return fi, errors.New("cut")
+	}
+	return a.Forge.Complete(ctx, fi)
 }
 
 func (a *away) Visibility(ctx context.Context) (forge.Visibility, error) {
@@ -174,7 +182,6 @@ func TestAForgeOutOfReachAndAConflict(t *testing.T) {
 		}
 	}
 	came(b, "the title the sync took", 1)
-	f.Before(nil)
 	f.Edit("1", func(fi *forge.Issue) {
 		fi.Title, fi.Status, fi.Labels = "again", "closed", []string{"x", "y"}
 		fi.Comments = append(fi.Comments, forge.Comment{Body: "hello", Author: forge.Account{ID: "9", Login: "bob"}})
@@ -187,29 +194,45 @@ func TestAForgeOutOfReachAndAConflict(t *testing.T) {
 	sync(false)
 	came(b, "the forge out of reach", 1)
 	f.why = nil
-	// cut after the pull: the next goes on, and says the same
-	broken := errors.New("cut")
-	if _, err := issuesync.DoIssue(ctx, b.Kernel, is.ID, issuesync.NewComment(me.ID, "to send")); err != nil {
-		t.Fatal(err)
+	stopped := func() {
+		t.Helper()
+		if _, err := b.SyncForges(ctx, WaySync, run); err == nil {
+			t.Fatal("not cut")
+		}
 	}
-	f.Before(func(fake.Write) error { return broken })
-	if _, err := b.SyncForges(ctx, WaySync, run); !errors.Is(err, broken) {
-		t.Fatalf("not cut: %v", err)
-	}
-	came(b, "a sync cut: title, status, labels, a comment", 4)
+	// cut in the pull: the next goes on, and adds to it
 	f.Before(nil)
+	f.Add(forge.Issue{Title: "another", Author: forge.Account{ID: "9", Login: "bob"}})
+	f.cut = "2"
+	stopped()
+	came(b, "a pull cut: title, status, labels, a comment", 4)
+	f.cut = ""
 	f.Edit("1", func(fi *forge.Issue) { fi.Body += " more" })
 	sync(false)
 	came(open(), "the sync that went on, in another process", 5)
+	// stopped after the pull, each time: each counts its own
+	f.Before(func(fake.Write) error { return errors.New("cut") })
+	for _, v := range []string{"one", "two"} {
+		if _, err := issuesync.DoIssue(ctx, b.Kernel, is.ID, issuesync.NewComment(me.ID, v)); err != nil {
+			t.Fatal(err)
+		}
+		f.Edit("1", func(fi *forge.Issue) { fi.Body += v })
+		stopped()
+		came(b, "a sync that stopped after its pull", 1)
+	}
+	f.Before(nil)
+	sync(false)
+	f.Edit("1", func(fi *forge.Issue) { fi.Body, fi.Title, fi.Changed["title"] = "B2", "last", 1<<41 })
+	sync(false)
 	run.Issue = is.ID
 	f.Edit("1", func(fi *forge.Issue) { fi.Status = "open" })
 	sync(false)
-	came(b, "this issue alone", 5)
+	came(b, "this issue alone", 2)
 	run.Issue = ""
 	if _, err := b.SyncForges(ctx, WayPush, run); err != nil {
 		t.Fatal(err)
 	}
-	came(b, "a push", 5)
+	came(b, "a push", 2)
 	conf("false")
 	came(open(), "its sync turned off", 0)
 	conf("true")

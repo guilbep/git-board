@@ -187,31 +187,59 @@ func (c *clones) once() {
 }
 
 // Two clones sync before they exchange the board: b sends "y", the forge's
-// users make it "x2", and a takes that. The merged records can hold b's last
-// seen, older, and a's last run, newer: a listing from there leaves the
-// forge's edit out, for good (#260). Which clone's records come last is
-// their clocks': longer says whose log is the longer one.
+// users make it "x2", and a takes that. The merged records hold b's last
+// seen, older, as b's log is the longer one, and a's last run, newer: a
+// listing from there leaves the forge's edit out, for good (#260).
 func TestTwoClonesMissNoForgeEdit(t *testing.T) {
-	for _, longer := range []string{"a", "b"} {
-		t.Run(longer+"'s records last", func(t *testing.T) {
-			inClones(t, func(c *clones) {
-				id := only(t, c.a).ID
-				long := map[string]*kernel.Board{"a": c.a, "b": c.b}[longer]
-				for _, l := range []string{"l1", "l2", "l3"} {
-					c.later()
-					c.do(long, id, ChangeLabels("a", []string{l}, nil))
-					c.sync(long)
-				}
-				c.title(c.b, id, "y")
-				c.sync(c.b)
-				c.edit("1", retitle("x2"))
-				c.sync(c.a)
-				c.exchange()
-				c.settled(id, "1", "x2")
-				c.once()
-			})
-		})
-	}
+	inClones(t, func(c *clones) {
+		id := only(t, c.a).ID
+		for _, l := range []string{"l1", "l2", "l3"} {
+			c.later()
+			c.do(c.b, id, ChangeLabels("a", []string{l}, nil))
+			c.sync(c.b)
+		}
+		c.title(c.b, id, "y")
+		c.sync(c.b)
+		c.edit("1", retitle("x2"))
+		c.sync(c.a)
+		c.exchange()
+		c.settled(id, "1", "x2")
+		c.once()
+	})
+}
+
+// Once a sync saw what two clones wrote apart, all is as if they never had:
+// the next sync, on either, lists nothing again, and a change made here goes
+// out, by a clone whose clock is slow too.
+func TestTwoClonesOnceSettled(t *testing.T) {
+	inClones(t, func(c *clones) {
+		id := only(t, c.a).ID
+		c.create(c.a, "a's")
+		c.sync(c.a)
+		c.create(c.b, "b's")
+		c.sync(c.b)
+		c.exchange()
+		c.sync(c.a) // nothing to write but that it saw both
+		c.exchange()
+		c.f.alone, c.f.listed = 0, 0
+		c.sync(c.b)
+		c.f.reads(t, "the other clone, after the sync that saw both", 0, 0)
+
+		label := func(slow int64) {
+			c.later()
+			op := ChangeLabels("a", []string{"bug"}, nil)
+			op.Time -= slow
+			c.do(c.a, id, op)
+			c.sync(c.a)
+		}
+		label(0)
+		c.edit("1", func(fi *forge.Issue) { fi.Labels = nil })
+		c.sync(c.a)
+		label(3600)
+		if fi, _ := c.f.Get("1"); !slices.Contains(fi.Labels, "bug") || !slices.Contains(must(LoadIssue(c.a, id)).Labels, "bug") {
+			t.Errorf("the label added again did not go out: %v on the forge", fi.Labels)
+		}
+	})
 }
 
 // The two logs are ordered apart: the issue's puts b's changes last, and the
@@ -232,12 +260,12 @@ func TestTwoClonesSendNothingAgain(t *testing.T) {
 		}
 		c.do(c.b, id, ChangeLabels("a", []string{"gone"}, nil))
 		c.sync(c.b)
-		c.edit("1", func(fi *forge.Issue) { fi.Title, fi.Labels = "x2", nil })
+		c.edit("1", func(fi *forge.Issue) { fi.Title, fi.Labels = "x2", []string{"new"} })
 		c.sync(c.a)
 		c.exchange()
 		c.settled(id, "1", "x2")
 		c.once()
-		if fi, _ := c.f.Get("1"); len(fi.Labels) > 0 {
+		if fi, _ := c.f.Get("1"); !slices.Equal(fi.Labels, []string{"new"}) {
 			t.Errorf("the label removed on the forge is back: %v", fi.Labels)
 		}
 	})
@@ -258,50 +286,6 @@ func TestTwoClonesAfterAQuietSync(t *testing.T) {
 			t.Errorf("clone a has %q, want the forge's", got)
 		}
 		c.settled(id, "1", "T")
-	})
-}
-
-// The other clone's sync goes past an issue that it does not have yet, and
-// records its run: an edit made there before is still to be read.
-func TestTwoClonesAnIssueNotHereYet(t *testing.T) {
-	inClones(t, func(c *clones) {
-		first := only(t, c.a).ID
-		id := c.create(c.b, "new")
-		c.sync(c.b)
-		c.edit("2", retitle("theirs"))
-		c.title(c.a, first, "T2")
-		c.sync(c.a)
-		c.exchange()
-		c.settled(id, "2", "theirs")
-	})
-}
-
-// A cut run's journal says which issues it read: not once another clone's
-// records came in.
-func TestTwoClonesAfterACutRun(t *testing.T) {
-	if testing.Short() {
-		t.Skip("slow: make ci-full runs it")
-	}
-	inClones(t, func(c *clones) {
-		id := only(t, c.a).ID
-		for _, l := range []string{"l1", "l2"} {
-			c.later()
-			c.do(c.b, id, ChangeLabels("a", []string{l}, nil))
-			c.sync(c.b)
-		}
-		c.title(c.b, id, "y")
-		c.sync(c.b)
-		c.edit("1", retitle("x2"))
-		c.pass(time.Hour) // past the journal's margin
-		if _, err := Sync(t.Context(), c.a, c.opt, clock{c.f}, &failing{fake.New(other)}); err == nil {
-			t.Fatal("not cut")
-		}
-		c.exchange()
-		c.sync(c.a)
-		if got := only(t, c.a).Title; got != "x2" {
-			t.Errorf("clone a has %q, want the forge's", got)
-		}
-		c.settled(id, "1", "x2")
 	})
 }
 

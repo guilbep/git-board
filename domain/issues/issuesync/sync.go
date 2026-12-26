@@ -88,6 +88,9 @@ type Options struct {
 	// and so does each comment, new or edited. Not an issue pulled as new. Nil
 	// hears nothing.
 	CameIn func(key, issue string, n int)
+	// Pulled hears each project whose issues a whole run pulled to the end,
+	// whatever comes after. Nil hears nothing.
+	Pulled func(key string)
 	// Only are the parts the run writes (Part): nil is every part. A part
 	// left out is left for the next run: its issues are not written, not
 	// journaled as read, and the run records no run, so the next one lists
@@ -345,6 +348,9 @@ func start(ctx context.Context, s *kernel.Board, opt Options, forges []forge.For
 			}
 		}
 		for _, p := range r.projects {
+			if p.pull && opt.Issue == "" && opt.Pulled != nil {
+				opt.Pulled(p.key)
+			}
 			if p.pull && opt.Issue == "" && !opt.Check { // a check's copy is dropped: the real run asks
 				r.pictures(p)
 			}
@@ -392,7 +398,7 @@ func start(ctx context.Context, s *kernel.Board, opt Options, forges []forge.For
 		}
 		// where clones synced apart, a run is recorded even when quiet: it saw
 		// what each did not, and no clone lists from before it again
-		if !p.st.wrote && p.st.since >= p.st.lastRun {
+		if !p.st.wrote && !p.st.forked {
 			// a quiet run doesn't grow the entity: the journal says when it
 			// was, and the next lists from then. Not a first pull, which may
 			// have held back what it read: the next reads it all again.
@@ -1215,7 +1221,7 @@ func (r *run) pushTo(p *project) error {
 			if err != nil {
 				return err
 			}
-			if len(pl.pushes()) == 0 && pl.waits == 0 && !(pl.behind && p.pull && r.opt.runs(PullChanges)) {
+			if len(pl.pushes()) == 0 && pl.waits == 0 {
 				continue
 			}
 			got, err := p.f.Issue(r.ctx, forge.Ref{ID: l.ForgeID, Number: l.Number})

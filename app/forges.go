@@ -619,19 +619,14 @@ func (b *Board) SyncForges(ctx context.Context, way Way, run ForgeRun) (issuesyn
 	run.Sending.begin(run.Forges)
 	rule, shown := newFindingRule(ctx, kb), run.Sending.visible(run.DryRun)
 	left, reached := map[string]error{}, map[string]bool{}
-	came, ended := map[string]map[string]int{}, false // forge key -> issue -> changes
+	came, whole := map[string]map[string]int{}, map[string]bool{} // by forge key: issue -> changes; pulled to the end
 	defer func() {
-		// a whole sync that pulls, of the changes too: not a check, one issue,
-		// a push, nor a sync that leaves them for the next
-		if run.DryRun || run.Issue != "" || way == WayPush || run.Only != nil && !slices.Contains(run.Only, issuesync.PullChanges) {
+		// a whole sync that pulls the changes too: not a check, one issue, nor
+		// a sync that leaves them for the next
+		if run.DryRun || run.Issue != "" || run.Only != nil && !slices.Contains(run.Only, issuesync.PullChanges) {
 			return
 		}
-		for key := range reached {
-			if left[key] == nil && ways[key].Pulls() && came[key] == nil {
-				came[key] = map[string]int{}
-			}
-		}
-		if err := b.noteCame(came, ended, run.Forges); err != nil {
+		if err := b.noteCame(came, whole, run.Forges); err != nil {
 			see(SyncEvent{What: "warning", Line: err.Error()})
 		}
 	}()
@@ -692,6 +687,12 @@ func (b *Board) SyncForges(ctx context.Context, way Way, run ForgeRun) (issuesyn
 				came[key] = map[string]int{}
 			}
 			came[key][issue] += n
+		},
+		Pulled: func(key string) {
+			whole[key] = true
+			if came[key] == nil {
+				came[key] = map[string]int{}
+			}
 		},
 		Only:  run.Only,
 		Issue: run.Issue,
@@ -780,7 +781,7 @@ func (b *Board) SyncForges(ctx context.Context, way Way, run ForgeRun) (issuesyn
 		ms = append(ms, onForges{rm, raw})
 	}
 	err := bsync.Run(ctx, kb, bsync.Way(way), fs, ms...)
-	if ended = err == nil; ended {
+	if err == nil {
 		adopt()
 	}
 	return im.Report, err

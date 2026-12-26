@@ -744,8 +744,9 @@ that it brought into the issue from that forge:
 The count is in a file of the clone, `board/came-in.json`, as the last sync is
 the clone's own. An issue's page and `git board show` read it (`came_in`),
 and nothing is asked of the forge. It goes away at the next whole sync that
-pulls from that forge, which writes its own count. A sync that is cut keeps
-its count, and the next one adds to it. These leave the count as it is: a check, a
+pulls from that forge, which writes its own count. When a sync stops before
+the end of that forge's pull, the next one goes on and adds to its count. What
+fails after the pull, as a push or a release, changes nothing. These leave the count as it is: a check, a
 sync of one issue, a push alone, a sync that leaves the forges' changes for
 the next (`--only`), and a sync that could not reach the forge. The count of a forge whose
 sync is off is not shown.
@@ -807,8 +808,19 @@ run. A run says how many operations it knew (`ops`, see
 last `run` that counts: the last one before the clones went apart, or a later
 one on the merged log. The run reads again what changed since, compares it
 with the merged records, and records a `run`, even when it wrote nothing
-else. So each merge costs one longer listing, on one clone, and the syncs
-after it cost what they did.
+else. When a sync follows the merge before the clones part again, the merge
+costs one longer listing, on one clone, and the syncs after it cost what they
+did.
+
+- **Fetch before a sync, and push after it,** as a whole `git board sync`
+  does. When two clones sync apart in every cycle, no new `run` ever counts,
+  and each listing goes from the same old one: it grows with each cycle, until
+  one clone syncs on the merged board and the other takes that in.
+- **A pull alone or a push alone** records no `run`. On a board whose clones
+  synced apart, each lists from the old point until one whole sync.
+- **Every clone needs this version.** An older git-board on the same board
+  lists from the latest `run`, whoever wrote it, so it can still miss an edit
+  or send a change again.
 
 - **What the forge showed already is not sent again.** The issue's log and
   the sync entity's are ordered apart. The older change of one clone can come
@@ -816,7 +828,10 @@ after it cost what they did.
   sent before the edit was made. Sync knows it by the records: a last seen
   value equal to the one here, recorded after the change here was made. The
   forge changed since, so sync takes the forge's value. Labels and assignees
-  are compared so one by one.
+  are compared so one by one. This holds only until a `run` saw the merged
+  log: after that, a value that comes back here is a new change, and is sent.
+  The times are the clones' own: until that `run`, a change made again on a
+  clone whose clock is slow can be taken for the older one.
 - **A change not sent yet** follows [Conflicts](#conflicts): between clones,
   the order decides. When it puts such a change after the forge's edit that
   the other clone pulled, it is sent. The edit stays in the issue's history.

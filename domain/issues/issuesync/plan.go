@@ -18,9 +18,8 @@ import (
 type plan struct {
 	ops, sops            []kernel.Op
 	text, comments, rest []func(*pushing) error
-	came                 int  // the changes ops bring in (Options.CameIn)
-	waits                int  // the writes Options.May held
-	behind               bool // the forge moved on from a value here (run.movedOn)
+	came                 int // the changes ops bring in (Options.CameIn)
+	waits                int // the writes Options.May held
 }
 
 func (pl *plan) pushes() []func(*pushing) error { return slices.Concat(pl.text, pl.comments, pl.rest) }
@@ -178,7 +177,7 @@ func (r *run) plan(p *project, is *Issue, fi forge.Issue, who map[string]string,
 		}
 		took := origin(t.ch) == key
 		if !took && gv != fv && r.movedOn(p, is.ID, t.name, t.ch.Time, func(v string) bool { return v == t.g }) {
-			took, pl.behind = true, true
+			took = true
 		}
 		v := decide(gv, fv, sv, took, t.ch.Time, t.ft)
 		if v == pullIt && p.way == bsync.Push { // a backup takes nothing: its own edit is put back
@@ -558,10 +557,10 @@ func sets(items map[string]*item, pull, push, backup bool) (pulled, pushed []str
 }
 
 // itemsMovedOn is movedOn for each item of a set.
-func (r *run) itemsMovedOn(pl *plan, p *project, is *Issue, field string, items map[string]*item) {
+func (r *run) itemsMovedOn(p *project, is *Issue, field string, items map[string]*item) {
 	for k, it := range items {
 		if it.g != it.f && !it.took && r.movedOn(p, is.ID, field, it.ch.Time, func(v string) bool { return slices.Contains(split(v), k) == it.g }) {
-			it.took, pl.behind = true, true
+			it.took = true
 		}
 	}
 }
@@ -602,7 +601,7 @@ func (r *run) planLabels(pl *plan, p *project, is *Issue, fi forge.Issue, pull, 
 			at(l).s = true
 		}
 	}
-	r.itemsMovedOn(pl, p, is, "labels", items)
+	r.itemsMovedOn(p, is, "labels", items)
 	pulled, pushed, base, back := sets(items, pull, push, p.way == bsync.Push)
 	p.putBack[is.ID] = p.putBack[is.ID] || back
 	base = slices.Sorted(slices.Values(append(base, held...)))
@@ -734,7 +733,7 @@ func (r *run) planAssignees(pl *plan, p *project, is *Issue, fi forge.Issue, pul
 	for _, id := range split(seen["assignees"]) {
 		at(id).s = true
 	}
-	r.itemsMovedOn(pl, p, is, "assignees", items)
+	r.itemsMovedOn(p, is, "assignees", items)
 	pulled, pushed, base, back := sets(items, pull, push, p.way == bsync.Push)
 	p.putBack[is.ID] = p.putBack[is.ID] || back
 	for _, id := range pulled {

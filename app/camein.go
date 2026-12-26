@@ -24,8 +24,8 @@ import (
 type cameFrom struct {
 	Key     string `json:"key"` // as leftOut's
 	Project string `json:"project,omitempty"`
-	// Cut says that the sync did not end: the next goes on from it, and adds
-	// to it
+	// Cut says that the sync stopped before the end of this forge's pull: the
+	// next goes on from it, and adds to it
 	Cut    bool           `json:"cut,omitempty"`
 	Issues map[string]int `json:"issues"` // issue id -> changes
 }
@@ -53,10 +53,10 @@ func (b *Board) readCame() (map[kernel.ID]cameFrom, string) {
 }
 
 // noteCame keeps what a whole sync brought in from the forges it pulled
-// from, by key, in place of what the one before did; ended says that it went
-// through. A forge it did not reach keeps its own.
+// from, by key, in place of what the one before did; whole says which it pulled
+// to the end. A forge it did not get to keeps its own.
 // ponytail: no lock, as noteLeft.
-func (b *Board) noteCame(came map[string]map[string]int, ended bool, forges []NamedForge) error {
+func (b *Board) noteCame(came map[string]map[string]int, whole map[string]bool, forges []NamedForge) error {
 	had, _ := b.readCame()
 	now := maps.Clone(had) // had is kept, for the readers
 	if now == nil {
@@ -70,7 +70,7 @@ func (b *Board) noteCame(came map[string]map[string]int, ended bool, forges []Na
 		}
 		id := bsync.StateID(f.Key())
 		was, noted := now[id]
-		next := cameFrom{Key: f.Key(), Project: f.Project, Cut: !ended, Issues: map[string]int{}}
+		next := cameFrom{Key: f.Key(), Project: f.Project, Cut: !whole[f.Key()], Issues: map[string]int{}}
 		if was.Cut {
 			maps.Copy(next.Issues, was.Issues)
 		}
