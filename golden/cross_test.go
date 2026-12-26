@@ -14,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/guilbep/git-board/hermetic"
 )
 
 // writes are the commands the cross-write test runs on the basic board,
@@ -152,8 +154,10 @@ const CrossBinEnv = "GIT_BOARD_CROSS_BIN"
 // moduleRoot is the module's root, from this package.
 const moduleRoot = ".."
 
+var built hermetic.Copies
+
 // binary is the git-board the cross tests run: CrossBinEnv's, else
-// ./cmd/git-board built now.
+// ./cmd/git-board, built once for them all.
 func binary(t *testing.T) string {
 	t.Helper()
 	if testing.Short() {
@@ -183,11 +187,11 @@ func binary(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	bin := filepath.Join(t.TempDir(), "git-board")
-	if out, err := exec.Command("go", "build", "-o", bin, "../cmd/git-board").CombinedOutput(); err != nil {
-		t.Fatalf("go build: %v\n%s", err, out)
-	}
-	return bin
+	return filepath.Join(built.Folder(t, "binary", func(dir string) {
+		if out, err := exec.Command("go", "build", "-o", filepath.Join(dir, "git-board"), "../cmd/git-board").CombinedOutput(); err != nil {
+			t.Fatalf("go build: %v\n%s", err, out)
+		}
+	}), "git-board")
 }
 
 // transcript is what a cross test saw, step by step, to hold against

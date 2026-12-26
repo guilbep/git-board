@@ -85,11 +85,10 @@ type fixture struct {
 	from string
 }
 
-// To copies the fixture name into the empty folder dir. make fills the
-// folder it is given, the first time name is asked, on the test that asks
-// first. A git config that names the fixture's folder (a remote that is a
-// path) names the copy's.
-func (c *Copies) To(t testing.TB, name, dir string, make func(dir string)) {
+// Folder is the fixture name itself, for tests that only read it. make
+// fills the folder it is given, the first time name is asked, on the test
+// that asks first.
+func (c *Copies) Folder(t testing.TB, name string, make func(dir string)) string {
 	t.Helper()
 	c.mu.Lock()
 	if c.made == nil {
@@ -101,7 +100,15 @@ func (c *Copies) To(t testing.TB, name, dir string, make func(dir string)) {
 		c.made[name] = f
 	}
 	c.mu.Unlock()
-	from := f.dir(t, make)
+	return f.dir(t, make)
+}
+
+// To copies the fixture name, made as Folder does, into the empty folder
+// dir. A git config that names the fixture's folder (a remote that is a
+// path) names the copy's.
+func (c *Copies) To(t testing.TB, name, dir string, make func(dir string)) {
+	t.Helper()
+	from := c.Folder(t, name, make)
 	if err := os.CopyFS(dir, os.DirFS(from)); err != nil {
 		t.Fatal(err)
 	}
