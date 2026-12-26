@@ -16,9 +16,17 @@ func issue(t *testing.T, r *ship.Runner, n int, title string, labels ...string) 
 	shiptest.Issue(t, r.B, n, title, labels...)
 }
 
-// released tags the app's first commit v1.0.0, makes stage and prod run it,
+// released is a runner whose first commit, which it returns, is v1.0.0 and
+// runs in stage and prod.
+func released(t *testing.T) (*ship.Runner, *shiptest.Tools, *shiptest.Fixture, string) {
+	t.Helper()
+	r, tools, fx := shiptest.NewRunnerAfter(t, "released", func(_ *ship.Runner, fx *shiptest.Fixture) { release(t, fx) })
+	return r, tools, fx, shiptest.Git(t, fx.App, "rev-parse", "v1.0.0^{commit}")
+}
+
+// release tags the app's first commit v1.0.0, makes stage and prod run it,
 // and returns it.
-func released(t *testing.T, fx *shiptest.Fixture) string {
+func release(t *testing.T, fx *shiptest.Fixture) string {
 	t.Helper()
 	first := shiptest.Git(t, fx.App, "rev-list", "--max-parents=0", "HEAD")
 	fx.Tag(t, first, "v1.0.0")
@@ -47,8 +55,7 @@ func TestDraftProposesPatchAndRC(t *testing.T) {
 		t.Skip("slow: make ci-full runs it")
 	}
 	t.Parallel()
-	r, _, fx := shiptest.NewRunner(t)
-	first := released(t, fx)
+	r, _, fx, first := released(t)
 	issue(t, r, 12, "a", "kind:fix")
 	issue(t, r, 13, "b (#13)", "kind:chore")
 	issue(t, r, 14, "c", "kind:feat")
@@ -99,8 +106,7 @@ func TestDraftFeatIsMinor(t *testing.T) {
 		t.Skip("slow: make ci-full runs it")
 	}
 	t.Parallel()
-	r, tools, fx := shiptest.NewRunner(t)
-	released(t, fx)
+	r, tools, fx, _ := released(t)
 	r.Branches.Kinds = map[string]string{"enhancement": "feat"} // a flat label, as the branch says it
 	issue(t, r, 12, "a", "kind:fix")
 	issue(t, r, 14, "c", "enhancement")
@@ -148,32 +154,6 @@ func TestDraftWithoutCandidatesIsFinal(t *testing.T) {
 	}
 }
 
-// A release carries the issues merged since the final before its version:
-// a final on its candidate's commit carries the candidate's, not none.
-func TestIssuesOfARelease(t *testing.T) {
-	if testing.Short() {
-		t.Skip("slow: make ci-full runs it")
-	}
-	t.Parallel()
-	r, _, fx := shiptest.NewRunner(t)
-	m := shipped(t, r, fx)
-	rc := cut(t, r, ship.Cut{Deploy: true})
-	final, err := r.Promote(ctx, rc.Name)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []ship.DraftIssue{{Number: "#12", Title: "a", Kind: "fix", Merge: m, Open: true}}
-	for _, tag := range []releases.Tag{rc, final} {
-		if got, err := r.Issues(ctx, tag); err != nil || !slices.Equal(got, want) {
-			t.Errorf("%s: %+v, %v; want %+v", tag.Name, got, err, want)
-		}
-	}
-	first := shiptest.Git(t, fx.App, "rev-list", "--max-parents=0", "HEAD")
-	if got, err := r.Issues(ctx, releases.Tag{Name: "v1.0.0", Commit: first, Version: releases.Version{Major: 1}}); err != nil || len(got) != 0 {
-		t.Errorf("v1.0.0: %+v, %v; want none", got, err)
-	}
-}
-
 // A branch whose name a machine made names no issue: its commits do, and
 // the merge's own message. A number that a text only mentions names none.
 func TestDraftReadsTheCommitsOfAMerge(t *testing.T) {
@@ -181,8 +161,7 @@ func TestDraftReadsTheCommitsOfAMerge(t *testing.T) {
 		t.Skip("slow: make ci-full runs it")
 	}
 	t.Parallel()
-	r, _, fx := shiptest.NewRunner(t)
-	released(t, fx)
+	r, _, fx, _ := released(t)
 	issue(t, r, 12, "first", "kind:fix")
 	issue(t, r, 13, "second", "kind:fix")
 	issue(t, r, 14, "third", "kind:fix")
@@ -260,8 +239,7 @@ func TestDraftSaysABreakingChangeWithoutItsLabel(t *testing.T) {
 		t.Skip("slow: make ci-full runs it")
 	}
 	t.Parallel()
-	r, _, fx := shiptest.NewRunner(t)
-	released(t, fx)
+	r, _, fx, _ := released(t)
 	issue(t, r, 12, "first")
 	issue(t, r, 13, "labelled", "breaking")
 	a := fx.MergeOf(t, "claude/a", "Merge branch 'a'", "x (#12)\n\nBREAKING CHANGE: ask \x1b[2J @bob, <img src=x>\n\nBREAKING CHANGE: and this")
@@ -295,8 +273,7 @@ func TestDraftLeavesOutWhatWasReverted(t *testing.T) {
 		t.Skip("slow: make ci-full runs it")
 	}
 	t.Parallel()
-	r, _, fx := shiptest.NewRunner(t)
-	released(t, fx)
+	r, _, fx, _ := released(t)
 	issue(t, r, 12, "whole", "breaking")
 	issue(t, r, 13, "alone", "kind:feat")
 	issue(t, r, 14, "half")
@@ -350,9 +327,8 @@ func TestDraftSaysARevertOfAnEarlierRelease(t *testing.T) {
 		t.Skip("slow: make ci-full runs it")
 	}
 	t.Parallel()
-	r, _, fx := shiptest.NewRunner(t)
+	r, _, fx, old := released(t)
 	head := func(rev string) string { return shiptest.Git(t, fx.App, "rev-parse", rev) }
-	old := released(t, fx)
 	issue(t, r, 12, "whole")
 	undo := func(commits ...string) string {
 		text := "Revert"

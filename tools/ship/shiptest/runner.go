@@ -27,6 +27,7 @@ type Fixture struct {
 	AppBare    string   // App's origin, the authority: tags and release records go there
 	ConfigBare []string // one bare config repo per Runner.Cfg.Deploy target, default branch main
 	cfg        releases.Config
+	overlays   []*ship.ConfigRepo // SetOverlay's clones, a target each
 }
 
 // NewRunner returns a Runner for a co2-like app, the fake tools it runs and
@@ -46,7 +47,17 @@ type Fixture struct {
 // user's and the system's config out): a package that sets it in its
 // TestMain (SetIdentity) runs these tests in parallel, else NewRunner sets
 // it for the test, which then can't be parallel.
+//
+// The repositories are made once for a binary, and copied for each test.
 func NewRunner(t *testing.T, environments ...string) (*ship.Runner, *Tools, *Fixture) {
+	t.Helper()
+	return NewRunnerAfter(t, "", nil, environments...)
+}
+
+// NewRunnerAfter is NewRunner on repositories where before ran: it runs
+// once for a binary, under this name, and each test has a copy of what it
+// left in them.
+func NewRunnerAfter(t *testing.T, name string, before func(*ship.Runner, *Fixture), environments ...string) (*ship.Runner, *Tools, *Fixture) {
 	t.Helper()
 	if len(environments) == 0 {
 		environments = []string{"dev", "stage", "prod"}
@@ -56,28 +67,71 @@ func NewRunner(t *testing.T, environments ...string) (*ship.Runner, *Tools, *Fix
 			t.Setenv(k, v)
 		}
 	}
-	app, bare := NewRemote(t)
+	root := t.TempDir()
+	base := "runner " + strings.Join(environments, " ")
+	kept.To(t, strings.TrimSpace(base+" "+name), root, func(dir string) {
+		if before == nil {
+			newRepos(t, dir, environments)
+			return
+		}
+		kept.To(t, base, dir, func(dir string) { newRepos(t, dir, environments) })
+		r, _, fx := runnerAt(t, dir, environments)
+		before(r, fx)
+		if err := r.B.(*app.Book).Board().Close(); err != nil {
+			t.Fatal(err)
+		}
+	})
+	return runnerAt(t, root, environments)
+}
+
+// registries are the targets', target 0's first.
+var registries = []string{"ghcr.test/app", "quay.test/app"}
+
+const chartRegistry = "oci://ghcr.test/app/helm"
+
+func target(root string, i int) string { return filepath.Join(root, fmt.Sprintf("target%d", i)) }
+
+// newRepos makes in root NewRunner's repositories, and the person who
+// writes.
+func newRepos(t *testing.T, root string, environments []string) {
+	t.Helper()
+	work, _ := newRemote(t, root)
 	// git-bug's identity comes from the repo's config, not the environment
-	Git(t, app, "config", "user.name", "dev")
-	Git(t, app, "config", "user.email", "dev@example.com")
-	fx := &Fixture{App: app, AppBare: bare, cfg: releases.Config{
-		Environments:  environments,
-		Images:        []releases.Image{{Name: "frontend", Context: "./frontend"}, {Name: "backend", Context: "./backend"}},
-		Chart:         &releases.Chart{Path: "./helm", Registry: "oci://ghcr.test/app/helm"},
-		VersionValues: []string{"backend.env.APP_VERSION"},
-	}}
-	for _, reg := range []string{"ghcr.test/app", "quay.test/app"} {
+	Git(t, work, "config", "user.name", "dev")
+	Git(t, work, "config", "user.email", "dev@example.com")
+	for i, reg := range registries {
 		files := map[string]string{}
 		for _, env := range environments {
-			files["app/overlays/"+env+"/kustomization.yaml"] = overlay(reg, fx.cfg.Chart.Registry)
+			files["app/overlays/"+env+"/kustomization.yaml"] = overlay(reg, chartRegistry)
 		}
-		b := NewConfigRepo(t, files)
+		if err := os.Mkdir(target(root, i), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		newConfigRepo(t, target(root, i), files)
+	}
+	if err := OpenBook(t, work).Board().Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// runnerAt is the runner of newRepos's repositories in root.
+func runnerAt(t *testing.T, root string, environments []string) (*ship.Runner, *Tools, *Fixture) {
+	t.Helper()
+	work := filepath.Join(root, "work")
+	fx := &Fixture{App: work, AppBare: filepath.Join(root, "bare.git"), overlays: make([]*ship.ConfigRepo, len(registries)), cfg: releases.Config{
+		Environments:  environments,
+		Images:        []releases.Image{{Name: "frontend", Context: "./frontend"}, {Name: "backend", Context: "./backend"}},
+		Chart:         &releases.Chart{Path: "./helm", Registry: chartRegistry},
+		VersionValues: []string{"backend.env.APP_VERSION"},
+	}}
+	for i, reg := range registries {
+		b := filepath.Join(target(root, i), "config.git")
 		fx.ConfigBare = append(fx.ConfigBare, b)
 		fx.cfg.Deploy = append(fx.cfg.Deploy, releases.Target{Repo: b, Path: "app/overlays/{env}", Registry: reg})
 	}
-	b := OpenBook(t, app)
+	b := OpenBook(t, work)
 	tools := NewTools()
-	r := &ship.Runner{Cfg: fx.cfg, Base: "dev", Dir: app, B: b, Tools: tools, CacheDir: t.TempDir(), Who: "dev", Forge: "GitHub"}
+	r := &ship.Runner{Cfg: fx.cfg, Base: "dev", Dir: work, B: b, Tools: tools, CacheDir: t.TempDir(), Who: "dev", Forge: "GitHub"}
 	return r, tools, fx
 }
 
@@ -118,16 +172,19 @@ helmCharts:
 }
 
 // SetOverlay writes d into target's overlay of env, straight into its bare
-// repo through a clone of its own, as a deploy would: d.Images keys are
+// repo through a clone of the fixture's, as a deploy would: d.Images keys are
 // <registry>/<image>; the chart and version values are written only when
 // d.Version is set, the chart's version being d.Chart, else d.Version; the
 // commit's subject names d.Version, for History.
 func (fx *Fixture) SetOverlay(t *testing.T, target int, env string, d releases.Deployed) {
 	t.Helper()
 	ctx := context.Background()
-	c, err := ship.OpenConfigRepo(ctx, t.TempDir(), fx.ConfigBare[target])
-	if err != nil {
-		t.Fatal(err)
+	if fx.overlays[target] == nil {
+		c, err := ship.OpenConfigRepo(ctx, t.TempDir(), fx.ConfigBare[target])
+		if err != nil {
+			t.Fatal(err)
+		}
+		fx.overlays[target] = c
 	}
 	chart := ""
 	if d.Version != "" {
@@ -138,7 +195,7 @@ func (fx *Fixture) SetOverlay(t *testing.T, target int, env string, d releases.D
 	}
 	path := strings.ReplaceAll(fx.cfg.Deploy[target].Path, "{env}", env)
 	msg := fmt.Sprintf("chore(manifest): update app (%s) %s [by fixture via shiptest]", env, d.Version)
-	if _, err := c.Update(ctx, path, msg, func(o *releases.Overlay) (bool, error) {
+	if _, err := fx.overlays[target].Update(ctx, path, msg, func(o *releases.Overlay) (bool, error) {
 		return o.Set(d, chart, fx.cfg.VersionValues)
 	}); err != nil {
 		t.Fatalf("SetOverlay %d %s: %v", target, env, err)
@@ -226,7 +283,7 @@ func (fx *Fixture) GoMain(t *testing.T, pkg string) string {
 }
 
 // OpenBook opens the board of the repository at dir, makes a person,
-// dev, who writes, and gives its release records as a runner keeps them.
+// dev, who writes, when it has none, and gives its release records as a runner keeps them.
 func OpenBook(t *testing.T, dir string) *app.Book {
 	t.Helper()
 	b, err := app.Open(context.Background(), dir, app.Options{Who: true})
@@ -234,8 +291,10 @@ func OpenBook(t *testing.T, dir string) *app.Book {
 		t.Fatalf("app.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = b.Close() })
-	if _, err := b.People.New(context.Background(), "dev", "dev@example.com"); err != nil {
-		t.Fatalf("a person: %v", err)
+	if b.People.Me == "" {
+		if _, err := b.People.New(context.Background(), "dev", "dev@example.com"); err != nil {
+			t.Fatalf("a person: %v", err)
+		}
 	}
 	b.Issues.Me = b.People.Me
 	return b.Book()

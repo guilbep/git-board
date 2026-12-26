@@ -11,6 +11,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/guilbep/git-board/forge/github"
 )
 
 // FakeGitHubLogin serves github.com's device flow and the API's /user on
@@ -50,9 +53,6 @@ func fakeGitHubLogin(t *testing.T, token, login string) *httptest.Server {
 // says it is, with no login typed; with no OAuth App in the build, the
 // forge says it cannot.
 func TestDeviceLogin(t *testing.T) {
-	if testing.Short() {
-		t.Skip("slow: make ci-full runs it")
-	}
 	dir := t.TempDir()
 	for _, args := range [][]string{{"init", "-q"}, {"remote", "add", "origin", "https://github.com/o/r.git"}} {
 		if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
@@ -69,8 +69,11 @@ func TestDeviceLogin(t *testing.T) {
 	}
 
 	srv := fakeGitHubLogin(t, "gho_secret", "ada")
-	cid, api, login, approve := GitHubClientID, GitHubAPI, GitHubLogin, ApproveToken
-	t.Cleanup(func() { GitHubClientID, GitHubAPI, GitHubLogin, ApproveToken = cid, api, login, approve })
+	cid, api, login, approve, sleep := GitHubClientID, GitHubAPI, GitHubLogin, ApproveToken, github.DeviceSleep
+	t.Cleanup(func() {
+		GitHubClientID, GitHubAPI, GitHubLogin, ApproveToken, github.DeviceSleep = cid, api, login, approve, sleep
+	})
+	github.DeviceSleep = func(ctx context.Context, _ time.Duration) error { return ctx.Err() }
 	var stored string
 	GitHubClientID, GitHubAPI, GitHubLogin = "cid", srv.URL, srv.URL
 	ApproveToken = func(_ context.Context, baseURL, login, token string) error {

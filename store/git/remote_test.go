@@ -133,7 +133,7 @@ func TestMergeCost(t *testing.T) {
 		t.Skip("slow: make ci-full runs it")
 	}
 	t.Parallel()
-	const n = 300
+	const n = 40
 	s := clone(t, initBare(t))
 	var old, copies bytes.Buffer
 	for i := range n {

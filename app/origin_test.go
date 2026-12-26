@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -180,19 +181,19 @@ func TestFetchQuietDoesNotWait(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { b.Close() })
-	// origin answers after 30 s: a host that hangs
-	if out, err := exec.Command("git", "-C", dir, "config", "remote.origin.uploadpack", "sleep 30; git-upload-pack").CombinedOutput(); err != nil {
+	// origin answers after 30 s, and says it did: a host that hangs
+	answered := filepath.Join(t.TempDir(), "answered")
+	if out, err := exec.Command("git", "-C", dir, "config", "remote.origin.uploadpack", "sleep 30; : > '"+answered+"'; git-upload-pack").CombinedOutput(); err != nil {
 		t.Fatalf("git config: %v\n%s", err, out)
 	}
 	was := ProbeTimeout
 	ProbeTimeout = 300 * time.Millisecond
 	t.Cleanup(func() { ProbeTimeout = was })
-	start := time.Now()
 	if _, err := b.FetchQuiet(t.Context(), "origin"); err == nil || !strings.Contains(err.Error(), "no answer") {
 		t.Fatalf("a quiet fetch of a remote that hangs = %v", err)
 	}
-	if d := time.Since(start); d > 5*time.Second {
-		t.Fatalf("a quiet fetch waited %s", d)
+	if _, err := os.Stat(answered); err == nil {
+		t.Fatal("a quiet fetch waited for the answer")
 	}
 }
 

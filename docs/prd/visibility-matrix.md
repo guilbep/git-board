@@ -52,8 +52,8 @@ account and no network.
 - A cell alone also pushes the board to its git remote, a local path, and
   checks that a fresh clone's first open pulls both issues.
 - One cell runs alone: `go test ./app -run 'TestMatrix/gl-internal-to-gh-public$'`.
-  The report prints with `-v`. `TestMatrixReplays` runs two cells twice
-  and compares the two reports.
+  The report prints with `-v`. Two runs give the
+  same report: the test asserts each word of a cell's row.
 
 ## What waits
 

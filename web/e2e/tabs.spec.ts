@@ -7,15 +7,16 @@ import { expect, test } from '@playwright/test';
 import { featureOn, type Feature } from '../src/experimental';
 import { settingsTabs } from '../src/settingstabs';
 
-for (const t of settingsTabs) {
-  test(`the ${t.label} tab opens`, async ({ page, request }) => {
-    const errs: Error[] = [];
-    page.on('pageerror', (e) => errs.push(e));
-    const board = (await (await request.get('/api/board')).json()) as { experimental?: string[] };
+test('every settings tab opens, one after the other', async ({ page, request }) => {
+  const errs: Error[] = [];
+  page.on('pageerror', (e) => errs.push(e));
+  const board = (await (await request.get('/api/board')).json()) as { experimental?: string[] };
+  for (const t of settingsTabs) {
     const on = !('feature' in t) || featureOn(board.experimental, t.feature as Feature);
     await page.goto(`/#/settings/${t.id}`);
-    await expect(page.locator('.set-tab[aria-current="page"]')).toContainText(on ? t.label : 'Sync');
-    await page.waitForLoadState('networkidle');
-    expect(errs).toEqual([]);
-  });
-}
+    await expect.soft(page.locator('.set-tab[aria-current="page"]'), t.id).toContainText(on ? t.label : 'Sync');
+    expect.soft(errs, `errors once ${t.id} is open`).toEqual([]);
+  }
+  await page.waitForLoadState('networkidle');
+  expect(errs).toEqual([]);
+});

@@ -78,9 +78,10 @@ test('a change made while Settings reads the file is not missed', async ({ page,
     await route.fulfill({ response: old });
   });
   const heard = page.waitForResponse((r) => r.url().endsWith('/api/config') && r.request().method() === 'GET' && reads > 1, { timeout: 5000 }).catch(() => null);
+  const stream = page.waitForResponse(/\/api\/events/); // the page hears the changes from here on
   await page.goto('/#/settings/cycle');
   await expect.poll(() => reads).toBe(1);
-  await page.waitForTimeout(500); // the page hears the changes from here on
+  await stream;
   const on = await request.patch('/api/config', { data: { set: { 'cycle.plans': 'docs/meanwhile' } }, headers: { 'If-Match': `"${before.version}"` } });
   expect(on.ok(), await on.text()).toBeTruthy();
   try {
@@ -145,10 +146,11 @@ test('a role half typed stays when the file changes elsewhere, its roles too', a
   await page.getByLabel('Role', { exact: true }).last().fill('tester');
   await page.getByRole('heading', { name: 'Roles', exact: true }).click(); // out of the field
   const before = (await (await request.get('/api/config')).json()) as { text: string; version: string };
+  const read = page.waitForResponse((r) => r.url().endsWith('/api/config') && r.request().method() === 'GET'); // what the live event asks
   const on = await request.patch('/api/config', { data: { set: { 'roles.elsewhere': 'ann', 'repos.assignees': 'native' } }, headers: { 'If-Match': `"${before.version}"` } });
   expect(on.ok(), await on.text()).toBeTruthy();
   try {
-    await page.waitForTimeout(500); // the live event, and the read it asks
+    await (await read).finished();
     await expect(page.getByLabel('Role', { exact: true }).last()).toHaveValue('tester');
     await page.getByLabel('Who holds the role').last().fill('bob');
     await page.getByRole('button', { name: 'Save', exact: true }).click();

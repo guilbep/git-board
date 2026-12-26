@@ -25,23 +25,40 @@ const securitySteps = "\n[cycle]\nsteps = [\"code\", \"review\", \"security\", \
 // security step waits for nothing more.
 func secured(t *testing.T) (dir string, b *Board, issue, head string) {
 	t.Helper()
+	root := t.TempDir()
+	fixtures.To(t, "secured", root, func(root string) {
+		newCycleBoard(t, root, securitySteps)
+		newSecured(t, root)
+	})
+	dir, b, _ = openCycleBoard(t, root)
+	branch := gitT(t, dir, "branch", "--show-current")
+	list, err := b.Issues.List(t.Context(), issues.ListReq{})
+	if err != nil || len(list) != 1 {
+		t.Fatalf("%d issues, %v", len(list), err)
+	}
+	b.PRs.Put(branch, &forge.PR{Number: 1, State: "OPEN"})
+	return dir, b, list[0].ID, gitT(t, dir, "rev-parse", "HEAD")
+}
+
+func newSecured(t *testing.T, root string) {
+	t.Helper()
 	ctx := t.Context()
-	dir, b, _ = cycleBoardWith(t, securitySteps)
+	dir, b, _ := openCycleBoard(t, root)
 	is, err := b.Issues.New(ctx, issues.NewReq{Title: "Safe", Assign: []string{"status=in-review", "risk=normal"}, Force: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	branch := "feat/" + is.ID[:7] + "-safe"
-	gitT(t, dir, "switch", "-q", "-c", branch)
-	head = commitFile(t, dir, "a.go", "package a\nrun(name)\n")
+	gitT(t, dir, "switch", "-q", "-c", "feat/"+is.ID[:7]+"-safe")
+	head := commitFile(t, dir, "a.go", "package a\nrun(name)\n")
 	if _, err := b.Act(ctx, CycleAct{Name: is.ID, Action: "review", State: "APPROVE", Body: "Read."}); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := b.Issues.CommentMeta(ctx, is.ID, "Read a.go.", map[string]string{"security:look": "1", "security:commit": head}); err != nil {
 		t.Fatal(err)
 	}
-	b.PRs.Put(branch, &forge.PR{Number: 1, State: "OPEN"})
-	return dir, b, is.ID, head
+	if err := b.Close(); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // keepHere keeps an entry of the person who writes in this clone.

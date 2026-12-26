@@ -109,14 +109,14 @@ git-board holds its speed two ways: guards that count work, in every
 
 ### What's guarded, in every `go test`
 
-The complexity guards run on a board of 2,000 issues that
+The complexity guards run on a board of 500 issues that
 `tools/boardgen` makes in a second (the same for a seed: the packs
 as commands write them, one `git fast-import`), once per package run,
 copied for each test. Each read or write runs with a `store.Counts` in
 its context; the git store, the kernel's view and the code's reads
 (`code.Counting`) add to it, and nothing is counted without one. A guard
 holds each count to a limit far below the board's size, so an N+1 or a
-rebuild fails it by thousands, and a slow runner can't fail it at all.
+rebuild fails it by hundreds, and a slow runner can't fail it at all.
 
 | Guard (`app/complexity_test.go`) | Holds |
 |---|---|

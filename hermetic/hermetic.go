@@ -4,12 +4,15 @@
 package hermetic
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"io/fs"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 )
 
@@ -39,9 +42,89 @@ func Run(m *testing.M, after ...func()) {
 		fmt.Fprintln(os.Stderr, "hermetic:", err)
 		os.Exit(1)
 	}
+	folder = home
 	code := m.Run()
 	os.RemoveAll(home)
 	done(code)
+}
+
+var folder string
+
+// Dir is a new folder that every test of the binary can read, removed
+// once they all ended: for a fixture made once and copied by each test.
+func Dir() (string, error) { return os.MkdirTemp(folder, "shared-") }
+
+// dir is the fixture's folder, made at the first call. make can end the
+// test: the next one makes it again.
+func (f *fixture) dir(t testing.TB, make func(dir string)) string {
+	t.Helper()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.from == "" {
+		from, err := Dir()
+		if err != nil {
+			t.Fatal(err)
+		}
+		make(from)
+		f.from = from
+	}
+	return f.from
+}
+
+// Copies makes a fixture once and gives each test a copy of its own.
+// Making a git repository starts many processes, copying one starts none.
+type Copies struct {
+	mu   sync.Mutex
+	made map[string]*fixture
+}
+
+// fixture is one of Copies: its lock is its own, so that one can be made
+// from a copy of another.
+type fixture struct {
+	mu   sync.Mutex
+	from string
+}
+
+// Folder is the fixture name itself, for tests that only read it. make
+// fills the folder it is given, the first time name is asked, on the test
+// that asks first.
+func (c *Copies) Folder(t testing.TB, name string, make func(dir string)) string {
+	t.Helper()
+	c.mu.Lock()
+	if c.made == nil {
+		c.made = map[string]*fixture{}
+	}
+	f := c.made[name]
+	if f == nil {
+		f = &fixture{}
+		c.made[name] = f
+	}
+	c.mu.Unlock()
+	return f.dir(t, make)
+}
+
+// To copies the fixture name, made as Folder does, into the empty folder
+// dir. A git config that names the fixture's folder (a remote that is a
+// path) names the copy's.
+func (c *Copies) To(t testing.TB, name, dir string, make func(dir string)) {
+	t.Helper()
+	from := c.Folder(t, name, make)
+	if err := os.CopyFS(dir, os.DirFS(from)); err != nil {
+		t.Fatal(err)
+	}
+	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || d.Name() != "config" {
+			return err
+		}
+		data, err := os.ReadFile(p)
+		if err != nil || !bytes.Contains(data, []byte(from)) {
+			return err
+		}
+		return os.WriteFile(p, bytes.ReplaceAll(data, []byte(from), []byte(dir)), 0o644)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 }
 
 // seal cuts the way out, and answers the folder it made: it holds the

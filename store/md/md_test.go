@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -258,14 +259,14 @@ func TestStaleLockTakenOver(t *testing.T) {
 		t.Fatalf("the lock stays after the write: %v", err)
 	}
 	// a fresh lock, let go 50 ms later: the write waits for it
-	os.WriteFile(path+".lock", nil, 0o644)
-	go func() { time.Sleep(50 * time.Millisecond); os.Remove(path + ".lock") }()
 	heads, _ := s.Heads(ctx, "issue")
-	start := time.Now()
+	os.WriteFile(path+".lock", nil, 0o644)
+	var gone atomic.Bool
+	go func() { time.Sleep(50 * time.Millisecond); gone.Store(true); os.Remove(path + ".lock") }()
 	if _, err := s.Add(ctx, "issue", storetest.ID(1), storetest.Pack(2), heads[0].Version); err != nil {
 		t.Fatal(err)
 	}
-	if time.Since(start) < 40*time.Millisecond {
+	if !gone.Load() {
 		t.Fatal("the write didn't wait for the lock")
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -35,9 +36,6 @@ func placesOf(t *testing.T, vis map[string]forge.Visibility) *atomic.Int32 {
 	return asked
 }
 
-// hangs is how long a place that hangs takes: far over the wait
-const hangs = 6 * time.Second
-
 type sayingForge struct {
 	*fake.Forge
 	v forge.Visibility
@@ -48,44 +46,62 @@ func (f sayingForge) Visibility(ctx context.Context) (forge.Visibility, error) {
 	case "":
 		return "", errors.New("404")
 	case "hangs":
-		time.Sleep(hangs) // deaf to ctx, as a credential helper can be
+		// deaf to ctx, as a credential helper can be; whoever waits for it
+		// is told it is private, and says no reason
+		time.Sleep(10 * time.Second)
 		return forge.Private, nil
 	}
 	return f.v, nil
 }
 
-// placeBoard is a board in ds with these git remotes and forges.
+// placeBoard is a board in ds with these git remotes and forges. A
+// remote's first URL is its url, the others its pushurl.
 func placeBoard(t *testing.T, ds string, remotes map[string]string, more string) (string, *Board) {
 	t.Helper()
-	dir, b, _ := cycleBoardWith(t, securitySteps+more)
-	gitT(t, dir, "remote", "remove", "origin")
+	root := t.TempDir()
+	fixtures.To(t, "place", root, func(root string) {
+		newCycleBoard(t, root, securitySteps)
+		gitT(t, filepath.Join(root, "work"), "remote", "remove", "origin")
+	})
+	dir := filepath.Join(root, "work")
+	grow := func(file, text string) {
+		t.Helper()
+		f, err := os.OpenFile(filepath.Join(dir, file), os.O_APPEND|os.O_WRONLY, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.WriteString(text); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	grow(".git-board.toml", more)
+	config := ""
 	for name, urls := range remotes {
+		config += "[remote \"" + name + "\"]\n\tfetch = +refs/heads/*:refs/remotes/" + name + "/*\n"
 		for i, u := range strings.Fields(urls) {
-			if i == 0 {
-				gitT(t, dir, "remote", "add", name, u)
-			} else {
-				gitT(t, dir, "remote", "set-url", "--add", "--push", name, u)
-			}
+			config += "\t" + []string{"url", "pushurl"}[min(i, 1)] + " = " + u + "\n"
 		}
 	}
 	if ds != "" {
-		gitT(t, dir, "config", "board.datastore", ds)
+		config += "[board]\n\tdatastore = " + ds + "\n"
 	}
-	o, err := Open(t.Context(), dir, Options{})
+	grow(".git/config", config)
+	b, err := Open(t.Context(), dir, Options{Who: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { o.Close() })
-	if ds == "" {
-		o.Issues.Me = b.Issues.Me
-		return dir, o
+	t.Cleanup(func() { b.Close() })
+	if ds != "" { // the person of the git board is not in this one
+		me, err := b.People.New(t.Context(), "dev", "dev@example.com")
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.Issues.Me = me.ID
 	}
-	me, err := o.People.New(t.Context(), "dev", "dev@example.com")
-	if err != nil {
-		t.Fatal(err)
-	}
-	o.Issues.Me = me.ID
-	return dir, o
+	return dir, b
 }
 
 func ghTable(name, project, more string) string {
@@ -131,7 +147,7 @@ func TestWhyNotPrivate(t *testing.T) {
 		"internal":                              {"", origin("internal"), "", "origin is internal, everyone signed in there can read it", nil},
 		"an answer nobody knows":                {"", origin("odd"), "", "origin does not say who can read it", nil},
 		"an error":                              {"", origin("fails"), "", "origin could not be checked: 404", nil},
-		"no answer in time":                     {"", origin("hangs"), "", "origin did not answer in time", nil},
+		"no answer in time":                     {"forge", nil, ghTable("gh", "o/hangs", on), "the forge gh did not answer in time", nil},
 		"no login":                              {"", origin("nobody"), "", "origin could not be checked: no login for github.com", nil},
 		"no remote, no forge":                   {"", nil, "", "the board has no forge and no git remote, so nobody can say who will read it", nil},
 		"a host that is no forge":               {"", map[string]string{"origin": "https://git.example.org/o/r.git"}, "", "origin goes to a host that is no forge, so nobody can say who reads it", nil},
@@ -175,21 +191,16 @@ func TestWhyNotPrivate(t *testing.T) {
 			if c.config != nil {
 				gitT(t, b.Dir, append([]string{"config", "--add"}, c.config...)...)
 			}
-			// git's own calls take from the same wait: it is short only
-			// where a place never answers, and not too short for a slow machine
-			wait := time.Minute
-			if strings.Contains(c.why, "in time") {
-				wait = 2 * time.Second
-			}
+			// git's own calls take from the same wait: it is short only where
+			// a place never answers, and there git is asked nothing
 			was := privateWait
-			privateWait = wait
+			privateWait = time.Minute
+			if strings.Contains(c.why, "in time") {
+				privateWait = 50 * time.Millisecond
+			}
 			defer func() { privateWait = was }()
-			start := time.Now()
 			if got := strings.Join(b.whyNotPrivate(t.Context()), "; "); got != c.why {
 				t.Errorf("why = %q, want %q", got, c.why)
-			}
-			if d := time.Since(start); wait < hangs && d >= hangs {
-				t.Errorf("it waited for the place: %v", d)
 			}
 		})
 	}

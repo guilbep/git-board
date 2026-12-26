@@ -13,6 +13,7 @@ import (
 	"github.com/guilbep/git-board/domain/issues"
 	"github.com/guilbep/git-board/forge"
 	"github.com/guilbep/git-board/forge/fake"
+	"github.com/guilbep/git-board/hermetic"
 )
 
 // cycleBoard is a repository on dev with an origin (a bare repository),
@@ -23,13 +24,25 @@ func cycleBoard(t *testing.T) (dir string, b *Board, f *fake.Forge) {
 	return cycleBoardWith(t, "")
 }
 
-// cycleBoardWith is cycleBoard with more of the board file after its own.
+// cycleBoardWith is cycleBoard with more in its .git-board.toml. The
+// repository is made once for a file, and copied.
 func cycleBoardWith(t *testing.T, more string) (dir string, b *Board, f *fake.Forge) {
 	t.Helper()
-	dir = t.TempDir()
-	origin := filepath.Join(t.TempDir(), "origin.git")
-	gitT(t, dir, "init", "-q", "-b", "dev")
-	gitT(t, dir, "init", "-q", "--bare", origin)
+	root := t.TempDir()
+	fixtures.To(t, "cycle"+more, root, func(root string) { newCycleBoard(t, root, more) })
+	return openCycleBoard(t, root)
+}
+
+// fixtures are the package's repositories made once.
+var fixtures hermetic.Copies
+
+// newCycleBoard makes in root the repository, its origin and the person
+// who writes, with no board left open.
+func newCycleBoard(t *testing.T, root, more string) {
+	t.Helper()
+	dir, origin := filepath.Join(root, "work"), filepath.Join(root, "origin.git")
+	gitT(t, root, "init", "-q", "--template=", "-b", "dev", dir)
+	gitT(t, root, "init", "-q", "--template=", "--bare", origin)
 	gitT(t, dir, "remote", "add", "origin", origin)
 	toml := `[fields.status]
 single = true
@@ -51,12 +64,23 @@ features = ["cycle"]
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { b.Close() })
-	me, err := b.People.New(t.Context(), "dev", "dev@example.com")
+	if _, err := b.People.New(t.Context(), "dev", "dev@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// openCycleBoard opens a copy of newCycleBoard's, its person writing.
+func openCycleBoard(t *testing.T, root string) (dir string, b *Board, f *fake.Forge) {
+	t.Helper()
+	dir = filepath.Join(root, "work")
+	b, err := Open(t.Context(), dir, Options{Who: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	b.Issues.Me = me.ID
+	t.Cleanup(func() { b.Close() })
 	f = fake.New("github.com/o/r")
 	b.PRs = NewPullCache()
 	b.PRs.Open = func(context.Context, *Board) (forge.Puller, error) { return f, nil }

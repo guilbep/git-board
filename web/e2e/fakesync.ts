@@ -49,8 +49,10 @@ export async function fakeSync(page: Page, o: Partial<Fake> = {}): Promise<Fake>
       return r.fulfill({ status: 202, body: '' });
     }
     if (m === 'GET') {
+      // no bad login, whatever the server knows of this machine's: Sync would
+      // ask for one instead (the nightly, on a runner with a network and no token)
       const res = await r.fetch();
-      return r.fulfill({ response: res, json: { ...(await res.json()), run: s.run } });
+      return r.fulfill({ response: res, json: { ...(await res.json()), logins: undefined, run: s.run } });
     }
     const body = r.request().postDataJSON() as Json;
     s.posts.push(body);
