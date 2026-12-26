@@ -22,6 +22,11 @@ test('home lists what waits, shows a folder alone, searches, and opens an issue 
   await expect(row).toBeVisible();
   const news = page.getByRole('heading', { name: /New for you 1/ });
   await expect(news).toBeVisible();
+  // what waits for you says there what is new, and is not in the other list
+  const fresh = page.getByRole('button', { name: /^Draw the scale.*New 1 comment, by Sam/ });
+  await expect(fresh).toBeVisible();
+  await expect(page.getByRole('link', { name: /Draw the scale/ })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: /Print the legend/ })).toHaveCount(1);
   await expect(page.getByText(/Can’t be read:/)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
@@ -40,9 +45,11 @@ test('home lists what waits, shows a folder alone, searches, and opens an issue 
   await expect(page.locator('.gb-md img')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
-  // it is read now: no news any more
+  // it is read now: nothing new on it
   await page.getByRole('link', { name: 'All repositories' }).press('Enter');
   await expect(row).toBeVisible();
+  await expect(fresh).toHaveCount(0);
+  await page.getByRole('button', { name: 'Mark all as read' }).press('Enter');
   await expect(news).toBeHidden();
   await page.goBack();
   await page.getByRole('button', { name: 'Open its board' }).press('Enter');

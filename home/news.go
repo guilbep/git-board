@@ -107,15 +107,13 @@ func (h *Home) MarkRead(ctx context.Context, items []ReadItem) error {
 			}
 			if b.Copied() && th.Address != "" {
 				m.Issue, m.Events, m.Address = "", nil, th.Address
-			} else {
-				m.Until = 0
 			}
 			marks[i] = m
 			return nil
 		})
 	})
 	marks = slices.DeleteFunc(marks, func(m app.SeenMark) bool { return m.Issue == "" && m.Address == "" })
-	if err := app.AddSeen(marks); err != nil {
+	if err := app.AddSeen(ctx, marks); err != nil {
 		return err
 	}
 	for _, err := range errs { // the others are read all the same

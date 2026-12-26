@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -24,13 +25,14 @@ func TestNews(t *testing.T) {
 	}
 	t.Parallel()
 	ctx, root, now := t.Context(), t.TempDir(), time.Now()
+	owner := fmt.Sprintf("n%d", now.UnixNano()) // what was read stays, for the next -count too
 	at := func(name string) string { return filepath.Join(root, name) }
 	// a board of ana, whose issues sam wrote, each on the forge as its number
 	made := map[string]string{} // title -> id
 	mirror := func(name string, texts map[string]time.Duration) {
 		t.Helper()
 		board(t, at(name), statusField, func(b *app.Board) {
-			git(t, at(name), "remote", "add", "origin", "https://github.com/news/"+strings.TrimRight(name, "2")+".git")
+			git(t, at(name), "remote", "add", "origin", "https://github.com/"+owner+"/"+strings.TrimRight(name, "2")+".git")
 			ana := b.People.Me
 			sam, err := b.People.New(ctx, "sam", "sam@example.com")
 			if err == nil {
@@ -48,22 +50,26 @@ func TestNews(t *testing.T) {
 			}
 			var links []kernel.Op
 			for title, ago := range texts {
-				is, err := issues.Kind.Create(ctx, b.Kernel, "", op("create", ago+time.Hour, map[string]string{"title": title, "body": "x"}),
-					op("comment", ago, map[string]string{"body": "@ana look \x1b[31m"}))
+				ops := []kernel.Op{op("create", ago+time.Hour, map[string]string{"title": title, "body": "x"}),
+					op("comment", ago, map[string]string{"body": "@ana look \x1b[31m"})}
+				if title == "Yours" { // it waits for ana
+					ops = slices.Insert(ops, 1, op("change-labels", ago+time.Minute, map[string][]string{"add": {"assignee:ana"}}))
+				}
+				is, err := issues.Kind.Create(ctx, b.Kernel, "", ops...)
 				if err != nil {
 					t.Fatal(err)
 				}
 				made[title] = string(is.ID)
-				url := fmt.Sprintf("https://github.com/news/%s/issues/%d", strings.TrimRight(name, "2"), len(title))
+				url := fmt.Sprintf("https://github.com/%s/%s/issues/%d", owner, strings.TrimRight(name, "2"), len(title))
 				links = append(links, op("link", 0, map[string]string{"issue": string(is.ID), "forge_id": url, "number": fmt.Sprint(len(title)), "url": url}))
 			}
-			if _, err := bsync.Kind.Create(ctx, b.Kernel, bsync.StateID("github.com/news/"+strings.TrimRight(name, "2")), links...); err != nil {
+			if _, err := bsync.Kind.Create(ctx, b.Kernel, bsync.StateID("github.com/"+owner+"/"+strings.TrimRight(name, "2")), links...); err != nil {
 				t.Fatal(err)
 			}
 		})
 	}
 	day := 24 * time.Hour
-	mirror("app", map[string]time.Duration{"Newest": time.Hour, "Read there": 2 * day, "Read in home": 3 * day, "Of the other week": 13 * day, "Too old": 15 * day})
+	mirror("app", map[string]time.Duration{"Newest": time.Hour, "Read there": 2 * day, "Read in home": 3 * day, "Yours": 4 * day, "Of the other week": 13 * day, "Too old": 15 * day})
 	if err := os.CopyFS(at("app-again"), os.DirFS(at("app"))); err != nil { // the same board, cloned twice
 		t.Fatal(err)
 	}
@@ -91,24 +97,39 @@ func TestNews(t *testing.T) {
 		}
 		var got []string
 		for _, n := range r.News {
+			if n.Waits != (n.Title == "Yours") {
+				t.Errorf("%s: %s waits for you: %v", when, n.Title, n.Waits)
+			}
 			got = append(got, fmt.Sprintf("%s %s: %s by %s", n.Address, n.Title, n.What, strings.Join(n.Who, ", ")))
+		}
+		// in both clones; it still waits when its news is read
+		if len(r.Waits) != 2 {
+			t.Errorf("%s, what waits: %+v", when, r.Waits)
+		}
+		for _, w := range r.Waits {
+			if (w.New != nil && w.New.Title == w.Title) != slices.Contains(want, w.Title) {
+				t.Errorf("%s, new on %s of %s: %+v", when, w.Title, w.Repository, w.New)
+			}
 		}
 		for i, title := range want {
 			board, what := "app", "1 comment, new issue"
 			if title == "On two" {
 				board = "lib"
 			}
+			if title == "Yours" {
+				what += ", added you as assignee"
+			}
 			if title == "Newest" && i == 0 && when != "at first" { // it was read before its comment
 				what = "1 comment"
 			}
-			want[i] = fmt.Sprintf("github.com/news/%s#%d %s: %s, mentioned you by sam", board, len(title), title, what)
+			want[i] = fmt.Sprintf("github.com/%s/%s#%d %s: %s, mentioned you by sam", owner, board, len(title), title, what)
 		}
 		if strings.Join(got, "\n") != strings.Join(want, "\n") {
 			t.Errorf("%s, new:\n%s\nwant:\n%s", when, strings.Join(got, "\n"), strings.Join(want, "\n"))
 		}
 		return r.News
 	}
-	look("at first", "Newest", "On two", "Read there", "Read in home", "Of the other week")
+	look("at first", "Newest", "On two", "Read there", "Read in home", "Yours", "Of the other week")
 
 	before := snapshot(t, root)
 	read := func(until time.Time, title string) {
@@ -129,6 +150,7 @@ func TestNews(t *testing.T) {
 	}
 	read(time.Time{}, "Read in home")
 	read(time.Time{}, "On two")
+	read(time.Time{}, "Yours")
 	read(now.Add(-2*time.Hour), "Newest") // its comment came after what was seen
 	look("read in home", "Newest", "Read there", "Of the other week")
 	if h, err = New(Options{Folder: root, Cache: cache}); err != nil {

@@ -168,7 +168,7 @@ Search and news need a page for an issue that has no board to open. `#/issue/<ad
 - This is also where #256 looks for an address of another repository. Its answer "elsewhere" gets one more line: `git board home show <address>`.
 
 ### 17. What is new, and addressed to you
-**Home finds it itself, from the disk.** The inbox has the rules already: mentions, assignments, comments and status changes of issues you follow, in the last 14 days (`Rows`). They run on each board and each copy, so they work offline, and they are the same on GitHub, on GitLab and in a board. The page gets one more list after "Waits for you": **"New for you"**, by repository, newest first. The command is `home news`.
+**Home finds it itself, from the disk.** The inbox has the rules already: mentions, assignments, comments and status changes of issues you follow, in the last 14 days (`Rows`). They run on each board and each copy, so they work offline, and they are the same on GitHub, on GitLab and in a board. The page gets one more list after "Waits for you": **"New for you"**, by repository, newest first. The command is `home news`. **No issue shows in both** (2026-12-26): what is new on an issue that waits for you is in its row there, and "New for you" has the rest. The JSON has both: `news` is all, `waits: true` on those, and `new` in the row that waits.
 - **Measured**, 200 boards with about 50 new issues each, 4 cores: a new process takes 3.5 s for all rows, 2.8 s without news. A running home reads the marks only: 0.03 s.
 - An issue that is in two places, such as a board and its mirror, shows once. Its permanent id, or git-board's marker in the forge's text, says that it is the same.
 
@@ -182,7 +182,7 @@ Search and news need a page for an issue that has no board to open. `#/issue/<ad
 With another token the group is missing, and the page says why. The rest works. Git-board's own login gives `repo` through an OAuth App (ADR 0010): if GitHub takes it there has to be tried.
 
 **Marked as read** (`home read <address>` or `--all`, a click on the page, or opening the issue on the page; `home show` marks nothing, as scripts and agents use it):
-- It is kept in `seen.jsonl` in your user config folder, a line for each act of reading (as built, 2026-12-26: two processes that write at once lose nothing, without a lock). A mark is dropped after 15 days, as the inbox looks 14 days back. **Not in your clone, not in the board, not on a forge** (question 2).
+- It is kept in `seen.jsonl` in your user config folder, a line for each act of reading (as built, 2026-12-26), under a lock, so that two processes lose nothing. A mark is dropped 15 days after the reading, or after the last event read when that is later: the inbox looks 14 days back, so nothing read comes back. **Not in your clone, not in the board, not on a forge** (question 2).
 - For a board, the ids of the events, as the inbox keeps them. For a forge's copy, the time of the last event you saw: a copy that is built again gets new ids.
 - A board's own inbox also reads this file, and home reads each clone's inbox. So an issue read in one place is read in the other, on this computer.
 

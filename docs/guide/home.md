@@ -15,8 +15,9 @@ folder, it opens that one.
 
 - **Waits for you**, then **Waits for anyone**: each issue with its address,
   its step in the development cycle and what is asked, the oldest first.
-  Without the cycle: the issues assigned to you, and what names you.
-- **New for you**, between the two: mentions, assignments, and comments and
+  Without the cycle: the issues assigned to you. What is new on one that
+  waits for you is in its row, after the word "New".
+- **New for you**, between the two, is the rest of what is new: mentions, assignments, and comments and
   changes of the issues you follow, in the last 14 days. An issue on two
   boards that mirror one forge comes once.
 - **At work**: each worktree, and each checkout on an issue's branch, with

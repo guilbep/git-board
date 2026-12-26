@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -121,7 +122,8 @@ func newHomeLs() *cobra.Command {
 prints four lists:
 
   what waits for you, then what waits for anyone, the oldest first;
-  what is new for you in the last 14 days, the newest first;
+  what else is new for you in the last 14 days, the newest first: what is new
+  on an issue that waits for you is in its line above;
   what is at work: each worktree, and each checkout on an issue's branch;
   the repositories, with their counts, or why one is not read.
 
@@ -187,6 +189,9 @@ func printHome(out io.Writer, r home.Rows) {
 	var yours, anyone [][]string
 	for _, w := range r.Waits {
 		row := []string{w.Address, clip(w.Title), step(w.Step), "since " + homeDay(w.Since), w.What}
+		if w.New != nil {
+			row[4] += "; new: " + strings.Replace(w.New.What, "new issue", "opened", 1) + ", by " + strings.Join(w.New.Who, ", ")
+		}
 		if w.Yours {
 			yours = append(yours, row)
 		} else {
@@ -194,7 +199,7 @@ func printHome(out io.Writer, r home.Rows) {
 		}
 	}
 	list("Waits for you", yours)
-	list("New for you", newsRows(r.News))
+	list("New for you", newsRows(slices.DeleteFunc(slices.Clone(r.News), func(n home.News) bool { return n.Waits })))
 	list("Waits for anyone", anyone)
 
 	var work [][]string
@@ -282,6 +287,7 @@ func newHomeNews() *cobra.Command {
 		Long: `Prints what the inbox of each board under the folder has for you, the newest
 first: mentions, assignments, and comments and changes of the issues you
 follow, in the last 14 days. An issue that two boards mirror comes once.
+Those that wait for you are here too ("waits" in the JSON).
 
 It reads the disk alone, and marks nothing as read (git board home read).`,
 		Example: `  git board home news --folder ~/git

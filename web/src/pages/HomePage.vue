@@ -43,18 +43,20 @@
 
         <template v-for="w in waiting" :key="w.key">
           <section v-if="w.key !== 'news'" :aria-labelledby="`home-${w.key}`">
-            <h2 :id="`home-${w.key}`" class="h5">{{ w.title }} <span class="home-n">{{ w.rows.length }}</span></h2>
+            <h2 :id="`home-${w.key}`" class="h5">{{ w.title }} <span class="home-n">{{ w.rows.length }}</span><button v-if="w.key === 'yours' && !news.length && fresh.length" type="button" class="gb-linkbtn home-all" @click="read(fresh)">Mark all as read</button></h2>
             <ul v-if="w.rows.length" class="home-rows">
-              <li v-for="r in shown(w.key, w.rows)" :key="r.repository + r.id">
+              <li v-for="r in shown(w.key, w.rows)" :key="r.repository + r.id" :class="{ 'home-new': r.new }">
                 <button type="button" class="home-row" aria-describedby="home-opening" :aria-busy="opening === r.repository + r.id" @click="open(r.repository, r.id)">
                   <span class="home-dot" :class="{ 'is-yours': r.yours }" aria-hidden="true" />
                   <span class="home-main">
                     <span class="home-title">{{ r.title }}</span>
                     <span class="home-asked">{{ sentence(r.what) }}</span>
+                    <span v-if="r.new" class="home-asked"><span class="home-chip">New</span> {{ saysOf({ ...r.new, what: r.new.what.replace('new issue', 'opened') }) }}</span>
                     <span class="home-meta"><span class="home-mono">{{ r.address }}</span><span v-if="r.step" class="home-mono">{{ stepOf(r.step) }}</span></span>
                   </span>
                   <span class="gb-hint home-when">{{ opening === r.repository + r.id ? 'Opening…' : ago(r.since) }}</span>
                 </button>
+                <button v-if="r.new" type="button" class="gb-icon-btn" :aria-label="`Mark as read: ${r.title}`" title="Mark as read" @click="read([r.new])"><GbIcon name="check" /></button>
               </li>
             </ul>
             <button v-if="w.rows.length > shown(w.key, w.rows).length" type="button" class="gb-linkbtn home-more" @click="all.push(w.key)">Show {{ w.rows.length - shown(w.key, w.rows).length }} more</button>
@@ -62,14 +64,14 @@
           </section>
 
           <section v-else-if="news.length" aria-labelledby="home-news">
-            <h2 id="home-news" class="h5">New for you <span class="home-n">{{ news.length }}</span><button type="button" class="gb-linkbtn home-all" @click="read(news)">Mark all as read</button></h2>
+            <h2 id="home-news" class="h5">New for you <span class="home-n">{{ news.length }}</span><button type="button" class="gb-linkbtn home-all" @click="read([...fresh, ...news])">Mark all as read</button></h2>
             <ul class="home-rows">
               <li v-for="n in shown('news', news)" :key="n.repository + n.id" class="home-new">
                 <a class="home-row" :href="issueHref(n)">
                   <GbIcon name="inbox" small />
                   <span class="home-main">
                     <span class="home-title">{{ n.title }}</span>
-                    <span class="home-asked">{{ sentence(n.what) }}<template v-if="n.who.length">, by {{ n.who.join(', ') }}</template></span>
+                    <span class="home-asked">{{ saysOf(n) }}</span>
                     <span class="home-meta"><span class="home-mono">{{ n.address }}</span></span>
                   </span>
                   <span class="gb-hint home-when">{{ ago(n.at) }}</span>
@@ -179,10 +181,11 @@ const here = (path: string) => !folder.value || path === folder.value || path.st
 
 const repos = computed(() => (data.value?.repositories ?? []).filter((r) => here(r.path)));
 const waits = computed(() => (data.value?.waits ?? []).filter((r) => here(r.repository)));
-const news = computed(() => (data.value?.news ?? []).filter((n) => here(n.repository)));
+const news = computed(() => (data.value?.news ?? []).filter((n) => !n.waits && here(n.repository))); // the others are in the rows of what waits
 const work = computed(() => (data.value?.work ?? []).filter((r) => here(r.repository)));
 const left = computed(() => repos.value.filter((r) => r.state === 'reading').length);
 const yours = computed(() => waits.value.filter((r) => r.yours));
+const fresh = computed(() => yours.value.flatMap((r) => r.new ?? []));
 const waiting = computed(() => [
   { key: 'yours', title: 'Waits for you', rows: yours.value, none: 'Nothing waits for you.' },
   { key: 'news', title: '', rows: [], none: '' }, // its place, between the two: its rows are others
@@ -213,6 +216,7 @@ const foldOf = (rows: HomeRepository[], others: boolean) => {
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const sentence = (s: string) => (s.charAt(0).toUpperCase() + s.slice(1)).replace(/^Sign off qa$/, 'Sign off QA');
+const saysOf = (n: HomeNews) => sentence(n.what) + (n.who.length ? `, by ${n.who.join(', ')}` : '');
 const stepOf = (s: HomeStep) => `${s.number}/${s.of} ${s.name}`;
 const counts = (rows: HomeRepository[]) => {
   const sum = (of: 'yours' | 'anyone' | 'open') => rows.reduce((n, r) => n + r[of], 0);
@@ -258,7 +262,8 @@ const issueHref = (n: { repository: string; id: string }) => `#/issue/${encodeUR
 async function read(rows: Pick<HomeNews, 'repository' | 'id' | 'at'>[]) {
   try {
     await markRead(rows.map((n) => ({ repository: n.repository, id: n.id, until: n.at })));
-    if (data.value) data.value = { ...data.value, news: data.value.news.filter((n) => !rows.some((x) => x.id === n.id)) };
+    const gone = (n?: HomeNews) => rows.some((x) => x.id === n?.id);
+    if (data.value) data.value = { ...data.value, news: data.value.news.filter((n) => !gone(n)), waits: data.value.waits.map((w) => (gone(w.new) ? { ...w, new: undefined } : w)) };
     await load(true);
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e);

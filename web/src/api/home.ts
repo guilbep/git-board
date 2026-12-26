@@ -18,6 +18,7 @@ export interface HomeWaiting {
   what: string;
   yours: boolean;
   since: string;
+  new?: HomeNews | undefined; // what is new on one of yours
 }
 
 export interface HomeNews {
@@ -28,6 +29,7 @@ export interface HomeNews {
   what: string;
   who: string[];
   at: string;
+  waits: boolean; // it waits for you too: shown there
 }
 
 export interface HomeCheckout {

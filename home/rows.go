@@ -119,6 +119,7 @@ type Waiting struct {
 	What       string    `json:"what"`
 	Yours      bool      `json:"yours"`
 	Since      time.Time `json:"since"`
+	New        *News     `json:"new,omitempty"` // what is new on one of yours: its row of News
 }
 
 // Step is where an issue is in its board's cycle.
@@ -137,6 +138,8 @@ type News struct {
 	What       string    `json:"what"`
 	Who        []string  `json:"who"` // who did it, by name
 	At         time.Time `json:"at"`  // the last of it
+	// Waits: it waits for you too, where New has this row: a page shows it there
+	Waits bool `json:"waits"`
 }
 
 // Checkout is a worktree, or a main checkout on an issue's branch.
@@ -305,6 +308,7 @@ func (h *Home) Now() Rows {
 		seen[n.ID], seen[strings.ToLower(n.Address)] = true, true
 		return again
 	})
+	joinNews(out.Waits, out.News)
 	at := func(c Checkout) time.Time {
 		if c.Commit == nil {
 			return time.Time{}
@@ -314,6 +318,26 @@ func (h *Home) Now() Rows {
 	slices.SortStableFunc(out.Work, func(a, b Checkout) int { return at(b).Compare(at(a)) })
 	terminals(out.Work, l.found.Repos, l.panes)
 	return out
+}
+
+// joinNews gives each issue that waits for you what is new on it.
+func joinNews(waits []Waiting, news []News) {
+	at := map[string]*News{}
+	for i := range news {
+		n := &news[i]
+		at[n.ID] = n
+		if n.full() {
+			at[strings.ToLower(n.Address)] = n
+		}
+	}
+	for i := range waits {
+		w := &waits[i]
+		n := cmp.Or(at[w.ID], at[strings.ToLower(w.Address)])
+		if w.Yours && n != nil {
+			n.Waits = true
+			w.New = n
+		}
+	}
 }
 
 // Repo is the repository of the last look at that path, as a row names it.
