@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/guilbep/git-board/home"
 	"github.com/guilbep/git-board/tools/boardgen"
@@ -87,6 +88,8 @@ while :; do sleep 0.02; done`
 	s := newHomeServer(ctx, HomeOptions{Home: h, Log: slog.New(slog.DiscardHandler), Command: []string{"sh", "-c", board, notes}})
 	srv := httptest.NewServer(s.handler())
 	defer srv.Close()
+	var session map[string]string // the person's browser
+	set := ""                     // the last cookie given
 	do := func(method, path, body string, header map[string]string) (int, string) {
 		t.Helper()
 		req, err := http.NewRequest(method, srv.URL+path, strings.NewReader(body))
@@ -96,6 +99,9 @@ while :; do sleep 0.02; done`
 		if method == "POST" {
 			req.Header.Set("Content-Type", "application/json")
 			req.Header.Set("Origin", srv.URL)
+		}
+		for k, v := range session {
+			req.Header.Set(k, v)
 		}
 		for k, v := range header {
 			if req.Header.Set(k, v); k == "Host" {
@@ -110,8 +116,53 @@ while :; do sleep 0.02; done`
 		}
 		defer res.Body.Close()
 		data, _ := io.ReadAll(res.Body)
+		if set = res.Header.Get("Set-Cookie"); set != "" && !strings.HasSuffix(set, "; Path=/api/home; HttpOnly; SameSite=Strict") {
+			t.Errorf("cookie: %s", set)
+		}
 		return res.StatusCode, strings.TrimSpace(string(data))
 	}
+
+	// home answers the browser that gave back a code, once: a cookie and a
+	// key, each nothing without the other
+	enter := func(code string) (int, string, map[string]string) {
+		status, body := do("POST", "/api/home/enter", `{"code":"`+code+`"}`, nil)
+		var got struct{ Key string }
+		_ = json.Unmarshal([]byte(body), &got)
+		cookie, _, _ := strings.Cut(set, ";")
+		return status, body, map[string]string{"Cookie": cookie, homeKeyHeader: got.Key}
+	}
+	closed := func(name, method, path string, header map[string]string) {
+		t.Helper()
+		if status, body := do(method, path, `{}`, header); status != 401 || !strings.Contains(body, "git board home again") {
+			t.Errorf("%s: %s %s: %d, %s", name, method, path, status, body)
+		}
+	}
+	first := s.door.invite()
+	_, _, was := enter(first)
+	for _, path := range []string{"GET /api/home", "POST /api/home/open", "POST /api/home/code", "GET /api/home/new", "GET /api/home/enter"} {
+		method, path, _ := strings.Cut(path, " ")
+		closed("nobody", method, path, nil)
+		closed("a cookie alone", method, path, map[string]string{"Cookie": was["Cookie"]})
+		closed("a key with another cookie", method, path, map[string]string{"Cookie": was["Cookie"] + "x", homeKeyHeader: was[homeKeyHeader]})
+	}
+	closed("a session makes no other", "POST", "/api/home/code", was)
+	if status, body := do("GET", "/api/home", "", was); status != 200 {
+		t.Fatalf("a session: %d, %s", status, body)
+	}
+	if status, body, _ := enter(first); status != 401 || !strings.Contains(body, "another user") {
+		t.Errorf("a code used twice: %d, %s", status, body)
+	}
+	closed("after a code used twice", "GET", "/api/home", was)
+	old := s.door.invite()
+	s.door.until = time.Now()
+	for name, code := range map[string]string{"an old code": old, "a code before the last": first, "none": ""} {
+		if status, body, _ := enter(code); status != 401 || !strings.Contains(body, "too old") {
+			t.Errorf("%s: %d, %s", name, status, body)
+		}
+	}
+	_, _, was = enter(s.door.invite())
+	_, _, session = enter(s.door.invite())
+	closed("the browser before the last", "GET", "/api/home", was)
 
 	if status, body := do("GET", "/api/home?again=1", "", nil); status != 200 {
 		t.Fatalf("GET /api/home: %d, %s", status, body)
@@ -175,7 +226,50 @@ while :; do sleep 0.02; done`
 	if starts, _ := os.ReadFile(filepath.Join(notes, "starts")); string(starts) != "app "+allowed+" \nliar "+allowed+" \n" {
 		t.Errorf("started:\n%s", starts)
 	}
+	// a second home finds the first by a file that its owner alone reads,
+	// and gets an address of its own
+	_, file, _ := h.Server()
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, nil, 0o644); err != nil { // left there
+		t.Fatal(err)
+	}
+	ready, ended := make(chan string, 1), make(chan error, 1)
+	var log strings.Builder
+	go func() {
+		ended <- ServeHome(ctx, HomeOptions{Home: h, Addr: "127.0.0.1:0", Log: slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelDebug})),
+			Ready: func(url string) { ready <- url }})
+	}()
+	page, code, _ := strings.Cut(<-ready, "#/code=")
+	at2, ok := HomeRunning(ctx, h)
+	if page2, code2, _ := strings.Cut(at2, "#/code="); !ok || page2 != page || code2 == code || code2 == "" {
+		t.Errorf("a second home: %s, %v; the first: %s", at2, ok, page)
+	}
+	inst, err := readHome(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path, open := range map[string]os.FileMode{file: 0o640, filepath.Dir(file): 0o755} {
+		st, err := os.Stat(path)
+		if err != nil || st.Mode().Perm()&0o077 != 0 {
+			t.Errorf("%s: %v, %v", path, st.Mode(), err)
+		}
+		_ = os.Chmod(path, open)
+		if at, ok := HomeRunning(ctx, h); ok {
+			t.Errorf("%s open to others: taken, %s", path, at)
+		}
+		_ = os.Chmod(path, st.Mode().Perm())
+	}
 	stop()
+	if err := <-ended; err != nil {
+		t.Error(err)
+	}
+	for _, secret := range []string{code, inst.Secret} {
+		if secret == "" || strings.Contains(log.String(), secret) {
+			t.Errorf("%q is in the log:\n%s", secret, &log)
+		}
+	}
 	s.kids.Wait()
 	if stops, _ := os.ReadFile(filepath.Join(notes, "stops")); string(stops) != "x\nx\n" {
 		t.Errorf("told to stop: %q, want both", stops)

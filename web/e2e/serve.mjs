@@ -176,7 +176,7 @@ function sh(cmd, args, cwd, e) {
   execFileSync(cmd, args, { cwd, stdio: 'inherit', env: e });
 }
 
-// a board's /api/board answers on p, or home's own route
+// a board's /api/board answers on p, or home's page
 async function answers(p, path = '/api/board') {
   for (let i = 0; i < 600; i++) {
     if (await fetch(`http://127.0.0.1:${p}${path}`).then((r) => r.ok, () => false)) return;
@@ -313,7 +313,7 @@ async function set() {
     serve(join(work, 'long'), port + 7),
     serve(join(work, 'repo'), port),
     serve(verify, port + 10, { GITHUB_TOKEN: tokenOf(port + 10) }),
-    serve(clones, port + 11, {}, 'home', '/api/home'),
+    serve(clones, port + 11, {}, 'home', '/home/'),
   ]);
   console.log(`e2e board: ${join(work, 'repo')} on :${port}; clone board on :${port + 3}; Markdown board on :${port + 5}; new board on :${port + 6}; long board on :${port + 7}; verify board on :${port + 10}; home on :${port + 11}`);
 }

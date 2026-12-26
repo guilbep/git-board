@@ -15,7 +15,6 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -44,11 +43,14 @@ type HomeOptions struct {
 	// repository they run in, and say its URL on a line of the output.
 	Command []string
 	Static  fs.FS
-	Ready   func(url string)
+	// Ready is told the address that opens the page, once: it holds a code
+	// after a #. The part before it is the page's.
+	Ready func(url string)
 }
 
 type homeServer struct {
 	o    HomeOptions
+	door *door
 	ctx  context.Context // the server's life, and its children's
 	kids sync.WaitGroup
 
@@ -104,11 +106,9 @@ func ServeHome(ctx context.Context, o HomeOptions) error {
 		go func() { errs <- srv.Serve(l) }()
 	}
 	at := boardURL(host, ls[0])
-	if _, file, err := o.Home.Server(); err == nil && writeHome(file, Instance{URL: at, PID: os.Getpid()}) == nil {
-		defer os.Remove(file)
-	}
+	defer s.keepHome(at)()
 	if o.Ready != nil {
-		o.Ready(at + homePage)
+		o.Ready(pageAt(at, s.door.invite()))
 	}
 	select {
 	case err = <-errs:
@@ -129,53 +129,24 @@ func ServeHome(ctx context.Context, o HomeOptions) error {
 // the same port, its service worker with it.
 const homePage = "/home/"
 
-func writeHome(file string, inst Instance) error {
-	data, err := json.Marshal(inst)
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
-		return err
-	}
-	return os.WriteFile(file, data, 0o600)
-}
-
-// HomeRunning is the page's address where a home runs for the folder
-// already.
-func HomeRunning(h *home.Home) (string, bool) {
-	folder, file, err := h.Server()
-	if err != nil {
-		return "", false
-	}
-	var inst Instance
-	data, err := os.ReadFile(file)
-	if err != nil || json.Unmarshal(data, &inst) != nil || !isRunning(inst.PID) || !ownBoard(inst.URL) {
-		return "", false
-	}
-	c := http.Client{Timeout: 5 * time.Second}
-	res, err := c.Get(inst.URL + "/api/home")
-	if err != nil {
-		return "", false
-	}
-	defer res.Body.Close()
-	var rows home.Rows
-	ok := res.StatusCode == http.StatusOK && json.NewDecoder(res.Body).Decode(&rows) == nil && rows.Folder == folder
-	return inst.URL + homePage, ok
-}
-
 func newHomeServer(ctx context.Context, o HomeOptions) *homeServer {
-	return &homeServer{o: o, ctx: ctx, opening: map[string]*opened{}}
+	return &homeServer{o: o, door: newDoor(), ctx: ctx, opening: map[string]*opened{}}
 }
 
 // handler is the API and the page, behind ADR 0013's checks: this machine
-// alone, whatever hands a request over.
+// alone, whatever hands a request over. The API answers the person who
+// started home (homedoor.go): a route goes in api, and is behind the door.
 func (s *homeServer) handler() http.Handler {
-	mux := http.NewServeMux()
-	Route(mux, "GET /api/home", s.rows)
-	Route(mux, "POST /api/home/open", s.open)
-	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+	api := http.NewServeMux()
+	Route(api, "GET /api/home", s.rows)
+	Route(api, "POST /api/home/open", s.open)
+	api.HandleFunc("POST /api/home/code", s.code)
+	api.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, s.o.Log, &coded{code: "not-found", status: http.StatusNotFound, err: errNoRoute(r)})
 	})
+	mux := http.NewServeMux()
+	mux.Handle("/api/", s.door.known(api))
+	mux.HandleFunc("POST /api/home/enter", s.enter) // the one route before the door
 	if s.o.Static != nil {
 		files := static(s.o.Static)
 		mux.Handle("/", files) // the page's assets, by their absolute paths

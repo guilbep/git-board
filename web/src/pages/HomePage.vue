@@ -115,11 +115,13 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import '@/theme'; // keeps <html data-theme> in step with the computer's
 import GbIcon from '@/components/GbIcon.vue';
-import { getHome, openBoard, type HomeRepository, type HomeRows, type HomeStep } from '@/api/home';
+import { enter, getHome, openBoard, type HomeRepository, type HomeRows, type HomeStep } from '@/api/home';
+import { ApiError } from '@/api/http';
 import { ago } from '@/work';
 
 const data = ref<HomeRows | null>(null);
 const error = ref('');
+const out = ref(false); // home does not answer this browser: only its own words help
 const asked = ref(false); // Read again, until it is done
 const opening = ref(''); // the row clicked, until its board is there
 const all = ref<string[]>([]); // the lists shown whole
@@ -127,6 +129,7 @@ const head = ref<HTMLElement | null>(null);
 
 // the folder of the page: the address's, #/github.com/lab-a
 const read = () => {
+  if (location.hash.startsWith('#/code=')) return ''; // start() takes it
   try {
     return decodeURIComponent(location.hash.replace(/^#\/?/, '')).replace(/\/+$/, '');
   } catch {
@@ -190,6 +193,7 @@ const saidOf = (r: HomeRepository) => {
 };
 
 const headline = computed(() => {
+  if (out.value) return 'Home is not open here';
   if (!data.value) return error.value ? 'Home can’t be read' : 'Looking for repositories…';
   if (!repos.value.length) return 'No repository found';
   const n = yours.value.length;
@@ -209,14 +213,29 @@ async function load(again = false) {
   try {
     data.value = await getHome(again);
     error.value = '';
+    out.value = false;
     if (!data.value.reading) asked.value = false;
   } catch (e) {
-    error.value = e instanceof Error ? e.message : String(e);
+    failed(e);
     asked.value = false;
   }
   clearTimeout(timer);
-  // a page nobody sees reads nothing
-  if (!document.hidden) timer = window.setTimeout(() => void load(), data.value?.reading ? 400 : 10_000);
+  // a page nobody sees reads nothing, nor one that gets no answer
+  if (!document.hidden && !out.value) timer = window.setTimeout(() => void load(), data.value?.reading ? 400 : 10_000);
+}
+function failed(e: unknown) {
+  error.value = e instanceof Error ? e.message : String(e);
+  if (e instanceof ApiError && e.code === 'not-connected') {
+    out.value = true;
+    data.value = null;
+  }
+}
+// start gives back the code of the address, if it has one, then reads
+async function start() {
+  let refused: unknown;
+  await enter().catch((e: unknown) => (refused = e));
+  await load();
+  if (refused && out.value) failed(refused); // says more than the reading does
 }
 function again() {
   asked.value = true;
@@ -230,6 +249,7 @@ async function open(repository: string, issue = '', key = repository + issue) {
     location.assign((await openBoard(repository, issue)).url);
   } catch (e) {
     opening.value = '';
+    if (e instanceof ApiError && e.code === 'not-connected') return failed(e);
     clearTimeout(timer); // the reason stays until the next look
     timer = window.setTimeout(() => void load(), 10_000);
     error.value = `${repository}: ${e instanceof Error ? e.message : String(e)}`;
@@ -239,6 +259,7 @@ async function open(repository: string, issue = '', key = repository + issue) {
 }
 
 const onHash = () => {
+  if (location.hash.startsWith('#/code=')) return void start(); // pasted over this page's address
   folder.value = read();
   all.value = [];
   window.scrollTo({ top: 0 });
@@ -250,7 +271,7 @@ onMounted(() => {
   window.addEventListener('hashchange', onHash);
   window.addEventListener('pageshow', onShow);
   document.addEventListener('visibilitychange', onSeen);
-  void load();
+  void start();
 });
 onBeforeUnmount(() => {
   clearTimeout(timer);

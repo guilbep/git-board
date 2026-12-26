@@ -2,8 +2,9 @@
 
 - Status: accepted; merged 2026-11-09 from ADR 0010 (decided 2026-10-24)
   and ADR 0013 (decided 2026-09-02, amended 2026-11-05); amended
-  2026-11-09 with the login in the browser (section 5, #101)
-- Date: 2026-09-02, 2026-10-24, 2026-11-05, 2026-11-09
+  2026-11-09 with the login in the browser (section 5, #101); amended
+  2026-12-26 with who home answers (section 6, #257)
+- Date: 2026-09-02, 2026-10-24, 2026-11-05, 2026-11-09, 2026-12-26
 - Absorbs [ADR 0013](0013-local-server-without-auth.md) (a local server
   with no login, and its code gate).
 - Spec: [Forges › Accounts and tokens](../spec/forges.md). Guide:
@@ -129,6 +130,37 @@ The rules of sections 1 and 4 stay:
 - `git board forge login <forge>` uses the flow on a terminal. `--paste`
   and a token on stdin keep the pasted way.
 
+### 6. Home answers the person who started it
+
+`git board home` shows every repository of a folder, and starts their
+boards. So it asks who calls, unlike a board (`surface/http/homedoor.go`).
+
+- Each start makes a random secret, kept in home's server file. The file
+  and its folder are their owner's alone, and are not used otherwise. A
+  second `git board home` sends the secret.
+- The browser is opened on an address with a code. The code works once, for
+  2 minutes, and is after the `#`, so that no request or log has it. The page
+  gives it back for a session, which ends with home.
+- A session is a cookie that no script reads, and a key that the page
+  sends in a header. The browser sends the cookie to all ports of this
+  computer, so another local server can receive it. The key is kept for home's
+  own port, and the cookie is nothing without it.
+- One browser has a session at a time. A code used twice ends the session,
+  and the page says why.
+- Every route under `/api/` is behind this, but the one that takes the code.
+
+What stays:
+
+- Other users can see the arguments of the program that opens the browser,
+  and so the code. One who uses it first has a session until the person's page
+  gives the same code. That is a moment, but in it they can read the page and
+  start a board. If the person's browser never opens, it lasts until the next
+  `git board home`, or until home stops.
+- A browser keeps one storage for each port. A server that runs on home's port
+  after it finds a key that is of no use any more. Home does not guard against
+  what a page left there before home started.
+- The boards that home starts have no login, as section 2 says.
+
 ## Consequences
 
 Good:
@@ -149,7 +181,8 @@ Bad, and accepted:
 - Anyone who reaches the port reads and writes every issue, and posts to
   forges as the user. `--addr 0.0.0.0` on an untrusted network exposes
   all of it.
-- Another local user on a shared machine reaches `127.0.0.1`.
+- Another local user on a shared machine reaches `127.0.0.1`, and so every
+  board that runs there. Home alone asks who calls (section 6).
 - Writes carry a claim (`board.me`), not an identity.
 - A hosted git-board needs authentication, which this ADR does not give.
   A reverse proxy that authenticates is the path.

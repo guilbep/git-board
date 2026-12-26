@@ -93,6 +93,7 @@ that gives the CLI its exit code.
 | `busy` | 409 | Busy | 1 | a sync, a copy or a release runs; try again |
 | `ask` | 409 | | | a sync's `confirm` names a summary that no longer holds: nothing was sent, ask for a new one (31) |
 | `missing` | 409 | Missing | 1 | the datastore can't do it (ADR 0002 §3): numbers on a folder |
+| `not-connected` | 401 | | | home alone: a request without its session, or a code that no longer works |
 | `forbidden` | 403 | Forbidden | 1 | the host or the origin checks (ADR 0013); a cycle's step that waits for someone else |
 | `internal` | 500 | Internal | 1 | anything else; v1 answered 400 |
 
@@ -1011,7 +1012,7 @@ switch (M7).
 ## Home
 
 `git board home <folder>` is a server of its own (`surface/http/home.go`,
-[the guide](../guide/home.md)), not a board's: it has two routes, no events
+[the guide](../guide/home.md)), not a board's: it has four routes, no events
 and no cache in the browser. Its page is `/home/`, as `/` may be a board's
 on the same port. It listens on loopback addresses alone, and refuses a
 request that a proxy forwards.
@@ -1020,7 +1021,14 @@ request that a proxy forwards.
 |---|---|---|
 | `GET /api/home` | `again=1`: read now, however recent the rows | `{folder, waits, work, repositories, left, cut, reading}`, the rows as `home ls --json` |
 | `POST /api/home/open` | `{repository, issue}`: a `path` of the list, and an issue's whole id or `""` | `{url}`: the board that runs for it, else one started here |
+| `POST /api/home/code` | the secret of the server file, and no session | `{folder, code}`: a code for the address `/home/#/code=<code>`, which works once, for 2 minutes |
+| `POST /api/home/enter` | `{code}` | `{key}`, and a cookie: together a session, in place of the one before |
 
+- Every route but `enter` answers 401 `not-connected` without a session (the
+  cookie, and the key in `X-Git-Board-Home`) or the server file's secret
+  (`Authorization: Bearer`)
+  ([ADR 0010](../adr/0010-tokens-from-env-or-git-credential-helper.md), section 6).
+  A code used twice ends the session.
 - `GET` waits for the list of repositories alone. It answers the rows known
   so far while the rest is read: `reading` is true, and `left` counts the
   repositories in the state `reading`. Rows older than 10 seconds are read
@@ -1029,4 +1037,5 @@ request that a proxy forwards.
   the list, or is broken, is `not-found`. The board starts with the
   environment that home was started with, and stops with home.
 - A running home is found by a file in the user's cache
-  (`git-board/home/servers/`), checked against the `folder` it answers.
+  (`git-board/home/servers/`), which no other user can read, checked against
+  the `folder` that `code` answers.
