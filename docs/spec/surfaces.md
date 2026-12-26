@@ -38,6 +38,7 @@ In a cell, **missing** is work to do. **None** is a choice, with its reason.
 | Attach a file | `GET /api/uploads`, `POST /api/uploads` | missing | |
 | Rename a value on every issue | `POST /api/fields/{name}/migrate` | `labels rename` | |
 | What needs you, and what changed | `GET /api/inbox`, `POST /api/inbox/seen` | `status` | |
+| What waits in all the repositories of a folder | none: the page is the next step of [the plan](../plans/257-home.md) | `home ls` | |
 | What the inbox tells, and mark one issue read | `PUT /api/inbox/settings` | missing | |
 | Write the issues as files | `GET /api/export/markdown` | `export` | |
 | Read issues from files | missing | `import` | |

@@ -62,7 +62,7 @@ var mayImport = map[string][]string{
 	"home":                        {"app", "domain/issues"},
 	"web":                         {},
 	"surface/http":                {"web", "app", "store", "conf", "kernel", "domain/issues", "domain/people", "forge", "tools/ghproject", "domain/releases", "tools/ship", "obs"},
-	"surface/cli":                 {"app", "conf", "kernel", "domain/issues", "domain/people", "forge", "domain/releases", "tools/ship", "tools/branches", "surface/tui", "surface/http", "tools/ghproject", "obs"},
+	"surface/cli":                 {"app", "home", "conf", "kernel", "domain/issues", "domain/people", "forge", "domain/releases", "tools/ship", "tools/branches", "surface/tui", "surface/http", "tools/ghproject", "obs"},
 	"tools/insights":              {},
 	"tools/boardgen":              {"kernel", "kernel/pack"},
 	"tools/perfcheck":             {},

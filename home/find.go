@@ -87,7 +87,7 @@ func (f finder) find(ctx context.Context, root string) (Found, error) {
 		if pe := (*fs.PathError)(nil); errors.As(err, &pe) {
 			err = pe.Err // the row names the folder
 		}
-		out.Repos = append(out.Repos, Repo{Path: path(dir), Problem: "not read: " + err.Error()})
+		out.Repos = append(out.Repos, Repo{Path: path(dir), Problem: err.Error()})
 	}
 	byCommon := map[string][]place{}
 	// level by level: what a limit cuts is the deepest

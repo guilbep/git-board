@@ -116,13 +116,13 @@ func TestFind(t *testing.T) {
 
 	want := []string{
 		"app in app [app *main] [app-fix fix/12-a] [../outside ]",
-		"broken: not read: its git directory has no HEAD",
-		"moved: not read: its git directory is gone",
+		"broken: its git directory has no HEAD",
+		"moved: its git directory is gone",
 		"near in ../far [../far *main] [near near]",
 		"org/mirror.git in org/mirror.git",
 		"org/tree in org/tree/dev [org/tree/dev dev]",
-		"pipe: not read: .git is no plain file",
-		"secret: not read: permission denied",
+		"pipe: .git is no plain file",
+		"secret: permission denied",
 	}
 	var read []string // the folders listed
 	f := finder{levels: maxLevels, folders: maxFolders, readDir: func(dir string) ([]fs.DirEntry, error) {

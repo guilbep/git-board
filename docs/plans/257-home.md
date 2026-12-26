@@ -43,7 +43,8 @@ A new `app.Options.ReadOnly`, with a folder for the caches:
 - The view goes in `<user cache>/git-board/home/<hash of the git directory>/`, mode 0700. It can be deleted at any time. The folder of a repository not seen for 30 days is removed.
 - The inbox and local findings are still read at their usual place, and nothing is marked as read.
 - Markdown: read, nothing made. Forge: read when its copy is there. **PostgreSQL: listed, not read,** as it needs a network and writes tables. The row says so and opens the board.
-- `merge-tree` writes its objects in a temporary folder (`GIT_OBJECT_DIRECTORY`; tried, it works). When the git config names a merge driver, it is not run, and the branch counts as not merged.
+- **`merge-tree` is not used** (changed while building, 2026-12-26). With its objects in a temporary folder, git still sets the time of each object that the clone has already, a whole pack's too. So home finds with reads alone whether a branch is in the base (`tools/code/changesin.go`), and no merge driver runs. A file that the base renamed after a squash counts as not merged.
+- A partial clone needs a git that can be told not to fetch what is missing (2.45, or an older one with its security updates): others write in its config. Without it the row says so.
 - Any write through such a board is an error.
 - `GIT_BOARD_DATASTORE` is ignored: it would give every repository the same board.
 
