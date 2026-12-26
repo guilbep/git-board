@@ -49,8 +49,9 @@ type Board struct {
 	work  workKept // what the Work page computed (work.go)
 	// forges keeps the remotes and the forges found in them (forges.go)
 	forges forgeCache
-	code   codeKept // the code's reads an issue's cycle makes (evidence.go)
-	links  linkRefs // the issues a link's value names (links.go)
+	came   kept[map[kernel.ID]cameFrom] // what the last sync brought in (camein.go)
+	code   codeKept                     // the code's reads an issue's cycle makes (evidence.go)
+	links  linkRefs                     // the issues a link's value names (links.go)
 }
 
 // Options say how to open a board.
@@ -133,7 +134,7 @@ func Open(ctx context.Context, dir string, o Options) (*Board, error) {
 		Issues: &issues.Service{Board: kb, Schema: schema, Avatars: people.Forge, Notice: o.Notice, Kept: &issues.KeptList{}, Records: &issues.KeptRecords{}, RecordRows: rows, Long: o.Server, Folder: ds.Folder(), Views: views, Held: cfg.Held,
 			GitHub: cfg.gitHubRepo()},
 		People: &people.Service{Board: kb, Avatars: people.Forge, SetMe: c.setMe}}
-	b.Issues.Left = b.leftForges
+	b.Issues.Left, b.Issues.CameIn = b.leftForges, b.cameIn
 	b.Issues.StatusGate = b.statusGate // the cycle's gates, when it is on
 	if o.Who {
 		b.Issues.Me, b.Issues.Avatars = kernel.ID(set.me), people.ParseAvatars(set.avatars)

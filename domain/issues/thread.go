@@ -80,6 +80,9 @@ func (s *Service) ThreadsMark(ctx context.Context) (string, error) {
 			fmt.Fprintf(h, "left %s %q\n", id, left[id])
 		}
 	}
+	if s.CameIn != nil {
+		fmt.Fprintf(h, "came in %s\n", s.CameIn(ctx).Mark)
+	}
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
@@ -222,7 +225,8 @@ func (s *Service) thread(st *State, r *Row, log []kernel.Entry, dir people.Direc
 			}
 		}
 		for i := range th.Forges {
-			th.Forges[i].Left = rd.left[th.Forges[i].Sync]
+			f := &th.Forges[i]
+			f.Left, f.CameIn = rd.left[f.Sync], rd.came.Of[f.Sync][string(st.ID)]
 		}
 	}
 	if len(st.Removed) > 0 { // deleted comments: no event, no text

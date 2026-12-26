@@ -1,0 +1,333 @@
+package issuesync
+
+import (
+	"context"
+	"os/exec"
+	"slices"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/guilbep/git-board/domain/issues"
+	"github.com/guilbep/git-board/domain/people"
+	"github.com/guilbep/git-board/forge"
+	"github.com/guilbep/git-board/forge/fake"
+	"github.com/guilbep/git-board/kernel"
+	bsync "github.com/guilbep/git-board/sync"
+)
+
+// clones are two clones of one board, a and b, each the other's remote,
+// that sync with the same forge. They run in a synctest bubble: each step
+// is a minute after the one before, so what a listing leaves out is what a
+// real one would.
+type clones struct {
+	t    *testing.T
+	a, b *kernel.Board
+	f    *counted
+	opt  Options
+	more []forge.Forge // the run's other forges
+}
+
+// remote is the name each clone has for the other.
+const remote = "other"
+
+// inClones runs do on two clones that hold one issue, "T", in sync with the
+// forge.
+func inClones(t *testing.T, do func(c *clones)) {
+	t.Helper()
+	t.Parallel()
+	t.Context().Done() // made here: one that the bubble made couldn't be closed out of it
+	synctest.Test(t, func(t *testing.T) { do(newClones(t)) })
+}
+
+func newClones(t *testing.T, more ...forge.Forge) *clones {
+	da, db := newRepo(t), newRepo(t)
+	for _, d := range [][2]string{{da, db}, {db, da}} {
+		if out, err := exec.Command("git", "-C", d[0], "remote", "add", remote, d[1]).CombinedOutput(); err != nil {
+			t.Fatalf("git remote add: %v\n%s", err, out)
+		}
+	}
+	c := &clones{t: t, a: open(t, da), b: open(t, db), f: &counted{dated: &dated{Forge: fake.New(key)}}, more: more}
+	c.create(c.a, "T")
+	c.sync(c.a)
+	c.exchange()
+	c.sync(c.a)
+	c.sync(c.b)
+	return c
+}
+
+func (c *clones) later() { c.pass(time.Minute) }
+
+// pass lets d pass. The git processes that the stores keep for the next read
+// end first: waiting for one holds the bubble's time still.
+func (c *clones) pass(d time.Duration) {
+	c.a.Store().Close()
+	c.b.Store().Close()
+	time.Sleep(d)
+}
+
+func (c *clones) create(s *kernel.Board, title string) string {
+	c.t.Helper()
+	c.later()
+	is, err := CreateIssue(c.t.Context(), s, NewCreate("a", title, "B"))
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	return is.ID
+}
+
+// sync is a whole run on s.
+func (c *clones) sync(s *kernel.Board) Report {
+	c.t.Helper()
+	c.later()
+	r, err := Sync(c.t.Context(), s, c.opt, append([]forge.Forge{clock{c.f}}, c.more...)...)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	return r
+}
+
+// clock is counted without dated's own times: the bubble's are right.
+type clock struct{ *counted }
+
+func (c clock) Issues(ctx context.Context, since int64) ([]forge.Issue, error) {
+	list, err := c.Forge.Issues(ctx, since)
+	c.listed += len(list)
+	return list, err
+}
+
+func (c *clones) do(s *kernel.Board, id string, ops ...kernel.Op) {
+	c.t.Helper()
+	if _, err := DoIssue(c.t.Context(), s, id, ops...); err != nil {
+		c.t.Fatal(err)
+	}
+}
+
+// title sets the issue's title on s.
+func (c *clones) title(s *kernel.Board, id, v string) {
+	c.t.Helper()
+	c.later()
+	c.do(s, id, SetTitle("a", v))
+}
+
+// edit is an edit made on the forge.
+func (c *clones) edit(number string, change func(*forge.Issue)) {
+	c.t.Helper()
+	c.later()
+	if !c.f.Edit(number, change) {
+		c.t.Fatalf("no issue #%s on the forge", number)
+	}
+}
+
+func retitle(v string) func(*forge.Issue) { return func(fi *forge.Issue) { fi.Title = v } }
+
+// take merges the other clone's board into s, as git board fetch does.
+func (c *clones) take(s *kernel.Board) {
+	c.t.Helper()
+	kinds := []string{issues.Kind.Name(), people.Kind.Name(), bsync.Kind.Name()}
+	r := s.Store().Caps().Remote
+	if _, err := r.Fetch(c.t.Context(), remote, kinds...); err != nil {
+		c.t.Fatal(err)
+	}
+	if _, err := r.Merge(c.t.Context(), remote, kinds...); err != nil {
+		c.t.Fatal(err)
+	}
+}
+
+// exchange leaves both clones with the same board.
+func (c *clones) exchange() {
+	c.t.Helper()
+	c.later()
+	c.take(c.a)
+	c.take(c.b)
+	c.take(c.a)
+}
+
+// settled checks that each clone, and the forge, have the title want, once
+// each clone synced, and that a sync after that is quiet: it reads no issue
+// and writes nothing.
+func (c *clones) settled(id, number, want string) {
+	c.t.Helper()
+	for _, s := range []*kernel.Board{c.a, c.b} {
+		c.sync(s)
+		c.exchange()
+	}
+	for name, s := range map[string]*kernel.Board{"a": c.a, "b": c.b} {
+		if is, err := LoadIssue(s, id); err != nil || is.Title != want {
+			c.t.Errorf("clone %s has %q (%v), want %q", name, is.Title, err, want)
+		}
+	}
+	if fi, _ := c.f.Get(number); fi.Title != want {
+		c.t.Errorf("the forge has %q, want %q", fi.Title, want)
+	}
+	c.sync(c.a)
+	c.exchange()
+	c.sync(c.b)
+	writes, records := len(c.f.Writes()), len(stateLog(c.t, c.b, key))
+	c.f.alone, c.f.listed = 0, 0
+	c.sync(c.b)
+	c.f.reads(c.t, "a quiet sync", 0, 0)
+	if len(c.f.Writes()) != writes || len(stateLog(c.t, c.b, key)) != records {
+		c.t.Error("a quiet sync wrote")
+	}
+}
+
+// once checks that no title went to the forge twice.
+func (c *clones) once() {
+	c.t.Helper()
+	var sent []string
+	for _, w := range c.f.Writes() {
+		if w.Op == "set-title" {
+			if slices.Contains(sent, w.Args[0]) {
+				c.t.Errorf("the title %q was sent twice", w.Args[0])
+			}
+			sent = append(sent, w.Args[0])
+		}
+	}
+}
+
+// Two clones sync before they exchange the board: b sends "y", the forge's
+// users make it "x2", and a takes that. The merged records hold b's last
+// seen, older, as b's log is the longer one, and a's last run, newer: a
+// listing from there leaves the forge's edit out, for good (#260).
+func TestTwoClonesMissNoForgeEdit(t *testing.T) {
+	inClones(t, func(c *clones) {
+		id := only(t, c.a).ID
+		for _, l := range []string{"l1", "l2", "l3"} {
+			c.later()
+			c.do(c.b, id, ChangeLabels("a", []string{l}, nil))
+			c.sync(c.b)
+		}
+		c.title(c.b, id, "y")
+		c.sync(c.b)
+		c.edit("1", retitle("x2"))
+		c.sync(c.a)
+		c.exchange()
+		c.settled(id, "1", "x2")
+		c.once()
+	})
+}
+
+// Once a sync saw what two clones wrote apart, all is as if they never had:
+// the next sync, on either, lists nothing again, and a change made here goes
+// out, by a clone whose clock is slow too.
+func TestTwoClonesOnceSettled(t *testing.T) {
+	inClones(t, func(c *clones) {
+		id := only(t, c.a).ID
+		c.create(c.a, "a's")
+		c.sync(c.a)
+		c.create(c.b, "b's")
+		c.sync(c.b)
+		c.exchange()
+		c.sync(c.a) // nothing to write but that it saw both
+		c.exchange()
+		c.f.alone, c.f.listed = 0, 0
+		c.sync(c.b)
+		c.f.reads(t, "the other clone, after the sync that saw both", 0, 0)
+
+		label := func(slow int64) {
+			c.later()
+			op := ChangeLabels("a", []string{"bug"}, nil)
+			op.Time -= slow
+			c.do(c.a, id, op)
+			c.sync(c.a)
+		}
+		label(0)
+		c.edit("1", func(fi *forge.Issue) { fi.Labels = nil })
+		c.sync(c.a)
+		label(3600)
+		if fi, _ := c.f.Get("1"); !slices.Contains(fi.Labels, "bug") || !slices.Contains(must(LoadIssue(c.a, id)).Labels, "bug") {
+			t.Errorf("the label added again did not go out: %v on the forge", fi.Labels)
+		}
+	})
+}
+
+// The two logs are ordered apart: the issue's puts b's changes last, and the
+// records' put a's last. The forge then looks unchanged, and b's changes new:
+// sent again, they would undo what the forge's users did after them.
+func TestTwoClonesSendNothingAgain(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
+	inClones(t, func(c *clones) {
+		id := only(t, c.a).ID
+		for _, v := range []string{"1", "2", "3"} { // a's records grow
+			c.create(c.a, v)
+			c.sync(c.a)
+		}
+		for _, v := range []string{"w1", "w2", "y"} { // b's log of the issue does
+			c.title(c.b, id, v)
+		}
+		c.do(c.b, id, ChangeLabels("a", []string{"gone"}, nil))
+		c.sync(c.b)
+		c.edit("1", func(fi *forge.Issue) { fi.Title, fi.Labels = "x2", []string{"new"} })
+		c.sync(c.a)
+		c.exchange()
+		c.settled(id, "1", "x2")
+		c.once()
+		if fi, _ := c.f.Get("1"); !slices.Equal(fi.Labels, []string{"new"}) {
+			t.Errorf("the label removed on the forge is back: %v", fi.Labels)
+		}
+	})
+}
+
+// The clone that takes the other's records had a quiet sync last: its own
+// journal must not say that the edit was seen.
+func TestTwoClonesAfterAQuietSync(t *testing.T) {
+	inClones(t, func(c *clones) {
+		id := only(t, c.a).ID
+		c.title(c.b, id, "y")
+		c.sync(c.b)
+		c.edit("1", retitle("T")) // back to what a has: nothing for a to write
+		c.sync(c.a)
+		c.exchange()
+		c.sync(c.a) // a alone: b's own records would show it to b
+		if got := only(t, c.a).Title; got != "T" {
+			t.Errorf("clone a has %q, want the forge's", got)
+		}
+		c.settled(id, "1", "T")
+	})
+}
+
+// The other clone's records come in while a run is on: what the run writes
+// after that, from what it read before, must not hide a later edit.
+func TestTwoClonesAFetchMidRun(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
+	inClones(t, func(c *clones) {
+		id := only(t, c.a).ID
+		c.create(c.a, "another")
+		c.sync(c.a)
+		c.exchange()
+		c.edit("1", retitle("x1"))
+		c.later()
+		mid := &onComplete{clock: clock{c.f}, do: func() {
+			c.edit("1", retitle("x2"))
+			c.sync(c.b)
+			c.later()
+			c.take(c.a)
+		}}
+		if _, err := Sync(t.Context(), c.a, Options{Readers: 1}, mid); err != nil {
+			t.Fatal(err)
+		}
+		c.exchange()
+		c.settled(id, "1", "x2")
+	})
+}
+
+// onComplete is a forge that calls do once, after an issue is read whole and
+// before the run has it.
+type onComplete struct {
+	clock
+	do func()
+}
+
+func (o *onComplete) Complete(ctx context.Context, fi forge.Issue) (forge.Issue, error) {
+	got, err := o.clock.Complete(ctx, fi)
+	if do := o.do; do != nil {
+		o.do = nil
+		do()
+	}
+	return got, err
+}

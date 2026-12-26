@@ -1,6 +1,6 @@
 ---
 issue: "#252"
-status: draft
+status: accepted
 summary: A project can name a private place where its machines share security findings. Each clone keeps a full copy and works without it.
 ---
 
@@ -107,8 +107,8 @@ The words are in `surface/cli/cycleact.go`, `SecurityStep.vue`, `cycleact.ts`, `
 - **Each send asks the forge one more question,** so an agent waits a little longer.
 
 ## Questions for the owner
-1. **When the private place does not answer, should the merge wait?** **Recommended: yes,** and let status moves and sign-offs go on offline, with a note.
-2. **On a public repository, the settings file shows the name of your private place. Is that fine?** **Recommended: yes.** It shows a name, not the content, and each cloud machine then needs no setting. The other way is a variable on each machine.
+1. **When the private place does not answer, should the merge wait?** **Recommended: yes,** and let status moves and sign-offs go on offline, with a note. **Answer (2026-12-26): yes, the merge waits.**
+2. **On a public repository, the settings file shows the name of your private place. Is that fine?** **Recommended: yes.** It shows a name, not the content, and each cloud machine then needs no setting. The other way is a variable on each machine. **Answer (2026-12-26): yes, the name may show, never a password.**
 
 ## Not in this plan
 - A Markdown folder and a forge project as the place, encryption, users and roles, erasing a finding everywhere.

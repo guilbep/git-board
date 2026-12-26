@@ -399,8 +399,9 @@ func (b *Board) Broken(ctx context.Context) ([]Broken, error) {
 	return b.view.Broken(ctx)
 }
 
-// entity reads one entity at its current version, and orders it.
-func (b *Board) entity(ctx context.Context, kind string, id ID) ([]Entry, Version, uint64, error) {
+// entity reads one entity at its current version, and orders it; each of
+// also reads its packs too.
+func (b *Board) entity(ctx context.Context, kind string, id ID, also ...func(packs [][]byte) error) ([]Entry, Version, uint64, error) {
 	if !store.IsID(string(id)) {
 		return nil, "", 0, fmt.Errorf("%w: %s %s", ErrNotFound, kind, id)
 	}
@@ -416,6 +417,11 @@ func (b *Board) entity(ctx context.Context, kind string, id ID) ([]Entry, Versio
 		}
 		v = Version(r.Version)
 		es, clock, err = order(packs)
+		for _, f := range also {
+			if err == nil {
+				err = f(packs)
+			}
+		}
 		return named(kind, id, err)
 	})
 	return es, v, clock, err

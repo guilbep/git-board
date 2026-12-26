@@ -1,16 +1,19 @@
 ---
 issue: "#257"
-status: draft
-summary: One read-only page over every repository of a folder, with what waits for a person first. It writes nothing in any repository and runs no command that a repository names.
+status: accepted
+summary: One page over all repositories of your folder, your GitHub organizations and your GitLab groups, with what waits for you, what is new, and one search. It works offline, and never changes a clone you made.
 ---
 
 # Home: one page over many repositories
 
+**Accepted on 2026-12-26, with the answers at the end.** Part A is the local page, and ships alone with the first six steps. Part B adds organizations, repositories without git-board, news and search.
+
 ## The rules
-1. **Nothing changes in any repository.** Not in `.git` either.
-2. **It works from the disk.** It asks no forge, remote or database.
-3. **One bad repository never hides the others.** Its row says what is wrong.
-4. **Nothing goes from one repository to another.** Lists are joined on the screen only.
+1. **Home never changes a clone that you made.** Not its files, and not its `.git`. It writes in three places only: its cache, its own settings, and the folders it made itself, while they have no code. A click that opens a board or gets the code is your act, and the page says before what it does.
+2. **It works from the disk.** Every list, issue and search is answered without the network. Home asks a forge only about an organization that **you added**, and only to read: `GET`, GraphQL queries and `git fetch`. It never writes on a forge. In Part A it asks nobody.
+3. **One bad repository never hides the others,** and one slow forge never blocks the page. The row says what is wrong.
+4. **Nothing goes from one repository to another, or to another host.** Lists are joined on the screen only. A token goes to its own host.
+5. **Home's cache can be deleted.** Git and the forges have it all, and the next refresh brings it back. Two small files are yours and are not cache: the organizations you added, and what you have read.
 
 ## What is there today
 - One server is one board: one open board, one git directory, one PR cache, one change watcher (`surface/http/server.go:183`, `:29`), and no route names a repository.
@@ -19,7 +22,9 @@ summary: One read-only page over every repository of a folder, with what waits f
 - **The Work page writes too, and can run a command.** To see squashed branches it runs `git merge-tree --write-tree` (`tools/code/code.go:178`). Tried with git 2.43: this adds files in `.git/objects`, and runs a merge driver that the git config names.
 - A serve also writes `server.json`, looks at the logins, and may pull a first board (`surface/http/serve.go:87`).
 
-## Decisions
+- **For Part B, most parts exist:** `Fetch` and `Merge` of a board alone (`store/git/remote.go:40`, `:102`), a copy of a forge's issues (`store/forgecopy`, ADR 0002), a pull that never sends (`Pull`, `domain/issues/issuesync/sync.go:176`), the inbox's rules (`Rows`, `domain/issues/inbox.go:225`) and one filter language with full-text search (`domain/issues/filter.go`, `view/view.go:528`). A forge adapter knows one project only (`forge/github/github.go:119`): nothing lists an organization.
+
+## Part A: the page over a folder
 
 ### 1. Finding the repositories
 - Walk down from the folder. Stop at a repository: a `.git` folder or file, or a bare clone (`HEAD`, `objects`, `refs`). So `node_modules` and submodules inside one are never visited.
@@ -59,7 +64,7 @@ A new `app.Options.ReadOnly`, with a folder for the caches:
 
 ### 6. Who "you" are
 - Each clone's own `board.me`. When it has none, the login in `--me` or `GIT_BOARD_ME`. Without either, the page shows what waits for anyone, and says how to set it.
-- Not here: another login for each forge.
+- For an organization you added (Part B), your login on that host comes from its token (`Me`, `forge/forge.go`). In a board without `board.me`, you are the person who has that account.
 
 ### 7. Opening an issue
 - When the repository's server runs (`Running`, `surface/http/serve.go:262`), the link goes to it.
@@ -84,22 +89,164 @@ Measured on 4 cores, 200 generated boards of 100 issues, one command each: **5.9
 - `git board home ls [folder] [--json]` prints the same three lists, from the same function. It works outside a repository. Exit 0 when a repository is broken: the row says it.
 - Terminal UI: `:home ls`, as for every command.
 
+## Part B: organizations, news and search
+
+### 12. Adding an organization
+`git board home add gitlab.epfl.ch/lab-a`, or "Add an organization" on the page. It takes a GitHub organization, a GitLab group with its subgroups, or your own account, on any GitHub or GitLab host. An unknown host needs `--kind gitlab`.
+- **First it says what it will do:** "294 repositories: 41 with a board, 12 archived. This makes 282 folders in ~/git/github.com/lab-a." You confirm.
+- The list comes from the forge: `GET /orgs/{org}/repos`, `GET /user/repos` or `GET /groups/:id/projects?include_subgroups=true&with_shared=false`, 100 at a time. So 294 repositories are 3 requests.
+- The root and the organizations are in `home.toml` in your user config folder. It holds no token. Tokens are found as today (ADR 0010). Without one for the host, home says how to log in: `git board forge login`.
+- A name from a forge becomes a path only by the rules of #256: no `..`, no empty part, no control character. Home also refuses `.git`, a leading `-`, and two names that differ only by capitals. The row says why.
+
+### 13. What is on the disk
+
+| Repository | In the tree | Where home keeps its news |
+|---|---|---|
+| Not cloned, with a board | a folder made by home: a real git repository, with its `origin` and `refs/board/*`, and no code | in that folder |
+| Not cloned, without a board | the same folder, with `origin` only | home's cache: a copy of the forge's issues (decision 15) |
+| Your clone, anywhere under the root | your clone, untouched | home's cache: a bare copy of the board, or of the forge's issues |
+
+A clone outside the organizations you added stays as in Part A: read from the disk, never refreshed.
+
+- **Tried:** 294 such empty folders take 12 MB and 1 s. This project's whole board (165 refs) comes in 0.5 s and is 1.4 MB.
+- **The folder is a normal repository.** `git board ls` works there, offline. "Get the code" (`git board home get <address>`) runs `git fetch` and `git switch`. A person can do the same by hand. Tried: the result is a normal clone, and its board is there already.
+- **Once it has code, the folder is yours.** Home stops writing there and treats it as your clone.
+- Home knows its folders from its own list, never from a mark inside them: a copied folder could bring such a mark. If the list is lost, they count as your clones, and nothing breaks.
+- **Your clone and home's copy make one board.** The copy fetches from the forge and from your clone, and `Merge` joins them, as for two machines. Tried: reading a clone that way changes no file in it, and starts no hook or program that its config names. The row says "2 issues have news that your clone does not have". Opening that board pulls them first, and says so.
+- **The settings of a board** are in `.git-board.toml`, which comes with the code. For a folder without code, home reads that one file from the default branch through the forge's API, and keeps it in `.git/board/`. git-board reads it from there while the folder has no commit. Decision 4 applies to it.
+- **A clone made by you first,** by `git clone` or an agent, is found by the address of its `origin`. No second folder is made. If another thing is at the place, home leaves it and says so.
+- PostgreSQL and Markdown boards of a clone: as in decision 3. Without the code, a Markdown board can't be seen. The row then shows the forge's issues.
+
+**When the list changes.** Home knows a repository by the forge's permanent id, not by its name.
+
+| On the forge | Home does |
+|---|---|
+| New | makes its folder at the next refresh |
+| Renamed or moved | moves its own folder. Your clone stays, and the row shows the `git remote set-url` line to run |
+| Archived | no folder, read once, listed under "Archived" |
+| A fork | listed as a fork. Its issues are read only if it has a board, or its issues are on |
+| Deleted, or no longer readable | a forge says 404 for both, so the row says both. What was read stays, marked, until you remove it |
+
+`home rm <organization>` deletes the copies and the folders home made. It keeps each folder with code, with another file, or with an issue not sent (`Ahead`, `store/git/remote.go`), and names them.
+
+### 14. The refresh
+`git board home refresh [address]`, or "Refresh". An open and visible page also does it every 15 minutes (question 1). No service runs when home is closed.
+1. The list of repositories, one request for 100.
+2. The boards: `git fetch` of `refs/board/*` for those known to have one, 8 at a time. One look at a remote took 0.37 s here, so 41 boards take about 2 s, and all 294 about 14 s. Those without a board are looked at once a day.
+3. The forge's issues that changed (decision 15).
+
+Security findings are not part of it, neither a clone's own nor those of a private place (#252).
+
+- **One API request at a time for each host,** as GitHub asks. Several hosts go on side by side.
+- **Home uses half of the hour's limit at most,** so that your syncs and agents keep the rest. It reads what is left from each answer. GitHub gives 5,000 an hour for each user. GitLab's limit is off by default on a self-hosted server, and is 7,200 an hour when an administrator turns it on.
+- Today the adapters sleep until the limit ends (`forge/github/github.go:952`). Home hears that wait (`WithWaits`, `forge/wait.go`), stops this host and says: "GitHub asks to wait until 14:32. You see the state of 13:50."
+- **The fetch trusts nobody.** Home runs it only in repositories it made, with an address it built from the host you named. From a forge only `https` and `ssh`, no redirect, no hook, objects checked, no prompt, 120 seconds at most. It never fetches inside your clone: a copied `.git/config` could name a program or send a login elsewhere.
+- Only one refresh runs at a time. It can be stopped at any point, and the next one goes on from there.
+
+### 15. A repository that does not use git-board
+Its issues are read from the forge, into a copy in home's cache, by code that exists: `store/forgecopy` and `issuesync.Pull`. So lists, news and search work as for a board. Nothing is made on the forge, and no board is started there. `issuesync.Push` is not reachable from home.
+
+**The list first.** One request for the whole organization says which repositories changed: `GET /orgs/{org}/issues?filter=all&state=all&since=…`, or `GET /groups/:id/issues?updated_after=…`. Only those are then read, with today's `Issues(since)`: title, text, state, labels, people.
+
+**The comments after.** Today a pull reads the comments of each listed issue (`pullFrom`, `sync.go:697`). A new option leaves them for later, and home notes which are missing:
+- at once: the issue you open, and those where you are the author, an assignee or mentioned;
+- then in the background, newest first, with the requests that are left;
+- GitHub gives all comments of a repository in one listing, with `since`. GitLab needs a request for each issue, and none when `user_notes_count` is 0.
+
+Counted, not measured: 30,000 issues with 60,000 comments on GitHub are about 1,500 requests, so the first read ends in the first hour. After that a quiet refresh is about 5 requests, and an unchanged answer (304) costs none. On GitLab, 10,000 commented issues are 10,000 requests: some hours, in the background.
+
+- Confidential issues and internal notes are left out, as in a sync today.
+- **A repository with a board is read from its board only.** The forge can have newer issues that nobody has synced. The row says "GitHub has news that this board does not have", and opening the board is the place to sync.
+- The first person who starts a board there changes the row at the next look. The copy is then deleted.
+
+### 16. Reading an issue in home
+Search and news need a page for an issue that has no board to open. `#/issue/<address>` and `git board home show <address>` show the title, fields, text and comments, from the disk.
+- It is read-only. The buttons are "Open its board" (decision 7) and "Open on GitHub". A repository without a board has the second only.
+- Pictures from elsewhere are links, so that reading tells no other host.
+- This is also where #256 looks for an address of another repository. Its answer "elsewhere" gets one more line: `git board home show <address>`.
+
+### 17. What is new, and addressed to you
+**Home finds it itself, from the disk.** The inbox has the rules already: mentions, assignments, comments and status changes of issues you follow, in the last 14 days (`Rows`). They run on each board and each copy, so they work offline, and they are the same on GitHub, on GitLab and in a board. The page gets one more list after "Waits for you": **"New for you"**, by repository, newest first. The command is `home news`.
+- An issue that is in two places, such as a board and its mirror, shows once. Its permanent id, or git-board's marker in the forge's text, says that it is the same.
+
+**The forges' own lists are a second source,** for what no issue tells: a review that is asked of you, or an answer in a pull request (question 3). They are links to the forge, in their own group.
+
+| | GitHub `GET /notifications` | GitLab `GET /todos` |
+|---|---|---|
+| Token | a classic token with `notifications` or `repo`. The documentation says that no other kind works | `read_api` or `api` |
+| Cost | one request, nothing when unchanged, not more often than `X-Poll-Interval` | one request, 300 a minute at most |
+
+With another token the group is missing, and the page says why. The rest works. Git-board's own login gives `repo` through an OAuth App (ADR 0010): if GitHub takes it there has to be tried.
+
+**Marked as read** (`home read <address>` or `--all`, a click on the page, or opening the issue):
+- It is kept in `seen.json` in your user config folder. **Not in your clone, not in the board, not on a forge** (question 2).
+- For a board, the ids of the events, as the inbox keeps them. For a forge's copy, the time of the last event you saw: a copy that is built again gets new ids.
+- A board's own inbox also reads this file, and home reads each clone's inbox. So an issue read in one place is read in the other, on this computer.
+
+### 18. Search across all
+One box at the top of the page, and `git board home search "<filter>"`.
+- **The same language as today,** read by the same parser: `is:open assignee:@me export`, `label:bug`, `updated:>@today-7d`, `in:comments`. Home adds one word: `repo:lab-a/project`, or any folder of the tree, `repo:gitlab.epfl.ch/lab-a`. On a folder's page, the search is in that folder.
+- **It asks each repository's own view and joins the answers.** No common index is made. So the fields of each board keep their meaning, one broken view hides nothing, and the cache keeps one folder for each repository.
+- **Measured** with today's code, 300 boards with 30,000 issues, one process, 4 cores: **0.38 to 0.47 s** for each filter tried, with up to 28,000 answers. The full-text part alone takes 0.14 s. Building all the views took 2.6 s, and their text index 4.7 s more, so the refresh builds both before you search.
+- Target: 0.5 s for that size, and answers appear as they come. Searching never asks the network.
+- Newest first, 50 at a time, each with its address, title and state. The end says what is missing: "Not searched: lab-a/old (broken). The comments of 1,240 issues are not read yet."
+- A repository without a board has labels and no fields, so `status:ready` finds nothing there. The help says so.
+
+### 19. Every surface
+
+| | Page | Command (and `:` in the terminal UI) |
+|---|---|---|
+| Add and remove an organization | `POST`, `DELETE /api/home/organizations` | `home add`, `home rm` |
+| Refresh | `POST /api/home/refresh` | `home refresh` |
+| Get the code | `POST /api/home/get` | `home get` |
+| Read an issue | `GET /api/home/issue` | `home show` |
+| News, and mark as read | `GET /api/home/news`, `POST /api/home/read` | `home news`, `home read` |
+| Search | `GET /api/home/search` | `home search` |
+
+Each prints `--json`. Exit 0 when a forge does not answer and the disk does: a line on stderr says how old the answer is. A repository is always named by its address, never by a path. A folder that is called `add` is written `./add`.
+
 ## Steps
+Each step is one pull request. **Steps 1 to 6 are Part A and can be released alone.** Steps 7 and 8 need no organization: they work on the clones you have.
+
 1. **Find.** New `home/find.go`, its row in `layers_test.go`. Tests: worktrees, bare, submodule, link loop, no permission, limits, new clone.
 2. **Open without writing.** `app/app.go`, `store/{md,forgecopy}`, `tools/code/code.go`, the git environment. Tests: every file's name, size, time and content is the same before and after, for each datastore; a hook, `fsmonitor`, merge driver and `.git-board.toml` command that would leave a file leave none; a write is refused; no network call.
 3. **The rows.** `home/rows.go`. Tests: cycle on and off, no `board.me`, a broken board beside good ones, no board, PostgreSQL, two repositories with the same `#12`. A benchmark with 200 repositories, its numbers in `testdata/perf/budgets.txt`.
 4. **The command.** `surface/cli/home.go`, `home ls`, its golden output, tmux through a fake.
 5. **The page.** `surface/http/home.go` (`GET /api/home`, `POST /api/home/open`), `web/src/pages/HomePage.vue`, one entry in `web/src/main.ts`. Tests: other hosts and origins refused, a path refused, a running board used again, children stopped; one short browser case.
 6. **The docs.** `docs/guide/home.md`, `docs/rewrite/api.md`, `docs/spec/surfaces.md` (missing count stays 8), `docs/prd/home.md`.
+7. **Read an issue, and search.** `home/{issue,search}.go`, `surface/cli/home.go`, `surface/http/home.go`, `HomeIssue.vue`, the search box, `web/src/filterhelp.ts`. Tests: each filter word gives what `ls` gives in each repository; `repo:`; a field that two boards define differently; a broken view; no network call; an address of #256 from another repository. The budget `300r/home/Search`, 0.5 s.
+8. **What is new, and read.** `home/{news,seen}.go`, `domain/issues/inbox.go`. Tests: two boards with one mirror; read here and read there; a copy built again; a clone's files unchanged; the 14 days.
+9. **Add an organization, and its folders.** New `forge/{github,gitlab}/group.go`, `home/{organizations,folders}.go`, `app/app.go` (settings of a folder without code), `forge/fake`, `forge/forgetest`. Tests: 294 repositories in pages, subgroups, a host with a port, no token; each hostile name; each row of the two tables of decision 13; an existing clone; `home rm` keeps an issue that is not sent.
+10. **Refresh the boards, and get the code.** `home/{refresh,copies}.go`, `store/git/remote.go` (the environment of a fetch). Tests on real repositories: a clone's files are the same before and after; clone and forge joined, both changed; a clone whose config names a hook, an `sshCommand` or a proxy starts nothing; a redirect refused, so that a login never leaves its host; cut in the middle, then again; a slow host beside a fast one.
+11. **Issues from the forge.** `domain/issues/issuesync/sync.go` (comments later), `home/forgeissues.go`. Tests on the fake: **every request is a read;** list first, then comments; half the limit; 304; a limit reached is said and does not wait; a comment that comes later is not a duplicate; an organization of 294 with the number of requests held; a repository that gets a board.
+12. **The forges' own lists.** `forge/{github,gitlab}/notifications.go`, `home/news.go`. Tests: a wrong token; unchanged; the poll interval kept; an issue that home already shows comes once; nothing is marked there.
+13. **The docs.** `docs/guide/home.md`, `docs/guide/forges.md` (tokens), an ADR with the rules above, `docs/spec/places.md`.
+
+Each step that adds a route or a command adds its row to `docs/spec/surfaces.md` and `docs/rewrite/api.md`: the count of missing features stays 8. Steps 7 to 12 each have one short browser case. A live try on the scratch forges of `CONTRIBUTING.md` ends steps 9 to 12. No new dependency.
 
 ## Risks
-- **The rows can be older than the forge.** Home does not fetch, and does not know pull requests. It can say "open a pull request" when one exists. The page says "from this computer, without pull requests".
+- **The rows can be older than the forge.** In Part A home does not fetch, and it does not know pull requests. It can say "open a pull request" when one exists. The page says "from this computer, without pull requests".
 - **Another way to open a board can write again one day.** The test of step 2 compares whole folders, so it finds it.
+- **Private texts of a whole organization on one laptop.** This is the same as cloning, with less effort. The cache is for your account only (0700), and a lost access does not delete what was read. The page says what `home rm` removes.
+- **The first read of a large GitLab group takes hours.** Until then, a search in comments is not complete, and it says so.
+- **A board that nobody syncs hides new forge issues.** The row says it, but "New for you" does not have them. The forges' own lists cover a part of it.
+- **`GET /orgs/{org}/issues` may leave out a repository** where you are no member. If the live try shows that, home asks each repository instead: 294 requests, most of them unchanged and free.
+- **An old organization can have a huge repository or a hostile one.** Time limits, checked objects and no code by default hold both.
 
 ## Questions for the owner
-1. **"Waits for you" also holds what waits for anyone?** **Recommended: yes, after yours.** You work alone with agents, so most steps wait for "anyone".
-2. **A click may start a repository's board?** The other way is to show a command to copy. **Recommended: start it.** Home stays read-only, and the page says what opening does.
-3. **The cache holds issue texts, private ones too, in your user cache folder, outside the repositories. Fine?** Without it, each start reads everything again. **Recommended: yes,** for your account only.
+1. **"Waits for you" also holds what waits for anyone?** **Recommended: yes, after yours.** You work alone with agents, so most steps wait for "anyone". **Answer (2026-12-26): yes, after yours.**
+2. **A click may start a repository's board?** The other way is to show a command to copy. **Recommended: start it.** Home stays read-only, and the page says what opening does. **Answer (2026-12-26): yes, one click starts it.**
+3. **The cache holds issue texts, private ones too, in your user cache folder, outside the repositories. Fine?** Without it, each start reads everything again. **Recommended: yes,** for your account only. **Answer (2026-12-26): yes, for your account only.**
+
+**For Part B:**
+1. **May an open home page look for news by itself, every 15 minutes, in the organizations you added?** The inbox of one board has no timer: a person asks, by an earlier decision (`docs/prd/inbox.md`). **Recommended: yes.** News that you must ask for is not a notification. It only reads, it stops when the page is closed or hidden, and a switch turns it off. **Answer (2026-12-26): yes.**
+2. **When you mark an issue as read in home, should GitHub or GitLab mark it too?** **Recommended: no, not now.** Then home writes nothing on a forge, which is a rule that is easy to trust. The cost: you may see an item twice, here and on the forge's page. **Answer (2026-12-26): no, not now.**
+3. **Should "New for you" also show reviews and pull requests from the forges' own lists?** They are not issues, and home can only link to them. **Recommended: yes, in their own group.** A review that waits for you is what a person must not miss. Without it, step 12 is not needed. **Answer (2026-12-26): yes, in their own group.**
+
+## Checked, and not checked
+- **Read in the documentation:** the GitHub and GitLab addresses, parameters and limits named above, and that a 304 is free on GitHub.
+- **Not found there, to try live:** that the issues of a GitLab group include those of its subgroups (else home asks each subgroup); that GitHub's notifications take the token of an OAuth App; how `gitlab.epfl.ch` sets its limits.
+- **Not tried:** any request to an organization or group. This session could not reach one.
 
 ## Not in this plan
-Cloning, fetching for all, writing from home, a login, PostgreSQL rows, pull requests, an agent's state through wtx, one server for all full boards.
+Writing or commenting from home, a login, PostgreSQL rows, the content of pull requests, webhooks, a service that runs without the page, a shared home for a lab, an agent's state through wtx, one server for all full boards. The hosted service (#1) can reuse decisions 12 to 18.

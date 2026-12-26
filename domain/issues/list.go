@@ -52,6 +52,9 @@ type Service struct {
 	// Left, when set, says which forges the last sync left out, by their
 	// sync entity, and why (Forge.Left).
 	Left func(ctx context.Context) map[kernel.ID]string
+	// CameIn, when set, says what the last whole sync with each forge brought
+	// in (Forge.CameIn).
+	CameIn func(ctx context.Context) CameIn
 	// Kept, when set, keeps the issues List builds while the board stays
 	// (KeptList): a board's lanes and counts filter one build, not one
 	// each. Nil builds them each time.

@@ -10,7 +10,7 @@ pre-commit:
       fail_text: "a stray backup is staged (gofmt -w's NAME.go.<digits>, .orig, .rej, ~): unstage and delete it"
     gofmt:
       glob: "*.go"
-      run: "! gofmt -l {staged_files} | grep ."
+      run: make -s fmt-check # go.mod's gofmt, as on CI
     vet:
       glob: "*.go"
       run: go vet ./...

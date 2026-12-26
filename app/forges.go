@@ -619,6 +619,17 @@ func (b *Board) SyncForges(ctx context.Context, way Way, run ForgeRun) (issuesyn
 	run.Sending.begin(run.Forges)
 	rule, shown := newFindingRule(ctx, kb), run.Sending.visible(run.DryRun)
 	left, reached := map[string]error{}, map[string]bool{}
+	came, whole := map[string]map[string]int{}, map[string]bool{} // by forge key: issue -> changes; pulled to the end
+	defer func() {
+		// a whole sync that pulls the changes too: not a check, one issue, nor
+		// a sync that leaves them for the next
+		if run.DryRun || run.Issue != "" || run.Only != nil && !slices.Contains(run.Only, issuesync.PullChanges) {
+			return
+		}
+		if err := b.noteCame(came, whole, run.Forges); err != nil {
+			see(SyncEvent{What: "warning", Line: err.Error()})
+		}
+	}()
 	defer func() { // what this run found out of reach, a check's too: it asked the forge
 		if err := b.noteLeft(left, reached, run.Forges); err != nil {
 			see(SyncEvent{What: "warning", Line: err.Error()})
@@ -670,6 +681,18 @@ func (b *Board) SyncForges(ctx context.Context, way Way, run ForgeRun) (issuesyn
 				}
 			}
 			see(ev)
+		},
+		CameIn: func(key, issue string, n int) {
+			if came[key] == nil {
+				came[key] = map[string]int{}
+			}
+			came[key][issue] += n
+		},
+		Pulled: func(key string) {
+			whole[key] = true
+			if came[key] == nil {
+				came[key] = map[string]int{}
+			}
 		},
 		Only:  run.Only,
 		Issue: run.Issue,

@@ -1,6 +1,6 @@
 ---
 issue: "#256"
-status: draft
+status: accepted
 summary: Every place that takes an issue also takes its forge number and its full address, and refuses a name that can mean two issues.
 ---
 
@@ -100,8 +100,8 @@ A text written here goes to a forge as it is (`form`, `domain/issues/issuesync/s
 - **An address follows the forge.** Two people whose origins differ, a fork and the original, can copy two addresses for an issue. Both open it.
 
 ## Questions for the owner
-1. **`222` when GB-222 and the forge's #222 are two issues: refuse, or take GB-222?** #256 says both. **Recommended: refuse.** An agent on the wrong issue costs more than one more try.
-2. **A comment that names a private project, on its way to a public forge: wait for a person, or go with a warning?** **Recommended: wait,** also with `--yes`.
+1. **`222` when GB-222 and the forge's #222 are two issues: refuse, or take GB-222?** #256 says both. **Recommended: refuse.** An agent on the wrong issue costs more than one more try. **Answer (2026-12-26): refuse, and name both.**
+2. **A comment that names a private project, on its way to a public forge: wait for a person, or go with a warning?** **Recommended: wait,** also with `--yes`. **Answer (2026-12-26): wait for a person, also with `--yes`.**
 
 ## Not in this plan
 - Finding the other repository on the computer (#257), links between repositories as fields, merge requests, settings with an address.

@@ -968,7 +968,7 @@ names and meanings. Times are RFC 3339.
 | `labels` | its own labels: `status:ready`, `assignee:ada`, `bug` |
 | `inherited` | labels it takes from its project's roles (when any) |
 | `number` | its project number, `CO2-3075` (when numbered) |
-| `forges` | `[{"name", "url", "number"}]`, where it is on forges (when any). In a thread also `left`, why the last sync could not reach it, and `conflict`, true while a value here stands over an edit made there (when so) |
+| `forges` | `[{"name", "url", "number"}]`, where it is on forges (when any). In a thread also `left`, why the last sync could not reach it, and `conflict`, true while a value here stands over an edit made there, and `came_in`, how many changes the last whole sync brought in from there (when so) |
 | `github_url` | its GitHub issue (when any) |
 | `created_at`, `updated_at` | |
 | `closed_at` | when it was last closed (closed issues only) |

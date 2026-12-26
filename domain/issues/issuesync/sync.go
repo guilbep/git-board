@@ -82,6 +82,15 @@ type Options struct {
 	// "pushed". name is the issue's forge number and title, "#12 Export
 	// CSV", as the run holds them. Nil hears nothing.
 	Did func(forge, what, issue, name string, ops int)
+	// CameIn hears how many changes the pull brought into an issue from the
+	// project named by its key, once they are written: its title, its
+	// description, its status, its labels and its assignees count one each,
+	// and so does each comment, new or edited. Not an issue pulled as new. Nil
+	// hears nothing.
+	CameIn func(key, issue string, n int)
+	// Pulled hears each project whose issues a whole run pulled to the end,
+	// whatever comes after. Nil hears nothing.
+	Pulled func(key string)
 	// Only are the parts the run writes (Part): nil is every part. A part
 	// left out is left for the next run: its issues are not written, not
 	// journaled as read, and the run records no run, so the next one lists
@@ -306,6 +315,8 @@ func start(ctx context.Context, s *kernel.Board, opt Options, forges []forge.For
 		if p.st, err = loadState(s, p.key); err != nil {
 			return r.report, err
 		}
+		p.st.began, p.st.told = now, func(v string) { j.Wrote(p.key, v) }
+		j.At(p.key, string(p.st.version))
 		p.first = !p.st.exists
 		{
 			var lerr error
@@ -337,6 +348,9 @@ func start(ctx context.Context, s *kernel.Board, opt Options, forges []forge.For
 			}
 		}
 		for _, p := range r.projects {
+			if p.pull && opt.Issue == "" && opt.Pulled != nil {
+				opt.Pulled(p.key)
+			}
 			if p.pull && opt.Issue == "" && !opt.Check { // a check's copy is dropped: the real run asks
 				r.pictures(p)
 			}
@@ -379,7 +393,12 @@ func start(ctx context.Context, s *kernel.Board, opt Options, forges []forge.For
 			// the forge's edit there, never seen
 			continue
 		}
-		if !p.st.wrote {
+		if p.st.moved {
+			continue // another clone's records came in: the next run lists from its mark, or before
+		}
+		// where clones synced apart, a run is recorded even when quiet: it saw
+		// what each did not, and no clone lists from before it again
+		if !p.st.wrote && !p.st.forked {
 			// a quiet run doesn't grow the entity: the journal says when it
 			// was, and the next lists from then. Not a first pull, which may
 			// have held back what it read: the next reads it all again.
@@ -686,9 +705,10 @@ func (r *run) recordUnsent(p *project) error {
 	return p.st.write(r.ctx, r.s, p.key, ops)
 }
 
-// since is when p's last run was: the last recorded in its sync entity,
-// or a later one that left it quiet (Journal.Quiet).
-func (r *run) since(p *project) int64 { return max(p.st.lastRun, r.j.QuietSince(p.key)) }
+// since is when p's last run was: the last recorded in its sync entity that
+// counts for all of it (bsync.Since), or a later one that left it quiet
+// (Journal.Quiet).
+func (r *run) since(p *project) int64 { return max(p.st.since, r.j.QuietSince(p.key)) }
 
 // pullFrom reads p's issues and pulls each, as sync.md's pull says. Each
 // is completed first, the one place a listed issue is: what follows, and

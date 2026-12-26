@@ -36,8 +36,9 @@ cycle branches out with it. Three things stop it from being *the* head:
 
 Behind those, the first plan's leftovers: the forge badges for *out of
 reach* and *changed on both sides* are shown since #222, from what the last
-sync recorded (the thread's `left` and `conflict`); *new on the forge* is not
-built (W3-6, open point 8); the cycle's own pages still say PR where the
+sync recorded (the thread's `left` and `conflict`); *new on the forge* (W3-6,
+open point 8) became *came in with the last sync* (the thread's `came_in`,
+the owner's decision of 2026-12-26: counted from the last sync, no check); the cycle's own pages still say PR where the
 head says branch, review, merge (W3-4); the value colors sit in
 `gitboard.css`'s `:root` where the adherence linter counts them (W0-2); the
 linter has no Makefile target (W0-9); `gitboard.css`, `dark.css` and

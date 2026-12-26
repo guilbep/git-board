@@ -47,6 +47,7 @@ export interface Forge {
   number?: string;
   left?: string; // why the last sync left it out (an issue's page alone)
   conflict?: boolean; // a value here stands over an edit made there (idem)
+  came_in?: number; // the changes the last whole sync brought into it from there (idem)
 }
 
 // an issue, as `ls --json`, and its version

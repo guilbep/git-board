@@ -90,6 +90,68 @@ func TestAdoptTakesWhatTheCheckFoundHere(t *testing.T) {
 	}
 }
 
+// What the journal holds of a project is for its records as the run left
+// them: once others came in, all of it goes. A check hands on what it found
+// for the records it copied.
+func TestTheJournalGoesWithTheRecords(t *testing.T) {
+	t.Parallel()
+	hold := func(j *Journal) {
+		j.At("p", "v1")
+		j.Wrote("p", "v2")
+		j.Reached("p", "1", 50, true)
+		j.Quiet("p", 50)
+		j.Reached("p", "2", 50, true)
+	}
+	kept := func(s *mem.Store, version string) bool {
+		j, err := Lock(s, 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer j.Unlock()
+		j.At("p", version)
+		_, read := j.Since("p", "2")
+		if quiet := j.QuietSince("p") != 0; quiet != read {
+			t.Errorf("at %s: read %t, quiet %t", version, read, quiet)
+		}
+		return read
+	}
+	for version, want := range map[string]bool{"v2": true, "v1": false, "v3": false, "": false} {
+		s := mem.New(t.TempDir())
+		journalOf(t, s, 50, hold)
+		if got := kept(s, version); got != want {
+			t.Errorf("records at %q: kept %t, want %t", version, got, want)
+		}
+	}
+	s := mem.New(t.TempDir())
+	journalOf(t, s, 50, func(j *Journal) { hold(j); j.Wrote("p", "") }) // moved under the run
+	if kept(s, "v2") {
+		t.Error("kept after the records moved under the run")
+	}
+
+	board, scratch := mem.New(t.TempDir()), mem.New(t.TempDir())
+	was := journalOf(t, board, 50, hold)
+	journalOf(t, scratch, 100, func(j *Journal) { // the copy was taken at v9, and the check wrote to it
+		j.At("p", "v9")
+		j.Reached("p", "7", 100, true)
+		j.Wrote("p", "copy")
+	})
+	if err := Adopt(board, scratch, was); err != nil {
+		t.Fatal(err)
+	}
+	j, err := Lock(board, 300)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer j.Unlock()
+	j.At("p", "v9")
+	if _, ok := j.Since("p", "7"); !ok {
+		t.Error("what the check found was dropped")
+	}
+	if _, ok := j.Since("p", "2"); ok || j.QuietSince("p") != 0 {
+		t.Error("the board's older lines were kept for newer records")
+	}
+}
+
 // journalOf runs a run that started at started on s, doing do, and
 // answers the journal it left.
 func journalOf(t *testing.T, s *mem.Store, started int64, do func(*Journal)) []byte {

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/guilbep/git-board/kernel/pack"
 	"github.com/guilbep/git-board/store"
 )
 
@@ -25,6 +26,24 @@ func (k *K[S, R]) Get(ctx context.Context, b *Board, id ID) (Entity[S], error) {
 func (k *K[S, R]) Log(ctx context.Context, b *Board, id ID) ([]Entry, Version, error) {
 	es, v, _, err := b.entity(ctx, k.s.Name, id)
 	return es, v, err
+}
+
+// LogMerges is Log, with the clocks of the packs that hold no operation:
+// each joined logs written apart (storage.md, Merging two heads).
+func (k *K[S, R]) LogMerges(ctx context.Context, b *Board, id ID) (es []Entry, merges []uint64, v Version, err error) {
+	es, v, _, err = b.entity(ctx, k.s.Name, id, func(packs [][]byte) error {
+		for _, p := range packs {
+			clock, empty, err := pack.Header(p)
+			if err != nil {
+				return err
+			}
+			if empty {
+				merges = append(merges, clock)
+			}
+		}
+		return nil
+	})
+	return es, merges, v, err
 }
 
 // Logs reads every entity of the kind at the datastore's heads, and

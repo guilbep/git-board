@@ -1,6 +1,8 @@
 # Home: one view over many repositories
 
-Status: idea, discussed with the owner on 2026-12-25. Nothing is built.
+Status: discussed with the owner on 2026-12-25, widened on 2026-12-26 to whole
+organizations, global news and search. Nothing is built. The plan for all of it
+is [257-home](../plans/257-home.md).
 This note keeps what was decided, what was left open on purpose, and why.
 
 ## Why
@@ -39,7 +41,9 @@ the login, the webhooks and the deployment. It is the "several labs" step below.
    `~/git/<host>/<group>/<repository>`, such as
    `~/git/gitlab.epfl.ch/lab-a/project`. The host is whole, as a person can
    use gitlab.com and gitlab.epfl.ch. A clone made in a terminal shows by
-   itself.
+   itself. A person can also add a GitHub organization or a GitLab group: its
+   repositories then appear in the same tree, with their issues and without
+   their code.
 4. **A level is a folder.** Company, organization and lab are not three kinds
    of thing. A folder that holds folders gets the same page, at any depth.
 5. **An issue has a full address:** `gitlab.epfl.ch/lab-a/project#12`. Inside
@@ -53,6 +57,16 @@ the login, the webhooks and the deployment. It is the "several labs" step below.
 7. **The program stays in Go,** with its page inside. A desktop window, an icon
    and an installer (Tauri can wrap an existing program) come last.
 
+Added on 2026-12-26, with a plan that waits for the owner's yes:
+
+8. **Home reads, and never changes a clone that a person made.** It writes in its
+   cache, its settings, and the folders it made itself. It asks a forge only
+   about an organization the person added, and only to read.
+9. **A repository without git-board is read from its forge,** into a copy on this
+   computer. Nothing is written there.
+10. **News and search are over everything,** from the disk, with the rules of
+    the inbox and the filter language of one board.
+
 ## Left open on purpose
 
 - **Users, roles and groups.** GitHub and GitLab decide who can read a
@@ -65,8 +79,6 @@ the login, the webhooks and the deployment. It is the "several labs" step below.
   header, could suit plans, decisions and notes. The format is young. It does
   not suit issues: two people who edit one file offline conflict, and
   git-board's operations don't (ADR 0004).
-- **Boards without the code.** `refs/board/*` can be fetched alone, so a whole
-  organization's issues could be read without its code.
 - **Work that spans repositories.** Links between issues first. No board above
   the repositories until links are not enough.
 - **Several labs.** A manager won't clone everything. A machine that keeps the
@@ -75,7 +87,6 @@ the login, the webhooks and the deployment. It is the "several labs" step below.
 
 ## What to watch
 
-- A repository without git-board: read its issues, and write nothing there.
 - The request limits of the forges: the list first, the details on demand.
 - Private and public repositories side by side: nothing is copied from one to
   another.
@@ -84,6 +95,7 @@ the login, the webhooks and the deployment. It is the "several labs" step below.
 
 1. Full addresses for issues (GitHub #256).
 2. `git board home ~/git`: one page over all the repositories, read-only
-   (GitHub #257).
-3. Use it for two weeks, and write down what is missing.
-4. Only then, the home repository and the shared settings.
+   (GitHub #257, steps 1 to 6).
+3. Search and news over them, then whole organizations (#257, steps 7 to 13).
+4. Use it for two weeks, and write down what is missing.
+5. Only then, the home repository and the shared settings.
