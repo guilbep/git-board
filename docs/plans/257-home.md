@@ -1,6 +1,6 @@
 ---
 issue: "#257"
-status: draft
+status: accepted
 summary: One read-only page over every repository of a folder, with what waits for a person first. It writes nothing in any repository and runs no command that a repository names.
 ---
 
@@ -97,9 +97,9 @@ Measured on 4 cores, 200 generated boards of 100 issues, one command each: **5.9
 - **Another way to open a board can write again one day.** The test of step 2 compares whole folders, so it finds it.
 
 ## Questions for the owner
-1. **"Waits for you" also holds what waits for anyone?** **Recommended: yes, after yours.** You work alone with agents, so most steps wait for "anyone".
-2. **A click may start a repository's board?** The other way is to show a command to copy. **Recommended: start it.** Home stays read-only, and the page says what opening does.
-3. **The cache holds issue texts, private ones too, in your user cache folder, outside the repositories. Fine?** Without it, each start reads everything again. **Recommended: yes,** for your account only.
+1. **"Waits for you" also holds what waits for anyone?** **Recommended: yes, after yours.** You work alone with agents, so most steps wait for "anyone". **Answer (2026-12-26): yes, after yours.**
+2. **A click may start a repository's board?** The other way is to show a command to copy. **Recommended: start it.** Home stays read-only, and the page says what opening does. **Answer (2026-12-26): yes, one click starts it.**
+3. **The cache holds issue texts, private ones too, in your user cache folder, outside the repositories. Fine?** Without it, each start reads everything again. **Recommended: yes,** for your account only. **Answer (2026-12-26): yes, for your account only.**
 
 ## Not in this plan
 Cloning, fetching for all, writing from home, a login, PostgreSQL rows, pull requests, an agent's state through wtx, one server for all full boards.
