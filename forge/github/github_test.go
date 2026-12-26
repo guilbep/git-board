@@ -267,7 +267,7 @@ func TestAWaitEndsWithItsRun(t *testing.T) {
 	var ended error
 	a.s.sleep = func(ctx context.Context, _ time.Duration) error {
 		cancel()
-		ended = sleep(ctx, 20*time.Second)
+		ended = sleep(ctx, time.Hour)
 		return ended
 	}
 	h.fault("GET /repos/o/p/issues/"+is.Number, hangUp, hangUp)

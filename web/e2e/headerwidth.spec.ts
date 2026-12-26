@@ -1,7 +1,7 @@
 // The header at the widths where its layout changes (AppHeader.vue's
 // media queries; GB-37): its links and controls do not overlap, and it
 // does not scroll sideways. Each layout is tightest at its least width, so
-// the widths are those, and the last pixel of the layout below. One page,
+// the widths are those, and the last pixel of the layout below, and two between. One page,
 // resized.
 import { expect, test } from '@playwright/test';
 
@@ -11,7 +11,7 @@ test('the header, layout by layout: nothing overlaps, nothing overflows', async 
   const banner = page.getByRole('banner');
   await expect(banner).toBeVisible();
   await page.waitForLoadState('networkidle');
-  for (const width of [1440, 1280, 1279, 1024, 1023, 960, 959, 832, 831, 780, 768]) {
+  for (const width of [1440, 1280, 1279, 1024, 1023, 960, 959, 900, 860, 832, 831, 780, 768]) {
     await page.setViewportSize({ width, height: 800 });
     // what the page moves by itself on a resize (the tip) is in place in a moment
     await expect
