@@ -9,7 +9,6 @@ import (
 	"runtime"
 	"strings"
 	"testing"
-	"time"
 	"unicode/utf8"
 )
 
@@ -253,21 +252,24 @@ func TestSmallFileTakesLittle(t *testing.T) {
 	}
 }
 
-// 20,000 results that share one long text, filled or not, are read in a
-// moment: 23 s before, about one now. The bound is far from both.
+// Results that share one long text share the work on it: about 20
+// allocations each, and 2,000 when each reads the text again (20,000 such
+// results took 15 s). Counted, not timed, so a slow machine says the same;
+// AllocsPerRun counts the whole process, so this test is not parallel.
 func TestManyResultsOfOneLongText(t *testing.T) {
-	if testing.Short() {
-		t.Skip("slow: make ci-full runs it")
-	}
-	t.Parallel()
+	const pairs = 1000
 	text := strings.Repeat("a [b](1) {{ {0} ", 1000)
 	one := `{"ruleId":"r","message":{"id":"m","arguments":["x"]}},{"ruleId":"r","message":{"id":"m"}},`
 	file := `{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"T","rules":[{"id":"r","messageStrings":{"m":{"text":"` + text + `"}}}]}},"results":[` +
-		strings.TrimSuffix(strings.Repeat(one, 10_000), ",") + `]}]}`
-	began := time.Now()
-	got, err := Read(strings.NewReader(file))
-	if took := time.Since(began); err != nil || took > 10*time.Second {
-		t.Fatalf("%v, %v", took, err)
+		strings.TrimSuffix(strings.Repeat(one, pairs), ",") + `]}]}`
+	var got []Run
+	var err error
+	allocs := testing.AllocsPerRun(1, func() { got, err = Read(strings.NewReader(file)) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if each := allocs / (2 * pairs); each > 200 {
+		t.Errorf("%.0f allocations for each result", each)
 	}
 	for i, want := range []string{"a b { x a b { x", "a b {{ {0} a b {{ {0}"} {
 		if m := got[0].Results[i].Message; !strings.HasPrefix(m, want) {

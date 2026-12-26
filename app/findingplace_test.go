@@ -35,6 +35,9 @@ func placesOf(t *testing.T, vis map[string]forge.Visibility) *atomic.Int32 {
 	return asked
 }
 
+// hangs is how long a place that hangs takes: far over the wait
+const hangs = 6 * time.Second
+
 type sayingForge struct {
 	*fake.Forge
 	v forge.Visibility
@@ -45,7 +48,7 @@ func (f sayingForge) Visibility(ctx context.Context) (forge.Visibility, error) {
 	case "":
 		return "", errors.New("404")
 	case "hangs":
-		time.Sleep(time.Second) // deaf to ctx, as a credential helper can be
+		time.Sleep(hangs) // deaf to ctx, as a credential helper can be
 		return forge.Private, nil
 	}
 	return f.v, nil
@@ -95,9 +98,6 @@ func TestWhyNotPrivate(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow: make ci-full runs it")
 	}
-	was := privateWait
-	privateWait = 300 * time.Millisecond
-	t.Cleanup(func() { privateWait = was })
 	placesOf(t, map[string]forge.Visibility{"o/private": forge.Private, "o/private2": forge.Private, "o/public": forge.Public, "o/internal": forge.Internal, "o/fails": "", "o/hangs": "hangs", "o/odd": "odd", "42": forge.Private})
 	at := func(p string) string { return "https://github.com/o/" + p + ".git" }
 	origin := func(p string) map[string]string { return map[string]string{"origin": at(p)} }
@@ -175,12 +175,21 @@ func TestWhyNotPrivate(t *testing.T) {
 			if c.config != nil {
 				gitT(t, b.Dir, append([]string{"config", "--add"}, c.config...)...)
 			}
+			// git's own calls take from the same wait: it is short only
+			// where a place never answers, and not too short for a slow machine
+			wait := time.Minute
+			if strings.Contains(c.why, "in time") {
+				wait = 2 * time.Second
+			}
+			was := privateWait
+			privateWait = wait
+			defer func() { privateWait = was }()
 			start := time.Now()
 			if got := strings.Join(b.whyNotPrivate(t.Context()), "; "); got != c.why {
 				t.Errorf("why = %q, want %q", got, c.why)
 			}
-			if d := time.Since(start); d > privateWait+500*time.Millisecond {
-				t.Errorf("it took %v", d)
+			if d := time.Since(start); wait < hangs && d >= hangs {
+				t.Errorf("it waited for the place: %v", d)
 			}
 		})
 	}
