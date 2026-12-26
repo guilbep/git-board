@@ -61,6 +61,10 @@ func TestStatusAgreeingTargets(t *testing.T) {
 		tg.Since == nil || tg.Since.Version != "v1.0.0-rc.1" || tg.Deployed.Images["quay.test/app/backend"].Tag != "latest" {
 		t.Errorf("target 1 = %+v, since %+v", tg, tg.Since)
 	}
+	// both config repos are called config.git: the registry tells them apart
+	if e.Targets[0].Name != "config (ghcr.test)" || tg.Name != "config (quay.test)" {
+		t.Errorf("names = %q, %q", e.Targets[0].Name, tg.Name)
+	}
 	var roles []string
 	for _, e := range st.Envs {
 		roles = append(roles, e.Name+":"+e.Role)
@@ -70,25 +74,6 @@ func TestStatusAgreeingTargets(t *testing.T) {
 	}
 	if st.Head != c {
 		t.Errorf("head = %.7s, want %.7s", st.Head, c)
-	}
-}
-
-func TestStatusSplit(t *testing.T) {
-	if testing.Short() {
-		t.Skip("slow: make ci-full runs it")
-	}
-	t.Parallel()
-	r, _, fx := shiptest.NewRunner(t)
-	c1 := fx.Commit(t, "one")
-	c2 := fx.Commit(t, "two")
-	fx.SetOverlay(t, 0, "prod", releases.Deployed{Commit: c2, Version: "v1.0.1"})
-	fx.SetOverlay(t, 1, "prod", releases.Deployed{Commit: c1, Version: "v1.0.0"})
-	e := envOf(t, status(t, r), "prod")
-	if !e.Split || e.Commit != "" || e.Version != "" || !e.Adopted {
-		t.Errorf("prod = %+v", e)
-	}
-	if e.Targets[0].Deployed.Commit != c2 || e.Targets[1].Deployed.Commit != c1 {
-		t.Errorf("targets = %+v", e.Targets)
 	}
 }
 
@@ -330,20 +315,5 @@ func TestReconcilePushesOnlineOnly(t *testing.T) {
 	}
 	if got := shiptest.Git(t, fx.AppBare, "for-each-ref", "refs/board/release"); got == "" {
 		t.Error("the record made before wasn't pushed")
-	}
-}
-
-func TestStatusNamesSharedTargets(t *testing.T) {
-	if testing.Short() {
-		t.Skip("slow: make ci-full runs it")
-	}
-	t.Parallel()
-	r, _, fx := shiptest.NewRunner(t)
-	c := fx.Commit(t, "feat")
-	both(t, fx, "stage", releases.Deployed{Commit: c, Version: "v1.0.0-rc.1"})
-	e := envOf(t, status(t, r), "stage")
-	// both config repos are called config.git: the registry tells them apart
-	if e.Targets[0].Name != "config (ghcr.test)" || e.Targets[1].Name != "config (quay.test)" {
-		t.Errorf("names = %q, %q", e.Targets[0].Name, e.Targets[1].Name)
 	}
 }

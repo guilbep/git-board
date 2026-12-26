@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/guilbep/git-board/hermetic"
 )
 
 // Git runs git in dir with a fixed identity and no user or system config.
@@ -24,18 +26,36 @@ func Git(t *testing.T, dir string, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
+var kept hermetic.Copies
+
 // NewRemote returns a bare repository and a clone of it with one commit on dev, already pushed.
 func NewRemote(t *testing.T) (work, bare string) {
 	t.Helper()
 	root := t.TempDir()
-	bare = filepath.Join(root, "bare.git")
-	work = filepath.Join(root, "work")
-	Git(t, root, "init", "--bare", "-b", "dev", bare)
-	Git(t, root, "clone", bare, work)
+	kept.To(t, "remote", root, func(dir string) { newRemote(t, dir) })
+	return filepath.Join(root, "work"), filepath.Join(root, "bare.git")
+}
+
+// newRemote makes NewRemote's two repositories in root. --template= leaves
+// git's sample hooks out, so a copy has fewer files; hooks is there for a
+// test's own.
+func newRemote(t *testing.T, root string) (work, bare string) {
+	t.Helper()
+	bare, work = filepath.Join(root, "bare.git"), filepath.Join(root, "work")
+	initBare(t, bare, "dev")
+	Git(t, root, "clone", "--template=", bare, work)
 	Git(t, work, "checkout", "-B", "dev")
 	Commit(t, work, "first")
 	Git(t, work, "push", "origin", "dev")
 	return work, bare
+}
+
+func initBare(t *testing.T, bare, branch string) {
+	t.Helper()
+	Git(t, filepath.Dir(bare), "init", "--template=", "--bare", "-b", branch, bare)
+	if err := os.MkdirAll(filepath.Join(bare, "hooks"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // Commit makes an empty commit and returns its full sha.
@@ -48,11 +68,15 @@ func Commit(t *testing.T, dir, msg string) string {
 // NewConfigRepo returns a bare repository whose default branch is main, holding files.
 func NewConfigRepo(t *testing.T, files map[string]string) (bare string) {
 	t.Helper()
-	root := t.TempDir()
+	return newConfigRepo(t, t.TempDir(), files)
+}
+
+func newConfigRepo(t *testing.T, root string, files map[string]string) (bare string) {
+	t.Helper()
 	bare = filepath.Join(root, "config.git")
 	work := filepath.Join(root, "work")
-	Git(t, root, "init", "--bare", "-b", "main", bare)
-	Git(t, root, "clone", bare, work)
+	initBare(t, bare, "main")
+	Git(t, root, "clone", "--template=", bare, work)
 	Git(t, work, "checkout", "-B", "main")
 	for p, c := range files {
 		full := filepath.Join(work, p)

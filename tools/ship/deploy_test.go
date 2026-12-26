@@ -453,14 +453,7 @@ func TestDeployFollowed(t *testing.T) {
 	if e := envOf(t, status(t, r), "dev"); e.Commit != head || e.Version != "1.0.1-dev.1.g"+head[:7] {
 		t.Errorf("dev = %s, want 1.0.1-dev.1.g%.7s: counted since the candidate, past the final", e.Version, head)
 	}
-}
-
-func TestDeployFollowedNeedsAFollowedEnv(t *testing.T) {
-	if testing.Short() {
-		t.Skip("slow: make ci-full runs it")
-	}
-	t.Parallel()
-	r, _, _ := shiptest.NewRunner(t, "stage", "prod")
+	r.Cfg.Environments = []string{"stage", "prod"}
 	if err := r.DeployFollowed(ctx); err == nil {
 		t.Error("DeployFollowed succeeded with no environment following the trunk")
 	}

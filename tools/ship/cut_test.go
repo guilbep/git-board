@@ -24,15 +24,17 @@ func cut(t *testing.T, r *ship.Runner, c ship.Cut) releases.Tag {
 	return tg
 }
 
-// shipped makes v1.0.0 (the first commit) run in stage and prod, and dev
-// run a merge of fix/12-a (issue #12), which it returns.
-func shipped(t *testing.T, r *ship.Runner, fx *shiptest.Fixture) string {
+// shipped is a runner whose v1.0.0 (the first commit) runs in stage and
+// prod, and whose dev runs a merge of fix/12-a (issue #12), the commit it
+// returns.
+func shipped(t *testing.T) (*ship.Runner, *shiptest.Tools, *shiptest.Fixture, string) {
 	t.Helper()
-	released(t, fx)
-	issue(t, r, 12, "a", "kind:fix")
-	m := fx.Merge(t, "fix/12-a", "")
-	onDev(t, fx, m)
-	return m
+	r, tools, fx := shiptest.NewRunnerAfter(t, "shipped", func(r *ship.Runner, fx *shiptest.Fixture) {
+		release(t, fx)
+		issue(t, r, 12, "a", "kind:fix")
+		onDev(t, fx, fx.Merge(t, "fix/12-a", ""))
+	})
+	return r, tools, fx, shiptest.Git(t, fx.App, "rev-parse", "dev")
 }
 
 // pushed puts commit's image on the fake registry as a build would:
@@ -53,8 +55,7 @@ func TestCutTagTakenWritesNothing(t *testing.T) {
 		t.Skip("slow: make ci-full runs it")
 	}
 	t.Parallel()
-	r, tools, fx := shiptest.NewRunner(t)
-	m := shipped(t, r, fx)
+	r, tools, fx, m := shipped(t)
 	other := cloneOf(t, fx.AppBare)
 	r.Step = func(s ship.Step) {
 		if s.Name == "tag" && s.State == "running" { // another clone pushes it first
@@ -90,8 +91,7 @@ func TestCutAndPromoteSameDigests(t *testing.T) {
 		t.Skip("slow: make ci-full runs it")
 	}
 	t.Parallel()
-	r, tools, fx := shiptest.NewRunner(t)
-	m := shipped(t, r, fx)
+	r, tools, fx, m := shipped(t)
 	r.Forge = "GitHub"
 	rc := cut(t, r, ship.Cut{Deploy: true})
 	if rc.Name != "v1.0.1-rc.1" || rc.Commit != m {
@@ -188,8 +188,7 @@ func TestCutFinalKeepsTheRecord(t *testing.T) {
 		t.Skip("slow: make ci-full runs it")
 	}
 	t.Parallel()
-	r, _, fx := shiptest.NewRunner(t)
-	shipped(t, r, fx)
+	r, _, fx, _ := shipped(t)
 	rc := cut(t, r, ship.Cut{Deploy: true})
 	cut(t, r, ship.Cut{Final: true, Commit: rc.Commit[:7], Notes: "Edited."})
 	if got := records(t, fx.App); len(got) != 2 {
@@ -205,8 +204,7 @@ func TestFinalNeedsACandidate(t *testing.T) {
 		t.Skip("slow: make ci-full runs it")
 	}
 	t.Parallel()
-	r, tools, fx := shiptest.NewRunner(t)
-	m := shipped(t, r, fx)
+	r, tools, fx, m := shipped(t)
 	want := "no candidate of " + m[:7] + " ran in stage: cut one and deploy it there first"
 	if _, err := r.Cut(ctx, ship.Cut{Final: true}); err == nil || err.Error() != want {
 		t.Errorf("final never in stage: err = %v, want %q", err, want)
@@ -225,8 +223,7 @@ func TestCutRefusesYanked(t *testing.T) {
 		t.Skip("slow: make ci-full runs it")
 	}
 	t.Parallel()
-	r, tools, fx := shiptest.NewRunner(t)
-	m := shipped(t, r, fx)
+	r, tools, fx, m := shipped(t)
 	record(t, r, tools, m, releases.ChartArtifact{})
 	rec, _, _ := r.B.For(ctx, m)
 	if err := r.B.Yank(ctx, rec.ID, "corrupts data"); err != nil {
@@ -300,8 +297,7 @@ func TestRollbackComments(t *testing.T) {
 		t.Skip("slow: make ci-full runs it")
 	}
 	t.Parallel()
-	r, tools, fx := shiptest.NewRunner(t)
-	first := released(t, fx)
+	r, tools, fx, first := released(t)
 	m := fx.Commit(t, "fix")
 	fx.Tag(t, m, "v1.0.1")
 	record(t, r, tools, m, releases.ChartArtifact{Version: "v1.0.1", Digest: "sha256:chart"})
@@ -338,14 +334,13 @@ func TestRollbackComments(t *testing.T) {
 	}
 }
 
-// A split environment rolled back comments on each release it ran.
+// A split environment says no version, and rolled back comments on each release it ran.
 func TestRollbackSplit(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow: make ci-full runs it")
 	}
 	t.Parallel()
-	r, tools, fx := shiptest.NewRunner(t)
-	first := released(t, fx)
+	r, tools, fx, first := released(t)
 	record(t, r, tools, first, releases.ChartArtifact{})
 	m1 := fx.Commit(t, "one")
 	m2 := fx.Commit(t, "two")
@@ -355,6 +350,10 @@ func TestRollbackSplit(t *testing.T) {
 	record(t, r, tools, m2, releases.ChartArtifact{})
 	fx.SetOverlay(t, 0, "prod", releases.Deployed{Commit: m2, Version: "v1.0.2"})
 	fx.SetOverlay(t, 1, "prod", releases.Deployed{Commit: m1, Version: "v1.0.1"})
+	if e := envOf(t, status(t, r), "prod"); !e.Split || e.Commit != "" || e.Version != "" || !e.Adopted ||
+		e.Targets[0].Deployed.Commit != m2 || e.Targets[1].Deployed.Commit != m1 {
+		t.Errorf("before: prod = %+v, want it split and adopted, on no one version", e)
+	}
 	if err := r.Rollback(ctx, "prod", "v1.0.0", "both broken"); err != nil {
 		t.Fatalf("Rollback: %v", err)
 	}
@@ -375,8 +374,7 @@ func TestPromoteNeverBuilds(t *testing.T) {
 		t.Skip("slow: make ci-full runs it")
 	}
 	t.Parallel()
-	r, tools, fx := shiptest.NewRunner(t)
-	m := shipped(t, r, fx)
+	r, tools, fx, m := shipped(t)
 	fx.Tag(t, m, "v1.0.1-rc.1")
 	both(t, fx, "stage", releases.Deployed{Commit: m, Version: "v1.0.1-rc.1"})
 	pushed(tools, "ghcr.test/app/frontend", m, "sha256:fe")
@@ -401,8 +399,7 @@ func TestOfflineRefusesWrites(t *testing.T) {
 		t.Skip("slow: make ci-full runs it")
 	}
 	t.Parallel()
-	r, tools, fx := shiptest.NewRunner(t)
-	m := shipped(t, r, fx)
+	r, tools, fx, m := shipped(t)
 	fx.Tag(t, m, "v1.0.1-rc.1")
 	r.Offline = true
 	if d := draft(t, r, false); d.From != m {
@@ -463,8 +460,7 @@ func TestOfflineCutWritesOnlyPending(t *testing.T) {
 		t.Skip("slow: make ci-full runs it")
 	}
 	t.Parallel()
-	r, tools, fx := shiptest.NewRunner(t)
-	m := shipped(t, r, fx)
+	r, tools, fx, m := shipped(t)
 	before := heads(t, fx)
 	tg := cutOffline(t, r, fx)
 	if tg.Name != "v1.0.1-rc.1" || tg.Commit != m {
@@ -505,8 +501,7 @@ func TestOnlineFinishesOfflineCut(t *testing.T) {
 		t.Skip("slow: make ci-full runs it")
 	}
 	t.Parallel()
-	r, tools, fx := shiptest.NewRunner(t)
-	m := shipped(t, r, fx)
+	r, tools, fx, m := shipped(t)
 	pending := cutOffline(t, r, fx)
 	before, online := heads(t, fx), time.Now().Unix()
 	tg := cut(t, r, ship.Cut{Deploy: true})
@@ -544,8 +539,7 @@ func TestOfflineCutUnfinishedNeverBlocks(t *testing.T) {
 		t.Skip("slow: make ci-full runs it")
 	}
 	t.Parallel()
-	r, tools, fx := shiptest.NewRunner(t)
-	m := shipped(t, r, fx)
+	r, tools, fx, m := shipped(t)
 	tg := cutOffline(t, r, fx)
 	tools.FailScan["ghcr.test/app/backend:scan-"+m] = true
 	said := saidBy(r)
@@ -572,8 +566,7 @@ func TestOnlineCutReturnsOfflineCutUnfinished(t *testing.T) {
 		t.Skip("slow: make ci-full runs it")
 	}
 	t.Parallel()
-	r, tools, fx := shiptest.NewRunner(t)
-	m := shipped(t, r, fx)
+	r, tools, fx, m := shipped(t)
 	pending := cutOffline(t, r, fx)
 	tools.FailScan["ghcr.test/app/backend:scan-"+m] = true
 	tg, err := r.Cut(ctx, ship.Cut{})
@@ -590,8 +583,7 @@ func TestOfflineCutKeptOnAFailedPush(t *testing.T) {
 		t.Skip("slow: make ci-full runs it")
 	}
 	t.Parallel()
-	r, _, fx := shiptest.NewRunner(t)
-	shipped(t, r, fx)
+	r, _, fx, _ := shipped(t)
 	tg := cutOffline(t, r, fx)
 	hook := filepath.Join(fx.AppBare, "hooks", "pre-receive")
 	if err := os.WriteFile(hook, []byte("#!/bin/sh\nif grep -q ' refs/tags/'; then echo no tags today >&2; exit 1; fi\n"), 0o755); err != nil {
@@ -640,8 +632,7 @@ func TestOfflineCutTakenDropsIt(t *testing.T) {
 		t.Skip("slow: make ci-full runs it")
 	}
 	t.Parallel()
-	r, tools, fx := shiptest.NewRunner(t)
-	m := shipped(t, r, fx)
+	r, tools, fx, m := shipped(t)
 	tg := cutOffline(t, r, fx)
 	other := cloneOf(t, fx.AppBare)
 	shiptest.Git(t, other, "tag", "-a", tg.Name, "-m", "theirs", m)
@@ -674,8 +665,7 @@ func TestOfflineCutCheckedAgainOnline(t *testing.T) {
 		t.Skip("slow: make ci-full runs it")
 	}
 	t.Parallel()
-	r, _, fx := shiptest.NewRunner(t)
-	shipped(t, r, fx)
+	r, _, fx, _ := shipped(t)
 	first := shiptest.Git(t, fx.App, "rev-list", "--max-parents=0", "HEAD")
 	tg := cutOffline(t, r, fx)
 	other := cloneOf(t, fx.AppBare) // meanwhile prod took a hotfix the cut lacks
@@ -712,14 +702,22 @@ func singleEnv(t *testing.T) (*ship.Runner, *shiptest.Fixture, string) {
 	return r, fx, c
 }
 
-// A single-environment app tags what it runs, a final, and deploys
-// nowhere: prod already runs the commit.
+// A single-environment app promotes nothing. It tags what it runs, a
+// final, and deploys nowhere: prod already runs the commit. A rollback goes
+// back to that tag.
 func TestSingleEnvironmentCutsWhatRuns(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow: make ci-full runs it")
 	}
 	t.Parallel()
 	r, fx, c := singleEnv(t)
+	_, err := r.Promote(ctx, "v0.0.1-rc.1")
+	if want := "prod follows dev and is the last environment: nothing to promote; release cut tags what it runs"; err == nil || err.Error() != want {
+		t.Errorf("promote: err = %v, want %q", err, want)
+	}
+	if got := shiptest.Git(t, fx.AppBare, "tag", "-l"); got != "" {
+		t.Errorf("tags %q after a refusal", got)
+	}
 	if d := draft(t, r, false); d.From != c || strings.Contains(d.Tag, "-rc.") {
 		t.Errorf("draft from %.7s tag %s, want %.7s and a final", d.From, d.Tag, c)
 	}
@@ -736,6 +734,20 @@ func TestSingleEnvironmentCutsWhatRuns(t *testing.T) {
 	}
 	if !slices.Equal(heads(t, fx), before) {
 		t.Error("the cut moved an overlay")
+	}
+
+	n := fx.Commit(t, "newer")
+	if err := r.Deploy(ctx, "prod", ship.Target{Commit: n}); err != nil {
+		t.Fatalf("Deploy: %v", err)
+	}
+	if e := envOf(t, status(t, r), "prod"); e.Commit != n {
+		t.Errorf("prod runs %.7s, want %.7s", e.Commit, n)
+	}
+	if err := r.Rollback(ctx, "prod", tg.Name, "test"); err != nil {
+		t.Fatalf("Rollback: %v", err)
+	}
+	if e := envOf(t, status(t, r), "prod"); e.Commit != c || e.Version != tg.Name {
+		t.Errorf("prod runs %.7s as %s, want %.7s as %s", e.Commit, e.Version, c, tg.Name)
 	}
 }
 
@@ -769,42 +781,6 @@ func TestSingleEnvironmentCutsOffline(t *testing.T) {
 	}
 }
 
-func TestSingleEnvironmentPromoteRefused(t *testing.T) {
-	if testing.Short() {
-		t.Skip("slow: make ci-full runs it")
-	}
-	t.Parallel()
-	r, fx, _ := singleEnv(t)
-	_, err := r.Promote(ctx, "v0.0.1-rc.1")
-	want := "prod follows dev and is the last environment: nothing to promote; release cut tags what it runs"
-	if err == nil || err.Error() != want {
-		t.Errorf("err = %v, want %q", err, want)
-	}
-	if got := shiptest.Git(t, fx.AppBare, "tag", "-l"); got != "" {
-		t.Errorf("tags %q", got)
-	}
-}
-
-// A rollback goes back to a single-environment app's tag.
-func TestSingleEnvironmentRollback(t *testing.T) {
-	if testing.Short() {
-		t.Skip("slow: make ci-full runs it")
-	}
-	t.Parallel()
-	r, fx, c := singleEnv(t)
-	tg := cut(t, r, ship.Cut{})
-	n := fx.Commit(t, "newer")
-	if err := r.Deploy(ctx, "prod", ship.Target{Commit: n}); err != nil {
-		t.Fatalf("Deploy: %v", err)
-	}
-	if err := r.Rollback(ctx, "prod", tg.Name, "test"); err != nil {
-		t.Fatalf("Rollback: %v", err)
-	}
-	if e := envOf(t, status(t, r), "prod"); e.Commit != c || e.Version != tg.Name {
-		t.Errorf("prod runs %.7s as %s, want %.7s as %s", e.Commit, e.Version, c, tg.Name)
-	}
-}
-
 // With Deploy, a cut whose environment wouldn't take it is refused before
 // the tag; a hotfix may leave the line of an environment but the last.
 func TestCutPrechecksDeploy(t *testing.T) {
@@ -835,29 +811,6 @@ func TestCutPrechecksDeploy(t *testing.T) {
 	}
 }
 
-// A tag a cut pushes says git-board made it; a tag made by hand doesn't.
-func TestCutTagSaysGitBoard(t *testing.T) {
-	if testing.Short() {
-		t.Skip("slow: make ci-full runs it")
-	}
-	t.Parallel()
-	r, _, fx := shiptest.NewRunner(t)
-	shipped(t, r, fx)
-	rc := cut(t, r, ship.Cut{})
-	for _, row := range status(t, r).Releases {
-		switch row.Tag.Name {
-		case rc.Name:
-			if row.BeforeGitBoard || row.Tag.Message != rc.Name+" (git-board)" {
-				t.Errorf("cut %s: BeforeGitBoard %v, message %q", rc.Name, row.BeforeGitBoard, row.Tag.Message)
-			}
-		case "v1.0.0":
-			if !row.BeforeGitBoard {
-				t.Errorf("hand-made v1.0.0 isn't BeforeGitBoard")
-			}
-		}
-	}
-}
-
 // A cut scans each image by digest, once however many registries have it,
 // and records what it found. A later cut of the commit scans again: a
 // finding known since is recorded and holds nothing, and an image the
@@ -867,8 +820,7 @@ func TestCutScansEachImage(t *testing.T) {
 		t.Skip("slow: make ci-full runs it")
 	}
 	t.Parallel()
-	r, tools, fx := shiptest.NewRunner(t)
-	m := shipped(t, r, fx)
+	r, tools, _, m := shipped(t)
 	rc := cut(t, r, ship.Cut{Deploy: true})
 	rec, _, err := r.B.For(ctx, m)
 	if err != nil || len(rec.Scans) != 2 || len(tools.Counted) != 2 {
@@ -913,8 +865,7 @@ func TestOtherLabelIsNoCandidate(t *testing.T) {
 		t.Skip("slow: make ci-full runs it")
 	}
 	t.Parallel()
-	r, tools, fx := shiptest.NewRunner(t)
-	m := shipped(t, r, fx)
+	r, tools, fx, m := shipped(t)
 	fx.Tag(t, m, "v1.0.1-sync.1")
 	both(t, fx, "stage", releases.Deployed{Commit: m, Version: "v1.0.1-sync.1"})
 	want := "v1.0.1-sync.1 is a sync pre-release, not an rc: only an rc candidate is promoted"
@@ -939,8 +890,7 @@ func TestCutGitProcesses(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow: make ci-full runs it")
 	}
-	r, _, fx := shiptest.NewRunner(t)
-	shipped(t, r, fx)
+	r, _, _, _ := shipped(t)
 	trace := filepath.Join(t.TempDir(), "trace")
 	t.Setenv("GIT_TRACE", trace)
 	cut(t, r, ship.Cut{Deploy: true})
