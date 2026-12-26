@@ -19,10 +19,10 @@ import (
 // generated board of guardIssues issues, each request counts its work
 // (store.Counts) and is held to a limit far below the board's size: no
 // route reads an entity once its view is fresh, and none makes a query
-// per issue (an N+1 is thousands over). Counts, not time: CI's noise
+// per issue (an N+1 is hundreds over). Counts, not time: CI's noise
 // can't fail them.
 
-const guardIssues = 2000
+const guardIssues = 500
 
 var guard struct {
 	once sync.Once

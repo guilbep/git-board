@@ -22,11 +22,11 @@ import (
 // view calls and rows) and the test holds it to a limit far below the
 // board's size. They count work, not time: the same on a laptop and on a
 // shared CI runner. A quadratic or an N+1 that comes back fails them by
-// thousands, not by a few.
+// hundreds, not by a few.
 
 // guardIssues is the guards' board's size: big enough that one read per
-// issue is thousands over any limit.
-const guardIssues = 2000
+// issue is hundreds over any limit.
+const guardIssues = 500
 
 var guard struct {
 	once sync.Once

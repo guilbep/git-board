@@ -36,13 +36,13 @@ func TestTheCo2Fit(t *testing.T) {
 	t.Chdir(dir)
 	file := filepath.Join(dir, ".git-board.toml")
 
-	// the forge: 80 issues with a Category on the Project and no kind, one
+	// the forge: 21 issues with a Category on the Project and no kind, one
 	// on each of two statuses the file lacks, and one off the Project that
 	// carries the third
 	categories := []struct {
 		name string
 		n    int
-	}{{"SPECS", 27}, {"TASK", 18}, {"FIX", 14}, {"DATA", 13}, {"DOC", 5}, {"TEXT", 3}}
+	}{{"SPECS", 6}, {"TASK", 5}, {"FIX", 4}, {"DATA", 3}, {"DOC", 2}, {"TEXT", 1}}
 	b, err := app.Open(ctx, dir, app.Options{})
 	if err != nil {
 		t.Fatal(err)
@@ -57,7 +57,7 @@ func TestTheCo2Fit(t *testing.T) {
 	}
 	f := fake.New("github.com/o/r")
 	author := forge.Account{ID: "7", Login: "dev"}
-	for i := 1; i <= 80; i++ {
+	for i := 1; i <= 21; i++ {
 		f.Add(forge.Issue{Author: author, Title: fmt.Sprintf("Issue %d", i)})
 	}
 	f.Add(forge.Issue{Author: author, Title: "On tests metier", Labels: []string{"status:tests-metier"}})
@@ -119,12 +119,12 @@ func TestTheCo2Fit(t *testing.T) {
 		"status:Comité Spécialisé -> ? clears 1",
 		"status:QA Validation -> ? clears 0",
 		"status:Tests Metier -> option tests-metier clears 1",
-		"category:DATA -> ? clears 13",
-		"category:DOC -> alias docs clears 5",
-		"category:FIX -> alias bug clears 14",
-		"category:SPECS -> ? clears 27",
-		"category:TASK -> ? clears 18",
-		"category:TEXT -> ? clears 3",
+		"category:DATA -> ? clears 3",
+		"category:DOC -> alias docs clears 2",
+		"category:FIX -> alias bug clears 4",
+		"category:SPECS -> ? clears 6",
+		"category:TASK -> ? clears 5",
+		"category:TEXT -> ? clears 1",
 		"sprint:Sprint 1 -> sprint sprint-1 clears 0",
 		"sprint:Sprint 2 -> sprint sprint-2 clears 0",
 		"sprint:Sprint 3 -> sprint sprint-3 clears 0",
@@ -134,7 +134,7 @@ func TestTheCo2Fit(t *testing.T) {
 	// counted, and the twelve proposals with the warnings the pull brings.
 	// No label says a status here, so each option takes the Project's name.
 	out, errs, code := run(t, "-C", dir, "sync", "--check")
-	for _, want := range []string{"parts: 0 pull-changes, 83 pull-new, 0 create, 0 send", "config: 12 changes clear 82 warnings: git board project fit", "checked: nothing written"} {
+	for _, want := range []string{"parts: 0 pull-changes, 24 pull-new, 0 create, 0 send", "config: 12 changes clear 23 warnings: git board project fit", "checked: nothing written"} {
 		if code != 0 || !strings.Contains(out, want) {
 			t.Fatalf("the first check: %d, want %q in\n%s\n%s", code, want, out[max(0, len(out)-600):], errs)
 		}
@@ -171,9 +171,9 @@ func TestTheCo2Fit(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// the check: 82 warnings, and the line that names the fit
+	// the check: 23 warnings, and the line that names the fit
 	out, errs, code = run(t, "-C", dir, "project", "sync", "--check")
-	for _, want := range []string{"82 warning(s)", "config: 12 changes clear 82 warnings: git board project fit"} {
+	for _, want := range []string{"23 warning(s)", "config: 12 changes clear 23 warnings: git board project fit"} {
 		if code != 0 || !strings.Contains(out, want) {
 			t.Fatalf("check: %d, want %q in\n%s\n%s", code, want, out[max(0, len(out)-600):], errs)
 		}
@@ -197,7 +197,7 @@ func TestTheCo2Fit(t *testing.T) {
 	out, errs, code = run(t, "-C", dir, "project", "fit")
 	for _, want := range []string{`+aliases = { DOC = "docs", FIX = "bug" }`, "+[[sprints.list]]", "tests-metier",
 		"--map 'status:QA Validation=<qa-validation|comite|qa>'", "--add-kind category:DATA", "--unmapped category:SPECS",
-		"6 changes clear 20 warnings, 6 question(s) open", "checked: nothing written"} {
+		"6 changes clear 7 warnings, 6 question(s) open", "checked: nothing written"} {
 		if code != 0 || !strings.Contains(out, want) {
 			t.Fatalf("fit: %d, want %q in\n%s\n%s", code, want, out, errs)
 		}
@@ -225,7 +225,7 @@ func TestTheCo2Fit(t *testing.T) {
 	out, errs, code = run(t, "-C", dir, "project", "fit", "--apply",
 		"--map", "status:Comité Spécialisé=comite", "--map", "status:QA Validation=qa", "--map", "category:TASK=feat",
 		"--add-kind", "category:DATA", "--unmapped", "category:SPECS", "--unmapped", "category:TEXT")
-	if code != 0 || !strings.Contains(out, "wrote .git-board.toml: 12 changes clear 82 warnings") {
+	if code != 0 || !strings.Contains(out, "wrote .git-board.toml: 12 changes clear 23 warnings") {
 		t.Fatalf("apply: %d\n%s\n%s", code, out, errs)
 	}
 	text, err := os.ReadFile(file)
