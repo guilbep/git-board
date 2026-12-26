@@ -89,7 +89,8 @@ type Options struct {
 	// hears nothing.
 	CameIn func(key, issue string, n int)
 	// Pulled hears each project whose issues a whole run pulled to the end,
-	// whatever comes after. Nil hears nothing.
+	// as it did, whatever comes after: another project's pull, or the fork's
+	// mirrors, which CameIn still tells. Nil hears nothing.
 	Pulled func(key string)
 	// Only are the parts the run writes (Part): nil is every part. A part
 	// left out is left for the next run: its issues are not written, not
@@ -341,6 +342,9 @@ func start(ctx context.Context, s *kernel.Board, opt Options, forges []forge.For
 			if err := r.pullFrom(p); err != nil {
 				return r.report, err
 			}
+			if opt.Issue == "" && opt.Pulled != nil {
+				opt.Pulled(p.key)
+			}
 		}
 		for _, x := range r.later {
 			if err := r.pullReached(x.p, x.fi, true); err != nil {
@@ -348,9 +352,6 @@ func start(ctx context.Context, s *kernel.Board, opt Options, forges []forge.For
 			}
 		}
 		for _, p := range r.projects {
-			if p.pull && opt.Issue == "" && opt.Pulled != nil {
-				opt.Pulled(p.key)
-			}
 			if p.pull && opt.Issue == "" && !opt.Check { // a check's copy is dropped: the real run asks
 				r.pictures(p)
 			}
