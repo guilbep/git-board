@@ -1017,6 +1017,9 @@ func (r *run) byMarker(p *project, fi forge.Issue) (id string, ok bool, err erro
 		return "", true, nil
 	}
 	if p.st.anyLink[w.ID] {
+		if l, ok := p.st.link[w.ID]; ok && p.pull {
+			r.warn(fmt.Sprintf("%s has issue #%s twice, as #%s: two clones made it before they exchanged the board. The sync leaves #%s as it is", p.key, l.Number, fi.Number, fi.Number))
+		}
 		return "", true, nil
 	}
 	title, body, err := r.sentBefore(p, is, fi)
@@ -1029,35 +1032,43 @@ func (r *run) byMarker(p *project, fi forge.Issue) (id string, ok bool, err erro
 }
 
 // sentBefore is the title and body the create of fi sent, for a push
-// stopped before its link. The issue may have changed here since, so each
-// is the forge's when some earlier state of the issue sends it (the forge
-// still shows what the create sent), else what the issue sends now (the
-// forge changed it since).
+// stopped before its link, or another clone's. The issue may have changed
+// here since, so each is the forge's when some state of the issue sends it:
+// the forge still shows what the create sent. Else what was sent can't be
+// told, as when the forge says that the field changed after the create: it
+// may be another clone's, not exchanged yet, or a value that the forge's
+// users set back. It is left empty, so both sides changed, and the later
+// wins.
 func (r *run) sentBefore(p *project, is *Issue, fi forge.Issue) (title, body string, err error) {
 	_, direct := r.writer(p, is.Author)
-	title, body = r.sent(p, is, direct)
-	if title == fi.Title && body == fi.Body {
-		return title, body, nil
-	}
-	log, _, err := issues.Kind.Log(r.ctx, r.s, kernel.ID(is.ID))
-	if err != nil {
-		return "", "", err
-	}
-	var sentTitle, sentBody bool
-	for k := len(log) - 1; k > 0 && !(sentTitle && sentBody); k-- {
-		was, err := issueFold(is.ID, log[:k])
+	nowTitle, nowBody := r.sent(p, is, direct)
+	sentTitle, sentBody := nowTitle == fi.Title, nowBody == fi.Body
+	if !sentTitle || !sentBody {
+		log, _, err := issues.Kind.Log(r.ctx, r.s, kernel.ID(is.ID))
 		if err != nil {
 			return "", "", err
 		}
-		t, b := r.sent(p, was, direct)
-		sentTitle = sentTitle || t == fi.Title
-		sentBody = sentBody || b == fi.Body
+		for k := len(log) - 1; k > 0 && !(sentTitle && sentBody); k-- {
+			was, err := issueFold(is.ID, log[:k])
+			if err != nil {
+				return "", "", err
+			}
+			t, b := r.sent(p, was, direct)
+			sentTitle = sentTitle || t == fi.Title
+			sentBody = sentBody || b == fi.Body
+		}
 	}
-	if sentTitle {
+	if sentTitle && fi.Changed["title"] <= fi.Created {
 		title = fi.Title
 	}
-	if sentBody {
+	switch w := bsync.Unwrap(fi.Body); {
+	case sentBody && fi.Changed["body"] <= fi.Created:
 		body = fi.Body
+	case w.Body == "":
+		body = nowBody // emptied there: empty would say that nothing changed
+	default:
+		w.Body = "" // its header and marker stay the ones it has
+		body = w.String()
 	}
 	return title, body, nil
 }
@@ -1366,6 +1377,9 @@ func (r *run) sent(p *project, is *Issue, direct bool) (title, body string) {
 
 // create makes the issue on p with its title and body, and links it.
 func (r *run) create(p *project, is *Issue) error {
+	if err := p.st.refresh(r.ctx, r.s, p.key); err != nil || p.st.anyLink[is.ID] {
+		return err // another clone made it, and its records just came in
+	}
 	fw, direct := r.writer(p, is.Author)
 	title, body := r.sent(p, is, direct)
 	fi, err := fw.CreateIssue(r.ctx, title, body)

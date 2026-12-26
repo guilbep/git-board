@@ -29,7 +29,7 @@ func TestTwoClonesAtRandom(t *testing.T) {
 		t.Skip("slow: make ci-full runs it")
 	}
 	t.Parallel()
-	seeds := []int{5, 9, 16, 18} // each fails when a listing goes from the latest run
+	seeds := []int{26, 49, 54, 59} // each fails when a listing goes from the latest run
 	if v := os.Getenv("GIT_BOARD_CLONE_SEEDS"); v != "" {
 		var first, n int
 		if _, err := fmt.Sscan(v, &first, &n); err != nil {
@@ -52,10 +52,17 @@ func TestTwoClonesAtRandom(t *testing.T) {
 func atRandom(t *testing.T, seed uint64) {
 	rnd := rand.New(rand.NewPCG(seed, 260))
 	var more []forge.Forge
-	if rnd.IntN(3) == 0 {
-		more = append(more, fake.New(other))
+	var second *fake.Forge
+	late := false // the second forge comes once the clones are at work
+	if rnd.IntN(2) == 0 {
+		second = fake.New(other)
+		if late = rnd.IntN(2) == 0; !late {
+			more = append(more, second)
+		}
 	}
+	twice := false // a clone said that a comment is there twice
 	c := newClones(t, more...)
+	c.opt.Warn = func(msg string) { twice = twice || strings.Contains(msg, "has a comment twice") }
 	id := only(t, c.a).ID
 	var did []string
 	say := func(f string, a ...any) { did = append(did, fmt.Sprintf(f, a...)) }
@@ -72,6 +79,10 @@ func atRandom(t *testing.T, seed uint64) {
 	var last edit   // the forge's last title edit made by its users
 	var local int64 // the last title edit made in a clone
 	for n := range 25 {
+		if late && n == 8 {
+			say("-- the second forge from here")
+			c.more = []forge.Forge{second}
+		}
 		s, name := c.a, "a"
 		if rnd.IntN(2) == 0 {
 			s, name = c.b, "b"
@@ -113,6 +124,13 @@ func atRandom(t *testing.T, seed uint64) {
 				}
 			})
 		case 7:
+			if rnd.IntN(2) == 0 {
+				say("forge: comment forge%d", n)
+				c.f.Edit("1", func(fi *forge.Issue) {
+					fi.Comments = append(fi.Comments, forge.Comment{ID: fmt.Sprint(5000 + n), Author: forge.Account{ID: "9", Login: "bob"}, Body: fmt.Sprintf("forge%d", n)})
+				})
+				break
+			}
 			say("forge: edit a comment, or the status")
 			c.f.Edit("1", func(fi *forge.Issue) {
 				if len(fi.Comments) > 0 {
@@ -171,6 +189,19 @@ func atRandom(t *testing.T, seed uint64) {
 		is := must(LoadIssue(s, id))
 		if got := shown(is.Title, string(is.Status), is.Labels, texts(is.Comments, func(c Comment) string { return c.Body })); got != want {
 			t.Errorf("clone %s has %s\nthe forge has %s", name, got, want)
+		}
+	}
+	if second != nil {
+		si, _ := second.Get("1")
+		there := texts(si.Comments, func(fc forge.Comment) string { return bsync.Unwrap(fc.Body).Body })
+		if twice { // its text moved between the two clones' syncs: the other copy stays, in the text it had
+			ours := texts(fi.Comments, func(fc forge.Comment) string { return bsync.Unwrap(fc.Body).Body })
+			if missing := slices.DeleteFunc(slices.Clone(ours), func(v string) bool { return slices.Contains(there, v) }); len(missing) == 0 {
+				there = ours
+			}
+		}
+		if got := shown(si.Title, si.Status, si.Labels, there); got != want {
+			t.Errorf("the second forge has %s\nthe first has %s", got, want)
 		}
 	}
 	taken := slices.ContainsFunc(must(loadIssueLog(t, c.a, id)), func(e kernel.Entry) bool { return strings.Contains(string(e.Data), `"`+last.title+`"`) })

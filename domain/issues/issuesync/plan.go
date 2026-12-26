@@ -2,6 +2,7 @@ package issuesync
 
 import (
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -304,7 +305,16 @@ func (r *run) plan(p *project, is *Issue, fi forge.Issue, who map[string]string,
 			continue
 		}
 		if cid, ok := p.st.postedBy[fc.ID]; ok {
-			if c, sent = comment(cid), true; c == nil {
+			if c, sent = comment(is.commentID(cid)), true; c == nil {
+				continue
+			}
+			if p.st.postedAs(is, c.ID) != fc.ID {
+				// two clones each posted their copy: one is kept in step, and
+				// the other stays as it is, for a person to delete
+				matched[c.ID] = true
+				if who != nil && pull {
+					r.warn(fmt.Sprintf("%s has a comment twice on issue #%s, written by two clones that had not exchanged the board: %s. The sync leaves the second as it is", key, fi.Number, firstWords(c.Body)))
+				}
 				continue
 			}
 		} else if i := slices.IndexFunc(is.Comments, func(c Comment) bool {
@@ -313,12 +323,15 @@ func (r *run) plan(p *project, is *Issue, fi forge.Issue, who map[string]string,
 			c = &is.Comments[i]
 		} else if w := bsync.Unwrap(fc.Body); who != nil && w.Kind == "comment" && r.isSync(p, fc.Author) {
 			// posted, then stopped before its record
-			switch c = comment(w.ID); {
+			if c = comment(is.commentID(w.ID)); c == nil {
+				c = r.twin(p, is, w, matched)
+			}
+			switch {
 			case c == nil && (r.opt.ForgeOnly || fc.Time < r.opt.AdoptBefore):
 				// its id never arrives: a forge-only copy has nowhere to
 				// fetch it from, nor a board that started over after it
 				// was posted, so the text is pulled as new (ADR 0002)
-			case c == nil || matched[c.ID] || p.st.posted[[2]string{is.ID, c.ID}] != "":
+			case c == nil || matched[c.ID] || p.st.postedAs(is, c.ID) != "":
 				continue
 			default:
 				sent = true
@@ -380,7 +393,7 @@ func (r *run) plan(p *project, is *Issue, fi forge.Issue, who map[string]string,
 	if push {
 		waits := map[string]bool{} // the comments held
 		for _, c := range is.Comments {
-			if matched[c.ID] || p.st.posted[[2]string{is.ID, c.ID}] != "" || (c.Origin != nil && c.Origin.Forge == key) ||
+			if matched[c.ID] || p.st.postedAs(is, c.ID) != "" || (c.Origin != nil && c.Origin.Forge == key) ||
 				(r.opt.Local != nil && r.opt.Local(c.Meta)) {
 				continue
 			}
@@ -388,16 +401,7 @@ func (r *run) plan(p *project, is *Issue, fi forge.Issue, who map[string]string,
 			if r.blocked(p, is.ID, c.Origin, cch.Origin) {
 				continue
 			}
-			_, direct := r.writer(p, c.Author)
-			w := bsync.Wrapped{Body: r.form(p, c.Body, origin(cch), false), Kind: "comment", ID: c.ID}
-			if r.opt.Quote != nil {
-				w.Quote = r.opt.Quote(is.ID, c)
-			}
-			w.Mark(r.carry(c.Meta))
-			if !direct {
-				w.Header = r.header(c.Author, c.Time, c.Origin, is.ID)
-			}
-			body, field, cid := w.String(), "comment:"+c.ID, c.ID
+			body, field, cid := r.asPosted(p, is, c).String(), "comment:"+c.ID, c.ID
 			if refused(field, body) {
 				continue
 			}
@@ -410,14 +414,56 @@ func (r *run) plan(p *project, is *Issue, fi forge.Issue, who map[string]string,
 				continue
 			}
 			pl.comments = append(pl.comments, func(x *pushing) error {
+				if err := x.p.st.refresh(r.ctx, r.s, key); err != nil || x.p.st.postedAs(is, cid) != "" {
+					return err // another clone posted it, and its records just came in
+				}
 				return r.send(x, c.Author, field, []string{body}, []Write{says}, func(fw forge.Forge) ([]kernel.Op, error) {
-					fc, err := r.post(fw, fi.Ref(), x.p.st.posted[[2]string{is.ID, r.replyTo(c.Meta)}], body)
+					fc, err := r.post(fw, fi.Ref(), x.p.st.postedAs(is, is.commentID(r.replyTo(c.Meta))), body)
 					return []kernel.Op{postedOp(is.Author, time.Now().Unix(), is.ID, cid, fc.ID), rec("comment:"+fc.ID, body)}, err
 				})
 			})
 		}
 	}
 	return pl, nil
+}
+
+// asPosted is a comment as sync posts it on p.
+func (r *run) asPosted(p *project, is *Issue, c Comment) bsync.Wrapped {
+	w := bsync.Wrapped{Body: r.form(p, c.Body, origin(is.Changes["comment:"+c.ID]), false), Kind: "comment", ID: c.ID}
+	if r.opt.Quote != nil {
+		w.Quote = r.opt.Quote(is.ID, c)
+	}
+	w.Mark(r.carry(c.Meta))
+	if _, direct := r.writer(p, c.Author); !direct {
+		w.Header = r.header(c.Author, c.Time, c.Origin, is.ID)
+	}
+	return w
+}
+
+// twin is the comment of is, pulled from another forge, that a clone posted
+// on p from its own copy: w's marker names that copy, which isn't here yet.
+// Both copies are of one forge comment, so they are posted alike: the same
+// author, day, place and text, all but the marker.
+func (r *run) twin(p *project, is *Issue, w bsync.Wrapped, matched map[string]bool) *Comment {
+	for i := range is.Comments {
+		c := &is.Comments[i]
+		if c.Origin == nil || c.Origin.Forge == p.key || matched[c.ID] || p.st.postedAs(is, c.ID) != "" || r.opt.Local != nil && r.opt.Local(c.Meta) {
+			continue
+		}
+		if mine := r.asPosted(p, is, *c); mine.Header == w.Header && mine.Quote == w.Quote && mine.Body == w.Body {
+			return c
+		}
+	}
+	return nil
+}
+
+// firstWords is the start of a text, on one line, in quotes.
+func firstWords(text string) string {
+	words := strings.Join(strings.Fields(text), " ")
+	if r := []rune(words); len(r) > 60 {
+		words = string(r[:60]) + "…"
+	}
+	return fmt.Sprintf("%q", words)
 }
 
 // hold counts a write of is that Options.May held: it is not sent, and not
@@ -464,7 +510,7 @@ func (r *run) mirrored(p *project, is *Issue, fc forge.Comment, matched map[stri
 	var byText *Comment
 	for i := range is.Comments {
 		c := &is.Comments[i]
-		if matched[c.ID] || p.st.posted[[2]string{is.ID, c.ID}] != "" || c.Origin != nil && c.Origin.Forge == p.key ||
+		if matched[c.ID] || p.st.postedAs(is, c.ID) != "" || c.Origin != nil && c.Origin.Forge == p.key ||
 			r.opt.Local != nil && r.opt.Local(c.Meta) {
 			continue
 		}

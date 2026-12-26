@@ -647,8 +647,11 @@ forge, and never makes a thing twice.
   as the create sent them, header and marker included, so that a forge
   edit made since is the forge's change. The issue may have changed here
   since the create, so each of the two is the forge's when an earlier
-  state of the issue sends it, else what the issue sends now: an edit made
-  here since is git-board's change. The push then sends the rest.
+  state of the issue sends it: an edit made here since is git-board's change.
+  Else, or when the forge says that the field changed there after the create,
+  what was sent can't be told, and the last seen value is empty: both sides
+  changed, and the later wins
+  ([The four cases](#the-four-cases)). The push then sends the rest.
 - **A comment posted but not recorded.** The next pull finds the forge
   comment's marker, and records it with a `posted` and a `seen`. It isn't
   posted again.
@@ -832,6 +835,34 @@ did.
   log: after that, a value that comes back here is a new change, and is sent.
   The times are the clones' own: until that `run`, a change made again on a
   clone whose clock is slow can be taken for the older one.
+- **A comment of one forge is written once on another.** Two clones that pull
+  it each have a copy, with an id of its own. The clone that syncs with the
+  second forge later finds there a comment from sync's accounts whose marker
+  names an id not here. When its header, its quote and its text are those that
+  sync would post for the copy here, it is that comment: sync records it, and
+  posts nothing. Once the clones exchange the board the two copies are one
+  comment, and a record under either id is its own. No request is made for
+  this: the comments are read with the issue.
+- **A comment that is there twice stays.** The text can change on the first
+  forge between the two syncs, or a person's name can differ between the two
+  clones: then the texts differ, and the second clone posts its copy. After
+  the exchange, sync keeps one of them in step, leaves the other as it is,
+  and says so when it pulls that issue. It deletes nothing on a forge.
+- **Two clones that write at the same moment** can each post a comment written
+  in git-board, or create an issue on a new forge. Neither can know: no forge
+  offers to create a thing only if it is not there. Before each such write, a
+  run looks whether another clone's records came in since it started, which
+  asks the forge nothing, and does not write what they say is there. An issue
+  created twice stays twice: the first link holds, and sync says the number of
+  the other. An issue *opened* on one forge and pulled by two clones is two
+  issues here, a [duplicate](data-model.md#sync-state), and each can go to a second
+  forge.
+- **The same change through a second forge.** A clone can meet the other's
+  change to a linked issue on the second forge first, and take it for a new one made there.
+  When the first forge's users had undone it meanwhile, it is sent to them
+  again. The records that would tell come with the exchange.
+- **An older git-board** on the same board posts its copy as it did, and can
+  post again a comment recorded under the other copy's id.
 - **A change not sent yet** follows [Conflicts](#conflicts): between clones,
   the order decides. When it puts such a change after the forge's edit that
   the other clone pulled, it is sent. The edit stays in the issue's history.

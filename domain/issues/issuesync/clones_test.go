@@ -290,7 +290,8 @@ func TestTwoClonesAfterAQuietSync(t *testing.T) {
 }
 
 // The other clone's records come in while a run is on: what the run writes
-// after that, from what it read before, must not hide a later edit.
+// after that, from what it read before, must not hide a later
+// edit, nor go out a second time.
 func TestTwoClonesAFetchMidRun(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow: make ci-full runs it")
@@ -313,11 +314,28 @@ func TestTwoClonesAFetchMidRun(t *testing.T) {
 		}
 		c.exchange()
 		c.settled(id, "1", "x2")
+
+		c.do(c.a, id, NewComment("a", "a word"))
+		c.exchange()
+		c.later()
+		mid = &onComplete{clock: clock{c.f}, do: func() {
+			c.sync(c.b)
+			c.later()
+			c.take(c.a)
+		}}
+		if _, err := Sync(t.Context(), c.a, Options{Readers: 1}, mid); err != nil {
+			t.Fatal(err)
+		}
+		c.exchange()
+		c.settled(id, "1", "x2")
+		if fi, _ := c.f.Get("1"); len(fi.Comments) != 1 {
+			t.Errorf("the forge has %d copies of the comment, want one", len(fi.Comments))
+		}
 	})
 }
 
-// onComplete is a forge that calls do once, after an issue is read whole and
-// before the run has it.
+// onComplete is a forge that calls do once, after an issue is read whole or
+// alone, and before the run has it.
 type onComplete struct {
 	clock
 	do func()
@@ -330,4 +348,77 @@ func (o *onComplete) Complete(ctx context.Context, fi forge.Issue) (forge.Issue,
 		do()
 	}
 	return got, err
+}
+
+// bob comments on the forge, and both clones bring that to the second forge
+// before they exchange the board: it is there once. The two copies of the
+// comment here are one, whichever log puts its own first (#261).
+func TestTwoClonesWriteACommentOnce(t *testing.T) {
+	inClones(t, func(c *clones) {
+		id := only(t, c.a).ID
+		second := fake.New(other)
+		c.more = []forge.Forge{second}
+		c.sync(c.a)
+		c.exchange()
+		for _, l := range []string{"l1", "l2", "l3"} { // b's log of the issue grows: a's copy comes first
+			c.do(c.b, id, ChangeLabels("a", []string{l}, nil))
+		}
+		for _, v := range []string{"1", "2", "3"} { // and a's records do: b's come first
+			c.create(c.a, v)
+			c.sync(c.a)
+		}
+		c.edit("1", func(fi *forge.Issue) {
+			fi.Comments = append(fi.Comments, forge.Comment{ID: "77", Author: forge.Account{ID: "9", Login: "bob"}, Body: "hello"})
+		})
+		says := func(when, want string) {
+			t.Helper()
+			c.sync(c.a)
+			c.exchange()
+			c.sync(c.b)
+			c.exchange()
+			fi, _ := second.Get("1")
+			if got := texts(fi.Comments, func(fc forge.Comment) string { return bsync.Unwrap(fc.Body).Body }); !slices.Equal(got, []string{want}) {
+				t.Errorf("%s, the second forge has the comments %q, want %q", when, got, want)
+			}
+		}
+		c.sync(c.a)
+		c.sync(c.b)
+		c.exchange()
+		says("exchanged", "hello")
+		c.edit("1", func(fi *forge.Issue) { fi.Comments[0].Body = "hello again" })
+		says("edited by bob", "hello again")
+	})
+}
+
+func (o *onComplete) Issue(ctx context.Context, ref forge.Ref) (forge.Issue, error) {
+	got, err := o.clock.Issue(ctx, ref)
+	if do := o.do; do != nil {
+		o.do = nil
+		do()
+	}
+	return got, err
+}
+
+// One clone makes the issue on a second forge, and the other finds it there
+// by its marker before they exchange the board. A title that the forge's
+// users set back is theirs, not what the create sent: the board takes it
+// (#261).
+func TestTwoClonesATitleSetBack(t *testing.T) {
+	inClones(t, func(c *clones) {
+		id := only(t, c.a).ID
+		c.title(c.a, id, "T2")
+		c.sync(c.a)
+		c.exchange()
+		second := fake.New(other)
+		c.more = []forge.Forge{second}
+		c.sync(c.b)
+		c.later()
+		second.Edit("1", retitle("T"))
+		c.sync(c.a)
+		c.exchange()
+		c.settled(id, "1", "T")
+		if fi, _ := second.Get("1"); fi.Title != "T" {
+			t.Errorf("the second forge has %q, want what its users set", fi.Title)
+		}
+	})
 }

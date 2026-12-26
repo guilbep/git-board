@@ -457,6 +457,15 @@ func (s *Service) pending(th *Thread, st *State, r bsync.Record, from map[int]*k
 			e.EditWas = was
 		}
 	}
+	posted := r.Posted
+	if again := st.Again(); len(again) > 0 { // posted under another clone's id of the comment
+		posted = maps.Clone(posted)
+		for id, first := range again {
+			if fc := posted[string(id)]; fc != "" && posted[string(first)] == "" {
+				posted[string(first)] = fc
+			}
+		}
+	}
 	title, status := -1, -1
 	last := map[string]int{} // a label -> its last change's event
 	for i := range th.Events {
@@ -470,7 +479,7 @@ func (s *Service) pending(th *Thread, st *State, r bsync.Record, from map[int]*k
 			if isLocal(e.Meta) {
 				continue
 			}
-			fc := r.Posted[e.ID]
+			fc := posted[e.ID]
 			if o := from[i]; fc == "" && o != nil && bsync.StateID(o.Forge) == r.Forge {
 				fc = strings.TrimPrefix(o.Event, "comment:")
 			}
