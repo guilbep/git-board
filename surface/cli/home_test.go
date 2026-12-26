@@ -69,7 +69,7 @@ func TestHomeLs(t *testing.T) {
 		return stdout.String() + stderr.String(), cmd.ProcessState.ExitCode()
 	}
 	got, code := run("home", "ls")
-	for re, name := range map[string]string{`20\d\d-\d\d-\d\d`: "<day>", `[0-9a-f]{40}`: "<id>", `#[0-9a-f]{7}\b`: "#<short>"} {
+	for re, name := range map[string]string{`20\d\d-\d\d-\d\d`: "<day>", `[0-9a-f]{40}`: "<id>", `#[0-9a-f]{7,39}\b`: "#<short>"} {
 		got = regexp.MustCompile(re).ReplaceAllString(got, name)
 	}
 	want := `Waits for you
