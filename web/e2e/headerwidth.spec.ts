@@ -17,9 +17,9 @@ test('the header, layout by layout: nothing overlaps, nothing overflows', async 
   await expect(banner).toBeVisible();
   await expect(page.getByTestId('setup-chip')).toBeVisible();
   await page.waitForLoadState('networkidle');
-  // letters a little wider than this machine's fonts: a font differs from
-  // one system to the next
-  await page.addStyleTag({ content: '.app-header { letter-spacing: .04em }' });
+  // a wide font that is the default on many Linux desktops, so that the
+  // answer does not depend on the machine's own
+  await page.addStyleTag({ content: `:root { --font-sans: 'DejaVu Sans', system-ui }` });
   for (const width of [1440, 1280, 1279, 1152, 1151, 1024, 1023, 960, 959, 900, 864, 863, 780, 768]) {
     await page.setViewportSize({ width, height: 800 });
     // what the page moves by itself on a resize (the tip) is in place in a moment
