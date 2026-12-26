@@ -6,7 +6,7 @@
 // The layers, from the bottom: store (the datastores) and kernel (packs,
 // entities, search); view (the index); conf; domain (issues, people,
 // releases, the cycle); forge and sync; tools; app, which opens a board;
-// surface (cli, http, tui) on app; cmd/git-board, the binary. Which
+// home, which reads many; surface (cli, http, tui) on app; cmd/git-board, the binary. Which
 // package may import which is layers_test.go's table. Nothing imports
 // contrib/, modules of their own that speak to git-board through its CLI
 // and HTTP API.

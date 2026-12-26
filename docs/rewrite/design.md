@@ -242,6 +242,7 @@ above it in this table; a test enforces it from day one (`layers_test.go`).
 | `domain/releases` | the `release` kind; versions, overlays, proof (ADR 0001) |
 | `domain/cycle` | an issue's steps; experimental (ADR 0018) |
 | `app` | opens a board, wires the domains, the one API every surface calls, errors |
+| `home` | finds the repositories under a folder and reads each board for a moment, writing nothing there (docs/plans/257-home.md) |
 | `surface/cli`, `http`, `tui` | adapters over `app`; `http` serves the web app |
 | `tools/…` | the GitHub Project bridge, the release runner: apps over `app` (agents left: section 5) |
 | `cmd/git-board` | `main`: the binary |
