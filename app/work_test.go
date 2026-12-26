@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -175,4 +176,57 @@ func TestWorkAsShow(t *testing.T) {
 		t.Fatal(err)
 	}
 	sameWork(t, b, "a close")
+}
+
+// A branch that shares no commit with the base (an orphan, a shallow clone)
+// holds back its own issue, and says so: the other rows stand.
+func TestWorkWithABranchApart(t *testing.T) {
+	t.Parallel()
+	dir, b := workBoard(t)
+	me := string(b.Issues.Me)
+	ready := issuesync.ChangeLabels(me, []string{"status:in-progress"}, nil)
+	apart, other := linkedIssue(t, b, 2518, "Apart", ready), linkedIssue(t, b, 2519, "Beside", ready)
+	gitT(t, dir, "switch", "-q", "--orphan", "fix/2518-apart")
+	commitFile(t, dir, "a.go", "package a\n")
+	gitT(t, dir, "switch", "-q", "dev")
+
+	read := func() map[string]work.Row {
+		t.Helper()
+		g, err := b.Work(t.Context(), "", true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rows := map[string]work.Row{}
+		for _, r := range slices.Concat(g.Needs, g.Waiting) {
+			rows[r.Issue.ID] = r
+		}
+		return rows
+	}
+	rows := read()
+	if r := rows[apart]; !strings.Contains(r.Problem, "fix/2518-apart") || !strings.Contains(r.Waits.What, "fix/2518-apart") || len(r.Actions) != 0 {
+		t.Errorf("the issue of the branch: %+v", r)
+	}
+	if r, ok := rows[other]; !ok || r.Problem != "" || r.Waits.What == "" {
+		t.Errorf("the other issue: %+v", r)
+	}
+
+	// a shallow clone that is completed moves no ref: the row is read again
+	gitT(t, dir, "switch", "-q", "-C", "fix/2518-apart", "dev")
+	commitFile(t, dir, "a.go", "package a\n")
+	commitFile(t, dir, "b.go", "package a\n")
+	head := strings.TrimSpace(gitT(t, dir, "rev-parse", "HEAD"))
+	gitT(t, dir, "switch", "-q", "dev")
+	shallow := filepath.Join(dir, ".git", "shallow")
+	if err := os.WriteFile(shallow, []byte(head+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if r := read()[apart]; r.Problem == "" {
+		t.Fatalf("shallow: %+v", r)
+	}
+	if err := os.Remove(shallow); err != nil {
+		t.Fatal(err)
+	}
+	if r := read()[apart]; r.Problem != "" {
+		t.Errorf("completed: %+v", r)
+	}
 }

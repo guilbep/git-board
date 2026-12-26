@@ -34,9 +34,9 @@ type Row struct {
 
 // Stuck makes the row wait for anyone to repair what does not read: the
 // step read without it is no step to act on.
-func (r *Row) Stuck(problem string) {
+func (r *Row) Stuck(problem, repair string) {
 	r.Problem, r.Actions, r.Done, r.Mine = problem, nil, false, true
-	r.Waits = cycle.Waits{What: "repair the security findings of this clone", Anyone: true}
+	r.Waits = cycle.Waits{What: repair, Anyone: true}
 }
 
 // Question is an agent's question to the viewer: a comment with ask

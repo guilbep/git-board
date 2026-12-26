@@ -48,7 +48,7 @@ func markOf(r Repo, more []string) string {
 		files(filepath.Join(git, "packed-refs"), filepath.Join(git, "reftable"), filepath.Join(git, "config"))
 		tree(filepath.Join(git, "refs"), true)
 	}
-	files(in("HEAD"), in("config.worktree"), filepath.Join(r.Dir, ".git-board.toml"))
+	files(in("HEAD"), in("shallow"), in("config.worktree"), filepath.Join(r.Dir, ".git-board.toml"))
 	tree(in("board", "git-board", "inbox"), false)
 	tree(in("board", "security"), false)
 	own, _ := filepath.Glob(in("worktrees", "*", "config.worktree"))
