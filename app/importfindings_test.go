@@ -13,7 +13,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/extension"
@@ -660,14 +659,13 @@ func TestScanKeyIsPrivate(t *testing.T) {
 	}
 }
 
-// 3,000 results on one line of 2 MB: its text is worked out once. It took
-// 43 s, and takes well under one; the bound is far from both. A file too
-// large to read keeps the scan's line.
+// 3,000 results on one line of 2 MB: its text is worked out once, which
+// the memory it takes says: 36 MB, not a few for each result. A file too
+// large to read keeps the scan's line. Serial: the count is the process's.
 func TestImportOfALongLine(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow: make ci-full runs it")
 	}
-	t.Parallel()
 	dir, b, _, _ := secured(t)
 	commitFile(t, dir, "big.bin", strings.Repeat("0123456789abcde\n", code.MaxText/16+1))
 	commit := commitFile(t, dir, "min.js", "x\n"+strings.Repeat("run( a );//", 2<<20/11)+"\n")
@@ -676,10 +674,15 @@ func TestImportOfALongLine(t *testing.T) {
 		run.Results = append(run.Results, sarif.Result{Rule: fmt.Sprint(n % 7), Message: "m", Severity: "high", Skip: sarif.Suppressed, Files: []string{"min.js"}, Line: 2, End: 2})
 	}
 	run.Results = append(run.Results, sarif.Result{Rule: "r", Message: "m", Severity: "high", Files: []string{"big.bin"}, Line: 7, End: 7})
-	began := time.Now()
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
 	got, err := b.placeResults(t.Context(), commit, []sarif.Run{run})
-	if took := time.Since(began); err != nil || took > 10*time.Second {
-		t.Fatalf("%v, %v", took, err)
+	runtime.ReadMemStats(&after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mb := (after.TotalAlloc - before.TotalAlloc) >> 20; mb > 400 {
+		t.Errorf("%d MB allocated for a line of 2: its text is worked out for each result", mb)
 	}
 	if x := got[0]; len(x.starts) != 10 || x.prints[0] != got[7].prints[0] || x.prints[0] == got[1].prints[0] {
 		t.Errorf("the long line: %+v", x)

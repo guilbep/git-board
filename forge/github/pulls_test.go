@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/guilbep/git-board/forge"
 )
@@ -19,9 +20,6 @@ import (
 // older one, its gate from the base's rules, and opens, edits and merges
 // as v1's ghpr did.
 func TestPulls(t *testing.T) {
-	if testing.Short() {
-		t.Skip("slow: make ci-full runs it")
-	}
 	t.Parallel()
 	var mu sync.Mutex
 	var writes []string
@@ -61,6 +59,7 @@ func TestPulls(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	a.s.sleep = func(context.Context, time.Duration) error { return nil } // TestPace has the writes' pace
 	pr, err := a.FindPR(ctx, "feat/x")
 	if err != nil {
 		t.Fatal(err)

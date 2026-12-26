@@ -26,7 +26,8 @@ var matrixAuthor = forge.Account{ID: "70", Login: "matrix-ann"}
 const matrixEdited = "(edited)"
 
 // TestMatrix runs every cell, one with -run TestMatrix/<cell>, and logs
-// the report (go test -v).
+// the report (go test -v). Each word of a cell's row is checked, so two
+// runs that pass give one report (the PRD's acceptance 3).
 func TestMatrix(t *testing.T) {
 	t.Parallel()
 	cells := matrixCells()
@@ -41,36 +42,6 @@ func TestMatrix(t *testing.T) {
 				t.Error(f)
 			}
 		})
-	}
-}
-
-// Running the cells again gives the same report (the PRD's acceptance 3):
-// a kind alone, and an internal source to a public destination.
-func TestMatrixReplays(t *testing.T) {
-	if testing.Short() {
-		t.Skip("slow: make ci-full runs it")
-	}
-	t.Parallel()
-	var cells []matrixCell
-	for _, c := range matrixCells() {
-		if c == (matrixCell{src: glInternal}) || c == (matrixCell{src: glInternal, dst: ghPublic}) {
-			cells = append(cells, c)
-		}
-	}
-	rows := [2][]string{make([]string, len(cells)), make([]string, len(cells))}
-	t.Run("runs", func(t *testing.T) { // done when every cell of both runs is
-		for i := range rows {
-			for j, c := range cells {
-				t.Run(fmt.Sprintf("%d/%s", i, c.name()), func(t *testing.T) {
-					t.Parallel()
-					rows[i][j], _ = matrixRun(t, c)
-				})
-			}
-		}
-	})
-	md := [2]string{matrixReport(rows[0]), matrixReport(rows[1])}
-	if md[0] != md[1] {
-		t.Errorf("two runs, two reports:\n%s\n---\n%s", md[0], md[1])
 	}
 }
 

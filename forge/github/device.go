@@ -41,7 +41,11 @@ type Device struct {
 
 	base, clientID, code string
 	interval             time.Duration
+	sleep                func(context.Context, time.Duration) error
 }
+
+// DeviceSleep waits out a poll's interval: a test's own does not wait.
+var DeviceSleep = sleep
 
 // ErrDenied is a device flow the person turned down; ErrExpired one
 // nobody approved in time.
@@ -81,6 +85,7 @@ func StartDevice(ctx context.Context, base, clientID string, extra ...string) (*
 		Expires: time.Now().Add(time.Duration(res.ExpiresIn) * time.Second),
 		base:    base, clientID: clientID, code: res.DeviceCode,
 		interval: time.Duration(max(res.Interval, 1)) * time.Second,
+		sleep:    DeviceSleep,
 	}, nil
 }
 
@@ -91,7 +96,7 @@ func (d *Device) Wait(ctx context.Context) (string, error) {
 	ctx, cancel := context.WithDeadline(ctx, d.Expires)
 	defer cancel()
 	for {
-		if err := sleep(ctx, d.interval); err != nil {
+		if err := d.sleep(ctx, d.interval); err != nil {
 			if ctx.Err() == context.DeadlineExceeded {
 				return "", ErrExpired
 			}

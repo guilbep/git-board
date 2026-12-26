@@ -260,16 +260,19 @@ func TestAWaitEndsWithItsRun(t *testing.T) {
 	is := f.Add(forge.Issue{Author: ann, Title: "T"})
 	h := newHub(t, f)
 	a := h.adapter(t)
-	a.s.sleep = sleep // the real wait, not the hub's
-	h.fault("GET /repos/o/p/issues/"+is.Number, hangUp, hangUp)
-	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	began := time.Now()
-	if _, err := a.Issue(ctx, is.Ref()); !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("err = %v, want the run's end", err)
+	// the real wait, not the hub's, and longer than any run; the run ends
+	// as it begins
+	var ended error
+	a.s.sleep = func(ctx context.Context, _ time.Duration) error {
+		cancel()
+		ended = sleep(ctx, 20*time.Second)
+		return ended
 	}
-	if d := time.Since(began); d > 900*time.Millisecond {
-		t.Fatalf("stopped after %v, the first wait being a second", d)
+	h.fault("GET /repos/o/p/issues/"+is.Number, hangUp, hangUp)
+	if _, err := a.Issue(ctx, is.Ref()); !errors.Is(err, context.Canceled) || !errors.Is(ended, context.Canceled) {
+		t.Fatalf("err = %v, the wait's = %v, want the run's end", err, ended)
 	}
 }
 
@@ -315,9 +318,6 @@ func TestLabelRefusedAlone(t *testing.T) {
 // The repository's labels: listed past a page, created, edited by name,
 // deleted, and counted with GraphQL.
 func TestLabels(t *testing.T) {
-	if testing.Short() {
-		t.Skip("slow: make ci-full runs it")
-	}
 	t.Parallel()
 	ctx := t.Context()
 	var mu sync.Mutex
@@ -347,6 +347,7 @@ func TestLabels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	a.s.sleep = func(context.Context, time.Duration) error { return nil } // TestPace has the writes' pace
 	ls, err := a.Labels(ctx)
 	if err != nil || len(ls) != perPage+1 || ls[perPage] != (Label{Name: "bug", Color: "d73a4a", Description: "Something isn't working"}) {
 		t.Fatalf("labels %d, last %+v, %v", len(ls), ls[len(ls)-1], err)

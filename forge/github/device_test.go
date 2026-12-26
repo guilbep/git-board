@@ -6,8 +6,10 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // A fake github.com for the device flow: the code, then answers in
@@ -37,11 +39,17 @@ func fakeDevice(t *testing.T, answers ...map[string]any) *httptest.Server {
 }
 
 func TestDeviceFlow(t *testing.T) {
-	if testing.Short() {
-		t.Skip("slow: make ci-full runs it")
-	}
 	t.Parallel()
-	ctx := context.Background()
+	ctx := t.Context()
+	var slept []time.Duration
+	quick := func(d *Device) *Device { // the fake answers at once
+		slept = nil
+		d.sleep = func(ctx context.Context, wait time.Duration) error {
+			slept = append(slept, wait)
+			return ctx.Err()
+		}
+		return d
+	}
 	srv := fakeDevice(t, map[string]any{"error": "authorization_pending"}, map[string]any{"access_token": "gho_x", "token_type": "bearer"})
 	d, err := StartDevice(ctx, srv.URL, "cid")
 	if err != nil {
@@ -50,25 +58,36 @@ func TestDeviceFlow(t *testing.T) {
 	if d.UserCode != "ABCD-1234" || d.URL != "https://github.com/login/device" {
 		t.Fatalf("device %+v", d)
 	}
-	d.interval = 1 // the fake answers at once
-	if tok, err := d.Wait(ctx); err != nil || tok != "gho_x" {
+	if tok, err := quick(d).Wait(ctx); err != nil || tok != "gho_x" {
 		t.Fatalf("token %q, %v", tok, err)
+	}
+	if want := []time.Duration{time.Second, time.Second}; !slices.Equal(slept, want) {
+		t.Fatalf("slept %v before each poll, want %v", slept, want)
 	}
 
 	srv = fakeDevice(t, map[string]any{"error": "access_denied"})
 	d, _ = StartDevice(ctx, srv.URL, "cid")
-	d.interval = 1
-	if _, err := d.Wait(ctx); !errors.Is(err, ErrDenied) {
+	if _, err := quick(d).Wait(ctx); !errors.Is(err, ErrDenied) {
 		t.Fatalf("denied: %v", err)
 	}
 
 	srv = fakeDevice(t, map[string]any{"error": "slow_down", "interval": 0}, map[string]any{"error": "expired_token"})
 	d, _ = StartDevice(ctx, srv.URL, "cid")
-	d.interval = 1
-	wctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	if _, err := d.Wait(wctx); !errors.Is(err, ErrExpired) || d.interval < 5e9 {
-		t.Fatalf("slowed down to %v, then %v", d.interval, err)
+	if _, err := quick(d).Wait(ctx); !errors.Is(err, ErrExpired) || !slices.Equal(slept, []time.Duration{time.Second, 6 * time.Second}) {
+		t.Fatalf("slowed down: slept %v, then %v", slept, err)
+	}
+
+	// nobody approved in time, and a wait that ends with its caller
+	d, _ = StartDevice(ctx, srv.URL, "cid")
+	d.Expires = time.Now()
+	if _, err := d.Wait(ctx); !errors.Is(err, ErrExpired) {
+		t.Fatalf("past its end: %v", err)
+	}
+	d, _ = StartDevice(ctx, srv.URL, "cid")
+	gone, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := d.Wait(gone); !errors.Is(err, context.Canceled) {
+		t.Fatalf("its caller gone: %v", err)
 	}
 
 	if _, err := StartDevice(ctx, srv.URL, ""); err == nil {

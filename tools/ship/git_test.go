@@ -307,8 +307,8 @@ func TestPushTagSigningKeyNeverAnswers(t *testing.T) {
 	}
 	identity(t)
 	work, _ := shiptest.NewRemote(t)
-	slow := filepath.Join(t.TempDir(), "slow")
-	if err := os.WriteFile(slow, []byte("#!/bin/sh\nsleep 60\n"), 0o755); err != nil {
+	slow, answered := filepath.Join(t.TempDir(), "slow"), filepath.Join(t.TempDir(), "answered")
+	if err := os.WriteFile(slow, []byte("#!/bin/sh\nsleep 30\n: > '"+answered+"'\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	shiptest.Git(t, work, "config", "gpg.format", "ssh")
@@ -317,10 +317,12 @@ func TestPushTagSigningKeyNeverAnswers(t *testing.T) {
 	old := ship.TagSignTimeout
 	ship.TagSignTimeout = 300 * time.Millisecond
 	t.Cleanup(func() { ship.TagSignTimeout = old })
-	start := time.Now()
 	_, err := ship.PushTag(ctx, work, "origin", releases.Tag{Name: "v1.0.0", Commit: shiptest.Git(t, work, "rev-parse", "HEAD"), Message: "x"})
-	if err == nil || !strings.Contains(err.Error(), "didn't answer") || time.Since(start) > 10*time.Second {
-		t.Fatalf("err %v after %s", err, time.Since(start))
+	if err == nil || !strings.Contains(err.Error(), "didn't answer") {
+		t.Fatalf("err %v", err)
+	}
+	if _, err := os.Stat(answered); err == nil {
+		t.Error("it waited for the key's answer")
 	}
 	if got := shiptest.Git(t, work, "tag", "-l"); got != "" {
 		t.Errorf("a tag was left: %q", got)
