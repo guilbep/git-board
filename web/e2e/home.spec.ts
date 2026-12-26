@@ -13,7 +13,8 @@ test('home lists what waits, shows a folder alone, and opens an issue on its boa
   // while it reads: a folder with none read has no total, one with some says
   // what is missing; and a fold that is all of its folder is not "more"
   const repo = (path: string, state: string, open = 0) => ({ path, state, open, yours: 0, anyone: 0 });
-  await page.route('**/api/home', (r) => r.fulfill({ json: { folder: '/x', waits: [], work: [], reading: true, left: 2,
+  const waits = Array.from({ length: 12 }, (_, i) => ({ repository: 'b/one', id: `${i}`, address: `b/one#${i}`, title: `Wait ${i + 1}.`, what: 'review', yours: true, since: '2026-01-02T12:00:00Z' }));
+  await page.route('**/api/home', (r) => r.fulfill({ json: { folder: '/x', waits, work: [], reading: true, left: 2,
     repositories: [repo('a/one', 'reading'), repo('b/one', 'read', 3), repo('b/two', 'reading'), repo('c/one', 'read'), repo('c/two', 'read')] } }));
   // home opens for the browser that has its address, once
   const work = process.env.E2E_DIR ?? '';
@@ -24,6 +25,12 @@ test('home lists what waits, shows a folder alone, and opens an issue on its boa
   await expect(page).toHaveURL(`${home}#/`);
   await expect(page.getByRole('heading', { level: 3 })).toHaveText([/^a Reading…$/, /^b 3 open so far$/, /^c 0 open$/]);
   await expect(page.getByRole('button', { name: '2 with nothing open', exact: true })).toBeVisible();
+  for (const act of [page.getByRole('link', { name: 'b', exact: true }), page.getByRole('button', { name: 'Show 2 more' })]) expect((await act.boundingBox())!.height).toBeGreaterThanOrEqual(24);
+  // what a list held back takes the focus of the button that goes
+  await page.getByRole('button', { name: 'Show 2 more' }).press('Enter');
+  await expect(page.getByRole('button', { name: /Wait 11/ })).toBeFocused();
+  await page.getByRole('button', { name: '2 with nothing open', exact: true }).press('Enter');
+  await expect(page.getByRole('button', { name: /^one 0 open/ })).toBeFocused();
   await page.unrouteAll({ behavior: 'ignoreErrors' });
   await page.reload();
   const row = page.getByRole('button', { name: /Draw the scale/ });

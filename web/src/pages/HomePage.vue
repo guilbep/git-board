@@ -50,7 +50,7 @@
               </button>
             </li>
           </ul>
-          <button v-if="w.rows.length > shown(w.key, w.rows).length" type="button" class="gb-linkbtn home-more" @click="all.push(w.key)">Show {{ w.rows.length - shown(w.key, w.rows).length }} more</button>
+          <button v-if="w.rows.length > shown(w.key, w.rows).length" type="button" class="gb-linkbtn home-more" @click="showAll(w.key, $event)">Show {{ w.rows.length - shown(w.key, w.rows).length }} more</button>
           <p v-if="!w.rows.length" class="gb-hint">{{ left ? 'Nothing so far.' : w.none }}</p>
         </section>
 
@@ -90,7 +90,7 @@
                 </component>
               </li>
             </ul>
-            <button v-if="g.folded.length" type="button" class="gb-linkbtn home-fold" @click="all.push(`in ${g.folder}`)">{{ foldOf(g.folded, g.shown.length > 0) }}</button>
+            <button v-if="g.folded.length" type="button" class="gb-linkbtn home-fold" @click="showAll(`in ${g.folder}`, $event)">{{ foldOf(g.folded, g.shown.length > 0) }}</button>
           </div>
           <p v-if="data.cut" class="gb-hint">Not every repository is here: {{ data.cut }}.</p>
         </section>
@@ -223,6 +223,15 @@ async function load(again = false) {
   // a page nobody sees reads nothing, nor one that gets no answer
   if (!document.hidden && !out.value) timer = window.setTimeout(() => void load(), data.value?.reading ? 400 : 10_000);
 }
+// showAll shows a list whole. The button goes: the first row it held back
+// has the focus after it.
+async function showAll(key: string, e: MouseEvent) {
+  const list = (e.currentTarget as HTMLElement).parentElement!.querySelector('ul')!;
+  const had = new Set(list.children);
+  all.value.push(key);
+  await nextTick();
+  [...list.children].find((li) => !had.has(li))?.querySelector('button')?.focus();
+}
 function failed(e: unknown) {
   error.value = e instanceof Error ? e.message : String(e);
   if (e instanceof ApiError && e.code === 'not-connected') {
@@ -308,6 +317,7 @@ button.home-row:focus-visible { outline: var(--focus-w) solid var(--primary-hove
 .home-title { font-weight: var(--w-bold); }
 .home-asked { font-size: .875rem; }
 .home-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); font-size: .8125rem; color: var(--fg-muted); }
+.home-crumbs a, .home h3 a { display: inline-block; min-height: 1.5rem; line-height: 1.5rem; }
 .home-mono { font-family: var(--font-mono); }
 .home-chip { padding: 0 .375rem; border: var(--border-w) solid var(--border); border-radius: var(--radius); font-size: .75rem; }
 .home-when { flex: none; margin-top: .125rem; text-align: right; }
@@ -320,7 +330,7 @@ button.home-repo:focus-visible { outline: var(--focus-w) solid var(--primary-hov
 .home-name-of.is-waiting { font-weight: var(--w-bold); }
 .home-counts { display: flex; align-items: center; gap: var(--space-2); font-size: .8125rem; color: var(--fg-muted); }
 .home-fold { font-weight: normal; min-height: 2.25rem; padding: var(--space-1) var(--space-2); font-size: .8125rem; }
-.home-more { margin-top: var(--space-3); }
+.home-more { min-height: 1.5rem; margin-top: var(--space-3); }
 .home-empty { padding: var(--space-4) 0; overflow-wrap: anywhere; }
 @media (max-width: 47.99rem) {
   .home { padding: 1.5rem 1rem 2rem; }

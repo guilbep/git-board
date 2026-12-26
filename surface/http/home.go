@@ -292,10 +292,10 @@ func runsHere(gitDir string) (string, bool) {
 	return inst.URL, ok && ownBoard(inst.URL)
 }
 
-// ownBoard says that a URL is a board's root on this machine.
+// ownBoard says that a URL is a board's root at a loopback address.
 func ownBoard(raw string) bool {
 	u, err := url.Parse(raw)
-	return err == nil && u.Scheme == "http" && u.User == nil && u.Path == "" && u.RawQuery == "" && u.Fragment == "" && LoopbackAddr(u.Host)
+	return err == nil && LoopbackAddr(u.Host) && servedHere(raw)
 }
 
 // start runs the repository's server until home stops. It has the person's
@@ -338,6 +338,9 @@ func (s *homeServer) start(repo home.Repo, o *opened) {
 	why := app.PlainLine(said.last())
 	if why == "" && err != nil {
 		why = err.Error()
+	}
+	if why == "" {
+		why = "it named no address on localhost. Run git board in the repository to see where it runs"
 	}
 	tell("", fmt.Errorf("the board did not start: %s", why))
 }

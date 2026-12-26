@@ -28,6 +28,9 @@ type checksRes struct {
 // the run ends. The cycle's read shows the new verdicts.
 // ponytail: one run per server, as v1: two runs append to one notes ref.
 func (s *Server) runChecks(ctx context.Context, r checksReq) (Reply, error) {
+	if err := runsCode(ctx, "the checks are run"); err != nil {
+		return Reply{}, err
+	}
 	run, err := board(ctx).PrepareIssueChecks(ctx, r.ID, r.Names)
 	if err != nil {
 		return Reply{}, err

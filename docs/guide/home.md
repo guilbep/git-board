@@ -44,7 +44,9 @@ look inside a repository for others, or in hidden folders and
 ## Opening an issue
 
 A click opens the issue on its repository's own board. Home uses the board
-that runs, or starts one, and stops the ones it started when it stops.
+that runs, or starts one. Ctrl-C stops home and the boards it started. If home
+is killed (`kill -9`), they go on: stop each by its process number, which
+`git board` prints in that repository.
 
 **A board does more than home:** it may fetch from origin, and it writes in
 the repository's `.git/board`. Home alone does neither.

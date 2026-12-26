@@ -76,9 +76,10 @@ sure that only this machine's own pages can.
 
 A request that makes this machine run code, or changes what code a later
 run runs, passes one gate (`surface/http/guard.go`, `runsCode`). The gate
-covers the releases' cut, promotion, adoption, deploy and rollback, and a
-configuration write that changes `[release]`, `[cycle.tests]`,
-`[cycle.checks]` or `cycle.signers` (`surface/http/code.go`).
+covers the releases' cut, promotion, adoption, deploy and rollback, the run
+of an issue's checks, and a configuration write that changes `[release]`,
+`[cycle.tests]`, `[cycle.checks]` or `cycle.signers`
+(`surface/http/code.go`).
 
 The gate refuses the request when the server listens beyond loopback,
 whoever asks. Otherwise the request must come from loopback, with the

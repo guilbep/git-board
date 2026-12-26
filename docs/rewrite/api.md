@@ -121,7 +121,7 @@ otherwise asks a same-host `Origin`, the board's own page (or the dev
 server's): a script without an `Origin` is refused too. It gates:
 
 - a cut (44), a promotion and an adoption (46: `{state: "promoted"}`,
-  `{adopt}`), a deploy and a rollback (48): they build (`sh -c` of
+  `{adopt}`), a deploy and a rollback (48), and an issue's checks: they build (`sh -c` of
   `release.build`, `go build`, `docker build`, `helm`) and push the
   overlays that say what runs;
 - a config write (24, 25) whose file changes a key that holds a command
@@ -1035,7 +1035,8 @@ request that a proxy forwards.
   again.
 - `open` needs the `Origin` of home's own page. A repository that is not in
   the list, or is broken, is `not-found`. The board starts with the
-  environment that home was started with, and stops with home.
+  environment that home was started with, and stops when home is told to
+  stop.
 - A running home is found by a file in the user's cache
   (`git-board/home/servers/`), which no other user can read, checked against
   the `folder` that `code` answers.

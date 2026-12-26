@@ -32,7 +32,8 @@ folder, it opens that one. "git board home ls" prints the same.
 It reads this computer's disk alone: nothing is fetched, no forge is asked,
 and no file of a repository is changed. A click on an issue opens that
 repository's own board, which may fetch from origin and writes in its
-.git/board. A board started so stops with home.
+.git/board. Ctrl-C stops home and the boards it started. A home that is
+killed leaves them running.
 
 It answers this computer only, and there the browser that it opened: run it
 again for another. With --no-open it prints an address that works once, for

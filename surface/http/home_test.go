@@ -49,7 +49,7 @@ func TestHome(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"runs", "liar"} {
+	for _, name := range []string{"runs", "liar", "quiet"} {
 		git("init", "-q", at(name))
 	}
 	if err := os.MkdirAll(at("broken/.git"), 0o755); err != nil {
@@ -81,7 +81,8 @@ func TestHome(t *testing.T) {
 	defer stop()
 	// a board's server: it notes where it starts, with what environment, and
 	// that it was told to stop
-	const board = `echo "$(basename "$PWD") $GIT_ALLOW_PROTOCOL $GIT_BOARD_DATASTORE" >> "$0/starts"
+	const board = `[ "$(basename "$PWD")" = quiet ] && exit 0
+echo "$(basename "$PWD") $GIT_ALLOW_PROTOCOL $GIT_BOARD_DATASTORE" >> "$0/starts"
 trap 'echo x >> "$0/stops"; exit 0' INT
 echo "the board is at http://localhost:1 (Ctrl-C stops it)"
 while :; do sleep 0.02; done`
@@ -215,6 +216,19 @@ while :; do sleep 0.02; done`
 	wg.Wait()
 	if status, body := do("POST", "/api/home/open", open("liar", ""), nil); status != 200 || !strings.Contains(body, "http://localhost:1") || asked {
 		t.Errorf("a clone that names no board: %d, %s, asked %v", status, body, asked)
+	}
+	// nor is it by the board that home starts, which looks there too; and one
+	// that says nothing has a reason
+	if _, ok := Running(at("liar/.git")); ok || asked {
+		t.Errorf("running at an address that is no board's here: %v, asked %v", ok, asked)
+	}
+	if status, body := do("POST", "/api/home/open", open("quiet", ""), nil); status == 200 || !strings.Contains(body, "did not start: it named no address") {
+		t.Errorf("a board that says nothing: %d, %s", status, body)
+	}
+	for url, want := range map[string]bool{"http://localhost:1": true, "http://[::1]:1": true, "http://192.0.2.1:1": false, "http://board.example:1": false, "http://localhost:1/x": false, "https://localhost:1": false} {
+		if servedHere(url) != want {
+			t.Errorf("%s served here: %v", url, !want)
+		}
 	}
 	// each with the person's environment, not home's own
 	allowed := ""
