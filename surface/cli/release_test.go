@@ -28,6 +28,29 @@ func releaseRepo(t *testing.T) (*shiptest.Tools, *shiptest.Fixture) {
 func releaseRunner(t *testing.T) (*ship.Runner, *shiptest.Tools, *shiptest.Fixture) {
 	t.Helper()
 	r, tools, fx := shiptest.NewRunner(t)
+	pointAt(t, tools, fx)
+	return r, tools, fx
+}
+
+// shippedRepo is releaseRepo with v1.0.0, the first commit, in stage and
+// prod, and a merge after it on dev.
+func shippedRepo(t *testing.T) (*shiptest.Tools, *shiptest.Fixture) {
+	t.Helper()
+	_, tools, fx := shiptest.NewRunnerAfter(t, "shipped", func(_ *ship.Runner, fx *shiptest.Fixture) {
+		c := first(t, fx)
+		fx.Tag(t, c, "v1.0.0")
+		both(t, fx, "stage", releases.Deployed{Commit: c, Version: "v1.0.0"})
+		both(t, fx, "prod", releases.Deployed{Commit: c, Version: "v1.0.0"})
+		m := fx.Merge(t, "fix/12-a", "")
+		both(t, fx, "dev", releases.Deployed{Commit: m, Version: "1.0.1-dev.1.g" + m[:7]})
+	})
+	pointAt(t, tools, fx)
+	return tools, fx
+}
+
+// pointAt points the CLI at a fixture.
+func pointAt(t *testing.T, tools *shiptest.Tools, fx *shiptest.Fixture) {
+	t.Helper()
 	if err := os.WriteFile(filepath.Join(fx.App, ".git-board.toml"), []byte(fx.Config(t)), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +58,6 @@ func releaseRunner(t *testing.T) (*ship.Runner, *shiptest.Tools, *shiptest.Fixtu
 	old := app.ShipTools
 	app.ShipTools = func(ship.Publisher) ship.Tools { return tools }
 	t.Cleanup(func() { app.ShipTools = old })
-	return r, tools, fx
 }
 
 func both(t *testing.T, fx *shiptest.Fixture, env string, d releases.Deployed) {
@@ -171,17 +193,13 @@ func TestCutDryRun(t *testing.T) {
 	}
 }
 
+// A cut without its deploy tags and pushes, moves no overlay, and its
+// candidate is in the notes with --all alone.
 func TestCutNoDeploy(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow: make ci-full runs it")
 	}
-	_, fx := releaseRepo(t)
-	c := first(t, fx)
-	fx.Tag(t, c, "v1.0.0")
-	both(t, fx, "stage", releases.Deployed{Commit: c, Version: "v1.0.0"})
-	both(t, fx, "prod", releases.Deployed{Commit: c, Version: "v1.0.0"})
-	m := fx.Merge(t, "fix/12-a", "")
-	both(t, fx, "dev", releases.Deployed{Commit: m, Version: "1.0.1-dev.1.g" + m[:7]})
+	_, fx := shippedRepo(t)
 	before := heads(t, fx)
 
 	out := runOK(t, "release", "cut", "--no-deploy")
@@ -193,6 +211,16 @@ func TestCutNoDeploy(t *testing.T) {
 	}
 	if got := shiptest.Git(t, fx.AppBare, "tag", "-l", "v1.0.1-rc.1"); got == "" {
 		t.Error("tag not pushed")
+	}
+
+	if out := runOK(t, "release", "notes"); strings.Contains(out, "rc.1") {
+		t.Errorf("notes without --all lists a candidate:\n%s", out)
+	}
+	if out := runOK(t, "release", "notes", "--all"); !strings.Contains(out, "## v1.0.1-rc.1 (") {
+		t.Errorf("notes --all:\n%s", out)
+	}
+	if _, err := execute(t, []string{"release", "cut", "--version", "1.0.1-rc.2"}); err == nil || !strings.Contains(err.Error(), "final version") {
+		t.Errorf("cut --version rc: %v", err)
 	}
 }
 
@@ -231,13 +259,8 @@ func TestCutOffline(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow: make ci-full runs it")
 	}
-	_, fx := releaseRepo(t)
-	c := first(t, fx)
-	fx.Tag(t, c, "v1.0.0")
-	both(t, fx, "stage", releases.Deployed{Commit: c, Version: "v1.0.0"})
-	both(t, fx, "prod", releases.Deployed{Commit: c, Version: "v1.0.0"})
-	m := fx.Merge(t, "fix/12-a", "")
-	both(t, fx, "dev", releases.Deployed{Commit: m, Version: "1.0.1-dev.1.g" + m[:7]})
+	_, fx := shippedRepo(t)
+	m := shiptest.Git(t, fx.App, "rev-parse", "dev")
 	runOK(t, "release", "status") // the config repos' caches
 	away := append([]string{fx.AppBare}, fx.ConfigBare...)
 	for _, d := range away {
@@ -314,28 +337,5 @@ func TestAdoptNeedsYes(t *testing.T) {
 	}
 	if !strings.Contains(squash(runOK(t, "release")), "prod v1.0.0 "+c[:7]) {
 		t.Error("prod not adopted")
-	}
-}
-
-func TestReleaseNotesAll(t *testing.T) {
-	if testing.Short() {
-		t.Skip("slow: make ci-full runs it")
-	}
-	_, fx := releaseRepo(t)
-	c := first(t, fx)
-	fx.Tag(t, c, "v1.0.0")
-	both(t, fx, "stage", releases.Deployed{Commit: c, Version: "v1.0.0"})
-	both(t, fx, "prod", releases.Deployed{Commit: c, Version: "v1.0.0"})
-	m := fx.Merge(t, "fix/12-a", "")
-	both(t, fx, "dev", releases.Deployed{Commit: m, Version: "1.0.1-dev.1.g" + m[:7]})
-	runOK(t, "release", "cut", "--no-deploy")
-	if out := runOK(t, "release", "notes"); strings.Contains(out, "rc.1") {
-		t.Errorf("notes without --all lists a candidate:\n%s", out)
-	}
-	if out := runOK(t, "release", "notes", "--all"); !strings.Contains(out, "## v1.0.1-rc.1 (") {
-		t.Errorf("notes --all:\n%s", out)
-	}
-	if _, err := execute(t, []string{"release", "cut", "--version", "1.0.1-rc.2"}); err == nil || !strings.Contains(err.Error(), "final version") {
-		t.Errorf("cut --version rc: %v", err)
 	}
 }
