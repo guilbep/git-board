@@ -120,7 +120,7 @@ func TestGuard(t *testing.T) {
 		{"a rebound name, a write", "POST", "evil.example", "http://evil.example", 403},
 		{"localhost", "GET", "localhost:1234", "", 200},
 		{"a write from this server's page", "POST", "", own, 201},
-		{"a write from the dev server", "POST", "", "http://localhost:9000", 201},
+		{"a write from the dev server's address", "POST", "", "http://localhost:9000", 403},
 		{"a write from a script", "POST", "", "", 201},
 		{"a write from another site's page", "POST", "", "https://evil.example", 403},
 	} {
@@ -142,16 +142,44 @@ func TestGuard(t *testing.T) {
 	if !strings.Contains(logs, "level=WARN msg=refused") || !strings.Contains(logs, "host=evil.example:80") || !strings.Contains(logs, "origin=https://evil.example") {
 		t.Errorf("the refusals aren't logged as warnings:\n%s", logs)
 	}
-	// the dev server's preflight
-	req, _ := http.NewRequest("OPTIONS", a.srv.URL+"/api/issues/x", nil)
-	req.Header.Set("Origin", "http://localhost:9000")
-	res, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
+	if res := send("GET", "", "http://localhost:9000"); res.Header.Get("Access-Control-Allow-Origin") != "" {
+		t.Errorf("the dev server's address may read: %v", res.Header)
 	}
-	res.Body.Close()
-	if res.StatusCode != 204 || res.Header.Get("Access-Control-Allow-Origin") != "http://localhost:9000" || !strings.Contains(res.Header.Get("Access-Control-Allow-Headers"), "If-Match") {
-		t.Fatalf("preflight: %d %v", res.StatusCode, res.Header)
+}
+
+// The dev server's address is trusted while git-board is developed, and
+// then alone: any program of this computer can hold its port.
+func TestDevServer(t *testing.T) {
+	const dev = "http://localhost:9000"
+	answer := withCORS(withGuard(slog.New(slog.DiscardHandler), nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if runsCode(r.Context(), "x") != nil {
+			w.WriteHeader(http.StatusTeapot)
+		}
+	})))
+	for _, c := range []struct {
+		env, method, origin string
+		status              int
+		allowed             string
+	}{
+		{"1", "OPTIONS", dev, 204, dev},
+		{"1", "POST", dev, 200, dev},
+		{"1", "POST", "http://localhost:9001", 403, ""},
+		{"", "OPTIONS", dev, 204, ""},
+		{"", "GET", dev, http.StatusTeapot, ""},
+		{"", "POST", dev, 403, ""},
+		{"0", "POST", dev, 403, ""},
+	} {
+		t.Setenv("GIT_BOARD_DEV", c.env)
+		r := httptest.NewRequest(c.method, "http://localhost:8080/api/issues/x", strings.NewReader("{}"))
+		r.RemoteAddr = "127.0.0.1:5"
+		r.Header.Set("Origin", c.origin)
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		answer.ServeHTTP(w, r)
+		h := w.Header()
+		if w.Code != c.status || h.Get("Access-Control-Allow-Origin") != c.allowed || c.method == "OPTIONS" && !strings.Contains(h.Get("Access-Control-Allow-Headers"), "If-Match") {
+			t.Errorf("%+v: %d %v", c, w.Code, h)
+		}
 	}
 }
 

@@ -22,14 +22,15 @@ import (
 // Every request must name this machine in its Host (DNS rebinding); a
 // write must come from this server's own origin, and be JSON, which a
 // page of another site can't send without a preflight only the dev
-// server passes. Clients without an Origin (curl, scripts) are the
+// server passes (GIT_BOARD_DEV). Clients without an Origin (curl, scripts) are the
 // user's own.
 
-// devOrigins are the web app's dev server (web/quasar.config.ts: Vite's
-// default port, 9000).
-var devOrigins = map[string]bool{
-	"http://localhost:9000": true,
-	"http://127.0.0.1:9000": true,
+// devOrigin says that origin is the web app's dev server (web/README.md:
+// Vite, on port 9000), while git-board itself is developed: GIT_BOARD_DEV=1.
+// Never else: any program of this computer can hold that port, another
+// person's too, and its pages would read and write the board.
+func devOrigin(origin string) bool {
+	return os.Getenv("GIT_BOARD_DEV") == "1" && (origin == "http://localhost:9000" || origin == "http://127.0.0.1:9000")
 }
 
 var (
@@ -47,7 +48,7 @@ func forbidden(err error) error {
 func withCORS(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		origin := r.Header.Get("Origin")
-		if devOrigins[origin] {
+		if devOrigin(origin) {
 			w.Header().Set("Access-Control-Allow-Origin", origin)
 			w.Header().Set("Access-Control-Allow-Credentials", "true") // home's cookie; a board has none
 			w.Header().Set("Access-Control-Expose-Headers", "ETag, Location, Server-Timing")
@@ -97,7 +98,7 @@ func withGuard(log *slog.Logger, exposed []string, next http.Handler) http.Handl
 			next.ServeHTTP(w, r)
 			return
 		}
-		if origin := r.Header.Get("Origin"); origin != "" && !devOrigins[origin] && !sameHost(origin, r.Host) {
+		if origin := r.Header.Get("Origin"); origin != "" && !devOrigin(origin) && !sameHost(origin, r.Host) {
 			refuse(forbidden(errForeignOrigin), slog.String("origin", origin))
 			return
 		}
@@ -147,7 +148,7 @@ func codeVerdict(exposed []string, r *http.Request) codeGate {
 		return codeGate{"the server listens beyond this machine (--addr): %s only from a server on localhost"}
 	case err != nil || ip == nil || !ip.IsLoopback():
 		return codeGate{"%s only on localhost"}
-	case origin == "" || !devOrigins[origin] && !sameHost(origin, r.Host):
+	case origin == "" || !devOrigin(origin) && !sameHost(origin, r.Host):
 		return codeGate{"%s only on a request from this board's own page"}
 	}
 	return codeGate{}
