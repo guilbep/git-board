@@ -138,6 +138,7 @@ func ghToken(ctx context.Context, host string) string {
 	run, cancel := context.WithTimeout(ctx, forge.CredentialTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(run, gh, "auth", "token", "--hostname", host)
+	cmd.Dir, _ = forge.Git(ctx)
 	cmd.Env = ghEnv()
 	cmd.WaitDelay = time.Second
 	out, err := cmd.Output()

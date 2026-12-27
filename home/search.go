@@ -156,7 +156,7 @@ func (h *Home) repos(ctx context.Context) (repos []Repo, reading []bool, err err
 		return l.found.Repos, reading, nil
 	}
 	h.mu.Unlock()
-	f, err := h.finder.find(ctx, h.o.Folder)
+	f, err := h.find(ctx)
 	reading = make([]bool, len(f.Repos))
 	for i := range reading {
 		reading[i] = true

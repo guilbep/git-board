@@ -1,0 +1,246 @@
+package home
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/guilbep/git-board/app"
+	gitstore "github.com/guilbep/git-board/store/git"
+)
+
+// Beside a clone that a person made, home keeps a copy of its board, joined
+// with the forge's. The clone is read, and never written in.
+
+func (h *Home) copyOf(common string) string { return filepath.Join(h.cacheOf(common), "copy.git") }
+
+// makeCopy is the copy beside a clone, made when it isn't there.
+func (h *Home) makeCopy(ctx context.Context, common string) (string, error) {
+	at := h.copyOf(common)
+	if isGitDir(at) {
+		return at, nil
+	}
+	if err := os.MkdirAll(filepath.Dir(at), 0o700); err != nil {
+		return "", err
+	}
+	now, err := os.MkdirTemp(filepath.Dir(at), "copy-")
+	if err != nil {
+		return "", err
+	}
+	defer os.RemoveAll(now)
+	if _, err := h.git(ctx, "", nil, "init", "-q", "--bare", "--template=", now); err != nil {
+		return "", err
+	}
+	if err := os.Rename(now, at); err != nil && !isGitDir(at) {
+		return "", err
+	}
+	return at, nil
+}
+
+// joinedFile says of which state of the clone's board a copy is.
+const joinedFile = "joined"
+
+// join brings the board of a clone in its copy, when it moved. git reads
+// the clone as it reads a remote: it changes nothing there, and runs
+// nothing that its config names.
+func (h *Home) join(ctx context.Context, s *gitstore.Store, copied string, c Repo) error {
+	mark := boardMark(c.Common) // before the read: what moves meanwhile is read again
+	if had, _ := os.ReadFile(filepath.Join(copied, joinedFile)); string(had) != mark {
+		if _, err := h.git(ctx, "file", nil, append([]string{"--git-dir=" + copied}, fetchArgs(c.Common, "clone")...)...); err != nil {
+			return err
+		}
+	}
+	if err := h.settle(ctx, s, copied, true, "origin", "clone"); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(copied, joinedFile), []byte(mark), 0o600)
+}
+
+// boardMark names the state of a clone's board refs, without git.
+func boardMark(common string) string {
+	h := sha256.New()
+	at := func(p string) {
+		if st, err := os.Stat(p); err == nil {
+			fmt.Fprintf(h, "%s %d %d\n", p, st.Size(), st.ModTime().UnixNano())
+		}
+	}
+	at(filepath.Join(common, "packed-refs"))
+	_ = filepath.WalkDir(filepath.Join(common, "refs", "board"), func(p string, e fs.DirEntry, err error) error {
+		if err == nil && e.IsDir() {
+			at(p)
+		}
+		return nil
+	})
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// caughtUp joins a clone's copy again when the clone moved, and counts the
+// issues that have something the clone lacks.
+func (h *Home) caughtUp(ctx context.Context, c Repo) (news int, err error) {
+	s, err := gitstore.OpenGitDir(c.copy)
+	if err != nil {
+		return 0, err
+	}
+	defer s.Close()
+	if had, _ := os.ReadFile(filepath.Join(c.copy, joinedFile)); string(had) != boardMark(c.Common) {
+		if err := h.join(ctx, s, c.copy, c); err != nil {
+			return 0, err
+		}
+	}
+	theirs, err := s.Heads(ctx, "issue")
+	if err != nil {
+		return 0, err
+	}
+	own, err := gitstore.OpenGitDir(c.Common)
+	if err != nil {
+		return 0, err
+	}
+	defer own.Close()
+	ours, err := own.Heads(ctx, "issue")
+	if err != nil {
+		return 0, err
+	}
+	for _, x := range theirs {
+		if !slices.Contains(ours, x) {
+			news++
+		}
+	}
+	return news, nil
+}
+
+// Behind says that opening the board of this repository brings something
+// from its forge first.
+func (h *Home) Behind(ctx context.Context, r Repo) bool {
+	if r.copy == "" {
+		return false
+	}
+	n, err := h.caughtUp(ctx, r)
+	return err == nil && n > 0
+}
+
+// Get brings the code of a repository of an organization to its folder, as
+// git clone would. From then on the folder is the person's. It asks the
+// forge with the login that home found, and its hooks are the person's own
+// (init.templateDir).
+func (h *Home) Get(ctx context.Context, address string) (dir string, err error) {
+	release, err := h.alone(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer release()
+	_, all, err := h.organizations()
+	if err != nil {
+		return "", err
+	}
+	address = strings.TrimSuffix(strings.TrimPrefix(address, "https://"), "/")
+	for _, o := range all {
+		l := h.list(o)
+		for _, r := range l.Repos {
+			if strings.EqualFold(l.path(r), address) && !r.Gone {
+				return h.get(ctx, l, r)
+			}
+		}
+	}
+	return "", &app.Error{Class: app.NotFound, Err: fmt.Errorf("%s is in no organization of this folder", app.PlainLine(address))}
+}
+
+func (h *Home) get(ctx context.Context, l *listed, r *listedRepo) (string, error) {
+	usage := func(format string, a ...any) error {
+		return &app.Error{Class: app.Usage, Err: fmt.Errorf(format, a...)}
+	}
+	if r.Refused != "" {
+		return "", usage("%s gets no folder: %s", app.PlainLine(r.Path), r.Refused)
+	}
+	if r.Branch == "" || strings.HasPrefix(r.Branch, "-") {
+		return "", usage("%s has no code on its forge yet", l.path(r))
+	}
+	found, err := h.find(ctx)
+	if err != nil {
+		return "", err
+	}
+	if r.Made == "" {
+		if c := l.clones(r, clonesOf(found.Repos)); len(c) > 0 {
+			return "", usage("%s is cloned already: %s", l.path(r), c[0].Dir)
+		}
+		if err := h.makeFolder(ctx, l, r); err != nil {
+			return "", err
+		}
+		if err := h.save(l); err != nil {
+			return "", err
+		}
+	}
+	root, err := os.OpenRoot(l.Root)
+	if err != nil {
+		return "", err
+	}
+	defer root.Close()
+	// stopped before the end it has code and no file: that goes on
+	if why, err := plain(root, r); err != nil {
+		return "", err
+	} else if why != "" && why != hasCode {
+		return "", usage("%s is yours: %s", r.Made, why)
+	}
+	ctx, org, end, err := h.open(ctx, l.Organization)
+	if err != nil {
+		return "", err
+	}
+	defer end()
+	dir := filepath.Join(l.Root, filepath.FromSlash(r.Made))
+	_, login := org.Git(r.Path)
+	for _, args := range [][]string{
+		{"fetch", "--quiet", "origin"},
+		{"switch", "--quiet", "--guess", r.Branch},
+		{"init", "-q"}, // a second one adds the person's own hooks
+	} {
+		if args[0] == "switch" { // the settings come with the code
+			if err := os.Remove(app.HomeSettings(filepath.Join(dir, ".git"))); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return "", err
+			}
+		}
+		if err := h.asPerson(ctx, dir, login, args...); err != nil {
+			return "", app.Waited(ctx, err)
+		}
+	}
+	r.Made, r.Config, r.Settings = "", "", "" // it is the person's now
+	return dir, h.save(l)
+}
+
+// asPerson runs a git that a person asked for, with their environment. The
+// login goes in that alone, to its host alone.
+func (h *Home) asPerson(ctx context.Context, dir string, login [][2]string, args ...string) error {
+	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd.Dir = dir
+	n := 0
+	for _, kv := range h.Before {
+		if v, ok := strings.CutPrefix(kv, "GIT_CONFIG_COUNT="); ok {
+			n, _ = strconv.Atoi(v)
+		}
+		if !strings.HasPrefix(kv, "GIT_TRACE") && !strings.HasPrefix(kv, "GIT_CURL_VERBOSE") {
+			cmd.Env = append(cmd.Env, kv)
+		}
+	}
+	for i, kv := range append([][2]string{{"http.followRedirects", "false"}}, login...) {
+		cmd.Env = append(cmd.Env, fmt.Sprintf("GIT_CONFIG_KEY_%d=%s", n+i, kv[0]), fmt.Sprintf("GIT_CONFIG_VALUE_%d=%s", n+i, kv[1]), fmt.Sprintf("GIT_CONFIG_COUNT=%d", n+i+1))
+	}
+	cmd.Env = append(cmd.Env, "GIT_TERMINAL_PROMPT=0", "LC_ALL=C")
+	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
+	cmd.WaitDelay = 5 * time.Second
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return fmt.Errorf("git %s: %s", args[0], app.PlainLine(app.NoCredentials(string(out))))
+	}
+	return nil
+}

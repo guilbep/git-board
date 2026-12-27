@@ -77,6 +77,9 @@ type Options struct {
 	// cache makes the board one to read (OpenReader): every write is
 	// refused, and what is written beside a board goes in this folder.
 	cache string
+	// board is a git directory whose board is read in place of a git
+	// board's own (OpenCopy).
+	board string
 }
 
 // Open opens the board of the repository holding dir: the datastore the
@@ -98,7 +101,7 @@ func Open(ctx context.Context, dir string, o Options) (*Board, error) {
 	if err != nil {
 		return nil, err
 	}
-	f, err := conf.Load(path)
+	f, err := conf.Load(settingsPath(path))
 	if err != nil {
 		return nil, err
 	}
@@ -126,7 +129,13 @@ func Open(ctx context.Context, dir string, o Options) (*Board, error) {
 	if err != nil {
 		return nil, err
 	}
-	mine := ds.Folder() // the clone's: the inbox, the security findings
+	mine := ds.Folder()
+	if o.board != "" && ds == store.Datastore(g) {
+		if ds, err = git.OpenGitDir(o.board); err != nil {
+			return nil, err
+		}
+	}
+	// the clone's: the inbox, the security findings
 	if o.cache != "" {
 		heads, err := ds.Heads(ctx, issues.Kind.Name(), people.Kind.Name())
 		if err == nil && len(heads) == 0 {

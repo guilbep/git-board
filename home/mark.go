@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/guilbep/git-board/app"
 )
 
 // markOf names the state of what a repository's rows are read from,
@@ -44,11 +46,14 @@ func markOf(r Repo, more []string) string {
 		})
 	}
 	in := func(names ...string) string { return filepath.Join(append([]string{r.Common}, names...)...) }
-	for _, git := range []string{r.Common, in("board", "forge-copy.git")} {
+	for _, git := range []string{r.Common, in("board", "forge-copy.git"), r.copy} {
+		if git == "" {
+			continue
+		}
 		files(filepath.Join(git, "packed-refs"), filepath.Join(git, "reftable"), filepath.Join(git, "config"))
 		tree(filepath.Join(git, "refs"), true)
 	}
-	files(in("HEAD"), in("shallow"), in("config.worktree"), filepath.Join(r.Dir, ".git-board.toml"))
+	files(in("HEAD"), in("shallow"), in("config.worktree"), app.HomeSettings(r.Common), filepath.Join(r.Dir, ".git-board.toml"))
 	tree(in("board", "git-board", "inbox"), false)
 	tree(in("board", "security"), false)
 	own, _ := filepath.Glob(in("worktrees", "*", "config.worktree"))

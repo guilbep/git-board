@@ -893,11 +893,17 @@ var errUnauthorized = errors.New("github: bad credentials")
 // for as long as forge.Backoff says; a write never is, as GitHub may have
 // made it. Each wait is told (forge.Waiting).
 func (f *Forge) call(ctx context.Context, method, u string, in, out any) error {
+	_, err := f.ask(ctx, method, u, in, out)
+	return err
+}
+
+// ask is call, with the answer's header.
+func (f *Forge) ask(ctx context.Context, method, u string, in, out any) (http.Header, error) {
 	var body []byte
 	if in != nil {
 		var err error
 		if body, err = json.Marshal(in); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	read := method == http.MethodGet || u == f.s.graphql
@@ -906,7 +912,7 @@ func (f *Forge) call(ctx context.Context, method, u string, in, out any) error {
 	for {
 		if !read {
 			if err := f.s.pace(ctx, f.Key()); err != nil {
-				return err
+				return nil, err
 			}
 		}
 		code, h, data, err := f.do(ctx, method, u, body)
@@ -916,17 +922,17 @@ func (f *Forge) call(ctx context.Context, method, u string, in, out any) error {
 		case err != nil:
 			var ok bool
 			if wait, ok = forge.Backoff(fails, waited); !ok || !read || ctx.Err() != nil {
-				return err
+				return nil, err
 			}
 			fails, waited, why = fails+1, waited+wait, "GitHub doesn't answer"
 		case code < 300:
 			if out == nil || len(data) == 0 {
-				return nil
+				return h, nil
 			}
 			if err := json.Unmarshal(data, out); err != nil {
-				return fmt.Errorf("github: %s %s: %w", method, u, err)
+				return nil, fmt.Errorf("github: %s %s: %w", method, u, err)
 			}
-			return nil
+			return h, nil
 		default:
 			var e struct {
 				Message string `json:"message"`
@@ -939,19 +945,19 @@ func (f *Forge) call(ctx context.Context, method, u string, in, out any) error {
 				limits, wait, why = limits+1, limit, "GitHub's rate limit"
 			case code >= 500 && read:
 				if wait, ok = forge.Backoff(fails, waited); !ok {
-					return statusError(method, u, code, e.Message, limited)
+					return nil, statusError(method, u, code, e.Message, limited)
 				}
 				fails, waited, why = fails+1, waited+wait, fmt.Sprintf("GitHub answers %d", code)
 			default:
 				if code == http.StatusUnauthorized && !limited {
 					forge.TokenRefused(ctx, f.s.host, f.login) // the server's state of the logins hears it at once
 				}
-				return statusError(method, u, code, e.Message, limited)
+				return nil, statusError(method, u, code, e.Message, limited)
 			}
 		}
 		forge.Waiting(ctx, forge.Wait{Forge: f.Key(), Why: why, For: wait})
 		if err := f.s.sleep(ctx, wait); err != nil {
-			return err
+			return nil, err
 		}
 	}
 }

@@ -15,6 +15,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/guilbep/git-board/forge"
 )
 
 // How far a walk goes: a folder of more is no folder of repositories.
@@ -30,7 +32,12 @@ type Repo struct {
 	Common    string     // its real common git directory, which names the clone; "" with a Problem
 	Dir       string     // the checkout whose settings it reads; the git directory of a bare clone without any
 	Worktrees []Worktree // the main checkout first, then the linked ones by name, wherever they are
+	Origin    string     // the project its origin names, host/path; "" for none
 	Problem   string
+
+	made  bool   // home made it, and it is still home's
+	copy  string // home's copy of its board, with what its forge has
+	login string // who its organization's token is
 }
 
 // Worktree is a checkout of a clone.
@@ -153,7 +160,7 @@ func (f finder) find(ctx context.Context, root string) (Found, error) {
 
 // clone is the one row of the places that share a common git directory.
 func clone(common string, places []place, path func(string) string) Repo {
-	r := Repo{Common: common, Path: path(places[0].dir)}
+	r := Repo{Common: common, Path: path(places[0].dir), Origin: originOf(common)}
 	main := ""
 	for _, p := range places {
 		if p.gitDir == common && p.dir != common { // not a linked worktree
@@ -265,23 +272,37 @@ func commonOf(gitDir string) (string, error) {
 	return at, nil
 }
 
-// bare says the clone's own config has core.bare: its git directory may
-// still be a .git beside worktrees.
-func bare(common string) bool {
+// originOf is the project that the origin of a clone's own config names.
+func originOf(common string) string {
+	if host, path, ok := forge.WebPlace(ownConfig(common, `[remote "origin"]`, "url")); ok {
+		return host + "/" + path
+	}
+	return ""
+}
+
+// ownConfig is the first value of a key in a clone's own config, "" for
+// none. section is its line, as git writes it.
+// ponytail: the file's text alone: an included file or an insteadOf is not
+// read, so home does not know the organization of such a clone.
+func ownConfig(common, section, key string) string {
 	text, _ := readSmall(filepath.Join(common, "config"))
-	core := false
+	in := false
 	for line := range strings.Lines(text) {
-		line = strings.ToLower(strings.TrimSpace(line))
+		line = strings.TrimSpace(line)
 		if strings.HasPrefix(line, "[") {
-			core = strings.HasPrefix(line, "[core]")
+			in = strings.EqualFold(line, section)
 			continue
 		}
-		if k, v, _ := strings.Cut(line, "="); core && strings.TrimSpace(k) == "bare" {
-			return strings.TrimSpace(v) == "true"
+		if k, v, _ := strings.Cut(line, "="); in && strings.EqualFold(strings.TrimSpace(k), key) {
+			return strings.Trim(strings.TrimSpace(v), `"`)
 		}
 	}
-	return false
+	return ""
 }
+
+// bare says the clone's own config has core.bare: its git directory may
+// still be a .git beside worktrees.
+func bare(common string) bool { return strings.EqualFold(ownConfig(common, "[core]", "bare"), "true") }
 
 // at is the worktree at what its git directory's HEAD names.
 func (w Worktree) at(gitDir string) Worktree {
