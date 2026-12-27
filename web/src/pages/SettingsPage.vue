@@ -60,7 +60,7 @@
               <span><b>{{ o.label }}</b><br /><span class="gb-hint">{{ o.hint }}</span></span>
             </label>
           </div>
-          <p class="gb-hint">{{ design === 'new' ? 'Kept in this browser. You can go back to the design from before: everything works there too.' : 'This is the design from before.' }} <button type="button" class="gb-linkbtn" @click="setDesign(design === 'new' ? 'before' : 'new')">{{ design === 'new' ? 'Use the design before' : 'Use the new design' }}</button></p>
+          <p class="gb-hint">{{ design === 'new' ? (theirs?.here ? 'Kept at this computer, for home and all its boards.' : 'Kept in this browser.') + ' You can go back to the design from before: everything works there too.' : 'This is the design from before.' }} <button type="button" class="gb-linkbtn" @click="setDesign(design === 'new' ? 'before' : 'new')">{{ design === 'new' ? 'Use the design before' : 'Use the new design' }}</button></p>
           <p id="set-panel" class="set-sub">The issue panel</p>
           <div class="gb-opts" role="radiogroup" aria-labelledby="set-panel">
             <label v-for="o in panelSizes" :key="o.value" class="gb-opt" :class="{ on: panelSize === o.value }">
@@ -130,7 +130,7 @@
 </template>
 
 <script setup lang="ts">
-import { design, setDesign } from '@/design/looks';
+import { design, setDesign, theirs } from '@/design/looks';
 import { fontsPref, themePref } from '@/theme';
 import LookPicker from '@/components/LookPicker.vue';
 import { panelMode, panelSizes, panelWidth, setPanelSize, sizeOf } from '@/panelsize';

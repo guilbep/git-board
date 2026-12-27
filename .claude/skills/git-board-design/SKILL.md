@@ -20,6 +20,8 @@ with `data-design="before"`: a person picks it in Settings, You.
 Files here:
 
 - [themes.css](../../../web/src/design/themes.css): every colour, in six themes.
+- [own.ts](../../../web/src/design/own.ts): the same colours, made of five, for a person's own
+  theme and Omarchy's. A new colour token goes in both files.
 - [tokens.css](../../../web/src/design/tokens.css): those, and space, radius, shadow, fonts.
 - [new.css](../../../web/src/css/new.css): this design on the board's pages.
 - [components.css](../../../web/src/design/components.css): the classes, all named `gb-`.
