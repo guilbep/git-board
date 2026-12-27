@@ -49,6 +49,10 @@
 
       <TodayView v-else-if="data && view === 'today'" :data="data" :at="at" :opening="opening" :programs="programs" @issue="open" @tree="openTree" @read="read" />
 
+      <IssuesView v-else-if="data && view === 'issues'" :filter="named" :at="at" @search="search" />
+
+      <IssueView v-else-if="data && view === 'issue'" :key="named" :name="named" :data="data" :at="at" :opening="opening" :programs="programs" @loaded="loaded" @board="toBoard" @branch="branchFor" @repo="showRepo" @tree="openTree" />
+
       <div v-else-if="data">
         <TreeLine v-for="t in data.work" :key="t.dir" :tree="t" :repo="t.repository" :opening="opening === t.dir" :programs="programs" @open="openTree(t, $event)" />
         <div v-if="!data.work.length" class="gb-empty"><strong>No worktree yet.</strong><span class="gb-dim">Each branch in a folder of its own shows here, with its issue and its agent.</span></div>
@@ -59,7 +63,7 @@
     <ProgramsDialog v-if="choosing && programs" :programs="programs" @close="choosing = false" @chosen="programs = $event" />
     <CloneDialog v-if="asks === 'clone' && data" :folder="data.folder" @close="asks = ''" @done="changed()" />
     <RemoveDialog v-if="asks === 'remove' && chosen" :repo="chosen" :name="nameOf(chosen)" @close="asks = ''" @done="changed($event)" />
-    <WorktreeDialog v-if="asks === 'worktree' && chosen" :repo="chosen" :name="nameOf(chosen)" @close="asks = ''" @done="changed($event)" />
+    <WorktreeDialog v-if="asks === 'worktree' && treeFor" :repo="treeFor" :name="nameOf(treeFor)" :branch="branchName" @close="asks = branchName = ''" @done="changed($event)" />
     <RunDialog v-if="asks === 'run' && chosen" :repo="chosen" :name="nameOf(chosen)" :tree="last" @close="asks = ''" @done="say($event)" />
     <ForkDialog v-if="asks === 'fork' && chosen" :repo="chosen" :name="nameOf(chosen)" @close="asks = ''" @done="changed()" />
     <TidyDialog v-if="asks === 'tidy'" @close="asks = ''" @done="changed($event)" />
@@ -69,12 +73,14 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
-import { enter, getCode, getHome, getPrograms, markRead, openBoard, setKind, startWith, type HomeCheckout, type HomeJob, type HomeNews, type HomePrograms, type HomeRepository, type HomeRows } from '@/api/home';
+import { enter, getCode, getHome, getPrograms, markRead, openBoard, setKind, startWith, type HomeCheckout, type HomeIssue, type HomeJob, type HomeNews, type HomePrograms, type HomeRepository, type HomeRows } from '@/api/home';
 import { ApiError } from '@/api/http';
 import type { IconName } from '@/design/icons';
 import LineIcon from '@/design/LineIcon.vue';
 import CloneDialog from './CloneDialog.vue';
 import ForkDialog from './ForkDialog.vue';
+import IssuesView from './IssuesView.vue';
+import IssueView from './IssueView.vue';
 import LevelBar from './LevelBar.vue';
 import LibraryRail from './LibraryRail.vue';
 import ProgramsDialog from './ProgramsDialog.vue';
@@ -87,6 +93,7 @@ import TodayView from './TodayView.vue';
 import TreeLine from './TreeLine.vue';
 import WorktreeDialog from './WorktreeDialog.vue';
 import { choices, fromQuery, kinds, matches, sorted, tagsOf, toQuery, type Filter, type Kind } from './find';
+import { searchHref, viewOf, type View } from './address';
 import { issueHref } from './links';
 import { lastOf, used, waysOf, type Way } from './opening';
 import { plural } from './words';
@@ -106,13 +113,17 @@ const head = ref<HTMLElement | null>(null);
 const box = ref<HTMLInputElement | null>(null);
 const panel = ref<InstanceType<typeof RepoPanel> | null>(null);
 
-// the address: #/, #/today, #/worktrees, and the filter after a ?
-type View = 'library' | 'today' | 'worktrees';
-const readAddress = (): { view: View; filter: Filter } => {
-  const [path = '', query = ''] = location.hash.replace(/^#\/?/, '').split('?');
-  return { view: path === 'today' || path === 'worktrees' ? path : 'library', filter: fromQuery(path.startsWith('code=') ? '' : query) };
+// the address: #/, #/today, #/worktrees, #/issues/<filter>, #/issue/<name>,
+// and the Library's filter after a ?
+const readAddress = (): { view: View; name: string; filter: Filter } => {
+  const { view, name, query } = viewOf(location.hash);
+  return { view, name, filter: fromQuery(query) };
 };
 const view = ref<View>(readAddress().view);
+const named = ref(readAddress().name); // the filter of the issues, or the issue
+const issue = ref<HomeIssue | null>(null); // the one shown
+const missed = ref(false); // it is not here
+const branchName = ref(''); // for the worktree of an issue
 const filter = reactive<Filter>(readAddress().filter);
 watch(filter, () => {
   most.value = 100;
@@ -133,6 +144,7 @@ const yours = computed(() => data.value?.waits.filter((w) => w.yours).length ?? 
 const places = computed<{ href: string; name: string; icon: IconName; n: number | string; needs?: boolean; now: boolean }[]>(() => [
   { href: '#/today', name: 'Today', icon: 'check', n: yours.value || '', needs: yours.value > 0, now: view.value === 'today' },
   { href: '#/', name: 'Library', icon: 'board', n: data.value ? repos.value.length : '', now: view.value === 'library' },
+  { href: searchHref(), name: 'Issues', icon: 'search', n: '', now: view.value === 'issues' || view.value === 'issue' },
   { href: '#/worktrees', name: 'Worktrees', icon: 'branch', n: data.value?.work.length || '', now: view.value === 'worktrees' },
 ]);
 
@@ -140,6 +152,8 @@ const headline = computed(() => {
   if (out.value) return 'Home is not open here';
   if (!data.value) return error.value ? 'Home can’t be read' : 'Looking for repositories';
   if (view.value === 'library') return 'Library';
+  if (view.value === 'issues') return 'Issues';
+  if (view.value === 'issue') return issue.value?.shown_title ?? (missed.value ? 'No such issue here' : 'Reading the issue');
   if (view.value === 'worktrees') return data.value.work.length ? plural(data.value.work.length, 'worktree', 'worktrees') : 'Worktrees';
   return yours.value ? `${plural(yours.value, 'thing waits', 'things wait')} for you` : data.value.left ? 'Reading your repositories' : 'Nothing waits for you';
 });
@@ -226,7 +240,7 @@ async function start() {
 async function open(repository: string, issue = '', key = repository + issue) {
   if (opening.value) return;
   // without a board, home itself shows the issue
-  if (issue && at.value.get(repository)?.issues) return location.assign(issueHref({ repository, id: issue }));
+  if (issue && at.value.get(repository)?.issues) return void (location.hash = issueHref({ repository, id: issue }));
   opening.value = key;
   try {
     location.assign((await openBoard(repository, issue)).url);
@@ -294,7 +308,28 @@ async function get(r: HomeRepository) {
     failed(e, `${r.path}: `);
   }
 }
-async function read(rows: HomeNews[]) {
+const search = (filter: string) => (location.hash = searchHref(filter));
+const toBoard = (repository: string, id: string) => open(repository, id);
+function loaded(i: HomeIssue | null) {
+  issue.value = i;
+  missed.value = !i;
+  // what this page showed is read: what came since stays new
+  if (i?.events?.length) void read([{ repository: i.repository, id: i.id, events: i.events.map((e) => e.id) }]);
+}
+const treeFor = computed(() => (view.value === 'issue' && issue.value ? at.value.get(issue.value.repository) : chosen.value));
+function branchFor(name: string) {
+  branchName.value = name;
+  asks.value = 'worktree';
+}
+function showRepo(r: HomeRepository) {
+  clear();
+  picked.value = r.path;
+  detail.value = narrow.matches;
+  kept = true;
+  location.hash = '#/';
+}
+let kept = false; // the way to the Library has a repository chosen
+async function read(rows: Pick<HomeNews, 'repository' | 'id' | 'events'>[]) {
   try {
     await markRead(rows.map((n) => ({ repository: n.repository, id: n.id, events: n.events })));
     await load(true);
@@ -307,8 +342,12 @@ const onHash = () => {
   if (location.hash.startsWith('#/code=')) return void start(); // pasted over this page's address
   const now = readAddress();
   view.value = now.view;
+  named.value = now.name;
+  issue.value = null;
+  missed.value = false;
   if (now.view === 'library' && toQuery(now.filter) !== toQuery(filter)) Object.assign(filter, now.filter);
-  detail.value = false;
+  detail.value = kept && detail.value;
+  kept = false;
   window.scrollTo({ top: 0 });
   void nextTick(() => head.value?.focus({ preventScroll: true }));
 };
@@ -323,9 +362,13 @@ const onKey = (e: KeyboardEvent) => {
   }
   if (!(e.key === '/' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) && !(e.key === 'k' && (e.ctrlKey || e.metaKey))) return;
   e.preventDefault();
-  if (view.value !== 'library') location.hash = '#/';
+  if (view.value !== 'library' && view.value !== 'issues') location.hash = '#/';
   detail.value = false;
-  void nextTick(() => window.setTimeout(() => (box.value?.focus(), box.value?.select())));
+  void nextTick(() => window.setTimeout(() => {
+    const at = document.querySelector<HTMLInputElement>('.lib-main .gb-search input');
+    at?.focus();
+    at?.select();
+  }));
 };
 onMounted(() => {
   window.addEventListener('hashchange', onHash);

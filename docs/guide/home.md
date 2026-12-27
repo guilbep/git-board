@@ -156,8 +156,9 @@ is started. To answer or change one, use "Open on" its forge.
 
 ## Search
 
-The box at the top searches every board under the folder, the last changed
-issue first. On a folder's page it searches that folder.
+**Issues** searches every board under the folder, the last changed issue
+first. "Search its issues", beside a repository, searches that one. The address
+of the page has the filter, so you can keep it.
 
 ```bash
 git board home search --folder ~/git "is:open assignee:@me"
@@ -171,9 +172,14 @@ folder. The end says which repositories were not searched.
 
 ## Reading an issue
 
-A search result, or a row of "New for you", opens the issue in home: its fields, text and comments, from the
-disk. Nothing can be changed there. A picture in a text is a link, so that
+A search result, or a title in Today, opens the issue in home: its fields, its
+text, what was changed and the comments, from the disk. Nothing can be changed
+there: "Open on its board" does that. A picture in a text is a link, so that
 reading asks no other host.
+
+The page has the issue's worktree, with its ways to open it. When there is
+none and the code is here, "New worktree for it" makes one, with a branch that
+has the issue's name ([the rule](configuration.md#branches) is the repository's own).
 
 ```bash
 git board home show --folder ~/git github.com/lab-a/project#12

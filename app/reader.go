@@ -198,6 +198,9 @@ func (r *Reader) Has(ctx context.Context, p issues.Place) bool {
 // Schema is what the board's settings say of its fields.
 func (r *Reader) Schema() *issues.Schema { return r.b.Issues.Schema }
 
+// BranchName is Board.BranchName.
+func (r *Reader) BranchName(is issues.Issue) string { return r.b.BranchName(is) }
+
 // Anonymous says that no one reads: the clone has no board.me, and no
 // login was given.
 func (r *Reader) Anonymous() bool { return r.me == issues.InboxMe{} }

@@ -39,6 +39,7 @@
     <section>
       <h3>Issues</h3>
       <p>{{ said }}</p>
+      <a v-if="repo.state === 'read' || repo.issues" class="gb-btn" data-size="small" :href="searchHref(`is:open ${within(repo.path)}`)"><LineIcon name="search" :size="16" />Search its issues</a>
     </section>
     <section v-if="trees.length">
       <h3>Worktrees</h3>
@@ -56,6 +57,7 @@ import OpenButton from './OpenButton.vue';
 import RepoTile from './RepoTile.vue';
 import TreeLine from './TreeLine.vue';
 import { kinds, tagsOf, type Kind } from './find';
+import { searchHref, within } from './address';
 import type { Choice, Way } from './opening';
 import { sentence } from './words';
 

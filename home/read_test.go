@@ -302,8 +302,8 @@ func TestReadChangesNothing(t *testing.T) {
 			if found, err := h.Search(ctx, SearchReq{Filter: "a in:title,body,comments", Wait: true}); err != nil || found.Total == 0 || len(found.Missing) > 0 {
 				t.Errorf("search: %d issues, %v, %v", found.Total, found.Missing, err)
 			}
-			if th, err := h.Issue(ctx, "app#"+string(b.Issues[0])); err != nil || th.Title == "" {
-				t.Errorf("an issue: %q, %v", th.Title, err)
+			if th, err := h.Issue(ctx, "app#"+string(b.Issues[0])); err != nil || th.Title == "" || th.Branch == "" {
+				t.Errorf("an issue: %q, branch %q, %v", th.Title, th.Branch, err)
 			}
 			// none of them: the cases beside this one have the same events
 			if err := h.MarkRead(ctx, []ReadItem{{Repository: "app", ID: string(b.Issues[0]), Events: []string{"none"}}}); err != nil {

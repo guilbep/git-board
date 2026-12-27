@@ -183,3 +183,7 @@ func (b *Board) CreateIssueBranch(ctx context.Context, id, name string) (IssueBr
 	out.Note = note
 	return out, err
 }
+
+// BranchName is the name that the board's settings give a first branch of an
+// issue.
+func (b *Board) BranchName(is issues.Issue) string { return branches.Name(b.Config.Branches, is) }
