@@ -267,6 +267,15 @@ One issue on a board, in a lane (`gb-lane`). Title first, then its number, its w
 <button class="gb-btn" data-tone="needs">Review</button></article></section></div>
 ```
 
+### Prose
+
+A text that a person wrote: a description, a comment. The server makes its HTML clean; nothing else goes in it.
+- One line above says who and when. No box around it.
+
+```html
+<div class="gb-prose"><p>The file is read for <strong>each</strong> building.</p><pre><code>make data</code></pre></div>
+```
+
 ### StepBar
 
 The seven steps of an issue: Intent, Risk, Plan, Tests, Code, Review, Verify. It says where the issue is and who must act.

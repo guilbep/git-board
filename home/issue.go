@@ -18,6 +18,8 @@ type Shown struct {
 	issues.Thread
 	// Read: its repository has no board, and home read it on its forge
 	Read bool `json:"read,omitempty"`
+	// Branch is the name that a branch for it gets, by its repository's rule
+	Branch string `json:"branch,omitempty"`
 	// Later says that its comments are not read yet
 	Later  string         `json:"later,omitempty"`
 	Schema *issues.Schema `json:"-"` // its board's fields
@@ -36,6 +38,9 @@ func (h *Home) Issue(ctx context.Context, name string) (Shown, error) {
 		err = h.with(ctx, r, now, func(ctx context.Context, b *app.Reader, k keptRows) error {
 			th, err := b.Show(ctx, name)
 			out = Shown{Repository: r.Path, Thread: th, Schema: b.Schema()}
+			if err == nil {
+				out.Branch = b.BranchName(th.Issue)
+			}
 			if k.rows.repo.Issues && err == nil {
 				out.fromForge(r)
 			}

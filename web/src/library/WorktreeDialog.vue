@@ -26,10 +26,10 @@ import { onMounted, ref } from 'vue';
 import { newWorktree, type HomeRepository, type HomeTree } from '@/api/home';
 import { useAct } from './act';
 
-const props = defineProps<{ repo: HomeRepository; name: string }>();
+const props = defineProps<{ repo: HomeRepository; name: string; branch?: string }>();
 const emit = defineEmits<{ close: []; done: [said: string] }>();
 const box = ref<HTMLDialogElement | null>(null);
-const branch = ref('');
+const branch = ref(props.branch ?? '');
 const tree = ref<HomeTree | null>(null);
 const { busy, error, act } = useAct();
 const { path } = props.repo;

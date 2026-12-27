@@ -261,6 +261,7 @@ export interface HomeIssue {
   author: Person;
   created_at: string;
   events: IssueEvent[] | null;
+  branch?: string; // the name that a branch for it gets
   read?: boolean; // its repository has no board: it was read on its forge
   later?: string; // its comments are not read yet
 }

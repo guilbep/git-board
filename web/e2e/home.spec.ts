@@ -198,26 +198,40 @@ test('home lists what waits, shows a folder alone, searches, and opens an issue 
   await page.getByRole('link', { name: 'All repositories' }).press('Enter');
   await expect(row).toBeVisible();
 
-  // a search, and an issue read here: its text is data
-  await page.getByRole('searchbox').fill('is:open scale');
-  await page.getByRole('searchbox').press('Enter');
-  await expect(page.getByText('Not searched')).toBeVisible();
+  // a search in the Library, and an issue read there: its text is data
+  await page.goto(library);
+  await page.getByRole('link', { name: 'Issues', exact: true }).press('Enter');
+  await expect(page.getByRole('heading', { level: 1, name: 'Issues' })).toBeFocused();
+  await expect(page.getByText('What you can write')).toBeVisible();
+  await page.keyboard.press('/');
+  await page.keyboard.type('scale');
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Open', exact: true }).press('Enter');
+  await expect(page).toHaveURL(`${library}#/issues/is%3Aopen%20scale`);
+  await expect(page.getByRole('searchbox')).toHaveValue('is:open scale');
+  await expect(page.getByRole('heading', { level: 2, name: 'Not searched' })).toBeVisible();
   await page.getByRole('link', { name: /Draw the scale/ }).press('Enter');
   await expect(page.getByRole('heading', { level: 1, name: 'Draw the scale' })).toBeFocused();
   await expect(page.getByText('In metres.')).toBeVisible();
-  await expect(page.locator('.gb-md img')).toHaveCount(0);
+  await expect(page.locator('.gb-prose img')).toHaveCount(0);
   await page.reload();
   await expect(page.getByText('In metres.')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
+  // work on it starts with a branch that has its name
+  await page.getByRole('button', { name: 'New worktree for it' }).press('Enter');
+  await expect(page.getByRole('dialog').getByRole('textbox', { name: 'Branch' })).toHaveValue(/draw-the-scale$/);
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).press('Enter');
+  const issue = page.url();
+
   // it is read now: nothing new on it
-  await page.getByRole('link', { name: 'All repositories' }).press('Enter');
+  await page.goto(home);
   await expect(row).toBeVisible();
   await expect(fresh).toHaveCount(0);
   await page.getByRole('button', { name: 'Mark all as read' }).press('Enter');
   await expect(news).toBeHidden();
-  await page.goBack();
-  await page.getByRole('button', { name: 'Open its board' }).press('Enter');
+  await page.goto(issue);
+  await page.getByRole('button', { name: 'Open on its board' }).press('Enter');
   await page.waitForURL(/#\/issues\/[0-9a-f]{40}/);
   await expect(page.getByRole('heading', { name: /Draw the scale/ })).toBeVisible();
   // the address by itself, elsewhere, says what to do; so does one used
@@ -265,15 +279,14 @@ test('home adds an organization after a yes, gets the code of one, and takes it 
   await code.press('Enter');
   await expect(code).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^atlas 1 open/ })).toBeVisible();
-  await page.getByRole('searchbox').fill('friday in:comments');
-  await page.getByRole('searchbox').press('Enter');
+  await page.goto(`${library}#/issues/${encodeURIComponent('friday in:comments')}`);
   await page.getByRole('link', { name: /Order the paper/ }).press('Enter');
   await expect(page.getByRole('heading', { level: 1, name: 'Order the paper' })).toBeFocused();
   await expect(page.getByText('By Friday.')).toBeVisible();
-  await expect(page.getByRole('link', { name: /^Open on / })).toHaveAttribute('href', `http://${place}/paper/issues/1`);
-  await expect(page.getByRole('button', { name: 'Open its board' })).toHaveCount(0);
+  await expect(page.getByRole('main').getByRole('link', { name: /^On / })).toHaveAttribute('href', `http://${place}/paper/issues/1`);
+  await expect(page.getByRole('button', { name: 'Open on its board' })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  await page.getByRole('link', { name: 'All repositories' }).press('Enter');
+  await page.goto(home);
   await orgs.getByRole('button', { name: `Remove ${place}` }).press('Enter');
   await expect(orgs.getByRole('group', { name: `Remove ${place}?` })).toContainText('This deletes 1 folder without code');
   await orgs.getByRole('button', { name: 'Remove it' }).press('Enter');

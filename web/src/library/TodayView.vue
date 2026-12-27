@@ -4,7 +4,7 @@
     <article v-for="w in yours" :key="w.repository + w.id" class="gb-row" data-needs>
       <RepoTile v-if="at.get(w.repository)" :repo="at.get(w.repository)!" />
       <div>
-        <strong class="gb-name">{{ w.title }}</strong>
+        <a class="gb-name" :href="issueHref(w)">{{ w.title }}</a>
         <span class="lib-block">{{ sentence(w.what) }}<template v-if="w.new">. New: {{ newsOf(w.new) }}</template></span>
         <span class="gb-mono lib-block">{{ w.address }}</span>
       </div>
@@ -25,16 +25,16 @@
   </section>
   <section v-if="anyone.length" class="lib-part">
     <h2 class="gb-h2">Waits for anyone</h2>
-    <div v-for="w in anyone.slice(0, most)" :key="w.repository + w.id" class="gb-line">
-      <div><strong>{{ w.title }}</strong><span class="gb-dim">{{ sentence(w.what) }}, since {{ ago(w.since) }}</span><span class="gb-mono gb-dim">{{ w.address }}</span></div>
+    <div v-for="w in anyone.slice(0, more)" :key="w.repository + w.id" class="gb-line">
+      <div><a :href="issueHref(w)"><strong>{{ w.title }}</strong></a><span class="gb-dim">{{ sentence(w.what) }}, since {{ ago(w.since) }}</span><span class="gb-mono gb-dim">{{ w.address }}</span></div>
       <button type="button" class="gb-btn" :aria-label="`Open ${w.title}`" :aria-busy="opening === w.repository + w.id" @click="$emit('issue', w.repository, w.id)">Open</button>
     </div>
-    <p v-if="anyone.length > most" class="gb-dim">And {{ anyone.length - most }} more, on <a href="/home/old/">the page before</a>.</p>
+    <button v-if="anyone.length > more" type="button" class="gb-btn lib-more" @click="more += most">Show {{ Math.min(most, anyone.length - more) }} more</button>
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import type { HomeCheckout, HomeNews, HomePrograms, HomeRepository, HomeRows } from '@/api/home';
 import LineIcon from '@/design/LineIcon.vue';
 import { ago } from '@/work';
@@ -47,6 +47,7 @@ import { newsOf, sentence } from './words';
 const props = defineProps<{ data: HomeRows; at: Map<string, HomeRepository>; opening: string; programs: HomePrograms | null }>();
 defineEmits<{ issue: [repository: string, id: string]; tree: [tree: HomeCheckout, way: Way]; read: [rows: HomeNews[]] }>();
 const most = 20;
+const more = ref(most); // of what waits for anyone
 const yours = computed(() => props.data.waits.filter((w) => w.yours));
 const anyone = computed(() => props.data.waits.filter((w) => !w.yours));
 const fresh = computed(() => [...props.data.news, ...(props.data.on_forges ?? [])].filter((n) => !n.waits));
