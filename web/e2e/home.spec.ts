@@ -116,6 +116,12 @@ test('home adds an organization after a yes, gets the code of one, and takes it 
   await expect(page.getByRole('button', { name: /^atlas 1 open/ })).toBeVisible();
   await expect(page.getByRole('button', { name: '1 more without a board, 1 more archived' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  // the forge's own list: a review, as a link there; read here once
+  const forges = page.getByRole('region', { name: /New for you on the forges/ });
+  await expect(forges.getByRole('link', { name: /^Fold it twice Asks for your review/ })).toHaveAttribute('href', `http://${place}/atlas/pull/7`);
+  await expect(forges.getByText('1 more on')).toHaveCount(1);
+  await forges.getByRole('button', { name: 'Mark as read: Fold it twice' }).press('Enter');
+  await expect(forges.getByRole('link', { name: /^Fold it twice/ })).toHaveCount(0);
   const code = page.getByRole('button', { name: `Get the code of ${place}/atlas` });
   await code.press('Enter');
   await expect(code).toHaveCount(0);

@@ -574,5 +574,6 @@ func (h *Home) Remove(ctx context.Context, place string, really bool, tell func(
 	}); err != nil {
 		return out, err
 	}
+	h.dropLists(had[i].at().Host)
 	return out, os.Remove(h.listFile(had[i]))
 }

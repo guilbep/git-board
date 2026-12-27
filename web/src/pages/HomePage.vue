@@ -81,6 +81,7 @@
             </ul>
             <button v-if="news.length > shown('news', news).length" type="button" class="gb-linkbtn home-more" @click="showAll('news', $event)">Show {{ news.length - shown('news', news).length }} more</button>
           </section>
+          <HomeForgeNews v-if="w.key === 'news'" :rows="onForges" :lists="lists" :says="saysOf" @read="read" />
         </template>
 
         <section v-if="work.length" aria-labelledby="home-work">
@@ -148,6 +149,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import '@/theme'; // keeps <html data-theme> in step with the computer's
 import GbIcon from '@/components/GbIcon.vue';
+import HomeForgeNews from '@/components/HomeForgeNews.vue';
 import HomeIssue from '@/components/HomeIssue.vue';
 import HomeOrganizations from '@/components/HomeOrganizations.vue';
 import HomeSearch from '@/components/HomeSearch.vue';
@@ -191,6 +193,8 @@ const here = (path: string) => !folder.value || path === folder.value || path.st
 const repos = computed(() => (data.value?.repositories ?? []).filter((r) => here(r.path)));
 const waits = computed(() => (data.value?.waits ?? []).filter((r) => here(r.repository)));
 const news = computed(() => (data.value?.news ?? []).filter((n) => !n.waits && here(n.repository))); // the others are in the rows of what waits
+const onForges = computed(() => (data.value?.on_forges ?? []).filter((n) => !n.waits && here(n.repository)));
+const lists = computed(() => (folder.value ? [] : (data.value?.forge_lists ?? []).filter((l) => l.problem || l.others || l.cut)));
 const work = computed(() => (data.value?.work ?? []).filter((r) => here(r.repository)));
 const organizations = computed(() => (data.value?.organizations ?? []).filter((o) => here(o.place) || folder.value.startsWith(`${o.place}/`)));
 const left = computed(() => repos.value.filter((r) => r.state === 'reading').length);
@@ -286,7 +290,7 @@ async function read(rows: Pick<HomeNews, 'repository' | 'id' | 'events'>[]) {
   try {
     await markRead(rows.map((n) => ({ repository: n.repository, id: n.id, events: n.events })));
     const gone = (n?: HomeNews) => rows.some((x) => x.id === n?.id);
-    if (data.value) data.value = { ...data.value, news: data.value.news.filter((n) => !gone(n)), waits: data.value.waits.map((w) => (gone(w.new) ? { ...w, new: undefined } : w)) };
+    if (data.value) data.value = { ...data.value, news: data.value.news.filter((n) => !gone(n)), on_forges: (data.value.on_forges ?? []).filter((n) => !gone(n)), waits: data.value.waits.map((w) => (gone(w.new) ? { ...w, new: undefined } : w)) };
     await load(true);
   } catch (e) {
     failed(e);
@@ -454,6 +458,7 @@ button.home-repo:focus-visible { outline: var(--focus-w) solid var(--primary-hov
 .home-ask ul { max-height: 16rem; overflow: auto; margin: var(--space-2) 0 0; padding-left: 1.25rem; font-size: .875rem; }
 .home-ask summary { cursor: pointer; font-size: .875rem; }
 .home-auto { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-3); font-size: .875rem; }
+.home-list { margin: var(--space-2) 0 0; overflow-wrap: anywhere; }
 .home-empty { padding: var(--space-4) 0; overflow-wrap: anywhere; }
 @media (max-width: 47.99rem) {
   .home-header { flex-wrap: wrap; height: auto; padding: var(--space-3) 1rem; row-gap: var(--space-3); }

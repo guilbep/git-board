@@ -124,12 +124,14 @@ func (h *Home) refresh(ctx context.Context, l *listed, tell func(done, total int
 	return out
 }
 
-func (h *Home) refreshOne(ctx context.Context, l *listed, out *Refreshed, tell func(done, total int)) error {
+func (h *Home) refreshOne(ctx context.Context, l *listed, out *Refreshed, tell func(done, total int)) (err error) {
+	asked := ctx
 	ctx, org, end, err := h.open(ctx, l.Organization)
 	if err != nil {
 		return err
 	}
 	defer end()
+	defer func() { h.askList(asked, org, l.Kind, err) }() // after the boards, whatever came of them
 	l.Login = org.Login
 	repos, err := org.Repositories(ctx)
 	if err != nil {

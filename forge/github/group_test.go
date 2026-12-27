@@ -87,3 +87,73 @@ func TestOwnerRepositories(t *testing.T) {
 }
 
 var errAny = errors.New("any")
+
+// The notifications are read once, unchanged ones at no cost, and only what
+// is a person's; a login that may not have them is told from a wrong one.
+func TestOwnerNotices(t *testing.T) {
+	t.Parallel()
+	away := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { t.Errorf("asked after a redirect: %v", r.Header) }))
+	defer away.Close()
+	item := func(kind, reason, url string) string {
+		return fmt.Sprintf(`{"id":"1","reason":%q,"updated_at":"2026-01-02T03:04:05Z","subject":{"title":"A","url":%q,"type":%q},"repository":{"full_name":"lab/a"}}`, reason, url, kind)
+	}
+	fails := func(code int, body string) http.HandlerFunc {
+		return func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(code); fmt.Fprint(w, body) }
+	}
+	for _, c := range []struct {
+		name   string
+		answer http.HandlerFunc
+		want   string
+		asks   int
+		err    error
+	}{
+		{"what is theirs", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Last-Modified", "then")
+			w.Header().Set("X-Poll-Interval", "90")
+			fmt.Fprint(w, "["+strings.Join([]string{item("PullRequest", "review_requested", away.URL+"/x/12"), item("Issue", "mention", "https://h/issues/3"), item("Issue", "subscribed", "https://h/issues/4"),
+				item("Release", "author", "https://h/releases/5"), item("PullRequest", "new_reason", "https://h/pulls/latest"), item("PullRequest", "new_reason", "https://h/pulls/6")}, ",")+"]")
+		}, "true 12 asks for your review, false 3 mentioned you, true 6 something new, | then 1m30s false false", 1, nil},
+		{"unchanged", func(w http.ResponseWriter, r *http.Request) {
+			if r.Header.Get("If-Modified-Since") != "before" {
+				t.Errorf("asked %v", r.Header)
+			}
+			w.WriteHeader(304)
+		}, "| before 1m0s true false", 1, nil},
+		{"always one more page", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Link", `<`+away.URL+`>; rel="next"`)
+			fmt.Fprint(w, "["+item("Issue", "subscribed", "1")+"]")
+		}, "|  1m0s false true", forge.MaxNotices, nil},
+		{"another kind of token", fails(403, `{"message":"Resource not accessible by personal access token"}`), "", 1, forge.ErrNoList},
+		{"a wrong token", fails(401, `{}`), "", 1, errUnauthorized},
+		{"a redirect", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, away.URL, http.StatusFound) }, "", 1, forge.ErrMoved},
+		{"broken: not asked again", fails(502, ``), "", 1, errAny},
+		{"half an answer", fails(200, `[{"id":`), "", 1, errAny},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			asks := 0
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if asks++; r.Method != "GET" || r.URL.Path != "/notifications" || r.Header.Get("Authorization") != "Bearer tok" {
+					t.Errorf("%s %s with %q", r.Method, r.URL, r.Header.Get("Authorization"))
+				}
+				c.answer(w, r)
+			}))
+			defer srv.Close()
+			o, err := NewOwner(t.Context(), Options{Project: "lab", API: srv.URL, Token: func(context.Context, forge.Account) (string, error) { return "tok", nil }})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := o.Notices(t.Context(), "before")
+			if asks != c.asks || (err == nil) != (c.err == nil) || c.err != errAny && !errors.Is(err, c.err) || errors.Is(err, forge.ErrNoList) != (c.err == forge.ErrNoList) {
+				t.Errorf("%d requests, %v; want %d, %v", asks, err, c.asks, c.err)
+			}
+			said := ""
+			for _, n := range got.Items {
+				said += fmt.Sprintf("%v %d %s, ", n.Pull, n.Number, n.What)
+			}
+			if said += fmt.Sprintf("| %s %v %v %v", got.Since, got.Wait, got.Same, got.Cut); err == nil && said != c.want {
+				t.Errorf("%s\nwant %s", said, c.want)
+			}
+		})
+	}
+}
