@@ -116,6 +116,54 @@ is the issue's `git-board:<owner>/<number>:<field>` metadata.
 | Keep the board in Markdown, from git | Copy, then Keep the board here: every issue, person and record, ids kept | the board in git, untouched | `TestDatastoreCopy`, `TestDatastoreChoose` |
 | Keep the board in git again, from Markdown | Choosing Git in Settings › Datastore, which copies first, or `git board datastore copy --from markdown:issues --to git`, then the key is unset, and the clone reads git. Every issue, comment, person and record comes back, ids kept. Each operation keeps its author, time and order. A number handed out in the folder comes back. git keeps its commits, and what was written in the folder gets new ones. A hand edit in a file that no write has read in yet is not copied | the Markdown folder, untouched | `TestDatastoreChoose`, `TestCopyBackFromMarkdown` |
 
+## What home writes
+
+`git board home` shows many repositories, and is no place for a board. Its
+rules are in [ADR 0026](../adr/0026-home-reads-and-changes-nothing-of-yours.md).
+It writes in three places on this computer, and in none on a forge.
+
+**1. Your settings folder**, `~/.config/git-board/`, or
+`$XDG_CONFIG_HOME/git-board/`. These two files are yours: nothing else has
+what is in them. Only your account can read them.
+
+| File | What it holds | If you delete it |
+|---|---|---|
+| `home.toml` | the organizations that you added, each with its folder and its kind of forge. No login | home forgets the organizations. Their folders stay, and count as your own clones |
+| `seen.jsonl` | what you read in home | what is new of the last 14 days shows again, and what the forges' lists still have |
+
+**2. Its cache**, `git-board/home/` in your user cache folder
+(`~/.cache` on Linux, `~/Library/Caches` on macOS), for your account only.
+You can delete it when no home runs.
+
+| In the cache | What it holds | If you delete it |
+|---|---|---|
+| a folder for each repository, named by 64 letters and digits | what home computed of its board, the texts of its issues too. For a clone of yours in an organization, also `copy.git`, the forge's board joined with yours, and `for`, which repository on the forge the clone is of | it is read again. It goes by itself when home has not seen the repository for 30 days |
+| `organizations/` | what each forge said last, and which folders home made | the next refresh asks again. **The folders that home made then count as yours:** home writes in them no more, and `home rm` leaves them |
+| `lists/` | your unread notifications or to-dos of each host | the next refresh asks again |
+| `servers/` | where a running home answers, and its secret | a running home is not found: a second one starts beside it |
+
+**3. The folders that it made**, `<folder>/<host>/<path>`, while they are all
+home's. In each, home writes in the `.git` alone: its `config` with the
+`origin`, the board's refs (`refs/board/` and `refs/board-remotes/origin/`), and
+`board/home-settings.toml`, which is the project's `.git-board.toml`. If you
+delete such a folder, the next refresh makes it again. A change of its board
+that you did not send is lost with it.
+
+In the browser, the page keeps its key and the switch of the 15 minutes.
+
+| You do | What goes | What stays | Proved by |
+|---|---|---|---|
+| Look, search, read | nothing | every clone as it was | `TestReadChangesNothing`, `TestNews` |
+| Refresh | in home's folders and copies: what the forge does not have any more, when all was sent | your clones; what was not sent | `TestRefresh` |
+| Refresh, after a name was given to another repository | nothing | each folder has the board of its own repository; a clone that can be of either gets nothing | `TestReusedNames` |
+| Get the code | home's `home-settings.toml`, as the file comes with the code | the folder with its board: it is yours from then on | `TestRefresh` |
+| `home rm` an organization | its line in `home.toml`, its list, the copies beside your clones, and home's folders with nothing of yours. The host's list too, when no organization of that host is left | your clones; each folder with code, a file, a changed setting, another ref, a log, or a change that was not sent; what you have read | `TestAddOrganization`, `TestForgeLists` |
+
+When home can't look at a folder, `home rm` keeps the organization in the
+list, so that you can run it again. What home computed of your clones stays in
+the cache, as they are still in the folder. A board that home opened writes as any
+board does, in its repository's `.git`: that is the board, not home.
+
 ## The use cases
 
 | You want | The config | What happens |

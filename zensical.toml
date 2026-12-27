@@ -57,6 +57,7 @@ nav = [
     { "ADR 0006: one binary, built in layers" = "adr/0006-go-git-reads-git-binary-moves-refs.md" },
     { "ADR 0014: tests on real repositories, few licences" = "adr/0014-hermetic-tests-on-real-repositories.md" },
     { "ADR 0001: proof in git notes, and the opt-in cycle" = "adr/0001-check-results-are-signed-git-notes.md" },
+    { "ADR 0026: home reads many repositories, and changes none of yours" = "adr/0026-home-reads-and-changes-nothing-of-yours.md" },
   ] },
   { "Rewrite" = [
     { "v2: the design of a rewrite" = "rewrite/design.md" },

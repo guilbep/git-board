@@ -62,6 +62,11 @@ board stays. Vue runs on plain Vite, without Quasar.
 When others than the team can read the board, a finding is kept in a file
 of the clone, not in the board. A person reads it, then publishes it.
 
+[ADR 0026: Home reads many repositories, and changes none of yours](0026-home-reads-and-changes-nothing-of-yours.md).
+The page over all your repositories writes in its cache, its settings and the
+folders that it made. It asks a forge only for the organizations that you
+added, and only to read.
+
 Merged and kept as stubs: 0005, 0012, 0020 and 0021 into 0006, 0007 into
 0004 and 0008, 0009, 0015 and 0016 into 0002, 0013 into 0010, 0017 into
 0014, 0018 into 0003 and 0001, 0019 into 0004, 0022 into 0008.
