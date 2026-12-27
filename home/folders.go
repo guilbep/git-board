@@ -5,12 +5,14 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -250,6 +252,29 @@ func (r *listedRepo) wrote(config string) bool {
 	return mark == r.Config || mark == r.Coming
 }
 
+// leftLock says that a config.lock is home's, which was stopped before the
+// rename that ends a write.
+func (r *listedRepo) leftLock(root *os.Root, git string) bool {
+	data := plainFile(root, path.Join(git, "config.lock"))
+	return r.Coming != "" && data != nil && configMark(string(data)) == r.Coming
+}
+
+// plainFile reads a file, nil when it is a link, a folder or not there.
+func plainFile(root *os.Root, at string) []byte {
+	st, err := root.Lstat(at)
+	if err != nil || !st.Mode().IsRegular() {
+		return nil
+	}
+	data, err := root.ReadFile(at)
+	if err != nil {
+		return nil
+	}
+	return append([]byte{}, data...)
+}
+
+// refsList is what git update-server-info writes in info/refs.
+var refsList = regexp.MustCompile(`\A([0-9a-f]{40,64}\t\S+\n)*\z`)
+
 const hasCode = "it has code"
 
 // boardRef says what of a ref's name home knows: its board, and what came of
@@ -307,8 +332,16 @@ func plain(root *os.Root, at string, r *listedRepo) (string, error) {
 		switch name {
 		case "HEAD", "config", "objects", "refs", "packed-refs", "FETCH_HEAD", "board", "git-board":
 		case "info": // git gc's list of the refs, and nothing of a person's
-			if in, err := list(path.Join(git, "info")); err != nil || len(in) > 1 || len(in) == 1 && in[0] != "refs" {
+			in, err := list(path.Join(git, "info"))
+			if err != nil || len(in) > 1 || len(in) == 1 && in[0] != "refs" {
 				return "its git directory has info", err
+			}
+			if len(in) == 1 && !refsList.Match(plainFile(root, path.Join(git, "info/refs"))) {
+				return "its git directory has info/refs", nil
+			}
+		case "config.lock": // home was stopped before it gave it its name
+			if !r.leftLock(root, git) {
+				return "its git directory has " + name, nil
 			}
 		default: // an index, logs, worktrees, a merge on its way
 			return "its git directory has " + name, nil
@@ -375,6 +408,16 @@ func (h *Home) mine(ctx context.Context, root *os.Root, at string, r *listedRepo
 	git := path.Join(at, ".git")
 	if h.isOpen(root, at) {
 		return "its board is open", nil
+	}
+	server := path.Join(git, "git-board", "server.json")
+	if _, err := root.Lstat(server); err == nil {
+		var of struct {
+			URL string `json:"url"`
+			PID int    `json:"pid"`
+		}
+		if json.Unmarshal(plainFile(root, server), &of) != nil || of.URL == "" || of.PID <= 0 {
+			return "its .git/git-board has a server.json that is no server's", nil
+		}
 	}
 	known := func(dir string, names ...string) (string, error) {
 		in, err := fs.ReadDir(root.FS(), path.Join(git, dir))
@@ -549,6 +592,11 @@ func (h *Home) moves(l *listed) error {
 				return err
 			}
 			continue
+		}
+		if git := path.Join(r.Made, ".git"); r.leftLock(root, git) {
+			if err := root.Remove(path.Join(git, "config.lock")); err != nil {
+				return err
+			}
 		}
 		url := originURL(l, r)
 		if _, ok := issues.NewPlace(l.at().Host, r.Path); !ok || r.Gone && n.others(l.path(r), l.key(r)) {
