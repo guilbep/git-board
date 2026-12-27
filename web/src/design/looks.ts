@@ -117,17 +117,22 @@ watch([look, theirs], () => {
 night.addEventListener('change', apply);
 apply();
 
+// tell takes what the server has
+export function tell(l: Looks) {
+  if (!l.here) return;
+  theirs.value = l;
+  if (l.look) look.value = has(l.look === 'computer' ? '' : l.look);
+}
+
 // share keeps the look with the server, and follows it: a change in another
-// page, in the file or of the desktop shows when this page is looked at.
-export function share(get: () => Promise<Looks>, put: (look: string) => Promise<Looks>) {
+// page, in the file or of the desktop shows when this page is looked at. now: ask at once, for a page that is not told.
+export function share(get: () => Promise<Looks>, put: (look: string) => Promise<Looks>, now = true) {
   let turn = 0;
   const take = async (what: () => Promise<Looks>) => {
     const mine = ++turn;
     try {
       const l = await what();
-      if (mine !== turn || !l.here) return;
-      theirs.value = l;
-      if (l.look) look.value = has(l.look === 'computer' ? '' : l.look);
+      if (mine === turn) tell(l);
     } catch {
       // the look of this browser stays
     }
@@ -139,5 +144,5 @@ export function share(get: () => Promise<Looks>, put: (look: string) => Promise<
   const again = () => !document.hidden && void take(get);
   window.addEventListener('focus', again);
   document.addEventListener('visibilitychange', again);
-  void take(get);
+  if (now) void take(get);
 }

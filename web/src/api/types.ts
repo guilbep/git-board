@@ -1,5 +1,6 @@
 // The nouns of v2's API (docs/rewrite/api.md), as the CLI's --json prints
 // them. Types only: node's tests import them freely.
+import type { Looks } from '../design/looks.ts';
 
 // A page of a list: GET /api/issues. next is absent on the last page.
 export interface Page<T> {
@@ -184,6 +185,7 @@ export type AvatarsMode = 'forge' | 'gravatar' | 'none';
 export interface MeResponse {
   me: Person | null;
   avatars: AvatarsMode;
+  looks?: Looks; // for who is at the server's computer
 }
 
 export interface BoardInfo {

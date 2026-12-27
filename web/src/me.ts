@@ -3,6 +3,7 @@
 // it is kept, the experimental features on.
 import { computed, ref } from 'vue';
 import { getBoard, getMe, getPeople, type BoardInfo, type BoardState, type MeResponse, type Person } from '@/api';
+import { tell } from '@/design/looks';
 import { featureOn } from '@/experimental';
 
 export const me = ref<MeResponse | null>(null);
@@ -22,6 +23,7 @@ export const cycleOn = computed(() => featureOn(board.value?.experimental, 'cycl
 export async function loadMe(): Promise<void> {
   const [m, b, p] = await Promise.allSettled([getMe(), getBoard(), getPeople()]);
   me.value = m.status === 'fulfilled' ? m.value : null;
+  if (me.value?.looks) tell(me.value.looks);
   if (b.status === 'fulfilled') board.value = b.value;
   if (p.status === 'fulfilled') people.value = p.value;
   meLoaded.value = true;
