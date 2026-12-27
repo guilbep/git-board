@@ -207,6 +207,7 @@ test('home lists what waits, shows a folder alone, searches, and opens an issue 
   await page.keyboard.press('/');
   await page.keyboard.type('scale');
   await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused(); // the search moves it there: a key before that is lost
   await page.getByRole('button', { name: 'Open', exact: true }).press('Enter');
   await expect(page).toHaveURL(`${library}#/issues/is%3Aopen%20scale`);
   await expect(page.getByRole('searchbox')).toHaveValue('is:open scale');
