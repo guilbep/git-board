@@ -327,6 +327,31 @@ type state struct {
 	moved   bool           // another's records came in while the run was on
 	unsaid  bool           // the next write has to mark that (refresh saw it first)
 	told    func(version string)
+
+	hold   bool        // records wait, to be written for many issues at once (Options.Batch)
+	held   []kernel.Op // those that wait: the state has them already
+	heldOf int         // how many writes they are of
+	after  []func()    // what waits for them
+}
+
+// batch is how many writes are held at most.
+const batch = 100
+
+// flush writes the records that wait.
+func (st *state) flush(ctx context.Context, b *kernel.Board, key string) error {
+	ops, after := st.held, st.after
+	st.held, st.after, st.heldOf = nil, nil, 0
+	hold := st.hold
+	st.hold = false
+	err := st.write(ctx, b, key, ops)
+	st.hold = hold
+	if err != nil {
+		return err
+	}
+	for _, f := range after {
+		f()
+	}
+	return nil
 }
 
 // wasSeen is one last seen value a field had, and when it was recorded.
@@ -394,6 +419,19 @@ func (st *state) write(ctx context.Context, b *kernel.Board, key string, ops []k
 		if op.Author == "" {
 			return fmt.Errorf("syncer: operation %d has no author", i)
 		}
+	}
+	if st.hold {
+		for _, op := range ops {
+			if err := st.Apply(kernel.Entry{Op: op}); err != nil {
+				return err
+			}
+		}
+		st.held = append(st.held, ops...)
+		st.writes++
+		if st.heldOf++; st.heldOf < batch {
+			return nil
+		}
+		return st.flush(ctx, b, key)
 	}
 	id := bsync.StateID(key)
 	e, err := writeOps(ctx, b, id, st.exists, func(cur kernel.Entity[bsync.State]) []kernel.Op {

@@ -107,6 +107,7 @@ func PullComments(ctx context.Context, b *kernel.Board, s Source, by map[string]
 		numbers = append(numbers, n)
 	}
 	slices.SortFunc(numbers, strings.Compare)
+	p.st.hold = true
 	for _, n := range numbers {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -121,5 +122,5 @@ func PullComments(ctx context.Context, b *kernel.Board, s Source, by map[string]
 			return err
 		}
 	}
-	return nil
+	return p.st.flush(ctx, b, p.key)
 }

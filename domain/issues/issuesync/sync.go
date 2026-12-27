@@ -26,6 +26,10 @@ type Options struct {
 	// isn't here is pulled as new, as anyone's text is, since that id has
 	// nowhere to arrive from.
 	ForgeOnly bool
+	// Batch writes the records of many issues at once, in a pull. One that is
+	// cut finds what it wrote by its origin, as one cut between an issue and
+	// its records does.
+	Batch bool
 	// AdoptBefore is a Unix time, 0 for none: a forge issue or comment
 	// created before it whose marker, from sync's accounts, names an id that
 	// isn't here is pulled as new, as ForgeOnly does. It is the board's reset
@@ -728,6 +732,8 @@ func (r *run) pullFrom(p *project) error {
 	}
 	read := r.readAhead(p, skip)
 	defer read.stop()
+	p.st.hold = r.opt.Batch
+	defer func() { p.st.hold = false }()
 	for i, fi := range p.list {
 		if err := r.ctx.Err(); err != nil {
 			return err
@@ -758,6 +764,9 @@ func (r *run) pullFrom(p *project) error {
 		if err := r.pullReached(p, fi, r.opt.Issue != ""); err != nil {
 			return err
 		}
+	}
+	if err := p.st.flush(r.ctx, r.s, p.key); err != nil {
+		return err
 	}
 	if r.opt.Issue == "" {
 		r.j.Finished(p.key) // walked to its end: not cut, though some issues weren't reached
@@ -869,7 +878,13 @@ func (r *run) pullReached(p *project, fi forge.Issue, final bool) error {
 		return err
 	}
 	if reached && r.opt.Issue == "" && len(p.older[p.st.links[fi.ID]]) == 0 {
-		r.j.Reached(p.key, fi.ID, r.now, !wrote && p.st.writes == writes)
+		same := !wrote && p.st.writes == writes
+		note := func() { r.j.Reached(p.key, fi.ID, r.now, same) }
+		if len(p.st.held) > 0 { // not before the records are
+			p.st.after = append(p.st.after, note)
+		} else {
+			note()
+		}
 	}
 	return nil
 }

@@ -608,10 +608,12 @@ func TestIssuesOfManyRepositories(t *testing.T) {
 			t.Errorf("%d and %d comments", n, m)
 		}
 		h.pages = mostPages
-		f.put("1", 7, func(x *labIssue) { x.updated, x.body, x.comments = now, "For @ana", []labComment{{900, "To ana", now}} })
+		f.put("1", 151, func(x *labIssue) {
+			x.updated, x.comments = now, []labComment{{900, "From before it moved here", now - 90000}}
+		})
 		f.put("1", 8, func(x *labIssue) { x.updated, x.comments = now, []labComment{{901, "To all", now}} })
 		f.answer(func(w http.ResponseWriter, r *http.Request) bool {
-			if strings.HasSuffix(r.URL.Path, "/7/comments") {
+			if strings.HasSuffix(r.URL.Path, "/151/comments") {
 				w.WriteHeader(404)
 				return true
 			}

@@ -282,6 +282,13 @@ func (r *run) reconcile(p *project, id string, fi forge.Issue, pull, push bool) 
 	if err := p.st.write(r.ctx, r.s, p.key, pl.sops); err != nil {
 		return false, false, len(pl.ops), err
 	}
+	// a comment that came is found by its origin. Of a value that changed,
+	// only the record says that it came from there
+	if p.st.hold && slices.ContainsFunc(pl.ops, func(op kernel.Op) bool { return op.Kind != "comment" }) {
+		if err := p.st.flush(r.ctx, r.s, p.key); err != nil {
+			return false, false, len(pl.ops), err
+		}
+	}
 	r.report.Waiting += pl.waits
 	x := &pushing{p: p, is: is, fi: fi}
 	for _, send := range pl.pushes() {
