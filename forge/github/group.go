@@ -73,6 +73,7 @@ func (o *Owner) list(ctx context.Context, at string) ([]forge.Repository, error)
 			About    string   `json:"description"`
 			Language string   `json:"language"`
 			Topics   []string `json:"topics"`
+			Size     int64    `json:"size"` // in KB
 		}
 		h, err := o.f.ask(ctx, http.MethodGet, fmt.Sprintf("%s%s&sort=full_name&direction=asc&per_page=%d&page=%d", o.f.s.api, at, perPage, page), nil, &got)
 		if err != nil {
@@ -82,7 +83,7 @@ func (o *Owner) list(ctx context.Context, at string) ([]forge.Repository, error)
 			if !seen[r.ID] {
 				seen[r.ID] = true
 				out = append(out, forge.Repository{ID: strconv.FormatInt(r.ID, 10), Path: r.FullName, Branch: r.Branch, Pushed: r.Pushed, Archived: r.Archived, Fork: r.Fork, NoIssues: r.Issues != nil && !*r.Issues,
-					About: r.About, Topics: r.Topics, Language: r.Language})
+					About: r.About, Topics: r.Topics, Language: r.Language, Size: r.Size * 1024})
 			}
 		}
 		if page == forge.MaxPages {

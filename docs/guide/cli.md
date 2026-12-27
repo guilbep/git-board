@@ -727,7 +727,8 @@ git board home show --folder ~/git github.com/lab-a/project#12
 your own account: it says what it will do, and asks (`--yes` does not).
 `home refresh` fetches what is new there, and exits 0 when a forge does not answer: a
 line on stderr says how old the state is. `home get <host/path>` fetches the
-code of one repository and prints its folder. `home rm` takes an organization out:
+code of one repository and prints its folder; with an organization's name, it
+says how much all of its code is, and gets it when you say yes. `home rm` takes an organization out:
 
 ```
 git board home add --folder ~/git github.com/lab-a

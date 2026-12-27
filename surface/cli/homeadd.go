@@ -270,22 +270,36 @@ says why and how old the state is that you see. The exit code is then 0.`,
 }
 
 func newHomeGet() *cobra.Command {
+	var yes bool
 	var open func() (*home.Home, error)
 	cmd := &cobra.Command{
 		Use:   "get <host/path>",
-		Short: "Get the code of a repository that home lists",
+		Short: "Get the code of a repository that home lists, or of a whole organization",
 		Long: `Fetches the code of a repository of an organization that you added, in the
 folder that home made for it, and checks out its default branch. It prints
 the folder. From then on the folder is yours, as after a git clone: home
-writes there no more. An archived repository gets its folder now.`,
-		Example: `  cd "$(git board home get --folder ~/git github.com/lab-a/project)"`,
-		Args:    cobra.ExactArgs(1),
+writes there no more. An archived repository gets its folder now.
+
+With the name of an organization it says how many repositories have no code
+here and how much that is, and gets them all when you say yes. The archived
+ones stay out.`,
+		Example: `  cd "$(git board home get --folder ~/git github.com/lab-a/project)"
+  git board home get --folder ~/git github.com/lab-a --yes`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			h, err := open()
 			if err != nil {
 				return err
 			}
-			ctx, _, end := homeWork(cmd)
+			ctx, tell, end := homeWork(cmd)
+			if w, err := h.Wants(ctx, args[0]); err == nil {
+				if fmt.Fprintln(cmd.ErrOrStderr(), w.Says()); w.Repositories > 0 {
+					if err = confirm(cmd, yes, "Get it all?"); err == nil {
+						err = h.GetAll(ctx, w.Place, func(done, total int) { tell("repositories got", done, total) })
+					}
+				}
+				return end(err)
+			}
 			dir, err := h.Get(ctx, args[0])
 			if err = end(err); err != nil {
 				return err
@@ -295,5 +309,6 @@ writes there no more. An archived repository gets its folder now.`,
 		},
 	}
 	open = homeFolder(cmd)
+	cmd.Flags().BoolVar(&yes, "yes", false, "don't ask, for an organization")
 	return cmd
 }

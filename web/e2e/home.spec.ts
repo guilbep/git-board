@@ -247,38 +247,52 @@ test('home lists what waits, shows a folder alone, searches, and opens an issue 
   expect(thrown).toEqual([]);
 });
 
-test('home adds an organization after a yes, gets the code of one, and takes it out', async ({ page }) => {
+test('the library adds an organization after a yes, gets the code of one and of all, and takes it out', async ({ page }) => {
   const thrown = errors(page);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(openOld());
-  const orgs = page.getByRole('region', { name: 'Organizations' });
-  await orgs.getByRole('button', { name: 'Add an organization' }).press('Enter');
-  await expect(orgs.getByRole('textbox')).toBeFocused();
+  await page.goto(open());
+  await page.getByRole('link', { name: /^Organizations/ }).press('Enter');
+  await expect(page.getByText('No organization yet.')).toBeVisible();
+  await page.getByRole('button', { name: 'Add an organization' }).press('Enter');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('textbox')).toBeFocused();
   const place = `127.0.0.1:${Number(process.env.E2E_PORT ?? '18421') + 12}/lab`;
   await page.keyboard.type(place);
-  await orgs.getByRole('combobox').selectOption('GitHub');
-  await orgs.getByRole('button', { name: 'Look at it' }).press('Enter');
-  const question = orgs.getByRole('group', { name: `Add ${place}?` });
+  await dialog.getByRole('combobox').selectOption('GitHub');
+  await dialog.getByRole('button', { name: 'Look at it' }).press('Enter');
+  const question = page.getByRole('group', { name: `Add ${place}?` });
   await expect(question).toBeFocused();
   await expect(question).toContainText('3 repositories: 1 with a board, 1 archived. This makes 2 folders in ');
-  await expect(page.getByRole('button', { name: /^atlas/ })).toHaveCount(0);
   await question.getByRole('button', { name: 'Add it' }).press('Enter');
-  await expect(orgs.getByText('3 repositories · 1 with a board · 1 archived')).toBeVisible();
-  await expect(page.getByRole('button', { name: /^atlas 1 open/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: '1 more archived' })).toBeVisible();
-  // one without a board has its forge's issues, read here
-  await expect(page.getByRole('button', { name: /^paper 1 open · No board on its forge/ })).toBeVisible();
+  await expect(page.getByText('3 repositories, 1 with a board, 1 archived')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   // the forge's own list: a review, as a link there; read here once
-  const forges = page.getByRole('region', { name: /New for you on the forges/ });
-  await expect(forges.getByRole('link', { name: /^Fold it twice Asks for your review/ })).toHaveAttribute('href', `http://${place}/atlas/pull/7`);
-  await expect(forges.getByText('1 more on')).toHaveCount(1);
-  await forges.getByRole('button', { name: 'Mark as read: Fold it twice' }).press('Enter');
-  await expect(forges.getByRole('link', { name: /^Fold it twice/ })).toHaveCount(0);
+  await page.getByRole('link', { name: /^Today/ }).press('Enter');
+  const review = page.getByRole('link', { name: 'Fold it twice' });
+  await expect(review).toHaveAttribute('href', `http://${place}/atlas/pull/7`);
+  await expect(page.getByRole('link', { name: /^1 more on/ })).toHaveCount(1);
+  await page.getByRole('button', { name: 'Mark as read: Fold it twice' }).press('Enter');
+  await expect(review).toHaveCount(0);
+  // the code of one, then of all: what that is, first
+  await page.getByRole('link', { name: /^Organizations/ }).press('Enter');
+  await page.getByRole('button', { name: 'See its repositories' }).press('Enter');
+  await expect(page.getByText(/^3 of \d+ repositories/)).toBeVisible();
   const code = page.getByRole('button', { name: `Get the code of ${place}/atlas` });
   await code.press('Enter');
   await expect(code).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /^atlas 1 open/ })).toBeVisible();
+  const asked: object[] = [];
+  await page.route('**/api/home/get', (r) => {
+    const body = r.request().postDataJSON();
+    asked.push(body);
+    return r.fulfill({ json: body.go ? {} : { place, repositories: 1, size: 3 << 20, unsaid: 0, archived: 1, says: 'This gets the code of 1 repository. That is about 3 MB to fetch.' } });
+  });
+  await page.getByRole('link', { name: /^Organizations/ }).press('Enter');
+  await page.getByRole('button', { name: `Get all the code of ${place}` }).press('Enter');
+  await expect(dialog).toContainText('about 3 MB');
+  await dialog.getByRole('button', { name: 'Get all the code' }).press('Enter');
+  await expect(dialog).toHaveCount(0);
+  expect(asked).toEqual([false, true].map((go) => ({ address: place, go })));
+  // one without a board has its forge's issues, read here
   await page.goto(`${library}#/issues/${encodeURIComponent('friday in:comments')}`);
   await page.getByRole('link', { name: /Order the paper/ }).press('Enter');
   await expect(page.getByRole('heading', { level: 1, name: 'Order the paper' })).toBeFocused();
@@ -286,12 +300,10 @@ test('home adds an organization after a yes, gets the code of one, and takes it 
   await expect(page.getByRole('main').getByRole('link', { name: /^On / })).toHaveAttribute('href', `http://${place}/paper/issues/1`);
   await expect(page.getByRole('button', { name: 'Open on its board' })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  await page.goto(home);
-  await orgs.getByRole('button', { name: `Remove ${place}` }).press('Enter');
-  await expect(orgs.getByRole('group', { name: `Remove ${place}?` })).toContainText('This deletes 1 folder without code');
-  await orgs.getByRole('button', { name: 'Remove it' }).press('Enter');
-  await expect(orgs.getByRole('heading', { level: 2 })).toBeFocused();
-  await expect(orgs.getByText('Add a GitHub organization')).toBeVisible();
-  await expect(page.getByRole('button', { name: /^atlas 1 open/ })).toBeVisible();
+  await page.getByRole('link', { name: /^Organizations/ }).press('Enter');
+  await page.getByRole('button', { name: `Remove ${place}` }).press('Enter');
+  await expect(dialog).toContainText('This deletes 1 folder without code');
+  await dialog.getByRole('button', { name: 'Remove it' }).press('Enter');
+  await expect(page.getByText('No organization yet.')).toBeVisible();
   expect(thrown).toEqual([]);
 });

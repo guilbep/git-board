@@ -3,7 +3,7 @@ export const searchHref = (filter = '') => `#/issues/${encodeURIComponent(filter
 // the words that keep a search to one repository, or to a folder of them
 export const within = (path: string) => `repo:${/\s/.test(path) ? `"${path}"` : path}`;
 
-export type View = 'library' | 'today' | 'worktrees' | 'issues' | 'issue';
+export type View = 'library' | 'today' | 'worktrees' | 'organizations' | 'issues' | 'issue';
 // viewOf reads an address, #/issues/<filter> or #/issue/<name>: name is that
 // text, '' where the view has none
 export function viewOf(hash: string): { view: View; name: string; query: string } {
@@ -18,5 +18,5 @@ export function viewOf(hash: string): { view: View; name: string; query: string 
     }
     return { view: kind === 'issue' && name ? 'issue' : 'issues', name: name.trim(), query: '' };
   }
-  return { view: path === 'today' || path === 'worktrees' ? path : 'library', name: '', query: path.startsWith('code=') ? '' : query };
+  return { view: path === 'today' || path === 'worktrees' || path === 'organizations' ? path : 'library', name: '', query: path.startsWith('code=') ? '' : query };
 }

@@ -5,14 +5,15 @@
     <LibraryRail :places="places" :kind-rows="kindRows" @kind="pickKind" />
     <main class="lib-main">
       <p v-if="error" class="gb-note" data-needs role="alert"><strong>{{ out ? 'What to do' : 'Something did not work' }}</strong>{{ error }}</p>
-      <p v-if="data?.job && (data.job.running || data.job.error)" class="gb-note" :data-needs="data.job.error ? true : undefined" role="status">{{ jobSaid(data.job) }}</p>
+      <p v-if="data?.job && !data.job.running && data.job.adding && view !== 'organizations'" class="gb-note">{{ data.job.place }} can be added. <a href="#/organizations">See what it does</a></p>
+      <p v-if="data?.job && (data.job.running || data.job.error)" class="gb-note" :data-needs="data.job.error ? true : undefined" ><span role="status">{{ jobSaid(data.job) }}</span> <button type="button" class="gb-btn" data-size="small" @click="stop">{{ data.job.running ? 'Stop' : 'Close' }}</button></p>
 
       <header class="lib-top">
         <h1 ref="head" class="gb-h1" tabindex="-1">{{ headline }}</h1>
         <div v-if="view === 'library' && data" class="lib-adds">
-          <a class="gb-btn" href="/home/old/">Add an organization</a>
           <button type="button" class="gb-btn" data-tone="main" :disabled="data.job?.running" @click="asks = 'clone'"><LineIcon name="plus" />Get a repository</button>
         </div>
+        <button v-else-if="view === 'organizations' && data" type="button" class="gb-btn" data-tone="main" :disabled="data.job?.running" @click="asks = 'add'"><LineIcon name="plus" />Add an organization</button>
         <button v-else-if="view === 'worktrees' && data?.work.length" type="button" class="gb-btn" @click="asks = 'tidy'">Tidy up</button>
       </header>
 
@@ -53,6 +54,8 @@
 
       <IssueView v-else-if="data && view === 'issue'" :key="named" :name="named" :data="data" :at="at" :opening="opening" :programs="programs" @loaded="loaded" @board="toBoard" @branch="branchFor" @repo="showRepo" @tree="openTree" />
 
+      <OrganizationsView v-else-if="data && view === 'organizations'" v-model:auto="auto" :rows="data.organizations" :job="data.job" @changed="changed()" @stop="stop" @show="showPlace" @all="askOf('all', $event)" @remove="askOf('leave', $event)" @refresh="refresh" />
+
       <div v-else-if="data">
         <TreeLine v-for="t in data.work" :key="t.dir" :tree="t" :repo="t.repository" :opening="opening === t.dir" :programs="programs" @open="openTree(t, $event)" />
         <div v-if="!data.work.length" class="gb-empty"><strong>No worktree yet.</strong><span class="gb-dim">Each branch in a folder of its own shows here, with its issue and its agent.</span></div>
@@ -62,6 +65,9 @@
       @back="back" @open="go(chosen, $event)" @own="own(chosen)" @settings="choosing = true" @get="get(chosen)" @branch="asks = 'worktree'" @run="asks = 'run'" @fork="asks = 'fork'" @kind="correct(chosen, $event)" @remove="asks = 'remove'" @tag="toggle($event, true)" @tree="openTree" />
     <ProgramsDialog v-if="choosing && programs" :programs="programs" @close="choosing = false" @chosen="programs = $event" />
     <CloneDialog v-if="asks === 'clone' && data" :folder="data.folder" @close="asks = ''" @done="changed()" />
+    <AddDialog v-if="asks === 'add'" @close="asks = ''" @done="changed()" />
+    <AskDialog v-if="asks === 'all'" :title="`Get all the code of ${asksOf}?`" yes-word="Get all the code" :look="lookAll" :does="doAll" @close="asks = ''" @done="changed($event)" />
+    <AskDialog v-if="asks === 'leave'" :title="`Remove ${asksOf}?`" yes-word="Remove it" :look="() => removeOrganization(asksOf)" :does="leave" @close="asks = ''" @done="changed($event)" />
     <RemoveDialog v-if="asks === 'remove' && chosen" :repo="chosen" :name="nameOf(chosen)" @close="asks = ''" @done="changed($event)" />
     <WorktreeDialog v-if="asks === 'worktree' && treeFor" :repo="treeFor" :name="nameOf(treeFor)" :branch="branchName" @close="asks = branchName = ''" @done="changed($event)" />
     <RunDialog v-if="asks === 'run' && chosen" :repo="chosen" :name="nameOf(chosen)" :tree="last" @close="asks = ''" @done="say($event)" />
@@ -73,16 +79,19 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
-import { enter, getCode, getHome, getPrograms, markRead, openBoard, setKind, startWith, type HomeCheckout, type HomeIssue, type HomeJob, type HomeNews, type HomePrograms, type HomeRepository, type HomeRows } from '@/api/home';
+import { enter, getAllCode, getCode, getHome, getPrograms, markRead, openBoard, refreshHome, removeOrganization, setKind, startWith, stopHome, type HomeCheckout, type HomeIssue, type HomeJob, type HomeNews, type HomePrograms, type HomeRepository, type HomeRows } from '@/api/home';
 import { ApiError } from '@/api/http';
 import type { IconName } from '@/design/icons';
 import LineIcon from '@/design/LineIcon.vue';
+import AddDialog from './AddDialog.vue';
+import AskDialog from './AskDialog.vue';
 import CloneDialog from './CloneDialog.vue';
 import ForkDialog from './ForkDialog.vue';
 import IssuesView from './IssuesView.vue';
 import IssueView from './IssueView.vue';
 import LevelBar from './LevelBar.vue';
 import LibraryRail from './LibraryRail.vue';
+import OrganizationsView from './OrganizationsView.vue';
 import ProgramsDialog from './ProgramsDialog.vue';
 import RemoveDialog from './RemoveDialog.vue';
 import RepoPanel from './RepoPanel.vue';
@@ -96,6 +105,7 @@ import { choices, fromQuery, kinds, matches, sorted, tagsOf, toQuery, type Filte
 import { searchHref, viewOf, type View } from './address';
 import { issueHref } from './links';
 import { lastOf, used, waysOf, type Way } from './opening';
+import { useRefreshing } from './refreshing';
 import { plural } from './words';
 
 const data = ref<HomeRows | null>(null);
@@ -104,7 +114,8 @@ const out = ref(false); // home does not answer this browser
 const opening = ref(''); // the row pressed, until its board is there
 const programs = ref<HomePrograms | null>(null);
 const choosing = ref(false); // the programs
-const asks = ref<'' | 'clone' | 'remove' | 'worktree' | 'tidy' | 'run' | 'fork'>(''); // the dialog that is open
+const asks = ref<'' | 'clone' | 'remove' | 'worktree' | 'tidy' | 'run' | 'fork' | 'add' | 'all' | 'leave'>(''); // the dialog that is open
+const asksOf = ref(''); // the organization that it is about
 const toast = ref('');
 const picked = ref(''); // the path of the repository in the side panel
 const detail = ref(false); // on a narrow page the panel takes the list's place
@@ -146,6 +157,7 @@ const places = computed<{ href: string; name: string; icon: IconName; n: number 
   { href: '#/', name: 'Library', icon: 'board', n: data.value ? repos.value.length : '', now: view.value === 'library' },
   { href: searchHref(), name: 'Issues', icon: 'search', n: '', now: view.value === 'issues' || view.value === 'issue' },
   { href: '#/worktrees', name: 'Worktrees', icon: 'branch', n: data.value?.work.length || '', now: view.value === 'worktrees' },
+  { href: '#/organizations', name: 'Organizations', icon: 'files', n: data.value?.organizations.length || '', now: view.value === 'organizations' },
 ]);
 
 const headline = computed(() => {
@@ -153,6 +165,7 @@ const headline = computed(() => {
   if (!data.value) return error.value ? 'Home can’t be read' : 'Looking for repositories';
   if (view.value === 'library') return 'Library';
   if (view.value === 'issues') return 'Issues';
+  if (view.value === 'organizations') return 'Organizations';
   if (view.value === 'issue') return issue.value?.shown_title ?? (missed.value ? 'No such issue here' : 'Reading the issue');
   if (view.value === 'worktrees') return data.value.work.length ? plural(data.value.work.length, 'worktree', 'worktrees') : 'Worktrees';
   return yours.value ? `${plural(yours.value, 'thing waits', 'things wait')} for you` : data.value.left ? 'Reading your repositories' : 'Nothing waits for you';
@@ -176,7 +189,32 @@ const lineOf = (r: HomeRepository) => {
 const opens = (r: HomeRepository) => !['broken', 'reading', 'listed'].includes(r.state);
 // home made its folder, or none: an archived one gets it with the code
 const gets = (r: HomeRepository) => !!r.address && (!!r.made || (r.state === 'listed' && !!r.archived && !r.reason));
-const jobSaid = (j: HomeJob) => (j.error ? `${j.place || 'The refresh'}: ${j.error}` : `${j.kind === 'get' || j.kind === 'clone' ? `Getting the code of ${j.place}` : j.kind === 'fork' ? `Forking ${j.place}` : `At work on ${j.place || 'your organizations'}`}${j.total ? `, ${j.done} of ${j.total}` : ''}`);
+const doing = { look: 'Looking at', add: 'Adding', refresh: 'Refreshing', get: 'Getting the code of', clone: 'Getting the code of', fork: 'Forking' };
+const jobSaid = (j: HomeJob) => (j.error ? `${j.place || 'The refresh'}: ${j.error}` : `${doing[j.kind]} ${j.place || 'your organizations'}${j.total ? `, ${j.done} of ${j.total}` : ''}`);
+const auto = useRefreshing(() => data.value, () => void load());
+const refresh = (place: string) => tryIt(() => refreshHome(place), place);
+const stop = () => tryIt(stopHome);
+async function tryIt(what: () => Promise<unknown>, of = '') {
+  try {
+    await what();
+    await load(true);
+  } catch (e) {
+    failed(e, of && `${of}: `);
+  }
+}
+function askOf(what: 'all' | 'leave', place: string) {
+  asksOf.value = place;
+  asks.value = what;
+}
+async function lookAll() {
+  const w = await getAllCode(asksOf.value);
+  return { says: w.says, go: w.repositories > 0 };
+}
+const doAll = () => getAllCode(asksOf.value, true).then(() => '');
+const leave = async () => (await removeOrganization(asksOf.value, true)).stays ?? `${asksOf.value} is removed`;
+function showPlace(place: string) {
+  location.hash = `#/?${toQuery({ words: `${place}/`, kind: '', tags: [], here: false })}`;
+}
 
 function toggle(tag: string, only = false) {
   if (only) clear();
