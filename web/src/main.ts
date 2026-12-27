@@ -12,7 +12,7 @@ const home = location.pathname.startsWith('/home');
 if (home) void import('./pages/HomePage.vue').then((p) => createApp(p.default).mount('#app'));
 else {
   createApp(App).use(router).mount('#app');
-  share(getLooks, keepLook);
+  share(getLooks, keepLook, false); // loadMe tells it first
 }
 
 // the service worker (public/sw.js): the page and the last board without a

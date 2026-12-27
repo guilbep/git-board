@@ -54,9 +54,12 @@ const error = ref('');
 const busy = ref(false);
 
 const quick = [{ name: 'Open', words: 'is:open' }, { name: 'Yours', words: 'assignee:@me' }, { name: 'Nobody’s', words: 'no:assignee' }];
-const words = computed(() => props.filter.split(/\s+/).filter(Boolean));
+const words = computed(() => typed.value.split(/\s+/).filter(Boolean)); // a word not searched yet counts too
 const has = (w: string) => words.value.includes(w);
-const toggle = (w: string) => emit('search', has(w) ? props.filter.replace(new RegExp(`(^|\\s)${w}(?=\\s|$)`), ' ').trim() : `${w} ${props.filter}`.trim());
+function toggle(w: string) {
+  typed.value = (has(w) ? words.value.filter((x) => x !== w) : [w, ...words.value]).join(' ');
+  emit('search', typed.value);
+}
 
 const said = computed(() => {
   const d = data.value;

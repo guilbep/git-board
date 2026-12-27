@@ -216,6 +216,9 @@ func listPeople(ctx context.Context, _ none) (items[people.Who], error) {
 type meRes struct {
 	Me      *people.Who `json:"me"`
 	Avatars string      `json:"avatars"`
+	// the look that this computer keeps (looks.go): every page asks who you
+	// are first, and so asks nothing more for it
+	Looks *looksRes `json:"looks,omitempty"`
 }
 
 func me(ctx context.Context, _ none) (meRes, error) {
@@ -227,6 +230,9 @@ func me(ctx context.Context, _ none) (meRes, error) {
 	w, ok, err := b.People.WhoAmI(ctx)
 	if ok {
 		res.Me = &w
+	}
+	if l, err := looks(ctx, none{}); err == nil && l.Here {
+		res.Looks = &l
 	}
 	return res, err
 }

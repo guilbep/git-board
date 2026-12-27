@@ -50,7 +50,7 @@ const MAX_KB = 200;
 // be read, so it fails at once, and still counts
 const budgets: [string, number][] = [
   ['/#/', 14], // 9 every page asks (board, config, fields, me, people, state, sync, inbox, origin's fetch), the board kept (the snapshot: a 304 once kept, ADR 0023), the list's ids, the filters' 2 label counts, the closed count
-  ['/#/issues/{id}', 14], // the issue, its cycle, follow, the uploads' settings
+  ['/#/issues/{id}', 15], // the issue, its cycle, follow, the uploads' settings; and one more since the issue shows its worktrees and who works in them (GET /api/worktrees, after the page painted)
   ['/#/inbox', 9],
   ['/#/work?who=team', 10],
   ['/#/settings', 17], // its sections' sources: datastore, forges, project, the guide (one Markdown), 2 dry runs of the file

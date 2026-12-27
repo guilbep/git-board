@@ -263,6 +263,7 @@ test('the Security step: added in Settings, a finding, a look, and the merge tha
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect.poll(async () => ((await (await request.get('/api/config')).json()) as { text: string }).text).toContain('security-risks = ["normal"]');
     expect(((await (await request.get('/api/config')).json()) as { text: string }).text).toMatch(/"review", "security"/);
+    await expect(page.locator('.csb-why:visible')).toHaveText('No change to save'); // before that, the page holds who leaves it
 
     const made = await issue(request, 'E2E security', ['status=in-review']);
     const sha = pushedBranch(`feat/${made.id.slice(0, 7)}-security`);
