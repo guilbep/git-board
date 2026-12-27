@@ -5,6 +5,12 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { errors } from './board.ts';
 
+// where home opens for one browser, once
+function open(): string {
+  const work = process.env.E2E_DIR ?? '';
+  const said = execFileSync(join(import.meta.dirname, '.bin/git-board'), ['home', '--no-open', join(work, 'clones')], { env: { ...process.env, HOME: join(work, 'home') } }).toString();
+  return /http:\S+/.exec(said)![0];
+}
 const home = `http://127.0.0.1:${Number(process.env.E2E_PORT ?? '18421') + 11}/home/`;
 
 test('home lists what waits, shows a folder alone, searches, and opens an issue on its board', async ({ page, browser }) => {
@@ -23,9 +29,7 @@ test('home lists what waits, shows a folder alone, searches, and opens an issue 
   await page.route('**/api/home', (r) => r.fulfill({ json: { folder: '/x', waits, news: [], work: [], reading: true, left: 2,
     repositories: [repo('a/one', 'reading'), repo('b/one', 'read', 3), repo('b/two', 'reading'), repo('c/one', 'read'), repo('c/two', 'read')] } }));
   // home opens for the browser that has its address, once
-  const work = process.env.E2E_DIR ?? '';
-  const said = execFileSync(join(import.meta.dirname, '.bin/git-board'), ['home', '--no-open', join(work, 'clones')], { env: { ...process.env, HOME: join(work, 'home') } }).toString();
-  const opened = /http:\S+/.exec(said)![0];
+  const opened = open();
   expect(opened.startsWith(`${home}#/code=`)).toBe(true);
   await page.goto(opened);
   await expect(page).toHaveURL(`${home}#/`);
@@ -89,5 +93,37 @@ test('home lists what waits, shows a folder alone, searches, and opens an issue 
   await expect(other.getByRole('alert')).toContainText('used already');
   await page.goto(home);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Home is not open here');
+  expect(thrown).toEqual([]);
+});
+
+test('home adds an organization after a yes, gets the code of one, and takes it out', async ({ page }) => {
+  const thrown = errors(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(open());
+  const orgs = page.getByRole('region', { name: 'Organizations' });
+  await orgs.getByRole('button', { name: 'Add an organization' }).press('Enter');
+  await expect(orgs.getByRole('textbox')).toBeFocused();
+  const place = `127.0.0.1:${Number(process.env.E2E_PORT ?? '18421') + 12}/lab`;
+  await page.keyboard.type(place);
+  await orgs.getByRole('combobox').selectOption('GitHub');
+  await orgs.getByRole('button', { name: 'Look at it' }).press('Enter');
+  const question = orgs.getByRole('group', { name: `Add ${place}?` });
+  await expect(question).toBeFocused();
+  await expect(question).toContainText('3 repositories: 1 with a board, 1 archived. This makes 2 folders in ');
+  await expect(page.getByRole('button', { name: /^atlas/ })).toHaveCount(0);
+  await question.getByRole('button', { name: 'Add it' }).press('Enter');
+  await expect(orgs.getByText('3 repositories · 1 with a board · 1 archived')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^atlas 1 open/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: '1 more without a board, 1 more archived' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  const code = page.getByRole('button', { name: `Get the code of ${place}/atlas` });
+  await code.press('Enter');
+  await expect(code).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^atlas 1 open/ })).toBeVisible();
+  await orgs.getByRole('button', { name: `Remove ${place}` }).press('Enter');
+  await expect(orgs.getByRole('group', { name: `Remove ${place}?` })).toContainText('This deletes 1 folder without code');
+  await orgs.getByRole('button', { name: 'Remove it' }).press('Enter');
+  await expect(orgs.getByText('Add a GitHub organization')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^atlas 1 open/ })).toBeVisible();
   expect(thrown).toEqual([]);
 });

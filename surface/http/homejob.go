@@ -74,7 +74,7 @@ func (s *homeServer) work(kind, place string, do func(ctx context.Context, tell 
 type homeAddReq struct {
 	Name string `json:"name"` // host/organization, or its page's address
 	Kind string `json:"kind"` // github, gitlab; "" for what the host's name says
-	Go   bool   `json:"go"`   // yes to what the last look said
+	Go   bool   `json:"go"`   // yes to what the last look said of Name, its job's place
 }
 
 // addOrganization looks at what adding would do, and with go does it.
@@ -82,26 +82,26 @@ func (s *homeServer) addOrganization(ctx context.Context, r homeAddReq) (struct{
 	if err := runsCode(ctx, "a forge is asked"); err != nil {
 		return struct{}{}, err
 	}
-	o, err := home.ParseOrganization(strings.TrimSpace(r.Name), r.Kind)
-	if err != nil {
-		return struct{}{}, on("name", err)
-	}
 	h := s.o.Home
 	if !r.Go {
+		o, err := home.ParseOrganization(strings.TrimSpace(r.Name), r.Kind)
+		if err != nil {
+			return struct{}{}, on("name", err)
+		}
 		return struct{}{}, s.work("look", o.Place, func(ctx context.Context, tell func(string, int, int)) (*home.Adding, error) {
 			return h.LookAt(ctx, o, func(done, total int) { tell("repositories asked for a board", done, total) })
 		})
 	}
 	s.mu.Lock()
 	var a *home.Adding
-	if s.job != nil && s.job.Adding != nil && s.job.Place == o.Place {
+	if s.job != nil && s.job.Adding != nil && s.job.Place == r.Name {
 		a = s.job.Adding
 	}
 	s.mu.Unlock()
 	if a == nil {
 		return struct{}{}, invalid("go", errors.New("nobody was told what this does: ask without go first"))
 	}
-	return struct{}{}, s.work("add", o.Place, func(ctx context.Context, tell func(string, int, int)) (*home.Adding, error) {
+	return struct{}{}, s.work("add", a.Place, func(ctx context.Context, tell func(string, int, int)) (*home.Adding, error) {
 		if err := h.Add(ctx, a, func(done, total int) { tell("folders made", done, total) }); err != nil {
 			return nil, err
 		}

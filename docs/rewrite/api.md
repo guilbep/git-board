@@ -1024,7 +1024,7 @@ request that a proxy forwards.
 | `POST /api/home/read` | `{issues: [{repository, id, events}]}`: the ids of the events that the page showed, a row's `events` or the issue's own. What came since stays new; without `events`, 400 | `{}`. Kept in the user's settings folder (`app/seen.go`), which each board's inbox reads too |
 | `GET /api/home/search` | `filter` (ls's grammar, and `repo:<folder>`), `offset`, `limit` (50, at most 200) | `{issues, total, missing, no_board, left}`: the last changed first; `missing` are the repositories not searched, each with its `reason` |
 | `GET /api/home/issue` | `name`: a full address, or `<path>#<number or id>` | the thread, as `show --json`, with its `repository`. In the `html` of its texts a picture is a link, and a link is a whole address |
-| `POST /api/home/organizations` | `{name, kind}`: `host/organization`, or its page's address, and `github` or `gitlab` when the host's name does not say. Then `{name, kind, go: true}`, yes to what the job said | `{}`: a job, `look`, then `add`. `go` without a look before is 400 |
+| `POST /api/home/organizations` | `{name, kind}`: `host/organization`, or its page's address, and `github` or `gitlab` when the host's name does not say. Then `{name, go: true}`, with the `place` of the job: yes to what it said | `{}`: a job, `look`, then `add`. `go` without a look before is 400 |
 | `DELETE /api/home/organizations` | `place`, `go=1`: do it | `{place, folders, kept: [{path, why}], says}`: what it deletes and what stays, or did |
 | `POST /api/home/refresh` | `{place}`: an organization, `""` for all | `{}`: a job |
 | `DELETE /api/home/refresh` | | `{}`: the job is stopped, or forgotten when it has ended |
