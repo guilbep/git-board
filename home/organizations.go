@@ -52,6 +52,7 @@ type listed struct {
 	Login     string
 	Listed    time.Time // when its forge last said what it has
 	Refreshed time.Time // when all its boards were last asked for
+	Tried     time.Time // when that was last begun
 	Problem   string    // why the last try ended before
 	Repos     []*listedRepo
 	Dirs      []string // the folders between that home made
@@ -158,6 +159,15 @@ func (h *Home) organizations() (root string, out []Organization, err error) {
 	return root, out, err
 }
 
+// Places are the names of this folder's organizations.
+func (h *Home) Places() (out []string) {
+	_, all, _ := h.organizations()
+	for _, o := range all {
+		out = append(out, o.Place)
+	}
+	return out
+}
+
 func (h *Home) listFile(o Organization) string {
 	sum := sha256.Sum256([]byte(o.Folder + "\n" + strings.ToLower(o.Place)))
 	return filepath.Join(h.o.Cache, "organizations", hex.EncodeToString(sum[:8])+".json")
@@ -189,7 +199,10 @@ func (h *Home) alone(ctx context.Context) (release func(), err error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	return sync.HoldFile(ctx, filepath.Join(dir, "lock"))
+	if release, err = sync.HoldFile(ctx, filepath.Join(dir, "lock")); err != nil && ctx.Err() == nil {
+		err = &app.Error{Class: app.Busy, Err: errors.New("another home of yours refreshes or adds an organization: wait for its end")}
+	}
+	return release, err
 }
 
 // ParseOrganization reads github.com/EPFL-ENAC, or its page's address.
@@ -229,7 +242,40 @@ type Adding struct {
 	l *listed
 }
 
-// Look asks a forge what an organization has, and what adding it would do.
+// Says is the sentence that a person says yes to.
+func (a *Adding) Says() string {
+	has := []string{fmt.Sprintf("%d with a board", a.Boards)}
+	for _, x := range []struct {
+		n    int
+		what string
+	}{{a.Archived, "archived"}, {a.Forks, "forks"}, {a.Here, "cloned here already"}} {
+		if x.n > 0 {
+			has = append(has, fmt.Sprintf("%d %s", x.n, x.what))
+		}
+	}
+	out := fmt.Sprintf("%s: %s. ", counted(a.Total, "repository", "repositories"), strings.Join(has, ", "))
+	if a.Folders == 0 {
+		out += "This makes no folder."
+	} else {
+		out += fmt.Sprintf("This makes %s in %s, without code.", counted(a.Folders, "folder", "folders"), app.PlainLine(a.Folder))
+	}
+	if a.Unasked > 0 {
+		out += fmt.Sprintf(" %d did not say whether they have a board: the refresh asks again.", a.Unasked)
+	}
+	if n := len(a.Refused); n > 0 {
+		out += fmt.Sprintf(" %d can't have a folder: the list says why.", n)
+	}
+	return out
+}
+
+func counted(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return fmt.Sprintf("%d %s", n, many)
+}
+
+// LookAt asks a forge what an organization has, and what adding it would do.
 // Nothing is written. tell hears how far it is.
 func (h *Home) LookAt(ctx context.Context, o Organization, tell func(done, total int)) (*Adding, error) {
 	root, had, err := h.organizations()
@@ -413,6 +459,15 @@ type Removing struct {
 	Place   string `json:"place"`
 	Folders int    `json:"folders"` // that home made, and deletes
 	Kept    []Kept `json:"kept"`
+}
+
+// Says is the sentence that a person says yes to.
+func (r Removing) Says() string {
+	out := fmt.Sprintf("This deletes %s without code that home made for %s, and what home read of it.", counted(r.Folders, "folder", "folders"), r.Place)
+	if n := len(r.Kept); n > 0 {
+		out += fmt.Sprintf(" %s of home's stay, with what is yours.", counted(n, "folder", "folders"))
+	}
+	return out + " Your clones stay as they are."
 }
 
 // Kept is a folder that home made and leaves, and why.

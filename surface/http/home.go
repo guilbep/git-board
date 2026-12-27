@@ -45,7 +45,10 @@ type HomeOptions struct {
 	// Command is the program and arguments that serve the board of the
 	// repository they run in, and say its URL on a line of the output.
 	Command []string
-	Static  fs.FS
+	// Pull is the program and arguments that bring what a repository's
+	// origin has into the board of the clone they run in; none for no pull.
+	Pull   []string
+	Static fs.FS
 	// Ready is told the address that opens the page, once: it holds a code
 	// after a #. The part before it is the page's.
 	Ready func(url string)
@@ -63,6 +66,7 @@ type homeServer struct {
 	ended   time.Time
 	err     error
 	opening map[string]*opened // by common git directory
+	job     *homeJob           // homejob.go
 }
 
 // opened is a board's server started here.
@@ -146,6 +150,11 @@ func (s *homeServer) handler() http.Handler {
 	Route(api, "GET /api/home/search", s.search)
 	Route(api, "GET /api/home/issue", s.issue)
 	Route(api, "POST /api/home/read", s.read)
+	Route(api, "POST /api/home/organizations", s.addOrganization)
+	Route(api, "DELETE /api/home/organizations", s.rmOrganization)
+	Route(api, "POST /api/home/refresh", s.refresh)
+	Route(api, "DELETE /api/home/refresh", s.stopWork)
+	Route(api, "POST /api/home/get", s.getCode)
 	api.HandleFunc("POST /api/home/code", s.code)
 	api.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, s.o.Log, &coded{code: "not-found", status: http.StatusNotFound, err: errNoRoute(r)})
@@ -185,7 +194,8 @@ type homeReq struct {
 // homeRes are the rows, and whether they are being read.
 type homeRes struct {
 	home.Rows
-	Reading bool `json:"reading"`
+	Reading bool     `json:"reading"`
+	Job     *homeJob `json:"job,omitempty"`
 }
 
 // rows are the rows as far as they are known. Old ones are read again
@@ -218,7 +228,14 @@ func (s *homeServer) rows(ctx context.Context, r homeReq) (homeRes, error) {
 	if !reading && err != nil {
 		return homeRes{}, err
 	}
-	return homeRes{Rows: s.o.Home.Now(), Reading: reading}, nil
+	out := homeRes{Rows: s.o.Home.Now(), Reading: reading}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.job != nil {
+		j := *s.job
+		out.Job = &j
+	}
+	return out, nil
 }
 
 type homeSearchReq struct {
@@ -394,6 +411,7 @@ func ownBoard(raw string) bool {
 // own environment: they asked for it.
 func (s *homeServer) start(repo home.Repo, o *opened) {
 	defer s.kids.Done()
+	s.catchUp(repo)
 	var once sync.Once
 	tell := func(url string, err error) { once.Do(func() { o.url, o.err = url, err; close(o.ready) }) }
 	cmd := exec.CommandContext(s.ctx, s.o.Command[0], s.o.Command[1:]...)

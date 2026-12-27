@@ -95,6 +95,7 @@ ls, is written ./ls.`,
 			defer stop()
 			return httpapi.ServeHome(ctx, httpapi.HomeOptions{Home: h, Addr: addr, Log: o.Log, Static: httpapi.WebApp(),
 				Command: []string{self, "--no-open", "--log-level", "error"},
+				Pull:    []string{self, "pull"},
 				Ready: func(url string) {
 					fmt.Fprintf(out, "git-board: home is at %s (Ctrl-C stops it, and the boards it opened)\n", said(url))
 					show(url)
@@ -105,7 +106,8 @@ ls, is written ./ls.`,
 	cmd.Flags().BoolVar(&noOpen, "no-open", false, "print an address to open once, without opening a browser")
 	cmd.Flags().StringVar(&logs.me, "me", "", homeMe)
 	logs.add(cmd)
-	cmd.AddCommand(newHomeLs(), newHomeNews(), newHomeRead(), newHomeSearch(), newHomeShow())
+	cmd.AddCommand(newHomeLs(), newHomeNews(), newHomeRead(), newHomeSearch(), newHomeShow(),
+		newHomeAdd(), newHomeRm(), newHomeRefresh(), newHomeGet())
 	return cmd
 }
 
@@ -238,9 +240,27 @@ func printHome(out io.Writer, r home.Rows) {
 	}
 	list("At work", work)
 
+	var from [][]string
+	for _, o := range r.Organizations {
+		state := "not refreshed yet"
+		if !o.Refreshed.IsZero() {
+			state = "refreshed " + o.Refreshed.Local().Format("2006-01-02 15:04")
+		}
+		if o.Problem != "" {
+			state += ": " + o.Problem
+		}
+		from = append(from, []string{o.Place, fmt.Sprintf("%d repositories, %d with a board, %d archived", o.Repositories, o.Boards, o.Archived), state})
+	}
+	list("Organizations", from)
+
 	var repos [][]string
+	archived := 0
 	for _, x := range r.Repositories {
 		var what string
+		if x.State == home.Listed && x.Archived && x.Reason == "" {
+			archived++
+			continue
+		}
 		if x.State == home.Read {
 			what = fmt.Sprintf("%d open, %d for you, %d for anyone", x.Open, x.Yours, x.Anyone)
 			if x.Reason != "" {
@@ -250,6 +270,9 @@ func printHome(out io.Writer, r home.Rows) {
 			what = "broken: " + what
 		}
 		repos = append(repos, []string{x.Path, what})
+	}
+	if archived > 0 {
+		repos = append(repos, []string{fmt.Sprintf("%d archived", archived), "no folder: --json names them"})
 	}
 	list("Repositories", repos)
 	if len(repos) == 0 {

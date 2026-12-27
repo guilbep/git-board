@@ -40,6 +40,30 @@ type Refreshed struct {
 	Since   time.Time `json:"since"`   // of when the state is that is shown
 }
 
+// Says is what the refresh did.
+func (r Refreshed) Says() string {
+	return fmt.Sprintf("%s: %s, %d with something new", r.Place, counted(r.Boards, "board", "boards"), r.Moved)
+}
+
+// Wrong is what it did not do, and how old the state is that is shown; ""
+// when it did all.
+func (r Refreshed) Wrong() string {
+	switch {
+	case r.Problem != "" && r.Since.IsZero():
+		return fmt.Sprintf("%s: %s. Its boards were never all read", r.Place, r.Problem)
+	case r.Problem != "":
+		at := r.Since.Local()
+		form := "15:04"
+		if at.Format(time.DateOnly) != time.Now().Format(time.DateOnly) {
+			form = "2006-01-02 15:04"
+		}
+		return fmt.Sprintf("%s: %s. You see the state of %s", r.Place, r.Problem, at.Format(form))
+	case r.Failed > 0:
+		return fmt.Sprintf("%s: %s not refreshed: the list says why", r.Place, counted(r.Failed, "repository", "repositories"))
+	}
+	return ""
+}
+
 // Refresh asks the forges of this folder's organizations what is new: of
 // all, or of the one at place. An organization that fails keeps what it
 // had, says why, and stops no other. tell hears how far each is.
@@ -83,6 +107,7 @@ func (h *Home) Refresh(ctx context.Context, place string, tell func(place string
 
 func (h *Home) refresh(ctx context.Context, l *listed, tell func(done, total int)) Refreshed {
 	out := Refreshed{Place: l.Place}
+	l.Tried = time.Now()
 	err := h.refreshOne(ctx, l, &out, tell)
 	for _, r := range l.Repos {
 		if r.Board {
@@ -363,6 +388,7 @@ type OrganizationRow struct {
 	Boards       int       `json:"boards"`
 	Archived     int       `json:"archived"`
 	Refreshed    time.Time `json:"refreshed"` // zero: never to the end
+	Tried        time.Time `json:"tried"`     // when a refresh last began
 	Problem      string    `json:"problem,omitempty"`
 }
 
@@ -383,7 +409,7 @@ func (h *Home) withOrganizations(out *Rows, repos []Repo) {
 	var more []Repository
 	for _, o := range all {
 		l := h.list(o)
-		row := OrganizationRow{Place: o.Place, Repositories: len(l.Repos), Refreshed: l.Refreshed, Problem: l.Problem}
+		row := OrganizationRow{Place: o.Place, Repositories: len(l.Repos), Refreshed: l.Refreshed, Tried: l.Tried, Problem: l.Problem}
 		for _, r := range l.Repos {
 			if r.Board {
 				row.Boards++
