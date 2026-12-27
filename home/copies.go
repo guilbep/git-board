@@ -28,24 +28,35 @@ func (h *Home) copyOf(common string) string { return filepath.Join(h.cacheOf(com
 // makeCopy is the copy beside a clone, made when it isn't there.
 func (h *Home) makeCopy(ctx context.Context, common string) (string, error) {
 	at := h.copyOf(common)
+	return at, h.makeBare(ctx, at)
+}
+
+// makeBare makes an empty git directory with a config, whole or not at all.
+// One that is there stays as it is.
+func (h *Home) makeBare(ctx context.Context, at string, config ...[2]string) error {
 	if isGitDir(at) {
-		return at, nil
+		return nil
 	}
 	if err := os.MkdirAll(filepath.Dir(at), 0o700); err != nil {
-		return "", err
+		return err
 	}
 	now, err := os.MkdirTemp(filepath.Dir(at), "copy-")
 	if err != nil {
-		return "", err
+		return err
 	}
 	defer os.RemoveAll(now)
 	if _, err := h.git(ctx, "", nil, "init", "-q", "--bare", "--template=", now); err != nil {
-		return "", err
+		return err
+	}
+	for _, kv := range config {
+		if _, err := h.git(ctx, "", nil, "--git-dir="+now, "config", kv[0], kv[1]); err != nil {
+			return err
+		}
 	}
 	if err := os.Rename(now, at); err != nil && !isGitDir(at) {
-		return "", err
+		return err
 	}
-	return at, nil
+	return nil
 }
 
 // joinedFile says of which state of the clone's board a copy is.
@@ -173,7 +184,7 @@ func (h *Home) CatchUp(ctx context.Context, r Repo) error {
 // forge with the login that home found, and its hooks are the person's own
 // (init.templateDir).
 func (h *Home) Get(ctx context.Context, address string) (dir string, err error) {
-	release, err := h.alone(ctx)
+	release, err := h.alone(ctx, "gets the code of "+address)
 	if err != nil {
 		return "", err
 	}

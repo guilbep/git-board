@@ -206,7 +206,7 @@ const shown = <T,>(key: string, rows: T[]) => (all.value.includes(key) ? rows : 
 const parent = (path: string) => path.split('/').slice(0, -1).join('/');
 const nameOf = (path: string) => (path === '.' ? (data.value?.folder.split('/').at(-1) ?? path) : path.split('/').at(-1));
 // nothing to do there: folded, as a folder can hold hundreds
-const quiet = (r: HomeRepository) => r.state === 'no-board' || r.state === 'listed' || (r.state === 'read' && !r.open && !r.reason);
+const quiet = (r: HomeRepository) => ((r.state === 'no-board' || r.state === 'listed') && !(r.issues && r.open)) || (r.state === 'read' && !r.open && !r.reason);
 const groups = computed(() => {
   const by = new Map<string, HomeRepository[]>();
   for (const r of repos.value) by.set(parent(r.path), [...(by.get(parent(r.path)) ?? []), r]);
@@ -243,7 +243,7 @@ const totalOf = (rows: HomeRepository[]) => {
 const saidOf = (r: HomeRepository) => {
   if (r.state === 'broken') return `Can’t be read: ${r.reason}`;
   if (r.state === 'reading') return 'Reading…';
-  return [r.state === 'read' && counts([r]), r.archived && 'Archived', r.fork && 'Fork', r.reason && sentence(r.reason)].filter(Boolean).join(' · ');
+  return [(r.state === 'read' || r.issues) && counts([r]), r.archived && 'Archived', r.fork && 'Fork', r.reason && sentence(r.reason), r.later && sentence(r.later)].filter(Boolean).join(' · ');
 };
 
 const opens = (r: HomeRepository) => !['broken', 'reading', 'listed'].includes(r.state);
@@ -350,6 +350,8 @@ function again() {
 
 async function open(repository: string, issue = '', key = repository + issue) {
   if (opening.value) return;
+  // without a board, home itself shows the issue
+  if (issue && data.value?.repositories.some((r) => r.path === repository && r.issues)) return void (location.hash = issueHref({ repository, id: issue }));
   opening.value = key;
   try {
     location.assign((await openBoard(repository, issue)).url);

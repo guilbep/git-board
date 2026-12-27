@@ -35,6 +35,9 @@ type Results struct {
 	Missing []Repository `json:"missing"`            // not searched: each says why
 	NoBoard int          `json:"no_board,omitempty"` // repositories without a board
 	Left    int          `json:"left,omitempty"`     // not read yet
+	// Comments is how many issues of the forges have comments that home did
+	// not read yet: in:comments misses them
+	Comments int `json:"comments,omitempty"`
 }
 
 // Hit is an issue found.
@@ -61,14 +64,16 @@ func (h *Home) Search(ctx context.Context, req SearchReq) (Results, error) {
 	}
 	out := Results{Issues: []Hit{}, Missing: []Repository{}}
 	type answer struct {
-		hits []Hit
-		err  error
+		hits   []Hit
+		issues bool // of a forge
+		err    error
 	}
 	all := make([]answer, len(repos))
 	h.each(len(repos), func(i int) {
 		if r := repos[i]; in(r.Path) && (req.Wait || !reading[i]) && ctx.Err() == nil {
 			all[i].err = h.with(ctx, r, now, func(ctx context.Context, b *app.Reader, k keptRows) error {
 				list, err := b.Search(ctx, filter, now)
+				all[i].issues = k.rows.repo.Issues
 				for _, is := range list {
 					all[i].hits = append(all[i].hits, Hit{r.Path, is.ID, k.name(r, is), is.Shown, is.Status, is.UpdatedAt})
 				}
@@ -86,8 +91,16 @@ func (h *Home) Search(ctx context.Context, req SearchReq) (Results, error) {
 		if !req.Wait && reading[i] {
 			out.Left++
 		}
+		if a.err == nil && a.issues {
+			out.Comments += repos[i].comments
+			if repos[i].lacks != "" {
+				out.Missing = append(out.Missing, Repository{Path: repos[i].Path, State: NotRead, Reason: repos[i].lacks})
+			}
+		}
 		if a.err != nil {
-			if m := missing(repos[i].Path, a.err); m.State == NoBoard {
+			if m := missing(repos[i].Path, a.err); (m.State == NoBoard || m.State == Listed) && m.Later != "" {
+				out.Missing = append(out.Missing, Repository{Path: m.Path, State: NotRead, Reason: m.Later})
+			} else if m.State == NoBoard || m.State == Listed {
 				out.NoBoard++
 			} else {
 				out.Missing = append(out.Missing, m)
@@ -156,7 +169,7 @@ func (h *Home) repos(ctx context.Context) (repos []Repo, reading []bool, err err
 		return l.found.Repos, reading, nil
 	}
 	h.mu.Unlock()
-	f, err := h.find(ctx)
+	f, err := h.all(ctx)
 	reading = make([]bool, len(f.Repos))
 	for i := range reading {
 		reading[i] = true
@@ -184,7 +197,7 @@ func missing(path string, err error) Repository {
 // is f's alone meanwhile, and rests after.
 func (h *Home) with(ctx context.Context, r Repo, now time.Time, f func(context.Context, *app.Reader, keptRows) error) error {
 	for range 3 { // a look may read it again in between
-		if got := h.rowsOf(ctx, r, now, false); got.repo.State != Read {
+		if got := h.rowsOf(ctx, r, now, false); !got.repo.lists() {
 			return &notRead{got.repo}
 		}
 		h.mu.Lock()

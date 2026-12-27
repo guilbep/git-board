@@ -42,6 +42,8 @@ type groupProject struct {
 	Branch   string `json:"default_branch"`
 	Active   string `json:"last_activity_at"`
 	Archived bool   `json:"archived"`
+	Issues   *bool  `json:"issues_enabled"`
+	Access   string `json:"issues_access_level"`
 	Fork     *struct {
 		ID int64 `json:"id"`
 	} `json:"forked_from_project"`
@@ -75,7 +77,8 @@ func (g *Group) list(ctx context.Context, at string, q url.Values) ([]forge.Repo
 	q.Set("sort", "asc")
 	var out []forge.Repository
 	err := eachUpTo(ctx, g.f, forge.MaxPages, g.f.p.root+at, q, func(p groupProject) (bool, error) {
-		out = append(out, forge.Repository{ID: strconv.FormatInt(p.ID, 10), Path: p.Path, Branch: p.Branch, Pushed: p.Active, Archived: p.Archived, Fork: p.Fork != nil})
+		out = append(out, forge.Repository{ID: strconv.FormatInt(p.ID, 10), Path: p.Path, Branch: p.Branch, Pushed: p.Active, Archived: p.Archived, Fork: p.Fork != nil,
+			NoIssues: p.Issues != nil && !*p.Issues || p.Access == "disabled"})
 		return true, nil
 	})
 	if err != nil {

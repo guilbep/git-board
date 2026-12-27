@@ -12,12 +12,13 @@
       <li v-for="l in issue.labels" :key="l" class="home-chip">{{ l }}</li>
     </ul>
     <div class="hi-acts">
-      <button type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" aria-describedby="hi-opening" :aria-busy="opening" @click="emit('open', issue.repository, issue.id)">{{ opening ? 'Opening…' : 'Open its board' }}</button>
+      <button v-if="!issue.read" type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" aria-describedby="hi-opening" :aria-busy="opening" @click="emit('open', issue.repository, issue.id)">{{ opening ? 'Opening…' : 'Open its board' }}</button>
       <template v-for="f in issue.forges" :key="f.url">
         <a v-if="safeHref(f.url)" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :href="safeHref(f.url)" target="_blank" rel="noopener noreferrer">Open on {{ f.name }}</a>
       </template>
     </div>
-    <p id="hi-opening" class="gb-hint">You read it here from this computer. Its board may fetch from origin, and writes in the repository’s .git/board.</p>
+    <p v-if="issue.read" class="gb-hint">Its repository has no board: home read the issue on its forge. {{ issue.later ? sentence(issue.later) + '.' : '' }}</p>
+    <p v-else id="hi-opening" class="gb-hint">You read it here from this computer. Its board may fetch from origin, and writes in the repository’s .git/board.</p>
 
     <article v-for="e in texts" :key="e.id" class="gb-comment hi-text">
       <header class="gb-comment-head"><b>{{ e.author.name }}</b><span class="gb-time">{{ e.kind === 'created' ? 'opened it' : 'commented' }} {{ on(e.at) }}{{ e.edited ? ', edited' : '' }}</span></header>
@@ -38,6 +39,7 @@ const props = defineProps<{ name: string; opening: boolean }>();
 const emit = defineEmits<{ open: [repository: string, id: string]; loaded: [issue: HomeIssue | null] }>();
 const issue = ref<HomeIssue | null>(null);
 const error = ref('');
+const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const texts = computed(() => (issue.value?.events ?? []).filter((e) => e.kind === 'created' || e.kind === 'comment'));
 
 watch(() => props.name, async (name) => {

@@ -313,7 +313,7 @@ async function set() {
     run(bin, ['new', title], dir);
     run('git', ['push', '-q', join(lab, `lab/${name}.git`), 'refs/board/*:refs/board/*'], dir);
   }
-  await new Promise((ok) => fakeLab(lab, [{ path: 'lab/atlas' }, { path: 'lab/paper' }, { path: 'lab/old', archived: true }], 'e2e-lab').listen(port + 12, '127.0.0.1', ok));
+  await new Promise((ok) => fakeLab(lab, [{ path: 'lab/atlas' }, { path: 'lab/paper', issue: 'Order the paper' }, { path: 'lab/old', archived: true }], 'e2e-lab').listen(port + 12, '127.0.0.1', ok));
   writeFileSync(join(work, 'lab.gitconfig'), '[credential]\n\thelper = "!f() { echo username=ana; echo password=e2e-lab; }; f"\n');
   // the new board (start.spec.ts): a repository with no file, no origin,
   // no identity and no issue, as on a first run

@@ -114,12 +114,23 @@ test('home adds an organization after a yes, gets the code of one, and takes it 
   await question.getByRole('button', { name: 'Add it' }).press('Enter');
   await expect(orgs.getByText('3 repositories · 1 with a board · 1 archived')).toBeVisible();
   await expect(page.getByRole('button', { name: /^atlas 1 open/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: '1 more without a board, 1 more archived' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '1 more archived' })).toBeVisible();
+  // one without a board has its forge's issues, read here
+  await expect(page.getByRole('button', { name: /^paper 1 open · No board on its forge/ })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   const code = page.getByRole('button', { name: `Get the code of ${place}/atlas` });
   await code.press('Enter');
   await expect(code).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^atlas 1 open/ })).toBeVisible();
+  await page.getByRole('searchbox').fill('friday in:comments');
+  await page.getByRole('searchbox').press('Enter');
+  await page.getByRole('link', { name: /Order the paper/ }).press('Enter');
+  await expect(page.getByRole('heading', { level: 1, name: 'Order the paper' })).toBeFocused();
+  await expect(page.getByText('By Friday.')).toBeVisible();
+  await expect(page.getByRole('link', { name: /^Open on / })).toHaveAttribute('href', `http://${place}/paper/issues/1`);
+  await expect(page.getByRole('button', { name: 'Open its board' })).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.getByRole('link', { name: 'All repositories' }).press('Enter');
   await orgs.getByRole('button', { name: `Remove ${place}` }).press('Enter');
   await expect(orgs.getByRole('group', { name: `Remove ${place}?` })).toContainText('This deletes 1 folder without code');
   await orgs.getByRole('button', { name: 'Remove it' }).press('Enter');

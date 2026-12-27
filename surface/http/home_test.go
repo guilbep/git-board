@@ -267,7 +267,8 @@ while :; do sleep 0.02; done`
 		status        int
 		has           string
 	}{
-		{"POST /organizations", add, 409, "busy"},
+		{"POST /organizations", add, 409, "home refreshes your organizations"},
+		{"DELETE /organizations?place=github.com/lab", "", 409, "or press Stop"},
 		{"DELETE /refresh", "", 200, ""},
 		{"GET ", "", 200, `"running":false,"doing":"read","done":1,"total":2,"error":"stopped"`},
 		{"POST /organizations", add, 200, ""},

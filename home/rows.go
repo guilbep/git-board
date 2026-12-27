@@ -187,7 +187,14 @@ type Repository struct {
 	Made     bool   `json:"made,omitempty"`    // home made its folder: it has no code
 	Archived bool   `json:"archived,omitempty"`
 	Fork     bool   `json:"fork,omitempty"`
+	// Issues: it has no board, and the counts are of the issues that home
+	// read on its forge
+	Issues bool   `json:"issues,omitempty"`
+	Later  string `json:"later,omitempty"` // what of those is not read, and why
 }
+
+// lists says that home has a list of its issues.
+func (r Repository) lists() bool { return r.State == Read || r.Issues }
 
 // rows are one repository's.
 type rows struct {
@@ -219,7 +226,7 @@ func New(o Options) (*Home, error) {
 // look. One that can't be read is a row that says so. One look at a time:
 // Now answers meanwhile. found, when set, is told once the list is known.
 func (h *Home) Look(ctx context.Context, found func()) (Rows, error) {
-	f, err := h.find(ctx)
+	f, err := h.all(ctx)
 	if err != nil {
 		return Rows{}, err
 	}
@@ -366,11 +373,19 @@ func (h *Home) Repo(path string) (Repo, bool) {
 	if h.last == nil {
 		return Repo{}, false
 	}
-	i := slices.IndexFunc(h.last.found.Repos, func(r Repo) bool { return r.Path == path && r.Problem == "" })
+	i := slices.IndexFunc(h.last.found.Repos, func(r Repo) bool { return r.Path == path && r.Problem == "" && !r.only })
 	if i < 0 {
 		return Repo{}, false
 	}
 	return h.last.found.Repos[i], true
+}
+
+// WithoutBoard says that the issues of the repository at that path are its
+// forge's: a board opened there has none of them.
+func (h *Home) WithoutBoard(path string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.last != nil && slices.ContainsFunc(h.last.all, func(r rows) bool { return r.repo.Path == path && r.repo.Issues })
 }
 
 // Server is the folder read, its real path, and the file where the page's
@@ -492,10 +507,16 @@ func (h *Home) rowsOf(ctx context.Context, r Repo, now time.Time, look bool) row
 // read opens the board, computes its rows, and puts it to rest.
 func (h *Home) read(ctx context.Context, r Repo, now time.Time, look bool) (k keptRows, err error) {
 	k = keptRows{rows: rows{repo: Repository{Path: r.Path, State: Read}}}
-	if r.made && !hasBoard(r.Common) { // most of an organization's: no git is asked
-		k.mark = markOf(r, nil)
+	none := r.only || r.made && !hasBoard(r.Common)
+	if none { // most of an organization's: no git is asked
 		k.rows.repo.State, k.rows.repo.Reason = NoBoard, "no board on its forge"
-		return k, nil
+		if r.only {
+			k.rows.repo.State, k.rows.repo.Reason = Listed, ""
+		}
+		if k.rows.repo.Later = r.later(); r.issues == "" {
+			k.mark = markOf(r, nil)
+			return k, nil
+		}
 	}
 	copied, news := r.copy, 0
 	if copied != "" {
@@ -507,9 +528,20 @@ func (h *Home) read(ctx context.Context, r Repo, now time.Time, look bool) (k ke
 	if h.opened != nil {
 		h.opened()
 	}
-	b, err := app.OpenCopy(ctx, r.Dir, h.cacheOf(r.Common), cmp.Or(h.o.Me, r.login), copied)
+	b, err := (*app.Reader)(nil), app.ErrNoBoard
+	if !none {
+		b, err = app.OpenCopy(ctx, r.Dir, h.cacheOf(r.Common), cmp.Or(h.o.Me, r.login), copied)
+	}
 	if errors.Is(err, app.ErrNoBoard) {
-		k.rows.repo.State, k.rows.repo.Reason = NoBoard, "no board here yet: open it to look on origin"
+		if !none {
+			k.rows.repo.State, k.rows.repo.Reason, k.rows.repo.Later = NoBoard, "no board here yet: open it to look on origin", r.later()
+		}
+		if r.issues != "" {
+			b, err = app.OpenCopy(ctx, r.issues, app.IssuesView(r.issues), cmp.Or(h.o.Me, r.login), "")
+			k.rows.repo.Issues = err == nil
+		}
+	}
+	if errors.Is(err, app.ErrNoBoard) {
 		k.rows.work, err = checkouts(ctx, r, nil, nil, nil)
 		return k, err
 	}
@@ -529,7 +561,9 @@ func (h *Home) read(ctx context.Context, r Repo, now time.Time, look bool) (k ke
 	if err != nil {
 		return k, err
 	}
-	k.addresses = b.Addresses(ctx, list)
+	if !k.rows.repo.Issues || !r.unnamed { // its addresses are another one's now
+		k.addresses = b.Addresses(ctx, list)
+	}
 	if k.partly = !look; k.partly {
 		return k, nil
 	}
@@ -542,7 +576,9 @@ func (h *Home) read(ctx context.Context, r Repo, now time.Time, look bool) (k ke
 		}
 	}
 	wait := func(is issues.Issue, step *Step, what string, yours bool, since time.Time) {
-		k.rows.waits = append(k.rows.waits, Waiting{Repository: r.Path, ID: is.ID, Address: name(is), Title: is.Shown, Step: step, What: what, Yours: yours, Since: since})
+		if !r.archived { // nobody can do it
+			k.rows.waits = append(k.rows.waits, Waiting{Repository: r.Path, ID: is.ID, Address: name(is), Title: is.Shown, Step: step, What: what, Yours: yours, Since: since})
+		}
 		if yours {
 			repo.Yours++
 		} else {
@@ -602,6 +638,14 @@ func (h *Home) read(ctx context.Context, r Repo, now time.Time, look bool) (k ke
 	}
 	k.rows.work, err = checkouts(ctx, r, list, steps, name)
 	return k, err
+}
+
+// later is what of its forge's issues is not read.
+func (r Repo) later() string {
+	if r.lacks == "" && r.comments > 0 {
+		return "the comments of " + counted(r.comments, "issue is", "issues are") + " not read yet"
+	}
+	return r.lacks
 }
 
 // hasBoard says that a git directory has refs of a board, without git.

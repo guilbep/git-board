@@ -1,8 +1,10 @@
 package httpapi
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -31,8 +33,14 @@ type homeJob struct {
 	stop context.CancelFunc
 }
 
-func busyHome() error {
-	return &app.Error{Class: app.Busy, Err: errors.New("home is at work: wait for its end, or stop it")}
+// busyHome says what a person waits for, and how to stop it. s.mu is held.
+func (s *homeServer) busyHome() error {
+	what := map[string]string{"look": "looks at", "add": "adds", "refresh": "refreshes", "get": "gets the code of"}[s.job.Kind]
+	far := ""
+	if s.job.Total > 0 {
+		far = fmt.Sprintf(", %d of %d", s.job.Done, s.job.Total)
+	}
+	return &app.Error{Class: app.Busy, Err: fmt.Errorf("home %s %s%s. Wait for its end, or press Stop: nothing is lost, and the next refresh goes on", what, cmp.Or(s.job.Place, "your organizations"), far)}
 }
 
 // work starts a job, when none runs.
@@ -40,7 +48,7 @@ func (s *homeServer) work(kind, place string, do func(ctx context.Context, tell 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.job != nil && s.job.Running {
-		return busyHome()
+		return s.busyHome()
 	}
 	if s.ctx.Err() != nil {
 		return errors.New("home is stopping")
@@ -126,10 +134,13 @@ func (s *homeServer) rmOrganization(ctx context.Context, r homeRmReq) (homeRmRes
 		return homeRmRes{}, err
 	}
 	s.mu.Lock()
-	busy := s.job != nil && s.job.Running
+	var busy error
+	if s.job != nil && s.job.Running {
+		busy = s.busyHome()
+	}
 	s.mu.Unlock()
-	if busy {
-		return homeRmRes{}, busyHome()
+	if busy != nil {
+		return homeRmRes{}, busy
 	}
 	did, err := s.o.Home.Remove(ctx, r.Place, r.Go, nil)
 	if r.Go {

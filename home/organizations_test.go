@@ -31,10 +31,13 @@ type lab struct {
 	host string
 	dir  string // the bare repositories
 
-	mu     sync.Mutex
-	repos  []forge.Repository
-	before func(w http.ResponseWriter, r *http.Request) bool // answers in place of the forge
-	asked  []string
+	mu        sync.Mutex
+	repos     []forge.Repository
+	before    func(w http.ResponseWriter, r *http.Request) bool // answers in place of the forge
+	asked     []string
+	issues    map[string][]*labIssue // by the repository's id (forgeissues_test.go)
+	unchanged int                    // answers of 304
+	left      int                    // of 5000 requests, when it has a limit
 }
 
 func newLab(t testing.TB, kind string) *lab {
@@ -94,7 +97,7 @@ func (f *lab) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		http.NotFound(w, r)
 	default:
-		http.NotFound(w, r)
+		f.serveIssues(w, r)
 	}
 }
 
@@ -444,9 +447,12 @@ my-clone | read, 0 open |`)
 		t.Fatal(err)
 	}
 	// what waits for another home reads the organizations after it
-	release, err := h.alone(ctx)
+	release, err := h.alone(ctx, "refreshes lab")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if got := h.busy().Error(); !strings.HasPrefix(got, "another git board home of yours refreshes lab since ") || !strings.Contains(got, "Ctrl-C") {
+		t.Errorf("who waits hears: %s", got)
 	}
 	past, end := context.WithCancel(ctx)
 	end()
@@ -666,9 +672,10 @@ both | read, 3 open | 1 issue has news that your clone does not have; it is call
 	issue(t, b, "Written elsewhere")
 	b.Close()
 	f.send(app1, "lab/atlas")
+	who := gitOut(t, made, "", "config", "--local", "board.me")
 	refresh("2 boards, 1 moved, 0 failed,")
-	if me := strings.TrimSpace(gitOut(t, made, "", "config", "--local", "board.me")); me != "me" {
-		t.Errorf("who you are after get: %q", me)
+	if me := gitOut(t, made, "", "config", "--local", "board.me"); me != who || who == "" {
+		t.Errorf("who you are after a refresh: %q, before it %q", me, who)
 	}
 	if got := f.rowsOf(h); !strings.Contains(got, "HOST/lab/atlas | read, 3 open |") {
 		t.Errorf("both joined: %s", got)
