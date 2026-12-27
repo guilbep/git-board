@@ -329,8 +329,7 @@ func (f *Forge) CreateIssue(_ context.Context, title, body string) (forge.Issue,
 	err := f.write(Write{Op: "create-issue", Args: []string{title, body}}, func(p *project, t int64) error {
 		n := strconv.Itoa(len(p.issues) + 1)
 		e := &entry{Issue: forge.Issue{ID: p.id(1_000_000), Number: n, URL: "https://" + p.key + "/issues/" + n,
-			Author: f.as, Created: t, Updated: t, Title: title, Body: body, Status: "open",
-			Changed: map[string]int64{"title": t, "body": t, "status": t}}} // as GitHub says it
+			Author: f.as, Created: t, Updated: t, Title: title, Body: body, Status: "open", Changed: map[string]int64{}}}
 		p.issues = append(p.issues, e)
 		out = clone(e.Issue)
 		return nil

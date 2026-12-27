@@ -16,7 +16,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"slices"
 	"time"
 
@@ -62,21 +61,11 @@ type Issue struct {
 	Changes                         map[string]Change
 	Deleted                         bool
 	Removed                         []Comment
-	Again                           map[string]string // a comment's other ids -> its own (issues.State.Again)
-	Version                         string            // its head, as read or written; "" for a fold of a part of its log
-}
-
-// commentID is the id a comment goes by, from any of its own.
-func (is *Issue) commentID(id string) string {
-	if first, ok := is.Again[id]; ok {
-		return first
-	}
-	return id
+	Version                         string // its head, as read or written; "" for a fold of a part of its log
 }
 
 // IsRemoved says a delete hid the comment with this id.
 func (is *Issue) IsRemoved(id string) bool {
-	id = is.commentID(id)
 	return slices.ContainsFunc(is.Removed, func(c Comment) bool { return c.ID == id })
 }
 
@@ -93,12 +82,6 @@ func issueOf(st *issues.State) *Issue {
 	}
 	for _, c := range st.Removed {
 		is.Removed = append(is.Removed, commentOf(c))
-	}
-	for id, first := range st.Again() {
-		if is.Again == nil {
-			is.Again = map[string]string{}
-		}
-		is.Again[string(id)] = string(first)
 	}
 	for k, c := range st.Changes {
 		is.Changes[k] = Change{Author: string(c.Author), Time: c.Time, Origin: c.Origin}
@@ -325,7 +308,6 @@ type state struct {
 	version kernel.Version // as the run knows it: read, or written by it
 	began   int64          // the run's start, for the mark of moved; 0 for a state only read
 	moved   bool           // another's records came in while the run was on
-	unsaid  bool           // the next write has to mark that (refresh saw it first)
 	told    func(version string)
 }
 
@@ -398,7 +380,7 @@ func (st *state) write(ctx context.Context, b *kernel.Board, key string, ops []k
 	id := bsync.StateID(key)
 	e, err := writeOps(ctx, b, id, st.exists, func(cur kernel.Entity[bsync.State]) []kernel.Op {
 		out := slices.Clone(ops)
-		if st.began != 0 && (cur.Version != st.version || st.unsaid) {
+		if st.began != 0 && cur.Version != st.version {
 			st.moved = true
 			out = append([]kernel.Op{syncOp("run", ops[0].Author, ops[0].Time, bsync.RunData{Since: st.began})}, out...)
 		}
@@ -408,7 +390,7 @@ func (st *state) write(ctx context.Context, b *kernel.Board, key string, ops []k
 		return err
 	}
 	st.set(e.State)
-	st.version, st.unsaid = e.Version, false
+	st.version = e.Version
 	if st.told != nil {
 		v := string(e.Version)
 		if st.moved {
@@ -419,45 +401,6 @@ func (st *state) write(ctx context.Context, b *kernel.Board, key string, ops []k
 	st.exists, st.wrote = true, true
 	st.writes++
 	return nil
-}
-
-// refresh reads the entity again when another clone's records came in since
-// the run read it, or wrote it: asked before a comment or an issue is made on
-// the forge, which those records can say is there. It asks the forge nothing.
-func (st *state) refresh(ctx context.Context, b *kernel.Board, key string) error {
-	heads, err := b.Store().Heads(ctx, bsync.Kind.Name())
-	if err != nil {
-		return err
-	}
-	id := string(bsync.StateID(key))
-	same := true
-	for _, h := range heads {
-		same = same && (h.ID != id || h.Version == string(st.version))
-	}
-	if same {
-		return nil
-	}
-	now, err := loadState(b, key)
-	if err != nil {
-		return err
-	}
-	st.set(now.State)
-	st.exists, st.version, st.moved, st.unsaid = true, now.version, true, true
-	return nil
-}
-
-// postedAs is the forge comment that a comment of is was posted as, under any
-// of its ids; "" for none.
-func (st *state) postedAs(is *Issue, comment string) string {
-	if fc := st.posted[[2]string{is.ID, comment}]; fc != "" {
-		return fc
-	}
-	for _, id := range slices.Sorted(maps.Keys(is.Again)) {
-		if fc := st.posted[[2]string{is.ID, id}]; is.Again[id] == comment && fc != "" {
-			return fc
-		}
-	}
-	return ""
 }
 
 // numbered is ops with each run told how many operations it is written after.
