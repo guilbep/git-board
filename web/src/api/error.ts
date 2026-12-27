@@ -5,7 +5,7 @@
 // reach.
 export type ErrorCode =
   | 'invalid' | 'not-json' | 'not-found' | 'experimental' | 'no-identity' | 'changed'
-  | 'stale' | 'busy' | 'ask' | 'missing' | 'forbidden' | 'internal' | 'unreachable';
+  | 'stale' | 'busy' | 'ask' | 'missing' | 'forbidden' | 'not-connected' | 'internal' | 'unreachable';
 
 // ApiError is the one error shape, {code, message, field}, and the status.
 // (fields set by hand: node's tests strip types, and refuse parameter

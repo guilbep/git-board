@@ -21,6 +21,7 @@ import (
 	"github.com/guilbep/git-board/domain/people"
 	"github.com/guilbep/git-board/kernel"
 	"github.com/guilbep/git-board/store"
+	"github.com/guilbep/git-board/store/forgecopy"
 	"github.com/guilbep/git-board/store/git"
 	"github.com/guilbep/git-board/store/md"
 	"github.com/guilbep/git-board/tools/branches"
@@ -162,6 +163,34 @@ func (r *Reader) as(ctx context.Context, login string) error {
 // Close lets the board go.
 func (r *Reader) Close() error { return r.b.Close() }
 
+// Rest lets go of the view's file and of the gits that wait for the next
+// read: a Reader kept for later costs its lists in memory, and no handle.
+func (r *Reader) Rest() {
+	r.b.view.Rest()
+	_ = r.b.Kernel.Store().Close() // its idle gits; the store reads on
+}
+
+// Wake is Rest undone, for more than one read.
+func (r *Reader) Wake() { r.b.view.Wake() }
+
+// Search is the issues a filter matches, as ls answers it.
+func (r *Reader) Search(ctx context.Context, filter string, now time.Time) ([]issues.Issue, error) {
+	return r.b.Issues.List(ctx, issues.ListReq{Filter: filter, Me: r.me.Login, Today: now})
+}
+
+// Show is an issue with its history, by any name that show takes.
+func (r *Reader) Show(ctx context.Context, name string) (issues.Thread, error) {
+	return r.b.Issues.Show(issues.Reading(ctx), name)
+}
+
+// Has says that this repository answers to a place, host/path.
+func (r *Reader) Has(ctx context.Context, p issues.Place) bool {
+	return slices.ContainsFunc(r.b.Issues.Sites(ctx), func(s issues.Site) bool { return s.Same(p) })
+}
+
+// Schema is what the board's settings say of its fields.
+func (r *Reader) Schema() *issues.Schema { return r.b.Issues.Schema }
+
 // Anonymous says that no one reads: the clone has no board.me, and no
 // login was given.
 func (r *Reader) Anonymous() bool { return r.me == issues.InboxMe{} }
@@ -182,18 +211,54 @@ func (r *Reader) Work(ctx context.Context) (WorkGroups, error) {
 	return g, err
 }
 
-// Status is what the reader has to do, the cycle off: the open issues
-// assigned to them, and their inbox. A reader who is no person of the
-// board has no inbox.
+// Status is what the reader has to do: the open issues assigned to them,
+// and their inbox. No one has none.
 func (r *Reader) Status(ctx context.Context, now time.Time) (issues.StatusReport, error) {
-	switch {
-	case r.Anonymous():
+	if r.Anonymous() {
 		return issues.StatusReport{}, nil
-	case r.me.ID != "":
-		return r.b.Issues.Status(ctx, r.me.Login, false, now)
 	}
-	mine, err := r.b.Issues.List(ctx, issues.ListReq{Filter: "assignee:@me is:open", Me: r.me.Login, Today: now})
-	return issues.StatusReport{Me: r.me, Assigned: mine}, err
+	return r.b.Issues.StatusOf(ctx, r.me, false, now)
+}
+
+// Copied says the board is a copy of a forge's issues, whose events get
+// new ids when it is made again.
+func (r *Reader) Copied() bool {
+	return isCopy(r.b.Kernel.Store())
+}
+
+func isCopy(ds store.Datastore) bool {
+	if ro, ok := ds.(readOnly); ok {
+		ds = ro.Datastore
+	}
+	_, ok := ds.(*forgecopy.Store)
+	return ok
+}
+
+// Login is who reads, by the name that forges and boards share.
+func (r *Reader) Login() string { return r.me.Login }
+
+// SeenBy is who reads, as a mark names them.
+func (r *Reader) SeenBy() string { return SeenBy(r.me, r.Copied()) }
+
+// Mark is the mark of the events of th that read answers true for, by
+// their place.
+func (r *Reader) Mark(th issues.Thread, read func(i int) bool) SeenMark {
+	m := SeenMark{By: r.SeenBy(), Issue: th.ID}
+	keys := issues.EventKeys(th)
+	copied := r.Copied() && th.Address != ""
+	if copied {
+		m.Address = th.Address
+	}
+	for i, e := range th.Events {
+		if !read(i) {
+			continue
+		}
+		m.Events, m.Until = append(m.Events, e.ID), max(m.Until, e.At.Unix())
+		if copied {
+			m.Same = append(m.Same, keys[i])
+		}
+	}
+	return m
 }
 
 // Issues are all the board's.

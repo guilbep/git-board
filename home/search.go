@@ -1,0 +1,219 @@
+package home
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/guilbep/git-board/app"
+	"github.com/guilbep/git-board/domain/issues"
+)
+
+// One search over all the boards (docs/plans/257-home.md, 18): each board
+// answers from its own view with its own fields, and the answers are
+// joined. There is no common index.
+
+// SearchReq asks for the issues that a filter matches.
+type SearchReq struct {
+	// Filter is ls's grammar, and repo:<folder>: the repositories of a
+	// folder, or one.
+	Filter        string
+	Offset, Limit int // Limit 0: all
+	// Wait reads the boards that no look has read yet; without it they are
+	// counted in Left.
+	Wait bool
+}
+
+// Results are the issues found, the last changed first.
+type Results struct {
+	Issues  []Hit        `json:"issues"`
+	Total   int          `json:"total"`
+	Missing []Repository `json:"missing"`            // not searched: each says why
+	NoBoard int          `json:"no_board,omitempty"` // repositories without a board
+	Left    int          `json:"left,omitempty"`     // not read yet
+}
+
+// Hit is an issue found.
+type Hit struct {
+	Repository string    `json:"repository"`
+	ID         string    `json:"id"`
+	Address    string    `json:"address"` // as Waiting's
+	Title      string    `json:"title"`
+	Status     string    `json:"status"`
+	Updated    time.Time `json:"updated"`
+}
+
+// Search answers a filter over the repositories of the last look, or of a
+// first walk.
+func (h *Home) Search(ctx context.Context, req SearchReq) (Results, error) {
+	now := time.Now()
+	filter, in, err := inFolder(req.Filter, now)
+	if err != nil {
+		return Results{}, err
+	}
+	repos, reading, err := h.repos(ctx)
+	if err != nil {
+		return Results{}, err
+	}
+	out := Results{Issues: []Hit{}, Missing: []Repository{}}
+	type answer struct {
+		hits []Hit
+		err  error
+	}
+	all := make([]answer, len(repos))
+	h.each(len(repos), func(i int) {
+		if r := repos[i]; in(r.Path) && (req.Wait || !reading[i]) && ctx.Err() == nil {
+			all[i].err = h.with(ctx, r, now, func(ctx context.Context, b *app.Reader, k keptRows) error {
+				list, err := b.Search(ctx, filter, now)
+				for _, is := range list {
+					all[i].hits = append(all[i].hits, Hit{r.Path, is.ID, k.name(r, is), is.Shown, is.Status, is.UpdatedAt})
+				}
+				return err
+			})
+		}
+	})
+	if err := ctx.Err(); err != nil {
+		return Results{}, err
+	}
+	for i, a := range all {
+		if !in(repos[i].Path) {
+			continue
+		}
+		if !req.Wait && reading[i] {
+			out.Left++
+		}
+		if a.err != nil {
+			if m := missing(repos[i].Path, a.err); m.State == NoBoard {
+				out.NoBoard++
+			} else {
+				out.Missing = append(out.Missing, m)
+			}
+			continue
+		}
+		out.Issues = append(out.Issues, a.hits...)
+	}
+	slices.SortStableFunc(out.Issues, func(a, b Hit) int {
+		return cmp.Or(b.Updated.Compare(a.Updated), cmp.Compare(a.Repository, b.Repository), cmp.Compare(a.ID, b.ID))
+	})
+	seen := map[string]bool{} // two clones of one board: once
+	out.Issues = slices.DeleteFunc(out.Issues, func(x Hit) bool {
+		again := seen[x.ID]
+		seen[x.ID] = true
+		return again
+	})
+	out.Total = len(out.Issues)
+	from := min(max(req.Offset, 0), out.Total)
+	to := out.Total
+	if req.Limit > 0 { // a sum of two could be too large a number
+		to = from + min(req.Limit, out.Total-from)
+	}
+	out.Issues = out.Issues[from:to]
+	return out, nil
+}
+
+// inFolder takes repo: out of a filter, home's own word: the rest is each
+// board's to read.
+func inFolder(filter string, now time.Time) (rest string, in func(path string) bool, err error) {
+	is := func(c issues.Condition) bool { return c.Kind == issues.QField && c.Field == "repo" }
+	conds := issues.ParseFilter(filter)
+	if err := issues.CheckFilter(conds, now); err != nil {
+		return "", nil, &issues.FilterError{Err: err}
+	}
+	conds = slices.DeleteFunc(conds, func(c issues.Condition) bool { return !is(c) })
+	for _, c := range conds {
+		if strings.Trim(c.Value, "/, ") == "" {
+			return "", nil, &issues.FilterError{Err: errors.New("repo: a folder of the list, as repo:lab-a/project")}
+		}
+	}
+	return issues.Without(filter, is), func(path string) bool {
+		at := "/" + strings.ToLower(path) + "/"
+		for _, c := range conds {
+			has := slices.ContainsFunc(strings.Split(strings.ToLower(c.Value), ","), func(v string) bool {
+				v = strings.Trim(v, "/ ")
+				return v != "" && strings.Contains(at, "/"+v+"/")
+			})
+			if has == c.Negated {
+				return false
+			}
+		}
+		return true
+	}, nil
+}
+
+// repos are the repositories of the last look, and which of them no look
+// has read yet; without one, the folder is walked.
+func (h *Home) repos(ctx context.Context) (repos []Repo, reading []bool, err error) {
+	h.mu.Lock()
+	if l := h.last; l != nil {
+		for _, r := range l.all {
+			reading = append(reading, r.repo.State == Reading)
+		}
+		h.mu.Unlock()
+		return l.found.Repos, reading, nil
+	}
+	h.mu.Unlock()
+	f, err := h.finder.find(ctx, h.o.Folder)
+	reading = make([]bool, len(f.Repos))
+	for i := range reading {
+		reading[i] = true
+	}
+	return f.Repos, reading, err
+}
+
+// notRead is a repository that has no board to ask.
+type notRead struct{ Repository }
+
+func (e *notRead) Error() string { return e.Path + ": " + e.Reason }
+
+// missing is why a repository did not answer.
+func missing(path string, err error) Repository {
+	if e := (*notRead)(nil); errors.As(err, &e) {
+		return e.Repository
+	}
+	if errors.Is(err, issues.ErrNoMe) {
+		return Repository{Path: path, State: NotRead, Reason: nobody}
+	}
+	return Repository{Path: path, State: Broken, Reason: app.PlainLine(app.NoCredentials(err.Error()))}
+}
+
+// with asks a repository's board, read again first when it moved. The board
+// is f's alone meanwhile, and rests after.
+func (h *Home) with(ctx context.Context, r Repo, now time.Time, f func(context.Context, *app.Reader, keptRows) error) error {
+	for range 3 { // a look may read it again in between
+		if got := h.rowsOf(ctx, r, now, false); got.repo.State != Read {
+			return &notRead{got.repo}
+		}
+		h.mu.Lock()
+		k := h.kept[r.Common]
+		h.mu.Unlock()
+		if k.board == nil {
+			continue
+		}
+		if done, err := k.board.ask(ctx, h.patience, func(ctx context.Context, b *app.Reader) error { return f(ctx, b, k) }); done {
+			return err
+		}
+	}
+	return errors.New("it changes too fast to be read")
+}
+
+func (b *resting) ask(ctx context.Context, patience time.Duration, f func(context.Context, *app.Reader) error) (done bool, err error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.r == nil {
+		return false, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, patience)
+	defer cancel()
+	b.r.Wake()
+	defer b.r.Rest()
+	defer func() { // as a look's
+		if p := recover(); p != nil {
+			done, err = true, fmt.Errorf("git-board broke on it: %v", p)
+		}
+	}()
+	return true, f(ctx, b.r)
+}

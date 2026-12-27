@@ -827,7 +827,7 @@ With no checks declared, the gate is open, and so it is for an issue with no bra
 
 The same page lists the signers, and adds or removes one. In a terminal: `git board cycle signers`.
 
-**Only from this machine.** A run executes the branch's code and signs its proof with your key. So `POST /api/issues/{id}/tests/run` answers only a request from a loopback address, as starting the board over does. From another address it answers `403`.
+**Only from this machine.** A run executes the branch's code and signs its proof with your key. So `POST /api/issues/{id}/tests/run` answers only the board's own page, on a loopback address. It answers `403` to another address, to a script, and on a server that other machines reach (`--addr`). A script runs `git board verify --run`.
 
 **Verifying without the server.** `git board verify [commit]` applies the same gate in any clone, with no server. The commit defaults to `HEAD`. It prints each check's verdict at the commit, and exits 1 when the commit is not proven. `--run` first runs the checks not proven at the commit, as the button does, and prints a line for each on stderr. The verdict on stdout keeps its form. The base defaults as on the server: `[branches] base`, else origin's default branch, else `main`, and `origin/<name>` when that exists. `--base` names another.
 

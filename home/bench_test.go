@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/guilbep/git-board/tools/boardgen"
@@ -78,5 +79,25 @@ func BenchmarkLookAgain(b *testing.B) {
 	benchLook(b, h)
 	for b.Loop() {
 		benchLook(b, h)
+	}
+}
+
+// A search over every board of a home that has read them: a field, words in
+// the titles and texts, and all of it. The first builds the text index.
+func BenchmarkSearch(b *testing.B) {
+	h := benchHome(b, benchFolder(b), b.TempDir())
+	benchLook(b, h)
+	for _, filter := range []string{"page", "is:open status:ready", "page in:comments", "is:open"} {
+		search := func() {
+			if r, err := h.Search(b.Context(), SearchReq{Filter: filter, Limit: 50}); err != nil || r.Total == 0 || r.Left+len(r.Missing) > 0 {
+				b.Fatalf("%s: %v, %d found, %v", filter, err, r.Total, r.Missing)
+			}
+		}
+		search()
+		b.Run(strings.ReplaceAll(filter, " ", "_"), func(b *testing.B) {
+			for b.Loop() {
+				search()
+			}
+		})
 	}
 }

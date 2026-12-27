@@ -176,7 +176,7 @@ function sh(cmd, args, cwd, e) {
   execFileSync(cmd, args, { cwd, stdio: 'inherit', env: e });
 }
 
-// a board's /api/board answers on p, or home's own route
+// a board's /api/board answers on p, or home's page
 async function answers(p, path = '/api/board') {
   for (let i = 0; i < 600; i++) {
     if (await fetch(`http://127.0.0.1:${p}${path}`).then((r) => r.ok, () => false)) return;
@@ -289,7 +289,15 @@ async function set() {
   const maps = join(clones, 'github.com/lab-a/maps');
   repo(maps, 'git@github.com:lab-a/maps.git', '[fields.status]\nsingle = true\noptions = ["todo", "done"]\n[experimental]\nfeatures = ["cycle"]\n', { 'user.name': 'E2E', 'user.email': 'e2e@example.com' });
   run(bin, ['me', '--new'], maps);
-  run(bin, ['new', 'Draw the scale'], maps);
+  run(bin, ['new', 'Draw the scale', '-b', 'In metres. ![a map](https://pictures.example/map.png)'], maps);
+  // another person answers in it, and names them in another issue: news for home
+  const ask = (args) => execFileSync('git', args, { cwd: maps, env }).toString().trim();
+  const me = ask(['config', 'board.me']);
+  const scale = execFileSync(bin, ['ls', '--json', '--jq', '.[0].id'], { cwd: maps, env }).toString().trim();
+  run(bin, ['me', '--new', '--name', 'Sam', '--email', 'sam@example.com'], maps);
+  run(bin, ['comment', scale, '-b', 'Feet too?'], maps);
+  run(bin, ['new', 'Print the legend', '-b', '@E2E In the font of the map.'], maps);
+  run('git', ['config', 'board.me', me], maps);
   mkdirSync(join(clones, 'gitlab.example.org/lab-b/old/.git'), { recursive: true });
   // the new board (start.spec.ts): a repository with no file, no origin,
   // no identity and no issue, as on a first run
@@ -313,7 +321,7 @@ async function set() {
     serve(join(work, 'long'), port + 7),
     serve(join(work, 'repo'), port),
     serve(verify, port + 10, { GITHUB_TOKEN: tokenOf(port + 10) }),
-    serve(clones, port + 11, {}, 'home', '/api/home'),
+    serve(clones, port + 11, {}, 'home', '/home/'),
   ]);
   console.log(`e2e board: ${join(work, 'repo')} on :${port}; clone board on :${port + 3}; Markdown board on :${port + 5}; new board on :${port + 6}; long board on :${port + 7}; verify board on :${port + 10}; home on :${port + 11}`);
 }

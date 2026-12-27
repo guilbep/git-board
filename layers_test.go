@@ -77,8 +77,9 @@ var mayImport = map[string][]string{
 }
 
 // testsMayImport is what a package's tests may import besides: the
-// datastores and the view, to run on real ones, and the conformance suite.
-var testsMayImport = []string{"tools/boardgen", "store", "store/git", "store/mem", "store/md", "store/pg", "store/pg/pgtest", "store/storetest", "view", "view/viewtest", "kernel", "kernel/pack", "hermetic", "forge/fake", "forge/forgetest", "tools/ship/shiptest", "tools/ghproject/projectfake"}
+// datastores, the view and the forges' records, to run on real ones, and the
+// conformance suite.
+var testsMayImport = []string{"tools/boardgen", "store", "store/git", "store/mem", "store/md", "store/pg", "store/pg/pgtest", "store/storetest", "view", "view/viewtest", "kernel", "kernel/pack", "sync", "hermetic", "forge/fake", "forge/forgetest", "tools/ship/shiptest", "tools/ghproject/projectfake"}
 
 // contrib holds modules of their own (contrib/board-agents, ADR 0021):
 // git-board imports nothing of them, and they nothing of git-board but

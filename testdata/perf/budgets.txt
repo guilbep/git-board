@@ -59,6 +59,8 @@
 200r/home/LookFirst       10s     every row, no view yet: the plan's target (4.5 s on 4 CPUs)
 200r/home/Look            6s      every row in a new process, the views there (2.5 s on 4 CPUs)
 200r/home/LookAgain       150ms   a look again, nothing changed: the marks alone (30 ms on 4 CPUs)
+200r/home/Search/page                 500ms   a search over every board, 20,000 issues: the plan's target (210 ms on 4 CPUs)
+200r/home/Search/is:open              500ms   (130 ms on 4 CPUs)
 
 # The pages on 5,000 issues (make perf-web): Lighthouse's mobile run, a
 # slow 4G and a 4x slower CPU simulated, so a page's requests in a row
