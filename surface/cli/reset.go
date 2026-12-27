@@ -103,7 +103,7 @@ func refuseWhileServed(cmd *cobra.Command) error {
 	}
 	dirs, _ := filepath.Glob(filepath.Join(common, "worktrees", "*"))
 	for _, dir := range append([]string{common}, dirs...) {
-		if inst, ok := httpapi.Running(dir); ok {
+		if inst, ok := httpapi.Served(dir); ok {
 			return fmt.Errorf("git board serve runs on this repository (%s): stop it first", inst.URL)
 		}
 	}

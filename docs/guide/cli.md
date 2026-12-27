@@ -736,6 +736,32 @@ git board home get --folder ~/git github.com/lab-a/project
 git board home rm --folder ~/git github.com/lab-a
 ```
 
+`home clone <address>` gets any repository, with your own git, in
+`<folder>/<host>/<organization>/<name>`. `home worktree <repository> <branch>`
+makes a worktree with the tool that the repository uses: wtx, Worktrunk, or
+git. `home tidy` lists the worktrees whose work is on origin's main branch, and
+removes them when you say yes.
+
+`home fork <repository>` makes a fork in your own account, says first where, and
+gets its code. `home run <repository>` lists the commands that its own files
+give (Docker Compose, Makefile, package.json, uv, Poetry, Go, Cargo), and
+`home run <repository> start` runs the first one of them that starts it.
+
+`home declone <repository>` removes a clone's code. It first asks origin what
+it has. When a file, a commit, a tag, a stash or a change of the board is on
+this computer only, it says which, and removes nothing. No option changes that.
+`home send <repository> <branch>` sends a branch or a tag that it named.
+
+`home kind <repository> map` corrects what home guessed that a repository is.
+
+```
+git board home clone --folder ~/git github.com/lab-a/maps
+git board home worktree --folder ~/git maps 28-read-files
+git board home run --folder ~/git maps start
+git board home tidy --folder ~/git
+git board home declone --folder ~/git maps
+```
+
 ## The board as it was
 
 ```bash
@@ -1126,6 +1152,28 @@ completion, which doesn't know this command's words. Tab then completes:
 
 A completion reads the board and `.git-board.toml`, writes nothing, and
 offers nothing when it can't read them.
+
+## Who the board answers
+
+`git board` and `git board serve` listen on this computer only.
+
+- **On Linux and on a Mac,** the board answers you and root. Another user of the computer gets
+  "this board answers only the user who started it".
+- **On Windows, and in WSL** (Linux inside Windows), every user of the computer
+  can read and write the board while it runs, and through it your forges.
+- When git-board can't tell who connects, as in some containers, it answers
+  every user, and warns once at the start.
+- **With `--addr`** on an address that other machines reach, everyone who
+  reaches it can.
+
+| You see | What to do |
+|---|---|
+| The refusal, through a proxy that runs as another user | `git board serve --any-user`: it answers every user of the computer |
+| The refusal, after `sudo git board` | Start it without `sudo`: a board of root answers root alone |
+| "the next git board here won't find this board" | The clone is another user's, or shared. Your board works. Keep its address, or use a clone of your own |
+
+A program that you run counts as you, whoever uses it: a proxy, or the
+other end of `ssh -L`.
 
 ## Logs
 

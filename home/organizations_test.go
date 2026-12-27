@@ -59,7 +59,7 @@ func (f *lab) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.t.Errorf("%s %s with the login %q %q", r.Method, r.URL, token, basic)
 	}
 	isGit := strings.Contains(r.URL.Path, ".git/")
-	if r.Method != "GET" && !(isGit && r.Method == "POST" && strings.HasSuffix(r.URL.Path, "/git-upload-pack")) || r.URL.Query().Get("service") == "git-receive-pack" {
+	if r.Method != "GET" && !strings.HasSuffix(r.URL.Path, "/fork") && !strings.HasSuffix(r.URL.Path, "/forks") && !(isGit && r.Method == "POST" && strings.HasSuffix(r.URL.Path, "/git-upload-pack")) || r.URL.Query().Get("service") == "git-receive-pack" {
 		f.t.Errorf("not a read: %s %s", r.Method, r.URL)
 	}
 	if before != nil && before(w, r) {
@@ -85,6 +85,9 @@ func (f *lab) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		answer(out)
+	case r.Method == "POST" && (p == "/api/v3/repos/lab/app/forks" || p == "/api/v4/projects/lab/app/fork"):
+		over(f.t, f.dir, "clone", "-q", "--bare", filepath.Join(f.dir, "lab/app.git"), filepath.Join(f.dir, "ana/app.git"))
+		answer(map[string]any{"full_name": "ana/app", "path_with_namespace": "ana/app"})
 	case strings.HasSuffix(p, "/.git-board.toml"):
 		for i, x := range repos {
 			if strings.Contains(p, "/repos/"+x.Path+"/") || strings.Contains(p, fmt.Sprintf("/projects/%d/", i+1)) {

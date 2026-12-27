@@ -113,3 +113,17 @@ func (o *Owner) File(ctx context.Context, r forge.Repository, name string) ([]by
 	}
 	return base64.StdEncoding.DecodeString(strings.ReplaceAll(got.Content, "\n", ""))
 }
+
+// Fork copies the repository at path to the token's own account. GitHub
+// answers the one that is there, when it was forked before.
+func (o *Owner) Fork(ctx context.Context, path string) (string, error) {
+	var got struct {
+		FullName string `json:"full_name"`
+	}
+	owner, name, _ := strings.Cut(path, "/")
+	err := o.f.call(ctx, http.MethodPost, o.f.s.api+"/repos/"+url.PathEscape(owner)+"/"+url.PathEscape(name)+"/forks", struct{}{}, &got)
+	if err == nil && got.FullName == "" {
+		err = errors.New("github: it named no fork")
+	}
+	return got.FullName, err
+}

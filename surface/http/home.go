@@ -109,6 +109,11 @@ func ServeHome(ctx context.Context, o HomeOptions) error {
 	for _, l := range ls {
 		go func() { errs <- srv.Serve(l) }()
 	}
+	if ips := loopbackOf(ls); ips != nil { // the boards don't say it: home reads their errors alone
+		if _, err := ownUser(ips); err != nil {
+			notChecked(o.Log, "the boards that home opens", err)
+		}
+	}
 	at := boardURL(host, ls[0])
 	defer s.keepHome(at)()
 	if o.Ready != nil {
@@ -160,6 +165,16 @@ func (s *homeServer) handler() http.Handler {
 	Route(api, "POST /api/home/refresh", s.refresh)
 	Route(api, "DELETE /api/home/refresh", s.stopWork)
 	Route(api, "POST /api/home/get", s.getCode)
+	Route(api, "POST /api/home/clones", s.clone)
+	Route(api, "DELETE /api/home/clones", s.declone)
+	Route(api, "PUT /api/home/kinds", s.kind)
+	Route(api, "POST /api/home/sends", s.send)
+	Route(api, "POST /api/home/forks", s.fork)
+	Route(api, "POST /api/home/worktrees", s.newTree)
+	Route(api, "GET /api/home/recipes", s.recipes)
+	Route(api, "POST /api/home/recipes", s.run)
+	Route(api, "GET /api/home/tidy", s.tidy)
+	Route(api, "POST /api/home/tidy", s.tidyUp)
 	api.HandleFunc("POST /api/home/code", s.code)
 	api.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, s.o.Log, &coded{code: "not-found", status: http.StatusNotFound, err: errNoRoute(r)})

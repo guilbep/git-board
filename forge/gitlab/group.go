@@ -105,3 +105,14 @@ func (g *Group) File(ctx context.Context, r forge.Repository, name string) ([]by
 	}
 	return base64.StdEncoding.DecodeString(got.Content)
 }
+
+// Fork copies the project at path to the token's own account. GitLab
+// refuses a second one.
+func (g *Group) Fork(ctx context.Context, path string) (string, error) {
+	var got groupProject
+	_, err := g.f.call(ctx, http.MethodPost, g.f.p.root+"/projects/"+url.PathEscape(path)+"/fork", nil, struct{}{}, &got)
+	if err == nil && got.Path == "" {
+		err = errors.New("gitlab: it named no fork")
+	}
+	return got.Path, err
+}

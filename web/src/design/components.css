@@ -16,6 +16,7 @@
 .gb-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:var(--radius-md);background:var(--bg);color:var(--ink);font-weight:600;white-space:nowrap;text-decoration:none}
 .gb :where(button).gb-btn{padding:0 14px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-weight:600}
 .gb .gb-btn:hover{border-color:var(--cool)}
+.gb .gb-btn[data-size=small]{min-height:36px;padding:0 12px;font-size:14px}
 .gb .gb-btn[data-tone=main]{background:var(--cool);border-color:var(--cool);color:var(--on-cool)}
 .gb .gb-btn[data-tone=needs]{background:var(--warm);border-color:var(--warm);color:var(--on-warm)}
 .gb .gb-btn:disabled{background:var(--panel);border-color:var(--line);color:var(--dim);cursor:not-allowed}

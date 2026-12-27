@@ -31,7 +31,9 @@ type Server struct {
 	gitDir     string
 	version    string
 	exposed    []string
+	proxied    bool
 	static     fs.FS
+	peers      *peers        // who may connect (peer.go); nil is any user of this computer
 	done       chan struct{} // closed when the server stops: the streams end
 
 	runMu      sync.Mutex
@@ -56,21 +58,26 @@ type Server struct {
 	firstMu sync.Mutex
 	first   *app.FirstPull // what the first open of a fresh clone pulled (firstpull.go)
 
-	logins logins // the tokens known bad (logins.go)
+	persons *persons // who each login writes as; nil: all as the clone's person
+	logins  logins   // the tokens known bad (logins.go)
 }
 
 // Options say what a Server serves.
 type Options struct {
-	Dir     string // the repository's working directory
-	Log     *slog.Logger
-	Version string // the binary's
-	Me      string // what @me means: serve's --me, GIT_BOARD_ME; "" for who writes
-	Exposed []string
-	Static  fs.FS // the web app's files; nil serves none
+	Dir         string // the repository's working directory
+	Log         *slog.Logger
+	Version     string // the binary's
+	Me          string // what @me means: serve's --me, GIT_BOARD_ME; "" for who writes
+	Exposed     []string
+	LoginHeader string // where it names who logged in (person.go); "" for one person for all
+	Proxied     bool   // a proxy hands the requests over: none is this machine's
+	Static      fs.FS  // the web app's files; nil serves none
 	// Open opens the board; nil is app.Open with who writes.
 	Open func(ctx context.Context, dir string) (*app.Board, error)
 	// Pulls is the cycle's PR cache; nil is a new one, on origin's forge.
 	Pulls *app.PullCache
+
+	own *peers // who may connect; nil is any user of this computer
 }
 
 // New opens the board at o.Dir and makes its server. Close lets it go.
@@ -78,7 +85,7 @@ func New(ctx context.Context, o Options) (*Server, error) {
 	if o.Log == nil {
 		o.Log = slog.New(slog.DiscardHandler)
 	}
-	s := &Server{log: o.Log, version: o.Version, exposed: o.Exposed, static: o.Static, done: make(chan struct{}),
+	s := &Server{log: o.Log, version: o.Version, exposed: o.Exposed, proxied: o.Proxied, peers: o.own, static: o.Static, done: make(chan struct{}),
 		seen: seen{at: map[string]string{}, pending: map[string]string{}}, changes: newChangeRing()}
 	s.base = forge.WithRefused(context.WithoutCancel(ctx), func(host, login string) { s.tokenRefused(s.base, host, login) })
 	open := o.Open
@@ -109,6 +116,12 @@ func New(ctx context.Context, o Options) (*Server, error) {
 	s.boards = bs
 	s.configPath = app.ConfigPath(o.Dir)
 	s.gitDir = gitDir(ctx, o.Dir)
+	if o.LoginHeader != "" {
+		if s.persons, err = readPersons(o.LoginHeader, s.gitDir); err != nil {
+			_ = s.boards.close()
+			return nil, err
+		}
+	}
 	return s, nil
 }
 
@@ -138,7 +151,15 @@ func (s *Server) Handler() http.Handler {
 	if s.static != nil {
 		mux.Handle("/", static(s.static))
 	}
-	return withLog(s.log, withNoFrame(withCORS(withGuard(s.log, s.exposed, markLoopback(s.withBoard(withConditional(mux)))))))
+	var h http.Handler = withCORS(withGuard(s.log, s.exposed, markLoopback(s.withLogin(s.withBoard(withConditional(mux))))))
+	if s.peers != nil {
+		h = s.peers.only(h)
+	}
+	h = withLog(s.log, withNoFrame(h))
+	if s.proxied {
+		h = behindProxy(h)
+	}
+	return h
 }
 
 // withBoard holds the board for the request, and makes the request one
@@ -165,7 +186,7 @@ func (s *Server) withBoard(next http.Handler) http.Handler {
 		if rec, ok := w.(*recorder); ok {
 			rec.counts = counts
 		}
-		ctx = context.WithValue(ctx, boardKey{}, h.b)
+		ctx = context.WithValue(ctx, boardKey{}, s.as(ctx, h.b))
 		ctx = forge.WithRefused(ctx, func(host, login string) { s.tokenRefused(ctx, host, login) })
 		ctx = h.b.Kernel.Snapshot(ctx)
 		next.ServeHTTP(w, r.WithContext(ctx))

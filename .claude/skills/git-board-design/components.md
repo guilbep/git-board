@@ -17,6 +17,7 @@ Starts one action. The words are the action itself: “Get code”, not “OK”
 <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center"><button class="gb-btn" data-tone="main">ICONOpen in the editor</button>
 <button class="gb-btn" data-tone="needs">Review</button>
 <button class="gb-btn">Get code</button>
+<button class="gb-btn" data-size="small">Read again</button>
 <button class="gb-btn" disabled>Sending</button></div>
 ```
 

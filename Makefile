@@ -1,4 +1,4 @@
-.PHONY: help build test test-short test-budget ci-full web-e2e-full race flow test-pg perf perf-web obs-up obs-down web-e2e lint fmt fmt-check vet licences ci compat dogfood golden agents install install-latest web-dev web-check web-lint web-build dist docs docs-serve clean
+.PHONY: help build test test-short test-budget ci-full web-e2e-full race flow test-pg perf perf-web obs-up obs-down web-e2e lint fmt fmt-check vet licences ci compat dogfood golden agents install install-latest web-dev web-check web-lint web-build dist image helm-check docs docs-serve clean
 
 # The Go of go.mod, as on CI: a newer one formats and words a few things
 # differently, so a check could pass here and fail there. An exported
@@ -253,6 +253,16 @@ dist: web-build ## Build the release archives and checksums.txt into dist/
 # The docs site (zensical.toml: docs/, the guide, the core's spec, the
 # decisions) in site/. Strict: a broken link or a missing page fails the
 # build.
+# The image that helm/ runs. IMAGE=registry.example.com/git-board:1 make image,
+# then docker push it.
+IMAGE ?= git-board:local
+image: ## Build the container image for the Helm chart
+	docker build -t $(IMAGE) .
+
+helm-check: ## Lint the Helm chart, and render it with its domain and login
+	helm lint helm -f helm/example.yaml
+	helm template board helm -f helm/example.yaml > /dev/null
+
 flow: ## Draw docs/spec/data-flow.html again, from the code and docs/spec/flows.json (go test fails while it is stale)
 	go run ./tools/flowgen
 

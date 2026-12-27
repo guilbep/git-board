@@ -30,7 +30,7 @@ import (
 // what its forge says. Nothing of the repository is run, no link is
 // followed, and only so much of it is read, as anyone may have written it.
 
-// About is what a repository is. Its kind is a guess.
+// About is what a repository is. Its kind is a guess, or the person's word.
 type About struct {
 	Kind      string   `json:"kind,omitempty"` // Kinds; "" for no guess
 	Text      string   `json:"text,omitempty"` // its own words for itself
@@ -38,7 +38,8 @@ type About struct {
 	Stack     []string `json:"stack"`          // what it is built with
 	Icon      bool     `json:"icon,omitempty"` // it has a picture (Home.Icon)
 
-	icon string // its path in the checkout
+	icon  string // its path in the checkout
+	Yours bool   `json:"yours,omitempty"` // the kind is the person's word, no guess
 }
 
 // Kinds are what a repository can be.
@@ -143,6 +144,20 @@ func (h *Home) withAbout(out *Rows, repos []Repo) {
 	h.mu.Lock()
 	abouts := maps.Clone(h.abouts)
 	h.mu.Unlock()
+	mine, _ := readSettings() // broken: its own commands say so
+	defer func() {
+		for i := range out.Repositories {
+			x := &out.Repositories[i]
+			if kind := mine.Kinds[kindKey(out.Folder, *x)]; slices.Contains(Kinds, kind) {
+				a := About{Languages: []string{}, Stack: []string{}}
+				if x.About != nil {
+					a = *x.About
+				}
+				a.Kind, a.Yours = kind, true
+				x.About = &a
+			}
+		}
+	}()
 	for i := range out.Repositories {
 		x := &out.Repositories[i]
 		r, found := at[x.Path]
@@ -166,6 +181,34 @@ func (h *Home) withAbout(out *Rows, repos []Repo) {
 			x.Level = OnlyListed
 		}
 	}
+}
+
+// kindKey names a repository in the person's settings: by where it is on its
+// forge, so that a clone elsewhere is the same; else by its folder.
+func kindKey(folder string, r Repository) string {
+	return strings.ToLower(cmp.Or(r.Address, r.Origin, path.Join(filepath.ToSlash(folder), r.Path)))
+}
+
+// SetKind keeps the person's word on what a repository is; "" goes back to
+// home's guess.
+func (h *Home) SetKind(ctx context.Context, repository, kind string) error {
+	if kind != "" && !slices.Contains(Kinds, kind) {
+		return &app.Error{Class: app.Usage, Err: fmt.Errorf("%s is no kind: %s", app.PlainLine(kind), strings.Join(Kinds, ", "))}
+	}
+	rows := h.Now()
+	i := slices.IndexFunc(rows.Repositories, func(r Repository) bool { return r.Path == repository })
+	if i < 0 {
+		return &app.Error{Class: app.NotFound, Err: errors.New("no such repository in the list: read it again")}
+	}
+	key := kindKey(rows.Folder, rows.Repositories[i])
+	return changeSettings(ctx, func(s *homeSettings) {
+		if s.Kinds == nil {
+			s.Kinds = map[string]string{}
+		}
+		if s.Kinds[key] = kind; kind == "" {
+			delete(s.Kinds, key)
+		}
+	})
 }
 
 // saidBy is what a forge says of a repository.

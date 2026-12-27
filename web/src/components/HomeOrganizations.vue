@@ -106,7 +106,7 @@ const whenOf = (o: HomeOrganization) => {
 };
 const doing = computed(() => {
   const j = props.job!;
-  const what = { look: 'Looking at', add: 'Adding', refresh: 'Refreshing', get: 'Getting the code of' }[j.kind];
+  const what = { look: 'Looking at', add: 'Adding', refresh: 'Refreshing', get: 'Getting the code of', clone: 'Getting the code of', fork: 'Forking' }[j.kind];
   return `${what} ${j.place || 'your organizations'}${j.doing ? `: ${j.doing}` : '…'}`;
 });
 

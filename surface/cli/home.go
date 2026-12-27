@@ -41,8 +41,8 @@ killed leaves them running.
 
 It answers this computer only, and there the browser that it opened: run it
 again for another. With --no-open it prints an address that works once, for
-2 minutes. A board that it opens answers every user of this computer, as
-git board does. A folder named as a command of home, such as
+2 minutes. A board that it opens answers you alone on Linux and macOS, and every user
+of this computer on another system, as git board does. A folder named as a command of home, such as
 ls, is written ./ls.`,
 		Example: `  git board home ~/git
   git board home ls ~/git
@@ -111,7 +111,8 @@ ls, is written ./ls.`,
 	cmd.Flags().StringVar(&logs.me, "me", "", homeMe)
 	logs.add(cmd)
 	cmd.AddCommand(newHomeLs(), newHomeRepos(), newHomeOpen(), newHomePrograms(), newHomeNews(), newHomeRead(), newHomeSearch(), newHomeShow(),
-		newHomeAdd(), newHomeRm(), newHomeRefresh(), newHomeGet())
+		newHomeAdd(), newHomeRm(), newHomeRefresh(), newHomeGet(),
+		newHomeClone(), newHomeDeclone(), newHomeSend(), newHomeKind(), newHomeFork(), newHomeWorktree(), newHomeTidy(), newHomeRun())
 	return cmd
 }
 
@@ -439,32 +440,16 @@ git board home programs says which programs, and changes them.`,
 			if err != nil {
 				return err
 			}
-			var found []string
-			for _, x := range r.Repositories {
-				if x.Path == args[0] {
-					found = []string{x.Path}
-					break
-				}
-				if strings.HasSuffix(x.Path, "/"+args[0]) {
-					found = append(found, x.Path)
-				}
+			path, err := repositoryNamed(r, args[0])
+			if err != nil {
+				return err
 			}
-			if len(found) != 1 {
-				if len(found) == 0 {
-					return usageError{fmt.Errorf("%s: no repository of this name in %s", args[0], r.Folder)}
-				}
-				return usageError{fmt.Errorf("%s: more than one: %s", args[0], strings.Join(found, ", "))}
+			dir, err := worktreeOn(h, path, branch)
+			if err != nil {
+				return err
 			}
-			dir := ""
-			if branch != "" {
-				repo, _ := h.Repo(found[0])
-				i := slices.IndexFunc(repo.Worktrees, func(w home.Worktree) bool { return w.Branch == branch })
-				if i < 0 {
-					return usageError{fmt.Errorf("%s has no worktree on the branch %s", found[0], branch)}
-				}
-				dir = repo.Worktrees[i].Dir
-			}
-			return h.OpenWith(cmd.Context(), found[0], dir, with)
+
+			return h.OpenWith(cmd.Context(), path, dir, with)
 		},
 	}
 	open = homeFolder(cmd)

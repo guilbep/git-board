@@ -266,7 +266,7 @@ func (s *Server) setMe(ctx context.Context, r setMeReq) (meRes, error) {
 	s.publish(ctx, Event{Kind: "me", By: clientOf(ctx)})
 	h := s.boards.get()
 	defer s.boards.release(h)
-	return me(context.WithValue(ctx, boardKey{}, h.b), none{})
+	return me(context.WithValue(ctx, boardKey{}, s.as(ctx, h.b)), none{})
 }
 
 func inbox(ctx context.Context, _ none) (issues.StatusReport, error) {

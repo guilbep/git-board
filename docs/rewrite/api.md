@@ -95,6 +95,7 @@ that gives the CLI its exit code.
 | `missing` | 409 | Missing | 1 | the datastore can't do it (ADR 0002 §3): numbers on a folder |
 | `not-connected` | 401 | | | home alone: a request without its session, or a code that no longer works |
 | `forbidden` | 403 | Forbidden | 1 | the host or the origin checks (ADR 0013); a cycle's step that waits for someone else |
+| `other-user` | 403 | | | on Linux and macOS, on localhost: the connection is not of the user who runs the server, nor of root ([ADR 0010](../adr/0010-tokens-from-env-or-git-credential-helper.md), section 7) |
 | `internal` | 500 | Internal | 1 | anything else; v1 answered 400 |
 
 v1's other codes are gone. `syncing` is the one a page met most: v2
@@ -1004,7 +1005,9 @@ here. It listens on `localhost`, port 8080 or the next one free on both
 loopback addresses; `--addr` chooses (an address other machines reach
 exposes the board and the forges' tokens to them). The running board is
 found by `<git dir>/git-board/server.json` (its URL and pid), checked
-against the `git_dir` its `/api/board` answers.
+against the `git_dir` its `/api/board` answers. Another user's server
+answers `other-user`: it is not taken for one's own, and its file is left
+alone.
 
 The web app is `web/` ([the web app](web.md)); v1's was deleted at the
 switch (M7).
@@ -1033,6 +1036,16 @@ request that a proxy forwards.
 | `POST /api/home/refresh` | `{place}`: an organization, `""` for all | `{}`: a job |
 | `DELETE /api/home/refresh` | | `{}`: the job is stopped, or forgotten when it has ended |
 | `POST /api/home/get` | `{address}`: a repository's in the list | `{}`: a job |
+| `POST /api/home/clones` | `{address}`: `host/path`, a clone's address or a page's | `{}`: a job, `clone`. The person's own git clones it in `host/path` of the folder |
+| `DELETE /api/home/clones` | `repository`: a `path` of the list, `go=1`: do it | `{repository, dir, blocks: [{where, why}], ignored, stays}`. With `blocks`, what is on this computer only or in use, nothing is removed, `go` or not. `ignored` are the files in no commit, which go too; `stays`: its organization lists it |
+| `POST /api/home/worktrees` | `{repository, branch, go}` | `{dir, command, terminal}`: what runs, and with `go` it does. `terminal`: the repository's own tool, in the person's terminal; `dir` is empty then |
+| `POST /api/home/sends` | `{repository, refs}`: each a `ref` of a look's `blocks`, a branch or a tag | `{}`, once they are on origin. Never forced. `main` marks the main branch |
+| `PUT /api/home/kinds` | `{repository, kind}`: `""` for the guess | `{}`. Kept in the person's settings; `about.yours` marks it |
+| `POST /api/home/forks` | `{repository, go}` | `{from, to}`: where its fork would be. With `go` a job, `fork`: the fork is made on the forge, and its code comes with the first one as the remote `upstream` |
+| `GET /api/home/recipes` | `repository`, `dir`: one of its worktrees or `""` | `{recipes: [{id, what, command, in, from, does}]}`: the commands that the checkout's own files give to `start`, `stop`, `install`, `build` and `test` it. `id` changes with the command and with what a package script does |
+| `POST /api/home/recipes` | `{repository, dir, id}` | the recipe, which runs in the person's terminal. A request names one of the list and never a command; one that changed since is 400 |
+| `GET /api/home/tidy` | | `{worktrees: [{repository, dir, branch, ignored}]}`: those whose last commit is on origin's main branch, with nothing uncommitted and no tmux pane in them |
+| `POST /api/home/tidy` | `{dirs}`: of that list | the same, of those removed. Each is looked at again first |
 | `POST /api/home/code` | the secret of the server file, and no session | `{folder, code}`: a code for the address `/home/#/code=<code>`, which works once, for 2 minutes |
 | `POST /api/home/enter` | `{code}` | `{key}`, and a cookie: together a session, in place of the one before |
 

@@ -262,8 +262,11 @@ const maxAsked = 8
 
 // askedAt is where the summary of id waits, -1 for none. runMu is held.
 func (s *Server) askedAt(id string, b *app.Board) int {
-	return slices.IndexFunc(s.asked, func(a asked) bool { return a.sending.ID == id && a.board == b })
+	return slices.IndexFunc(s.asked, func(a asked) bool { return a.sending.ID == id && sameBoard(a.board, b) })
 }
+
+// sameBoard says that two are one open board, whoever each is for (As).
+func sameBoard(a, b *app.Board) bool { return a.Kernel == b.Kernel }
 
 // errAsk refuses a confirm whose summary isn't there: used once already,
 // pushed out by newer ones, or of a server or a board opened again since.
@@ -365,12 +368,13 @@ func (s *Server) startSync(ctx context.Context, r syncReq) (Reply, error) {
 	// the board it runs on is the one its summary is of: one opened again
 	// just now gets a new question
 	h, started := s.boards.get(), false
+	mine := s.as(ctx, h.b) // whoever asked: the run outlives the request
 	defer func() {
 		if !started {
 			s.boards.release(h)
 		}
 	}()
-	if confirm != "" && h.b != board(ctx) {
+	if confirm != "" && !sameBoard(h.b, board(ctx)) {
 		return Reply{}, errAsk()
 	}
 	s.runMu.Lock()
@@ -415,7 +419,7 @@ func (s *Server) startSync(ctx context.Context, r syncReq) (Reply, error) {
 		ctx := context.WithValue(runCtx, clientKey{}, by)
 		ctx, end := obs.Start(obs.Carry(ctx, from), "sync run", obs.String("scope", run.Scope), obs.String("way", run.Way), obs.Bool("dry_run", run.DryRun))
 		s.log.Info("sync started", "run", run.ID, "scope", run.Scope, "way", run.Way, "dry_run", run.DryRun)
-		rep, sending, err := s.runSync(ctx, h.b, run, r, only, sending)
+		rep, sending, err := s.runSync(ctx, mine, run, r, only, sending)
 		waits := errors.Is(err, errWaits)
 		if waits {
 			end(nil)
@@ -842,5 +846,5 @@ func (s *Server) putDatastore(ctx context.Context, r putDatastoreReq) (keptRes, 
 	s.publish(ctx, Event{Kind: "config", By: clientOf(ctx)})
 	h := s.boards.get()
 	defer s.boards.release(h)
-	return datastore(context.WithValue(ctx, boardKey{}, h.b), none{})
+	return datastore(context.WithValue(ctx, boardKey{}, s.as(ctx, h.b)), none{})
 }

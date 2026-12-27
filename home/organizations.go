@@ -42,9 +42,10 @@ func (o Organization) at() issues.Place {
 }
 
 type homeSettings struct {
-	Editor        string         `toml:"editor,omitempty"` // programs.go
-	Terminal      string         `toml:"terminal,omitempty"`
-	Organizations []Organization `toml:"organization"`
+	Editor        string            `toml:"editor,omitempty"` // programs.go
+	Terminal      string            `toml:"terminal,omitempty"`
+	Kinds         map[string]string `toml:"kinds,omitempty"` // a person's word on what a repository is (about.go)
+	Organizations []Organization    `toml:"organization"`
 }
 
 // listed is what a forge said of an organization.
@@ -124,7 +125,7 @@ func changeSettings(ctx context.Context, change func(*homeSettings)) error {
 	}
 	change(&s)
 	var out strings.Builder
-	out.WriteString("# git board home: your programs and your organizations. Written by git board home programs, add and rm.\n")
+	out.WriteString("# git board home: your programs, the kinds you corrected and your organizations. Written by git board home programs, kind, add and rm.\n")
 	if err := toml.NewEncoder(&out).Encode(s); err != nil {
 		return err
 	}

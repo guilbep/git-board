@@ -65,7 +65,7 @@ var (
 	ForgeOwner = func(ctx context.Context, f forge.Table, login string) (string, error) {
 		f.Sync = true
 		f.Login = login
-		fs, err := (&Board{}).OpenForges(ctx, []forge.Table{f})
+		fs, err := (&Board{keeps: &keeps{}}).OpenForges(ctx, []forge.Table{f})
 		if err != nil {
 			return "", err
 		}

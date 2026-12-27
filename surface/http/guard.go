@@ -145,7 +145,7 @@ func codeVerdict(exposed []string, r *http.Request) codeGate {
 	origin := r.Header.Get("Origin")
 	switch {
 	case len(exposed) > 0:
-		return codeGate{"the server listens beyond this machine (--addr): %s only from a server on localhost"}
+		return codeGate{"the server listens beyond this machine (--addr, --public-url): %s only from a server on localhost"}
 	case err != nil || ip == nil || !ip.IsLoopback():
 		return codeGate{"%s only on localhost"}
 	case origin == "" || !devOrigin(origin) && !sameHost(origin, r.Host):
@@ -201,6 +201,26 @@ func loopbackOnly(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// behindProxy marks every request as another machine's, for a server that a
+// proxy hands requests to (--public-url): the proxy can be on this machine,
+// and who asks is not. The address goes, so each check of it refuses.
+func behindProxy(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r = r.WithContext(r.Context()) // a copy
+		r.RemoteAddr = "proxy"
+		next.ServeHTTP(w, r)
+	})
+}
+
+// publicHost reads --public-url: the name that a browser sends for it.
+func publicHost(public string) (string, error) {
+	u, err := url.Parse(public)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || strings.Trim(u.Path, "/") != "" || u.RawQuery != "" || u.Fragment != "" {
+		return "", fmt.Errorf("--public-url %s: the https address of the board, without a path, as https://board.example.com", public)
+	}
+	return strings.ToLower(u.Hostname()), nil
 }
 
 type loopbackKey struct{}

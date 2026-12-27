@@ -1,6 +1,7 @@
 package home
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -286,6 +287,12 @@ func (h *Home) get(ctx context.Context, l *listed, r *listedRepo) (string, error
 // asPerson runs a git that a person asked for, with their environment. The
 // login goes in that alone, to its host alone.
 func (h *Home) asPerson(ctx context.Context, dir string, login [][2]string, args ...string) error {
+	_, err := h.asPersonSays(ctx, dir, login, args...)
+	return err
+}
+
+// asPersonSays is asPerson, with what git answers.
+func (h *Home) asPersonSays(ctx context.Context, dir string, login [][2]string, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = dir
 	n := 0
@@ -297,18 +304,25 @@ func (h *Home) asPerson(ctx context.Context, dir string, login [][2]string, args
 			cmd.Env = append(cmd.Env, kv)
 		}
 	}
-	for i, kv := range append([][2]string{{"http.followRedirects", "false"}}, login...) {
+	if login != nil { // it stays on its host; the person's own git does as they set it
+		login = append([][2]string{{"http.followRedirects", "false"}}, login...)
+	}
+	for i, kv := range login {
 		cmd.Env = append(cmd.Env, fmt.Sprintf("GIT_CONFIG_KEY_%d=%s", n+i, kv[0]), fmt.Sprintf("GIT_CONFIG_VALUE_%d=%s", n+i, kv[1]), fmt.Sprintf("GIT_CONFIG_COUNT=%d", n+i+1))
 	}
-	cmd.Env = append(cmd.Env, "GIT_TERMINAL_PROMPT=0", "LC_ALL=C")
+	// dir's own repository counts, and none above it: its settings could send
+	// this elsewhere
+	cmd.Env = append(cmd.Env, "GIT_TERMINAL_PROMPT=0", "LC_ALL=C", "GIT_CEILING_DIRECTORIES="+filepath.Dir(dir))
 	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
 	cmd.WaitDelay = 5 * time.Second
-	out, err := cmd.CombinedOutput()
-	if err != nil {
+	var out, said bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &said
+	if err := cmd.Run(); err != nil {
 		if ctx.Err() != nil {
-			return ctx.Err()
+			return nil, ctx.Err()
 		}
-		return fmt.Errorf("git %s: %s", args[0], app.PlainLine(app.NoCredentials(string(out))))
+		what := args[slices.IndexFunc(args, func(a string) bool { return !strings.HasPrefix(a, "-") && !strings.Contains(a, "=") })]
+		return nil, fmt.Errorf("git %s: %s", what, app.PlainLine(app.NoCredentials(said.String()+out.String())))
 	}
-	return nil
+	return out.Bytes(), nil
 }

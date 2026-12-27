@@ -11,7 +11,6 @@ body { margin: 0; }
 .lib h1:focus, .lib h2:focus { outline: none; }
 .lib-chips, .lib-tags, .lib-acts { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .lib-count { display: flex; justify-content: space-between; gap: 12px; padding: 0 14px; }
-.lib .lib-link { min-height: 24px; text-decoration: underline; white-space: nowrap; }
 .lib-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
 .lib-list [data-needs] + [data-needs] { margin-top: 8px; }
 .lib .gb-row > .gb-level:last-child { margin-inline-end: 114px; } /* in line with the rows that have a button */
@@ -76,3 +75,16 @@ body { margin: 0; }
   .lib-looks { display: none; }
   .lib-main { padding: 18px 14px var(--space-6); }
 }
+.lib-dialog form{display:grid;gap:14px}
+.lib-adds{display:flex;flex-wrap:wrap;gap:10px}
+.gb .lib-lines{margin:0;padding-left:28px;max-height:240px;overflow:auto;overflow-wrap:anywhere}
+.gb .gb-note>.lib-lines{padding-left:18px}
+.lib-command{overflow-wrap:anywhere}
+.lib-tick{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line);min-height:44px}
+.lib-tick input{width:20px;height:20px;flex:none;margin-top:2px}
+.gb .lib-recipes{margin:0;padding:0;list-style:none;max-height:50vh;overflow:auto}
+.lib-recipes li{display:flex;gap:14px;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid var(--line)}
+.lib-recipes li>div{min-width:0}
+.lib-recipes .lib-command{display:block}
+.lib-kind{display:flex;align-items:center;gap:10px;color:var(--dim)}
+.gb .lib-kind select{min-height:36px;padding:0 10px;border:1px solid var(--edge);border-radius:var(--radius-md);background:var(--bg);color:var(--ink)}
