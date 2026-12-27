@@ -163,7 +163,10 @@ func (f *lab) answer(before func(w http.ResponseWriter, r *http.Request) bool) {
 // homeAt is a home over root for a person whose git knows the logins.
 func homeAt(t testing.TB, root string) *Home {
 	t.Helper()
-	h, err := New(Options{Folder: root, Cache: filepath.Join(t.TempDir(), "cache")})
+	above := t.TempDir() // a repository there, as a home folder in git can be, sends git elsewhere: it doesn't count
+	git(t, above, "init", "-q")
+	git(t, above, "config", "url.http://127.0.0.1:1/.insteadOf", "http://")
+	h, err := New(Options{Folder: root, Cache: filepath.Join(above, "cache")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -367,6 +370,12 @@ my-clone | read, 0 open |`)
 	if got := folders(t, root, f.host); !strings.Contains(got, "plain") {
 		t.Errorf("removed before a yes: %s", got)
 	}
+	plain := filepath.Join(lab, "sub", "plain") // and one whose settings a person changed
+	git(t, plain, "config", "core.sshCommand", "mine")
+	if got, err := h.Remove(ctx, o.Place, false); err != nil || got.Folders != 0 || len(got.Kept) != 3 {
+		t.Errorf("with settings of their own: %+v, %v", got, err)
+	}
+	git(t, plain, "config", "--unset", "core.sshCommand")
 	did, err := h.Remove(ctx, o.Place, true)
 	if err != nil || fmt.Sprint(did) != fmt.Sprint(would) {
 		t.Errorf("it removed %+v, %v", did, err)
@@ -392,7 +401,11 @@ func TestRefresh(t *testing.T) {
 	t.Parallel()
 	ctx, root := t.Context(), t.TempDir()
 	f := newLab(t, "github")
-	app1 := f.add("lab/app", func(b *app.Board) { issue(t, b, "Draw the map") })
+	var taken string
+	app1 := f.add("lab/app", func(b *app.Board) {
+		issue(t, b, "Draw the map")
+		taken = issue(t, b, "Taken away")
+	})
 	other := f.add("lab/both", func(b *app.Board) { issue(t, b, "Here and there") })
 	f.add("lab/plain", nil)
 	clone := filepath.Join(root, "both")
@@ -410,7 +423,7 @@ func TestRefresh(t *testing.T) {
 		same(t, "refresh", fmt.Sprintf("%d boards, %d moved, %d failed, %s", got[0].Boards, got[0].Moved, got[0].Failed, strings.ReplaceAll(got[0].Problem, f.host, "HOST")), want)
 	}
 	refresh("2 boards, 2 moved, 0 failed,")
-	same(t, "the rows", f.rowsOf(h), `HOST/lab/app | read, 1 open |
+	same(t, "the rows", f.rowsOf(h), `HOST/lab/app | read, 2 open |
 HOST/lab/plain | no-board, 0 open | no board on its forge
 both | read, 1 open |`)
 	made := filepath.Join(root, f.host, "lab", "app")
@@ -448,7 +461,9 @@ both | read, 1 open |`)
 	_ = os.Chmod(filepath.Join(clone, ".git/hooks/reference-transaction"), 0o755)
 	before := snapshot(t, clone)
 	asked := len(f.asked)
-	refresh("2 boards, 1 moved, 0 failed,")
+	git(t, app1, "update-ref", "-d", "refs/board/issue/"+taken) // on the forge too, as board reset does
+	over(t, filepath.Join(f.dir, "lab/app.git"), "update-ref", "-d", "refs/board/issue/"+taken)
+	refresh("2 boards, 2 moved, 0 failed,")
 	for _, x := range f.asked[asked:] {
 		if strings.Contains(x, "plain") {
 			t.Errorf("a repository without a board is asked again the same day: %s", x)

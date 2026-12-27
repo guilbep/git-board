@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/guilbep/git-board/app"
+	"github.com/guilbep/git-board/store"
 	gitstore "github.com/guilbep/git-board/store/git"
 )
 
@@ -279,24 +280,26 @@ func (h *Home) fetch(ctx context.Context, org *app.Organization, r *listedRepo, 
 		return false, false, err
 	}
 	defer s.Close()
-	n := 0
-	if c.made {
-		if n, err = unsent(ctx, into); err != nil {
-			return false, false, err
-		}
-	}
 	before, err := s.Heads(ctx, app.Kinds...)
 	if err != nil {
 		return false, false, err
+	}
+	sent := before
+	if c.made {
+		if n, err := unsent(ctx, into); err != nil {
+			return false, false, err
+		} else if n > 0 {
+			sent = nil
+		}
 	}
 	url, login := org.Git(r.Path)
 	if _, err := h.git(ctx, fromForge, login, append([]string{"--git-dir=" + into}, fetchArgs(url, "origin")...)...); err != nil {
 		return false, false, err
 	}
 	if c.made {
-		err = h.settle(ctx, s, into, n == 0, "origin")
+		err = h.settle(ctx, s, into, sent, "origin")
 	} else {
-		err = h.join(ctx, s, into, c)
+		err = h.join(ctx, s, into, c, before)
 	}
 	if err != nil {
 		return false, false, err
@@ -316,35 +319,34 @@ func fetchArgs(from, remote string) []string {
 }
 
 // settle joins what was fetched into the board of a git directory of
-// home's. With sent, all that the board has came from there: what none of
-// the remotes has any more goes.
-func (h *Home) settle(ctx context.Context, s *gitstore.Store, gitDir string, sent bool, remotes ...string) error {
+// home's. sent are heads that came from the remotes: of them, what none of
+// the remotes has any more goes. What a person wrote since is not in it.
+func (h *Home) settle(ctx context.Context, s *gitstore.Store, gitDir string, sent []store.Head, remotes ...string) error {
 	for _, from := range remotes {
 		if _, err := s.Merge(ctx, from, app.Kinds...); err != nil {
 			return err
 		}
 	}
-	if !sent {
+	if len(sent) == 0 {
 		return nil
 	}
-	out, err := h.git(ctx, "", nil, "--git-dir="+gitDir, "for-each-ref", "--format=%(objectname) %(refname)", "refs/board/", "refs/board-remotes/")
+	out, err := h.git(ctx, "", nil, "--git-dir="+gitDir, "for-each-ref", "--format=%(refname)", "refs/board-remotes/")
 	if err != nil {
 		return err
 	}
 	theirs := map[string]bool{}
-	var ours [][2]string
 	for line := range strings.Lines(string(out)) {
-		at, ref, _ := strings.Cut(strings.TrimSpace(line), " ")
-		if name, ok := strings.CutPrefix(ref, "refs/board/"); ok {
-			ours = append(ours, [2]string{name, at})
-		} else if _, name, ok := strings.Cut(strings.TrimPrefix(ref, "refs/board-remotes/"), "/"); ok {
-			theirs[name] = true
-		}
+		_, name, _ := strings.Cut(strings.TrimPrefix(strings.TrimSpace(line), "refs/board-remotes/"), "/")
+		theirs[name] = true
+	}
+	now, err := s.Heads(ctx, app.Kinds...)
+	if err != nil {
+		return err
 	}
 	var gone strings.Builder
-	for _, x := range ours {
-		if kind, _, _ := strings.Cut(x[0], "/"); slices.Contains(app.Kinds, kind) && !theirs[x[0]] {
-			fmt.Fprintf(&gone, "delete refs/board/%s %s\n", x[0], x[1])
+	for _, x := range sent {
+		if name := x.Kind + "/" + x.ID; !theirs[name] && slices.Contains(now, x) {
+			fmt.Fprintf(&gone, "delete refs/board/%s %s\n", name, x.Version)
 		}
 	}
 	if gone.Len() == 0 {

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/guilbep/git-board/app"
+	"github.com/guilbep/git-board/store"
 	gitstore "github.com/guilbep/git-board/store/git"
 )
 
@@ -53,14 +54,14 @@ const joinedFile = "joined"
 // join brings the board of a clone in its copy, when it moved. git reads
 // the clone as it reads a remote: it changes nothing there, and runs
 // nothing that its config names.
-func (h *Home) join(ctx context.Context, s *gitstore.Store, copied string, c Repo) error {
+func (h *Home) join(ctx context.Context, s *gitstore.Store, copied string, c Repo, had []store.Head) error {
 	mark := boardMark(c.Common) // before the read: what moves meanwhile is read again
 	if had, _ := os.ReadFile(filepath.Join(copied, joinedFile)); string(had) != mark {
 		if _, err := h.git(ctx, "file", nil, append([]string{"--git-dir=" + copied}, fetchArgs(c.Common, "clone")...)...); err != nil {
 			return err
 		}
 	}
-	if err := h.settle(ctx, s, copied, true, "origin", "clone"); err != nil {
+	if err := h.settle(ctx, s, copied, had, "origin", "clone"); err != nil {
 		return err
 	}
 	return os.WriteFile(filepath.Join(copied, joinedFile), []byte(mark), 0o600)
@@ -93,7 +94,11 @@ func (h *Home) caughtUp(ctx context.Context, c Repo) (news int, err error) {
 	}
 	defer s.Close()
 	if had, _ := os.ReadFile(filepath.Join(c.copy, joinedFile)); string(had) != boardMark(c.Common) {
-		if err := h.join(ctx, s, c.copy, c); err != nil {
+		had, err := s.Heads(ctx, app.Kinds...)
+		if err != nil {
+			return 0, err
+		}
+		if err := h.join(ctx, s, c.copy, c, had); err != nil {
 			return 0, err
 		}
 	}
