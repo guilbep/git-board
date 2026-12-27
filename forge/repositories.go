@@ -22,6 +22,10 @@ type Repository struct {
 	Archived bool
 	Fork     bool
 	NoIssues bool // its issues are turned off
+	// its own words for itself, for a person to find it by
+	About    string   `json:",omitempty"`
+	Topics   []string `json:",omitempty"`
+	Language string   `json:",omitempty"` // the most used; GitHub's alone
 }
 
 // Cursor is a place in what changed, the oldest change first: what changed

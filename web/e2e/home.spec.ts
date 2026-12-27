@@ -11,7 +11,66 @@ function open(): string {
   const said = execFileSync(join(import.meta.dirname, '.bin/git-board'), ['home', '--no-open', join(work, 'clones')], { env: { ...process.env, HOME: join(work, 'home') } }).toString();
   return /http:\S+/.exec(said)![0];
 }
-const home = `http://127.0.0.1:${Number(process.env.E2E_PORT ?? '18421') + 11}/home/`;
+const library = `http://127.0.0.1:${Number(process.env.E2E_PORT ?? '18421') + 11}/home/`;
+// the page before the Library, until that does all that it does
+const home = `${library}old/`;
+const openOld = () => open().replace(library, home);
+
+test('the library finds a repository by what it is, in an address, by keyboard, and opens its board', async ({ page }) => {
+  const thrown = errors(page);
+  await page.goto(library);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Home is not open here');
+  await expect(page.getByRole('alert')).toContainText('run git board home again');
+  const opened = open();
+  expect(opened.startsWith(`${library}#/code=`)).toBe(true);
+  await page.goto(opened);
+  await expect(page).toHaveURL(`${library}#/`);
+  const maps = page.getByRole('button', { name: 'maps', exact: true });
+  await expect(maps).toBeVisible();
+  // what is made up: a map with its own picture, and a list too long to show whole
+  const picture = 'data:image/svg+xml;base64,' + Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>').toString('base64');
+  await page.route('**/api/home/icon?*', (r) => r.fulfill({ json: { icon: picture } }));
+  await page.route('**/api/home', async (r) => {
+    const json = await (await r.fetch()).json();
+    const repo = (path: string, about: object) => ({ path, state: 'no-board', open: 0, yours: 0, anyone: 0, level: 'code', about: { languages: [], stack: [], ...about } });
+    json.repositories.push(repo('a/heat', { kind: 'map', languages: ['Python'], stack: ['MapLibre', 'Docker Compose'], text: 'Heat on a map.', icon: true }), repo('a/book', { kind: 'form', languages: ['Python'], stack: ['Docker Compose'] }),
+      ...Array.from({ length: 120 }, (_, i) => repo(`b/r${i}`, {})));
+    await r.fulfill({ json });
+  });
+  await page.reload();
+  await expect(maps).toBeVisible();
+  await expect(page.locator('.gb-row')).toHaveCount(100);
+  await page.keyboard.press('/');
+  await expect(page.getByRole('searchbox')).toBeFocused();
+  await page.keyboard.type('python COMPOSE');
+  await expect(page.getByRole('status')).toHaveText(/^2 of 1\d\d repositories/);
+  await page.getByRole('button', { name: 'Maps 1' }).press('Enter');
+  await expect(page).toHaveURL(`${library}#/?q=python+COMPOSE&kind=map`);
+  await expect(page.locator('.gb-row')).toHaveCount(1);
+  await expect(page.locator('.gb-row img')).toHaveAttribute('src', picture);
+  await expect(page.getByRole('complementary')).toContainText('Heat on a map.');
+  await page.reload(); // the address has the filter
+  await expect(page.locator('.gb-row')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Clear the filter' }).press('Enter');
+  // a theme lasts
+  await page.getByRole('radio', { name: 'Embers' }).check();
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'embers');
+  // on a phone the chosen one takes the list's place, and gives it back
+  await page.setViewportSize({ width: 390, height: 844 });
+  await maps.press('Enter');
+  await expect(page.getByRole('heading', { level: 2, name: 'maps' })).toBeFocused();
+  await expect(page.getByRole('searchbox')).toBeHidden();
+  await page.getByRole('button', { name: 'Back to the list' }).press('Enter');
+  await expect(maps).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await page.getByRole('link', { name: /^Today/ }).press('Enter');
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+  await page.getByRole('button', { name: /^Open Draw the scale/ }).press('Enter');
+  await page.waitForURL(/#\/issues\/[0-9a-f]{40}/);
+  expect(thrown).toEqual([]);
+});
 
 test('home lists what waits, shows a folder alone, searches, and opens an issue on its board', async ({ page, browser }) => {
   const thrown = errors(page);
@@ -29,7 +88,7 @@ test('home lists what waits, shows a folder alone, searches, and opens an issue 
   await page.route('**/api/home', (r) => r.fulfill({ json: { folder: '/x', waits, news: [], work: [], reading: true, left: 2,
     repositories: [repo('a/one', 'reading'), repo('b/one', 'read', 3), repo('b/two', 'reading'), repo('c/one', 'read'), repo('c/two', 'read')] } }));
   // home opens for the browser that has its address, once
-  const opened = open();
+  const opened = openOld();
   expect(opened.startsWith(`${home}#/code=`)).toBe(true);
   await page.goto(opened);
   await expect(page).toHaveURL(`${home}#/`);
@@ -99,7 +158,7 @@ test('home lists what waits, shows a folder alone, searches, and opens an issue 
 test('home adds an organization after a yes, gets the code of one, and takes it out', async ({ page }) => {
   const thrown = errors(page);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(open());
+  await page.goto(openOld());
   const orgs = page.getByRole('region', { name: 'Organizations' });
   await orgs.getByRole('button', { name: 'Add an organization' }).press('Enter');
   await expect(orgs.getByRole('textbox')).toBeFocused();

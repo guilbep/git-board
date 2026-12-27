@@ -69,7 +69,8 @@ type Home struct {
 		stamp string
 		marks app.Seen
 	}
-	slots chan struct{} // one for each board at work
+	abouts map[string]keptAbout // by common git directory (about.go)
+	slots  chan struct{}        // one for each board at work
 }
 
 // reading is a read going on, or one that hangs.
@@ -198,6 +199,10 @@ type Repository struct {
 	// read on its forge
 	Issues bool   `json:"issues,omitempty"`
 	Later  string `json:"later,omitempty"` // what of those is not read, and why
+	// what a person looks for one by (about.go)
+	Level   string    `json:"level"` // how much of it is on this computer
+	Changed time.Time `json:"changed,omitzero"`
+	About   *About    `json:"about,omitempty"` // nil until Describe has read it
 }
 
 // lists says that home has a list of its issues.
@@ -225,7 +230,7 @@ func New(o Options) (*Home, error) {
 	if abs, err := filepath.Abs(o.Folder); err == nil { // whatever happens to the folder that it was started in
 		o.Folder = abs
 	}
-	return &Home{Before: app.SealGit(), o: o, patience: patience, listing: time.Minute, pages: mostPages, kept: map[string]keptRows{}, reads: map[string]reading{}, slots: make(chan struct{}, atOnce),
+	return &Home{Before: app.SealGit(), o: o, patience: patience, listing: time.Minute, pages: mostPages, kept: map[string]keptRows{}, reads: map[string]reading{}, abouts: map[string]keptAbout{}, slots: make(chan struct{}, atOnce),
 		finder: finder{readDir: os.ReadDir, levels: maxLevels, folders: maxFolders}}, nil
 }
 
@@ -351,6 +356,7 @@ func (h *Home) Now() Rows {
 	terminals(out.Work, l.found.Repos, l.panes)
 	h.withOrganizations(&out, l.found.Repos)
 	h.withLists(&out)
+	h.withAbout(&out, l.found.Repos)
 	return out
 }
 

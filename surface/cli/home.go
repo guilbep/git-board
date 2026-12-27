@@ -110,7 +110,7 @@ ls, is written ./ls.`,
 	cmd.Flags().BoolVar(&noOpen, "no-open", false, "print an address to open once, without opening a browser")
 	cmd.Flags().StringVar(&logs.me, "me", "", homeMe)
 	logs.add(cmd)
-	cmd.AddCommand(newHomeLs(), newHomeNews(), newHomeRead(), newHomeSearch(), newHomeShow(),
+	cmd.AddCommand(newHomeLs(), newHomeRepos(), newHomeNews(), newHomeRead(), newHomeSearch(), newHomeShow(),
 		newHomeAdd(), newHomeRm(), newHomeRefresh(), newHomeGet())
 	return cmd
 }
@@ -351,6 +351,68 @@ func homeFolder(cmd *cobra.Command) func() (*home.Home, error) {
 	cmd.Flags().StringVar(&me, "me", "", homeMe)
 	_ = cmd.MarkFlagDirname("folder")
 	return func() (*home.Home, error) { return homeOf([]string{folder}, me) }
+}
+
+func newHomeRepos() *cobra.Command {
+	var js *jsonOut
+	var kind string
+	var open func() (*home.Home, error)
+	cmd := &cobra.Command{
+		Use:   "repos [word]...",
+		Short: "Find a repository of a folder by what it is",
+		Long: `Prints the repositories of the folder that have all the words in their
+name, their kind, their languages, what they are built with or their own
+words for themselves, the last changed first. How much of each is here is one of:
+
+  code     cloned
+  issues   its issues alone
+  listed   its name alone, from an organization that you added
+
+A kind is a guess, from the files of the repository or its topics on its
+forge: ` + strings.Join(home.Kinds, ", ") + `.
+
+It reads the disk alone, and runs nothing of a repository.`,
+		Example: `  git board home repos --folder ~/git python compose
+  git board home repos --kind map --json path,about`,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if kind != "" && !slices.Contains(home.Kinds, kind) {
+				return usageError{fmt.Errorf("--kind %s: one of %s", kind, strings.Join(home.Kinds, ", "))}
+			}
+			h, err := open()
+			if err != nil {
+				return err
+			}
+			if _, err := h.Look(cmd.Context(), nil); err != nil {
+				return err
+			}
+			h.Describe(cmd.Context())
+			found := slices.DeleteFunc(h.Now().Repositories, func(r home.Repository) bool {
+				return !r.Matches(args) || kind != "" && (r.About == nil || r.About.Kind != kind)
+			})
+			slices.SortStableFunc(found, func(a, b home.Repository) int { return b.Changed.Compare(a.Changed) })
+			out := cmd.OutOrStdout()
+			if js.on() {
+				return js.write(out, found)
+			}
+			var rows [][]string
+			for _, r := range found {
+				what, with := "", ""
+				if a := r.About; a != nil {
+					what, with = a.Kind, strings.Join(append(slices.Clone(a.Languages), a.Stack...), ", ")
+				}
+				rows = append(rows, []string{app.PlainLine(r.Path), r.Level, what, clip(app.PlainLine(with))})
+			}
+			writeColumns(out, rows)
+			if len(rows) == 0 {
+				fmt.Fprintln(out, "No repository has all of that.")
+			}
+			return nil
+		},
+	}
+	open = homeFolder(cmd)
+	cmd.Flags().StringVar(&kind, "kind", "", "only this kind: "+strings.Join(home.Kinds, ", "))
+	js = addJSON(cmd, "print the repositories as JSON", jsonFields(home.Repository{}), true)
+	return cmd
 }
 
 func newHomeNews() *cobra.Command {

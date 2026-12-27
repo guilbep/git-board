@@ -130,8 +130,12 @@ func ServeHome(ctx context.Context, o HomeOptions) error {
 }
 
 // homePage is the page's path: a board's page has /, and may have run on
-// the same port, its service worker with it.
-const homePage = "/home/"
+// the same port, its service worker with it. The page before it stays at
+// oldHome, until this one does all that it does.
+const (
+	homePage = "/home/"
+	oldHome  = homePage + "old/"
+)
 
 func newHomeServer(ctx context.Context, o HomeOptions) *homeServer {
 	return &homeServer{o: o, door: newDoor(), ctx: ctx, opening: map[string]*opened{}}
@@ -144,6 +148,7 @@ func (s *homeServer) handler() http.Handler {
 	api := http.NewServeMux()
 	Route(api, "GET /api/home", s.rows)
 	Route(api, "POST /api/home/open", s.open)
+	Route(api, "GET /api/home/icon", s.icon)
 	Route(api, "GET /api/home/search", s.search)
 	Route(api, "GET /api/home/issue", s.issue)
 	Route(api, "POST /api/home/read", s.read)
@@ -168,6 +173,11 @@ func (s *homeServer) handler() http.Handler {
 		})
 		mux.Handle("/", files) // the page's assets, by their absolute paths
 		mux.Handle(homePage, http.StripPrefix("/home", files))
+		mux.Handle(oldHome, http.StripPrefix("/home/old", files))
+		mux.HandleFunc("GET "+homePage+"{$}", func(w http.ResponseWriter, r *http.Request) {
+			r.URL.Path = "/library.html"
+			files.ServeHTTP(w, r)
+		})
 		mux.Handle("GET /{$}", http.RedirectHandler(homePage, http.StatusFound))
 	}
 	return withLog(s.o.Log, withNoFrame(withCORS(withGuard(s.o.Log, nil, notForwarded(loopbackOnly(mux))))))
@@ -206,6 +216,9 @@ func (s *homeServer) rows(ctx context.Context, r homeReq) (homeRes, error) {
 			var once sync.Once
 			told := func() { once.Do(func() { close(listed) }) }
 			_, err := s.o.Home.Look(s.ctx, told)
+			if err == nil { // after what waits: it is looked at first
+				s.o.Home.Describe(s.ctx)
+			}
 			s.mu.Lock()
 			s.looking, s.ended, s.err = false, time.Now(), err
 			s.mu.Unlock()
@@ -233,6 +246,16 @@ func (s *homeServer) rows(ctx context.Context, r homeReq) (homeRes, error) {
 		out.Job = &j
 	}
 	return out, nil
+}
+
+type homeIconReq struct {
+	Repository string `query:"repository"` // a path of the list
+}
+
+// icon is a repository's picture as a data: address. The page's own route
+// for it, as an <img> sends no key (homedoor.go).
+func (s *homeServer) icon(_ context.Context, r homeIconReq) (map[string]string, error) {
+	return map[string]string{"icon": s.o.Home.Icon(r.Repository)}, nil
 }
 
 type homeSearchReq struct {

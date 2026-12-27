@@ -1,0 +1,265 @@
+<!-- The Library: all the repositories of a folder, by what they are and how
+     much of each is here; what waits for the person; and the worktrees. -->
+<template>
+  <div class="gb lib" :data-detail="detail || undefined">
+    <LibraryRail :places="places" :kind-rows="kindRows" @kind="pickKind" />
+    <main class="lib-main">
+      <p v-if="error" class="gb-note" data-needs role="alert"><strong>{{ out ? 'What to do' : 'Something did not work' }}</strong>{{ error }}</p>
+      <p v-if="data?.job && (data.job.running || data.job.error)" class="gb-note" :data-needs="data.job.error ? true : undefined" role="status">{{ jobSaid(data.job) }}</p>
+
+      <header class="lib-top">
+        <h1 ref="head" class="gb-h1" tabindex="-1">{{ headline }}</h1>
+        <a v-if="view === 'library' && data" class="gb-btn" data-tone="main" href="/home/old/"><LineIcon name="plus" />Add an organization</a>
+      </header>
+
+      <template v-if="data && view === 'library'">
+        <label class="gb-search"><LineIcon name="search" :size="20" /><input ref="box" v-model="filter.words" type="search" aria-label="Filter the library" placeholder="Name, language, tool: try python compose" autocomplete="off" spellcheck="false" /></label>
+        <div class="lib-chips" role="group" aria-label="Filters">
+          <button type="button" class="gb-chip" :aria-pressed="filter.here" @click="filter.here = !filter.here">Code here <small>{{ withCode }}</small></button>
+          <button v-for="c in chips" :key="c.tag" type="button" class="gb-chip" :aria-pressed="filter.tags.includes(c.tag)" @click="toggle(c.tag)">{{ c.tag }} <small>{{ c.left }}</small></button>
+        </div>
+        <div class="lib-count gb-dim">
+          <span role="status">{{ counted }}</span>
+          <button v-if="filtered" type="button" class="lib-link" @click="clear">Clear the filter</button>
+          <button v-else type="button" class="lib-link" :disabled="data.reading" @click="load(true)">Read again</button>
+        </div>
+        <div v-if="found.length" class="lib-list">
+          <div v-for="r in found.slice(0, most)" :key="r.path" class="gb-row" :aria-current="chosen?.path === r.path || undefined">
+            <RepoTile :repo="r" />
+            <div>
+              <button type="button" class="gb-name" @click="choose(r)">{{ nameOf(r) }}</button>
+              <span v-if="r.yours" class="gb-pill">{{ r.yours === 1 ? '1 waits' : `${r.yours} wait` }}</span>
+              <span class="gb-sub gb-dim">{{ lineOf(r) }}</span>
+            </div>
+            <LevelBar :level="r.level" />
+            <button v-if="gets(r)" type="button" class="gb-btn" :aria-label="`Get the code of ${r.path}`" :disabled="data.job?.running" @click="get(r)">Get code</button>
+            <button v-else-if="opens(r)" type="button" class="gb-btn" :aria-label="`Open the board of ${r.path}`" :aria-busy="opening === r.path" @click="open(r.path)">{{ opening === r.path ? 'Opening' : 'Open' }}</button>
+          </div>
+        </div>
+        <button v-if="found.length > most" type="button" class="gb-btn lib-more" @click="most += 100">Show {{ Math.min(100, found.length - most) }} more</button>
+        <div v-if="!found.length && !data.left" class="gb-empty">
+          <template v-if="filtered"><strong>Nothing here has all of that.</strong><span class="gb-dim">Take one word or one button away.</span></template>
+          <template v-else><strong>There is no repository in this folder.</strong><span class="gb-dim">Start home in the folder that holds yours: <span class="gb-mono">git board home ~/git</span></span></template>
+        </div>
+      </template>
+
+      <TodayView v-else-if="data && view === 'today'" :data="data" :at="at" :opening="opening" @issue="open" @tree="openTree" @read="read" />
+
+      <div v-else-if="data">
+        <TreeLine v-for="t in data.work" :key="t.dir" :tree="t" :repo="t.repository" :opening="opening === t.dir" @open="openTree(t)" />
+        <div v-if="!data.work.length" class="gb-empty"><strong>No worktree yet.</strong><span class="gb-dim">Each branch in a folder of its own shows here, with its issue and its agent.</span></div>
+      </div>
+    </main>
+    <RepoPanel v-if="data && chosen && view === 'library'" ref="panel" :repo="chosen" :name="nameOf(chosen)" :place="placeOf(chosen)" :trees="treesOf(chosen)" :opens="opens(chosen)" :gets="gets(chosen)" :busy="!!data.job?.running" :opening="opening"
+      @back="back" @open="open(chosen.path)" @get="get(chosen)" @tag="toggle($event, true)" @tree="openTree" />
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { enter, getCode, getHome, markRead, openBoard, type HomeCheckout, type HomeJob, type HomeNews, type HomeRepository, type HomeRows } from '@/api/home';
+import { ApiError } from '@/api/http';
+import type { IconName } from '@/design/icons';
+import LineIcon from '@/design/LineIcon.vue';
+import LevelBar from './LevelBar.vue';
+import LibraryRail from './LibraryRail.vue';
+import RepoPanel from './RepoPanel.vue';
+import RepoTile from './RepoTile.vue';
+import TodayView from './TodayView.vue';
+import TreeLine from './TreeLine.vue';
+import { choices, fromQuery, kinds, matches, sorted, tagsOf, toQuery, type Filter, type Kind } from './find';
+import { issueHref } from './links';
+import { plural } from './words';
+
+const data = ref<HomeRows | null>(null);
+const error = ref('');
+const out = ref(false); // home does not answer this browser
+const opening = ref(''); // the row pressed, until its board is there
+const picked = ref(''); // the path of the repository in the side panel
+const detail = ref(false); // on a narrow page the panel takes the list's place
+const most = ref(100);
+const head = ref<HTMLElement | null>(null);
+const box = ref<HTMLInputElement | null>(null);
+const panel = ref<InstanceType<typeof RepoPanel> | null>(null);
+
+// the address: #/, #/today, #/worktrees, and the filter after a ?
+type View = 'library' | 'today' | 'worktrees';
+const readAddress = (): { view: View; filter: Filter } => {
+  const [path = '', query = ''] = location.hash.replace(/^#\/?/, '').split('?');
+  return { view: path === 'today' || path === 'worktrees' ? path : 'library', filter: fromQuery(path.startsWith('code=') ? '' : query) };
+};
+const view = ref<View>(readAddress().view);
+const filter = reactive<Filter>(readAddress().filter);
+watch(filter, () => {
+  most.value = 100;
+  if (view.value !== 'library') return;
+  const q = toQuery(filter);
+  if (!location.hash.startsWith('#/code=')) history.replaceState(null, '', q ? `#/?${q}` : '#/');
+});
+
+const repos = computed(() => sorted(data.value?.repositories ?? []));
+const at = computed(() => new Map(repos.value.map((r) => [r.path, r])));
+const found = computed(() => repos.value.filter((r) => matches(r, filter)));
+const chosen = computed(() => found.value.find((r) => r.path === picked.value) ?? (detail.value ? at.value.get(picked.value) : undefined) ?? found.value[0]);
+const chips = computed(() => choices(repos.value, filter));
+const withCode = computed(() => repos.value.filter((r) => matches(r, { ...filter, here: true })).length);
+const filtered = computed(() => toQuery(filter) !== '');
+const kindRows = computed(() => (Object.keys(kinds) as Kind[]).map((kind) => ({ kind, on: view.value === 'library' && filter.kind === kind, n: repos.value.filter((r) => matches(r, { ...filter, kind })).length })).filter((k) => k.on || repos.value.some((r) => r.about?.kind === k.kind)));
+const yours = computed(() => data.value?.waits.filter((w) => w.yours).length ?? 0);
+const places = computed<{ href: string; name: string; icon: IconName; n: number | string; needs?: boolean; now: boolean }[]>(() => [
+  { href: '#/today', name: 'Today', icon: 'check', n: yours.value || '', needs: yours.value > 0, now: view.value === 'today' },
+  { href: '#/', name: 'Library', icon: 'board', n: data.value ? repos.value.length : '', now: view.value === 'library' },
+  { href: '#/worktrees', name: 'Worktrees', icon: 'branch', n: data.value?.work.length || '', now: view.value === 'worktrees' },
+]);
+
+const headline = computed(() => {
+  if (out.value) return 'Home is not open here';
+  if (!data.value) return error.value ? 'Home can’t be read' : 'Looking for repositories';
+  if (view.value === 'library') return 'Library';
+  if (view.value === 'worktrees') return data.value.work.length ? plural(data.value.work.length, 'worktree', 'worktrees') : 'Worktrees';
+  return yours.value ? `${plural(yours.value, 'thing waits', 'things wait')} for you` : data.value.left ? 'Reading your repositories' : 'Nothing waits for you';
+});
+watch([headline, yours], () => (document.title = `${yours.value ? `(${yours.value}) ` : ''}${headline.value}, git-board`), { immediate: true });
+const counted = computed(() => {
+  const n = found.value.length;
+  const all = filtered.value ? `${n} of ${plural(repos.value.length, 'repository', 'repositories')}` : `All ${plural(n, 'repository', 'repositories')}, the last changed first`;
+  const left = data.value?.left;
+  return left ? `${all}. Still reading ${left}` : data.value?.cut ? `${all}. Not all are here: ${data.value.cut}` : all;
+});
+
+const nameOf = (r: HomeRepository) => (r.path === '.' ? data.value?.folder.split('/').at(-1) : r.path.split('/').at(-1)) ?? r.path;
+const placeOf = (r: HomeRepository) => (r.path === '.' ? (data.value?.folder ?? '') : `${data.value?.folder}/${r.path}`);
+const treesOf = (r: HomeRepository) => data.value?.work.filter((t) => t.repository === r.path) ?? [];
+const lineOf = (r: HomeRepository) => {
+  if (r.state === 'broken') return `Can’t be read: ${r.reason}`;
+  const trees = treesOf(r).length;
+  return [r.path.split('/').slice(0, -1).at(-1), tagsOf(r).slice(0, 4).join(', '), trees && plural(trees, 'worktree', 'worktrees'), r.archived && 'archived', r.fork && 'fork'].filter(Boolean).join(' · ');
+};
+const opens = (r: HomeRepository) => !['broken', 'reading', 'listed'].includes(r.state);
+// home made its folder, or none: an archived one gets it with the code
+const gets = (r: HomeRepository) => !!r.address && (!!r.made || (r.state === 'listed' && !!r.archived && !r.reason));
+const jobSaid = (j: HomeJob) => (j.error ? `${j.place || 'The refresh'}: ${j.error}` : `${j.kind === 'get' ? `Getting the code of ${j.place}` : `At work on ${j.place || 'your organizations'}`}${j.total ? `, ${j.done} of ${j.total}` : ''}`);
+
+function toggle(tag: string, only = false) {
+  if (only) clear();
+  filter.tags = filter.tags.includes(tag) ? filter.tags.filter((t) => t !== tag) : [...filter.tags, tag];
+  if (only) back();
+}
+function clear() {
+  Object.assign(filter, { words: '', kind: '', tags: [], here: false });
+}
+function pickKind(kind: Kind) {
+  filter.kind = filter.kind === kind ? '' : kind;
+  if (view.value !== 'library') location.hash = `#/?${toQuery(filter)}`;
+}
+const narrow = window.matchMedia('(max-width: 1099px)');
+function choose(r: HomeRepository) {
+  picked.value = r.path;
+  if (!narrow.matches) return;
+  detail.value = true;
+  window.scrollTo({ top: 0 });
+  void nextTick(() => panel.value?.focus());
+}
+function back() {
+  if (!detail.value) return;
+  detail.value = false;
+  void nextTick(() => document.querySelector<HTMLElement>('.gb-row[aria-current] .gb-name')?.focus());
+}
+
+let timer = 0;
+async function load(again = false) {
+  clearTimeout(timer);
+  try {
+    data.value = await getHome(again);
+    error.value = '';
+    out.value = false;
+  } catch (e) {
+    failed(e);
+  }
+  clearTimeout(timer);
+  // a page nobody sees reads nothing, nor one that gets no answer
+  if (!document.hidden && !out.value) timer = window.setTimeout(() => void load(), data.value?.reading || data.value?.job?.running ? 400 : 10_000);
+}
+function failed(e: unknown, of = '') {
+  error.value = of + (e instanceof Error ? e.message : String(e));
+  if (e instanceof ApiError && e.code === 'not-connected') {
+    out.value = true;
+    data.value = null;
+    return;
+  }
+  clearTimeout(timer); // the reason stays until the next look
+  timer = window.setTimeout(() => void load(), 10_000);
+}
+// start gives back the code of the address, if it has one, then reads
+async function start() {
+  let refused: unknown;
+  await enter().catch((e: unknown) => (refused = e));
+  await load();
+  if (refused && out.value) failed(refused); // it says more than the reading does
+}
+
+async function open(repository: string, issue = '', key = repository + issue) {
+  if (opening.value) return;
+  // without a board, home itself shows the issue
+  if (issue && at.value.get(repository)?.issues) return location.assign(issueHref({ repository, id: issue }));
+  opening.value = key;
+  try {
+    location.assign((await openBoard(repository, issue)).url);
+  } catch (e) {
+    opening.value = '';
+    failed(e, `${repository}: `);
+    window.scrollTo({ top: 0 });
+  }
+}
+const openTree = (t: HomeCheckout) => open(t.repository, t.id, t.dir);
+async function get(r: HomeRepository) {
+  try {
+    await getCode(r.address!);
+    await load(true);
+  } catch (e) {
+    failed(e, `${r.path}: `);
+  }
+}
+async function read(rows: HomeNews[]) {
+  try {
+    await markRead(rows.map((n) => ({ repository: n.repository, id: n.id, events: n.events })));
+    await load(true);
+  } catch (e) {
+    failed(e);
+  }
+}
+
+const onHash = () => {
+  if (location.hash.startsWith('#/code=')) return void start(); // pasted over this page's address
+  const now = readAddress();
+  view.value = now.view;
+  if (now.view === 'library' && toQuery(now.filter) !== toQuery(filter)) Object.assign(filter, now.filter);
+  detail.value = false;
+  window.scrollTo({ top: 0 });
+  void nextTick(() => head.value?.focus({ preventScroll: true }));
+};
+const onSeen = () => !document.hidden && void load();
+const onShow = () => (opening.value = ''); // back from a board
+const onKey = (e: KeyboardEvent) => {
+  const typing = e.target instanceof HTMLInputElement && e.target.type !== 'radio';
+  if (!(e.key === '/' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) && !(e.key === 'k' && (e.ctrlKey || e.metaKey))) return;
+  e.preventDefault();
+  if (view.value !== 'library') location.hash = '#/';
+  detail.value = false;
+  void nextTick(() => window.setTimeout(() => (box.value?.focus(), box.value?.select())));
+};
+onMounted(() => {
+  window.addEventListener('hashchange', onHash);
+  window.addEventListener('pageshow', onShow);
+  window.addEventListener('keydown', onKey);
+  document.addEventListener('visibilitychange', onSeen);
+  void start();
+});
+onBeforeUnmount(() => {
+  clearTimeout(timer);
+  window.removeEventListener('hashchange', onHash);
+  window.removeEventListener('pageshow', onShow);
+  window.removeEventListener('keydown', onKey);
+  document.removeEventListener('visibilitychange', onSeen);
+});
+</script>
