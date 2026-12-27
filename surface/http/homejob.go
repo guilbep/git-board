@@ -3,7 +3,6 @@ package httpapi
 import (
 	"context"
 	"errors"
-	"os/exec"
 	"slices"
 	"strings"
 	"time"
@@ -188,19 +187,13 @@ func (s *homeServer) getCode(ctx context.Context, r homeGetReq) (struct{}, error
 	})
 }
 
-// catchUp brings what the forge has of a board into the person's clone,
-// before they see it there: home showed it. It is the person's own pull,
-// with their environment. One that fails is a line in the log: the board
-// opens, and says itself what it lacks.
+// catchUp brings what home showed of a board into the person's clone, before
+// they see it there. One that fails is a line in the log: the board opens,
+// and says itself what it lacks.
 func (s *homeServer) catchUp(repo home.Repo) {
-	if len(s.o.Pull) == 0 || !s.o.Home.Behind(s.ctx, repo) {
-		return
-	}
 	ctx, end := context.WithTimeout(s.ctx, 40*time.Second)
 	defer end()
-	cmd := exec.CommandContext(ctx, s.o.Pull[0], s.o.Pull[1:]...)
-	cmd.Dir, cmd.Env, cmd.WaitDelay = repo.Dir, s.o.Home.Before, 3*time.Second
-	if out, err := cmd.CombinedOutput(); err != nil {
-		s.o.Log.Warn("the board was not pulled before it opened", "repository", repo.Path, "err", err, "said", app.PlainLine(app.NoCredentials(string(out))))
+	if err := s.o.Home.CatchUp(ctx, repo); err != nil {
+		s.o.Log.Warn("the board opens without what is new in home", "repository", repo.Path, "err", app.NoCredentials(err.Error()))
 	}
 }

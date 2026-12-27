@@ -100,7 +100,6 @@ ls, is written ./ls.`,
 			defer stop()
 			return httpapi.ServeHome(ctx, httpapi.HomeOptions{Home: h, Addr: addr, Log: o.Log, Static: httpapi.WebApp(),
 				Command: []string{self, "--no-open", "--log-level", "error"},
-				Pull:    []string{self, "pull"},
 				Ready: func(url string) {
 					fmt.Fprintf(out, "git-board: home is at %s (Ctrl-C stops it, and the boards it opened)\n", said(url))
 					show(url)

@@ -65,7 +65,7 @@ It says first what it will do, and asks: "294 repositories: 41 with a board,
 - **A clone of yours stays as it is.** Home finds it by its `origin`, wherever
   it is under the folder. What is new for its board goes in home's cache, and
   the row says "2 issues have news that your clone does not have". Opening
-  its board pulls them first.
+  its board from home adds them to your clone first, also offline.
 - **"Get the code"**, or `git board home get github.com/lab-a/project`, fetches
   the code in the folder. From then on the folder is yours, and home writes
   there no more.
@@ -81,9 +81,8 @@ It says first what it will do, and asks: "294 repositories: 41 with a board,
 
 Close the programs that work in a folder before you remove its organization.
 Home looks at each folder, takes it aside and looks again. A file that a program
-with the folder open writes after that stays, but not one that it writes
-inside `.git` in the last moment. A commit that no branch or ref names is not
-seen either.
+with the folder open writes after that stays, but not what it writes inside `.git` in the last moment,
+a commit too. A commit that no branch or ref names is not seen either.
 
 The login is the one that git board uses for that forge ([forges](forges.md)):
 `gh auth login`, or git's credential helper. The login goes to that host alone, and is
@@ -95,10 +94,12 @@ clone of yours, the row shows the `git remote set-url` to run. A folder of
 home's that you delete comes back at the next refresh.
 
 **When a name is used again on the forge**, for example `lab-a/map` is renamed and a
-new `lab-a/map` is made, home keeps the two apart. The row of a clone with the
-old name says so: run the `git remote set-url` in it before you push or pull there.
+new `lab-a/map` is made, home keeps the two apart. After the next refresh, not
+before, the row of a clone with the old name says so: run the `git remote set-url` in it before you push or pull there.
 Git-board alone does not know it, and would mix the two boards. When home can't tell which
-of the two a clone is of, it fetches nothing for it and says that.
+of the two a clone is of, it fetches nothing for it and says that. "Get the code"
+asks the forge who has the name, and then fetches by that name: one that changes
+hands between the two, in a second or so, brings the other's code.
 
 git-board 0.19.2 and older read the board in a folder without code, but not the project's own
 fields there: update it, or get the code.

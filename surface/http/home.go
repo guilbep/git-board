@@ -45,10 +45,7 @@ type HomeOptions struct {
 	// Command is the program and arguments that serve the board of the
 	// repository they run in, and say its URL on a line of the output.
 	Command []string
-	// Pull is the program and arguments that bring what a repository's
-	// origin has into the board of the clone they run in; none for no pull.
-	Pull   []string
-	Static fs.FS
+	Static  fs.FS
 	// Ready is told the address that opens the page, once: it holds a code
 	// after a #. The part before it is the page's.
 	Ready func(url string)

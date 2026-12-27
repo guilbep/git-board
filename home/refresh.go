@@ -149,52 +149,63 @@ func (h *Home) refreshOne(ctx context.Context, l *listed, out *Refreshed, tell f
 	}
 	here := clonesOf(found.Repos)
 	type job struct {
-		r    *listedRepo
-		into []Repo // the clones, or the folder that home made
+		r        *listedRepo
+		into     []Repo // the clones, or the folder that home made
+		got      []fetched
+		asked    bool   // for its settings
+		settings []byte // nil for none
+		note     string // why they were not read
 	}
-	var todo []job
+	var todo []*job
 	for _, r := range l.Repos {
 		if r.Gone || r.Refused != "" || !r.Board && now.Sub(r.Looked) < lookEach {
 			continue
 		}
 		into := slices.DeleteFunc(l.clones(r, here), func(c Repo) bool { return !c.gitBoard() })
 		if len(into) > 0 {
-			todo = append(todo, job{r, into})
+			todo = append(todo, &job{r: r, into: into})
 		}
 	}
-	err = h.eachOf(ctx, len(todo), tell, func(i int) error {
-		r := todo[i].r
+	failed := func(r *listedRepo, err error) {
+		r.Problem = app.PlainLine(app.NoCredentials(err.Error()))
+		h.mu.Lock()
+		out.Failed++
+		h.mu.Unlock()
+	}
+	all := len(todo)
+	reading := func(done, _ int) {
+		if tell != nil && done < all { // the last is told when all of it is in its board
+			tell(done, all)
+		}
+	}
+	ended := h.eachOf(ctx, all, reading, func(i int) error {
+		j := todo[i]
+		var got []fetched
 		var errs []error
-		has := false
-		for _, c := range todo[i].into {
-			board, moved, err := h.fetch(ctx, org, r, c)
-			errs = append(errs, err)
-			has = has || board
-			if moved {
-				h.mu.Lock()
-				out.Moved++
-				h.mu.Unlock()
-			}
+		for _, c := range j.into {
+			f, err := h.fetch(ctx, org, j.r, c)
+			got, errs = append(got, f), append(errs, err)
 		}
 		if err := errors.Join(errs...); err != nil {
 			if ctx.Err() == nil {
-				r.Problem = app.PlainLine(app.NoCredentials(err.Error()))
-				h.mu.Lock()
-				out.Failed++
-				h.mu.Unlock()
+				failed(j.r, err)
 			}
 			return err
 		}
-		r.Board, r.Looked, r.Problem = has, now, ""
+		j.got = got
 		return nil
 	})
-	if err != nil {
-		return app.Waited(ctx, err)
+	todo = slices.DeleteFunc(todo, func(j *job) bool { return j.got == nil })
+	if len(todo) == 0 {
+		if ended == nil {
+			l.Refreshed = now
+		}
+		return app.Waited(ctx, ended)
 	}
 	// the settings of the boards whose code is not here: the forge's API is
 	// asked one thing at a time
 	for _, j := range todo {
-		if !j.r.Board || !j.into[0].made || j.r.Settings == j.r.Pushed && j.r.Pushed != "" {
+		if c := j.into[0]; !c.made || j.r.Settings == j.r.Pushed && j.r.Pushed != "" || !j.r.Board && !h.cameWith(ctx, c.Common) {
 			continue
 		}
 		data, err := org.Settings(ctx, j.r.Repository)
@@ -202,21 +213,65 @@ func (h *Home) refreshOne(ctx context.Context, l *listed, out *Refreshed, tell f
 			if err = app.Waited(ctx, err); ctx.Err() != nil {
 				return err
 			}
-			j.r.Problem = "its settings were not read: " + app.PlainLine(app.NoCredentials(err.Error()))
+			j.note = "its settings were not read: " + app.PlainLine(app.NoCredentials(err.Error()))
 			continue
 		}
+		j.asked, j.settings = true, data
+	}
+	// all of it was asked for by name. The list again says whose the names
+	// were: only what is sure is taken into a board
+	repos, err = org.Repositories(ctx)
+	if err != nil {
+		return app.Waited(ctx, errors.Join(ended, err))
+	}
+	called := map[string]string{}
+	for _, r := range repos {
+		called[r.ID] = r.Path
+	}
+	err = h.eachOf(ctx, len(todo), nil, func(i int) error {
+		j := todo[i]
+		if called[j.r.ID] != j.r.Path {
+			failed(j.r, errors.New("its name changed on its forge while it was read: the next refresh reads it"))
+			return nil
+		}
+		has := false
+		for _, f := range j.got {
+			board, moved, err := h.take(ctx, f)
+			if err != nil {
+				failed(j.r, err)
+				return nil
+			}
+			has = has || board
+			if moved {
+				h.mu.Lock()
+				out.Moved++
+				h.mu.Unlock()
+			}
+		}
+		j.r.Board, j.r.Looked, j.r.Problem = has, now, j.note
+		if !j.asked {
+			return nil
+		}
 		at := app.HomeSettings(j.into[0].Common)
-		if data == nil {
+		var err error
+		if j.settings == nil {
 			err = os.Remove(at)
 		} else {
-			err = replace(at, data)
+			err = replace(at, j.settings)
 		}
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
 		j.r.Settings = j.r.Pushed
+		return nil
+	})
+	if err = cmp.Or(ended, err); err != nil {
+		return app.Waited(ctx, err)
 	}
 	l.Refreshed = now
+	if tell != nil {
+		tell(all, all)
+	}
 	return nil
 }
 
@@ -289,55 +344,92 @@ func (r Repo) gitBoard() bool {
 	return d == "" || d == "git"
 }
 
+// fetched is what came for a repository by its name, and is in no board yet.
+type fetched struct {
+	c      Repo
+	into   string       // the git directory: the folder's that home made, or home's copy
+	before []store.Head // of its board
+	sent   bool         // all that the board had came from the forge
+}
+
+// uncheckedFile is in a copy while what came last can be another
+// repository's: caughtUp then joins the clone's alone.
+const uncheckedFile = "unchecked"
+
 // fetch brings the board of a repository from its forge: into the folder
-// that home made for it, or beside a person's clone, into home's copy.
-func (h *Home) fetch(ctx context.Context, org *app.Organization, r *listedRepo, c Repo) (has, moved bool, err error) {
-	into := c.Common
+// that home made for it, or beside a person's clone, into home's copy. It
+// is kept as the origin's, and take joins it.
+func (h *Home) fetch(ctx context.Context, org *app.Organization, r *listedRepo, c Repo) (out fetched, err error) {
+	out = fetched{c: c, into: c.Common, sent: true}
 	if !c.made {
 		if err := h.readsFor(c, org.Place.Host+" "+r.ID); err != nil {
-			return false, false, err
+			return out, err
 		}
-		if into, err = h.makeCopy(ctx, c.Common); err != nil {
-			return false, false, err
+		if out.into, err = h.makeCopy(ctx, c.Common); err != nil {
+			return out, err
+		}
+		if err := os.WriteFile(filepath.Join(out.into, uncheckedFile), nil, 0o600); err != nil {
+			return out, err
 		}
 	}
-	s, err := gitstore.OpenGitDir(into)
+	s, err := gitstore.OpenGitDir(out.into)
+	if err != nil {
+		return out, err
+	}
+	defer s.Close()
+	if out.before, err = s.Heads(ctx, app.Kinds...); err != nil {
+		return out, err
+	}
+	if c.made {
+		n, err := unsent(ctx, out.into)
+		if err != nil {
+			return out, err
+		}
+		out.sent = n == 0
+	}
+	url, login := org.Git(r.Path)
+	_, err = h.git(ctx, fromForge, login, append([]string{"--git-dir=" + out.into}, fetchArgs(url, "origin")...)...)
+	return out, err
+}
+
+// cameWith says that a board came from the origin of a git directory.
+func (h *Home) cameWith(ctx context.Context, gitDir string) bool {
+	out, err := h.git(ctx, "", nil, "--git-dir="+gitDir, "for-each-ref", "--count=1", "--format=%(refname)", "refs/board-remotes/origin/")
+	return err == nil && len(out) > 0
+}
+
+// take joins what fetch brought into the board.
+func (h *Home) take(ctx context.Context, f fetched) (has, moved bool, err error) {
+	s, err := gitstore.OpenGitDir(f.into)
 	if err != nil {
 		return false, false, err
 	}
 	defer s.Close()
-	before, err := s.Heads(ctx, app.Kinds...)
-	if err != nil {
-		return false, false, err
-	}
-	sent := before
-	if c.made {
-		if n, err := unsent(ctx, into); err != nil {
-			return false, false, err
-		} else if n > 0 {
+	if f.c.made {
+		sent := f.before
+		if !f.sent {
 			sent = nil
 		}
-	}
-	url, login := org.Git(r.Path)
-	if _, err := h.git(ctx, fromForge, login, append([]string{"--git-dir=" + into}, fetchArgs(url, "origin")...)...); err != nil {
-		return false, false, err
-	}
-	if c.made {
-		err = h.settle(ctx, s, into, sent, "origin")
-	} else {
-		err = h.join(ctx, s, into, c, before)
+		err = h.settle(ctx, s, f.into, sent, "origin")
+	} else if err = h.join(ctx, s, f.into, f.c, f.before, "origin", "clone"); err == nil {
+		err = os.Remove(filepath.Join(f.into, uncheckedFile))
 	}
 	if err != nil {
 		return false, false, err
 	}
 	after, err := s.Heads(ctx, app.Kinds...)
-	return len(after) > 0, !slices.Equal(before, after), err
+	return len(after) > 0, !slices.Equal(f.before, after), err
 }
+
+// startedOver are the marks of a board that was started over (git board
+// reset): a pull never joins two boards that differ in it.
+const startedOver = "refs/board/reset"
 
 // fetchArgs fetch a board alone, to the copies that a clone keeps of its
 // remotes' (store/git/remote.go).
 func fetchArgs(from, remote string) []string {
-	args := []string{"fetch", "--quiet", "--prune", "--no-tags", "--no-write-fetch-head", from}
+	args := []string{"fetch", "--quiet", "--prune", "--no-tags", "--no-write-fetch-head", from,
+		"+" + startedOver[:len(startedOver)-1] + "*:refs/board-remotes/" + remote + "/rese*"} // a pattern: a board without one is no error
 	for _, k := range app.Kinds {
 		args = append(args, "+refs/board/"+k+"/*:refs/board-remotes/"+remote+"/"+k+"/*")
 	}

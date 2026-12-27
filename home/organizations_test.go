@@ -795,9 +795,21 @@ func TestReusedNames(t *testing.T) {
 	}
 	f.add("lab/g", func(b *app.Board) { issue(t, b, "Of the new g") })
 	clone("a", "later") // home knows it from no time before
+	// before a refresh knows of it, a person opens their clone from home
+	for _, r := range h.last.found.Repos {
+		if err := h.CatchUp(ctx, r); err != nil {
+			t.Errorf("%s: %v", r.Path, err)
+		}
+	}
+	issues := func(dir string) string {
+		return gitOut(t, root, "", "--git-dir="+dir, "for-each-ref", "--format=%(refname)", "refs/board", "refs/board-remotes/git-board-home")
+	}
+	if a, b := issues(filepath.Join(root, f.host, "lab/e/.git")), issues(filepath.Join(f.dir, "lab/f.git")); a != b {
+		t.Errorf("the clone has\n%sand its repository\n%s", a, b)
+	}
 	want := `HOST/lab/a | read, 2 open |
 HOST/lab/c | read, 1 open |
-HOST/lab/e | read, 1 open | 1 issue has news that your clone does not have; it is called HOST/lab/f now, and HOST/lab/e is another repository. Before you push or pull: git remote set-url origin http://HOST/lab/f.git
+HOST/lab/e | read, 1 open | it is called HOST/lab/f now, and HOST/lab/e is another repository. Before you push or pull: git remote set-url origin http://HOST/lab/f.git
 HOST/lab/e (on HOST) | listed, 0 open | no folder: something else is at HOST/lab/e: it is left as it is
 HOST/lab/g | read, 1 open | not in the list of HOST any more: deleted, or your login can't read it
 HOST/lab/g (on HOST) | listed, 0 open | no folder: something else is at HOST/lab/g: it is left as it is
@@ -808,11 +820,6 @@ later | no-board, 0 open | no board here yet: open it to look on origin; nothing
 	same(t, "again", refresh(), want)
 	if o := originOf(filepath.Join(root, f.host, "lab/g/.git")); o != "" {
 		t.Errorf("one that is gone sends to another: %s", o)
-	}
-	for _, r := range h.last.found.Repos {
-		if h.Behind(ctx, r) {
-			t.Errorf("%s would pull from another repository", r.Path)
-		}
 	}
 	for name, was := range map[string]string{"c": "a", "y": "x", "x": "y"} {
 		if me := strings.TrimSpace(gitOut(t, filepath.Join(root, f.host, "lab", name), "", "config", "--local", "board.me")); me != "me-in-"+was {
@@ -851,6 +858,36 @@ later | no-board, 0 open | no board here yet: open it to look on origin; nothing
 	if now, _ := os.ReadFile(at(r.Made + "/.git/config")); string(now) != string(config) {
 		t.Errorf("written before its mark is kept: %s", now)
 	}
+	// two names change hands after the list was read: what came by them is
+	// in no board until a list says whose it is
+	var once sync.Once
+	f.answer(func(_ http.ResponseWriter, r *http.Request) bool {
+		if strings.Contains(r.URL.Path, ".git/") {
+			once.Do(func() { rename("c", "z"); rename("f", "c"); rename("z", "f") })
+		}
+		return false
+	})
+	got, err := h.Refresh(ctx, "", nil)
+	if err != nil || got[0].Failed != 2 {
+		t.Errorf("names that changed meanwhile: %+v, %v", got, err)
+	}
+	if rows := f.rowsOf(h); !strings.Contains(rows, "HOST/lab/c | read, 1 open | ") || !strings.Contains(rows, "HOST/lab/e | read, 1 open | ") {
+		t.Errorf("one holds the other's: %s", rows)
+	}
+	// home's copy joins nothing of it later either, when the clone moves
+	b, err := app.Open(ctx, filepath.Join(root, f.host, "lab/e"), app.Options{Who: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	if err := person(ctx, b); err != nil {
+		t.Fatal(err)
+	}
+	issue(t, b, "More")
+	if rows := f.rowsOf(h); !strings.Contains(rows, "HOST/lab/e | read, 2 open | ") {
+		t.Errorf("home's copy took the other's: %s", rows)
+	}
+	refresh()
 	if left, _ := filepath.Glob(filepath.Join(root, f.host, "lab", ".git-board-*")); len(left) > 0 {
 		t.Errorf("left after a stop: %v", left)
 	}

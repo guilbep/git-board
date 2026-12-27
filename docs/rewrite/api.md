@@ -1055,8 +1055,12 @@ request that a proxy forwards.
   job: it is the `problem` of its row in `organizations`.
 - Home sends a forge reads alone, `GET` and git's upload-pack. These routes need the
   `Origin` of home's own page, as they use the person's login.
-- A clone that lacks something its forge has, which home showed, is pulled by
-  `open` before its board starts, for 40 seconds at most.
+- A clone that lacks something its forge has, which home showed, gets it from
+  home's own copy at `open`, before its board starts. No forge is asked, and
+  the name in the clone's `origin` doesn't count: another repository can have
+  it by now.
+- A refresh takes what it fetched into a board only when the forge's list, read
+  again after the fetch, still gives each repository the same name.
 - A running home is found by a file in the user's cache
   (`git-board/home/servers/`), which no other user can read, checked against
   the `folder` that `code` answers.
