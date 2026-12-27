@@ -156,6 +156,8 @@ func (s *homeServer) handler() http.Handler {
 	Route(api, "GET /api/home/icon", s.icon)
 	Route(api, "GET /api/home/programs", s.programs)
 	Route(api, "PUT /api/home/programs", s.choose)
+	Route(api, "GET /api/home/looks", looks)
+	Route(api, "PUT /api/home/looks", keepLook)
 	Route(api, "POST /api/home/start", s.startWith)
 	Route(api, "GET /api/home/search", s.search)
 	Route(api, "GET /api/home/issue", s.issue)

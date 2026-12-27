@@ -54,6 +54,7 @@ In a cell, **missing** is work to do. **None** is a choice, with its reason.
 | Run what a repository's files say starts, installs, builds or tests it | `GET /api/home/recipes`, `POST /api/home/recipes` | `home run` | |
 | Make a worktree for a branch | `POST /api/home/worktrees` | `home worktree` | |
 | Remove the worktrees that are done | `GET /api/home/tidy`, `POST /api/home/tidy` | `home tidy` | |
+| Choose the theme of the pages, the own one or the desktop's too | `GET /api/home/looks`, `PUT /api/home/looks`, `GET /api/looks`, `PUT /api/looks` | `home theme` | |
 | What the inbox tells, and mark one issue read | `PUT /api/inbox/settings` | missing | |
 | Write the issues as files | `GET /api/export/markdown` | `export` | |
 | Read issues from files | missing | `import` | |

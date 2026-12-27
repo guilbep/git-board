@@ -83,6 +83,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	Route(local, "POST /api/issues/{id}/branches", createBranch)
 	Route(local, "POST /api/worktrees", s.newTree)
 	Route(local, "POST /api/worktrees/open", s.openTree)
+	Route(local, "PUT /api/looks", keepLook)
 	for _, p := range localRoutes {
 		mux.Handle(p, loopbackOnly(local))
 	}
@@ -119,6 +120,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/uploads", s.upload)
 	Route(mux, "GET /api/issues/{id}/branches", issueBranches)
 	Route(mux, "GET /api/worktrees", s.worktrees)
+	Route(mux, "GET /api/looks", looks)
 	Route(mux, "GET /api/issues/{id}/cycle", issueCycle)
 	Route(mux, "GET /api/issues/{id}/cycle/changes", cycleChanges)
 	Route(mux, "GET /api/issues/{id}/cycle/changes/file", cycleFileDiff)

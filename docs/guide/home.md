@@ -226,6 +226,42 @@ is killed (`kill -9`), they go on: stop each by its process number, which
 **A board does more than home:** it may fetch from origin, and it writes in
 the repository's `.git/board`. Home alone does neither.
 
+## Open anything
+
+`Ctrl K` (`⌘ K` on a Mac) opens one box that finds repositories, worktrees,
+issues, the places of the page and what it does. The arrows choose and `Enter`
+opens, a repository in your editor. `Shift Enter` shows the repository in the
+Library. `/` still goes to the filter of the Library.
+
+The Library is a list or shelves, one for each kind of repository. The buttons
+"List" and "Shelves" change it, and this browser keeps the choice.
+
+## The theme
+
+Six themes are at the foot of the page's menu, and in a board's Settings › You.
+Without a choice, the page is light or dark as your computer. This computer
+keeps the choice in `~/.config/git-board/home.toml`, for home and for each of
+its boards. `git board home theme` does the same in a terminal.
+
+**A theme of your own** is a file, `~/.config/git-board/theme.toml`:
+
+```toml
+name = "Night"
+ground = "#1a1b26" # behind all
+ink = "#c0caf5"    # the text
+main = "#7aa2f7"   # buttons, and what is chosen
+needs = "#ff9e64"  # what waits for you
+rail = "#16161e"   # the band at the side; you can leave it out
+```
+
+The page makes the other colours of these. When a text would be hard to read on
+its ground, the page makes that text lighter or darker.
+
+**On Omarchy**, the list has the theme of your desktop. When it changes, the
+page changes too, the next time that you look at it. Home reads
+`~/.config/omarchy/current/theme/colors.toml` for that, and writes nothing
+there.
+
 ## What home reads and writes
 
 - It reads this computer's disk. A forge is asked only for the organizations

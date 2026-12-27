@@ -16,6 +16,10 @@ async function asPierre(page: Page, avatar = PIC) {
 // a 1×1 PNG, for a picture that loads
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
 
+// the theme is kept at the server's computer, for every page: a test that
+// changes it keeps it in its own browser, as another computer's page does
+const ownLook = (page: Page) => page.route('**/api/looks', (r) => r.fulfill({ json: { here: false, look: '', file: '' } }));
+
 test('Settings is the nav’s cog, current on every Settings page', async ({ page }) => {
   await page.goto('/#/settings/labels');
   const cog = page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Settings' });
@@ -25,6 +29,7 @@ test('Settings is the nav’s cog, current on every Settings page', async ({ pag
 });
 
 test('the avatar opens your account card: who, profile, identity, appearance', async ({ page }) => {
+  await ownLook(page);
   await asPierre(page);
   await page.route('https://avatars.githubusercontent.com/**', (r) => r.fulfill({ body: png, contentType: 'image/png' }));
   await page.goto('/#/');
@@ -154,6 +159,7 @@ test('in the palette, Tab completes, and is offered only when it can', async ({ 
 });
 
 test('the design from before is one click away, and back', async ({ page }) => {
+  await ownLook(page);
   await page.goto('/#/settings/you');
   const root = page.locator('html');
   await expect(root).toHaveAttribute('data-design', 'new');
