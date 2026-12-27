@@ -25,8 +25,9 @@ type Repository struct {
 }
 
 // Cursor is a place in what changed, the oldest change first: what changed
-// at Since or after it, from Page on. A place holds while things change: no
-// change moves one that is not read yet to before it.
+// at Since or after it, from Page on. At the first page a place holds while
+// things change: they only move to later. At a later one it does not: what
+// changes leaves its page, and the rest of that second moves to before it.
 type Cursor struct {
 	Since int64 // Unix seconds, 0 for all
 	Page  int   // 0 is the first

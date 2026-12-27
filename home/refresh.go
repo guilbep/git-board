@@ -216,14 +216,23 @@ func (h *Home) refreshOne(ctx context.Context, l *listed, out *Refreshed, tell f
 	if err := h.moves(l); err != nil {
 		return err
 	}
-	if err := h.makeFolders(ctx, l, nil); err != nil {
-		return app.Waited(ctx, err)
-	}
+	first := h.makeFolders(ctx, l, nil)
 	found, err := h.find(ctx, l)
 	if err != nil {
-		return err
+		return cmp.Or(app.Waited(ctx, first), err)
 	}
 	here := clonesOf(found.Repos)
+	if first == nil {
+		first = h.refreshBoards(ctx, org, l, here, now, out, tell)
+	}
+	if ctx.Err() == nil { // the issues don't wait for the boards
+		first = cmp.Or(first, h.readIssues(ctx, org, l, here, half, tell))
+	}
+	return app.Waited(ctx, first)
+}
+
+// refreshBoards fetches the boards of an organization's repositories.
+func (h *Home) refreshBoards(ctx context.Context, org *app.Organization, l *listed, here map[string][]Repo, now time.Time, out *Refreshed, tell func(done, total int)) error {
 	type job struct {
 		r        *listedRepo
 		into     []Repo // the clones, or the folder that home made
@@ -265,6 +274,9 @@ func (h *Home) refreshOne(ctx context.Context, l *listed, out *Refreshed, tell f
 		if err := errors.Join(errs...); err != nil {
 			if ctx.Err() == nil {
 				failed(j.r, err)
+				if noByGit(err) {
+					j.r.Looked = now
+				}
 			}
 			return err
 		}
@@ -273,11 +285,10 @@ func (h *Home) refreshOne(ctx context.Context, l *listed, out *Refreshed, tell f
 	})
 	todo = slices.DeleteFunc(todo, func(j *job) bool { return j.got == nil })
 	if len(todo) == 0 {
-		if ended != nil {
-			return app.Waited(ctx, ended)
+		if ended == nil {
+			l.Refreshed = now
 		}
-		l.Refreshed = now
-		return h.readIssues(ctx, org, l, here, half, tell)
+		return ended
 	}
 	// the settings of the boards whose code is not here: the forge's API is
 	// asked one thing at a time
@@ -297,7 +308,7 @@ func (h *Home) refreshOne(ctx context.Context, l *listed, out *Refreshed, tell f
 	}
 	// all of it was asked for by name. The list again says whose the names
 	// were: only what is sure is taken into a board
-	repos, err = org.Repositories(ctx)
+	repos, err := org.Repositories(ctx)
 	if err != nil {
 		return app.Waited(ctx, errors.Join(ended, err))
 	}
@@ -349,7 +360,7 @@ func (h *Home) refreshOne(ctx context.Context, l *listed, out *Refreshed, tell f
 	if tell != nil {
 		tell(all, all)
 	}
-	return h.readIssues(ctx, org, l, here, half, tell)
+	return nil
 }
 
 // eachOf runs f for 0 to n-1, 8 at a time, beside the reads of the page. It

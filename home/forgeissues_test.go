@@ -473,4 +473,185 @@ func TestIssuesOfManyRepositories(t *testing.T) {
 			t.Errorf("no board at all: %s, want %s", got, want)
 		}
 	}
+
+	// what goes wrong on the way is made good by the next refreshes
+	start := func(t *testing.T, repos ...string) (*lab, *Home, func() Refreshed) {
+		t.Parallel()
+		f, h := newLab(t, "github"), homeAt(t, t.TempDir())
+		for _, r := range repos {
+			f.add("lab/"+r, nil)
+		}
+		f.addTo(h)
+		return f, h, func() Refreshed {
+			t.Helper()
+			got, err := h.Refresh(t.Context(), "", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return got[0]
+		}
+	}
+	comments := func(t *testing.T, h *Home, name string) (n int) {
+		t.Helper()
+		x, err := h.Issue(t.Context(), name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range x.Events {
+			if e.Kind == "comment" {
+				n++
+			}
+		}
+		return n
+	}
+	now := time.Now().Unix()
+	issuesOf := func(r *http.Request) bool {
+		return strings.HasSuffix(r.URL.Path, "/issues") && strings.Contains(r.URL.Path, "/repositories/")
+	}
+	t.Run("the limit before the second one", func(t *testing.T) {
+		f, h, refresh := start(t, "a", "b")
+		f.put("1", 1, func(*labIssue) {})
+		f.put("2", 1, func(*labIssue) {})
+		f.answer(func(_ http.ResponseWriter, r *http.Request) bool {
+			if issuesOf(r) {
+				f.mu.Lock()
+				f.left = 2400
+				f.mu.Unlock()
+			}
+			return false
+		})
+		if got := refresh(); !strings.Contains(got.Later, "the issues of 1 repository") {
+			t.Errorf("at the limit: %+v", got)
+		}
+		f.answer(nil)
+		f.left = 0
+		if got := refresh(); got.Later != "" {
+			t.Errorf("after it: %+v", got)
+		}
+		refresh() // the state is kept
+		same(t, "both", f.rowsOf(h), "HOST/lab/a | no-board, 1 open | no board on its forge\nHOST/lab/b | no-board, 1 open | no board on its forge")
+	})
+	t.Run("a time in the future", func(t *testing.T) {
+		f, h, refresh := start(t, "a")
+		f.put("1", 1, func(x *labIssue) { x.updated = now + 90000 })
+		refresh()
+		refresh() // the organization's list too
+		f.put("1", 2, func(x *labIssue) { x.updated = now })
+		refresh()
+		same(t, "both", f.rowsOf(h), "HOST/lab/a | no-board, 2 open | no board on its forge")
+	})
+	t.Run("a change in a second of two pages", func(t *testing.T) {
+		f, h, refresh := start(t, "a")
+		for n := range 101 {
+			f.put("1", n+1, func(x *labIssue) {
+				x.updated = now - 9000
+				if n == 50 {
+					for i := range 101 {
+						x.comments = append(x.comments, labComment{i + 1, "One", now - 9000})
+					}
+				}
+			})
+		}
+		f.answer(func(_ http.ResponseWriter, r *http.Request) bool {
+			if issuesOf(r) && r.URL.Query().Get("since") != "" { // in that second
+				f.mu.Lock()
+				f.left = 2400
+				f.mu.Unlock()
+			}
+			return false
+		})
+		refresh()
+		_, all, _ := h.organizations()
+		l := h.list(all[0])
+		if s, _ := readIssuesState(h.issuesAt(l.key(l.Repos[0]))); !s.Any || s.Issues.Page > 1 || !s.Issues.Going {
+			t.Errorf("cut after a page: %+v", s)
+		}
+		done := map[string]bool{}
+		f.answer(func(_ http.ResponseWriter, r *http.Request) bool {
+			if r.URL.Query().Get("page") == "2" && !done[r.URL.Path] && strings.Contains(r.URL.Path, "/repositories/") {
+				done[r.URL.Path] = true
+				if issuesOf(r) {
+					f.put("1", 1, func(x *labIssue) { x.updated = now })
+				} else {
+					f.put("1", 51, func(x *labIssue) { x.comments[0].at = now })
+				}
+			}
+			return false
+		})
+		f.left = 0
+		refresh()
+		same(t, "all", f.rowsOf(h), "HOST/lab/a | no-board, 101 open | no board on its forge")
+		if n := comments(t, h, f.host+"/lab/a#51"); n != 101 || len(done) != 2 {
+			t.Errorf("%d comments, %v", n, done)
+		}
+	})
+	t.Run("lists of several refreshes", func(t *testing.T) {
+		f, h, refresh := start(t, "a")
+		h.pages = 1
+		for n := range 150 {
+			f.put("1", n+1, func(x *labIssue) {
+				x.updated = now - 9000 + int64(n)
+				if n == 0 {
+					for i := range 150 {
+						x.comments = append(x.comments, labComment{i + 2, "One", now - 9000 + int64(i)})
+					}
+				}
+				if n == 149 {
+					x.comments = []labComment{{1, "The first", now - 9001}}
+				}
+			})
+		}
+		for range 5 {
+			refresh()
+		}
+		if n, m := comments(t, h, f.host+"/lab/a#150"), comments(t, h, f.host+"/lab/a#1"); n != 1 || m != 150 {
+			t.Errorf("%d and %d comments", n, m)
+		}
+		h.pages = mostPages
+		f.put("1", 7, func(x *labIssue) { x.updated, x.body, x.comments = now, "For @ana", []labComment{{900, "To ana", now}} })
+		f.put("1", 8, func(x *labIssue) { x.updated, x.comments = now, []labComment{{901, "To all", now}} })
+		f.answer(func(w http.ResponseWriter, r *http.Request) bool {
+			if strings.HasSuffix(r.URL.Path, "/7/comments") {
+				w.WriteHeader(404)
+				return true
+			}
+			return false
+		})
+		if got := refresh(); !strings.Contains(got.Later, "the comments of 1 issue.") {
+			t.Errorf("what was not read is not said: %+v", got)
+		}
+	})
+	t.Run("without their git", func(t *testing.T) {
+		f, h, refresh := start(t, "a", "b")
+		for i := range inARow {
+			f.add(fmt.Sprintf("lab/c%d", i), func(*app.Board) {})
+		}
+		f.put("1", 1, func(*labIssue) {})
+		f.put("2", 1, func(*labIssue) {})
+		f.answer(func(w http.ResponseWriter, r *http.Request) bool {
+			if strings.Contains(r.URL.Path, "/a.git/") {
+				w.WriteHeader(403)
+				return true
+			}
+			return false
+		})
+		refresh()
+		if got := f.rowsOf(h); !strings.Contains(got, "lab/a | no-board, 1 open | ") {
+			t.Errorf("git says 403: %s", got)
+		}
+		f.answer(func(w http.ResponseWriter, r *http.Request) bool {
+			if strings.Contains(r.URL.Path, ".git/") {
+				w.WriteHeader(500)
+				return true
+			}
+			return false
+		})
+		f.put("2", 2, func(x *labIssue) { x.updated = now })
+		if got := refresh(); !strings.Contains(got.Problem, "8 repositories in a row") {
+			t.Errorf("git is broken: %+v", got)
+		}
+		if got := f.rowsOf(h); !strings.Contains(got, "lab/b | no-board, 2 open | ") {
+			t.Errorf("git is broken: %s", got)
+		}
+	})
 }

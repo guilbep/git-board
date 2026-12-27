@@ -54,13 +54,68 @@ type round struct {
 // begin is where to read on from.
 func (r *round) begin() {
 	if !r.Going {
-		r.Going, r.Had, r.Page, r.Since = true, r.Since, 0, max(r.Since-late, 0)
+		r.Going, r.Had, r.Since = true, r.Since, max(r.Since-late, 0)
 	}
+	r.Page = 0
+}
+
+// keep notes where the reading is: at a first page, as a later one does not
+// hold, and not after now, or nothing that comes until then would be read.
+func (r *round) keep(at forge.Cursor, now time.Time) {
+	r.Cursor = forge.Cursor{Since: min(at.Since, now.Unix())}
 }
 
 // end keeps the place when nothing came: the next reading asks the same, which
 // costs nothing where the forge says that nothing changed.
-func (r *round) end() { r.Going, r.Once, r.Since = false, true, max(r.Since, r.Had) }
+func (r *round) end(now time.Time) {
+	r.Going, r.Once, r.Since = false, true, min(max(r.Since, r.Had), now.Unix())
+}
+
+// walk goes through a list. What changes while a second of several pages is
+// read leaves it, and the rest moves to pages that were read: so such a second
+// is read again from its first page, until nothing new comes.
+type walk struct {
+	at    forge.Cursor
+	seen  map[string]bool // in that second; nil outside
+	news  bool            // in this pass
+	again int
+}
+
+// mostAgain is how often a second is read again.
+const mostAgain = 10
+
+// step takes a page in, by what tells its things apart, and the place after
+// it. isNew are those that this second did not have.
+func (w *walk) step(keys []string, next forge.Cursor, more bool) (isNew []bool, goesOn bool) {
+	from := w.at
+	w.at = next
+	several := from.Page > 1 || next.Page > 1
+	if several && w.seen == nil {
+		w.seen = map[string]bool{}
+	}
+	for _, k := range keys {
+		isNew = append(isNew, !w.seen[k])
+		if several && !w.seen[k] {
+			w.seen[k], w.news = true, true
+		}
+	}
+	switch {
+	case next.Page > 1:
+		return isNew, more
+	case several && w.news && w.again < mostAgain:
+		w.at, w.news = forge.Cursor{Since: from.Since}, false
+		w.again++
+		return isNew, true
+	}
+	w.seen, w.news, w.again = nil, false, 0
+	return isNew, more
+}
+
+// goes says that a refresh reads on after so many pages: a second is not cut,
+// or it would be begun again each time.
+func (w *walk) goes(pages, most int) bool {
+	return pages < most || w.seen != nil && pages < 10*most
+}
 
 // issuesState is what home knows of a copy.
 type issuesState struct {
@@ -214,8 +269,14 @@ func (x *issuesOf) save() error {
 	return replace(issuesStateFile(x.dir), data)
 }
 
-// open opens the copy, made when it isn't there.
+// open opens the copy, made when it isn't there: a folder with a state alone
+// is in the way. What it says is in x, which is saved again.
 func (a *asking) open(ctx context.Context, x *issuesOf) (*app.IssuesCopy, error) {
+	if !isGitDir(x.dir) {
+		if err := os.RemoveAll(x.dir); err != nil {
+			return nil, err
+		}
+	}
 	if err := a.h.makeBare(ctx, x.dir, [2]string{"board.datastore", "forge"}, [2]string{"remote.origin.url", originURL(a.l, x.r)}); err != nil {
 		return nil, err
 	}
@@ -300,7 +361,7 @@ func (h *Home) readIssues(ctx context.Context, org *app.Organization, l *listed,
 		}
 	}
 	if err == nil {
-		err = a.comments(ctx, all)
+		err = a.comments(ctx, all, now)
 	}
 	unread, waits := 0, 0
 	for _, x := range all {
@@ -325,6 +386,10 @@ func (h *Home) readIssues(ctx context.Context, org *app.Organization, l *listed,
 	return err
 }
 
+// noByGit says that git may not read a repository: that is an answer, and the
+// login may read its issues.
+func noByGit(err error) bool { return strings.Contains(err.Error(), "returned error: 403") }
+
 // lookWithoutFolder asks for the boards of the repositories that no folder
 // or clone is fetched for: an archived one once, the others once a day.
 func (h *Home) lookWithoutFolder(ctx context.Context, org *app.Organization, l *listed, here map[string][]Repo, now time.Time) error {
@@ -336,7 +401,7 @@ func (h *Home) lookWithoutFolder(ctx context.Context, org *app.Organization, l *
 	}
 	err := h.eachOf(ctx, len(todo), nil, func(i int) error {
 		err := h.lookForBoard(ctx, org, todo[i])
-		if err == nil {
+		if err == nil || noByGit(err) {
 			todo[i].Looked = now
 		}
 		return err
@@ -363,11 +428,12 @@ func (a *asking) changed(ctx context.Context, all []*issuesOf, now time.Time) er
 	for _, x := range all {
 		by[x.r.ID] = x
 	}
-	for range mostPages {
+	w := walk{at: at.Cursor}
+	for pages := 0; w.goes(pages, a.h.pages); pages++ {
 		if err := a.half.Used(); err != nil {
 			return err
 		}
-		ids, next, more, err := a.org.Changed(ctx, at.Cursor)
+		ids, next, more, err := a.org.Changed(ctx, w.at)
 		if errors.Is(err, forge.ErrNotFound) || errors.Is(err, forge.ErrRefused) {
 			for _, x := range all {
 				x.Changed = !x.r.Archived
@@ -385,8 +451,9 @@ func (a *asking) changed(ctx context.Context, all []*issuesOf, now time.Time) er
 				}
 			}
 		}
-		if at.Cursor = next; !more {
-			at.end()
+		_, more = w.step(ids, next, more)
+		if at.keep(w.at, now); !more {
+			at.end(now)
 			return nil
 		}
 	}
@@ -404,17 +471,27 @@ func (a *asking) list(ctx context.Context, x *issuesOf, now time.Time) error {
 		}
 	}()
 	var has map[string]bool
-	for pages, more := 0, true; more && pages < mostPages; {
+	w := walk{at: x.Issues.Cursor}
+	for pages, more := 0, true; more && w.goes(pages, a.h.pages); {
 		var got []forge.Listed
 		var err error
-		at := x.Issues.Cursor
-		for i := 0; more && i < pagesAtOnce && err == nil; i++ {
+		for i := 0; more && i < pagesAtOnce && err == nil && w.goes(pages, a.h.pages); i++ {
 			if err = a.half.Used(); err != nil {
 				break
 			}
-			page, next, further, perr := a.org.Issues(ctx, x.r.Repository, at)
+			page, next, further, perr := a.org.Issues(ctx, x.r.Repository, w.at)
 			if err = perr; err == nil {
-				got, at, more = append(got, page...), next, further
+				keys := make([]string, len(page))
+				for i, g := range page {
+					keys[i] = fmt.Sprint(g.Number, " ", g.Updated)
+				}
+				var isNew []bool
+				isNew, more = w.step(keys, next, further)
+				for i, g := range page {
+					if isNew[i] {
+						got = append(got, g)
+					}
+				}
 				pages++
 			}
 		}
@@ -434,14 +511,14 @@ func (a *asking) list(ctx context.Context, x *issuesOf, now time.Time) error {
 			x.Any = true
 		}
 		if ctx.Err() == nil {
-			x.Issues.Cursor = at // after the last page that came
+			x.Issues.keep(w.at, now) // after the last page that came
 		}
 		if err != nil {
 			return a.failed(ctx, x, err)
 		}
 		a.silent = 0
 		if !more {
-			x.Issues.end()
+			x.Issues.end(now)
 			x.Changed = false
 		}
 		if err := x.save(); err != nil {
@@ -483,7 +560,7 @@ func (a *asking) take(ctx context.Context, x *issuesOf, to *app.IssuesCopy, got 
 
 // comments reads those that wait: first of the issues that concern the
 // person, then the rest, the repository that changed last first.
-func (a *asking) comments(ctx context.Context, all []*issuesOf) error {
+func (a *asking) comments(ctx context.Context, all []*issuesOf, now time.Time) error {
 	last := map[*issuesOf]int64{}
 	for _, x := range all {
 		for _, w := range x.Wait {
@@ -498,6 +575,10 @@ func (a *asking) comments(ctx context.Context, all []*issuesOf) error {
 			if x.Problem != "" || len(x.Wait) == 0 {
 				continue
 			}
+			// their list drops those of an issue that is not here yet
+			if !first && a.org.ListsComments() && !x.Issues.Once {
+				continue
+			}
 			if !first && a.org.ListsComments() && !slices.ContainsFunc(slices.Collect(maps.Values(x.Wait)), func(w waiting) bool { return !w.None }) {
 				continue
 			}
@@ -505,7 +586,7 @@ func (a *asking) comments(ctx context.Context, all []*issuesOf) error {
 			if first || !a.org.ListsComments() {
 				err = a.oneByOne(ctx, x, first, &alone)
 			} else {
-				err = a.together(ctx, x)
+				err = a.together(ctx, x, now)
 			}
 			if err != nil {
 				if err = a.failed(ctx, x, err); err != nil {
@@ -572,26 +653,35 @@ func (a *asking) oneByOne(ctx context.Context, x *issuesOf, first bool, most *in
 }
 
 // together reads the repository's one list of comments on from where it was.
-func (a *asking) together(ctx context.Context, x *issuesOf) error {
+func (a *asking) together(ctx context.Context, x *issuesOf, now time.Time) error {
 	to, err := a.open(ctx, x)
 	if err != nil {
 		return err
 	}
 	defer to.Close()
 	x.Comments.begin()
-	for pages, more := 0, true; more && pages < mostPages; {
+	w := walk{at: x.Comments.Cursor}
+	for pages, more := 0, true; more && w.goes(pages, a.h.pages); {
 		by := map[string][]forge.Comment{}
-		at := x.Comments.Cursor
-		for i := 0; more && i < pagesAtOnce && err == nil; i++ {
+		for i := 0; more && i < pagesAtOnce && err == nil && w.goes(pages, a.h.pages); i++ {
 			if err = a.half.Used(); err != nil {
 				break
 			}
-			got, next, further, perr := a.org.AllComments(ctx, x.r.Repository, at)
-			if err = perr; err == nil {
-				at, more = next, further
-				pages++
+			got, next, further, perr := a.org.AllComments(ctx, x.r.Repository, w.at)
+			if err = perr; err != nil {
+				break
 			}
-			for _, c := range got {
+			pages++
+			keys := make([]string, len(got))
+			for i, c := range got {
+				keys[i] = fmt.Sprint(c.ID, " ", c.Edited, " ", c.Body)
+			}
+			var isNew []bool
+			isNew, more = w.step(keys, next, further)
+			for i, c := range got {
+				if !isNew[i] {
+					continue
+				}
 				had := slices.DeleteFunc(by[c.Number], func(had forge.Comment) bool { return had.ID == c.ID }) // on two pages
 				by[c.Number] = append(had, c.Comment)
 			}
@@ -600,9 +690,9 @@ func (a *asking) together(ctx context.Context, x *issuesOf) error {
 			if terr := to.Comments(ctx, by); terr != nil {
 				return terr
 			}
-			if x.Comments.Cursor = at; err == nil && !more {
-				x.Comments.end()
-				clear(x.Wait)
+			if x.Comments.keep(w.at, now); err == nil && !more {
+				x.Comments.end(now)
+				maps.DeleteFunc(x.Wait, func(_ string, w waiting) bool { return !w.First }) // those are asked alone
 			}
 			err = cmp.Or(x.save(), err)
 		}
