@@ -28,6 +28,11 @@ export function fakeLab(dir, repos, token) {
     }
     if (req.method !== 'GET') return json(res, 403, { message: 'reads alone' });
     if (url.pathname === '/api/v3/user') return json(res, 200, { id: 1, login: 'ana' });
+    if (url.pathname === '/api/v3/notifications') { // two reviews asked, one of them elsewhere
+      return json(res, 200, [[repos[0].path, 'Fold it twice'], ['elsewhere/x', 'Not here']].map(([full_name, title], i) => ({
+        id: `${i + 1}`, reason: 'review_requested', updated_at: '2026-01-02T12:00:00Z', subject: { type: 'PullRequest', title, url: `http://x/pulls/${i + 7}` }, repository: { full_name },
+      })));
+    }
     const org = /^\/api\/v3\/orgs\/([^/]+)\/repos$/.exec(url.pathname);
     if (org) {
       const has = repos.map((r, i) => ({ id: i + 1, full_name: r.path, default_branch: 'main', pushed_at: '1', archived: !!r.archived, fork: !!r.fork })).filter((r) => r.full_name.startsWith(`${org[1]}/`));

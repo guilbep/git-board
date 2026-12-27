@@ -31,6 +31,17 @@ export interface HomeNews {
   at: string;
   events: string[]; // the ids of what is new
   waits: boolean; // it waits for you too: shown there
+  url?: string; // of a forge's own list: a link, and id is its address
+}
+
+// a host's own list of what is new for you
+export interface HomeForgeList {
+  host: string;
+  url: string;
+  read: string; // before 1970: never
+  problem?: string;
+  others: number; // in repositories of no organization here
+  cut?: boolean;
 }
 
 export interface HomeCheckout {
@@ -92,6 +103,8 @@ export interface HomeRows {
   work: HomeCheckout[];
   repositories: HomeRepository[];
   organizations: HomeOrganization[];
+  on_forges: HomeNews[]; // what the forges' own lists have beside the news
+  forge_lists: HomeForgeList[];
   job?: HomeJob;
   left?: number; // not read yet
   cut?: string; // why the walk stopped before the end

@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/guilbep/git-board/forge"
 )
@@ -95,3 +96,56 @@ func TestGroupRepositories(t *testing.T) {
 }
 
 var errAny = errors.New("any")
+
+// The pending to-dos are read to an end, and nothing else is asked.
+func TestGroupNotices(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		answer http.HandlerFunc
+		want   string
+		err    error
+	}{
+		"in pages": {func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Query().Get("page") == "1" {
+				w.Header().Set("X-Next-Page", "2")
+				fmt.Fprint(w, `[{"id":9,"action_name":"review_requested","target_type":"MergeRequest","target":{"iid":4,"title":"A"},"author":{"username":"bob"},"project":{"path_with_namespace":"lab/sub/a"},"created_at":"2026-01-02T03:04:05Z"}]`)
+				return
+			}
+			fmt.Fprint(w, `[{"id":9,"target_type":"MergeRequest","target":{"iid":4}},{"id":8,"target_type":"DesignManagement::Design","target":{"iid":1}},{"id":7,"action_name":"new","target_type":"Issue","target":{"iid":5}},{"id":6,"target_type":"WorkItem","target":{"iid":6}}]`)
+		}, "lab/sub/a true 4 asks for your review bob 2026,  false 5 something new  1,  false 6 something new  1,|false", nil},
+		"no list": {func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, `null`) }, "|false", errAny},
+		"no body": {func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204) }, "|false", errAny},
+		"always one more page": {func(w http.ResponseWriter, r *http.Request) {
+			n, _ := strconv.Atoi(r.URL.Query().Get("page"))
+			w.Header().Set("X-Next-Page", strconv.Itoa(n+1))
+			fmt.Fprint(w, `[{"id":1}]`)
+		}, "|true", nil},
+		"a small token": {func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(403)
+			fmt.Fprint(w, `{"error":"insufficient_scope"}`)
+		}, "|false", forge.ErrNoList},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != "GET" || r.URL.Path != "/api/v4/todos" || r.URL.Query().Get("state") != "pending" || r.Header.Get("PRIVATE-TOKEN") != "tok" {
+					t.Errorf("%s %s with %q", r.Method, r.URL, r.Header.Get("PRIVATE-TOKEN"))
+				}
+				c.answer(w, r)
+			}))
+			defer srv.Close()
+			p, err := newProject(srv.URL, "lab")
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := (&Group{f: &Forge{p: p, token: "tok"}, path: "lab"}).Notices(t.Context(), "")
+			said := ""
+			for _, n := range got.Items {
+				said += fmt.Sprintf("%s %v %d %s %s %d,", n.Path, n.Pull, n.Number, n.What, n.Who, n.Updated.Year()) + " "
+			}
+			if said = strings.TrimSpace(said) + fmt.Sprintf("|%v", got.Cut); said != c.want || c.err != errAny && !errors.Is(err, c.err) || (err == nil) != (c.err == nil) || err == nil && got.Wait != time.Minute {
+				t.Errorf("%s, %v; want %s, %v", said, err, c.want, c.err)
+			}
+		})
+	}
+}

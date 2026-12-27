@@ -56,7 +56,8 @@ type Home struct {
 	o        Options
 	finder   finder
 	patience time.Duration
-	opened   func() // told each board opened, for the tests
+	listing  time.Duration // what a forge gets for its login and its list of repositories
+	opened   func()        // told each board opened, for the tests
 
 	mu     sync.Mutex
 	kept   map[string]keptRows // by common git directory
@@ -112,6 +113,8 @@ type Rows struct {
 	Left          int               `json:"left,omitempty"` // how many of them are not read yet
 	Cut           string            `json:"cut,omitempty"`
 	Organizations []OrganizationRow `json:"organizations"`
+	OnForges      []News            `json:"on_forges"` // what the forges' own lists have beside that, the newest first
+	ForgeLists    []ForgeList       `json:"forge_lists"`
 }
 
 // Waiting is an issue that waits for you, or for anyone.
@@ -148,6 +151,9 @@ type News struct {
 	Events []string `json:"events"`
 	// Waits: it waits for you too, where New has this row: a page shows it there
 	Waits bool `json:"waits"`
+	// URL is where to read it, for an item of a forge's own list alone: its
+	// ID is then its address, and Repository host/path
+	URL string `json:"url,omitempty"`
 }
 
 // Checkout is a worktree, or a main checkout on an issue's branch.
@@ -218,7 +224,7 @@ func New(o Options) (*Home, error) {
 	if abs, err := filepath.Abs(o.Folder); err == nil { // whatever happens to the folder that it was started in
 		o.Folder = abs
 	}
-	return &Home{Before: app.SealGit(), o: o, patience: patience, kept: map[string]keptRows{}, reads: map[string]reading{}, slots: make(chan struct{}, atOnce),
+	return &Home{Before: app.SealGit(), o: o, patience: patience, listing: time.Minute, kept: map[string]keptRows{}, reads: map[string]reading{}, slots: make(chan struct{}, atOnce),
 		finder: finder{readDir: os.ReadDir, levels: maxLevels, folders: maxFolders}}, nil
 }
 
@@ -296,7 +302,7 @@ type look struct {
 
 // Now are the rows as far as they are read; none before the first list.
 func (h *Home) Now() Rows {
-	out := Rows{Waits: []Waiting{}, News: []News{}, Work: []Checkout{}, Repositories: []Repository{}, Organizations: []OrganizationRow{}}
+	out := Rows{Waits: []Waiting{}, News: []News{}, Work: []Checkout{}, Repositories: []Repository{}, Organizations: []OrganizationRow{}, OnForges: []News{}, ForgeLists: []ForgeList{}}
 	h.mu.Lock()
 	l := h.last
 	var all []rows
@@ -343,6 +349,7 @@ func (h *Home) Now() Rows {
 	slices.SortStableFunc(out.Work, func(a, b Checkout) int { return at(b).Compare(at(a)) })
 	terminals(out.Work, l.found.Repos, l.panes)
 	h.withOrganizations(&out, l.found.Repos)
+	h.withLists(&out)
 	return out
 }
 

@@ -183,15 +183,31 @@ func (h *Home) refresh(ctx context.Context, l *listed, tell func(done, total int
 	return out
 }
 
-func (h *Home) refreshOne(ctx context.Context, l *listed, out *Refreshed, tell func(done, total int)) error {
-	ctx, org, end, err := h.open(ctx, l.Organization)
-	if err != nil {
-		return err
+func (h *Home) refreshOne(ctx context.Context, l *listed, out *Refreshed, tell func(done, total int)) (err error) {
+	asked := ctx
+	// a forge that is silent for everything holds nobody up for its retries
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	limit := time.AfterFunc(h.listing, func() { cancel(app.ErrSilent) })
+	heard := func() error {
+		if limit.Stop(); errors.Is(context.Cause(ctx), app.ErrSilent) {
+			return fmt.Errorf("%s: %w in %s", l.at().Host, app.ErrSilent, h.listing)
+		}
+		return nil
 	}
+	in, org, end, err := h.open(ctx, l.Organization)
+	if err != nil {
+		return cmp.Or(heard(), err)
+	}
+	ctx = in
 	defer end()
 	ctx, half := app.HalfOf(ctx, l.at().Host)
+	defer func() { h.askList(asked, org, l.Kind, err) }() // after the boards, whatever came of them
 	l.Login = org.Login
 	repos, err := org.Repositories(ctx)
+	if e := heard(); e != nil {
+		return e
+	}
 	if err != nil {
 		return app.Waited(ctx, err)
 	}

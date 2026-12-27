@@ -193,6 +193,8 @@ Search and news need a page for an issue that has no board to open. `#/issue/<ad
 | Token | a classic token with `notifications` or `repo`. The documentation says that no other kind works | `read_api` or `api` |
 | Cost | one request, nothing when unchanged, not more often than `X-Poll-Interval` | one request, 300 a minute at most |
 
+**As built (2026-12-27).** The request has the whole account, and the page only what is in the organizations that were added; the others are a number with a link. Issues and pull requests alone; GitHub's `subscribed` (a repository only watched) is left out. The links are made from the added host and the number, so no address that a forge says is opened. GitHub is asked with `If-Modified-Since`, and whole once an hour, as its "nothing new" does not say what was read there. The list comes last in a refresh, gets 20 seconds, and fails no refresh. A mark is kept for 180 days, as a forge keeps an item longer than an inbox. Reading an issue in home reads its item too, when the item is not later than what was read.
+
 With another token the group is missing, and the page says why. The rest works. Git-board's own login gives `repo` through an OAuth App (ADR 0010): if GitHub takes it there has to be tried.
 
 **Marked as read** (`home read <address>` or `--all`, a click on the page, or opening the issue on the page; `home show` marks nothing, as scripts and agents use it):

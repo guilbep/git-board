@@ -697,7 +697,9 @@ A PostgreSQL board is listed, not read.
 The exit code is 0 when a repository is broken: its line says why.
 
 `home news` prints all that is new for you, alone, and `home read <address>` or
-`home read --all` marks it as read, for each board's inbox too.
+`home read --all` marks it as read, for each board's inbox too. Both also have what
+is new in GitHub's notifications and GitLab's to-dos: a pull request is named by its
+address, as `github.com/lab-a/project#7`.
 `home search "<filter>"` finds issues in all of them, and
 `home show <address>` prints one, both with `--folder <the folder>`, default here
 ([Home](home.md)):

@@ -47,6 +47,25 @@ best on the page. Home also finds worktrees. It does not follow links, or
 look inside a repository for others, or in hidden folders and
 `node_modules`.
 
+## Reviews and pull requests
+
+A review that is asked of you, or an answer in a pull request, is on no board.
+After you add an organization (below), home also reads the forge's own list for
+you: your notifications on GitHub, your to-dos on GitLab. The page shows what
+it has for the organizations that you added as "New for you on the forges",
+each as a link. `git board home news` prints the same.
+
+- An issue that home shows as new already comes once.
+- **What you read in home stays unread on the forge.** Home marks nothing
+  there, and keeps your reading on this computer.
+- The list comes with each refresh, but not more often than the forge allows.
+  GitHub's is asked for whole once an hour, so what you read there can stay here until then.
+- Repositories that you only watch are left out. Items of other repositories
+  are counted, with a link to the forge's list.
+- GitHub gives this list only to a classic token, with the scope
+  `notifications` or `repo`. GitLab needs `read_api` or `api`. With another
+  token, the page says so, and the rest works.
+
 ## Your organizations
 
 Home can also show repositories that you have not cloned: all those of a

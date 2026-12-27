@@ -34,6 +34,35 @@ Someone else with a token of their own on the forge, in their own credential hel
 
 The GitHub Project is read and written through GitHub's GraphQL API with the GitHub forge's token, found as above: it needs the `read:project` scope to read the Project, `project` to write it. The token is found in this order: the posting `login` of the first GitHub `[forges]` table; else your own account on the host, the one `forge login` stores by default; else, with no account of yours there, any token the credential helper has for the host.
 
+### What home needs
+
+[Home](home.md) needs no token for the clones on your disk: what waits, what is new, search and reading an issue work without one. It needs a login for the host of an organization that you add, a public one too. It finds the token as a sync does, in the order above, and only reads with it.
+
+| Home does | GitHub | GitLab |
+| --- | --- | --- |
+| Lists the repositories of an organization, a group or your account | classic: `repo`; without it, only the public ones. Fine-grained: Metadata, read | `read_api` |
+| Fetches the boards, and the code with "Get the code" | classic: `repo`; a public repository needs no scope. Fine-grained: Contents, read | `read_repository` |
+| Reads `.git-board.toml` of a repository whose code is not here | the same | `read_api` |
+| Reads your notifications or to-dos | classic only: `notifications` or `repo` | `read_api` |
+
+On GitLab, `api` is enough for all four, and so are `read_api` and `read_repository` together.
+
+**What works with less:**
+
+- **No token for the host:** `git board home add` stops and says how to log in. For an organization that you added before, a refresh says so, and you see what was read before.
+- **A fine-grained token on GitHub** is for one owner, and gives no notifications: GitHub's documentation names classic tokens alone for these. The page says so, and the boards still come.
+- **`read_api` alone on GitLab:** a private repository is in the list, but its board does not come. Its row says why.
+- **`read_repository` alone on GitLab:** nothing of the group, as home can't ask who you are.
+
+An organization on GitHub can restrict classic tokens, ask to approve fine-grained ones, or want a classic token to be authorized for its single sign-on. Repositories that your token can't see are not in the list, and home can't tell you about them.
+
+**Not tried yet on the real forges** (2026-12-27). The lines above are from GitHub's and GitLab's documentation. Only a real forge can tell:
+
+- if GitHub gives the notifications to the token of **Log in with GitHub** and to `gh`'s. Both have `repo`, but they are no personal token;
+- if Contents, read, is enough for git's fetch with a fine-grained token;
+- what GitHub answers for an organization with single sign-on when the token is not authorized;
+- what your GitLab answers to a token with a smaller scope, or to a fine-grained one.
+
 ## Adding a forge
 
 With no `[forges.<name>]` table, git-board needs none: it finds the forges in `origin`, its fetch URL and every push URL (`git@host:path.git`, `ssh://[user@]host[:port]/path`, `https://host/path`, with or without `.git`, and aliases git resolves through `insteadOf`). Each project counts once, with no login: git's credential helper picks the account. The forge `origin` fetches from has its sync on; one that only a push URL names is listed with its sync off, as a push URL is often a mirror of the code and nothing more. Switch it on in Settings › Sync, which writes the forges as tables.

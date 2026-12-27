@@ -48,7 +48,7 @@ func readOf(seen app.Seen, r rows) string {
 // ReadItem is an issue that a person has read.
 type ReadItem struct {
 	Repository string   `json:"repository"`
-	ID         string   `json:"id"`
+	ID         string   `json:"id"`     // an address, for an item of a forge's own list
 	Events     []string `json:"events"` // the ids of what they saw; nil: all there is now
 }
 
@@ -87,6 +87,7 @@ func (h *Home) MarkRead(ctx context.Context, items []ReadItem) error {
 	var marks []app.SeenMark
 	errs := make([]error, len(items))
 	now := time.Now()
+	until := map[string]int64{} // by address: when the last event that they read was
 	mark := func(r Repo, id string, read func(*app.Reader, issues.Thread) func(i int) bool) error {
 		return h.with(ctx, r, now, func(ctx context.Context, b *app.Reader, _ keptRows) error {
 			if b.Anonymous() {
@@ -100,12 +101,18 @@ func (h *Home) MarkRead(ctx context.Context, items []ReadItem) error {
 				mu.Lock()
 				defer mu.Unlock()
 				marks = append(marks, m)
+				if at := strings.ToLower(th.Address); at != "" {
+					until[at] = max(until[at], m.Until)
+				}
 			}
 			return nil
 		})
 	}
 	h.each(len(items), func(i int) {
 		x := items[i]
+		if strings.Contains(x.ID, "/") {
+			return // listMarks'
+		}
 		r, ok := by[x.Repository]
 		if !ok || !isCommit.MatchString(x.ID) {
 			errs[i] = fmt.Errorf("%w: %s in %s", issues.ErrNotFound, app.PlainLine(x.ID), app.PlainLine(x.Repository))
@@ -138,7 +145,7 @@ func (h *Home) MarkRead(ctx context.Context, items []ReadItem) error {
 			})
 		}
 	})
-	if err := app.AddSeen(ctx, marks); err != nil {
+	if err := app.AddSeen(ctx, append(marks, h.listMarks(items, until)...)); err != nil {
 		return err
 	}
 	for _, err := range errs { // the others are read all the same
