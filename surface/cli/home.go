@@ -110,7 +110,7 @@ ls, is written ./ls.`,
 	cmd.Flags().BoolVar(&noOpen, "no-open", false, "print an address to open once, without opening a browser")
 	cmd.Flags().StringVar(&logs.me, "me", "", homeMe)
 	logs.add(cmd)
-	cmd.AddCommand(newHomeLs(), newHomeRepos(), newHomeOpen(), newHomePrograms(), newHomeNews(), newHomeRead(), newHomeSearch(), newHomeShow(),
+	cmd.AddCommand(newHomeLs(), newHomeRepos(), newHomeOpen(), newHomePrograms(), newHomeTheme(), newHomeNews(), newHomeRead(), newHomeSearch(), newHomeShow(),
 		newHomeAdd(), newHomeRm(), newHomeRefresh(), newHomeGet(),
 		newHomeClone(), newHomeDeclone(), newHomeSend(), newHomeKind(), newHomeFork(), newHomeWorktree(), newHomeTidy(), newHomeRun())
 	return cmd

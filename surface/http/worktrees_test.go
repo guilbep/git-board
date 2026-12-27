@@ -50,8 +50,19 @@ func TestWorktrees(t *testing.T) {
 	if w := from("GET", "/api/worktrees"); w.Code != http.StatusOK || strings.Contains(w.Body.String(), branch) || strings.Contains(w.Body.String(), "programs") {
 		t.Errorf("from elsewhere: %d %s", w.Code, w.Body)
 	}
-	for _, path := range []string{"/api/worktrees", "/api/worktrees/open"} {
-		if w := from("POST", path); w.Code != http.StatusForbidden {
+	if w := from("GET", "/api/looks"); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"here":false`) || strings.Contains(w.Body.String(), "theme.toml") {
+		t.Errorf("the look, from elsewhere: %d %s", w.Code, w.Body)
+	}
+	if l := want[looksRes](t, a.do("PUT", "/api/looks", map[string]any{"look": "fir"}, page...), 200); !l.Here || l.Look != "fir" {
+		t.Errorf("the look: %+v", l)
+	}
+	want[map[string]any](t, a.do("PUT", "/api/looks", map[string]any{"look": "url(x)"}, page...), 400)
+	for _, path := range []string{"/api/worktrees", "/api/worktrees/open", "/api/looks"} {
+		method := "POST"
+		if path == "/api/looks" {
+			method = "PUT"
+		}
+		if w := from(method, path); w.Code != http.StatusForbidden {
 			t.Errorf("%s from elsewhere: %d %s", path, w.Code, w.Body)
 		}
 	}

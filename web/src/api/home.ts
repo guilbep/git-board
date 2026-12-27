@@ -1,6 +1,7 @@
 // The home server's API (docs/rewrite/api.md, Home): the repositories of a
 // folder, read on this computer, and the board of one opened.
 import { get, send } from './http.ts';
+import type { Looks } from '../design/looks.ts';
 import type { Forge, IssueEvent, Person } from './types.ts';
 
 export interface HomeStep {
@@ -163,6 +164,8 @@ export interface HomePrograms {
 }
 export const getPrograms = () => get<HomePrograms>('/api/home/programs', { background: true, headers: headers() });
 export const choosePrograms = (editor: string, terminal: string) => send<HomePrograms>('PUT', '/api/home/programs', { body: { editor, terminal }, background: true, headers: headers() });
+export const getHomeLooks = () => get<Looks>('/api/home/looks', { background: true, headers: headers() });
+export const keepHomeLook = (look: string) => send<Looks>('PUT', '/api/home/looks', { body: { look }, background: true, headers: headers() });
 export type HomeWith = 'editor' | 'terminal' | 'files' | 'agent';
 export const startWith = (repository: string, dir: string, with_: HomeWith) => send<object>('POST', '/api/home/start', { body: { repository, dir, with: with_ }, background: true, headers: headers() });
 

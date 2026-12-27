@@ -2,13 +2,14 @@
 // of it and back, by keyboard, and an issue opened on its own board.
 import { expect, test } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
-import { join } from 'node:path';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { errors } from './board.ts';
 
 // where home opens for one browser, once
 function open(): string {
   const work = process.env.E2E_DIR ?? '';
-  const said = execFileSync(join(import.meta.dirname, '.bin/git-board'), ['home', '--no-open', join(work, 'clones')], { env: { ...process.env, HOME: join(work, 'home') } }).toString();
+  const said = execFileSync(join(import.meta.dirname, '.bin/git-board'), ['home', '--no-open', join(work, 'clones')], { env: { ...process.env, HOME: join(work, 'home'), XDG_CONFIG_HOME: join(work, 'home', '.config'), XDG_CACHE_HOME: join(work, 'home', '.cache') } }).toString();
   return /http:\S+/.exec(said)![0];
 }
 const library = `http://127.0.0.1:${Number(process.env.E2E_PORT ?? '18421') + 11}/home/`;
@@ -305,5 +306,53 @@ test('the library adds an organization after a yes, gets the code of one and of 
   await expect(dialog).toContainText('This deletes 1 folder without code');
   await dialog.getByRole('button', { name: 'Remove it' }).press('Enter');
   await expect(page.getByText('No organization yet.')).toBeVisible();
+  expect(thrown).toEqual([]);
+});
+
+test('Ctrl K opens anything, the library has shelves, and a theme of one’s own is this computer’s', async ({ page }) => {
+  const thrown = errors(page);
+  await page.goto(open());
+  await expect(page.locator('.gb-row').first()).toBeVisible();
+  await page.keyboard.press('Control+k');
+  const box = page.getByRole('combobox', { name: 'Open anything' });
+  await expect(box).toBeFocused();
+  await page.keyboard.type('MAPS');
+  await expect(page.getByRole('listbox', { name: 'Found' }).getByRole('option').first()).toContainText('maps');
+  await page.keyboard.press('Shift+Enter');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('complementary').getByRole('heading', { name: 'maps' })).toBeVisible();
+  await page.keyboard.press('Control+k');
+  await page.keyboard.type('scale');
+  await page.getByRole('option', { name: /Search the issues for/ }).click();
+  await expect(page).toHaveURL(`${library}#/issues/scale`);
+  await page.goto(`${library}#/`);
+  await page.getByRole('button', { name: 'Shelves' }).press('Enter');
+  await expect(page.locator('.lib-shelf').getByRole('button', { name: 'maps', exact: true })).toBeVisible();
+
+  const root = page.locator('html');
+  const file = join(process.env.E2E_DIR ?? '', 'home', '.config', 'git-board', 'theme.toml');
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, 'name = "Rose"\nground = "#fff7f5"\nink = "#3b1f2b"\nmain = "#a3265e"\nneeds = "#c2410c"\n');
+  try {
+    await page.reload(); // the shelves are kept
+    await expect(page.locator('.lib-shelf').first()).toBeVisible();
+    const kept = page.waitForResponse((r) => r.url().endsWith('/api/home/looks') && r.request().method() === 'PUT');
+    await page.getByRole('radio', { name: 'Rose' }).check();
+    expect(await (await kept).json()).toMatchObject({ here: true, look: 'own' });
+    await expect(root).toHaveCSS('--bg', '#fff7f5');
+    await page.evaluate(() => ['gb-look', 'gb-look-made'].forEach((k) => localStorage.removeItem(k))); // it is not the browser's
+    await page.reload();
+    await expect(root).toHaveCSS('--bg', '#fff7f5');
+    // a file that is wrong says so, and the page has its own colours
+    writeFileSync(file, 'ground = "url(x)"\n');
+    await page.reload();
+    await expect(page.getByRole('alert')).toContainText('ground');
+    await expect(root).not.toHaveCSS('--bg', '#fff7f5');
+  } finally {
+    rmSync(file);
+    const back = page.waitForResponse((r) => r.url().endsWith('/api/home/looks') && r.request().method() === 'PUT');
+    await page.getByRole('button', { name: 'As the computer' }).click();
+    await back;
+  }
   expect(thrown).toEqual([]);
 });

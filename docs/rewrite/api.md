@@ -768,6 +768,8 @@ off.
 | `GET /api/worktrees` | `{worktrees, programs}`: the clone's worktrees as `GET /api/home` has them, and its main checkout when an issue has its branch; and the editors and terminals of this computer. Empty for who is not at it |
 | `POST /api/worktrees` | `{branch, go}`: as `POST /api/home/worktrees`, in this clone. Loopback only |
 | `POST /api/worktrees/open` | `{dir, with}`: as `POST /api/home/start`. Loopback only |
+| `GET /api/looks` | `{here, look, own, omarchy, file, wrong}`: the theme that this computer keeps for home and all its boards, `""` when none was chosen, and those of a file, each `{name, ground, ink, main, needs, rail}`. `file` is where the own one is; `wrong` says why one can't be read. `{here: false}` alone for who is at another computer: the choice stays in that browser |
+| `PUT /api/looks` | `{look}`: `computer`, one of the six, `own` or `omarchy`. Loopback only | the same |
 | `POST /api/issues/{id}/branches` | `{name}` (`""`: the suggested one): makes the branch from `next.start` and pushes it, without a checkout. `201` with the list; `note` says why it is not pushed, when it is not. A name git does not take, one that does not name the issue, or one that exists, is `invalid`. Loopback only |
 
 **The changes (built, `app/cyclediff.go`)** are the Review's diff, read
@@ -1029,6 +1031,7 @@ request that a proxy forwards.
 | `GET /api/home/icon` | `repository`: a `path` of the list | `{icon}`: its own picture as a `data:` address, `""` for none. `about.icon` of its row says that it has one |
 | `GET /api/home/programs` | | `{editors, terminals, editor, terminal, files, why}`: what home knows and finds on this computer, each `{id, name}`, and the person's. `why`: there is none, as over SSH |
 | `PUT /api/home/programs` | `{editor, terminal}`: ids of the list, `""` leaves one | the same |
+| `GET /api/home/looks`, `PUT /api/home/looks` | `{look}` | as `GET /api/looks` and `PUT /api/looks` |
 | `POST /api/home/start` | `{repository, dir, with}`: a `path` of the list, one of its worktrees or `""`, and `editor`, `terminal`, `files` or `agent` (the tmux session in that folder) | `{}`, once the program runs. A request names a program of the list, and never a command |
 | `POST /api/home/open` | `{repository, issue}`: a `path` of the list, and an issue's whole id or `""` | `{url}`: the board that runs for it, else one started here |
 | `POST /api/home/read` | `{issues: [{repository, id, events}]}`: the ids of the events that the page showed, a row's `events` or the issue's own. A row of `on_forges` is given back in the same way. What came since stays new; without `events`, 400 | `{}`. Kept in the user's settings folder (`app/seen.go`), which each board's inbox reads too |

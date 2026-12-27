@@ -100,3 +100,22 @@ body { margin: 0; }
 .lib-org{display:grid;gap:12px;padding:18px 0;border-top:1px solid var(--line)}.lib-org p{margin-top:4px}
 .lib-wrong{display:flex;gap:7px;align-items:center;color:var(--warm);font-weight:600}
 .lib-asked{display:grid;gap:10px}.lib-asked:focus{outline:none}
+
+.lib .lib-find{display:flex;align-items:center;gap:11px;min-height:44px;margin-bottom:8px;padding:0 12px;border-radius:var(--radius-md);background:var(--rail-on);color:var(--rail-ink);font-weight:600}.lib-find span{flex:1}
+.lib kbd{padding:1px 6px;border:1px solid currentColor;border-radius:var(--radius-sm);font:400 12px var(--font-sans);white-space:nowrap}
+.lib-launch{box-sizing:border-box;flex-direction:column;gap:8px;width:min(640px,calc(100vw - 28px));max-height:min(640px,calc(100vh - 28px));margin:min(12vh,96px) auto auto;padding:12px;border:0;border-radius:var(--radius-xl);box-shadow:var(--shadow-float)}
+.lib-launch[open]{display:flex}.lib-launch::backdrop{background:rgb(0 0 0 / .5)}
+.lib-launch ul{flex:1;min-height:0;overflow-y:auto}
+.lib-launch li{display:flex;align-items:center;gap:14px;min-height:56px;padding:5px 12px;border-radius:var(--radius-lg);cursor:pointer}
+.lib-launch li[aria-selected="true"]{background:var(--cool-bg)}
+.lib-launch .gb-tile{width:38px;height:38px}
+.lib-what{flex:1;min-width:0}.lib-what strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lib-says{font-size:14px;white-space:nowrap}
+.lib-none{padding:14px}.lib-keys{display:flex;gap:18px;padding:4px 12px;font-size:14px}
+.lib-count{flex-wrap:wrap;align-items:center}
+.lib-as{display:flex;padding:3px;border:1px solid var(--line);border-radius:var(--radius-md)}
+.lib .lib-as button{min-height:30px;padding:0 12px;border-radius:7px;color:var(--dim);font-size:14px;font-weight:600}.lib .lib-as button[aria-pressed="true"]{background:var(--cool);color:var(--on-cool)}
+.lib-shelves{display:flex;flex-wrap:wrap;gap:20px 10px}
+.lib-shelf{display:grid;align-content:start;gap:10px;width:min(100%,calc(var(--n)*220px + (var(--n) - 1)*10px))}.lib-shelf header{display:flex;align-items:center;justify-content:space-between;min-height:36px;padding:0 14px}
+.lib-shelf ul{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+.lib .lib-shelf .gb-row{align-items:flex-start;padding:14px;border:1px solid var(--line)}.lib-shelf .gb-row[aria-current=true]{border-color:var(--cool)}.lib-shelf .gb-name{overflow-wrap:anywhere}
+@media(max-width:700px){.lib-shelf{width:100%}.lib-says{display:none}.lib .lib-find{flex:1 0 100%}}

@@ -2,7 +2,7 @@
      much of each is here; what waits for the person; and the worktrees. -->
 <template>
   <div class="gb lib" :data-detail="detail || undefined">
-    <LibraryRail :places="places" :kind-rows="kindRows" @kind="pickKind" />
+    <LibraryRail :places="places" :kind-rows="kindRows" @kind="pickKind" @find="asks = 'find'" />
     <main class="lib-main">
       <p v-if="error" class="gb-note" data-needs role="alert"><strong>{{ out ? 'What to do' : 'Something did not work' }}</strong>{{ error }}</p>
       <p v-if="data?.job && !data.job.running && data.job.adding && view !== 'organizations'" class="gb-note">{{ data.job.place }} can be added. <a href="#/organizations">See what it does</a></p>
@@ -25,10 +25,14 @@
         </div>
         <div class="lib-count gb-dim">
           <span role="status">{{ counted }}</span>
-          <button v-if="filtered" type="button" class="gb-btn" data-size="small" @click="clear">Clear the filter</button>
-          <button v-else type="button" class="gb-btn" data-size="small" :disabled="data.reading" @click="load(true)">Read again</button>
+          <div class="lib-adds">
+            <button v-if="filtered" type="button" class="gb-btn" data-size="small" @click="clear">Clear the filter</button>
+            <button v-else type="button" class="gb-btn" data-size="small" :disabled="data.reading" @click="load(true)">Read again</button>
+            <div class="lib-as" role="group" aria-label="Show as"><button type="button" :aria-pressed="!shelves" @click="shelves = false">List</button><button type="button" :aria-pressed="shelves" @click="shelves = true">Shelves</button></div>
+          </div>
         </div>
-        <div v-if="found.length" class="lib-list">
+        <ShelvesView v-if="found.length && shelves" :rows="found" :most="most" :chosen="chosen?.path ?? ''" :name-of="nameOf" @choose="choose" @more="pickShelf" />
+        <div v-else-if="found.length" class="lib-list">
           <div v-for="r in found.slice(0, most)" :key="r.path" class="gb-row" :aria-current="chosen?.path === r.path || undefined">
             <RepoTile :repo="r" />
             <div>
@@ -41,7 +45,7 @@
             <button v-else-if="waysFor(r)[0]" type="button" class="gb-btn" :aria-label="`Open ${r.path}`" :aria-busy="opening === r.path" @click="go(r, waysFor(r)[0]!.way)">{{ opening === r.path ? 'Opening' : 'Open' }}</button>
           </div>
         </div>
-        <button v-if="found.length > most" type="button" class="gb-btn lib-more" @click="most += 100">Show {{ Math.min(100, found.length - most) }} more</button>
+        <button v-if="found.length > most && (!shelves || shelvesOf(found).length === 1)" type="button" class="gb-btn lib-more" @click="most += 100">Show {{ Math.min(100, found.length - most) }} more</button>
         <div v-if="!found.length && !data.left" class="gb-empty">
           <template v-if="filtered"><strong>Nothing here has all of that.</strong><span class="gb-dim">Take one word or one button away.</span></template>
           <template v-else><strong>There is no repository in this folder.</strong><span class="gb-dim">Start home in the folder that holds yours: <span class="gb-mono">git board home ~/git</span></span></template>
@@ -72,6 +76,7 @@
     <WorktreeDialog v-if="asks === 'worktree' && treeFor" :repo="treeFor" :name="nameOf(treeFor)" :branch="branchName" @close="asks = branchName = ''" @done="changed($event)" />
     <RunDialog v-if="asks === 'run' && chosen" :repo="chosen" :name="nameOf(chosen)" :tree="last" @close="asks = ''" @done="say($event)" />
     <ForkDialog v-if="asks === 'fork' && chosen" :repo="chosen" :name="nameOf(chosen)" @close="asks = ''" @done="changed()" />
+    <LaunchDialog v-if="asks === 'find'" :things="things" :at="at" @close="asks === 'find' && (asks = '')" />
     <TidyDialog v-if="asks === 'tidy'" @close="asks = ''" @done="changed($event)" />
     <div class="lib-toast" role="status"><span v-if="toast" class="gb-toast">{{ toast }}</span></div>
   </div>
@@ -79,16 +84,18 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
-import { enter, getAllCode, getCode, getHome, getPrograms, markRead, openBoard, refreshHome, removeOrganization, setKind, startWith, stopHome, type HomeCheckout, type HomeIssue, type HomeJob, type HomeNews, type HomePrograms, type HomeRepository, type HomeRows } from '@/api/home';
+import { enter, getAllCode, getCode, getHome, getHomeLooks, getPrograms, keepHomeLook, markRead, openBoard, refreshHome, removeOrganization, setKind, startWith, stopHome, type HomeCheckout, type HomeIssue, type HomeJob, type HomeNews, type HomePrograms, type HomeRepository, type HomeRows } from '@/api/home';
 import { ApiError } from '@/api/http';
 import type { IconName } from '@/design/icons';
 import LineIcon from '@/design/LineIcon.vue';
+import { all as themes, look, share } from '@/design/looks';
 import AddDialog from './AddDialog.vue';
 import AskDialog from './AskDialog.vue';
 import CloneDialog from './CloneDialog.vue';
 import ForkDialog from './ForkDialog.vue';
 import IssuesView from './IssuesView.vue';
 import IssueView from './IssueView.vue';
+import LaunchDialog from './LaunchDialog.vue';
 import LevelBar from './LevelBar.vue';
 import LibraryRail from './LibraryRail.vue';
 import OrganizationsView from './OrganizationsView.vue';
@@ -97,12 +104,14 @@ import RemoveDialog from './RemoveDialog.vue';
 import RepoPanel from './RepoPanel.vue';
 import RepoTile from './RepoTile.vue';
 import RunDialog from './RunDialog.vue';
+import ShelvesView from './ShelvesView.vue';
 import TidyDialog from './TidyDialog.vue';
 import TodayView from './TodayView.vue';
 import TreeLine from './TreeLine.vue';
 import WorktreeDialog from './WorktreeDialog.vue';
-import { choices, fromQuery, kinds, matches, sorted, tagsOf, toQuery, type Filter, type Kind } from './find';
+import { choices, fromQuery, kinds, matches, shelvesOf, sorted, tagsOf, toQuery, type Filter, type Kind } from './find';
 import { searchHref, viewOf, type View } from './address';
+import type { Thing } from './launch';
 import { issueHref } from './links';
 import { lastOf, used, waysOf, type Way } from './opening';
 import { useRefreshing } from './refreshing';
@@ -114,7 +123,7 @@ const out = ref(false); // home does not answer this browser
 const opening = ref(''); // the row pressed, until its board is there
 const programs = ref<HomePrograms | null>(null);
 const choosing = ref(false); // the programs
-const asks = ref<'' | 'clone' | 'remove' | 'worktree' | 'tidy' | 'run' | 'fork' | 'add' | 'all' | 'leave'>(''); // the dialog that is open
+const asks = ref<'' | 'clone' | 'remove' | 'worktree' | 'tidy' | 'run' | 'fork' | 'add' | 'all' | 'leave' | 'find'>(''); // the dialog that is open
 const asksOf = ref(''); // the organization that it is about
 const toast = ref('');
 const picked = ref(''); // the path of the repository in the side panel
@@ -228,6 +237,26 @@ function pickKind(kind: Kind) {
   filter.kind = filter.kind === kind ? '' : kind;
   if (view.value !== 'library') location.hash = `#/?${toQuery(filter)}`;
 }
+// a shelf's own kind; those without one are the list's
+function pickShelf(kind: string) {
+  if (kind) filter.kind = kind;
+  else shelves.value = false;
+}
+const AS = 'gb.library.as';
+const shelves = ref(false);
+try {
+  shelves.value = localStorage.getItem(AS) === 'shelves';
+} catch {
+  // a private window: the list
+}
+watch(shelves, (on) => {
+  try {
+    if (on) localStorage.setItem(AS, 'shelves');
+    else localStorage.removeItem(AS);
+  } catch {
+    // it lasts until the next load
+  }
+});
 const narrow = window.matchMedia('(max-width: 1099px)');
 function choose(r: HomeRepository) {
   picked.value = r.path;
@@ -267,10 +296,15 @@ function failed(e: unknown, of = '') {
   timer = window.setTimeout(() => void load(), 10_000);
 }
 // start gives back the code of the address, if it has one, then reads
+let shared = false; // the look is this computer's, once home answers
 async function start() {
   let refused: unknown;
   await enter().catch((e: unknown) => (refused = e));
   await load();
+  if (!out.value && !shared) {
+    shared = true;
+    share(getHomeLooks, keepHomeLook);
+  }
   if (!out.value) programs.value = await getPrograms().catch(() => null); // without them Open is the board
   if (refused && out.value) failed(refused); // it says more than the reading does
 }
@@ -317,6 +351,39 @@ const openTree = (t: HomeCheckout, way: Way) => {
   const r = at.value.get(t.repository);
   if (r) void go(r, way, t, t.dir);
 };
+// what Ctrl K has, the issues aside
+const things = computed<Thing[]>(() => {
+  const d = data.value;
+  if (!d || asks.value !== 'find') return [];
+  const to = (href: string) => () => void (location.hash = href);
+  const of = (r: HomeRepository): Thing => {
+    const way = waysFor(r)[0];
+    const show = () => showRepo(r);
+    const says = !way ? 'Show' : way.way === 'forge' ? way.name : way.way === 'board' ? 'Open the board' : `Open in ${way.name}`;
+    return { id: `r:${r.path}`, name: nameOf(r), also: r.path, says, icon: 'files', repo: r, go: way ? () => void go(r, way.way) : show, show };
+  };
+  const tree = (t: HomeCheckout): Thing => {
+    const name = programs.value?.editors.find((p) => p.id === programs.value?.editor)?.name;
+    const said = [t.repository, t.title].filter(Boolean).join(', ');
+    return { id: `t:${t.dir}`, name: t.branch || t.dir, also: said, says: name ? `Open in ${name}` : 'Show', icon: 'branch', go: name ? () => openTree(t, 'editor') : to('#/worktrees') };
+  };
+  const acts: [string, IconName, () => void][] = [
+    ['Get a repository', 'plus', () => (asks.value = 'clone')],
+    ['Add an organization', 'plus', () => (asks.value = 'add')],
+    ['Tidy up the worktrees', 'branch', () => (asks.value = 'tidy')],
+    ['Choose the programs', 'settings', () => (choosing.value = true)],
+    ['Read again', 'clock', () => void load(true)],
+  ];
+  return [
+    ...repos.value.slice(0, 4).map(of),
+    ...d.work.slice(0, 2).map(tree),
+    ...places.value.map((p): Thing => ({ id: p.href, name: p.name, also: '', says: 'Go there', icon: p.icon, go: to(p.href) })),
+    ...repos.value.slice(4).map(of),
+    ...d.work.slice(2).map(tree),
+    ...acts.filter(([name]) => (name !== 'Choose the programs' || programs.value) && (name !== 'Tidy up the worktrees' || d.work.length) && !(d.job?.running && /^(Get|Add)/.test(name))).map(([name, icon, act]): Thing => ({ id: name, name, also: '', says: 'Do it', icon, go: act, asked: true })),
+    ...[{ id: '', name: 'as the computer' }, ...themes.value].map((l): Thing => ({ id: `look:${l.id}`, name: `Theme: ${l.name}`, also: 'colours look', says: look.value === l.id ? 'It has it' : 'Take it', icon: 'settings', asked: true, go: () => (look.value = l.id) })),
+  ];
+});
 let told = 0;
 function say(text: string) {
   toast.value = text;
@@ -394,11 +461,16 @@ const onShow = () => (opening.value = ''); // back from a board
 const onKey = (e: KeyboardEvent) => {
   const typing = (e.target instanceof HTMLInputElement && e.target.type !== 'radio') || e.target instanceof HTMLSelectElement;
   if (choosing.value || asks.value) return;
+  if (e.key === 'k' && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
+    e.preventDefault();
+    if (data.value) asks.value = 'find';
+    return;
+  }
   if (!typing && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !e.repeat && view.value === 'library' && chosen.value) {
     const way = waysFor(chosen.value).find((w) => w.key === e.key);
     if (way) return e.preventDefault(), void go(chosen.value, way.way);
   }
-  if (!(e.key === '/' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) && !(e.key === 'k' && (e.ctrlKey || e.metaKey))) return;
+  if (e.key !== '/' || typing || e.ctrlKey || e.metaKey || e.altKey) return;
   e.preventDefault();
   if (view.value !== 'library' && view.value !== 'issues') location.hash = '#/';
   detail.value = false;

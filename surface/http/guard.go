@@ -185,7 +185,8 @@ func runsCode(ctx context.Context, what string) error {
 // (it deletes this clone's board, or force-pushes over the remote's), and
 // an issue's checks run (it runs the branch's code, signed with your key),
 // a branch made in this clone and pushed (with its hooks and your login),
-// and gh made git's credential helper (it changes ~/.gitconfig).
+// and gh made git's credential helper (it changes ~/.gitconfig),
+// and what is this person's own: a worktree made or opened, and the look.
 var localRoutes = []string{
 	"PUT /api/datastore",
 	"POST /api/datastore/copy",
@@ -200,6 +201,7 @@ var localRoutes = []string{
 	"POST /api/issues/{id}/branches",
 	"POST /api/worktrees",
 	"POST /api/worktrees/open",
+	"PUT /api/looks",
 }
 
 // loopbackOnly answers next on a loopback address alone: what reaches

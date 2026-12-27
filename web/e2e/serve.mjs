@@ -170,7 +170,7 @@ function fakeGitHub(of) {
 
 // git in a set's repository, as the e2e boards run it
 function gitIn(s, ...args) {
-  const env = { ...process.env, HOME: join(s.work, 'home'), GIT_CONFIG_NOSYSTEM: '1', GIT_AUTHOR_NAME: 'E2E', GIT_AUTHOR_EMAIL: 'e2e@example.com', GIT_COMMITTER_NAME: 'E2E', GIT_COMMITTER_EMAIL: 'e2e@example.com' };
+  const env = { ...process.env, HOME: join(s.work, 'home'), XDG_CONFIG_HOME: join(s.work, 'home', '.config'), GIT_CONFIG_NOSYSTEM: '1', GIT_AUTHOR_NAME: 'E2E', GIT_AUTHOR_EMAIL: 'e2e@example.com', GIT_COMMITTER_NAME: 'E2E', GIT_COMMITTER_EMAIL: 'e2e@example.com' };
   return execFileSync('git', args, { cwd: join(s.work, s.repo ?? 'repo'), env }).toString().trim();
 }
 
@@ -222,6 +222,8 @@ async function set() {
     ...process.env,
     PATH: `${nogh}:${process.env.PATH}`,
     HOME: join(work, 'home'), // no global git config, no credential helper
+    XDG_CONFIG_HOME: join(work, 'home', '.config'), // a person's own, when it is set, is before HOME
+    XDG_CACHE_HOME: join(work, 'home', '.cache'),
     GIT_CONFIG_NOSYSTEM: '1',
     GITHUB_TOKEN: tokenOf(port), // the fake GitHub knows the set by it
     GIT_AUTHOR_NAME: 'E2E', GIT_AUTHOR_EMAIL: 'e2e@example.com',

@@ -714,6 +714,9 @@ git board home repos --folder ~/git python compose
 it. `home programs` says which editor and terminal, and `--editor zed` changes
 it.
 
+`home theme` lists the themes that the pages can have, and `home theme fir` takes
+one ([a theme of your own](home.md#the-theme)).
+
 `home search "<filter>"` finds issues in all of them, and
 `home show <address>` prints one, both with `--folder <the folder>`, default here
 ([Home](home.md)):

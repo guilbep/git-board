@@ -19,7 +19,16 @@
     var pref = kept('gb-theme') || 'system';
     set.theme = pref === 'dark' || (pref === 'system' && night) ? 'dark' : 'light';
   } else {
-    var look = kept('gb-look');
+    var look = kept('gb-look'), made = null;
+    if (look === 'own' || look === 'omarchy') {
+      try {
+        made = JSON.parse(kept('gb-look-made') || 'null'); // a theme from a file
+      } catch (e) {}
+    }
+    if (made) {
+      look = made.dark ? 'lake-night' : 'lake';
+      for (var k in made.vars) document.documentElement.style.setProperty(k, made.vars[k]);
+    }
     set.theme = /^(lake|lake-night|brick|embers|fir|chalk)$/.test(look) ? look : night ? 'lake-night' : 'lake';
     if (/^(lake-night|embers|fir)$/.test(set.theme)) set.dark = '';
   }

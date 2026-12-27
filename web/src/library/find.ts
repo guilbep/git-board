@@ -29,6 +29,17 @@ export function matches(r: HomeRepository, f: Filter): boolean {
 // what waits first would jump about while one reads: the last changed is first
 export const sorted = (rows: HomeRepository[]) => [...rows].sort((a, b) => (b.changed ?? '').localeCompare(a.changed ?? '') || a.path.localeCompare(b.path));
 
+export interface Shelf {
+  kind: Kind | '';
+  name: string;
+  rows: HomeRepository[];
+}
+// a shelf for each kind that there is, those without a kind last
+export const shelvesOf = (rows: HomeRepository[]): Shelf[] =>
+  ([...Object.keys(kinds), ''] as (Kind | '')[])
+    .map((kind) => ({ kind, name: kind ? kinds[kind] : 'Others', rows: rows.filter((r) => (Object.hasOwn(kinds, r.about?.kind ?? '') ? r.about?.kind : '') === kind) }))
+    .filter((s) => s.rows.length);
+
 export interface Choice {
   tag: string;
   left: number; // the repositories left, were it pressed
