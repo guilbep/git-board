@@ -149,7 +149,7 @@ func (h *Home) Behind(ctx context.Context, r Repo) bool {
 // forge with the login that home found, and its hooks are the person's own
 // (init.templateDir).
 func (h *Home) Get(ctx context.Context, address string) (dir string, err error) {
-	release, err := h.alone(ctx)
+	release, err := h.alone(ctx, "gets the code of "+address)
 	if err != nil {
 		return "", err
 	}

@@ -21,7 +21,9 @@ minutes.
 - **Waits for you**, then **Waits for anyone**: each issue with its address,
   its step in the development cycle and what is asked, the oldest first.
   Without the cycle: the issues assigned to you. What is new on one that
-  waits for you is in its row, after the word "New".
+  waits for you is in its row, after the word "New". Issues of a repository
+  that is archived on its forge are not here, as nothing can be done there:
+  the search, the counts and "New for you" have them.
 - **New for you**, between the two, is the rest of what is new: mentions, assignments, and comments and
   changes of the issues you follow, in the last 14 days. An issue on two
   boards that mirror one forge comes once.
@@ -73,6 +75,9 @@ It says first what it will do, and asks: "294 repositories: 41 with a board,
   every 15 minutes while you look at it: the box below the organizations
   turns that off. When a forge does not answer, or asks to wait, you see what was
   read before, and why. A repository without a board is looked at once a day.
+  One of these works at a time. While a long refresh runs, "Get the code" and
+  "Remove" say so: wait for its end, or press Stop (Ctrl-C in a terminal). The
+  next refresh goes on from there.
 - **Remove**, or `git board home rm github.com/lab-a`, deletes the folders
   that home made. One that has anything else stays, and is named with the
   reason: code, a file, a changed setting, an issue that was not sent, a

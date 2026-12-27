@@ -31,12 +31,13 @@ type lab struct {
 	host string
 	dir  string // the bare repositories
 
-	mu     sync.Mutex
-	repos  []forge.Repository
-	before func(w http.ResponseWriter, r *http.Request) bool // answers in place of the forge
-	asked  []string
-	issues map[string][]*labIssue // by the repository's id (forgeissues_test.go)
-	left   int                    // of 5000 requests, when it has a limit
+	mu        sync.Mutex
+	repos     []forge.Repository
+	before    func(w http.ResponseWriter, r *http.Request) bool // answers in place of the forge
+	asked     []string
+	issues    map[string][]*labIssue // by the repository's id (forgeissues_test.go)
+	unchanged int                    // answers of 304
+	left      int                    // of 5000 requests, when it has a limit
 }
 
 func newLab(t testing.TB, kind string) *lab {
@@ -439,9 +440,12 @@ my-clone | read, 0 open |`)
 		t.Fatal(err)
 	}
 	// what waits for another home reads the organizations after it
-	release, err := h.alone(ctx)
+	release, err := h.alone(ctx, "refreshes lab")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if got := h.busy().Error(); !strings.HasPrefix(got, "another git board home of yours refreshes lab since ") || !strings.Contains(got, "Ctrl-C") {
+		t.Errorf("who waits hears: %s", got)
 	}
 	past, end := context.WithCancel(ctx)
 	end()

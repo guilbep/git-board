@@ -42,6 +42,8 @@ type Repo struct {
 	copy  string // home's copy of its board, with what its forge has
 	login string // who its organization's token is
 
+	archived bool // on its forge: nothing can be done there
+
 	// what home read of its issues on its forge, for one without a board
 	// (forgeissues.go)
 	issues   string // the copy that has them; "" for none

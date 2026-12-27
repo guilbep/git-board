@@ -161,6 +161,10 @@ Counted, not measured: 30,000 issues with 60,000 comments on GitHub are about 1,
 
 - **As built (2026-12-27):**
   - A repository is asked by the forge's id for it, never by its name (`GET /repositories/:id/issues`, `GET /projects/:id/issues`), and each request is a `GET`. A page starts at the time of the last change that was read, so a stop loses nothing.
+  - GitHub's reference has only `/repos/{owner}/{repo}/issues`. The address by id is in its guide to pagination, in the links between pages. Where it answers 404, home reads the repository at the name, compares the id, and only then asks by the name, each time. `since` is documented as "after the given time", so a second before is asked. GitLab documents `closed_at`, `project_id`, `user_notes_count` and `web_url` in its lists.
+  - Not tried on a real forge, so a wrong guess has to be harmless: an issue whose page is not of the repository asked for is an error in the row, and nothing of that page is taken. Pages in another order than asked for are read one by one to the end. An organization's list that does not say whose its issues are is not used.
+  - Issues of a repository that is archived are not in "Waits for you" or "Waits for anyone". Search, `show`, the counts and the news have them.
+  - The lock of the refresh is held to its end: "Get the code" and `home rm` say what they wait for and how to stop it.
   - The organization's one list says what changed. Each repository is asked itself once a day too, as that list can lack some. An account has no such list: there each repository is asked at each refresh.
   - GitHub's one list of comments has no "newest first" that can go on after a stop. So the issues that concern you are asked first, one by one, and then each repository's list from the oldest change, the repository that changed last first.
   - One refresh reads 100 pages of a repository at most, and asks 1,000 issues for their comments one by one.

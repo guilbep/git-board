@@ -2,6 +2,7 @@ package gitlab
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -14,16 +15,17 @@ import (
 // asked for by time and number, never by a link of an answer.
 
 func (g *Group) page(ctx context.Context, at string, c forge.Cursor) (got []glIssue, last int64, more bool, err error) {
-	q := url.Values{"scope": {"all"}, "state": {"all"}, "order_by": {"updated_at"}, "sort": {"asc"},
+	q := url.Values{"scope": {"all"}, "order_by": {"updated_at"}, "sort": {"asc"},
 		"per_page": {strconv.Itoa(forge.PerPage)}, "page": {strconv.Itoa(max(c.Page, 1))}}
 	if c.Since > 0 {
 		q.Set("updated_after", time.Unix(c.Since, 0).UTC().Format(time.RFC3339))
 	}
 	h, err := g.f.call(ctx, http.MethodGet, g.f.p.root+at, q, nil, &got)
+	var times []time.Time
 	for _, x := range got {
-		last = max(last, x.UpdatedAt.Unix())
+		times = append(times, x.UpdatedAt)
 	}
-	return got, last, h.Get("X-Next-Page") != "" || len(got) >= forge.PerPage, err
+	return got, forge.Last(times), h.Get("X-Next-Page") != "" || len(got) >= forge.PerPage, err
 }
 
 // Changed is a page of the ids of the projects with an issue that changed.
@@ -33,6 +35,9 @@ func (g *Group) Changed(ctx context.Context, c forge.Cursor) (ids []string, next
 		return nil, c, false, err
 	}
 	for _, x := range got {
+		if x.Project == 0 {
+			return nil, c, false, fmt.Errorf("gitlab: the list of %s does not say whose its issues are: %w", g.path, forge.ErrNotFound)
+		}
 		ids = append(ids, strconv.FormatInt(x.Project, 10))
 	}
 	return ids, c.After(last, more), more, nil
@@ -51,6 +56,9 @@ func (g *Group) Issues(ctx context.Context, r forge.Repository, c forge.Cursor) 
 			continue
 		}
 		is := x.issue()
+		if err := forge.Belongs(r, is, x.UpdatedAt); err != nil {
+			return nil, c, false, err
+		}
 		if x.Closed != nil && is.Status == "closed" {
 			is.Changed = map[string]int64{"status": x.Closed.Unix()}
 		}

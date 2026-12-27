@@ -20,7 +20,7 @@ import (
 
 type labIssue struct {
 	n                     int
-	title, body, by       string
+	title, body, by, to   string // to: assigned
 	updated               int64
 	closed, pull, private bool
 	comments              []labComment
@@ -86,6 +86,9 @@ func (f *lab) serveIssues(w http.ResponseWriter, r *http.Request) {
 			v := map[string]any{"id": id*1000 + x.n, "number": x.n, "iid": x.n, "title": x.title, "body": x.body, "description": x.body, "user": user(x.by), "author": user(x.by),
 				"comments": len(x.comments), "user_notes_count": len(x.comments), "created_at": when(x.updated - 100), "updated_at": when(x.updated), "state": map[bool]string{true: "opened", false: "open"}[gitlab],
 				"confidential": x.private, "repository": map[string]int{"id": id}, "project_id": id}
+			if x.to != "" {
+				v["assignees"] = []any{user(x.to)}
+			}
 			if x.closed {
 				v["state"], v["closed_at"] = "closed", when(x.updated)
 			}
@@ -146,6 +149,7 @@ func (f *lab) serveIssues(w http.ResponseWriter, r *http.Request) {
 		if f.left > 0 {
 			f.left++
 		}
+		f.unchanged++
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
@@ -200,7 +204,8 @@ func TestIssuesFromTheForge(t *testing.T) {
 				})
 			}
 			f.put("3", 1, func(*labIssue) {})
-			f.put("5", 1, func(x *labIssue) { x.title = "From long ago" })
+			f.put("5", 1, func(x *labIssue) { x.title, x.by, x.body = "From long ago", "ana", "For @ana" })
+			f.put("5", 2, func(x *labIssue) { x.title, x.to = "To do, long ago", "ana" })
 			f.answer(func(w http.ResponseWriter, r *http.Request) bool {
 				if strings.Contains(r.URL.Path, "/4/issues") {
 					w.WriteHeader(403)
@@ -247,7 +252,7 @@ func TestIssuesFromTheForge(t *testing.T) {
 			want := `HOST/lab/.github listed true 1 | no folder: home does not look in a folder called .github |
 HOST/lab/board read false 1 |  |
 HOST/lab/closed no-board false 0 | no board on its forge | its issues were not read: HOST does not let your login read them (403)
-HOST/lab/old listed true 1 |  |
+HOST/lab/old listed true 2 |  |
 HOST/lab/plain no-board true 231 | no board on its forge |`
 			same(t, "the rows", strings.ReplaceAll(rows(), " \n", "\n"), want)
 			same(t, "a comment", strings.Join(find("metres in:comments"), "\n"), "HOST/lab/plain#1 Draw the map")
@@ -270,19 +275,31 @@ HOST/lab/plain no-board true 231 | no board on its forge |`
 			if x, n := show(f.host + "/lab/plain#1"); !x.Read || n != 1 || x.Title != "Draw the map" || len(x.Forges) != 1 {
 				t.Errorf("shown: %d comments, %+v", n, x)
 			}
-			if r := h.Now(); len(r.News) != 1 || r.News[0].Title != "Draw the map" {
-				t.Errorf("news: %+v", r.News)
+			// one that is archived is found and counted, and waits for nobody:
+			// nothing can be done there
+			r := h.Now()
+			var news []string
+			for _, n := range r.News {
+				news = append(news, n.Title)
 			}
+			slices.Sort(news)
+			if len(r.Waits) != 1 || r.Waits[0].Title != "On the board" || strings.Join(news, ", ") != "Draw the map, To do, long ago" {
+				t.Errorf("waits: %+v, news: %q", r.Waits, news)
+			}
+			same(t, "archived", strings.Join(find("assignee:@me"), "\n"), "HOST/lab/old#2 To do, long ago")
 			if _, ok := h.Repo(f.host + "/lab/old"); ok {
 				t.Error("a repository without a folder can be opened")
 			}
 
 			// nothing new: one list for all of them
 			refresh()
-			before := len(f.asked)
+			before, same304 := len(f.asked), f.unchanged
 			refresh()
 			if got := f.api(before); len(got) > 3 {
 				t.Errorf("a quiet refresh asks %q", got)
+			}
+			if kind == "github" && f.unchanged == same304 {
+				t.Error("a quiet refresh costs a request of GitHub's limit: none of its answers was a 304")
 			}
 
 			// what changed comes in, and no comment twice

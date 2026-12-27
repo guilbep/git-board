@@ -573,7 +573,9 @@ func (h *Home) read(ctx context.Context, r Repo, now time.Time, look bool) (k ke
 		}
 	}
 	wait := func(is issues.Issue, step *Step, what string, yours bool, since time.Time) {
-		k.rows.waits = append(k.rows.waits, Waiting{Repository: r.Path, ID: is.ID, Address: name(is), Title: is.Shown, Step: step, What: what, Yours: yours, Since: since})
+		if !r.archived { // nobody can do it
+			k.rows.waits = append(k.rows.waits, Waiting{Repository: r.Path, ID: is.ID, Address: name(is), Title: is.Shown, Step: step, What: what, Yours: yours, Since: since})
+		}
 		if yours {
 			repo.Yours++
 		} else {

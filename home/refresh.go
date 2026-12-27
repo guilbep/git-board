@@ -71,7 +71,7 @@ func (r Refreshed) Wrong() string {
 // all, or of the one at place. An organization that fails keeps what it
 // had, says why, and stops no other. tell hears how far each is.
 func (h *Home) Refresh(ctx context.Context, place string, tell func(place string, done, total int)) ([]Refreshed, error) {
-	release, err := h.alone(ctx)
+	release, err := h.alone(ctx, "refreshes "+cmp.Or(place, "your organizations"))
 	if err != nil {
 		return nil, err
 	}

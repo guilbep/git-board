@@ -61,7 +61,7 @@ func markOf(r Repo, more []string) string {
 	for _, w := range r.Worktrees {
 		fmt.Fprintf(h, "worktree %s %s %s\n", w.Dir, w.Branch, w.Head)
 	}
-	fmt.Fprintln(h, r.lacks, r.comments, r.unnamed, r.issues)
+	fmt.Fprintln(h, r.lacks, r.comments, r.unnamed, r.issues, r.archived)
 	for _, m := range more {
 		tree(m, false)
 	}

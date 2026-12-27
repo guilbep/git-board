@@ -1,9 +1,14 @@
 package forge
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"fmt"
+	"net/url"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -40,6 +45,30 @@ func (c Cursor) After(last int64, more bool) Cursor {
 		return Cursor{c.Since, max(c.Page, 1) + 1}
 	}
 	return Cursor{Since: c.Since}
+}
+
+// Last is when the last thing of a page changed, or 0 when that says nothing
+// of the pages after it: they are not in the order that was asked for. After
+// then goes on page by page.
+func Last(times []time.Time) int64 {
+	if len(times) == 0 || !slices.IsSortedFunc(times, func(a, b time.Time) int { return cmp.Compare(a.Unix(), b.Unix()) }) {
+		return 0
+	}
+	return times[len(times)-1].Unix()
+}
+
+// Belongs says why an issue that a forge gave for a repository is not to be
+// taken for one of it: its page is another repository's, or what it must
+// have is not there. A wrong answer is an error, never another one's issue.
+func Belongs(r Repository, is Issue, updated time.Time) error {
+	u, err := url.Parse(is.URL)
+	switch {
+	case is.ID == "0" || is.Number == "0" || is.Number == "" || updated.IsZero() || err != nil:
+		return fmt.Errorf("an issue of %s came without its number, its page or its time: this git-board does not read such an answer", r.Path)
+	case len(u.Path) <= len(r.Path)+1 || !strings.EqualFold(u.Path[:len(r.Path)+2], "/"+r.Path+"/"):
+		return fmt.Errorf("asked for %s, the forge answered with an issue of %s: nothing of it was taken", r.Path, u.Path)
+	}
+	return nil
 }
 
 // MostComments is how many comments of one issue are read: more than the

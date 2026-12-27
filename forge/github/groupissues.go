@@ -1,7 +1,9 @@
 package github
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -27,7 +29,9 @@ func (o *Owner) page(ctx context.Context, at string, q url.Values, c forge.Curso
 	q.Set("per_page", strconv.Itoa(forge.PerPage))
 	q.Set("page", strconv.Itoa(max(c.Page, 1)))
 	if c.Since > 0 {
-		q.Set("since", time.Unix(c.Since, 0).UTC().Format(time.RFC3339))
+		// "after the given time", the documentation says: a second before is
+		// right whether that second is in or not
+		q.Set("since", time.Unix(c.Since-1, 0).UTC().Format(time.RFC3339))
 	}
 	h, err := o.f.ask(ctx, http.MethodGet, o.f.s.api+at+"?"+q.Encode(), nil, out)
 	return strings.Contains(h.Get("Link"), `rel="next"`), err // a page can be short of what the token can't see
@@ -48,32 +52,68 @@ func (o *Owner) Changed(ctx context.Context, c forge.Cursor) (ids []string, next
 	if err != nil {
 		return nil, c, false, err
 	}
-	last := int64(0)
+	var times []time.Time
 	for _, x := range got {
-		last = max(last, x.Updated.Unix())
+		times = append(times, x.Updated)
+		if x.Repository.ID == 0 || x.Updated.IsZero() {
+			return nil, c, false, fmt.Errorf("github: the list of %s does not say whose its issues are: %w", o.login, forge.ErrNotFound)
+		}
 		if x.PullRequest == nil {
 			ids = append(ids, id(x.Repository.ID))
 		}
 	}
-	return ids, c.After(last, more), more, nil
+	return ids, c.After(forge.Last(times), more), more, nil
 }
 
-func repository(r forge.Repository) string { return "/repositories/" + url.PathEscape(r.ID) }
+// in asks for something of a repository by its id: do hears the address. That
+// address is in GitHub's guide to its pages, and not in its reference. Where
+// it answers that there is nothing, the repository is asked for by its name,
+// and each time only once that name was seen to be the one of the same id:
+// it can be another's by now.
+func (o *Owner) in(ctx context.Context, r forge.Repository, do func(at string) error) error {
+	var err error
+	if !o.byName {
+		if err = do("/repositories/" + url.PathEscape(r.ID)); !errors.Is(err, forge.ErrNotFound) || errors.Is(err, forge.ErrMoved) {
+			return err
+		}
+	}
+	owner, repo, _ := strings.Cut(r.Path, "/")
+	at := "/repos/" + url.PathEscape(owner) + "/" + url.PathEscape(repo)
+	var now struct {
+		ID int64 `json:"id"`
+	}
+	if serr := o.f.call(ctx, http.MethodGet, o.f.s.api+at, nil, &now); serr != nil {
+		return cmp.Or(err, serr)
+	}
+	if id(now.ID) != r.ID {
+		return fmt.Errorf("github: %s is another repository now: %w", r.Path, forge.ErrNotFound)
+	}
+	nerr := do(at)
+	o.byName = o.byName || nerr == nil
+	return nerr
+}
 
 // Issues is a page of a repository's issues, without pull requests.
 func (o *Owner) Issues(ctx context.Context, r forge.Repository, c forge.Cursor) (out []forge.Listed, next forge.Cursor, more bool, err error) {
 	var got []ghIssue
-	more, err = o.page(ctx, repository(r)+"/issues", url.Values{"state": {"all"}}, c, &got)
+	err = o.in(ctx, r, func(at string) (err error) {
+		got = nil
+		more, err = o.page(ctx, at+"/issues", url.Values{"state": {"all"}}, c, &got)
+		return err
+	})
 	if err != nil {
 		return nil, c, false, err
 	}
-	last := int64(0)
+	var times []time.Time
 	for _, gi := range got {
-		last = max(last, gi.Updated.Unix())
+		times = append(times, gi.Updated)
 		if gi.PullRequest != nil {
 			continue
 		}
 		is := gi.issue(ghTimes{})
+		if err := forge.Belongs(r, is, gi.Updated); err != nil {
+			return nil, c, false, err
+		}
 		// when these changed is a request more: at the last change at the
 		// latest
 		delete(is.Changed, "title")
@@ -83,15 +123,23 @@ func (o *Owner) Issues(ctx context.Context, r forge.Repository, c forge.Cursor) 
 		}
 		out = append(out, forge.Listed{Issue: is, Comments: gi.Comments})
 	}
-	return out, c.After(last, more), more, nil
+	return out, c.After(forge.Last(times), more), more, nil
 }
 
 // Comments are an issue's, a GET for a hundred.
-func (o *Owner) Comments(ctx context.Context, r forge.Repository, number string) ([]forge.Comment, error) {
+func (o *Owner) Comments(ctx context.Context, r forge.Repository, number string) (out []forge.Comment, err error) {
+	err = o.in(ctx, r, func(at string) (err error) {
+		out, err = o.comments(ctx, at+"/issues/"+url.PathEscape(number)+"/comments")
+		return err
+	})
+	return out, err
+}
+
+func (o *Owner) comments(ctx context.Context, of string) ([]forge.Comment, error) {
 	var out []forge.Comment
 	for page := 1; ; page++ {
 		var got []ghComment
-		at := fmt.Sprintf("%s%s/issues/%s/comments?per_page=%d&page=%d", o.f.s.api, repository(r), url.PathEscape(number), forge.PerPage, page)
+		at := fmt.Sprintf("%s%s?per_page=%d&page=%d", o.f.s.api, of, forge.PerPage, page)
 		if err := o.f.call(ctx, http.MethodGet, at, nil, &got); err != nil {
 			return nil, err
 		}
@@ -111,18 +159,22 @@ func (o *Owner) AllComments(ctx context.Context, r forge.Repository, c forge.Cur
 		ghComment
 		Issue string `json:"issue_url"`
 	}
-	more, err = o.page(ctx, repository(r)+"/issues/comments", url.Values{}, c, &got)
+	err = o.in(ctx, r, func(at string) (err error) {
+		got = nil
+		more, err = o.page(ctx, at+"/issues/comments", url.Values{}, c, &got)
+		return err
+	})
 	if err != nil {
 		return nil, c, false, err
 	}
-	last := int64(0)
+	var times []time.Time
 	for _, x := range got {
-		last = max(last, x.Updated.Unix())
+		times = append(times, x.Updated)
 		n := path.Base(x.Issue)
-		if _, err := strconv.Atoi(n); err != nil {
+		if _, err := strconv.Atoi(n); err != nil || x.ID == 0 || x.Updated.IsZero() {
 			return nil, c, false, fmt.Errorf("github: comment %d of %s names no issue", x.ID, r.Path)
 		}
 		out = append(out, forge.CommentOn{Number: n, Comment: x.comment()})
 	}
-	return out, c.After(last, more), more, nil
+	return out, c.After(forge.Last(times), more), more, nil
 }

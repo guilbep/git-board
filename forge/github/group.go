@@ -15,8 +15,9 @@ import (
 
 // Owner is an organization or an account on GitHub: what it has, to read.
 type Owner struct {
-	f     *Forge
-	login string
+	f      *Forge
+	login  string
+	byName bool // this GitHub has no address by id (groupissues.go)
 }
 
 // NewOwner is the organization or the account o.Project names. It asks

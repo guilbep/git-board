@@ -205,16 +205,28 @@ func (h *Home) save(l *listed) error {
 }
 
 // alone is the lock of who changes the organizations: one at a time on
-// this computer. Its files are read without it.
-func (h *Home) alone(ctx context.Context) (release func(), err error) {
+// this computer. Its files are read without it. what is what they do, for who waits.
+func (h *Home) alone(ctx context.Context, what string) (release func(), err error) {
 	dir := filepath.Join(h.o.Cache, "organizations")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	if release, err = sync.HoldFile(ctx, filepath.Join(dir, "lock")); err != nil && ctx.Err() == nil {
-		err = &app.Error{Class: app.Busy, Err: errors.New("another home of yours refreshes or adds an organization: wait for its end")}
+	let, err := sync.HoldFile(ctx, filepath.Join(dir, "lock"))
+	if err != nil {
+		if ctx.Err() == nil {
+			err = h.busy()
+		}
+		return nil, err
 	}
-	return release, err
+	at := filepath.Join(dir, "at-work") // a help: one that is not written costs a word
+	_ = replace(at, fmt.Appendf(nil, "%s since %s (process %d)", app.PlainLine(what), time.Now().Format("15:04"), os.Getpid()))
+	return func() { _ = os.Remove(at); let() }, nil
+}
+
+// busy says what holds the lock, and how to stop it.
+func (h *Home) busy() error {
+	what, _ := os.ReadFile(filepath.Join(h.o.Cache, "organizations", "at-work"))
+	return &app.Error{Class: app.Busy, Err: fmt.Errorf("another git board home of yours %s. Wait for its end, or stop it: Ctrl-C there, or Stop on its page. Nothing is lost, and the next refresh goes on", cmp.Or(string(what), "is at work on your organizations"))}
 }
 
 // ParseOrganization reads github.com/EPFL-ENAC, or its page's address.
@@ -436,7 +448,7 @@ func (l *listed) clones(r *listedRepo, here map[string][]Repo) []Repo { return h
 // Add adds what a person said yes to: it makes the folders. Stopped on the
 // way, the next refresh goes on.
 func (h *Home) Add(ctx context.Context, a *Adding, tell func(done, total int)) error {
-	release, err := h.alone(ctx)
+	release, err := h.alone(ctx, "adds "+a.Place)
 	if err != nil {
 		return err
 	}
@@ -494,7 +506,7 @@ type Kept struct {
 // it says what it would do. tell hears how far it is.
 func (h *Home) Remove(ctx context.Context, place string, really bool, tell func(done, total int)) (Removing, error) {
 	out := Removing{Place: place, Kept: []Kept{}}
-	release, err := h.alone(ctx)
+	release, err := h.alone(ctx, "takes out "+place)
 	if err != nil {
 		return out, err
 	}

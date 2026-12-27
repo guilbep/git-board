@@ -46,18 +46,21 @@ const (
 // round is how far a list was read, and the reading that goes on.
 type round struct {
 	forge.Cursor
-	Going bool // cut: it goes on from Cursor
-	Once  bool // it was read to its end before
+	Had   int64 // Since, before the reading that goes on
+	Going bool  // cut: it goes on from Cursor
+	Once  bool  // it was read to its end before
 }
 
 // begin is where to read on from.
 func (r *round) begin() {
 	if !r.Going {
-		r.Going, r.Page, r.Since = true, 0, max(r.Since-late, 0)
+		r.Going, r.Had, r.Page, r.Since = true, r.Since, 0, max(r.Since-late, 0)
 	}
 }
 
-func (r *round) end() { r.Going, r.Once = false, true }
+// end keeps the place when nothing came: the next reading asks the same, which
+// costs nothing where the forge says that nothing changed.
+func (r *round) end() { r.Going, r.Once, r.Since = false, true, max(r.Since, r.Had) }
 
 // issuesState is what home knows of a copy.
 type issuesState struct {
@@ -69,16 +72,20 @@ type issuesState struct {
 	Wait     map[string]waiting // the issues whose comments are not read, by number
 	Asked    time.Time
 	Problem  string // why the forge does not give them
+	No       bool   // that is a no: asked again after a day, not at the next refresh
 }
 
 type waiting struct {
 	First bool  // it concerns the person, or no list will have them
+	None  bool  // the forge has none at its address: not asked again until it changes
 	At    int64 // when it last changed
 }
 
 // lacks is what of the issues is not there; "" for nothing.
 func (s *issuesState) lacks() string {
 	switch {
+	case s.Problem != "" && s.Issues.Once:
+		return "what is new in its issues was not all read: " + s.Problem
 	case s.Problem != "":
 		return "its issues were not read: " + s.Problem
 	case !s.Issues.Once && !s.Any:
@@ -129,6 +136,7 @@ func (r Repo) ownBoard() bool { return !r.gitBoard() || hasBoard(r.Common) }
 // fromForge gives a repository what home read of its forge.
 func (h *Home) fromForge(n names, l *listed, r *listedRepo, to *Repo) {
 	dir := h.issuesAt(l.key(r))
+	to.archived = r.Archived
 	s, ok := readIssuesState(dir)
 	if r.Board || !ok && !l.mayRead(r) {
 		return
@@ -221,7 +229,7 @@ func (a *asking) failed(ctx context.Context, x *issuesOf, err error) error {
 		return cmp.Or(x.save(), app.Waited(ctx, err))
 	}
 	host, silent := a.l.at().Host, a.silent
-	a.silent = 0
+	a.silent, x.No = 0, true
 	switch {
 	case errors.Is(err, forge.ErrMoved):
 		x.Problem = host + " says that they are at another address"
@@ -230,6 +238,7 @@ func (a *asking) failed(ctx context.Context, x *issuesOf, err error) error {
 	case errors.Is(err, forge.ErrRefused):
 		x.Problem = host + " does not let your login read them (403)"
 	default:
+		x.No = false
 		x.Problem = app.PlainLine(app.NoCredentials(err.Error()))
 		if a.silent = silent + 1; a.silent == 3 {
 			return cmp.Or(x.save(), fmt.Errorf("%d repositories in a row did not answer: %w", a.silent, err))
@@ -271,8 +280,8 @@ func (h *Home) readIssues(ctx context.Context, org *app.Organization, l *listed,
 	if err == nil {
 		for _, x := range all {
 			switch old := now.Sub(x.Asked) >= askedEach; {
-			case x.Problem != "" && !old:
-			case x.Changed, !x.Issues.Once, x.Issues.Going, old && !x.r.Archived:
+			case x.No && !old:
+			case x.Problem != "", x.Changed, !x.Issues.Once, x.Issues.Going, old && !x.r.Archived:
 				due = append(due, x)
 			}
 		}
@@ -386,7 +395,7 @@ func (a *asking) changed(ctx context.Context, all []*issuesOf, now time.Time) er
 
 // list reads what changed in a repository's issues, without comments.
 func (a *asking) list(ctx context.Context, x *issuesOf, now time.Time) error {
-	x.Asked, x.Problem = now, ""
+	x.Asked, x.Problem, x.No = now, "", false
 	x.Issues.begin()
 	var to *app.IssuesCopy
 	defer func() {
@@ -489,6 +498,9 @@ func (a *asking) comments(ctx context.Context, all []*issuesOf) error {
 			if x.Problem != "" || len(x.Wait) == 0 {
 				continue
 			}
+			if !first && a.org.ListsComments() && !slices.ContainsFunc(slices.Collect(maps.Values(x.Wait)), func(w waiting) bool { return !w.None }) {
+				continue
+			}
 			var err error
 			if first || !a.org.ListsComments() {
 				err = a.oneByOne(ctx, x, first, &alone)
@@ -513,6 +525,7 @@ func (a *asking) oneByOne(ctx context.Context, x *issuesOf, first bool, most *in
 	if first {
 		numbers = slices.DeleteFunc(numbers, func(n string) bool { return !x.Wait[n].First })
 	}
+	numbers = slices.DeleteFunc(numbers, func(n string) bool { return x.Wait[n].None })
 	numbers = numbers[:min(len(numbers), *most)]
 	if len(numbers) == 0 {
 		return nil
@@ -530,7 +543,13 @@ func (a *asking) oneByOne(ctx context.Context, x *issuesOf, first bool, most *in
 			}
 			*most--
 			got, cerr := a.org.Comments(ctx, x.r.Repository, n)
-			if cerr != nil && !errors.Is(cerr, forge.ErrNotFound) { // one that is gone since has none
+			if errors.Is(cerr, forge.ErrNotFound) { // gone since, or a wrong answer: it stays among those not read
+				w := x.Wait[n]
+				w.None = true
+				x.Wait[n] = w
+				continue
+			}
+			if cerr != nil {
 				err = cerr
 				break
 			}
