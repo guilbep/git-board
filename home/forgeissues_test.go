@@ -457,4 +457,20 @@ func TestIssuesOfManyRepositories(t *testing.T) {
 	if s, _ := readIssuesState(h.issuesAt(l.key(l.Repos[8]))); !strings.Contains(s.Problem, "another address") {
 		t.Errorf("moved: %+v", s)
 	}
+
+	// an organization without any board: a refresh with no board to read
+	// reads the issues all the same
+	small := newLab(t, "github")
+	small.add("lab/plain", nil)
+	h = homeAt(t, t.TempDir())
+	small.addTo(h)
+	for n := 1; n < 3; n++ {
+		small.put("1", n, func(x *labIssue) { x.updated = time.Now().Unix() })
+		if _, err := h.Refresh(ctx, "", nil); err != nil {
+			t.Fatal(err)
+		}
+		if got, want := small.rowsOf(h), fmt.Sprintf("HOST/lab/plain | no-board, %d open |", n); !strings.HasPrefix(got, want) {
+			t.Errorf("no board at all: %s, want %s", got, want)
+		}
+	}
 }
