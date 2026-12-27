@@ -398,13 +398,14 @@ func (r *run) plan(p *project, is *Issue, fi forge.Issue, who map[string]string,
 			ft = fc.Edited
 		}
 		// the time of a text that sync wrote is the text's own, not the one it
-		// was sent at: sent late, it would win over a later one. An older
-		// git-board says no time with its text, and leaves no key: it counts
-		// as old
+		// was sent at: sent late, it would win over a later one. A copy without
+		// the key, seen here for the first time, was written by an older
+		// git-board, which says no time: it counts as old. Once seen, another
+		// text there can be a person's, and has the forge's time
 		if w := bsync.Unwrap(fc.Body); sent && w.Marker != "" {
 			if at, ok := stampTime(w); ok {
 				ft, written = min(ft, at), true
-			} else if markerKey(w.Keys, "of") == "" && (like == "" && copyOf(*c) != "" || markerKey(bsync.Unwrap(like).Keys, "of") != "") {
+			} else if like == "" && markerKey(w.Keys, "of") == "" && copyOf(*c) != "" {
 				ft, written = fc.Time, true
 			}
 		}

@@ -897,11 +897,15 @@ did.
   forge's time of that edit is later than the last person's. So a copy counts as
   made when its key `at` says, while its text is the one sync sent. A
   copy whose marker lost the keys was written by an older git-board, which says
-  no time: it counts as old as the comment. A comment pulled as new keeps the time
+  no time: it counts as old as the comment when this clone first sees it, and
+  then as any text there. So with an older git-board on the board, a text that it
+  sends late can still win. A comment pulled as new keeps the time
   it was made, and a `seen` for the field `edited:<forge comment id>` says when
   its text was, if later. This is for copies of another forge's comment. A
   title, the text of an issue and a comment written in git-board have no such
-  time, and there a text sent late can win.
+  time, and there a text sent late can win. The same goes for an edit made in
+  git-board of a person's comment and sent late to its own forge, and for a copy
+  whose words the forge itself changed.
 - **The key `of` is trusted from sync's accounts.** Someone whose token this
   clone holds can post a comment with a key copied from another's, and sync then
   takes it for that copy. The header is no proof: it can be copied too, and two

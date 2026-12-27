@@ -664,12 +664,12 @@ func TestTwoClonesAnOlderTextSentLate(t *testing.T) {
 				bob("v3")
 				sync(c.a, second)
 			}, "v3"},
-			{"written by an older git-board", func(first forge.Forge, b func()) {
+			{"a person's text on a copy that an older git-board wrote", func(first forge.Forge, b func()) {
 				c.exchange()
-				bob("v3")
-				sync(c.a, second)
 				rewrite(func(w *bsync.Wrapped) { w.Mark("") })
-			}, "v3"},
+				bob("x")
+				rewrite(func(w *bsync.Wrapped) { w.Body = "y" })
+			}, "y"},
 			{"a's text is the later", func(first forge.Forge, b func()) {
 				bob("x")
 				c.later()
