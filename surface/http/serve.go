@@ -40,8 +40,11 @@ func WebApp() fs.FS {
 
 // ServeOptions say how to serve.
 type ServeOptions struct {
-	Dir     string
-	Addr    string // "": localhost, FirstPort or the next free
+	Dir  string
+	Addr string // "": localhost, FirstPort or the next free
+	// Public is the https address of a proxy that asks people to log in, and
+	// hands their requests to this server; "" for none
+	Public  string
 	Log     *slog.Logger
 	Version string
 	Me      string // what @me means: --me, GIT_BOARD_ME; "" for who writes
@@ -72,12 +75,23 @@ func Serve(ctx context.Context, o ServeOptions) error {
 		}
 		host, _, _ = net.SplitHostPort(o.Addr)
 	}
+	if o.Public != "" {
+		name, perr := publicHost(o.Public)
+		if perr != nil {
+			for _, l := range ls {
+				l.Close()
+			}
+			return perr
+		}
+		exposed = append(exposed, name)
+		log.Warn("behind a proxy: who it lets through reads and writes the board, and the forges as you", "url", o.Public)
+	}
 	defer func() {
 		for _, l := range ls {
 			l.Close()
 		}
 	}()
-	s, err := New(ctx, Options{Dir: o.Dir, Me: o.Me, Log: log, Version: o.Version, Exposed: exposed, Static: WebApp()})
+	s, err := New(ctx, Options{Dir: o.Dir, Me: o.Me, Log: log, Version: o.Version, Exposed: exposed, Proxied: o.Public != "", Static: WebApp()})
 	if err != nil {
 		return err
 	}

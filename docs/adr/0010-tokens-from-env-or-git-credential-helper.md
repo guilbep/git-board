@@ -71,7 +71,14 @@ sure that only this machine's own pages can.
   a `Forwarded`, `X-Forwarded-For` or `X-Real-Ip` header came through a
   proxy, and counts as another machine's. A tunnel or a proxy that adds no
   header is not seen: its requests count as this machine's.
-- Who writes is `board.me`, the clone's own setting
+- A proxy that asks people to log in can stand in front (`--public-url`, the
+  Helm chart in `helm/`). The server then answers at that https name, and its
+  page there writes. It counts each request as another machine's, whatever
+  headers it has: no code runs (section 3), and no route of section 4 answers.
+  The server does not check that the proxy asks: the chart makes no Service and
+  no route without a login.
+- Who writes is `board.me`, the clone's own setting. Behind a proxy that is one
+  person for all
   ([ADR 0011](0011-shared-settings-in-git-board-toml.md)).
 
 ### 3. No code runs from beyond loopback

@@ -31,6 +31,7 @@ nav = [
     { "The file's schema version" = "guide/config-schema.md" },
     { "Forges" = "guide/forges.md" },
     { "Where the board is kept" = "guide/datastores.md" },
+    { "On a domain, with Helm" = "guide/deploy.md" },
     { "Performance" = "guide/performance.md" },
   ] },
   { "Spec" = [

@@ -1,0 +1,11 @@
+{{- if .Values.login.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "git-board.name" . }}
+  labels: {{- include "git-board.labels" . | nindent 4 }}
+spec:
+  selector: {{- include "git-board.selector" . | nindent 4 }}
+  ports:
+    - { name: http, port: 80, targetPort: http } # the login, never the board
+{{- end }}

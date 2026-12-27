@@ -31,6 +31,7 @@ type Server struct {
 	gitDir     string
 	version    string
 	exposed    []string
+	proxied    bool
 	static     fs.FS
 	done       chan struct{} // closed when the server stops: the streams end
 
@@ -66,6 +67,7 @@ type Options struct {
 	Version string // the binary's
 	Me      string // what @me means: serve's --me, GIT_BOARD_ME; "" for who writes
 	Exposed []string
+	Proxied bool  // a proxy hands the requests over: none is this machine's
 	Static  fs.FS // the web app's files; nil serves none
 	// Open opens the board; nil is app.Open with who writes.
 	Open func(ctx context.Context, dir string) (*app.Board, error)
@@ -78,7 +80,7 @@ func New(ctx context.Context, o Options) (*Server, error) {
 	if o.Log == nil {
 		o.Log = slog.New(slog.DiscardHandler)
 	}
-	s := &Server{log: o.Log, version: o.Version, exposed: o.Exposed, static: o.Static, done: make(chan struct{}),
+	s := &Server{log: o.Log, version: o.Version, exposed: o.Exposed, proxied: o.Proxied, static: o.Static, done: make(chan struct{}),
 		seen: seen{at: map[string]string{}, pending: map[string]string{}}, changes: newChangeRing()}
 	s.base = forge.WithRefused(context.WithoutCancel(ctx), func(host, login string) { s.tokenRefused(s.base, host, login) })
 	open := o.Open
@@ -138,7 +140,11 @@ func (s *Server) Handler() http.Handler {
 	if s.static != nil {
 		mux.Handle("/", static(s.static))
 	}
-	return withLog(s.log, withNoFrame(withCORS(withGuard(s.log, s.exposed, markLoopback(s.withBoard(withConditional(mux)))))))
+	h := withLog(s.log, withNoFrame(withCORS(withGuard(s.log, s.exposed, markLoopback(s.withBoard(withConditional(mux)))))))
+	if s.proxied {
+		h = behindProxy(h)
+	}
+	return h
 }
 
 // withBoard holds the board for the request, and makes the request one

@@ -23,6 +23,8 @@ kept, in the store you choose (git, PostgreSQL or Markdown files).
       its flags, JSON output and exit codes, and coming from `gh` or `glab`.
     - [Where the board is kept](guide/datastores.md): git, PostgreSQL,
       Markdown files or the forges alone.
+    - [On a domain, with Helm](guide/deploy.md): one board behind a login, on
+      a Kubernetes cluster.
 - **The spec** states the core's format: git-board's data model and its
   sync with forges, as Go packages of `github.com/guilbep/git-board`
   (`kernel`, `store/…`, `domain/…`, `sync`, `forge/…`).

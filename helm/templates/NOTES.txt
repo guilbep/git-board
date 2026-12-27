@@ -1,0 +1,9 @@
+{{- if .Values.httpRoute.enabled }}
+The board is at https://{{ .Values.httpRoute.host }}, once its Gateway takes the route:
+  kubectl -n {{ .Release.Namespace }} get httproute {{ include "git-board.name" . }}
+{{- else if .Values.login.enabled }}
+The login is the Service {{ include "git-board.name" . }}, port 80: point your own route for https://{{ .Values.httpRoute.host }} at it.
+{{- else }}
+Nothing outside the pod reaches the board. To open it at http://localhost:8080:
+  kubectl -n {{ .Release.Namespace }} port-forward deploy/{{ include "git-board.name" . }} 8080:8080
+{{- end }}

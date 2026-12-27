@@ -1,0 +1,135 @@
+{{- include "git-board.check" . }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "git-board.name" . }}
+  labels: {{- include "git-board.labels" . | nindent 4 }}
+spec:
+  replicas: 1 # one clone has one server
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: {{- include "git-board.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "git-board.selector" . | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile: { type: RuntimeDefault }
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      initContainers:
+        - name: clone
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: [sh, -euc]
+          # beside its place, then moved there: one that was stopped is made again
+          args:
+            - |
+              mkdir -p "$HOME" /data/repositories
+              if [ -e "$REPOSITORY" ]; then
+                [ "$(git -C "$REPOSITORY" remote get-url origin)" = "$REPOSITORY_URL" ] && exit 0
+                echo "the volume has the clone of another repository: use another volume" >&2
+                exit 1
+              fi
+              rm -rf /data/cloning
+              git clone -- "$REPOSITORY_URL" /data/cloning
+              mv /data/cloning "$REPOSITORY"
+          env:
+            - { name: REPOSITORY, value: {{ include "git-board.clone" . | quote }} }
+            - { name: REPOSITORY_URL, value: {{ .Values.repository.url | quote }} }
+            {{- include "git-board.env" . | nindent 12 }}
+          securityContext: {{- include "git-board.sealed" . | nindent 12 }}
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: tmp, mountPath: /tmp }
+      containers:
+        - name: board
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          # the pod's own loopback: the login below, or a port-forward, reaches it
+          args:
+            - serve
+            - --addr=127.0.0.1:8080
+            - --log-format=json
+            - --log-level={{ .Values.board.logLevel }}
+            {{- if .Values.login.enabled }}
+            - --public-url=https://{{ .Values.httpRoute.host }}
+            {{- end }}
+          workingDir: {{ include "git-board.clone" . | quote }}
+          env: {{- include "git-board.env" . | nindent 12 }}
+          {{- range $probe, $every := dict "startupProbe" (list 5 60) "livenessProbe" (list 20 3) "readinessProbe" (list 10 3) }}
+          {{ $probe }}:
+            exec: { command: [wget, -q, -O, /dev/null, "http://127.0.0.1:8080/"] }
+            periodSeconds: {{ index $every 0 }}
+            timeoutSeconds: 5
+            failureThreshold: {{ index $every 1 }}
+          {{- end }}
+          securityContext: {{- include "git-board.sealed" . | nindent 12 }}
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: tmp, mountPath: /tmp }
+        {{- if .Values.login.enabled }}
+        - name: login
+          image: "{{ .Values.login.image.repository }}:{{ .Values.login.image.tag }}"
+          args:
+            - --provider={{ .Values.login.provider }}
+            {{- with .Values.login.issuerUrl }}
+            - --oidc-issuer-url={{ . }}
+            {{- end }}
+            - --http-address=0.0.0.0:4180
+            - --upstream=http://127.0.0.1:8080/
+            - --upstream-timeout=300s
+            - --reverse-proxy=true
+            - --redirect-url=https://{{ .Values.httpRoute.host }}/oauth2/callback
+            - --cookie-secure=true
+            - --cookie-samesite=lax
+            - --skip-provider-button=true
+            - --api-route=^/api/
+            {{- range .Values.login.emailDomains | default (list "*") }}
+            - --email-domain={{ . }}
+            {{- end }}
+            {{- range .Values.login.groups }}
+            - --allowed-group={{ . }}
+            {{- end }}
+            {{- with .Values.login.extraArgs }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          env:
+            {{- range list "client-id" "client-secret" "cookie-secret" }}
+            - name: OAUTH2_PROXY_{{ . | upper | replace "-" "_" }}
+              valueFrom: { secretKeyRef: { name: {{ $.Values.login.existingSecret | quote }}, key: {{ . }} } }
+            {{- end }}
+          ports:
+            - { name: http, containerPort: 4180 }
+          readinessProbe:
+            httpGet: { path: /ready, port: http }
+          livenessProbe:
+            httpGet: { path: /ping, port: http }
+          securityContext: {{- include "git-board.sealed" . | nindent 12 }}
+          resources: {{- toYaml .Values.login.resources | nindent 12 }}
+        {{- end }}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ .Values.persistence.existingClaim | default (include "git-board.name" .) }}
+        - name: tmp
+          emptyDir: {}
+      {{- with .Values.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity: {{- toYaml . | nindent 8 }}
+      {{- end }}

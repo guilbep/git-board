@@ -1,0 +1,70 @@
+# The board of one repository. docs/guide/deploy.md has the steps.
+
+image:
+  # where you pushed the image of `make image`; required
+  repository: ""
+  tag: "" # required: one you do not use twice
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# The repository whose board this is. It is cloned once, in the volume.
+repository:
+  url: "" # https://github.com/lab-a/maps.git; required
+  # A Secret with the key `token`: what git reads and pushes with, and what the
+  # forge sync uses. Give it this repository alone. "" for a public repository.
+  existingSecret: ""
+
+board:
+  # The login that @me means.
+  me: ""
+  # A Secret with the key `url`, postgres://user:password@host:5432/database:
+  # the board is kept there and not in the clone's git. "" for git.
+  postgresSecret: ""
+  logLevel: info
+
+# git-board has no login of its own: who reaches it reads and writes the board
+# with its token. So nothing but this proxy (oauth2-proxy) is reachable, and
+# without it the chart makes no Service and no route:
+#   kubectl port-forward deploy/<release>-git-board 8080:8080
+login:
+  enabled: false
+  provider: oidc
+  issuerUrl: "" # https://login.example.com/realms/lab
+  # A Secret with the keys client-id, client-secret and cookie-secret.
+  existingSecret: ""
+  # Who comes in: one of these two at least; with both, a person needs both.
+  # "*" as a domain is everyone who has an account at the issuer.
+  emailDomains: []
+  groups: []
+  # More of oauth2-proxy's own options, as --scope=openid email groups
+  extraArgs: []
+  image:
+    repository: quay.io/oauth2-proxy/oauth2-proxy
+    tag: v7.15.6
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits: { memory: 128Mi }
+
+# The domain, with the Gateway API. The Gateway is there already, and ends TLS.
+httpRoute:
+  enabled: false
+  host: "" # board.example.com
+  parentRefs: []
+  #  - name: public
+  #    namespace: gateways
+  #    sectionName: https
+  annotations: {}
+
+# The clone, its board and the settings of whom it writes as.
+persistence:
+  size: 5Gi
+  storageClass: "" # "" for the cluster's default
+  existingClaim: ""
+
+resources:
+  requests: { cpu: 50m, memory: 128Mi }
+  limits: { memory: 1Gi }
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
