@@ -94,8 +94,9 @@ const host = computed(() => name.value.trim().replace(/^https:\/\//, '').split('
 const unknown = computed(() => /[.:]/.test(host.value) && host.value.toLowerCase() !== 'github.com' && !host.value.split('.')[0]!.toLowerCase().includes('gitlab'));
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const countsOf = (o: HomeOrganization) => [plural(o.repositories, 'repository', 'repositories'), `${o.boards} with a board`, o.archived && `${o.archived} archived`].filter(Boolean).join(' · ');
+const since = (at: string) => ago(at).replace(/\d.*/, '$& ago');
 const whenOf = (o: HomeOrganization) => {
-  if (Date.parse(o.refreshed) > 0) return o.problem ? `You see the state of ${ago(o.refreshed)}` : `Refreshed ${ago(o.refreshed)}`;
+  if (Date.parse(o.refreshed) > 0) return o.problem ? `You see the state of ${since(o.refreshed)}` : `Refreshed ${since(o.refreshed)}`;
   return o.repositories ? 'Its boards were never all read' : '';
 };
 const doing = computed(() => {

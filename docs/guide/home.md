@@ -45,6 +45,49 @@ best on the page. Home also finds worktrees. It does not follow links, or
 look inside a repository for others, or in hidden folders and
 `node_modules`.
 
+## Your organizations
+
+Home can also show repositories that you have not cloned: all those of a
+GitHub organization, a GitLab group with its subgroups, or your own account.
+Use "Add an organization" on the page, or:
+
+```bash
+git board home add --folder ~/git github.com/lab-a
+git board home add --folder ~/git --kind gitlab git.example.org/lab-a
+```
+
+It says first what it will do, and asks: "294 repositories: 41 with a board,
+12 archived. This makes 282 folders in ~/git/github.com/lab-a, without code."
+
+- **Each folder is a normal git repository** with its `origin` and its board,
+  and no code. `git board ls` works in it, offline. An archived repository gets no
+  folder until you ask for its code.
+- **A clone of yours stays as it is.** Home finds it by its `origin`, wherever
+  it is under the folder. What is new for its board goes in home's cache, and
+  the row says "2 issues have news that your clone does not have". Opening
+  its board pulls them first.
+- **"Get the code"**, or `git board home get github.com/lab-a/project`, fetches
+  the code in the folder. From then on the folder is yours, and home writes
+  there no more.
+- **Refresh** brings what is new, or `git board home refresh`. The page does it
+  every 15 minutes while you look at it: the box below the organizations
+  turns that off. When a forge does not answer, or asks to wait, you see what was
+  read before, and why. A repository without a board is looked at once a day.
+- **Remove**, or `git board home rm github.com/lab-a`, deletes the folders
+  that home made. One with code, a file, a changed setting or an issue that
+  was not sent stays, and is named.
+
+The login is the one that git board uses for that forge ([forges](forges.md)):
+`gh auth login`, or git's credential helper. The login goes to that host alone, and is
+written in no file. Home only reads on a forge.
+
+A repository whose name can't be a safe folder is listed without one, and
+the row says why. One that was renamed on its forge moves with its folder; for a
+clone of yours, the row shows the `git remote set-url` to run.
+
+So far home reads the boards. The issues of a repository without a board are
+not read yet.
+
 ## Search
 
 The box at the top searches every board under the folder, the last changed
@@ -108,9 +151,13 @@ the repository's `.git/board`. Home alone does neither.
 
 ## What home reads and writes
 
-- It reads this computer's disk. It fetches nothing and asks no forge, so it
-  knows no pull request, and a row can be older than the forge.
-- It changes no repository, and runs no hook or program that one names.
+- It reads this computer's disk. A forge is asked only for the organizations
+  that you added, and only to read. Home knows no pull request, and a row can
+  be older than the forge.
+- It changes no clone of yours, and runs no hook or program that one names. It
+  writes in the folders that it made, while they have no code.
+- The organizations that you added are in `~/.config/git-board/home.toml`,
+  without a login.
 - It keeps what it computed in your user cache folder (`git-board/home`),
   the texts of the issues too, for your account only. You can delete it at
   any time.
@@ -142,4 +189,7 @@ Other users of the computer can't read home, or open a board with it.
 | A PostgreSQL board is not read | Open its repository: home reads boards kept on this computer |
 | "Too slow" or "too large" | Home gives a repository 30 seconds, and 256 MB for one answer of git. Open that repository alone |
 | A merged branch still asks for work | The base renamed a file after the branch was squashed. Delete the branch |
+| "No login for" a host | Log in as the message says, then add or refresh again |
+| "Rate limit: wait until 14:32" | The forge limits your requests. Refresh after that time |
+| "Not in the list of" a host "any more" | It was deleted, or your login can't read it now. What was read stays |
 | A repository is not there | It must be under the folder you gave |

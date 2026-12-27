@@ -31,8 +31,10 @@ what waits for you, what waits for anyone, what is at work, and each
 repository. It runs here until Ctrl-C. Where it runs already for the
 folder, it opens that one. "git board home ls" prints the same.
 
-It reads this computer's disk alone: nothing is fetched, no forge is asked,
-and no file of a repository is changed. A click on an issue opens that
+It reads this computer's disk, and changes no file of a clone of yours. A
+forge is asked only for the organizations that you add ("git board home add",
+or on the page), and only to read; the page does so again every 15 minutes
+while you look at it, with a switch to turn that off. A click on an issue opens that
 repository's own board, which may fetch from origin and writes in its
 .git/board. Ctrl-C stops home and the boards it started. A home that is
 killed leaves them running.
@@ -134,12 +136,13 @@ func newHomeLs() *cobra.Command {
 		Use:   "ls [folder]",
 		Short: "Print what waits, what is at work, and the repositories of a folder",
 		Long: `Walks down from the folder (default: this one) to each repository, and
-prints four lists:
+prints these lists:
 
   what waits for you, then what waits for anyone, the oldest first;
   what else is new for you in the last 14 days, the newest first: what is new
   on an issue that waits for you is in its line above;
   what is at work: each worktree, and each checkout on an issue's branch;
+  the organizations that you added, and when each was refreshed;
   the repositories, with their counts, or why one is not read.
 
 You are who board.me names in each clone. In a clone without one, you are

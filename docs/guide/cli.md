@@ -676,7 +676,7 @@ git board home ls --me ana       # who you are in a clone without a board.me
 git board home ls --json waits --jq '.waits[] | select(.yours) | .address'
 ```
 
-`git board home` shows the same as a page ([Home](home.md)). Four lists:
+`git board home` shows the same as a page ([Home](home.md)). Its lists:
 
 - **what waits for you, then what waits for anyone**, the oldest first. In
   a board without the cycle: the issues assigned to you, and what names you.
@@ -705,6 +705,19 @@ The exit code is 0 when a repository is broken: its line says why.
 ```bash
 git board home search --folder ~/git "is:open repo:lab-a export"
 git board home show --folder ~/git github.com/lab-a/project#12
+```
+
+`home add <host/organization>` adds a GitHub organization, a GitLab group or
+your own account: it says what it will do, and asks (`--yes` does not).
+`home refresh` fetches what is new there, and exits 0 when a forge does not answer: a
+line on stderr says how old the state is. `home get <host/path>` fetches the
+code of one repository and prints its folder. `home rm` takes an organization out:
+
+```
+git board home add --folder ~/git github.com/lab-a
+git board home refresh --folder ~/git
+git board home get --folder ~/git github.com/lab-a/project
+git board home rm --folder ~/git github.com/lab-a
 ```
 
 ## The board as it was
