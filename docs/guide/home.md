@@ -70,7 +70,7 @@ each as a link. `git board home news` prints the same.
 
 Home can also show repositories that you have not cloned: all those of a
 GitHub organization, a GitLab group with its subgroups, or your own account.
-Use "Add an organization" on the page, or:
+Use **Organizations**, "Add an organization", or:
 
 ```bash
 git board home add --folder ~/git github.com/lab-a
@@ -90,6 +90,11 @@ It says first what it will do, and asks: "294 repositories: 41 with a board,
 - **"Get the code"**, or `git board home get github.com/lab-a/project`, fetches
   the code in the folder. From then on the folder is yours, and home writes
   there no more.
+- **"Get all the code"**, or `git board home get github.com/lab-a`, does that
+  for the whole organization. It says first how many repositories that is, and
+  about how much, as the forge counts it (GitLab says a size only to who can
+  report there). The archived ones stay out. Stop it when you like: what came
+  stays, and the next time goes on. It takes one repository at a time.
 - **Refresh** brings what is new, or `git board home refresh`. The page does it
   every 15 minutes while you look at it: the box below the organizations
   turns that off. When a forge does not answer, or asks to wait, you see what was

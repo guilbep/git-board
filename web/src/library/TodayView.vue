@@ -19,6 +19,12 @@
     </div>
     <p v-if="fresh.length > most" class="gb-dim">And {{ fresh.length - most }} more: read these first.</p>
   </section>
+  <section v-if="lists.length" class="lib-part gb-dim">
+    <template v-for="l in lists" :key="l.host">
+      <p v-if="l.problem">The list of {{ l.host }} did not come: {{ l.problem }}.</p>
+      <p v-if="l.others || l.cut"><a :href="safeHref(l.url)" target="_blank" rel="noopener noreferrer">{{ l.cut ? 'More' : `${l.others} more` }} on {{ l.host }}</a>{{ l.cut ? ' than is read here' : ', in repositories of no organization here' }}</p>
+    </template>
+  </section>
   <section v-if="agents.length" class="lib-part">
     <h2 class="gb-h2">At work</h2>
     <TreeLine v-for="t in agents" :key="t.dir" :tree="t" :repo="t.repository" :opening="opening === t.dir" :programs="programs" @open="$emit('tree', t, $event)" />
@@ -37,6 +43,7 @@
 import { computed, ref } from 'vue';
 import type { HomeCheckout, HomeNews, HomePrograms, HomeRepository, HomeRows } from '@/api/home';
 import LineIcon from '@/design/LineIcon.vue';
+import { safeHref } from '@/links';
 import { ago } from '@/work';
 import RepoTile from './RepoTile.vue';
 import TreeLine from './TreeLine.vue';
@@ -51,5 +58,6 @@ const more = ref(most); // of what waits for anyone
 const yours = computed(() => props.data.waits.filter((w) => w.yours));
 const anyone = computed(() => props.data.waits.filter((w) => !w.yours));
 const fresh = computed(() => [...props.data.news, ...(props.data.on_forges ?? [])].filter((n) => !n.waits));
+const lists = computed(() => (props.data.forge_lists ?? []).filter((l) => l.problem || l.others || l.cut));
 const agents = computed(() => props.data.work.filter((t) => t.agent || t.terminal));
 </script>

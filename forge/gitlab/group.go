@@ -46,7 +46,10 @@ type groupProject struct {
 	About    string   `json:"description"`
 	Topics   []string `json:"topics"`
 	Access   string   `json:"issues_access_level"`
-	Fork     *struct {
+	Stats    struct {
+		Size int64 `json:"repository_size"`
+	} `json:"statistics"` // for who can report in it
+	Fork *struct {
 		ID int64 `json:"id"`
 	} `json:"forked_from_project"`
 }
@@ -77,10 +80,11 @@ func (g *Group) list(ctx context.Context, at string, q url.Values) ([]forge.Repo
 	}
 	q.Set("order_by", "id")
 	q.Set("sort", "asc")
+	q.Set("statistics", "true")
 	var out []forge.Repository
 	err := eachUpTo(ctx, g.f, forge.MaxPages, g.f.p.root+at, q, func(p groupProject) (bool, error) {
 		out = append(out, forge.Repository{ID: strconv.FormatInt(p.ID, 10), Path: p.Path, Branch: p.Branch, Pushed: p.Active, Archived: p.Archived, Fork: p.Fork != nil,
-			NoIssues: p.Issues != nil && !*p.Issues || p.Access == "disabled", About: p.About, Topics: p.Topics})
+			NoIssues: p.Issues != nil && !*p.Issues || p.Access == "disabled", About: p.About, Topics: p.Topics, Size: p.Stats.Size})
 		return true, nil
 	})
 	if err != nil {

@@ -213,23 +213,44 @@ func (h *Home) get(ctx context.Context, l *listed, r *listedRepo) (string, error
 	if r.Refused != "" {
 		return "", usage("%s gets no folder: %s", app.PlainLine(r.Path), r.Refused)
 	}
-	if r.Branch == "" || strings.HasPrefix(r.Branch, "-") {
-		return "", usage("%s has no code on its forge yet", l.path(r))
-	}
-	ctx, org, end, err := h.open(ctx, l.Organization)
+	was := l.path(r)
+	ctx, org, end, err := h.again(ctx, l)
 	if err != nil {
 		return "", err
 	}
 	defer end()
-	// the list again: since the last one, another repository can have the name
+	return h.getFrom(ctx, org, l, r, was)
+}
+
+// again reads the list of an organization from its forge: since the last
+// one, another repository can have a name.
+func (h *Home) again(ctx context.Context, l *listed) (context.Context, *app.Organization, func(), error) {
+	ctx, org, end, err := h.open(ctx, l.Organization)
+	if err != nil {
+		return ctx, nil, nil, err
+	}
 	repos, err := org.Repositories(ctx)
 	if err != nil {
-		return "", app.Waited(ctx, err)
+		err = app.Waited(ctx, err)
+	} else {
+		l.merge(repos, time.Now())
+		err = h.moves(l)
 	}
-	was := l.path(r)
-	l.merge(repos, time.Now())
-	if err := h.moves(l); err != nil {
-		return "", err
+	if err != nil {
+		end()
+		return ctx, nil, nil, err
+	}
+	return ctx, org, end, nil
+}
+
+// getFrom gets the code of a repository that was at was, by a list that was
+// read just now.
+func (h *Home) getFrom(ctx context.Context, org *app.Organization, l *listed, r *listedRepo, was string) (string, error) {
+	usage := func(format string, a ...any) error {
+		return &app.Error{Class: app.Usage, Err: fmt.Errorf(format, a...)}
+	}
+	if r.Branch == "" || strings.HasPrefix(r.Branch, "-") {
+		return "", usage("%s has no code on its forge yet", l.path(r))
 	}
 	if r.Gone || !strings.EqualFold(was, l.path(r)) || r.Refused != "" {
 		return "", usage("%s changed on its forge: git board home refresh, then look again", was)

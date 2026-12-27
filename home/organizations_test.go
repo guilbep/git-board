@@ -76,7 +76,7 @@ func (f *lab) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case p == "/api/v3/orgs/lab/repos" || p == "/api/v3/orgs/team/repos" || p == "/api/v4/groups/lab/projects":
 		out := []map[string]any{}
 		for i, x := range repos {
-			m := map[string]any{"id": i + 1, "full_name": x.Path, "path_with_namespace": x.Path, "default_branch": x.Branch, "pushed_at": x.Pushed, "last_activity_at": x.Pushed, "archived": x.Archived, "fork": x.Fork}
+			m := map[string]any{"id": i + 1, "full_name": x.Path, "path_with_namespace": x.Path, "default_branch": x.Branch, "pushed_at": x.Pushed, "last_activity_at": x.Pushed, "archived": x.Archived, "fork": x.Fork, "size": 2048, "statistics": map[string]any{"repository_size": 2 << 20}}
 			if x.Fork {
 				m["forked_from_project"] = map[string]int{"id": 1}
 			}

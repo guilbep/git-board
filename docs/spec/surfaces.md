@@ -45,7 +45,7 @@ In a cell, **missing** is work to do. **None** is a choice, with its reason.
 | Search all of them, and read an issue of one, with a board or without | `GET /api/home/search`, `GET /api/home/issue` | `home search`, `home show` | |
 | Add an organization to a folder, and take it out | `POST /api/home/organizations`, `DELETE /api/home/organizations` | `home add`, `home rm` | |
 | Fetch what is new in the organizations, with the issues of repositories without a board, and stop it | `POST /api/home/refresh`, `DELETE /api/home/refresh` | `home refresh` | |
-| Get the code of a repository of an organization | `POST /api/home/get` | `home get` | |
+| Get the code of a repository of an organization, or of all of them | `POST /api/home/get` | `home get` | |
 | Get the code of any repository | `POST /api/home/clones` | `home clone` | |
 | Remove a clone's code, when all of it is on its origin | `DELETE /api/home/clones` | `home declone` | |
 | Send the branches and tags that are only here | `POST /api/home/sends` | `home send` | |

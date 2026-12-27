@@ -182,17 +182,32 @@ func (s *homeServer) stopWork(context.Context, struct{}) (struct{}, error) {
 }
 
 type homeGetReq struct {
-	Address string `json:"address"` // a repository's, host/path
+	Address string `json:"address"` // a repository's, host/path, or an organization's
+	Go      bool   `json:"go"`      // of an organization: yes to what it says
 }
 
-func (s *homeServer) getCode(ctx context.Context, r homeGetReq) (struct{}, error) {
+type homeGetRes struct {
+	*home.Wanted
+	Says string `json:"says,omitempty"` // what all the code of an organization is
+}
+
+func (s *homeServer) getCode(ctx context.Context, r homeGetReq) (homeGetRes, error) {
 	if err := runsCode(ctx, "code is fetched"); err != nil {
-		return struct{}{}, err
+		return homeGetRes{}, err
+	}
+	if h := s.o.Home; slices.Contains(h.Places(), r.Address) {
+		if !r.Go {
+			w, err := h.Wants(ctx, r.Address)
+			return homeGetRes{&w, w.Says()}, err
+		}
+		return homeGetRes{}, s.work("get", r.Address, func(ctx context.Context, tell func(string, int, int)) (*home.Adding, error) {
+			return nil, h.GetAll(ctx, r.Address, func(done, total int) { tell("repositories got", done, total) })
+		})
 	}
 	if !slices.ContainsFunc(s.o.Home.Now().Repositories, func(x home.Repository) bool { return x.Address != "" && x.Address == r.Address }) {
-		return struct{}{}, on("address", &app.Error{Class: app.NotFound, Err: errors.New("no such repository in the list: read it again")})
+		return homeGetRes{}, on("address", &app.Error{Class: app.NotFound, Err: errors.New("no such repository in the list: read it again")})
 	}
-	return struct{}{}, s.work("get", r.Address, func(ctx context.Context, _ func(string, int, int)) (*home.Adding, error) {
+	return homeGetRes{}, s.work("get", r.Address, func(ctx context.Context, _ func(string, int, int)) (*home.Adding, error) {
 		_, err := s.o.Home.Get(ctx, r.Address)
 		return nil, err
 	})

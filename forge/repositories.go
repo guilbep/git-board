@@ -26,6 +26,7 @@ type Repository struct {
 	About    string   `json:",omitempty"`
 	Topics   []string `json:",omitempty"`
 	Language string   `json:",omitempty"` // the most used; GitHub's alone
+	Size     int64    `json:",omitempty"` // of its git data there, in bytes; 0 when it does not say
 }
 
 // Cursor is a place in what changed, the oldest change first: what changed

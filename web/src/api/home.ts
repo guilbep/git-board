@@ -183,6 +183,12 @@ export const removeOrganization = (place: string, go = false) => send<HomeRemovi
 export const refreshHome = (place = '') => send<object>('POST', '/api/home/refresh', { body: { place }, background: true, headers: headers() });
 export const stopHome = () => send<object>('DELETE', '/api/home/refresh', { background: true, headers: headers() });
 export const getCode = (address: string) => send<object>('POST', '/api/home/get', { body: { address }, background: true, headers: headers() });
+// all the code of an organization: what it is, then yes to that
+export interface HomeWanted {
+  says: string;
+  repositories: number;
+}
+export const getAllCode = (address: string, go = false) => send<HomeWanted>('POST', '/api/home/get', { body: { address, go }, background: true, headers: headers() });
 
 // what changes the code on this computer: a look says what it does, go does it
 export const cloneRepository = (address: string) => send<object>('POST', '/api/home/clones', { body: { address }, background: true, headers: headers() });
