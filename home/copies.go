@@ -1,6 +1,7 @@
 package home
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -286,6 +287,12 @@ func (h *Home) get(ctx context.Context, l *listed, r *listedRepo) (string, error
 // asPerson runs a git that a person asked for, with their environment. The
 // login goes in that alone, to its host alone.
 func (h *Home) asPerson(ctx context.Context, dir string, login [][2]string, args ...string) error {
+	_, err := h.asPersonSays(ctx, dir, login, args...)
+	return err
+}
+
+// asPersonSays is asPerson, with what git answers.
+func (h *Home) asPersonSays(ctx context.Context, dir string, login [][2]string, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = dir
 	n := 0
@@ -303,12 +310,14 @@ func (h *Home) asPerson(ctx context.Context, dir string, login [][2]string, args
 	cmd.Env = append(cmd.Env, "GIT_TERMINAL_PROMPT=0", "LC_ALL=C")
 	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
 	cmd.WaitDelay = 5 * time.Second
-	out, err := cmd.CombinedOutput()
-	if err != nil {
+	var out, said bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &said
+	if err := cmd.Run(); err != nil {
 		if ctx.Err() != nil {
-			return ctx.Err()
+			return nil, ctx.Err()
 		}
-		return fmt.Errorf("git %s: %s", args[0], app.PlainLine(app.NoCredentials(string(out))))
+		what := args[slices.IndexFunc(args, func(a string) bool { return !strings.HasPrefix(a, "-") && !strings.Contains(a, "=") })]
+		return nil, fmt.Errorf("git %s: %s", what, app.PlainLine(app.NoCredentials(said.String()+out.String())))
 	}
-	return nil
+	return out.Bytes(), nil
 }

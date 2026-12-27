@@ -20,7 +20,7 @@ import (
 
 // homeJob is the work going on, or the last one's end.
 type homeJob struct {
-	Kind    string       `json:"kind"`  // look, add, refresh, get
+	Kind    string       `json:"kind"`  // look, add, refresh, get, clone
 	Place   string       `json:"place"` // an organization, or a repository's address; "" for all
 	Running bool         `json:"running"`
 	Doing   string       `json:"doing,omitempty"` // of Done and Total
@@ -35,7 +35,7 @@ type homeJob struct {
 
 // busyHome says what a person waits for, and how to stop it. s.mu is held.
 func (s *homeServer) busyHome() error {
-	what := map[string]string{"look": "looks at", "add": "adds", "refresh": "refreshes", "get": "gets the code of"}[s.job.Kind]
+	what := map[string]string{"look": "looks at", "add": "adds", "refresh": "refreshes", "get": "gets the code of", "clone": "gets the code of"}[s.job.Kind]
 	far := ""
 	if s.job.Total > 0 {
 		far = fmt.Sprintf(", %d of %d", s.job.Done, s.job.Total)

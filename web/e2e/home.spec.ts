@@ -30,7 +30,7 @@ test('the library finds a repository by what it is, in an address, by keyboard, 
   // what is made up: a map with its own picture, and a list too long to show whole
   const picture = 'data:image/svg+xml;base64,' + Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>').toString('base64');
   await page.route('**/api/home/icon?*', (r) => r.fulfill({ json: { icon: picture } }));
-  await page.route('**/api/home', async (r) => {
+  await page.route(/\/api\/home(\?again=true)?$/, async (r) => {
     const json = await (await r.fetch()).json();
     const repo = (path: string, about: object) => ({ path, state: 'no-board', open: 0, yours: 0, anyone: 0, level: 'code', about: { languages: [], stack: [], ...about } });
     json.repositories.push(repo('a/heat', { kind: 'map', languages: ['Python'], stack: ['MapLibre', 'Docker Compose'], text: 'Heat on a map.', icon: true }), repo('a/book', { kind: 'form', languages: ['Python'], stack: ['Docker Compose'] }),
@@ -75,6 +75,31 @@ test('the library finds a repository by what it is, in an address, by keyboard, 
   await page.keyboard.press('t');
   await expect(page.getByText('heat opens in kitty')).toBeVisible();
   expect(started).toEqual([{ repository: 'a/heat', dir: '', with: 'editor' }, { repository: 'a/heat', dir: '', with: 'terminal' }]);
+  // code goes only when all of it is somewhere else: what is not is named,
+  // and there is no button to remove it anyway
+  const look = { repository: 'a/heat', dir: '/x/a/heat', blocks: [{ where: 'main', why: '2 commits are not on origin' }], ignored: ['.env'], stays: false };
+  const removed: string[] = [];
+  await page.route('**/api/home/clones?*', (r) => (removed.push(new URL(r.request().url()).search), r.fulfill({ json: look })));
+  await page.getByRole('button', { name: 'Remove the code' }).press('Enter');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('listitem')).toHaveText('main 2 commits are not on origin');
+  await expect(dialog.getByRole('button')).toHaveText(['Close', 'Look again']);
+  look.blocks = [];
+  await dialog.getByRole('button', { name: 'Look again' }).press('Enter');
+  await expect(dialog.getByRole('listitem')).toHaveText('.env');
+  await dialog.getByRole('button', { name: 'Remove the code' }).press('Enter');
+  await expect(page.getByText('The code of heat is removed')).toBeVisible();
+  expect(removed).toEqual(['?repository=a%2Fheat', '?repository=a%2Fheat', '?repository=a%2Fheat&go=true']);
+  // a worktree's command is read before it runs
+  const made: object[] = [];
+  await page.route('**/api/home/worktrees', (r) => (made.push(r.request().postDataJSON()), r.fulfill({ json: { command: ['wtx', 'go', '28-read'], terminal: true } })));
+  await page.getByRole('button', { name: 'New worktree' }).press('Enter');
+  await dialog.getByRole('textbox', { name: 'Branch' }).fill('28-read');
+  await page.keyboard.press('Enter');
+  await expect(dialog).toContainText('wtx go 28-read');
+  await dialog.getByRole('button', { name: 'Make it' }).press('Enter');
+  await expect(page.getByText('wtx runs in your terminal')).toBeVisible();
+  expect(made).toEqual([false, true].map((go) => ({ repository: 'a/heat', branch: '28-read', go })));
   // a theme lasts
   await page.getByRole('radio', { name: 'Embers' }).check();
   await page.reload();

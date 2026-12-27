@@ -111,7 +111,8 @@ ls, is written ./ls.`,
 	cmd.Flags().StringVar(&logs.me, "me", "", homeMe)
 	logs.add(cmd)
 	cmd.AddCommand(newHomeLs(), newHomeRepos(), newHomeOpen(), newHomePrograms(), newHomeNews(), newHomeRead(), newHomeSearch(), newHomeShow(),
-		newHomeAdd(), newHomeRm(), newHomeRefresh(), newHomeGet())
+		newHomeAdd(), newHomeRm(), newHomeRefresh(), newHomeGet(),
+		newHomeClone(), newHomeDeclone(), newHomeWorktree(), newHomeTidy())
 	return cmd
 }
 
@@ -439,32 +440,20 @@ git board home programs says which programs, and changes them.`,
 			if err != nil {
 				return err
 			}
-			var found []string
-			for _, x := range r.Repositories {
-				if x.Path == args[0] {
-					found = []string{x.Path}
-					break
-				}
-				if strings.HasSuffix(x.Path, "/"+args[0]) {
-					found = append(found, x.Path)
-				}
-			}
-			if len(found) != 1 {
-				if len(found) == 0 {
-					return usageError{fmt.Errorf("%s: no repository of this name in %s", args[0], r.Folder)}
-				}
-				return usageError{fmt.Errorf("%s: more than one: %s", args[0], strings.Join(found, ", "))}
+			path, err := repositoryNamed(r, args[0])
+			if err != nil {
+				return err
 			}
 			dir := ""
 			if branch != "" {
-				repo, _ := h.Repo(found[0])
+				repo, _ := h.Repo(path)
 				i := slices.IndexFunc(repo.Worktrees, func(w home.Worktree) bool { return w.Branch == branch })
 				if i < 0 {
-					return usageError{fmt.Errorf("%s has no worktree on the branch %s", found[0], branch)}
+					return usageError{fmt.Errorf("%s has no worktree on the branch %s", path, branch)}
 				}
 				dir = repo.Worktrees[i].Dir
 			}
-			return h.OpenWith(cmd.Context(), found[0], dir, with)
+			return h.OpenWith(cmd.Context(), path, dir, with)
 		},
 	}
 	open = homeFolder(cmd)

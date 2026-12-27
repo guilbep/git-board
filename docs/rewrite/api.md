@@ -1033,6 +1033,11 @@ request that a proxy forwards.
 | `POST /api/home/refresh` | `{place}`: an organization, `""` for all | `{}`: a job |
 | `DELETE /api/home/refresh` | | `{}`: the job is stopped, or forgotten when it has ended |
 | `POST /api/home/get` | `{address}`: a repository's in the list | `{}`: a job |
+| `POST /api/home/clones` | `{address}`: `host/path`, a clone's address or a page's | `{}`: a job, `clone`. The person's own git clones it in `host/path` of the folder |
+| `DELETE /api/home/clones` | `repository`: a `path` of the list, `go=1`: do it | `{repository, dir, blocks: [{where, why}], ignored, stays}`. With `blocks`, what is on this computer only or in use, nothing is removed, `go` or not. `ignored` are the files in no commit, which go too; `stays`: its organization lists it |
+| `POST /api/home/worktrees` | `{repository, branch, go}` | `{dir, command, terminal}`: what runs, and with `go` it does. `terminal`: the repository's own tool, in the person's terminal; `dir` is empty then |
+| `GET /api/home/tidy` | | `{worktrees: [{repository, dir, branch, ignored}]}`: those whose last commit is on origin's main branch, with nothing uncommitted and no tmux pane in them |
+| `POST /api/home/tidy` | `{dirs}`: of that list | the same, of those removed. Each is looked at again first |
 | `POST /api/home/code` | the secret of the server file, and no session | `{folder, code}`: a code for the address `/home/#/code=<code>`, which works once, for 2 minutes |
 | `POST /api/home/enter` | `{code}` | `{key}`, and a cookie: together a session, in place of the one before |
 

@@ -19,7 +19,7 @@ person's login, and makes folders with names that other people chose.
 
 ## Decision
 
-### 1. Home never changes a clone that a person made
+### 1. Home never changes a clone that a person made, unless they ask it for that one
 
 It changes no file of the clone, and nothing in its `.git`. It runs no hook
 and no program that the clone's config names. Home closes this for its whole
@@ -34,6 +34,23 @@ A person can open a checkout from home with a program of their own: an editor,
 a terminal, a file manager. Home starts only programs that it has in a list
 (`home/programs.go`), on a checkout that it found. A page names one, and never
 sends a command. What the program does then is the person's.
+
+The person can also ask home to change what code is here: get a repository,
+make a worktree, remove a worktree or a clone's code. Each is one act on one
+thing that they named, and the page says before what it does.
+
+- Home removes a clone only when all of it is somewhere else too. It asks origin
+  for its refs, now, and fetches the commits that it lacks to compare, without
+  moving a ref. A commit, a tag, a stash, a file that is not committed, a change
+  of the board that was not sent, a worktree or an open board stops it. So does
+  an origin that does not answer. There is no way to say "remove it anyway".
+- The files that git ignores are in no commit. The page lists them before.
+- The folder is renamed first and looked at again under that name. What came
+  since the first look brings it back.
+- A worktree is removed with git's own command, never with `--force`. Its branch
+  stays.
+- A repository's own tool, such as wtx, runs in the person's terminal, with its
+  command shown before.
 
 ### 2. It works from the disk, and asks a forge only to read
 

@@ -9,7 +9,11 @@
 
       <header class="lib-top">
         <h1 ref="head" class="gb-h1" tabindex="-1">{{ headline }}</h1>
-        <a v-if="view === 'library' && data" class="gb-btn" data-tone="main" href="/home/old/"><LineIcon name="plus" />Add an organization</a>
+        <div v-if="view === 'library' && data" class="lib-adds">
+          <a class="gb-btn" href="/home/old/">Add an organization</a>
+          <button type="button" class="gb-btn" data-tone="main" :disabled="data.job?.running" @click="asks = 'clone'"><LineIcon name="plus" />Get a repository</button>
+        </div>
+        <button v-else-if="view === 'worktrees' && data?.work.length" type="button" class="gb-btn" @click="asks = 'tidy'">Tidy up</button>
       </header>
 
       <template v-if="data && view === 'library'">
@@ -51,8 +55,12 @@
       </div>
     </main>
     <RepoPanel v-if="data && chosen && view === 'library'" ref="panel" :repo="chosen" :name="nameOf(chosen)" :place="placeOf(chosen)" :trees="treesOf(chosen)" :ways="waysFor(chosen)" :last="last" :programs="programs" :gets="gets(chosen)" :busy="!!data.job?.running" :opening="opening"
-      @back="back" @open="go(chosen, $event)" @own="own(chosen)" @settings="choosing = true" @get="get(chosen)" @tag="toggle($event, true)" @tree="openTree" />
+      @back="back" @open="go(chosen, $event)" @own="own(chosen)" @settings="choosing = true" @get="get(chosen)" @branch="asks = 'worktree'" @remove="asks = 'remove'" @tag="toggle($event, true)" @tree="openTree" />
     <ProgramsDialog v-if="choosing && programs" :programs="programs" @close="choosing = false" @chosen="programs = $event" />
+    <CloneDialog v-if="asks === 'clone' && data" :folder="data.folder" @close="asks = ''" @done="changed()" />
+    <RemoveDialog v-if="asks === 'remove' && chosen" :repo="chosen" :name="nameOf(chosen)" @close="asks = ''" @done="changed($event)" />
+    <WorktreeDialog v-if="asks === 'worktree' && chosen" :repo="chosen" :name="nameOf(chosen)" @close="asks = ''" @done="changed($event)" />
+    <TidyDialog v-if="asks === 'tidy'" @close="asks = ''" @done="changed($event)" />
     <div class="lib-toast" role="status"><span v-if="toast" class="gb-toast">{{ toast }}</span></div>
   </div>
 </template>
@@ -63,13 +71,17 @@ import { enter, getCode, getHome, getPrograms, markRead, openBoard, startWith, t
 import { ApiError } from '@/api/http';
 import type { IconName } from '@/design/icons';
 import LineIcon from '@/design/LineIcon.vue';
+import CloneDialog from './CloneDialog.vue';
 import LevelBar from './LevelBar.vue';
 import LibraryRail from './LibraryRail.vue';
 import ProgramsDialog from './ProgramsDialog.vue';
+import RemoveDialog from './RemoveDialog.vue';
 import RepoPanel from './RepoPanel.vue';
 import RepoTile from './RepoTile.vue';
+import TidyDialog from './TidyDialog.vue';
 import TodayView from './TodayView.vue';
 import TreeLine from './TreeLine.vue';
+import WorktreeDialog from './WorktreeDialog.vue';
 import { choices, fromQuery, kinds, matches, sorted, tagsOf, toQuery, type Filter, type Kind } from './find';
 import { issueHref } from './links';
 import { lastOf, used, waysOf, type Way } from './opening';
@@ -81,6 +93,7 @@ const out = ref(false); // home does not answer this browser
 const opening = ref(''); // the row pressed, until its board is there
 const programs = ref<HomePrograms | null>(null);
 const choosing = ref(false); // the programs
+const asks = ref<'' | 'clone' | 'remove' | 'worktree' | 'tidy'>(''); // the dialog that is open
 const toast = ref('');
 const picked = ref(''); // the path of the repository in the side panel
 const detail = ref(false); // on a narrow page the panel takes the list's place
@@ -145,7 +158,7 @@ const lineOf = (r: HomeRepository) => {
 const opens = (r: HomeRepository) => !['broken', 'reading', 'listed'].includes(r.state);
 // home made its folder, or none: an archived one gets it with the code
 const gets = (r: HomeRepository) => !!r.address && (!!r.made || (r.state === 'listed' && !!r.archived && !r.reason));
-const jobSaid = (j: HomeJob) => (j.error ? `${j.place || 'The refresh'}: ${j.error}` : `${j.kind === 'get' ? `Getting the code of ${j.place}` : `At work on ${j.place || 'your organizations'}`}${j.total ? `, ${j.done} of ${j.total}` : ''}`);
+const jobSaid = (j: HomeJob) => (j.error ? `${j.place || 'The refresh'}: ${j.error}` : `${j.kind === 'get' || j.kind === 'clone' ? `Getting the code of ${j.place}` : `At work on ${j.place || 'your organizations'}`}${j.total ? `, ${j.done} of ${j.total}` : ''}`);
 
 function toggle(tag: string, only = false) {
   if (only) clear();
@@ -254,6 +267,11 @@ function say(text: string) {
   clearTimeout(told);
   told = window.setTimeout(() => (toast.value = ''), 3000);
 }
+// after a dialog's act: the rows are read again
+function changed(text = '') {
+  if (text) say(text);
+  void load(true);
+}
 async function get(r: HomeRepository) {
   try {
     await getCode(r.address!);
@@ -284,7 +302,7 @@ const onSeen = () => !document.hidden && void load();
 const onShow = () => (opening.value = ''); // back from a board
 const onKey = (e: KeyboardEvent) => {
   const typing = (e.target instanceof HTMLInputElement && e.target.type !== 'radio') || e.target instanceof HTMLSelectElement;
-  if (choosing.value) return;
+  if (choosing.value || asks.value) return;
   if (!typing && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !e.repeat && view.value === 'library' && chosen.value) {
     const way = waysFor(chosen.value).find((w) => w.key === e.key);
     if (way) return e.preventDefault(), void go(chosen.value, way.way);

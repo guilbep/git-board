@@ -736,6 +736,23 @@ git board home get --folder ~/git github.com/lab-a/project
 git board home rm --folder ~/git github.com/lab-a
 ```
 
+`home clone <address>` gets any repository, with your own git, in
+`<folder>/<host>/<organization>/<name>`. `home worktree <repository> <branch>`
+makes a worktree with the tool that the repository uses: wtx, Worktrunk, or
+git. `home tidy` lists the worktrees whose work is on origin's main branch, and
+removes them when you say yes.
+
+`home declone <repository>` removes a clone's code. It first asks origin what
+it has. When a file, a commit, a tag, a stash or a change of the board is on
+this computer only, it says which, and removes nothing. No option changes that.
+
+```
+git board home clone --folder ~/git github.com/lab-a/maps
+git board home worktree --folder ~/git maps 28-read-files
+git board home tidy --folder ~/git
+git board home declone --folder ~/git maps
+```
+
 ## The board as it was
 
 ```bash

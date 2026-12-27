@@ -98,7 +98,7 @@ export interface HomeOrganization {
 
 // what asks a forge: one at a time, beside the requests
 export interface HomeJob {
-  kind: 'look' | 'add' | 'refresh' | 'get';
+  kind: 'look' | 'add' | 'refresh' | 'get' | 'clone';
   place: string;
   running: boolean;
   doing?: string;
@@ -182,6 +182,31 @@ export const removeOrganization = (place: string, go = false) => send<HomeRemovi
 export const refreshHome = (place = '') => send<object>('POST', '/api/home/refresh', { body: { place }, background: true, headers: headers() });
 export const stopHome = () => send<object>('DELETE', '/api/home/refresh', { background: true, headers: headers() });
 export const getCode = (address: string) => send<object>('POST', '/api/home/get', { body: { address }, background: true, headers: headers() });
+
+// what changes the code on this computer: a look says what it does, go does it
+export const cloneRepository = (address: string) => send<object>('POST', '/api/home/clones', { body: { address }, background: true, headers: headers() });
+export interface HomeDeclone {
+  repository: string;
+  dir: string;
+  blocks: { where: string; why: string }[]; // what is here alone, or in use: it is not removed
+  ignored: string[]; // files in no commit, which go too
+  stays: boolean; // its organization lists it: its issues stay
+}
+export const removeCode = (repository: string, go = false) => send<HomeDeclone>('DELETE', '/api/home/clones', { query: { repository, go: go || undefined }, background: true, headers: headers() });
+export interface HomeTree {
+  dir?: string;
+  command: string[];
+  terminal: boolean; // its tool runs in the person's terminal
+}
+export const newWorktree = (repository: string, branch: string, go = false) => send<HomeTree>('POST', '/api/home/worktrees', { body: { repository, branch, go }, background: true, headers: headers() });
+export interface HomeDone {
+  repository: string;
+  dir: string;
+  branch: string;
+  ignored: string[];
+}
+export const doneWorktrees = () => get<{ worktrees: HomeDone[] }>('/api/home/tidy', { background: true, headers: headers() });
+export const removeWorktrees = (dirs: string[]) => send<{ worktrees: HomeDone[] }>('POST', '/api/home/tidy', { body: { dirs }, background: true, headers: headers() });
 
 export interface HomeHit {
   repository: string;

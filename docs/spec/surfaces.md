@@ -46,6 +46,10 @@ In a cell, **missing** is work to do. **None** is a choice, with its reason.
 | Add an organization to a folder, and take it out | `POST /api/home/organizations`, `DELETE /api/home/organizations` | `home add`, `home rm` | |
 | Fetch what is new in the organizations, with the issues of repositories without a board, and stop it | `POST /api/home/refresh`, `DELETE /api/home/refresh` | `home refresh` | |
 | Get the code of a repository of an organization | `POST /api/home/get` | `home get` | |
+| Get the code of any repository | `POST /api/home/clones` | `home clone` | |
+| Remove a clone's code, when all of it is on its origin | `DELETE /api/home/clones` | `home declone` | |
+| Make a worktree for a branch | `POST /api/home/worktrees` | `home worktree` | |
+| Remove the worktrees that are done | `GET /api/home/tidy`, `POST /api/home/tidy` | `home tidy` | |
 | What the inbox tells, and mark one issue read | `PUT /api/inbox/settings` | missing | |
 | Write the issues as files | `GET /api/export/markdown` | `export` | |
 | Read issues from files | missing | `import` | |

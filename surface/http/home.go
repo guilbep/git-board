@@ -160,6 +160,11 @@ func (s *homeServer) handler() http.Handler {
 	Route(api, "POST /api/home/refresh", s.refresh)
 	Route(api, "DELETE /api/home/refresh", s.stopWork)
 	Route(api, "POST /api/home/get", s.getCode)
+	Route(api, "POST /api/home/clones", s.clone)
+	Route(api, "DELETE /api/home/clones", s.declone)
+	Route(api, "POST /api/home/worktrees", s.newTree)
+	Route(api, "GET /api/home/tidy", s.tidy)
+	Route(api, "POST /api/home/tidy", s.tidyUp)
 	api.HandleFunc("POST /api/home/code", s.code)
 	api.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, s.o.Log, &coded{code: "not-found", status: http.StatusNotFound, err: errNoRoute(r)})
