@@ -268,9 +268,10 @@ func refIsTheirs(ref string) string {
 	return "it has " + app.PlainLine(ref)
 }
 
-// plain says why the folder at, which home made for r, is the person's now; "" while it is home's. It knows what home
-// makes, and git and git-board for it: all else is the person's. The error
-// is fs.ErrNotExist when the folder is gone.
+// plain says why the folder at, which home made for r, is the person's now;
+// "" while it is home's. It knows what home makes, and git and git-board
+// for it: all else is the person's. The error is fs.ErrNotExist when the
+// folder is gone.
 func plain(root *os.Root, at string, r *listedRepo) (string, error) {
 	st, err := root.Lstat(at)
 	if err != nil {

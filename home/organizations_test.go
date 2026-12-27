@@ -667,6 +667,9 @@ both | read, 3 open | 1 issue has news that your clone does not have; it is call
 	b.Close()
 	f.send(app1, "lab/atlas")
 	refresh("2 boards, 1 moved, 0 failed,")
+	if me := strings.TrimSpace(gitOut(t, made, "", "config", "--local", "board.me")); me != "me" {
+		t.Errorf("who you are after get: %q", me)
+	}
 	if got := f.rowsOf(h); !strings.Contains(got, "HOST/lab/atlas | read, 3 open |") {
 		t.Errorf("both joined: %s", got)
 	}
@@ -683,6 +686,7 @@ both | read, 3 open | 1 issue has news that your clone does not have; it is call
 		t.Error("got the code of a forge that fails")
 	}
 	f.answer(nil)
+	git(t, made, "config", "board.me", "me") // who they said they are stays
 	dir, err := h.Get(ctx, f.host+"/lab/atlas")
 	if err != nil || dir != made {
 		t.Fatalf("get: %s, %v", dir, err)
