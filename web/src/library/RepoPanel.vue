@@ -16,17 +16,18 @@
     <p v-if="repo.reason" :class="repo.state === 'broken' ? 'gb-note' : 'gb-dim'" :data-needs="repo.state === 'broken' || undefined">{{ sentence(repo.reason) }}</p>
     <div class="lib-acts">
       <OpenButton v-if="ways.length" :ways="ways" :label="last ? `Open ${last.branch || last.dir} of ${name}` : `Open ${name}`" main settings :busy="opening === repo.path" @open="$emit('open', $event)" @settings="$emit('settings')" />
-      <p v-if="last && ways[0]?.way === 'editor'" class="gb-dim">Opens <span class="gb-mono">{{ last.branch || last.dir }}</span>, the worktree you used last. <button type="button" class="lib-link" @click="$emit('own')">Use the main one</button></p>
+      <p v-if="last && ways[0]?.way === 'editor'" class="gb-dim">Opens <span class="gb-mono">{{ last.branch || last.dir }}</span>, the worktree you used last. </p>
+      <button v-if="last" type="button" class="gb-btn" data-size="small" @click="$emit('own')">Use the main worktree</button>
       <button v-if="here" type="button" class="gb-btn" @click="$emit('branch')"><LineIcon name="branch" />New worktree</button>
-      <button v-if="here" type="button" class="gb-btn" @click="$emit('run')"><LineIcon name="terminal" />Run</button>
+      <button v-if="here" type="button" class="gb-btn" @click="$emit('run')"><LineIcon name="play" />Run</button>
+      <button v-if="repo.address || repo.origin" type="button" class="gb-btn" @click="$emit('fork')"><LineIcon name="fork" />Fork to your account</button>
       <button v-if="gets" type="button" class="gb-btn" :data-tone="ways.some((w) => w.way !== 'forge') ? undefined : 'main'" :disabled="busy" @click="$emit('get')"><LineIcon name="down" />Get code</button>
     </div>
     <section>
       <h3>On this computer</h3>
       <LevelBar :level="repo.level" />
       <p v-if="repo.level === 'code'" class="gb-mono gb-dim">{{ place }}</p>
-      <button v-if="here && repo.path !== '.'" type="button" class="lib-link" @click="$emit('remove')">Remove the code</button>
-      <button v-if="repo.address || repo.origin" type="button" class="lib-link" @click="$emit('fork')">Fork to your account</button>
+      <button v-if="here && repo.path !== '.'" type="button" class="gb-btn" data-size="small" @click="$emit('remove')"><LineIcon name="x" :size="16" />Remove the code</button>
       <p v-if="repo.level !== 'code'" class="gb-dim">{{ repo.level === 'issues' ? 'Its issues, to read offline. Not its code.' : 'Its name alone.' }}</p>
     </section>
     <section>

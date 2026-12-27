@@ -11,7 +11,6 @@ body { margin: 0; }
 .lib h1:focus, .lib h2:focus { outline: none; }
 .lib-chips, .lib-tags, .lib-acts { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .lib-count { display: flex; justify-content: space-between; gap: 12px; padding: 0 14px; }
-.lib .lib-link { min-height: 24px; text-decoration: underline; white-space: nowrap; }
 .lib-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
 .lib-list [data-needs] + [data-needs] { margin-top: 8px; }
 .lib .gb-row > .gb-level:last-child { margin-inline-end: 114px; } /* in line with the rows that have a button */

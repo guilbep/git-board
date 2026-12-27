@@ -24,8 +24,8 @@
         </div>
         <div class="lib-count gb-dim">
           <span role="status">{{ counted }}</span>
-          <button v-if="filtered" type="button" class="lib-link" @click="clear">Clear the filter</button>
-          <button v-else type="button" class="lib-link" :disabled="data.reading" @click="load(true)">Read again</button>
+          <button v-if="filtered" type="button" class="gb-btn" data-size="small" @click="clear">Clear the filter</button>
+          <button v-else type="button" class="gb-btn" data-size="small" :disabled="data.reading" @click="load(true)">Read again</button>
         </div>
         <div v-if="found.length" class="lib-list">
           <div v-for="r in found.slice(0, most)" :key="r.path" class="gb-row" :aria-current="chosen?.path === r.path || undefined">
