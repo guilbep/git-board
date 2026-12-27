@@ -698,8 +698,8 @@ The exit code is 0 when a repository is broken: its line says why.
 
 `home news` prints all that is new for you, alone, and `home read <address>` or
 `home read --all` marks it as read, for each board's inbox too.
-`home search "<filter>"` finds issues in all of them, and `home show
-<address>` prints one, both with `--folder <the folder>`, default here
+`home search "<filter>"` finds issues in all of them, and
+`home show <address>` prints one, both with `--folder <the folder>`, default here
 ([Home](home.md)):
 
 ```bash
