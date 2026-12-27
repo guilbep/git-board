@@ -53,10 +53,11 @@ npm run dev       # Vite's dev server, http://localhost:9000
 ```
 
 The dev server needs `git board serve` running separately on `:8080`
-(`go run ./cmd/git-board serve` from the repo root, on a
+(`GIT_BOARD_DEV=1 go run ./cmd/git-board serve` from the repo root, on a
 throwaway board): `src/api/http.ts` points there when `import.meta.env.DEV`
-is true; the server takes the dev server's origin (ADR 0013).
-For home, run `git-board home --no-open --addr localhost:8080 <folder>`, and
+is true. The server takes the dev server's origin with `GIT_BOARD_DEV=1` only
+(ADR 0013): without it, any program on port 9000 could write the board.
+For home, run `GIT_BOARD_DEV=1 git-board home --no-open --addr localhost:8080 <folder>`, and
 open the address it prints with `:9000` in place of `:8080`.
 
 ## Production build
