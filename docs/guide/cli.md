@@ -700,6 +700,15 @@ The exit code is 0 when a repository is broken: its line says why.
 `home read --all` marks it as read, for each board's inbox too. Both also have what
 is new in GitHub's notifications and GitLab's to-dos: a pull request is named by its
 address, as `github.com/lab-a/project#7`.
+`home repos [word]...` finds a repository by what it is: each word is in its
+name, its languages, what it is built with or its own words for itself. `--kind
+map` is a guess, from its files. It says how much of each is here: its code, its
+issues or its name.
+
+```sh
+git board home repos --folder ~/git python compose
+```
+
 `home search "<filter>"` finds issues in all of them, and
 `home show <address>` prints one, both with `--folder <the folder>`, default here
 ([Home](home.md)):

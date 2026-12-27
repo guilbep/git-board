@@ -70,6 +70,18 @@ export interface HomeRepository {
   fork?: boolean;
   issues?: boolean; // it has no board: the counts are of the issues read on its forge
   later?: string; // what of those is not read, and why
+  level: 'code' | 'issues' | 'listed'; // how much of it is on this computer
+  changed?: string;
+  about?: HomeAbout; // not read yet
+}
+
+// what a repository is, from its files or its forge's topics: the kind is a guess
+export interface HomeAbout {
+  kind?: string;
+  text?: string;
+  languages: string[];
+  stack: string[];
+  icon?: boolean; // getIcon has it
 }
 
 export interface HomeOrganization {
@@ -130,6 +142,10 @@ export async function enter(): Promise<boolean> {
 }
 
 export const getHome = (again = false) => get<HomeRows>('/api/home', { query: { again: again || undefined }, background: true, headers: headers() });
+
+// a repository's own picture, as a data: address: it is shown by an <img>,
+// where nothing in it runs
+export const getIcon = (repository: string) => get<{ icon: string }>('/api/home/icon', { query: { repository }, background: true, headers: headers() });
 
 // opening may take some seconds: no act of this page waits for it
 export const openBoard = (repository: string, issue = '') => send<{ url: string }>('POST', '/api/home/open', { body: { repository, issue }, background: true, headers: headers() });

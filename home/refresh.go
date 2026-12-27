@@ -628,6 +628,7 @@ func (h *Home) withOrganizations(out *Rows, repos []Repo) {
 				}
 				return ""
 			}()
+			about, changed := saidBy(r)
 			clones := l.clones(r, here)
 			for _, c := range clones {
 				x := at[c.Path]
@@ -635,6 +636,7 @@ func (h *Home) withOrganizations(out *Rows, repos []Repo) {
 					continue
 				}
 				x.Address, x.Archived, x.Fork, x.Made = l.path(r), r.Archived, r.Fork, c.made
+				x.About, x.Changed = about, changed
 				why := why
 				switch moved := !c.only && !strings.EqualFold(c.Origin, l.path(r)); {
 				case c.taken && r.Gone:
@@ -653,7 +655,7 @@ func (h *Home) withOrganizations(out *Rows, repos []Repo) {
 				}
 			}
 			if len(clones) == 0 {
-				x := Repository{Path: l.path(r), State: Listed, Reason: why, Address: l.path(r), Archived: r.Archived, Fork: r.Fork}
+				x := Repository{Path: l.path(r), State: Listed, Reason: why, Address: l.path(r), Archived: r.Archived, Fork: r.Fork, About: about, Changed: changed}
 				if r.Refused != "" { // its name is no path
 					x.Path, x.Address = o.at().Host+"/"+app.PlainLine(r.Path), ""
 				}

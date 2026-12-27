@@ -1020,6 +1020,7 @@ request that a proxy forwards.
 | Route | Takes | Answers |
 |---|---|---|
 | `GET /api/home` | `again=1`: read now, however recent the rows | `{folder, waits, news, work, repositories, organizations, on_forges, forge_lists, left, cut, reading, job}`, the rows as `home ls --json`. `on_forges` are rows as `news`, of the forges' own lists, each with its `url`; `forge_lists` says for each host `{host, url, read, problem, others, cut}`. `news` is all that is new; a row that also waits for you has `waits: true`, and is the `new` of its row in `waits`: show it there. A repository without a board whose issues were read on its forge has `issues: true` and counts, and `later` says what of them is not read, as in `organizations` |
+| `GET /api/home/icon` | `repository`: a `path` of the list | `{icon}`: its own picture as a `data:` address, `""` for none. `about.icon` of its row says that it has one |
 | `POST /api/home/open` | `{repository, issue}`: a `path` of the list, and an issue's whole id or `""` | `{url}`: the board that runs for it, else one started here |
 | `POST /api/home/read` | `{issues: [{repository, id, events}]}`: the ids of the events that the page showed, a row's `events` or the issue's own. A row of `on_forges` is given back in the same way. What came since stays new; without `events`, 400 | `{}`. Kept in the user's settings folder (`app/seen.go`), which each board's inbox reads too |
 | `GET /api/home/search` | `filter` (ls's grammar, and `repo:<folder>`), `offset`, `limit` (50, at most 200) | `{issues, total, missing, no_board, left, comments}`: the last changed first; `missing` are the repositories not searched, or not all of them, each with its `reason`; `comments` counts the issues whose comments are not read yet |
@@ -1037,6 +1038,11 @@ request that a proxy forwards.
   (`Authorization: Bearer`)
   ([ADR 0010](../adr/0010-tokens-from-env-or-git-credential-helper.md), section 6).
   A code used twice ends the session.
+- Each row of `repositories` has its `level` (`code`, `issues`, `listed`), when it
+  `changed`, and `about`: `{kind, text, languages, stack, icon}`, as `home repos
+  --json`. It is read after what waits, from the names and the manifests of the
+  checkout, or from what the forge says; nothing of the repository is run. The
+  `kind` is a guess.
 - `search` asks the boards that were read once, and counts the others in
   `left`: the page asks again until none is left.
 - `GET /api/home` waits for the list of repositories alone. It answers the rows known

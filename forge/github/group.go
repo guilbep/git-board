@@ -63,13 +63,16 @@ func (o *Owner) list(ctx context.Context, at string) ([]forge.Repository, error)
 	seen := map[int64]bool{} // a page read after a change can repeat the last one's
 	for page := 1; ; page++ {
 		var got []struct {
-			ID       int64  `json:"id"`
-			FullName string `json:"full_name"`
-			Branch   string `json:"default_branch"`
-			Pushed   string `json:"pushed_at"`
-			Archived bool   `json:"archived"`
-			Fork     bool   `json:"fork"`
-			Issues   *bool  `json:"has_issues"`
+			ID       int64    `json:"id"`
+			FullName string   `json:"full_name"`
+			Branch   string   `json:"default_branch"`
+			Pushed   string   `json:"pushed_at"`
+			Archived bool     `json:"archived"`
+			Fork     bool     `json:"fork"`
+			Issues   *bool    `json:"has_issues"`
+			About    string   `json:"description"`
+			Language string   `json:"language"`
+			Topics   []string `json:"topics"`
 		}
 		h, err := o.f.ask(ctx, http.MethodGet, fmt.Sprintf("%s%s&sort=full_name&direction=asc&per_page=%d&page=%d", o.f.s.api, at, perPage, page), nil, &got)
 		if err != nil {
@@ -78,7 +81,8 @@ func (o *Owner) list(ctx context.Context, at string) ([]forge.Repository, error)
 		for _, r := range got {
 			if !seen[r.ID] {
 				seen[r.ID] = true
-				out = append(out, forge.Repository{ID: strconv.FormatInt(r.ID, 10), Path: r.FullName, Branch: r.Branch, Pushed: r.Pushed, Archived: r.Archived, Fork: r.Fork, NoIssues: r.Issues != nil && !*r.Issues})
+				out = append(out, forge.Repository{ID: strconv.FormatInt(r.ID, 10), Path: r.FullName, Branch: r.Branch, Pushed: r.Pushed, Archived: r.Archived, Fork: r.Fork, NoIssues: r.Issues != nil && !*r.Issues,
+					About: r.About, Topics: r.Topics, Language: r.Language})
 			}
 		}
 		if page == forge.MaxPages {

@@ -8,6 +8,7 @@
   <header class="epfl-header home-header" role="banner">
     <a class="epfl-logo" href="#/"><span class="logo-mark" role="img" aria-label="git-board" /></a>
     <span class="home-name">Home</span>
+    <a class="home-library" href="/home/">Library</a>
     <form class="home-search" role="search" @submit.prevent="search">
       <input v-model="typed" class="epfl-input" type="search" :aria-label="folder ? `Search the issues of ${folder}` : 'Search the issues of all repositories'" placeholder="Search all issues" enterkeyhint="search" autocomplete="off" spellcheck="false" />
       <button type="submit" class="epfl-btn epfl-btn-secondary">Search</button>
@@ -402,6 +403,7 @@ onBeforeUnmount(() => {
 .home-header { position: sticky; top: 0; z-index: 30; }
 .home-header .logo-mark { display: block; height: 2rem; aspect-ratio: 1; background: var(--primary); mask: url('/git-board.svg') center / contain no-repeat; }
 .home-name { margin-left: var(--space-3); padding-left: var(--space-3); border-left: var(--border-w) solid var(--border); font-weight: var(--w-bold); font-size: var(--fs-h5); line-height: var(--lh-tight); }
+.home-library { margin-left: var(--space-4); }
 .home-search { display: flex; flex: 1; justify-content: flex-end; gap: var(--space-2); min-width: 0; margin-left: var(--space-4); }
 .home-search .epfl-input { flex: 0 1 24rem; min-width: 0; }
 .home { max-width: 60rem; }

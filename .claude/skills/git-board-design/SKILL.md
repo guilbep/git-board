@@ -5,14 +5,15 @@ description: The look and the words of git-board's new page. Read it before you 
 
 # git-board design
 
-This is the new design. The pages in `web/src` still have the old one and move
-over one at a time: do not mix the two on one page, and do not restyle an old
-page in passing.
+This is the new design. The Library (`web/src/library`) has it, on a page of its
+own, `web/library.html`: the CSS of the two designs shares names. The other pages
+still have the old one and move over one at a time: do not mix the two on one
+page, and do not restyle an old page in passing.
 
 Files here:
 
-- [tokens.css](tokens.css): every colour in six themes, space, radius, shadow, fonts.
-- [components.css](components.css): the classes, all named `gb-`.
+- [tokens.css](../../../web/src/design/tokens.css): every colour in six themes, space, radius, shadow, fonts.
+- [components.css](../../../web/src/design/components.css): the classes, all named `gb-`.
 - [components.md](components.md): for each component, when to use it, its rules and its HTML.
 
 Work in this order: find the component in `components.md`; take its HTML and

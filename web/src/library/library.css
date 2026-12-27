@@ -1,0 +1,69 @@
+/* The Library's own layout: three columns, two, then one. The parts are
+   src/design/components.css's. */
+html { background: var(--bg); }
+body { margin: 0; }
+.lib { display: grid; grid-template-columns: 236px minmax(0, 1fr) 372px; min-height: 100vh; }
+.lib:not(:has(> .lib-side)) { grid-template-columns: 236px minmax(0, 1100px); }
+.lib-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; padding: 22px 22px var(--space-6); }
+.lib-main > * { flex: none; }
+.lib-top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.lib-top h1 { flex: 1 1 200px; }
+.lib h1:focus, .lib h2:focus { outline: none; }
+.lib-chips, .lib-tags, .lib-acts { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.lib-count { display: flex; justify-content: space-between; gap: 12px; padding: 0 14px; }
+.lib .lib-link { min-height: 24px; text-decoration: underline; white-space: nowrap; }
+.lib-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.lib-list [data-needs] + [data-needs] { margin-top: 8px; }
+.lib .gb-row > .gb-level:last-child { margin-inline-end: 114px; } /* in line with the rows that have a button */
+.lib-more { align-self: center; }
+.lib-block { display: block; }
+.lib-part { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin-top: var(--space-3); }
+.lib-part > header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+.lib .gb-line .gb-agent { display: flex; }
+.lib .gb-tile[data-kind="none"] { background: var(--panel); color: var(--dim); }
+.lib button.gb-tag { min-height: 26px; padding: 1px 8px; border: 1px solid var(--line); font-size: 13px; }
+.lib button.gb-tag:hover { border-color: var(--cool); }
+
+.lib-rail { position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+.lib-mark { width: 28px; height: 28px; background: currentColor; mask: url(/git-board.svg) center / contain no-repeat; }
+.lib-kinds { display: contents; }
+.lib .lib-kinds button { display: flex; align-items: center; gap: 11px; min-height: 40px; padding: 0 12px; border-radius: var(--radius-md); color: var(--rail-dim); font-weight: 600; }
+.lib-kinds button span { flex: 1; }
+.lib .lib-kinds button:hover, .lib .lib-kinds button[aria-pressed="true"] { background: var(--rail-on); color: var(--rail-ink); }
+.lib-foot { display: grid; gap: 4px; margin-top: auto; padding-top: 18px; }
+.lib-looks { display: flex; flex-wrap: wrap; margin: 8px 0 0; padding: 0 4px; border: 0; color: var(--rail-dim); font-size: 14px; }
+.lib-looks legend { padding: 0 8px 4px; }
+.lib-looks label { position: relative; display: grid; place-items: center; width: 33px; height: 40px; border-radius: 10px; cursor: pointer; }
+.lib-looks input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.lib-looks label:has(:checked) { box-shadow: inset 0 0 0 2px var(--rail-ink); }
+.lib-looks label:has(:focus-visible) { outline: 2px solid var(--rail-ink); outline-offset: 2px; }
+.lib .lib-auto { min-height: 32px; padding: 0 8px; text-decoration: underline; }
+.lib-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+.lib-side { position: sticky; top: 0; display: flex; flex-direction: column; gap: 18px; height: 100vh; overflow-y: auto; padding: 22px 20px var(--space-6); border-left: 1px solid var(--line); background: var(--panel); }
+.lib-side > * { flex: none; }
+.lib-side h3 { margin-bottom: 6px; font-size: 15px; }
+.lib-side p { overflow-wrap: anywhere; }
+.lib-who { display: flex; align-items: center; gap: 14px; }
+.lib-who > div { min-width: 0; overflow-wrap: anywhere; }
+.lib .lib-back { display: none; align-self: flex-start; }
+
+@media (max-width: 1099px) {
+  .lib, .lib:not(:has(> .lib-side)) { grid-template-columns: 216px minmax(0, 1fr); }
+  .lib-side { display: none; }
+  .lib[data-detail] .lib-main { display: none; }
+  .lib[data-detail] .lib-side { display: flex; height: auto; min-height: 100vh; border-left: 0; }
+  .lib .lib-back { display: inline-flex; }
+}
+@media (max-width: 700px) {
+  .lib, .lib:not(:has(> .lib-side)) { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  .lib-rail { position: static; height: auto; flex-flow: row wrap; padding: 10px 12px; }
+  .lib-rail .gb-mark { flex: 1 0 100%; padding: 2px 6px 6px; }
+  .lib .lib-rail > a { flex: 1 1 auto; justify-content: center; gap: 7px; padding: 0 8px; }
+  .lib .lib-rail > a > span { flex: none; }
+  .lib-kinds { display: none; }
+  .lib-foot { display: flex; flex: 1 0 100%; padding: 0; }
+  .lib .lib-foot a { min-height: 36px; padding: 0 8px; font-size: 14px; }
+  .lib-looks { display: none; }
+  .lib-main { padding: 18px 14px var(--space-6); }
+}

@@ -1,0 +1,53 @@
+<!-- What waits for a person, what is new for them, and who is at work. -->
+<template>
+  <div class="lib-list">
+    <article v-for="w in yours" :key="w.repository + w.id" class="gb-row" data-needs>
+      <RepoTile v-if="at.get(w.repository)" :repo="at.get(w.repository)!" />
+      <div>
+        <strong class="gb-name">{{ w.title }}</strong>
+        <span class="lib-block">{{ sentence(w.what) }}<template v-if="w.new">. New: {{ newsOf(w.new) }}</template></span>
+        <span class="gb-mono lib-block">{{ w.address }}</span>
+      </div>
+      <button type="button" class="gb-btn" data-tone="needs" :aria-label="`Open ${w.title}`" :aria-busy="opening === w.repository + w.id" @click="$emit('issue', w.repository, w.id)">{{ opening === w.repository + w.id ? 'Opening' : 'Open' }}</button>
+    </article>
+  </div>
+  <section v-if="fresh.length" class="lib-part">
+    <header><h2 class="gb-h2">New for you</h2><button type="button" class="gb-btn" @click="$emit('read', fresh)">Mark all as read</button></header>
+    <div v-for="n in fresh.slice(0, most)" :key="n.repository + n.id" class="gb-line">
+      <div><a :href="n.url ?? issueHref(n)" :target="n.url && '_blank'" :rel="n.url && 'noopener noreferrer'"><strong>{{ n.title }}</strong></a><span class="gb-dim">{{ newsOf(n) }}, {{ ago(n.at) }}</span><span class="gb-mono gb-dim">{{ n.address }}</span></div>
+      <button type="button" class="gb-btn" :aria-label="`Mark as read: ${n.title}`" @click="$emit('read', [n])"><LineIcon name="check" /></button>
+    </div>
+    <p v-if="fresh.length > most" class="gb-dim">And {{ fresh.length - most }} more: read these first.</p>
+  </section>
+  <section v-if="agents.length" class="lib-part">
+    <h2 class="gb-h2">At work</h2>
+    <TreeLine v-for="t in agents" :key="t.dir" :tree="t" :repo="t.repository" :opening="opening === t.dir" @open="$emit('tree', t)" />
+  </section>
+  <section v-if="anyone.length" class="lib-part">
+    <h2 class="gb-h2">Waits for anyone</h2>
+    <div v-for="w in anyone.slice(0, most)" :key="w.repository + w.id" class="gb-line">
+      <div><strong>{{ w.title }}</strong><span class="gb-dim">{{ sentence(w.what) }}, since {{ ago(w.since) }}</span><span class="gb-mono gb-dim">{{ w.address }}</span></div>
+      <button type="button" class="gb-btn" :aria-label="`Open ${w.title}`" :aria-busy="opening === w.repository + w.id" @click="$emit('issue', w.repository, w.id)">Open</button>
+    </div>
+    <p v-if="anyone.length > most" class="gb-dim">And {{ anyone.length - most }} more, on <a href="/home/old/">the page before</a>.</p>
+  </section>
+</template>
+
+<script setup lang="ts">
+import { computed } from 'vue';
+import type { HomeCheckout, HomeNews, HomeRepository, HomeRows } from '@/api/home';
+import LineIcon from '@/design/LineIcon.vue';
+import { ago } from '@/work';
+import RepoTile from './RepoTile.vue';
+import TreeLine from './TreeLine.vue';
+import { issueHref } from './links';
+import { newsOf, sentence } from './words';
+
+const props = defineProps<{ data: HomeRows; at: Map<string, HomeRepository>; opening: string }>();
+defineEmits<{ issue: [repository: string, id: string]; tree: [tree: HomeCheckout]; read: [rows: HomeNews[]] }>();
+const most = 20;
+const yours = computed(() => props.data.waits.filter((w) => w.yours));
+const anyone = computed(() => props.data.waits.filter((w) => !w.yours));
+const fresh = computed(() => [...props.data.news, ...(props.data.on_forges ?? [])].filter((n) => !n.waits));
+const agents = computed(() => props.data.work.filter((t) => t.agent || t.terminal));
+</script>

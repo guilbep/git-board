@@ -1,0 +1,35 @@
+// The line icons: one path each, on a 24 by 24 grid (the git-board-design
+// skill, Icon).
+export const icons = {
+  map: 'M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14',
+  form: 'M5 3h14v18H5zM9 8h6M9 12h6M9 16h3',
+  database: 'M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',
+  cli: 'M4 5h16v14H4zM7 9l3 3-3 3M12 15h5',
+  web: 'M3 5h18v14H3zM3 9h18M6 7h.01',
+  library: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9',
+  docs: 'M4 5c3-1 6-1 8 1 2-2 5-2 8-1v14c-3-1-6-1-8 1-2-2-5-2-8-1zM12 6v14',
+  infra: 'M4 4h16v6H4zM4 14h16v6H4zM7 7h.01M7 17h.01',
+  data: 'M5 20V11M11 20V4M17 20v-6M21 20H2',
+  editor: 'M8 6l-5 6 5 6M16 6l5 6-5 6',
+  terminal: 'M4 5h16v14H4zM7 9l3 3-3 3M12 15h5',
+  files: 'M3 6h6l2 2h10v11H3z',
+  board: 'M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v13h-4z',
+  agent: 'M12 3v3M6 8h12v10H6zM9 12h.01M15 12h.01M9 21h6',
+  forge: 'M10 5H5v14h14v-5M14 4h6v6M20 4l-9 9',
+  down: 'M6 9l6 6 6-6',
+  plus: 'M12 5v14M5 12h14',
+  search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l5 5',
+  x: 'M6 6l12 12M18 6L6 18',
+  branch: 'M7 4v16M7 14c7 0 10-2 10-8M17 6a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
+  check: 'M5 12l5 5 9-10',
+  inbox: 'M4 13l3-8h10l3 8v6H4zM4 13h5l1 3h4l1-3h5',
+  release: 'M12 3l4 5v7H8V8zM8 12l-3 4v3l4-2M16 12l3 4v3l-4-2',
+  chart: 'M4 20V4M4 20h16M8 16l4-5 3 2 5-7',
+  settings: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4',
+  warn: 'M12 4l9 16H3zM12 10v4M12 17h.01',
+  fork: 'M7 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM12 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM7 8c0 4 5 3 5 8M17 8c0 4-5 3-5 8',
+  play: 'M7 5l11 7-11 7z',
+  clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2',
+} as const;
+
+export type IconName = keyof typeof icons;
