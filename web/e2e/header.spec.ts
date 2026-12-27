@@ -65,15 +65,12 @@ test('the key line: the board’s keys, ? last; none on a phone', async ({ page 
   await expect(line).toBeHidden();
 });
 
-test('a tip: in the header when wide, the strip when not, none on a phone; × retires it', async ({ page }) => {
+test('a tip: a strip over the page, none on a phone; × retires it', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto('/#/');
-  const inHeader = page.locator('.app-tip [role=note]');
-  await expect(inHeader).toBeVisible();
-  await expect(inHeader).not.toHaveAttribute('aria-live', /.+/);
-  await page.setViewportSize({ width: 1100, height: 800 });
-  await expect(page.locator('.app-tipstrip [role=note]')).toBeVisible();
-  await expect(inHeader).toHaveCount(0);
+  const strip = page.locator('.app-tipstrip [role=note]');
+  await expect(strip).toBeVisible();
+  await expect(strip).not.toHaveAttribute('aria-live', /.+/);
   await page.setViewportSize({ width: 375, height: 700 });
   await expect(page.locator('[role=note].gb-tip')).toHaveCount(0);
 

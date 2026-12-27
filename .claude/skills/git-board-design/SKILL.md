@@ -5,14 +5,23 @@ description: The look and the words of git-board's new page. Read it before you 
 
 # git-board design
 
-This is the new design. The Library (`web/src/library`) has it, on a page of its
-own, `web/library.html`: the CSS of the two designs shares names. The other pages
-still have the old one and move over one at a time: do not mix the two on one
-page, and do not restyle an old page in passing.
+The Library (`web/src/library`) is built with this design, on a page of its own,
+`web/library.html`. The board's pages (`web/src/pages`, `web/src/components`)
+have it too, another way: they keep their own markup and the class names from
+before, and `web/src/css/new.css` gives those the tokens and the shapes of this
+design, under `<html data-design="new">`. The design from before is still there,
+with `data-design="before"`: a person picks it in Settings, You.
+
+- In the Library use the classes of `components.css`.
+- On a board's page use the parts that are there (`epfl-btn`, `gb-tab`, `gb-tag`)
+  and put what only the new design has in `new.css`. Never import
+  `components.css` there: the two share names.
 
 Files here:
 
-- [tokens.css](../../../web/src/design/tokens.css): every colour in six themes, space, radius, shadow, fonts.
+- [themes.css](../../../web/src/design/themes.css): every colour, in six themes.
+- [tokens.css](../../../web/src/design/tokens.css): those, and space, radius, shadow, fonts.
+- [new.css](../../../web/src/css/new.css): this design on the board's pages.
 - [components.css](../../../web/src/design/components.css): the classes, all named `gb-`.
 - [components.md](components.md): for each component, when to use it, its rules and its HTML.
 

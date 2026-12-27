@@ -118,6 +118,7 @@
           </template>
         </IssueHead>
         <BranchLine v-if="board" :id="thread.id" :version="thread.version" :cycle="cycleOn" :given="cycle?.id === thread.id ? cycle?.branches : undefined" @made="readCycle" />
+        <WorktreeLine :id="thread.id" :closed="thread.status === 'closed'" />
         <p v-if="saveError && !renaming && !conflict" class="gb-save-error" role="alert"><GbIcon name="error" small /> <b>Not saved.</b> {{ saveError }}</p>
         <!-- a write refused as stale (412): someone wrote in between -->
         <p v-if="conflict" class="gb-stale" role="alert">
@@ -205,6 +206,7 @@ import { useIssue } from '@/issue';
 import { board, cycleOn, loadMe, me, meLoaded } from '@/me';
 import { getCycle } from '@/api';
 import BranchLine from '@/components/BranchLine.vue';
+import WorktreeLine from '@/components/WorktreeLine.vue';
 import { OPEN_KEEP } from '@/issue';
 import type { Cycle } from '@/api/cycletypes';
 import CommentCard from '@/components/CommentCard.vue';

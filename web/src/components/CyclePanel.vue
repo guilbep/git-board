@@ -5,7 +5,7 @@
      Risk, Plan, Code, Review, Verify), lean: one box, each control one
      action of route 50, sent from the version read (If-Match). -->
 <template>
-  <section class="gb-cyc" aria-label="The cycle">
+  <section class="gb-cyc" :class="{ 'is-yours': !cycle.done && cycle.mine }" aria-label="The cycle">
     <!-- the steps are the navigation: a click shows that step's record -->
     <ol class="gb-cyc-cells" aria-label="The steps">
       <li v-for="c in steps" :key="c.id" :class="[`is-${c.state}`, { 'is-shown': c.id === shownId }]">
@@ -14,6 +14,7 @@
       </li>
     </ol>
 
+    <div class="gb-cyc-now">
     <p class="gb-cyc-head">
       <b><template v-if="cycle.at">Step {{ steps.find((c) => c.id === cycle.at)?.n ?? cycle.step }} · </template>{{ cycle.name }}</b><template v-if="risk"> · {{ risk }} risk</template>
       <span v-if="cycle.gate" class="gb-cyc-gate"> — {{ cycle.gate }}</span>
@@ -23,6 +24,7 @@
       <template v-else>{{ cycle.note }}</template>
     </p>
     <p v-if="!cycle.done" class="gb-note" data-testid="cycle-waits">{{ waits }}</p>
+    </div>
 
     <ul v-if="lanes.length > 1" class="gb-cyc-lanes" aria-label="The issue's branches">
       <li v-for="l in lanes" :key="l.branch"><code>{{ l.branch }}</code> at {{ stepName(l.step) }}<template v-if="l.done">, merged</template><template v-else-if="l.closed">, closed</template></li>
@@ -532,6 +534,7 @@ function startEdit() {
 <style scoped>
 .gb-cyc { display: grid; gap: var(--space-2); margin: 0 0 var(--space-4); padding: var(--space-3); border: var(--border-w) solid var(--border-subtle); border-radius: var(--radius); font-size: var(--fs-sm); }
 .gb-cyc p { margin: 0; }
+.gb-cyc-now { display: grid; gap: var(--space-2); }
 .gb-cyc-cells { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
 .gb-cyc-cell { padding: 0 var(--space-2); border: var(--border-w) solid var(--border-subtle); border-radius: var(--radius); background: none; color: var(--fg-subtle); font: inherit; text-decoration: none; cursor: pointer; }
 .gb-cyc-cells .is-done .gb-cyc-cell { color: var(--fg-muted); background: var(--bg-subtle); }
