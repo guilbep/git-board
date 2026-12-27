@@ -57,6 +57,8 @@ export interface HomeRepository {
   made?: boolean; // home made its folder: it has no code
   archived?: boolean;
   fork?: boolean;
+  issues?: boolean; // it has no board: the counts are of the issues read on its forge
+  later?: string; // what of those is not read, and why
 }
 
 export interface HomeOrganization {
@@ -67,6 +69,7 @@ export interface HomeOrganization {
   refreshed: string; // before 1970: never to the end
   tried: string; // when a refresh last began
   problem?: string; // why that ended before
+  later?: string; // what of the issues without a board is not read yet
 }
 
 // what asks a forge: one at a time, beside the requests
@@ -148,6 +151,7 @@ export interface HomeResults {
   missing: HomeRepository[]; // not searched, with the reason
   no_board?: number;
   left?: number; // not read yet: asked again
+  comments?: number; // issues whose comments are not read yet
 }
 
 // what the person has read: the ids of the events they saw. It is kept on this
@@ -169,6 +173,8 @@ export interface HomeIssue {
   author: Person;
   created_at: string;
   events: IssueEvent[] | null;
+  read?: boolean; // its repository has no board: it was read on its forge
+  later?: string; // its comments are not read yet
 }
 
 // how the API names an issue: its id in a repository of the list, as not

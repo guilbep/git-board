@@ -61,6 +61,7 @@
           <span v-else class="home-title">{{ o.place }}</span>
           <span v-if="o.repositories" class="home-asked">{{ countsOf(o) }}</span>
           <span v-if="o.problem" class="home-asked"><GbIcon name="warn" small /> {{ o.problem }}</span>
+          <span v-if="o.later" class="gb-hint">{{ o.later.charAt(0).toUpperCase() + o.later.slice(1) }}.</span>
           <span class="gb-hint">{{ whenOf(o) }}</span>
         </span>
         <span v-if="o.repositories || !o.problem" class="home-acts">

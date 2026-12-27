@@ -103,8 +103,31 @@ of the two a clone is of, it fetches nothing for it and says that.
 git-board 0.19.2 and older read the board in a folder without code, but not the project's own
 fields there: update it, or get the code.
 
-So far home reads the boards. The issues of a repository without a board are
-not read yet.
+### Repositories without a board
+
+For a repository of these organizations that has no board, a refresh reads its
+issues on its forge, into home's cache. Home then lists, searches and shows
+them like the others, offline. Nothing is made on the forge, and no board
+is started. To answer or change one, use "Open on" its forge.
+
+- **The lists come first, then the comments:** at once those of issues that you
+  opened, that are assigned to you or that name you in their text, then the rest.
+  Until then a search in comments is not complete, and the end says how many
+  issues that concerns.
+- **Home uses half of the forge's limit at most** and leaves the rest to your syncs
+  and agents. It does not wait: it says until when, and the next refresh goes
+  on from there. The first reading of a large organization can take some
+  refreshes.
+- A repository that your login can't read says so in its row, and the others go
+  on. It is asked again after a day.
+- An archived repository is read once. Confidential issues and internal notes of
+  GitLab are left out, and so are pull requests.
+- **When someone starts a board there**, home reads that alone, at the latest a
+  day later, and deletes its copy of the forge's issues.
+- One that is renamed is read again. When its old name goes to another
+  repository, the two are kept apart.
+- An issue that is deleted on its forge stays in home, as in a sync, until you
+  delete home's cache (`git-board/home` in your user cache folder).
 
 ## Search
 

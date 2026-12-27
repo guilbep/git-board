@@ -159,6 +159,13 @@ Its issues are read from the forge, into a copy in home's cache, by code that ex
 
 Counted, not measured: 30,000 issues with 60,000 comments on GitHub are about 1,500 requests, so the first read ends in the first hour. After that a quiet refresh is about 5 requests, and an unchanged answer (304) costs none. On GitLab, 10,000 commented issues are 10,000 requests: some hours, in the background.
 
+- **As built (2026-12-27):**
+  - A repository is asked by the forge's id for it, never by its name (`GET /repositories/:id/issues`, `GET /projects/:id/issues`), and each request is a `GET`. A page starts at the time of the last change that was read, so a stop loses nothing.
+  - The organization's one list says what changed. Each repository is asked itself once a day too, as that list can lack some. An account has no such list: there each repository is asked at each refresh.
+  - GitHub's one list of comments has no "newest first" that can go on after a stop. So the issues that concern you are asked first, one by one, and then each repository's list from the oldest change, the repository that changed last first.
+  - One refresh reads 100 pages of a repository at most, and asks 1,000 issues for their comments one by one.
+  - A repository that was renamed is read again: its copy has the old addresses.
+  - An issue that you open does not ask for its comments: reading is from the disk (rule 2). The page says that they are not read yet.
 - Confidential issues and internal notes are left out, as in a sync today.
 - **A repository with a board is read from its board only.** The forge can have newer issues that nobody has synced. The row says "GitHub has news that this board does not have", and opening the board is the place to sync.
 - The first person who starts a board there changes the row at the next look. The copy is then deleted.

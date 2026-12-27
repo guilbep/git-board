@@ -1019,11 +1019,11 @@ request that a proxy forwards.
 
 | Route | Takes | Answers |
 |---|---|---|
-| `GET /api/home` | `again=1`: read now, however recent the rows | `{folder, waits, news, work, repositories, organizations, left, cut, reading, job}`, the rows as `home ls --json`. `news` is all that is new; a row that also waits for you has `waits: true`, and is the `new` of its row in `waits`: show it there |
+| `GET /api/home` | `again=1`: read now, however recent the rows | `{folder, waits, news, work, repositories, organizations, left, cut, reading, job}`, the rows as `home ls --json`. `news` is all that is new; a row that also waits for you has `waits: true`, and is the `new` of its row in `waits`: show it there. A repository without a board whose issues were read on its forge has `issues: true` and counts, and `later` says what of them is not read, as in `organizations` |
 | `POST /api/home/open` | `{repository, issue}`: a `path` of the list, and an issue's whole id or `""` | `{url}`: the board that runs for it, else one started here |
 | `POST /api/home/read` | `{issues: [{repository, id, events}]}`: the ids of the events that the page showed, a row's `events` or the issue's own. What came since stays new; without `events`, 400 | `{}`. Kept in the user's settings folder (`app/seen.go`), which each board's inbox reads too |
-| `GET /api/home/search` | `filter` (ls's grammar, and `repo:<folder>`), `offset`, `limit` (50, at most 200) | `{issues, total, missing, no_board, left}`: the last changed first; `missing` are the repositories not searched, each with its `reason` |
-| `GET /api/home/issue` | `name`: a full address, or `<path>#<number or id>` | the thread, as `show --json`, with its `repository`. In the `html` of its texts a picture is a link, and a link is a whole address |
+| `GET /api/home/search` | `filter` (ls's grammar, and `repo:<folder>`), `offset`, `limit` (50, at most 200) | `{issues, total, missing, no_board, left, comments}`: the last changed first; `missing` are the repositories not searched, or not all of them, each with its `reason`; `comments` counts the issues whose comments are not read yet |
+| `GET /api/home/issue` | `name`: a full address, or `<path>#<number or id>` | the thread, as `show --json`, with its `repository`. `read`: it has no board, and home read the issue on its forge; `later`: its comments are not read yet. In the `html` of its texts a picture is a link, and a link is a whole address |
 | `POST /api/home/organizations` | `{name, kind}`: `host/organization`, or its page's address, and `github` or `gitlab` when the host's name does not say. Then `{name, go: true}`, with the `place` of the job: yes to what it said | `{}`: a job, `look`, then `add`. `go` without a look before is 400 |
 | `DELETE /api/home/organizations` | `place`, `go=1`: do it | `{place, folders, kept: [{path, why}], says}`: what it deletes and what stays, or did |
 | `POST /api/home/refresh` | `{place}`: an organization, `""` for all | `{}`: a job |
@@ -1044,7 +1044,8 @@ request that a proxy forwards.
   repositories in the state `reading`. Rows older than 10 seconds are read
   again.
 - `open` needs the `Origin` of home's own page. A repository that is not in
-  the list, or is broken, is `not-found`. The board starts with the
+  the list, or is broken, or has no folder, is `not-found`, and an issue of
+  one without a board is 400. The board starts with the
   environment that home was started with, and stops when home is told to
   stop.
 - The work that asks a forge is a **job**: one at a time (409 `busy`), beside
@@ -1053,6 +1054,8 @@ request that a proxy forwards.
   `DELETE`. A `look` ends with `adding`, the counts, and `says`, the sentence
   that a person says yes to. What a forge did not answer is no error of the
   job: it is the `problem` of its row in `organizations`.
+- `later` of an organization says also why a refresh stopped: home leaves half of
+  a forge's limit to the person's syncs, and never waits for one.
 - Home sends a forge reads alone, `GET` and git's upload-pack. These routes need the
   `Origin` of home's own page, as they use the person's login.
 - A clone that lacks something its forge has, which home showed, is pulled by

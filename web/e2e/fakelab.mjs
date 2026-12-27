@@ -6,7 +6,8 @@ import { createServer } from 'node:http';
 import { join } from 'node:path';
 
 // repos are [{ path, archived, fork }], each a bare repository at
-// <dir>/<path>.git, but for the archived.
+// <dir>/<path>.git, but for the archived. issue is the title of its one issue
+// on the forge, with a comment.
 export function fakeLab(dir, repos, token) {
   const json = (res, status, v) => res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(v));
   return createServer((req, res) => {
@@ -38,6 +39,16 @@ export function fakeLab(dir, repos, token) {
         const text = execFileSync('git', ['--git-dir', join(dir, `${file[1]}.git`), 'show', 'HEAD:.git-board.toml'], { stdio: ['ignore', 'pipe', 'ignore'] });
         return json(res, 200, { encoding: 'base64', content: text.toString('base64') });
       } catch { /* it has none */ }
+    }
+    const list = /^\/api\/v3\/repositories\/(\d+)\/issues(\/comments|\/1\/comments)?$/.exec(url.pathname);
+    const repo = list && repos[Number(list[1]) - 1];
+    if (repo) {
+      const at = '2026-01-02T12:00:00Z';
+      const of = { created_at: at, updated_at: at, user: { id: 2, login: 'sam' } };
+      const page = `http://${req.headers.host}/${repo.path}/issues/1`;
+      if (!repo.issue) return json(res, 200, []);
+      if (list[2]) return json(res, 200, [{ ...of, id: 1, body: 'By Friday.', issue_url: page }]);
+      return json(res, 200, [{ ...of, id: 1, number: 1, title: repo.issue, body: 'Two reams.', state: 'open', html_url: page, labels: [], assignees: [], comments: 1 }]);
     }
     json(res, 404, { message: 'Not Found' });
   });
