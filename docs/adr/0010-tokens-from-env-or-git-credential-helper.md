@@ -3,8 +3,9 @@
 - Status: accepted; merged 2026-11-09 from ADR 0010 (decided 2026-10-24)
   and ADR 0013 (decided 2026-09-02, amended 2026-11-05); amended
   2026-11-09 with the login in the browser (section 5, #101); amended
-  2026-12-26 with who home answers (section 6, #257)
-- Date: 2026-09-02, 2026-10-24, 2026-11-05, 2026-11-09, 2026-12-26
+  2026-12-26 with who home answers (section 6, #257), and 2026-12-27 with
+  who a board answers (section 7, #257)
+- Date: 2026-09-02, 2026-10-24, 2026-11-05, 2026-11-09, 2026-12-26, 2026-12-27
 - Absorbs [ADR 0013](0013-local-server-without-auth.md) (a local server
   with no login, and its code gate).
 - Spec: [Forges › Accounts and tokens](../spec/forges.md). Guide:
@@ -65,7 +66,8 @@ sure that only this machine's own pages can.
   fails. An upload needs the page's `X-Git-Board-Upload` header instead.
 - No page can show the server's pages in a frame, home's included
   (`frame-ancestors 'none'`, `X-Frame-Options: DENY`).
-- A client without an `Origin` (curl, a script) is the user's own.
+- A client without an `Origin` (curl, a script) is the user's own. On Linux,
+  the server checks that it is (section 7).
 - For the security findings kept in the clone
   ([ADR 0025](0025-security-findings-stay-in-the-clone.md)), a request with
   a `Forwarded`, `X-Forwarded-For` or `X-Real-Ip` header came through a
@@ -162,7 +164,30 @@ What stays:
 - A browser keeps one storage for each port. A server that runs on home's port
   after it finds a key that is of no use any more. Home does not guard against
   what a page left there before home started.
-- The boards that home starts have no login, as section 2 says.
+- The boards that home starts have no login. On Linux they answer their own
+  user only (section 7).
+
+### 7. On Linux, a board on localhost answers its own user
+
+Linux lists each connection of the computer with the user who made it
+(`/proc/net/tcp`). A server that listens on loopback addresses alone looks
+there once for each connection (`surface/http/peer.go`), and answers its own
+user and root. Another user gets 403 `other-user`.
+
+- The row must be live and have an inode. Linux lists a connection that its
+  program closed as root's. One that is not found is refused.
+- The server tries this on a connection of its own as it starts. When the system
+  can't tell, it answers every user of the computer, as before, and warns. That is
+  so in WSL, where Windows' programs are not listed, without `/proc/net`, and in
+  a container that has no number for the server's own user.
+- A Mac and Windows are as before.
+- `git board serve --any-user` turns it off, for a proxy that runs as another
+  user. No setting does: a repository's file could then open the board.
+- `--addr` beyond this computer is not checked, and warns.
+- A program that a user runs counts as that user, whoever reaches it: a proxy, or
+  the other end of `ssh -L`.
+- A server started with `sudo` answers root alone, and says so. It runs commands
+  as root, so it takes no other user's word.
 
 ## Consequences
 
@@ -185,9 +210,11 @@ Bad, and accepted:
   forges as the user. `--addr 0.0.0.0` on an untrusted network exposes
   all of it.
 - Another local user on a shared machine reaches `127.0.0.1`, and so every
-  board that runs there. Home alone asks who calls (section 6).
+  board that runs there, except on Linux (section 7). Home asks who calls on
+  every system (section 6).
 - Writes carry a claim (`board.me`), not an identity.
 - A hosted git-board needs authentication, which this ADR does not give.
-  A reverse proxy that authenticates is the path.
+  A reverse proxy that authenticates is the path, with `--any-user` when it
+  runs as another user.
 - The login in the browser needs an OAuth App that the project owns. Its
   owner can see how many people use it, and can revoke it for all.

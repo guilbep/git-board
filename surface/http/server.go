@@ -32,6 +32,7 @@ type Server struct {
 	version    string
 	exposed    []string
 	static     fs.FS
+	peers      *peers        // who may connect (peer.go); nil is any user of this computer
 	done       chan struct{} // closed when the server stops: the streams end
 
 	runMu      sync.Mutex
@@ -71,6 +72,8 @@ type Options struct {
 	Open func(ctx context.Context, dir string) (*app.Board, error)
 	// Pulls is the cycle's PR cache; nil is a new one, on origin's forge.
 	Pulls *app.PullCache
+
+	own *peers // who may connect; nil is any user of this computer
 }
 
 // New opens the board at o.Dir and makes its server. Close lets it go.
@@ -78,7 +81,7 @@ func New(ctx context.Context, o Options) (*Server, error) {
 	if o.Log == nil {
 		o.Log = slog.New(slog.DiscardHandler)
 	}
-	s := &Server{log: o.Log, version: o.Version, exposed: o.Exposed, static: o.Static, done: make(chan struct{}),
+	s := &Server{log: o.Log, version: o.Version, exposed: o.Exposed, peers: o.own, static: o.Static, done: make(chan struct{}),
 		seen: seen{at: map[string]string{}, pending: map[string]string{}}, changes: newChangeRing()}
 	s.base = forge.WithRefused(context.WithoutCancel(ctx), func(host, login string) { s.tokenRefused(s.base, host, login) })
 	open := o.Open
@@ -138,7 +141,11 @@ func (s *Server) Handler() http.Handler {
 	if s.static != nil {
 		mux.Handle("/", static(s.static))
 	}
-	return withLog(s.log, withNoFrame(withCORS(withGuard(s.log, s.exposed, markLoopback(s.withBoard(withConditional(mux)))))))
+	var h http.Handler = withCORS(withGuard(s.log, s.exposed, markLoopback(s.withBoard(withConditional(mux)))))
+	if s.peers != nil {
+		h = s.peers.only(h)
+	}
+	return withLog(s.log, withNoFrame(h))
 }
 
 // withBoard holds the board for the request, and makes the request one

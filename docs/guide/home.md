@@ -123,9 +123,10 @@ the repository's `.git/board`. Home alone does neither.
 
 Other users of the computer can't read home, or open a board with it.
 
-- **A board is not closed so.** Any user of the computer can read and write a
-  board while it runs, as with `git board` alone. That includes the boards
-  that home opens for you.
+- **A board is closed to them on Linux only.** On a Mac, on Windows and in WSL,
+  any user of the computer can read and write a board while it runs. That
+  includes the boards that home opens for you. [More on
+  this](cli.md#who-the-board-answers).
 - Another user can see the address that home gives to your browser, and could
   use it before you. Your page then says that the address was used already,
   and home closes to both. Run `git board home` again. In between, that user

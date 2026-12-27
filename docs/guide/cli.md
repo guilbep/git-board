@@ -1098,6 +1098,28 @@ completion, which doesn't know this command's words. Tab then completes:
 A completion reads the board and `.git-board.toml`, writes nothing, and
 offers nothing when it can't read them.
 
+## Who the board answers
+
+`git board` and `git board serve` listen on this computer only.
+
+- **On Linux,** the board answers you and root. Another user of the computer gets
+  "this board answers only the user who started it".
+- **On a Mac, on Windows, and in WSL** (Linux inside Windows), every user of the
+  computer can read and write the board while it runs, and through it your forges.
+  Linux warns at the start when it can't tell who connects, as in some
+  containers.
+- **With `--addr`** on an address that other machines reach, everyone who
+  reaches it can.
+
+| You see | What to do |
+|---|---|
+| The refusal, through a proxy that runs as another user | `git board serve --any-user`: it answers every user of the computer |
+| The refusal, after `sudo git board` | Start it without `sudo`: a board of root answers root alone |
+| "the next git board here won't find this board" | The clone is another user's, or shared. Your board works. Keep its address, or use a clone of your own |
+
+A program that you run counts as you, whoever uses it: a proxy, or the
+other end of `ssh -L`.
+
 ## Logs
 
 The server behind the web app (`git board`, `git board serve`) writes its

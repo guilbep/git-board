@@ -45,6 +45,7 @@ type ServeOptions struct {
 	Log     *slog.Logger
 	Version string
 	Me      string // what @me means: --me, GIT_BOARD_ME; "" for who writes
+	AnyUser bool   // on localhost, answer each user of this computer (--any-user)
 	// Ready is told the board's URL once it listens.
 	Ready func(url string)
 	// Watch is how often the changes made outside the API are looked
@@ -77,13 +78,25 @@ func Serve(ctx context.Context, o ServeOptions) error {
 			l.Close()
 		}
 	}()
-	s, err := New(ctx, Options{Dir: o.Dir, Me: o.Me, Log: log, Version: o.Version, Exposed: exposed, Static: WebApp()})
+	var own *peers
+	if ips := loopbackOf(ls); ips != nil && !o.AnyUser {
+		if own, err = ownUser(ips); err != nil {
+			notChecked(log, "this board", err)
+		}
+		if by := os.Getenv("SUDO_USER"); own != nil && own.uid == 0 && by != "" && by != "root" {
+			log.Warn("started with sudo, this board answers root alone, and not " + by + ": start it without sudo")
+		}
+	}
+	s, err := New(ctx, Options{Dir: o.Dir, Me: o.Me, Log: log, Version: o.Version, Exposed: exposed, Static: WebApp(), own: own})
 	if err != nil {
 		return err
 	}
 	defer s.Close()
 	srv := &http.Server{Handler: s.Handler(), BaseContext: func(net.Listener) context.Context { return ctx },
 		ReadHeaderTimeout: 10 * time.Second, ErrorLog: slog.NewLogLogger(log.Handler(), slog.LevelWarn)}
+	if own != nil {
+		srv.ConnContext = own.conn
+	}
 	watch, stop := context.WithCancel(ctx)
 	defer stop()
 	go s.Watch(watch, cmpDuration(o.Watch, time.Second))
@@ -99,10 +112,18 @@ func Serve(ctx context.Context, o ServeOptions) error {
 	log.Info("serving", "version", o.Version, "board", b.b.Dir, "datastore", b.b.DatastoreName(), "where", appWhere(b.b), "url", inst.URL)
 	s.boards.release(b)
 	if s.gitDir != "" {
-		if err := writeInstance(s.gitDir, inst); err != nil {
-			return err
+		// a clone that two users share is served for each: the file stays the
+		// first one's, or can't be written
+		_, _, others := running(s.gitDir)
+		err := errors.New("another user's board runs here")
+		if !others {
+			err = writeInstance(s.gitDir, inst)
 		}
-		defer os.Remove(instancePath(s.gitDir))
+		if err != nil {
+			log.Warn("the next git board here won't find this board, and will start another", "why", err.Error())
+		} else {
+			defer os.Remove(instancePath(s.gitDir))
+		}
 	}
 	if o.Ready != nil {
 		o.Ready(inst.URL)
@@ -181,8 +202,11 @@ func listen(log *slog.Logger, addr string) ([]net.Listener, []string, error) {
 		case "127.0.0.1", "::1":
 			return []net.Listener{l}, nil, nil
 		case "", "0.0.0.0", "::":
-			log.Warn("listening on every interface: anyone who reaches this port reads and writes the board, and the forges as you", "addr", addr)
+			log.Warn("listening on every interface: "+anyone, "addr", addr)
 			return []net.Listener{l}, []string{"*"}, nil
+		}
+		if loopbackOf([]net.Listener{l}) == nil {
+			log.Warn("listening beyond this computer: "+anyone, "addr", addr)
 		}
 		return []net.Listener{l}, []string{host}, nil
 	}
@@ -195,6 +219,8 @@ func listen(log *slog.Logger, addr string) ([]net.Listener, []string, error) {
 	}
 	return ls, nil, nil
 }
+
+const anyone = "anyone who reaches this port, other users of this computer too, reads and writes the board, and the forges as you"
 
 // loopbacks opens port on 127.0.0.1 and [::1].
 func loopbacks(port string) (ls []net.Listener, failed []error) {
@@ -263,25 +289,39 @@ func writeInstance(gitDir string, inst Instance) error {
 // one board per repository, whichever binary serves it. The file may come
 // with a folder that someone else made: an address elsewhere is not asked.
 func Running(gitDir string) (Instance, bool) {
-	var inst Instance
+	inst, mine, _ := running(gitDir)
+	return inst, mine
+}
+
+// Served is Running, or another user's server of the same clone: one that
+// answers this user nothing (peer.go).
+func Served(gitDir string) (Instance, bool) {
+	inst, mine, others := running(gitDir)
+	return inst, mine || others
+}
+
+func running(gitDir string) (inst Instance, mine, others bool) {
 	data, err := os.ReadFile(instancePath(gitDir))
 	if err != nil || json.Unmarshal(data, &inst) != nil || !isRunning(inst.PID) || !servedHere(inst.URL) {
-		return inst, false
+		return inst, false, false
 	}
 	c := http.Client{Timeout: time.Second}
 	for _, probe := range []struct{ path, field string }{{"/api/board", "git_dir"}, {"/api/repository", "gitDir"}} {
 		resp, err := c.Get(inst.URL + probe.path)
 		if err != nil {
-			return inst, false
+			return inst, false, false
 		}
 		var body map[string]any
-		ok := resp.StatusCode == http.StatusOK && json.NewDecoder(resp.Body).Decode(&body) == nil
+		read := json.NewDecoder(resp.Body).Decode(&body) == nil
 		resp.Body.Close()
-		if dir, _ := body[probe.field].(string); ok && dir != "" {
-			return inst, sameDir(dir, gitDir)
+		if read && resp.StatusCode == errOtherUser.status && body["code"] == errOtherUser.code {
+			return inst, false, true
+		}
+		if dir, _ := body[probe.field].(string); read && resp.StatusCode == http.StatusOK && dir != "" {
+			return inst, sameDir(dir, gitDir), false
 		}
 	}
-	return inst, false
+	return inst, false, false
 }
 
 // servedHere says that a URL is a board's root on this machine: at a

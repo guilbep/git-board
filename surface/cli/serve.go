@@ -45,6 +45,7 @@ func (l *logFlags) options(stderr io.Writer, dir, addr string, ready func(string
 
 func newServe() *cobra.Command {
 	var addr string
+	var anyUser bool
 	var logs logFlags
 	cmd := &cobra.Command{
 		Use:   "serve",
@@ -52,7 +53,11 @@ func newServe() *cobra.Command {
 		Long: `Serve the web app and its JSON API (docs/rewrite/api.md) for the board of
 the repository in the working directory, until stopped. No login: it
 listens on this machine only by default, and refuses what another site
-could make a browser send (ADR 0013). Its logs go to stderr.`,
+could make a browser send (ADR 0013). Its logs go to stderr.
+
+On Linux it answers only the user who started it, and root: other users of
+the computer are refused, unless you pass --any-user. On another system,
+or with --addr on an address that other machines reach, it answers all.`,
 		Example: `  git board serve
   git board serve --addr 127.0.0.1:9090 --log-level debug --log-format json`,
 		Args: cobra.NoArgs,
@@ -68,6 +73,7 @@ could make a browser send (ADR 0013). Its logs go to stderr.`,
 			if err != nil {
 				return err
 			}
+			o.AnyUser = anyUser
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
 			return httpapi.Serve(ctx, o)
@@ -77,6 +83,7 @@ could make a browser send (ADR 0013). Its logs go to stderr.`,
 	// forges with the user's tokens; anyone who can reach it can
 	meFlag(cmd, &logs.me)
 	cmd.Flags().StringVar(&addr, "addr", "localhost:8080", "listen address; localhost is both loopback addresses (an address other machines reach exposes your board and forge tokens to them)")
+	cmd.Flags().BoolVar(&anyUser, "any-user", false, "on localhost, answer every user of this computer too (for a proxy that runs as another user)")
 	logs.add(cmd)
 	return cmd
 }

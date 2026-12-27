@@ -108,6 +108,11 @@ func ServeHome(ctx context.Context, o HomeOptions) error {
 	for _, l := range ls {
 		go func() { errs <- srv.Serve(l) }()
 	}
+	if ips := loopbackOf(ls); ips != nil { // the boards don't say it: home reads their errors alone
+		if _, err := ownUser(ips); err != nil {
+			notChecked(o.Log, "the boards that home opens", err)
+		}
+	}
 	at := boardURL(host, ls[0])
 	defer s.keepHome(at)()
 	if o.Ready != nil {
