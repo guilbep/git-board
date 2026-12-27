@@ -632,6 +632,15 @@ func TestTwoClonesAnOlderTextSentLate(t *testing.T) {
 				t.Errorf("%s: %q, want %q in each", when, got, want)
 			}
 		}
+		rewrite := func(change func(w *bsync.Wrapped)) { // the last copy
+			c.later()
+			second.Edit("1", func(fi *forge.Issue) {
+				fc := &fi.Comments[len(fi.Comments)-1]
+				w := bsync.Unwrap(fc.Body)
+				change(&w)
+				fc.Body = w.String()
+			})
+		}
 		for _, row := range []struct {
 			name string
 			do   func(first forge.Forge, b func())
@@ -654,6 +663,12 @@ func TestTwoClonesAnOlderTextSentLate(t *testing.T) {
 				c.exchange()
 				bob("v3")
 				sync(c.a, second)
+			}, "v3"},
+			{"written by an older git-board", func(first forge.Forge, b func()) {
+				c.exchange()
+				bob("v3")
+				sync(c.a, second)
+				rewrite(func(w *bsync.Wrapped) { w.Mark("") })
 			}, "v3"},
 			{"a's text is the later", func(first forge.Forge, b func()) {
 				bob("x")
@@ -696,6 +711,55 @@ func TestTwoClonesAnOlderTextSentLate(t *testing.T) {
 				}
 			}
 		}
+		there := func(when, want string) {
+			t.Helper()
+			fi, _ := second.Get("1")
+			if got := bsync.Unwrap(fi.Comments[len(fi.Comments)-1].Body).Body; got != want {
+				t.Errorf("%s: the second forge has %q, want %q", when, got, want)
+			}
+		}
+
+		// the two pulls are one pack, and one id: b's older text stays here
+		here = "200"
+		bob("v1")
+		sync(c.a, clock{c.f})
+		sync(c.b, clock{c.f})
+		if a, b := must(LoadIssue(c.a, id)).Comments, must(LoadIssue(c.b, id)).Comments; a[len(a)-1].ID != b[len(b)-1].ID {
+			t.Fatal("the two pulls have an id each")
+		}
+		bob("v2")
+		sync(c.a, both...)
+		sync(c.b, second)
+		sync(c.b, second)
+		there("one id in both clones", "v2")
+
+		// the same words written in each clone are sent once
+		c.exchange()
+		sync(c.b, both...)
+		c.exchange()
+		writes := len(second.Writes())
+		for _, s := range []*kernel.Board{c.a, c.b} {
+			c.later()
+			is := must(LoadIssue(s, id))
+			c.do(s, id, EditText("a", is.Comments[len(is.Comments)-1].ID, "same"))
+		}
+		sync(c.a, both...)
+		sync(c.b, both...)
+		there("the same words", "same")
+		if got := len(second.Writes()) - writes; got != 1 {
+			t.Errorf("the same words were sent %d times", got)
+		}
+
+		// a time after the forge's own is none
+		c.exchange()
+		rewrite(func(w *bsync.Wrapped) {
+			w.Body = "ahead"
+			w.Mark(joined(markerKey(w.Keys, "of"), stampOf(w.ID, w.Body, time.Now().AddDate(9, 0, 0).Unix())))
+		})
+		sync(c.b, second)
+		bob("v9")
+		sync(c.b, both...)
+		has("a time that is still to come", "v9", c.b)
 	})
 }
 
