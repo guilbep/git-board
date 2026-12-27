@@ -118,4 +118,4 @@ body { margin: 0; }
 .lib-shelf{display:grid;align-content:start;gap:10px;width:min(100%,calc(var(--n)*220px + (var(--n) - 1)*10px))}.lib-shelf header{display:flex;align-items:center;justify-content:space-between;min-height:36px;padding:0 14px}
 .lib-shelf ul{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
 .lib .lib-shelf .gb-row{align-items:flex-start;padding:14px;border:1px solid var(--line)}.lib-shelf .gb-row[aria-current=true]{border-color:var(--cool)}.lib-shelf .gb-name{overflow-wrap:anywhere}
-@media(max-width:700px){.lib-says{display:none}.lib .lib-find{flex:1 0 100%}}
+@media(max-width:700px){.lib-shelf{width:100%}.lib-says{display:none}.lib .lib-find{flex:1 0 100%}}
