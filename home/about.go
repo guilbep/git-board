@@ -150,6 +150,7 @@ func (h *Home) withAbout(out *Rows, repos []Repo) {
 		case found && cloned(r):
 			x.Level = Code
 			x.Changed = changedAt(r)
+			x.Origin = r.Origin
 			if a, ok := abouts[r.Common]; ok {
 				a := a.about
 				if x.About != nil { // its forge's words, where it has none

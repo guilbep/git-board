@@ -72,6 +72,7 @@ export interface HomeRepository {
   later?: string; // what of those is not read, and why
   level: 'code' | 'issues' | 'listed'; // how much of it is on this computer
   changed?: string;
+  origin?: string; // host/path of a clone's origin
   about?: HomeAbout; // not read yet
 }
 
@@ -146,6 +147,23 @@ export const getHome = (again = false) => get<HomeRows>('/api/home', { query: { 
 // a repository's own picture, as a data: address: it is shown by an <img>,
 // where nothing in it runs
 export const getIcon = (repository: string) => get<{ icon: string }>('/api/home/icon', { query: { repository }, background: true, headers: headers() });
+
+export interface HomeProgram {
+  id: string;
+  name: string;
+}
+export interface HomePrograms {
+  editors: HomeProgram[];
+  terminals: HomeProgram[];
+  editor: string; // the person's, by id; '' with none
+  terminal: string;
+  files: boolean;
+  why?: string; // there is none of them
+}
+export const getPrograms = () => get<HomePrograms>('/api/home/programs', { background: true, headers: headers() });
+export const choosePrograms = (editor: string, terminal: string) => send<HomePrograms>('PUT', '/api/home/programs', { body: { editor, terminal }, background: true, headers: headers() });
+export type HomeWith = 'editor' | 'terminal' | 'files' | 'agent';
+export const startWith = (repository: string, dir: string, with_: HomeWith) => send<object>('POST', '/api/home/start', { body: { repository, dir, with: with_ }, background: true, headers: headers() });
 
 // opening may take some seconds: no act of this page waits for it
 export const openBoard = (repository: string, issue = '') => send<{ url: string }>('POST', '/api/home/open', { body: { repository, issue }, background: true, headers: headers() });

@@ -33,7 +33,7 @@
             </div>
             <LevelBar :level="r.level" />
             <button v-if="gets(r)" type="button" class="gb-btn" :aria-label="`Get the code of ${r.path}`" :disabled="data.job?.running" @click="get(r)">Get code</button>
-            <button v-else-if="opens(r)" type="button" class="gb-btn" :aria-label="`Open the board of ${r.path}`" :aria-busy="opening === r.path" @click="open(r.path)">{{ opening === r.path ? 'Opening' : 'Open' }}</button>
+            <button v-else-if="waysFor(r)[0]" type="button" class="gb-btn" :aria-label="`Open ${r.path}`" :aria-busy="opening === r.path" @click="go(r, waysFor(r)[0]!.way)">{{ opening === r.path ? 'Opening' : 'Open' }}</button>
           </div>
         </div>
         <button v-if="found.length > most" type="button" class="gb-btn lib-more" @click="most += 100">Show {{ Math.min(100, found.length - most) }} more</button>
@@ -43,38 +43,45 @@
         </div>
       </template>
 
-      <TodayView v-else-if="data && view === 'today'" :data="data" :at="at" :opening="opening" @issue="open" @tree="openTree" @read="read" />
+      <TodayView v-else-if="data && view === 'today'" :data="data" :at="at" :opening="opening" :programs="programs" @issue="open" @tree="openTree" @read="read" />
 
       <div v-else-if="data">
-        <TreeLine v-for="t in data.work" :key="t.dir" :tree="t" :repo="t.repository" :opening="opening === t.dir" @open="openTree(t)" />
+        <TreeLine v-for="t in data.work" :key="t.dir" :tree="t" :repo="t.repository" :opening="opening === t.dir" :programs="programs" @open="openTree(t, $event)" />
         <div v-if="!data.work.length" class="gb-empty"><strong>No worktree yet.</strong><span class="gb-dim">Each branch in a folder of its own shows here, with its issue and its agent.</span></div>
       </div>
     </main>
-    <RepoPanel v-if="data && chosen && view === 'library'" ref="panel" :repo="chosen" :name="nameOf(chosen)" :place="placeOf(chosen)" :trees="treesOf(chosen)" :opens="opens(chosen)" :gets="gets(chosen)" :busy="!!data.job?.running" :opening="opening"
-      @back="back" @open="open(chosen.path)" @get="get(chosen)" @tag="toggle($event, true)" @tree="openTree" />
+    <RepoPanel v-if="data && chosen && view === 'library'" ref="panel" :repo="chosen" :name="nameOf(chosen)" :place="placeOf(chosen)" :trees="treesOf(chosen)" :ways="waysFor(chosen)" :last="last" :programs="programs" :gets="gets(chosen)" :busy="!!data.job?.running" :opening="opening"
+      @back="back" @open="go(chosen, $event)" @own="own(chosen)" @settings="choosing = true" @get="get(chosen)" @tag="toggle($event, true)" @tree="openTree" />
+    <ProgramsDialog v-if="choosing && programs" :programs="programs" @close="choosing = false" @chosen="programs = $event" />
+    <div class="lib-toast" role="status"><span v-if="toast" class="gb-toast">{{ toast }}</span></div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
-import { enter, getCode, getHome, markRead, openBoard, type HomeCheckout, type HomeJob, type HomeNews, type HomeRepository, type HomeRows } from '@/api/home';
+import { enter, getCode, getHome, getPrograms, markRead, openBoard, startWith, type HomeCheckout, type HomeJob, type HomeNews, type HomePrograms, type HomeRepository, type HomeRows } from '@/api/home';
 import { ApiError } from '@/api/http';
 import type { IconName } from '@/design/icons';
 import LineIcon from '@/design/LineIcon.vue';
 import LevelBar from './LevelBar.vue';
 import LibraryRail from './LibraryRail.vue';
+import ProgramsDialog from './ProgramsDialog.vue';
 import RepoPanel from './RepoPanel.vue';
 import RepoTile from './RepoTile.vue';
 import TodayView from './TodayView.vue';
 import TreeLine from './TreeLine.vue';
 import { choices, fromQuery, kinds, matches, sorted, tagsOf, toQuery, type Filter, type Kind } from './find';
 import { issueHref } from './links';
+import { lastOf, used, waysOf, type Way } from './opening';
 import { plural } from './words';
 
 const data = ref<HomeRows | null>(null);
 const error = ref('');
 const out = ref(false); // home does not answer this browser
 const opening = ref(''); // the row pressed, until its board is there
+const programs = ref<HomePrograms | null>(null);
+const choosing = ref(false); // the programs
+const toast = ref('');
 const picked = ref(''); // the path of the repository in the side panel
 const detail = ref(false); // on a narrow page the panel takes the list's place
 const most = ref(100);
@@ -195,6 +202,7 @@ async function start() {
   let refused: unknown;
   await enter().catch((e: unknown) => (refused = e));
   await load();
+  if (!out.value) programs.value = await getPrograms().catch(() => null); // without them Open is the board
   if (refused && out.value) failed(refused); // it says more than the reading does
 }
 
@@ -211,7 +219,41 @@ async function open(repository: string, issue = '', key = repository + issue) {
     window.scrollTo({ top: 0 });
   }
 }
-const openTree = (t: HomeCheckout) => open(t.repository, t.id, t.dir);
+// the ways to open a repository: in the worktree used last, or its own checkout
+const recent = ref(0); // changes when another worktree was used
+const last = computed(() => (void recent.value, chosen.value && lastOf(chosen.value, treesOf(chosen.value))));
+const forgeOf = (r: HomeRepository) => r.address || r.origin || '';
+const waysFor = (r: HomeRepository) => waysOf({ code: r.level === 'code' && r.state !== 'broken', board: opens(r), agent: !!lastOf(r, treesOf(r))?.terminal, forge: forgeOf(r) }, programs.value);
+function own(r: HomeRepository) {
+  used(r.path, '');
+  recent.value++;
+}
+async function go(r: HomeRepository, way: Way, tree = lastOf(r, treesOf(r)), key = r.path) {
+  if (way === 'forge') return void window.open(`https://${forgeOf(r)}`, '_blank', 'noopener,noreferrer');
+  if (way === 'board') return open(r.path, tree?.id, key);
+  if (opening.value) return;
+  opening.value = key;
+  try {
+    await startWith(r.path, tree?.dir ?? '', way);
+    used(r.path, tree?.dir ?? '');
+    recent.value++;
+    say(`${tree?.branch || nameOf(r)} opens in ${waysOf({ code: true, board: false, agent: true, forge: '' }, programs.value).find((w) => w.way === (way === 'agent' ? 'terminal' : way))?.name}`);
+  } catch (e) {
+    failed(e, `${nameOf(r)}: `);
+    window.scrollTo({ top: 0 });
+  }
+  opening.value = '';
+}
+const openTree = (t: HomeCheckout, way: Way) => {
+  const r = at.value.get(t.repository);
+  if (r) void go(r, way, t, t.dir);
+};
+let told = 0;
+function say(text: string) {
+  toast.value = text;
+  clearTimeout(told);
+  told = window.setTimeout(() => (toast.value = ''), 3000);
+}
 async function get(r: HomeRepository) {
   try {
     await getCode(r.address!);
@@ -241,7 +283,12 @@ const onHash = () => {
 const onSeen = () => !document.hidden && void load();
 const onShow = () => (opening.value = ''); // back from a board
 const onKey = (e: KeyboardEvent) => {
-  const typing = e.target instanceof HTMLInputElement && e.target.type !== 'radio';
+  const typing = (e.target instanceof HTMLInputElement && e.target.type !== 'radio') || e.target instanceof HTMLSelectElement;
+  if (choosing.value) return;
+  if (!typing && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !e.repeat && view.value === 'library' && chosen.value) {
+    const way = waysFor(chosen.value).find((w) => w.key === e.key);
+    if (way) return e.preventDefault(), void go(chosen.value, way.way);
+  }
   if (!(e.key === '/' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) && !(e.key === 'k' && (e.ctrlKey || e.metaKey))) return;
   e.preventDefault();
   if (view.value !== 'library') location.hash = '#/';
@@ -257,6 +304,7 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   clearTimeout(timer);
+  clearTimeout(told);
   window.removeEventListener('hashchange', onHash);
   window.removeEventListener('pageshow', onShow);
   window.removeEventListener('keydown', onKey);

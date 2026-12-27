@@ -43,7 +43,7 @@ test('the library finds a repository by what it is, in an address, by keyboard, 
   await page.keyboard.press('/');
   await expect(page.getByRole('searchbox')).toBeFocused();
   await page.keyboard.type('python COMPOSE');
-  await expect(page.getByRole('status')).toHaveText(/^2 of 1\d\d repositories/);
+  await expect(page.getByText(/^2 of 1\d\d repositories/)).toBeVisible();
   await page.getByRole('button', { name: 'Maps 1' }).press('Enter');
   await expect(page).toHaveURL(`${library}#/?q=python+COMPOSE&kind=map`);
   await expect(page.locator('.gb-row')).toHaveCount(1);
@@ -52,6 +52,29 @@ test('the library finds a repository by what it is, in an address, by keyboard, 
   await page.reload(); // the address has the filter
   await expect(page.locator('.gb-row')).toHaveCount(1);
   await page.getByRole('button', { name: 'Clear the filter' }).press('Enter');
+  // Open is the person's editor, by a press or a key, and says so; a page
+  // names a program, and never a command
+  const programs = { editors: [{ id: 'code', name: 'VS Code' }, { id: 'zed', name: 'Zed' }], terminals: [{ id: 'kitty', name: 'kitty' }], editor: 'code', terminal: 'kitty', files: true };
+  await page.route('**/api/home/programs', (r) => {
+    if (r.request().method() === 'PUT') programs.editor = r.request().postDataJSON().editor;
+    return r.fulfill({ json: programs });
+  });
+  const started: object[] = [];
+  await page.route('**/api/home/start', (r) => (started.push(r.request().postDataJSON()), r.fulfill({ json: {} })));
+  await page.reload();
+  await page.getByRole('button', { name: 'Open a/heat' }).press('Enter');
+  await expect(page.getByText('heat opens in VS Code')).toBeVisible();
+  await page.getByRole('button', { name: 'heat', exact: true }).press('Enter');
+  await page.getByRole('button', { name: 'Other ways: Open heat' }).press('Enter');
+  await expect(page.getByRole('button', { name: 'VS Code E' })).toBeFocused();
+  await page.getByRole('button', { name: 'Choose the programs' }).press('Enter');
+  await page.getByRole('combobox', { name: 'Editor' }).selectOption('Zed');
+  await page.getByRole('button', { name: 'Use these' }).press('Enter');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('complementary').getByRole('button', { name: 'Open heat', exact: true })).toHaveText('Open in Zed');
+  await page.keyboard.press('t');
+  await expect(page.getByText('heat opens in kitty')).toBeVisible();
+  expect(started).toEqual([{ repository: 'a/heat', dir: '', with: 'editor' }, { repository: 'a/heat', dir: '', with: 'terminal' }]);
   // a theme lasts
   await page.getByRole('radio', { name: 'Embers' }).check();
   await page.reload();

@@ -21,7 +21,7 @@
   </section>
   <section v-if="agents.length" class="lib-part">
     <h2 class="gb-h2">At work</h2>
-    <TreeLine v-for="t in agents" :key="t.dir" :tree="t" :repo="t.repository" :opening="opening === t.dir" @open="$emit('tree', t)" />
+    <TreeLine v-for="t in agents" :key="t.dir" :tree="t" :repo="t.repository" :opening="opening === t.dir" :programs="programs" @open="$emit('tree', t, $event)" />
   </section>
   <section v-if="anyone.length" class="lib-part">
     <h2 class="gb-h2">Waits for anyone</h2>
@@ -35,16 +35,17 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
-import type { HomeCheckout, HomeNews, HomeRepository, HomeRows } from '@/api/home';
+import type { HomeCheckout, HomeNews, HomePrograms, HomeRepository, HomeRows } from '@/api/home';
 import LineIcon from '@/design/LineIcon.vue';
 import { ago } from '@/work';
 import RepoTile from './RepoTile.vue';
 import TreeLine from './TreeLine.vue';
 import { issueHref } from './links';
+import type { Way } from './opening';
 import { newsOf, sentence } from './words';
 
-const props = defineProps<{ data: HomeRows; at: Map<string, HomeRepository>; opening: string }>();
-defineEmits<{ issue: [repository: string, id: string]; tree: [tree: HomeCheckout]; read: [rows: HomeNews[]] }>();
+const props = defineProps<{ data: HomeRows; at: Map<string, HomeRepository>; opening: string; programs: HomePrograms | null }>();
+defineEmits<{ issue: [repository: string, id: string]; tree: [tree: HomeCheckout, way: Way]; read: [rows: HomeNews[]] }>();
 const most = 20;
 const yours = computed(() => props.data.waits.filter((w) => w.yours));
 const anyone = computed(() => props.data.waits.filter((w) => !w.yours));

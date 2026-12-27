@@ -42,6 +42,8 @@ func (o Organization) at() issues.Place {
 }
 
 type homeSettings struct {
+	Editor        string         `toml:"editor,omitempty"` // programs.go
+	Terminal      string         `toml:"terminal,omitempty"`
 	Organizations []Organization `toml:"organization"`
 }
 
@@ -122,7 +124,7 @@ func changeSettings(ctx context.Context, change func(*homeSettings)) error {
 	}
 	change(&s)
 	var out strings.Builder
-	out.WriteString("# The organizations of git board home. Written by git board home add and rm.\n")
+	out.WriteString("# git board home: your programs and your organizations. Written by git board home programs, add and rm.\n")
 	if err := toml.NewEncoder(&out).Encode(s); err != nil {
 		return err
 	}

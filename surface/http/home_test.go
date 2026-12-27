@@ -145,7 +145,7 @@ while :; do sleep 0.02; done`
 	}
 	first := s.door.invite()
 	_, _, was := enter(first)
-	for _, path := range []string{"GET /api/home", "POST /api/home/open", "POST /api/home/code", "GET /api/home/icon", "GET /api/home/search", "GET /api/home/issue", "POST /api/home/read", "POST /api/home/organizations", "DELETE /api/home/organizations", "POST /api/home/refresh", "DELETE /api/home/refresh", "POST /api/home/get", "GET /api/home/new", "GET /api/home/enter"} {
+	for _, path := range []string{"GET /api/home", "POST /api/home/open", "POST /api/home/code", "GET /api/home/icon", "GET /api/home/programs", "PUT /api/home/programs", "POST /api/home/start", "GET /api/home/search", "GET /api/home/issue", "POST /api/home/read", "POST /api/home/organizations", "DELETE /api/home/organizations", "POST /api/home/refresh", "DELETE /api/home/refresh", "POST /api/home/get", "GET /api/home/new", "GET /api/home/enter"} {
 		method, path, _ := strings.Cut(path, " ")
 		closed("nobody", method, path, nil)
 		closed("a cookie alone", method, path, map[string]string{"Cookie": was["Cookie"]})
@@ -170,6 +170,19 @@ while :; do sleep 0.02; done`
 	_, _, session = enter(s.door.invite())
 	closed("the browser before the last", "GET", "/api/home", was)
 
+	// a program of the list, on a checkout of the list, asked by home's page
+	t.Setenv("DISPLAY", "")
+	for body, want := range map[string]string{`{"repository":"nowhere","with":"editor"}`: "no code of it here", `{"repository":"lab/app","dir":"/etc","with":"editor"}`: "no such worktree"} {
+		if status, got := do("GET", "/api/home?again=1", "", nil); status != 200 {
+			t.Fatal(got)
+		}
+		if status, got := do("POST", "/api/home/start", body, nil); status != 400 || !strings.Contains(got, want) {
+			t.Errorf("start %s: %d, %s", body, status, got)
+		}
+		if status, _ := do("POST", "/api/home/start", body, map[string]string{"Origin": ""}); status != 403 {
+			t.Errorf("start without the page's origin: %d", status)
+		}
+	}
 	if status, body := do("GET", "/api/home?again=1", "", nil); status != 200 {
 		t.Fatalf("GET /api/home: %d, %s", status, body)
 	}

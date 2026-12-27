@@ -110,7 +110,7 @@ ls, is written ./ls.`,
 	cmd.Flags().BoolVar(&noOpen, "no-open", false, "print an address to open once, without opening a browser")
 	cmd.Flags().StringVar(&logs.me, "me", "", homeMe)
 	logs.add(cmd)
-	cmd.AddCommand(newHomeLs(), newHomeRepos(), newHomeNews(), newHomeRead(), newHomeSearch(), newHomeShow(),
+	cmd.AddCommand(newHomeLs(), newHomeRepos(), newHomeOpen(), newHomePrograms(), newHomeNews(), newHomeRead(), newHomeSearch(), newHomeShow(),
 		newHomeAdd(), newHomeRm(), newHomeRefresh(), newHomeGet())
 	return cmd
 }
@@ -412,6 +412,122 @@ It reads the disk alone, and runs nothing of a repository.`,
 	open = homeFolder(cmd)
 	cmd.Flags().StringVar(&kind, "kind", "", "only this kind: "+strings.Join(home.Kinds, ", "))
 	js = addJSON(cmd, "print the repositories as JSON", jsonFields(home.Repository{}), true)
+	return cmd
+}
+
+func newHomeOpen() *cobra.Command {
+	var with, branch string
+	var open func() (*home.Home, error)
+	cmd := &cobra.Command{
+		Use:   "open <repository>",
+		Short: "Open a repository, or one of its worktrees, in your editor",
+		Long: `Opens the code of a repository of the folder with a program of this
+computer: your editor, your terminal, your file manager, or the tmux session
+that an agent works in there. The repository is named by its path in the
+folder, or by the end of it when no other has the same.
+
+git board home programs says which programs, and changes them.`,
+		Example: `  git board home open --folder ~/git heat-map
+  git board home open lab-a/maps --worktree 28-read-files --with terminal`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			h, err := open()
+			if err != nil {
+				return err
+			}
+			r, err := h.Look(cmd.Context(), nil)
+			if err != nil {
+				return err
+			}
+			var found []string
+			for _, x := range r.Repositories {
+				if x.Path == args[0] {
+					found = []string{x.Path}
+					break
+				}
+				if strings.HasSuffix(x.Path, "/"+args[0]) {
+					found = append(found, x.Path)
+				}
+			}
+			if len(found) != 1 {
+				if len(found) == 0 {
+					return usageError{fmt.Errorf("%s: no repository of this name in %s", args[0], r.Folder)}
+				}
+				return usageError{fmt.Errorf("%s: more than one: %s", args[0], strings.Join(found, ", "))}
+			}
+			dir := ""
+			if branch != "" {
+				repo, _ := h.Repo(found[0])
+				i := slices.IndexFunc(repo.Worktrees, func(w home.Worktree) bool { return w.Branch == branch })
+				if i < 0 {
+					return usageError{fmt.Errorf("%s has no worktree on the branch %s", found[0], branch)}
+				}
+				dir = repo.Worktrees[i].Dir
+			}
+			return h.OpenWith(cmd.Context(), found[0], dir, with)
+		},
+	}
+	open = homeFolder(cmd)
+	cmd.Flags().StringVar(&with, "with", home.WithEditor, "editor, terminal, files or agent")
+	cmd.Flags().StringVar(&branch, "worktree", "", "the worktree on this branch")
+	return cmd
+}
+
+func newHomePrograms() *cobra.Command {
+	var editor, terminal string
+	var js *jsonOut
+	cmd := &cobra.Command{
+		Use:   "programs",
+		Short: "Say which editor and terminal home opens a repository with, or choose them",
+		Long: `Prints the editors and the terminals that home knows and finds on this
+computer, yours marked. Without a choice of yours, it is the one that VISUAL,
+EDITOR or TERMINAL names, else the first.`,
+		Example: `  git board home programs
+  git board home programs --editor zed --terminal ghostty`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			h, err := homeOf(nil, "")
+			if err == nil && editor+terminal != "" {
+				err = h.Choose(cmd.Context(), editor, terminal)
+			}
+			if err != nil {
+				return err
+			}
+			all, err := h.Programs()
+			if err != nil {
+				return err
+			}
+			out := cmd.OutOrStdout()
+			if js.on() {
+				return js.write(out, all)
+			}
+			if all.Why != "" {
+				fmt.Fprintln(out, "None: "+all.Why+".")
+				return nil
+			}
+			var rows [][]string
+			for _, x := range []struct {
+				what, yours string
+				of          []home.Program
+			}{{"editor", all.Editor, all.Editors}, {"terminal", all.Terminal, all.Terminals}} {
+				for _, p := range x.of {
+					mark := ""
+					if p.ID == x.yours {
+						mark = "yours"
+					}
+					rows = append(rows, []string{x.what, p.ID, p.Name, mark})
+				}
+				if len(x.of) == 0 {
+					rows = append(rows, []string{x.what, "none that home knows", "", ""})
+				}
+			}
+			writeColumns(out, rows)
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&editor, "editor", "", "open with this editor from now on, by its id")
+	cmd.Flags().StringVar(&terminal, "terminal", "", "open with this terminal from now on, by its id")
+	js = addJSON(cmd, "print them as JSON", jsonFields(home.Programs{}), true)
 	return cmd
 }
 

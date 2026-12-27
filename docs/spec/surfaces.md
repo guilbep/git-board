@@ -40,6 +40,7 @@ In a cell, **missing** is work to do. **None** is a choice, with its reason.
 | What needs you, and what changed | `GET /api/inbox`, `POST /api/inbox/seen` | `status` | |
 | What waits in all the repositories of a folder | `GET /api/home`, `POST /api/home/open`, `POST /api/home/code`, `POST /api/home/enter` (a server of its own) | `home`, `home ls` | |
 | Find a repository by what it is, with its picture | `GET /api/home`, `GET /api/home/icon` | `home repos` | |
+| Open a repository or a worktree in your editor, terminal or files, and choose them | `POST /api/home/start`, `GET /api/home/programs`, `PUT /api/home/programs` | `home open`, `home programs` | |
 | What is new for you in all of them, and in the forges' own lists, and mark it as read | `GET /api/home`, `POST /api/home/read` | `home news`, `home read` | |
 | Search all of them, and read an issue of one, with a board or without | `GET /api/home/search`, `GET /api/home/issue` | `home search`, `home show` | |
 | Add an organization to a folder, and take it out | `POST /api/home/organizations`, `DELETE /api/home/organizations` | `home add`, `home rm` | |

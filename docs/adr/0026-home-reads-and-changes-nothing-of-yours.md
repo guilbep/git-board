@@ -30,6 +30,11 @@ process before it reads the first clone (`app.SealGit`).
 - Opening a board and "Get the code" are acts of the person. They run with
   the person's own environment. The page says before what opening does.
 
+A person can open a checkout from home with a program of their own: an editor,
+a terminal, a file manager. Home starts only programs that it has in a list
+(`home/programs.go`), on a checkout that it found. A page names one, and never
+sends a command. What the program does then is the person's.
+
 ### 2. It works from the disk, and asks a forge only to read
 
 Every list, issue and search comes from the disk. A forge is asked only for

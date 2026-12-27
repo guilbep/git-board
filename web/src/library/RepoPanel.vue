@@ -6,7 +6,7 @@
       <RepoTile :repo="repo" large />
       <div>
         <h2 ref="head" class="gb-h2" tabindex="-1">{{ name }}</h2>
-        <span class="gb-mono gb-dim">{{ repo.address || repo.path }}</span>
+        <span class="gb-mono gb-dim">{{ repo.address || repo.origin || repo.path }}</span>
       </div>
     </div>
     <p v-if="repo.about?.text">{{ repo.about.text }}</p>
@@ -15,9 +15,9 @@
     </div>
     <p v-if="repo.reason" :class="repo.state === 'broken' ? 'gb-note' : 'gb-dim'" :data-needs="repo.state === 'broken' || undefined">{{ sentence(repo.reason) }}</p>
     <div class="lib-acts">
-      <button v-if="opens" type="button" class="gb-btn" data-tone="main" :aria-busy="opening === repo.path" @click="$emit('open')"><LineIcon name="board" />{{ opening === repo.path ? 'Opening' : 'Open the board' }}</button>
-      <button v-if="gets" type="button" class="gb-btn" :data-tone="opens ? undefined : 'main'" :disabled="busy" @click="$emit('get')"><LineIcon name="down" />Get code</button>
-      <a v-if="repo.address" class="gb-btn" :href="`https://${repo.address}`" target="_blank" rel="noopener noreferrer"><LineIcon name="forge" />On {{ repo.address.split('/')[0] }}</a>
+      <OpenButton v-if="ways.length" :ways="ways" :label="last ? `Open ${last.branch || last.dir} of ${name}` : `Open ${name}`" main settings :busy="opening === repo.path" @open="$emit('open', $event)" @settings="$emit('settings')" />
+      <p v-if="last && ways[0]?.way === 'editor'" class="gb-dim">Opens <span class="gb-mono">{{ last.branch || last.dir }}</span>, the worktree you used last. <button type="button" class="lib-link" @click="$emit('own')">Use the main one</button></p>
+      <button v-if="gets" type="button" class="gb-btn" :data-tone="ways.some((w) => w.way !== 'forge') ? undefined : 'main'" :disabled="busy" @click="$emit('get')"><LineIcon name="down" />Get code</button>
     </div>
     <section>
       <h3>On this computer</h3>
@@ -31,23 +31,25 @@
     </section>
     <section v-if="trees.length">
       <h3>Worktrees</h3>
-      <TreeLine v-for="t in trees" :key="t.dir" :tree="t" :opening="opening === t.dir" @open="$emit('tree', t)" />
+      <TreeLine v-for="t in trees" :key="t.dir" :tree="t" :opening="opening === t.dir" :programs="programs" @open="$emit('tree', t, $event)" />
     </section>
   </aside>
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import type { HomeCheckout, HomeRepository } from '@/api/home';
+import type { HomeCheckout, HomePrograms, HomeRepository } from '@/api/home';
 import LineIcon from '@/design/LineIcon.vue';
 import LevelBar from './LevelBar.vue';
+import OpenButton from './OpenButton.vue';
 import RepoTile from './RepoTile.vue';
 import TreeLine from './TreeLine.vue';
 import { tagsOf } from './find';
+import type { Choice, Way } from './opening';
 import { sentence } from './words';
 
-const props = defineProps<{ repo: HomeRepository; name: string; place: string; trees: HomeCheckout[]; opens: boolean; gets: boolean; busy: boolean; opening: string }>();
-defineEmits<{ back: []; open: []; get: []; tag: [tag: string]; tree: [tree: HomeCheckout] }>();
+const props = defineProps<{ repo: HomeRepository; name: string; place: string; trees: HomeCheckout[]; ways: Choice[]; last?: HomeCheckout | undefined; programs: HomePrograms | null; gets: boolean; busy: boolean; opening: string }>();
+defineEmits<{ back: []; open: [way: Way]; own: []; settings: []; get: []; tag: [tag: string]; tree: [tree: HomeCheckout, way: Way] }>();
 const head = ref<HTMLElement | null>(null);
 defineExpose({ focus: () => head.value?.focus() });
 const tags = computed(() => tagsOf(props.repo).slice(0, 12));
