@@ -344,7 +344,8 @@ func newHomeRead() *cobra.Command {
 		Use:   "read [address]...",
 		Short: "Mark issues as read, in home and in each board's inbox",
 		Long: `Marks what is new on the issues as read, or with --all, all that home news
-prints. An issue is named as for "git board home show".
+prints. An issue is named as for "git board home show". What came since you
+looked is marked too: the page marks only what it showed.
 
 What you have read is kept beside your settings, in
 ~/.config/git-board/seen.jsonl: not in a clone, not in a board, not on a
