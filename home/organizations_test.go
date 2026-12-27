@@ -666,9 +666,10 @@ both | read, 3 open | 1 issue has news that your clone does not have; it is call
 	issue(t, b, "Written elsewhere")
 	b.Close()
 	f.send(app1, "lab/atlas")
+	who := gitOut(t, made, "", "config", "--local", "board.me")
 	refresh("2 boards, 1 moved, 0 failed,")
-	if me := strings.TrimSpace(gitOut(t, made, "", "config", "--local", "board.me")); me != "me" {
-		t.Errorf("who you are after get: %q", me)
+	if me := gitOut(t, made, "", "config", "--local", "board.me"); me != who || who == "" {
+		t.Errorf("who you are after a refresh: %q, before it %q", me, who)
 	}
 	if got := f.rowsOf(h); !strings.Contains(got, "HOST/lab/atlas | read, 3 open |") {
 		t.Errorf("both joined: %s", got)
