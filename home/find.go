@@ -41,6 +41,14 @@ type Repo struct {
 	taken bool   // its origin names another repository now
 	copy  string // home's copy of its board, with what its forge has
 	login string // who its organization's token is
+
+	// what home read of its issues on its forge, for one without a board
+	// (forgeissues.go)
+	issues   string // the copy that has them; "" for none
+	lacks    string // what of them is not read, and why
+	comments int    // how many issues' comments are not read yet
+	unnamed  bool   // another repository has its name now
+	only     bool   // it has no folder here: Dir is the copy
 }
 
 // Worktree is a checkout of a clone.
@@ -56,6 +64,8 @@ type Found struct {
 	Root  string // the folder, its real path
 	Repos []Repo // by Path
 	Cut   string // why the walk stopped before the end; "" when it did not
+
+	only []Repo // without a folder (Home.all)
 }
 
 // Find walks down from the folder root to the repositories. It stops at

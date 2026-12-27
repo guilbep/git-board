@@ -35,6 +35,8 @@ type lab struct {
 	repos  []forge.Repository
 	before func(w http.ResponseWriter, r *http.Request) bool // answers in place of the forge
 	asked  []string
+	issues map[string][]*labIssue // by the repository's id (forgeissues_test.go)
+	left   int                    // of 5000 requests, when it has a limit
 }
 
 func newLab(t testing.TB, kind string) *lab {
@@ -94,7 +96,7 @@ func (f *lab) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		http.NotFound(w, r)
 	default:
-		http.NotFound(w, r)
+		f.serveIssues(w, r)
 	}
 }
 

@@ -46,7 +46,7 @@ func markOf(r Repo, more []string) string {
 		})
 	}
 	in := func(names ...string) string { return filepath.Join(append([]string{r.Common}, names...)...) }
-	for _, git := range []string{r.Common, in("board", "forge-copy.git"), r.copy} {
+	for _, git := range []string{r.Common, in("board", "forge-copy.git"), r.copy, issuesIn(r.issues)} {
 		if git == "" {
 			continue
 		}
@@ -61,8 +61,16 @@ func markOf(r Repo, more []string) string {
 	for _, w := range r.Worktrees {
 		fmt.Fprintf(h, "worktree %s %s %s\n", w.Dir, w.Branch, w.Head)
 	}
+	fmt.Fprintln(h, r.lacks, r.comments, r.unnamed, r.issues)
 	for _, m := range more {
 		tree(m, false)
 	}
 	return string(h.Sum(nil))
+}
+
+func issuesIn(copied string) string {
+	if copied == "" {
+		return ""
+	}
+	return app.IssuesDir(copied)
 }

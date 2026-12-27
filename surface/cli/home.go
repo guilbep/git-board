@@ -255,6 +255,9 @@ func printHome(out io.Writer, r home.Rows) {
 		if o.Problem != "" {
 			state += ": " + o.Problem
 		}
+		if o.Later != "" {
+			state += "; " + o.Later
+		}
 		from = append(from, []string{o.Place, fmt.Sprintf("%d repositories, %d with a board, %d archived", o.Repositories, o.Boards, o.Archived), state})
 	}
 	list("Organizations", from)
@@ -263,17 +266,20 @@ func printHome(out io.Writer, r home.Rows) {
 	archived := 0
 	for _, x := range r.Repositories {
 		var what string
-		if x.State == home.Listed && x.Archived && x.Reason == "" {
+		if x.State == home.Listed && x.Archived && x.Reason == "" && !x.Issues && x.Later == "" {
 			archived++
 			continue
 		}
-		if x.State == home.Read {
+		if x.State == home.Read || x.Issues {
 			what = fmt.Sprintf("%d open, %d for you, %d for anyone", x.Open, x.Yours, x.Anyone)
 			if x.Reason != "" {
 				what += ": " + x.Reason
 			}
 		} else if what = x.Reason; x.State == home.Broken {
 			what = "broken: " + what
+		}
+		if x.Later != "" {
+			what = strings.TrimPrefix(what+"; "+x.Later, "; ")
 		}
 		repos = append(repos, []string{x.Path, what})
 	}
@@ -465,6 +471,9 @@ It reads the disk alone. The end says which repositories were not searched.`,
 			for _, m := range r.Missing {
 				fmt.Fprintf(cmd.ErrOrStderr(), "not searched: %s: %s\n", app.PlainLine(m.Path), app.PlainLine(m.Reason))
 			}
+			if r.Comments > 0 {
+				fmt.Fprintf(cmd.ErrOrStderr(), "%d issues have comments that are not read yet: git board home refresh goes on\n", r.Comments)
+			}
 			return nil
 		},
 	}
@@ -502,7 +511,9 @@ It marks nothing as read.`,
 			}
 			var text strings.Builder
 			writeThread(&text, th.Thread, th.Schema, true)
-			_, err = io.WriteString(cmd.OutOrStdout(), plainText(text.String()))
+			if _, err = io.WriteString(cmd.OutOrStdout(), plainText(text.String())); err == nil && th.Later != "" {
+				fmt.Fprintln(cmd.ErrOrStderr(), th.Later)
+			}
 			return err
 		},
 	}

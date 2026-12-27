@@ -55,6 +55,8 @@ type listed struct {
 	Tried     time.Time // when that was last begun
 	Problem   string    // why the last try ended before
 	Repos     []*listedRepo
+	Changes   round    // of the organization's list of changed issues
+	Later     string   // what of the issues without a board is not read yet
 	Dirs      []string // the folders between that home made
 }
 
@@ -565,6 +567,7 @@ func (h *Home) Remove(ctx context.Context, place string, really bool, tell func(
 			}
 		}
 	}
+	h.dropIssues(l)
 	slices.Reverse(l.Dirs)
 	for _, d := range l.Dirs {
 		_ = root.Remove(filepath.FromSlash(d)) // one with something in it stays

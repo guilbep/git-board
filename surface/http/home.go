@@ -338,6 +338,9 @@ func (s *homeServer) open(ctx context.Context, r openReq) (map[string]string, er
 	if !ok {
 		return nil, on("repository", &coded{code: "not-found", status: http.StatusNotFound, err: errors.New("no such repository in the list: read it again")})
 	}
+	if r.Issue != "" && s.o.Home.WithoutBoard(r.Repository) {
+		return nil, on("issue", &app.Error{Class: app.Usage, Err: errors.New("its repository has no board: open it on its forge")})
+	}
 	at, err := s.board(ctx, repo)
 	if err != nil {
 		return nil, err
