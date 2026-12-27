@@ -56,7 +56,7 @@ when you say yes:
 
   a folder for each repository that you have not cloned, at
   <folder>/<host>/<path>: a git repository with its origin, and no code;
-  the boards of all of them, fetched.
+  the boards of all of them, fetched, and the issues of those without one.
 
 Nothing is written on the forge. Your clones are found by their origin and
 stay as they are: what is new for their boards is kept beside them, in your
@@ -130,6 +130,9 @@ func sayWrong(cmd *cobra.Command, did []home.Refreshed) {
 	for _, r := range did {
 		if why := r.Wrong(); why != "" {
 			fmt.Fprintln(cmd.ErrOrStderr(), app.PlainLine(why))
+		}
+		if r.Later != "" {
+			fmt.Fprintln(cmd.ErrOrStderr(), app.PlainLine(r.Place+": "+r.Later))
 		}
 	}
 }
@@ -224,7 +227,10 @@ func newHomeRefresh() *cobra.Command {
 		Short: "Fetch what is new in the organizations of a folder",
 		Long: `Asks the forge of each organization that you added (git board home add), or
 of the one you name, which repositories it has, and fetches their boards. It
-only reads there. A repository without a board is looked at once a day.
+only reads there. A repository without a board is looked at once a day, and its
+issues are read from the forge: first the lists, then the comments. Home uses
+half of the forge's limit at most. What is left is said, and the next refresh
+goes on there.
 
 What comes goes in the folders that home made. For a clone of yours it goes in
 your user cache folder: the clone does not change, and home shows both joined.

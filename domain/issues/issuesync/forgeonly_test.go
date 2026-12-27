@@ -1,9 +1,12 @@
 package issuesync
 
 import (
+	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/guilbep/git-board/forge"
 	"github.com/guilbep/git-board/forge/fake"
@@ -67,6 +70,76 @@ func TestForgeOnlyPullsMarkedTextAsNew(t *testing.T) {
 	}
 	if w := f.Writes()[writes:]; len(w) != 0 {
 		t.Fatalf("forge writes %+v; want nothing sent back", w)
+	}
+
+	// a batch that is cut before its records are written: the next pull
+	// finds what it wrote, once, and sees that a value went back
+	cut := newStore(t)
+	issue := func(n int, title string) forge.Issue {
+		return forge.Issue{ID: fmt.Sprint(n), Number: fmt.Sprint(n), Title: title, Status: "open", Author: ann(), Created: 100, Updated: 100,
+			Comments: []forge.Comment{{ID: fmt.Sprint(n), Body: "one", Author: ann(), Time: 100}}}
+	}
+	at := 0
+	var stop func()
+	cut.Observe(func(_ context.Context, c []kernel.Change) {
+		if at--; at == 0 {
+			stop()
+		}
+	})
+	batch := Options{ForgeOnly: true, Batch: true, Readers: 1}
+	pull := func(after int, more map[string][]forge.Comment, list ...forge.Issue) error {
+		ctx, end := context.WithCancel(t.Context())
+		defer end()
+		at, stop = after, end
+		from := Source{Host: "forge.example", Path: "lab/a", List: list}
+		if more != nil {
+			return PullComments(ctx, cut, from, more)
+		}
+		_, err := Pull(ctx, cut, batch, from)
+		return err
+	}
+	if err := pull(0, nil, issue(1, "A")); err != nil {
+		t.Fatal(err)
+	}
+	changed, back := issue(1, "A2"), issue(1, "A")
+	now := time.Now().Unix()
+	changed.Updated, changed.Changed = now+1, map[string]int64{"title": now + 1}
+	back.Updated, back.Changed = now+2, map[string]int64{"title": now + 2}
+	if err := pull(4, nil, changed, issue(2, "B"), issue(3, "C"), issue(4, "D")); err == nil { // A2, its records, B, C
+		t.Fatal("not cut")
+	}
+	if ids, _ := ListIssues(cut); len(ids) != 3 {
+		t.Fatalf("%d issues when it was cut; want 3", len(ids))
+	}
+	if err := pull(0, nil, back, issue(2, "B"), issue(3, "C"), issue(4, "D")); err != nil {
+		t.Fatal(err)
+	}
+	two := map[string][]forge.Comment{}
+	for n := 1; n < 5; n++ {
+		two[fmt.Sprint(n)] = []forge.Comment{{ID: fmt.Sprint(10 + n), Body: "two", Author: ann(), Time: 400}}
+	}
+	if err := pull(2, two); err == nil {
+		t.Fatal("not cut")
+	}
+	if err := pull(0, two); err != nil {
+		t.Fatal(err)
+	}
+	links, err := Links(cut)
+	if err != nil {
+		t.Fatal(err)
+	}
+	said := []string{}
+	ids, _ := ListIssues(cut)
+	for _, id := range ids {
+		is, err := LoadIssue(cut, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		said = append(said, fmt.Sprintf("%s %d %d", is.Title, len(is.Comments), len(links[id])))
+	}
+	slices.Sort(said)
+	if got := strings.Join(said, ", "); got != "A 2 1, B 2 1, C 2 1, D 2 1" {
+		t.Errorf("after the cuts: %s", got)
 	}
 }
 

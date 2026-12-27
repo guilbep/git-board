@@ -16,6 +16,10 @@ import (
 type Shown struct {
 	Repository string `json:"repository"`
 	issues.Thread
+	// Read: its repository has no board, and home read it on its forge
+	Read bool `json:"read,omitempty"`
+	// Later says that its comments are not read yet
+	Later  string         `json:"later,omitempty"`
 	Schema *issues.Schema `json:"-"` // its board's fields
 }
 
@@ -29,16 +33,20 @@ func (h *Home) Issue(ctx context.Context, name string) (Shown, error) {
 	}
 	now := time.Now()
 	show := func(r Repo, name string) (out Shown, err error) {
-		err = h.with(ctx, r, now, func(ctx context.Context, b *app.Reader, _ keptRows) error {
+		err = h.with(ctx, r, now, func(ctx context.Context, b *app.Reader, k keptRows) error {
 			th, err := b.Show(ctx, name)
-			out = Shown{r.Path, th, b.Schema()}
+			out = Shown{Repository: r.Path, Thread: th, Schema: b.Schema()}
+			if k.rows.repo.Issues && err == nil {
+				out.fromForge(r)
+			}
 			return err
 		})
 		return out, err
 	}
 	if at := strings.LastIndex(name, "#"); at > 0 {
 		for _, r := range repos {
-			if r.Path == name[:at] {
+			// a number at a name that is another repository's now is that one's
+			if r.Path == name[:at] && !(r.unnamed && len(name)-at < 40) {
 				if out, err := show(r, name[at+1:]); err == nil || !errors.Is(err, issues.ErrNotFound) {
 					return out, err
 				}
@@ -53,8 +61,11 @@ func (h *Home) Issue(ctx context.Context, name string) (Shown, error) {
 	// the issue by a link: a board can be on two forges
 	has, unread := make([]bool, len(repos)), make([]bool, len(repos))
 	h.each(len(repos), func(i int) {
-		err := h.with(ctx, repos[i], now, func(ctx context.Context, b *app.Reader, _ keptRows) error {
+		err := h.with(ctx, repos[i], now, func(ctx context.Context, b *app.Reader, k keptRows) error {
 			has[i] = b.Has(ctx, a.Place)
+			if k.rows.repo.Issues && repos[i].unnamed {
+				return issues.ErrNotFound // the address is another one's
+			}
 			return nil
 		})
 		unread[i] = err != nil
@@ -90,4 +101,19 @@ func (h *Home) Issue(ctx context.Context, name string) (Shown, error) {
 		return Shown{}, first
 	}
 	return Shown{}, fmt.Errorf("%w: no repository of this folder that can be read has %s", issues.ErrNotFound, a)
+}
+
+// fromForge completes an issue of a repository without a board.
+func (s *Shown) fromForge(r Repo) {
+	s.Read = true
+	number := s.Number
+	if len(s.Forges) > 0 {
+		number = s.Forges[0].Number
+	}
+	if at, _ := readIssuesState(r.issues); at.Wait[number] != (waiting{}) {
+		s.Later = "its comments are not read yet: a refresh reads them"
+	}
+	if r.unnamed { // its page and its address are another repository's
+		s.Address, s.Link, s.Forges = "", "", nil
+	}
 }

@@ -37,6 +37,10 @@ type owner interface {
 	Token() string
 	Repositories(context.Context) ([]forge.Repository, error)
 	File(ctx context.Context, r forge.Repository, name string) ([]byte, error)
+	Changed(context.Context, forge.Cursor) (ids []string, next forge.Cursor, more bool, err error)
+	Issues(context.Context, forge.Repository, forge.Cursor) (out []forge.Listed, next forge.Cursor, more bool, err error)
+	Comments(ctx context.Context, r forge.Repository, number string) ([]forge.Comment, error)
+	Notices(ctx context.Context, since string) (forge.Notices, error)
 }
 
 // OrganizationKind is the kind of forge at host: named, or what the host
@@ -119,6 +123,19 @@ func refusedOr(err error, host string) error {
 		return nil
 	}
 	return refusedLogin(err, host)
+}
+
+// Notices are what the host's own list has for the login, of all its
+// repositories.
+func (o *Organization) Notices(ctx context.Context, since string) (forge.Notices, error) {
+	out, err := o.o.Notices(ctx, since)
+	if errors.Is(err, forge.ErrNoList) {
+		if _, ok := o.o.(*github.Owner); ok {
+			return out, fmt.Errorf("%s gives its notifications to a classic token alone, with the scope notifications or repo: this login has another one", o.Place.Host)
+		}
+		return out, fmt.Errorf("%s gives its to-dos to a token with read_api or api: this login has another one", o.Place.Host)
+	}
+	return out, refusedOr(err, o.Place.Host)
 }
 
 // Settings is the .git-board.toml of a repository's default branch; nil

@@ -26,6 +26,8 @@
     <p v-if="data.missing.length > 10" class="gb-hint">And {{ data.missing.length - 10 }} more.</p>
   </section>
 
+  <p v-if="data?.comments" class="gb-hint">The comments of {{ data.comments }} {{ data.comments === 1 ? 'issue' : 'issues' }} are not read yet.</p>
+
   <details class="home-words" :open="!filter">
     <summary>What you can write</summary>
     <dl>

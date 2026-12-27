@@ -21,7 +21,9 @@ minutes.
 - **Waits for you**, then **Waits for anyone**: each issue with its address,
   its step in the development cycle and what is asked, the oldest first.
   Without the cycle: the issues assigned to you. What is new on one that
-  waits for you is in its row, after the word "New".
+  waits for you is in its row, after the word "New". Issues of a repository
+  that is archived on its forge are not here, as nothing can be done there:
+  the search, the counts and "New for you" have them.
 - **New for you**, between the two, is the rest of what is new: mentions, assignments, and comments and
   changes of the issues you follow, in the last 14 days. An issue on two
   boards that mirror one forge comes once.
@@ -44,6 +46,25 @@ Any folder works. Clones kept as `~/git/<host>/<group>/<repository>` group
 best on the page. Home also finds worktrees. It does not follow links, or
 look inside a repository for others, or in hidden folders and
 `node_modules`.
+
+## Reviews and pull requests
+
+A review that is asked of you, or an answer in a pull request, is on no board.
+After you add an organization (below), home also reads the forge's own list for
+you: your notifications on GitHub, your to-dos on GitLab. The page shows what
+it has for the organizations that you added as "New for you on the forges",
+each as a link. `git board home news` prints the same.
+
+- An issue that home shows as new already comes once.
+- **What you read in home stays unread on the forge.** Home marks nothing
+  there, and keeps your reading on this computer.
+- The list comes with each refresh, but not more often than the forge allows.
+  GitHub's is asked for whole once an hour, so what you read there can stay here until then.
+- Repositories that you only watch are left out. Items of other repositories
+  are counted, with a link to the forge's list.
+- GitHub gives this list only to a classic token, with the scope
+  `notifications` or `repo`. GitLab needs `read_api` or `api`. With another
+  token, the page says so, and the rest works.
 
 ## Your organizations
 
@@ -73,6 +94,9 @@ It says first what it will do, and asks: "294 repositories: 41 with a board,
   every 15 minutes while you look at it: the box below the organizations
   turns that off. When a forge does not answer, or asks to wait, you see what was
   read before, and why. A repository without a board is looked at once a day.
+  One of these works at a time. While a long refresh runs, "Get the code" and
+  "Remove" say so: wait for its end, or press Stop (Ctrl-C in a terminal). The
+  next refresh goes on from there.
 - **Remove**, or `git board home rm github.com/lab-a`, deletes the folders
   that home made. One that has anything else stays, and is named with the
   reason: code, a file, a changed setting, an issue that was not sent, a
@@ -104,8 +128,31 @@ hands between the two, in a second or so, brings the other's code.
 git-board 0.19.2 and older read the board in a folder without code, but not the project's own
 fields there: update it, or get the code.
 
-So far home reads the boards. The issues of a repository without a board are
-not read yet.
+### Repositories without a board
+
+For a repository of these organizations that has no board, a refresh reads its
+issues on its forge, into home's cache. Home then lists, searches and shows
+them like the others, offline. Nothing is made on the forge, and no board
+is started. To answer or change one, use "Open on" its forge.
+
+- **The lists come first, then the comments:** at once those of issues that you
+  opened, that are assigned to you or that name you in their text, then the rest.
+  Until then a search in comments is not complete, and the end says how many
+  issues that concerns.
+- **Home uses half of the forge's limit at most** and leaves the rest to your syncs
+  and agents. It does not wait: it says until when, and the next refresh goes
+  on from there. The first reading of a large organization can take some
+  refreshes.
+- A repository that your login can't read says so in its row, and the others go
+  on. It is asked again after a day.
+- An archived repository is read once. Confidential issues and internal notes of
+  GitLab are left out, and so are pull requests.
+- **When someone starts a board there**, home reads that alone, at the latest a
+  day later, and deletes its copy of the forge's issues.
+- One that is renamed is read again. When its old name goes to another
+  repository, the two are kept apart.
+- An issue that is deleted on its forge stays in home, as in a sync, until you
+  delete home's cache (`git-board/home` in your user cache folder).
 
 ## Search
 

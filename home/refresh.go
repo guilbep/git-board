@@ -38,6 +38,9 @@ type Refreshed struct {
 	Failed  int       `json:"failed"`  // repositories that did not answer
 	Problem string    `json:"problem"` // why it ended before; "" when it did not
 	Since   time.Time `json:"since"`   // of when the state is that is shown
+	// Later is what of the issues without a board is not read yet, and why;
+	// "" for nothing
+	Later string `json:"later"`
 }
 
 // Says is what the refresh did.
@@ -68,7 +71,7 @@ func (r Refreshed) Wrong() string {
 // all, or of the one at place. An organization that fails keeps what it
 // had, says why, and stops no other. tell hears how far each is.
 func (h *Home) Refresh(ctx context.Context, place string, tell func(place string, done, total int)) ([]Refreshed, error) {
-	release, err := h.alone(ctx)
+	release, err := h.alone(ctx, "refreshes "+cmp.Or(place, "your organizations"))
 	if err != nil {
 		return nil, err
 	}
@@ -176,18 +179,35 @@ func (h *Home) refresh(ctx context.Context, l *listed, tell func(done, total int
 	if serr := h.save(l); serr != nil && l.Problem == "" {
 		l.Problem = serr.Error()
 	}
-	out.Problem, out.Since = l.Problem, l.Refreshed
+	out.Problem, out.Since, out.Later = l.Problem, l.Refreshed, l.Later
 	return out
 }
 
-func (h *Home) refreshOne(ctx context.Context, l *listed, out *Refreshed, tell func(done, total int)) error {
-	ctx, org, end, err := h.open(ctx, l.Organization)
-	if err != nil {
-		return err
+func (h *Home) refreshOne(ctx context.Context, l *listed, out *Refreshed, tell func(done, total int)) (err error) {
+	asked := ctx
+	// a forge that is silent for everything holds nobody up for its retries
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	limit := time.AfterFunc(h.listing, func() { cancel(app.ErrSilent) })
+	heard := func() error {
+		if limit.Stop(); errors.Is(context.Cause(ctx), app.ErrSilent) {
+			return fmt.Errorf("%s: %w in %s", l.at().Host, app.ErrSilent, h.listing)
+		}
+		return nil
 	}
+	in, org, end, err := h.open(ctx, l.Organization)
+	if err != nil {
+		return cmp.Or(heard(), err)
+	}
+	ctx = in
 	defer end()
+	ctx, half := app.HalfOf(ctx, l.at().Host)
+	defer func() { h.askList(asked, org, l.Kind, err) }() // after the boards, whatever came of them
 	l.Login = org.Login
 	repos, err := org.Repositories(ctx)
+	if e := heard(); e != nil {
+		return e
+	}
 	if err != nil {
 		return app.Waited(ctx, err)
 	}
@@ -196,14 +216,23 @@ func (h *Home) refreshOne(ctx context.Context, l *listed, out *Refreshed, tell f
 	if err := h.moves(l); err != nil {
 		return err
 	}
-	if err := h.makeFolders(ctx, l, nil); err != nil {
-		return app.Waited(ctx, err)
-	}
+	first := h.makeFolders(ctx, l, nil)
 	found, err := h.find(ctx, l)
 	if err != nil {
-		return err
+		return cmp.Or(app.Waited(ctx, first), err)
 	}
 	here := clonesOf(found.Repos)
+	if first == nil {
+		first = h.refreshBoards(ctx, org, l, here, now, out, tell)
+	}
+	if ctx.Err() == nil { // the issues don't wait for the boards
+		first = cmp.Or(first, h.readIssues(ctx, org, l, here, half, tell))
+	}
+	return app.Waited(ctx, first)
+}
+
+// refreshBoards fetches the boards of an organization's repositories.
+func (h *Home) refreshBoards(ctx context.Context, org *app.Organization, l *listed, here map[string][]Repo, now time.Time, out *Refreshed, tell func(done, total int)) error {
 	type job struct {
 		r        *listedRepo
 		into     []Repo // the clones, or the folder that home made
@@ -245,6 +274,9 @@ func (h *Home) refreshOne(ctx context.Context, l *listed, out *Refreshed, tell f
 		if err := errors.Join(errs...); err != nil {
 			if ctx.Err() == nil {
 				failed(j.r, err)
+				if noByGit(err) {
+					j.r.Looked = now
+				}
 			}
 			return err
 		}
@@ -256,7 +288,7 @@ func (h *Home) refreshOne(ctx context.Context, l *listed, out *Refreshed, tell f
 		if ended == nil {
 			l.Refreshed = now
 		}
-		return app.Waited(ctx, ended)
+		return ended
 	}
 	// the settings of the boards whose code is not here: the forge's API is
 	// asked one thing at a time
@@ -276,7 +308,7 @@ func (h *Home) refreshOne(ctx context.Context, l *listed, out *Refreshed, tell f
 	}
 	// all of it was asked for by name. The list again says whose the names
 	// were: only what is sure is taken into a board
-	repos, err = org.Repositories(ctx)
+	repos, err := org.Repositories(ctx)
 	if err != nil {
 		return app.Waited(ctx, errors.Join(ended, err))
 	}
@@ -378,15 +410,19 @@ func (h *Home) lookForBoards(ctx context.Context, org *app.Organization, repos [
 		if r.Refused != "" {
 			return nil
 		}
-		url, login := org.Git(r.Path)
-		out, err := h.git(ctx, fromForge, login, "ls-remote", "--refs", url, "refs/board/issue/*", "refs/board/person/*")
-		if err != nil {
-			r.Problem = err.Error()
-			return err
-		}
-		r.Board, r.Problem = len(out) > 0, ""
-		return nil
+		return h.lookForBoard(ctx, org, r)
 	})
+}
+
+func (h *Home) lookForBoard(ctx context.Context, org *app.Organization, r *listedRepo) error {
+	url, login := org.Git(r.Path)
+	out, err := h.git(ctx, fromForge, login, "ls-remote", "--refs", url, "refs/board/issue/*", "refs/board/person/*")
+	if err != nil {
+		r.Problem = app.PlainLine(err.Error())
+		return err
+	}
+	r.Board, r.Problem = len(out) > 0, ""
+	return nil
 }
 
 // fromForge are the protocols that a forge is asked with. http is for a
@@ -539,6 +575,7 @@ type OrganizationRow struct {
 	Refreshed    time.Time `json:"refreshed"` // zero: never to the end
 	Tried        time.Time `json:"tried"`     // when a refresh last began
 	Problem      string    `json:"problem,omitempty"`
+	Later        string    `json:"later,omitempty"` // what of the issues without a board is not read yet
 }
 
 // withOrganizations gives each row what its forge says of it, and adds a
@@ -572,7 +609,7 @@ func (h *Home) withOrganizations(out *Rows, repos []Repo) {
 	names := namesOf(lists)
 	for i, o := range all {
 		l := lists[i]
-		row := OrganizationRow{Place: o.Place, Repositories: len(l.Repos), Refreshed: l.Refreshed, Tried: l.Tried, Problem: l.Problem}
+		row := OrganizationRow{Place: o.Place, Repositories: len(l.Repos), Refreshed: l.Refreshed, Tried: l.Tried, Problem: l.Problem, Later: l.Later}
 		for _, r := range l.Repos {
 			if r.Board {
 				row.Boards++
@@ -599,7 +636,7 @@ func (h *Home) withOrganizations(out *Rows, repos []Repo) {
 				}
 				x.Address, x.Archived, x.Fork, x.Made = l.path(r), r.Archived, r.Fork, c.made
 				why := why
-				switch moved := !strings.EqualFold(c.Origin, l.path(r)); {
+				switch moved := !c.only && !strings.EqualFold(c.Origin, l.path(r)); {
 				case c.taken && r.Gone:
 					why = "its repository is gone from " + o.at().Host + ", and " + c.Origin + " is another one now: send nothing there"
 				case c.made && r.Gone && names.others(c.Path, l.key(r)):
@@ -693,5 +730,16 @@ func (h *Home) find(ctx context.Context, now ...*listed) (Found, error) {
 			r.copy = at
 		}
 	}
+	for _, l := range lists {
+		for _, r := range l.Repos {
+			of := l.key(r)
+			for i := range f.Repos {
+				if f.Repos[i].of == of {
+					h.fromForge(names, l, r, &f.Repos[i])
+				}
+			}
+		}
+	}
+	f.only = h.withoutFolder(names, lists, f.Repos)
 	return f, nil
 }

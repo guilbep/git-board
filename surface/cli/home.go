@@ -129,7 +129,7 @@ func homeOf(args []string, me string) (*home.Home, error) {
 		return nil, usageError{fmt.Errorf("%s is not a folder", folder)}
 	}
 	return home.New(home.Options{Folder: folder, Me: resolveMe(me), Panes: home.TmuxPanes,
-		Runs: func(gitDir string) bool { _, ok := httpapi.Running(gitDir); return ok }})
+		Runs: httpapi.MayRun})
 }
 
 func newHomeLs() *cobra.Command {
@@ -142,7 +142,7 @@ func newHomeLs() *cobra.Command {
 prints these lists:
 
   what waits for you, then what waits for anyone, the oldest first;
-  what else is new for you in the last 14 days, the newest first: what is new
+  what else is new for you in the last 14 days, then on the forges, the newest first: what is new
   on an issue that waits for you is in its line above;
   what is at work: each worktree, and each checkout on an issue's branch;
   the organizations that you added, and when each was refreshed;
@@ -221,6 +221,10 @@ func printHome(out io.Writer, r home.Rows) {
 	}
 	list("Waits for you", yours)
 	list("New for you", newsRows(slices.DeleteFunc(slices.Clone(r.News), func(n home.News) bool { return n.Waits })))
+	list("New for you on the forges", newsRows(slices.DeleteFunc(slices.Clone(r.OnForges), func(n home.News) bool { return n.Waits })))
+	for _, line := range listLines(r) {
+		fmt.Fprintln(out, app.PlainLine(line))
+	}
 	list("Waits for anyone", anyone)
 
 	var work [][]string
@@ -255,6 +259,9 @@ func printHome(out io.Writer, r home.Rows) {
 		if o.Problem != "" {
 			state += ": " + o.Problem
 		}
+		if o.Later != "" {
+			state += "; " + o.Later
+		}
 		from = append(from, []string{o.Place, fmt.Sprintf("%d repositories, %d with a board, %d archived", o.Repositories, o.Boards, o.Archived), state})
 	}
 	list("Organizations", from)
@@ -263,17 +270,20 @@ func printHome(out io.Writer, r home.Rows) {
 	archived := 0
 	for _, x := range r.Repositories {
 		var what string
-		if x.State == home.Listed && x.Archived && x.Reason == "" {
+		if x.State == home.Listed && x.Archived && x.Reason == "" && !x.Issues && x.Later == "" {
 			archived++
 			continue
 		}
-		if x.State == home.Read {
+		if x.State == home.Read || x.Issues {
 			what = fmt.Sprintf("%d open, %d for you, %d for anyone", x.Open, x.Yours, x.Anyone)
 			if x.Reason != "" {
 				what += ": " + x.Reason
 			}
 		} else if what = x.Reason; x.State == home.Broken {
 			what = "broken: " + what
+		}
+		if x.Later != "" {
+			what = strings.TrimPrefix(what+"; "+x.Later, "; ")
 		}
 		repos = append(repos, []string{x.Path, what})
 	}
@@ -294,11 +304,34 @@ func printHome(out io.Writer, r home.Rows) {
 
 func homeDay(t time.Time) string { return t.Local().Format(time.DateOnly) }
 
+// listLines say what the forges' own lists did not give.
+func listLines(r home.Rows) (out []string) {
+	for _, l := range r.ForgeLists {
+		if l.Problem != "" {
+			when := "never read"
+			if !l.Read.IsZero() {
+				when = "you see the list of " + l.Read.Local().Format("2006-01-02 15:04")
+			}
+			out = append(out, fmt.Sprintf("The list of %s did not come: %s (%s)", l.Host, l.Problem, when))
+		}
+		if l.Others > 0 {
+			out = append(out, fmt.Sprintf("%d more on %s, in repositories of no organization that you added: %s", l.Others, l.Host, l.URL))
+		}
+		if l.Cut {
+			out = append(out, fmt.Sprintf("%s has more than home reads: %s", l.Host, l.URL))
+		}
+	}
+	return out
+}
+
 // newsRows are what is new, a row each.
 func newsRows(news []home.News) [][]string {
 	var rows [][]string
 	for _, n := range news {
 		rows = append(rows, []string{n.Address, clip(n.Title), n.What, strings.Join(n.Who, ", "), homeDay(n.At)})
+		if n.URL != "" { // no command here shows it
+			rows[len(rows)-1] = append(rows[len(rows)-1], n.URL)
+		}
 	}
 	return rows
 }
@@ -331,6 +364,11 @@ first: mentions, assignments, and comments and changes of the issues you
 follow, in the last 14 days. An issue that two boards mirror comes once.
 Those that wait for you are here too ("waits" in the JSON).
 
+Then what the forges' own lists have for you beside that, as GitHub's
+notifications and GitLab's to-dos: reviews, and answers in pull requests of
+the organizations that you added, each with its link ("url" in the JSON). They
+are as of the last "git board home refresh".
+
 It reads the disk alone, and marks nothing as read (git board home read).`,
 		Example: `  git board home news --folder ~/git
   git board home news --json --jq '.[].address'`,
@@ -346,9 +384,9 @@ It reads the disk alone, and marks nothing as read (git board home read).`,
 			}
 			out := cmd.OutOrStdout()
 			if js.on() {
-				return js.write(out, r.News)
+				return js.write(out, append(r.News, r.OnForges...))
 			}
-			rows := newsRows(r.News)
+			rows := newsRows(append(r.News, r.OnForges...))
 			for _, row := range rows {
 				for i := range row {
 					row[i] = app.PlainLine(row[i])
@@ -357,6 +395,9 @@ It reads the disk alone, and marks nothing as read (git board home read).`,
 			writeColumns(out, rows)
 			if len(rows) == 0 {
 				fmt.Fprintln(out, "Nothing new for you.")
+			}
+			for _, line := range listLines(r) {
+				fmt.Fprintln(cmd.ErrOrStderr(), app.PlainLine(line))
 			}
 			return nil
 		},
@@ -396,14 +437,23 @@ forge. The inbox of each board on this computer reads it too.`,
 			}
 			var items []home.ReadItem
 			for _, name := range args {
+				listed := false
+				for _, n := range r.OnForges { // a pull request is on no board
+					if strings.EqualFold(n.Address, name) {
+						items, listed = append(items, home.ReadItem{Repository: n.Repository, ID: n.ID, Events: n.Events}), true
+					}
+				}
 				th, err := h.Issue(cmd.Context(), name)
+				if err != nil && listed {
+					continue
+				}
 				if err != nil {
 					return err
 				}
 				items = append(items, home.ReadItem{Repository: th.Repository, ID: th.ID})
 			}
 			if all {
-				for _, n := range r.News {
+				for _, n := range append(r.News, r.OnForges...) {
 					items = append(items, home.ReadItem{Repository: n.Repository, ID: n.ID, Events: n.Events})
 				}
 			}
@@ -465,6 +515,9 @@ It reads the disk alone. The end says which repositories were not searched.`,
 			for _, m := range r.Missing {
 				fmt.Fprintf(cmd.ErrOrStderr(), "not searched: %s: %s\n", app.PlainLine(m.Path), app.PlainLine(m.Reason))
 			}
+			if r.Comments > 0 {
+				fmt.Fprintf(cmd.ErrOrStderr(), "%d issues have comments that are not read yet: git board home refresh goes on\n", r.Comments)
+			}
 			return nil
 		},
 	}
@@ -502,7 +555,9 @@ It marks nothing as read.`,
 			}
 			var text strings.Builder
 			writeThread(&text, th.Thread, th.Schema, true)
-			_, err = io.WriteString(cmd.OutOrStdout(), plainText(text.String()))
+			if _, err = io.WriteString(cmd.OutOrStdout(), plainText(text.String())); err == nil && th.Later != "" {
+				fmt.Fprintln(cmd.ErrOrStderr(), th.Later)
+			}
 			return err
 		},
 	}

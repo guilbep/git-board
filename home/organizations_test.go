@@ -31,10 +31,13 @@ type lab struct {
 	host string
 	dir  string // the bare repositories
 
-	mu     sync.Mutex
-	repos  []forge.Repository
-	before func(w http.ResponseWriter, r *http.Request) bool // answers in place of the forge
-	asked  []string
+	mu        sync.Mutex
+	repos     []forge.Repository
+	before    func(w http.ResponseWriter, r *http.Request) bool // answers in place of the forge
+	asked     []string
+	issues    map[string][]*labIssue // by the repository's id (forgeissues_test.go)
+	unchanged int                    // answers of 304
+	left      int                    // of 5000 requests, when it has a limit
 }
 
 func newLab(t testing.TB, kind string) *lab {
@@ -94,7 +97,7 @@ func (f *lab) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		http.NotFound(w, r)
 	default:
-		http.NotFound(w, r)
+		f.serveIssues(w, r)
 	}
 }
 
@@ -397,6 +400,11 @@ my-clone | read, 0 open |`)
 		"a ref beside the board": {func() { git(t, plain, "update-ref", "refs/board/reset", head) }, func() { git(t, plain, "update-ref", "-d", "refs/board/reset") }},
 		"a log of a check":       {func() { write(t, filepath.Join(plain, ".git/git-board/ci/log"), "x") }, func() { _ = os.RemoveAll(filepath.Join(plain, ".git/git-board")) }},
 		"a board that is open":   {func() { write(t, filepath.Join(plain, ".git/git-board/server.json"), "{}") }, func() { _ = os.RemoveAll(filepath.Join(plain, ".git/git-board")) }},
+		"a server.json of theirs": {func() {
+			write(t, filepath.Join(plain, ".git/git-board/server.json"), "{}")
+			h.o.Runs = func(string) bool { return false }
+		}, func() { _ = os.RemoveAll(filepath.Join(plain, ".git/git-board")); h.o.Runs = nil }},
+		"an info/refs of theirs": {func() { write(t, filepath.Join(plain, ".git/info/refs"), "mine\n") }, func() { _ = os.RemoveAll(filepath.Join(plain, ".git/info")) }},
 	} {
 		c.do()
 		if got, err := h.Remove(ctx, o.Place, false, nil); err != nil || got.Folders != 0 || len(got.Kept) != 3 || strings.Contains(name, "packed") && !strings.Contains(fmt.Sprint(got.Kept), "refs/wip/mine") {
@@ -444,9 +452,12 @@ my-clone | read, 0 open |`)
 		t.Fatal(err)
 	}
 	// what waits for another home reads the organizations after it
-	release, err := h.alone(ctx)
+	release, err := h.alone(ctx, "refreshes lab")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if got := h.busy().Error(); !strings.HasPrefix(got, "another git board home of yours refreshes lab since ") || !strings.Contains(got, "Ctrl-C") {
+		t.Errorf("who waits hears: %s", got)
 	}
 	past, end := context.WithCancel(ctx)
 	end()
@@ -459,7 +470,7 @@ my-clone | read, 0 open |`)
 	release()
 	git(t, plain, "gc", "-q") // whose files are nobody's
 	git(t, plain, "update-server-info")
-	write(t, filepath.Join(plain, ".git/git-board/server.json"), "{}") // of a server that was killed
+	write(t, filepath.Join(plain, ".git/git-board/server.json"), `{"url":"http://127.0.0.1:1","pid":1}`) // of a server that was killed
 	h.o.Runs = func(gitDir string) bool { return gitDir != filepath.Join(plain, ".git") }
 	did, err := h.Remove(ctx, o.Place, true, nil)
 	if err != nil || fmt.Sprint(did) != fmt.Sprint(would) {
@@ -698,6 +709,9 @@ both | read, 3 open | 1 issue has news that your clone does not have; it is call
 	if got := f.rowsOf(h); !strings.Contains(got, "HOST/lab/atlas | read, 3 open |") {
 		t.Errorf("after get: %s", got)
 	}
+	if me := strings.TrimSpace(gitOut(t, made, "", "config", "--local", "board.me")); me != "me" {
+		t.Errorf("who you are after get: %q", me)
+	}
 	if _, err := h.Get(ctx, f.host+"/lab/atlas"); app.Classify(err) != app.Usage {
 		t.Errorf("got twice: %v", err)
 	}
@@ -852,6 +866,21 @@ later | no-board, 0 open | no board here yet: open it to look on origin; nothing
 	}
 	if got := refresh(); got != want || !f.isHomes(h, "lab/x") {
 		t.Errorf("after a stop in a write: %s", got)
+	}
+	// stopped with the new config beside the old one: the write is made again
+	l = h.list(l.Organization)
+	r = l.Repos[slices.IndexFunc(l.Repos, func(r *listedRepo) bool { return r.Path == "lab/x" })]
+	next, _ := os.ReadFile(at(r.Made + "/.git/config"))
+	git(t, at(r.Made), "config", "remote.origin.url", "http://"+f.host+"/lab/old.git")
+	old, _ := os.ReadFile(at(r.Made + "/.git/config"))
+	write(t, at(r.Made+"/.git/config.lock"), string(next))
+	r.Config, r.Coming = configMark(string(old)), configMark(string(next))
+	if err := h.save(l); err != nil {
+		t.Fatal(err)
+	}
+	same(t, "after a stop before the rename", refresh(), want)
+	if now, _ := os.ReadFile(at(r.Made + "/.git/config")); string(now) != string(next) {
+		t.Errorf("the origin was not set again: %s", now)
 	}
 	disk, err := os.OpenRoot(root)
 	if err != nil {

@@ -109,7 +109,7 @@ type shared struct {
 	linkIn  func(ctx context.Context, field, child, number string) string
 	writes  []time.Time // the last hour's writes, for pacing
 
-	tagged taggedAnswers // GETs' answers by ETag (do)
+	tagged *taggedAnswers // GETs' answers by ETag (do)
 
 	orgMu sync.Mutex
 	org   map[string]string // the organization's issue types by name in lower case, read once (orgTypes)
@@ -163,7 +163,7 @@ func open(ctx context.Context, o Options) (*Forge, error) {
 		}},
 		now: time.Now, sleep: sleep, labels: map[string]bool{}, closed: map[string]bool{},
 		typeOf: map[string]string{}, labelOf: map[string]string{}, typed: map[string]string{},
-		links: map[string]string{}, ids: map[string]int64{},
+		links: map[string]string{}, ids: map[string]int64{}, tagged: &taggedAnswers{},
 	}
 	if o.LinkOut != nil && o.LinkIn != nil {
 		s.linkOut, s.linkIn = o.LinkOut, o.LinkIn
@@ -990,6 +990,7 @@ func (f *Forge) do(ctx context.Context, method, u string, body []byte) (int, htt
 		return 0, nil, nil, err
 	}
 	defer resp.Body.Close()
+	forge.Limits(ctx, resp.Header.Get("X-RateLimit-Remaining"), resp.Header.Get("X-RateLimit-Limit"), resp.Header.Get("X-RateLimit-Reset"))
 	data, err := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
 	if key != "" && err == nil {
 		switch {
@@ -1010,8 +1011,9 @@ func (f *Forge) do(ctx context.Context, method, u string, body []byte) (int, htt
 // ponytail: in memory, the last maxTagged; a server's syncs share them, a
 // command's start empty; kept in the sync state if commands sync often.
 type taggedAnswers struct {
-	mu sync.Mutex
-	by map[string]taggedAnswer
+	most int // the longest answer kept, 0 for any
+	mu   sync.Mutex
+	by   map[string]taggedAnswer
 }
 
 type taggedAnswer struct {
@@ -1030,6 +1032,9 @@ func (t *taggedAnswers) get(key string) (taggedAnswer, bool) {
 }
 
 func (t *taggedAnswers) put(key string, a taggedAnswer) {
+	if t.most > 0 && len(a.data) > t.most {
+		return
+	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.by == nil {

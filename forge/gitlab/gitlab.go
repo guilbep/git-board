@@ -258,6 +258,10 @@ type glIssue struct {
 	CreatedAt    time.Time `json:"created_at"`
 	UpdatedAt    time.Time `json:"updated_at"`
 	WebURL       string    `json:"web_url"`
+	// what Group's lists read besides
+	Closed  *time.Time `json:"closed_at"`
+	Project int64      `json:"project_id"`
+	Notes   int        `json:"user_notes_count"`
 }
 
 func (g glIssue) key() int64 { return g.ID }
@@ -690,6 +694,7 @@ func (f *Forge) call(ctx context.Context, method, at string, q url.Values, in, o
 			continue
 		}
 		f.limits(resp.Header)
+		forge.Limits(ctx, resp.Header.Get("RateLimit-Remaining"), resp.Header.Get("RateLimit-Limit"), resp.Header.Get("RateLimit-Reset"))
 		code := resp.StatusCode
 		if code/100 == 2 {
 			if out != nil && len(data) > 0 {

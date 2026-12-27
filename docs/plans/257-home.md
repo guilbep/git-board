@@ -159,6 +159,17 @@ Its issues are read from the forge, into a copy in home's cache, by code that ex
 
 Counted, not measured: 30,000 issues with 60,000 comments on GitHub are about 1,500 requests, so the first read ends in the first hour. After that a quiet refresh is about 5 requests, and an unchanged answer (304) costs none. On GitLab, 10,000 commented issues are 10,000 requests: some hours, in the background.
 
+- **As built (2026-12-27):**
+  - A repository is asked by the forge's id for it, never by its name (`GET /repositories/:id/issues`, `GET /projects/:id/issues`), and each request is a `GET`. A page starts at the time of the last change that was read, so a stop loses nothing.
+  - GitHub's reference has only `/repos/{owner}/{repo}/issues`. The address by id is in its guide to pagination, in the links between pages. Where it answers 404, home reads the repository at the name, compares the id, and only then asks by the name, each time. `since` is documented as "after the given time", so a second before is asked. GitLab documents `closed_at`, `project_id`, `user_notes_count` and `web_url` in its lists.
+  - Not tried on a real forge, so a wrong guess has to be harmless: an issue whose page is not of the repository asked for is an error in the row, and nothing of that page is taken. Pages in another order than asked for are read one by one to the end. An organization's list that does not say whose its issues are is not used.
+  - Issues of a repository that is archived are not in "Waits for you" or "Waits for anyone". Search, `show`, the counts and the news have them.
+  - The lock of the refresh is held to its end: "Get the code" and `home rm` say what they wait for and how to stop it.
+  - The organization's one list says what changed. Each repository is asked itself once a day too, as that list can lack some. An account has no such list: there each repository is asked at each refresh.
+  - GitHub's one list of comments has no "newest first" that can go on after a stop. So the issues that concern you are asked first, one by one, and then each repository's list from the oldest change, the repository that changed last first.
+  - One refresh reads 100 pages of a repository at most, and asks 1,000 issues for their comments one by one.
+  - A repository that was renamed is read again: its copy has the old addresses.
+  - An issue that you open does not ask for its comments: reading is from the disk (rule 2). The page says that they are not read yet.
 - Confidential issues and internal notes are left out, as in a sync today.
 - **A repository with a board is read from its board only.** The forge can have newer issues that nobody has synced. The row says "GitHub has news that this board does not have", and opening the board is the place to sync.
 - The first person who starts a board there changes the row at the next look. The copy is then deleted.
@@ -181,6 +192,8 @@ Search and news need a page for an issue that has no board to open. `#/issue/<ad
 |---|---|---|
 | Token | a classic token with `notifications` or `repo`. The documentation says that no other kind works | `read_api` or `api` |
 | Cost | one request, nothing when unchanged, not more often than `X-Poll-Interval` | one request, 300 a minute at most |
+
+**As built (2026-12-27).** The request has the whole account, and the page only what is in the organizations that were added; the others are a number with a link. Issues and pull requests alone; GitHub's `subscribed` (a repository only watched) is left out. The links are made from the added host and the number, so no address that a forge says is opened. GitHub is asked with `If-Modified-Since`, and whole once an hour, as its "nothing new" does not say what was read there. The list comes last in a refresh, gets 20 seconds, and fails no refresh. A mark is kept for 180 days, as a forge keeps an item longer than an inbox. Reading an issue in home reads its item too, when the item is not later than what was read.
 
 With another token the group is missing, and the page says why. The rest works. Git-board's own login gives `repo` through an OAuth App (ADR 0010): if GitHub takes it there has to be tried.
 

@@ -267,7 +267,8 @@ while :; do sleep 0.02; done`
 		status        int
 		has           string
 	}{
-		{"POST /organizations", add, 409, "busy"},
+		{"POST /organizations", add, 409, "home refreshes your organizations"},
+		{"DELETE /organizations?place=github.com/lab", "", 409, "or press Stop"},
 		{"DELETE /refresh", "", 200, ""},
 		{"GET ", "", 200, `"running":false,"doing":"read","done":1,"total":2,"error":"stopped"`},
 		{"POST /organizations", add, 200, ""},
@@ -309,6 +310,30 @@ while :; do sleep 0.02; done`
 	// that says nothing has a reason
 	if _, ok := Running(at("liar/.git")); ok || asked {
 		t.Errorf("running at an address that is no board's here: %v, asked %v", ok, asked)
+	}
+	// a live process that says nothing can be a board: its folder is not
+	// deleted. One that serves another repository, or is dead, is none
+	says := ""
+	silent := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if says == "" {
+			panic(http.ErrAbortHandler)
+		}
+		fmt.Fprintf(w, `{"git_dir":%q}`, says)
+	}))
+	defer silent.Close()
+	served := t.TempDir()
+	for _, x := range []struct {
+		pid  int
+		says string
+		want bool
+	}{{os.Getpid(), "", true}, {os.Getpid(), served, true}, {os.Getpid(), root, false}, {1 << 30, "", false}} {
+		says = x.says
+		if err := writeInstance(served, Instance{URL: silent.URL, PID: x.pid}); err != nil {
+			t.Fatal(err)
+		}
+		if got := MayRun(served); got != x.want {
+			t.Errorf("process %d that says %q may run the board: %v", x.pid, x.says, got)
+		}
 	}
 	if status, body := do("POST", "/api/home/open", open("quiet", ""), nil); status == 200 || !strings.Contains(body, "did not start: it named no address") {
 		t.Errorf("a board that says nothing: %d, %s", status, body)
