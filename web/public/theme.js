@@ -1,16 +1,27 @@
-// Sets <html data-theme> before the first paint, from Settings →
-// Appearance (localStorage gb-theme: system, light, dark), so a dark page
-// never flashes white; and <html data-fonts=epfl> when EPFL's fonts are
-// chosen (gb-fonts), so the text doesn't change face once the app runs.
-// The app keeps both in step afterwards (src/theme.ts).
+// Sets the look before the first paint, so that a dark page never flashes
+// white: the new design's theme (gb-look: src/design/looks.ts), or with
+// gb-design "before" the light or dark of the one before (gb-theme), and
+// <html data-fonts=epfl> when EPFL's fonts are chosen (gb-fonts). The page
+// keeps them in step afterwards (src/theme.ts, src/design/looks.ts).
 (function () {
-  var pref = 'system';
-  var fonts = 'system';
-  try {
-    pref = localStorage.getItem('gb-theme') || 'system';
-    fonts = localStorage.getItem('gb-fonts') || 'system';
-  } catch (e) {}
-  var dark = pref === 'dark' || (pref === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  if (fonts === 'epfl') document.documentElement.dataset.fonts = 'epfl';
+  function kept(key) {
+    try {
+      return localStorage.getItem(key) || '';
+    } catch (e) {
+      return '';
+    }
+  }
+  var set = document.documentElement.dataset;
+  var night = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  // home's page from before (/home/old/) has that design alone
+  set.design = location.pathname.indexOf('/home') === 0 || kept('gb-design') === 'before' ? 'before' : 'new';
+  if (set.design === 'before') {
+    var pref = kept('gb-theme') || 'system';
+    set.theme = pref === 'dark' || (pref === 'system' && night) ? 'dark' : 'light';
+  } else {
+    var look = kept('gb-look');
+    set.theme = /^(lake|lake-night|brick|embers|fir|chalk)$/.test(look) ? look : night ? 'lake-night' : 'lake';
+    if (/^(lake-night|embers|fir)$/.test(set.theme)) set.dark = '';
+  }
+  if (kept('gb-fonts') === 'epfl') set.fonts = 'epfl';
 })();

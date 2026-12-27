@@ -136,7 +136,17 @@ type codeKey struct{}
 
 // codeGate is the gate's verdict on a request: why it may not run code,
 // "" when it may.
-type codeGate struct{ why string }
+type codeGate struct {
+	why  string
+	here bool // the request is from this computer, whatever sent it
+}
+
+// fromHere says that who asks is at this computer: enough to read what it
+// has, and not to run anything. A page's GET has no Origin to know it by.
+func fromHere(ctx context.Context) bool {
+	g, ok := ctx.Value(codeKey{}).(codeGate)
+	return ok && g.here
+}
 
 // codeVerdict is the gate's verdict on r.
 func codeVerdict(exposed []string, r *http.Request) codeGate {
@@ -145,13 +155,13 @@ func codeVerdict(exposed []string, r *http.Request) codeGate {
 	origin := r.Header.Get("Origin")
 	switch {
 	case len(exposed) > 0:
-		return codeGate{"the server listens beyond this machine (--addr, --public-url): %s only from a server on localhost"}
+		return codeGate{why: "the server listens beyond this machine (--addr, --public-url): %s only from a server on localhost"}
 	case err != nil || ip == nil || !ip.IsLoopback():
-		return codeGate{"%s only on localhost"}
+		return codeGate{why: "%s only on localhost"}
 	case origin == "" || !devOrigin(origin) && !sameHost(origin, r.Host):
-		return codeGate{"%s only on a request from this board's own page"}
+		return codeGate{why: "%s only on a request from this board's own page", here: true}
 	}
-	return codeGate{}
+	return codeGate{here: true}
 }
 
 // runsCode refuses, 403 forbidden, a request that may not run code;
@@ -188,6 +198,8 @@ var localRoutes = []string{
 	"POST /api/remotes/{name}/start-over",
 	"POST /api/issues/{id}/tests/run",
 	"POST /api/issues/{id}/branches",
+	"POST /api/worktrees",
+	"POST /api/worktrees/open",
 }
 
 // loopbackOnly answers next on a loopback address alone: what reaches

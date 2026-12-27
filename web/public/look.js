@@ -6,4 +6,5 @@
   } catch (e) {}
   if (!/^(lake|lake-night|brick|embers|fir|chalk)$/.test(look)) look = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'lake-night' : 'lake';
   document.documentElement.dataset.theme = look;
+  document.documentElement.dataset.design = 'new';
 })();

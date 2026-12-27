@@ -1,7 +1,8 @@
-// The appearance chosen in Settings: system (the computer's), light or
+// The appearance of the design before, chosen in Settings: system (the computer's), light or
 // dark. public/theme.js applies it before the first paint; this keeps
 // <html data-theme> in step with a change of choice or of the computer's.
 import { ref, watch } from 'vue';
+import { design } from '@/design/looks';
 
 export type ThemePref = 'system' | 'light' | 'dark';
 
@@ -18,6 +19,7 @@ export const themePref = ref<ThemePref>(read());
 const media = window.matchMedia('(prefers-color-scheme: dark)');
 
 function apply() {
+  if (design.value !== 'before') return; // the new design has its own themes
   const dark = themePref.value === 'dark' || (themePref.value === 'system' && media.matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
 }

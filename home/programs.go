@@ -261,6 +261,10 @@ func (h *Home) OpenWith(ctx context.Context, repository, dir, with string) error
 	if !ok || !cloned(r) {
 		return &app.Error{Class: app.Usage, Err: errors.New("no code of it here: get it first")}
 	}
+	return h.openWith(ctx, r, dir, with)
+}
+
+func (h *Home) openWith(ctx context.Context, r Repo, dir, with string) error {
 	dir = cmp.Or(dir, r.Dir)
 	if !slices.ContainsFunc(r.Worktrees, func(w Worktree) bool { return w.Dir == dir }) {
 		return &app.Error{Class: app.Usage, Err: errors.New("no such worktree: read the list again")}

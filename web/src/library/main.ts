@@ -6,7 +6,7 @@ import '@/design/fonts.css';
 import '@/design/tokens.css';
 import '@/design/components.css';
 import './library.css';
-import './looks';
+import '@/design/looks';
 import LibraryPage from './LibraryPage.vue';
 
 createApp(LibraryPage).mount('#app');

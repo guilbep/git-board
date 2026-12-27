@@ -2,6 +2,9 @@
    https://claude.ai/artifact/Mf8y5B4Pxsg9SiHJN8zLCy — the stylesheet every
    artboard shares, its gb-* rules only (the epfl-* ones come from
    web/epfl-design). Adjusted for the app at the end. */
+/* the new design's parts in the markup, hidden in this one */
+.gb-i{flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+:root:not([data-design="new"]) :is(.epfl-nav .gb-i,.nav-cogword){display:none}
 /* git-board, EPFL design: this stylesheet is identical in every artboard.
    Token values come from epfl-design-skill tokens/colors_and_type.css.
    .epfl-* classes mirror its css/ layer; .gb-* are git-board parts. */

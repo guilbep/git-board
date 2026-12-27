@@ -765,6 +765,9 @@ off.
 | Route | Answers |
 |---|---|
 | `GET /api/issues/{id}/branches` | `{next: {suggested, base, start, command}, branches: [{name, state, turn, here, pushed, ahead, behind, last_commit, pr}], note}`: the branches naming the issue, the last committed first, a branch's copies here and on origin as one. `state` is a word, `turn` whose move it is (`author`, `reviewer`, `machines`, `anyone`; left out when it is over). `pr` is the pull request, read as the cycle's read does |
+| `GET /api/worktrees` | `{worktrees, programs}`: the clone's worktrees as `GET /api/home` has them, and its main checkout when an issue has its branch; and the editors and terminals of this computer. Empty for who is not at it |
+| `POST /api/worktrees` | `{branch, go}`: as `POST /api/home/worktrees`, in this clone. Loopback only |
+| `POST /api/worktrees/open` | `{dir, with}`: as `POST /api/home/start`. Loopback only |
 | `POST /api/issues/{id}/branches` | `{name}` (`""`: the suggested one): makes the branch from `next.start` and pushes it, without a checkout. `201` with the list; `note` says why it is not pushed, when it is not. A name git does not take, one that does not name the issue, or one that exists, is `invalid`. Loopback only |
 
 **The changes (built, `app/cyclediff.go`)** are the Review's diff, read

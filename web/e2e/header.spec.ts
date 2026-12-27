@@ -37,10 +37,10 @@ test('the avatar opens your account card: who, profile, identity, appearance', a
   await expect(card.getByRole('link', { name: 'Your profile' })).toHaveAttribute('href', '#/settings/you');
   await expect(card.getByRole('link', { name: 'Switch identity' })).toBeVisible();
   await expect(card.getByText(/Keyboard shortcuts|checked|Not checked/)).toHaveCount(0);
-  await card.getByRole('button', { name: 'Dark' }).click();
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await card.getByRole('button', { name: 'Light' }).click();
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await card.getByRole('button', { name: 'Embers' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'embers');
+  await card.getByRole('button', { name: 'Chalk' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'chalk');
   await page.keyboard.press('Escape');
   await expect(card).toBeHidden();
   await expect(button).toBeFocused();
@@ -65,15 +65,12 @@ test('the key line: the board’s keys, ? last; none on a phone', async ({ page 
   await expect(line).toBeHidden();
 });
 
-test('a tip: in the header when wide, the strip when not, none on a phone; × retires it', async ({ page }) => {
+test('a tip: a strip over the page, none on a phone; × retires it', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto('/#/');
-  const inHeader = page.locator('.app-tip [role=note]');
-  await expect(inHeader).toBeVisible();
-  await expect(inHeader).not.toHaveAttribute('aria-live', /.+/);
-  await page.setViewportSize({ width: 1100, height: 800 });
-  await expect(page.locator('.app-tipstrip [role=note]')).toBeVisible();
-  await expect(inHeader).toHaveCount(0);
+  const strip = page.locator('.app-tipstrip [role=note]');
+  await expect(strip).toBeVisible();
+  await expect(strip).not.toHaveAttribute('aria-live', /.+/);
   await page.setViewportSize({ width: 375, height: 700 });
   await expect(page.locator('[role=note].gb-tip')).toHaveCount(0);
 
@@ -154,4 +151,18 @@ test('in the palette, Tab completes, and is offered only when it can', async ({ 
   await input.press('Tab');
   await expect(input).toHaveValue('is:closed');
   await expect(input).toBeFocused();
+});
+
+test('the design from before is one click away, and back', async ({ page }) => {
+  await page.goto('/#/settings/you');
+  const root = page.locator('html');
+  await expect(root).toHaveAttribute('data-design', 'new');
+  await page.getByRole('button', { name: 'Use the design before' }).click();
+  await expect(root).toHaveAttribute('data-design', 'before');
+  await page.getByRole('radio', { name: 'Dark' }).check();
+  await expect(root).toHaveAttribute('data-theme', 'dark');
+  await page.reload();
+  await expect(root).toHaveAttribute('data-theme', 'dark');
+  await page.getByRole('button', { name: 'Use the new design' }).click();
+  await expect(root).toHaveAttribute('data-theme', 'lake');
 });

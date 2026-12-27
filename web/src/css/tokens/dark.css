@@ -2,7 +2,7 @@
    value colors, re-valued under <html data-theme="dark"> (public/theme.js
    sets it). Raw values live here and only here (make web-lint skips this
    folder); dark.css holds the rules that go with them. */
-:root[data-theme="dark"] {
+:root:is([data-theme="dark"],[data-dark]) {
   color-scheme: dark;
 
   --bg: #121212;

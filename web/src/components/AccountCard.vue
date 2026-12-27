@@ -14,7 +14,8 @@
     </div>
     <div class="ac-look">
       <p id="ac-look" class="ac-label">Appearance</p>
-      <div class="ac-seg" role="group" aria-labelledby="ac-look">
+      <LookPicker v-if="design === 'new'" by="ac-look" />
+      <div v-else class="ac-seg" role="group" aria-labelledby="ac-look">
         <button v-for="o in looks" :key="o.value" type="button" :aria-pressed="themePref === o.value" @click="themePref = o.value">
           <GbIcon :name="o.icon" small />{{ o.label }}
         </button>
@@ -25,7 +26,9 @@
 
 <script setup lang="ts">
 import type { Person } from '@/api';
+import { design } from '@/design/looks';
 import { themePref, type ThemePref } from '@/theme';
+import LookPicker from '@/components/LookPicker.vue';
 import GbAvatar from '@/components/GbAvatar.vue';
 import GbIcon from '@/components/GbIcon.vue';
 import type { IconName } from '@/components/GbIcon.vue';

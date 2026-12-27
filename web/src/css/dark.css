@@ -6,8 +6,8 @@
    --border…), re-valued in tokens/dark.css; here the few rules dark mode
    needs beyond them. */
 /* the select's chevron, drawn light */
-:root[data-theme="dark"] .epfl-select {
+:root:is([data-theme="dark"],[data-dark]) .epfl-select {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ECECEC' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
 }
-:root[data-theme="dark"] body { background: var(--bg); color: var(--fg); }
-:root[data-theme="dark"] .epfl-badge-dark { color: var(--fg-inverse); }
+:root:is([data-theme="dark"],[data-dark]) body { background: var(--bg); color: var(--fg); }
+:root:is([data-theme="dark"],[data-dark]) .epfl-badge-dark { color: var(--fg-inverse); }
