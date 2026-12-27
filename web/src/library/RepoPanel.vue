@@ -18,6 +18,7 @@
       <OpenButton v-if="ways.length" :ways="ways" :label="last ? `Open ${last.branch || last.dir} of ${name}` : `Open ${name}`" main settings :busy="opening === repo.path" @open="$emit('open', $event)" @settings="$emit('settings')" />
       <p v-if="last && ways[0]?.way === 'editor'" class="gb-dim">Opens <span class="gb-mono">{{ last.branch || last.dir }}</span>, the worktree you used last. <button type="button" class="lib-link" @click="$emit('own')">Use the main one</button></p>
       <button v-if="here" type="button" class="gb-btn" @click="$emit('branch')"><LineIcon name="branch" />New worktree</button>
+      <button v-if="here" type="button" class="gb-btn" @click="$emit('run')"><LineIcon name="terminal" />Run</button>
       <button v-if="gets" type="button" class="gb-btn" :data-tone="ways.some((w) => w.way !== 'forge') ? undefined : 'main'" :disabled="busy" @click="$emit('get')"><LineIcon name="down" />Get code</button>
     </div>
     <section>
@@ -25,6 +26,7 @@
       <LevelBar :level="repo.level" />
       <p v-if="repo.level === 'code'" class="gb-mono gb-dim">{{ place }}</p>
       <button v-if="here && repo.path !== '.'" type="button" class="lib-link" @click="$emit('remove')">Remove the code</button>
+      <button v-if="repo.address || repo.origin" type="button" class="lib-link" @click="$emit('fork')">Fork to your account</button>
       <p v-if="repo.level !== 'code'" class="gb-dim">{{ repo.level === 'issues' ? 'Its issues, to read offline. Not its code.' : 'Its name alone.' }}</p>
     </section>
     <section>
@@ -51,7 +53,7 @@ import type { Choice, Way } from './opening';
 import { sentence } from './words';
 
 const props = defineProps<{ repo: HomeRepository; name: string; place: string; trees: HomeCheckout[]; ways: Choice[]; last?: HomeCheckout | undefined; programs: HomePrograms | null; gets: boolean; busy: boolean; opening: string }>();
-defineEmits<{ back: []; open: [way: Way]; own: []; settings: []; get: []; branch: []; remove: []; tag: [tag: string]; tree: [tree: HomeCheckout, way: Way] }>();
+defineEmits<{ back: []; open: [way: Way]; own: []; settings: []; get: []; branch: []; run: []; fork: []; remove: []; tag: [tag: string]; tree: [tree: HomeCheckout, way: Way] }>();
 const head = ref<HTMLElement | null>(null);
 defineExpose({ focus: () => head.value?.focus() });
 const here = computed(() => props.repo.level === 'code' && props.repo.state !== 'broken');

@@ -742,6 +742,11 @@ makes a worktree with the tool that the repository uses: wtx, Worktrunk, or
 git. `home tidy` lists the worktrees whose work is on origin's main branch, and
 removes them when you say yes.
 
+`home fork <repository>` makes a fork in your own account, says first where, and
+gets its code. `home run <repository>` lists the commands that its own files
+give (Docker Compose, Makefile, package.json, uv, Poetry, Go, Cargo), and
+`home run <repository> start` runs the first one of them that starts it.
+
 `home declone <repository>` removes a clone's code. It first asks origin what
 it has. When a file, a commit, a tag, a stash or a change of the board is on
 this computer only, it says which, and removes nothing. No option changes that.
@@ -749,6 +754,7 @@ this computer only, it says which, and removes nothing. No option changes that.
 ```
 git board home clone --folder ~/git github.com/lab-a/maps
 git board home worktree --folder ~/git maps 28-read-files
+git board home run --folder ~/git maps start
 git board home tidy --folder ~/git
 git board home declone --folder ~/git maps
 ```

@@ -221,3 +221,120 @@ worktree stays.`,
 	open = homeFolder(cmd)
 	return cmd
 }
+
+func newHomeFork() *cobra.Command {
+	var yes bool
+	var open func() (*home.Home, error)
+	cmd := &cobra.Command{
+		Use:   "fork <repository>",
+		Short: "Fork a repository to your own account on its forge, and get the fork's code",
+		Long: `Makes a copy of a repository of the folder in your own account on its forge,
+which others can see there when the repository is public. Then it gets the
+fork's code, with the first repository as the remote "upstream", and prints the
+folder. It says where the fork goes, and asks.`,
+		Example: `  git board home fork --folder ~/git maps`,
+		Args:    cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			h, path, err := looked(cmd, open, args[0])
+			if err != nil {
+				return err
+			}
+			ctx, _, end := homeWork(cmd)
+			would, err := h.Fork(ctx, path, false)
+			if err = end(err); err != nil {
+				return err
+			}
+			if err := confirm(cmd, yes, app.PlainLine("Fork "+would.From+" to "+would.To+"? This writes on the forge.")); err != nil {
+				return err
+			}
+			ctx, _, end = homeWork(cmd)
+			did, err := h.Fork(ctx, path, true)
+			if err = end(err); err != nil {
+				return err
+			}
+			fmt.Fprintln(cmd.OutOrStdout(), did.Dir)
+			return nil
+		},
+	}
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "don't ask")
+	open = homeFolder(cmd)
+	return cmd
+}
+
+func newHomeRun() *cobra.Command {
+	var yes bool
+	var branch string
+	var open func() (*home.Home, error)
+	cmd := &cobra.Command{
+		Use:   "run <repository> [start|stop|install|build|test]",
+		Short: "Run what a repository's own files say starts, installs, builds or tests it",
+		Long: `Without a second word it lists the commands that the repository gives: of
+Docker Compose, its Makefile, package.json, uv, Poetry, Go and Cargo, in its
+own folder and the folders in it.
+
+With one it shows the first such command, asks, and runs it in this terminal.
+It is the repository's own code: run it for one that you trust.`,
+		Example: `  git board home run --folder ~/git maps
+  git board home run maps start --worktree 28-read-files`,
+		Args: cobra.RangeArgs(1, 2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			h, path, err := looked(cmd, open, args[0])
+			if err != nil {
+				return err
+			}
+			dir, err := worktreeOn(h, path, branch)
+			if err != nil {
+				return err
+			}
+			all, _, err := h.Recipes(path, dir)
+			if err != nil {
+				return err
+			}
+			line := func(r home.Recipe) string {
+				out := strings.Join(r.Command, " ")
+				if r.In != "" {
+					out += "  (in " + r.In + ")"
+				}
+				if r.Does != "" {
+					out += "  # " + r.Does
+				}
+				return app.PlainLine(out)
+			}
+			if len(args) == 1 {
+				for _, r := range all {
+					fmt.Fprintf(cmd.OutOrStdout(), "%-8s %s\n", r.What, line(r))
+				}
+				return nil
+			}
+			for _, r := range all {
+				if r.What != args[1] {
+					continue
+				}
+				if err := confirm(cmd, yes, "Run "+line(r)+"?"); err != nil {
+					return err
+				}
+				return h.RunHere(cmd.Context(), path, dir, r.ID, cmd.InOrStdin(), cmd.OutOrStdout(), cmd.ErrOrStderr())
+			}
+			return usageError{fmt.Errorf("%s gives no command to %s it", path, args[1])}
+		},
+	}
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "don't ask")
+	cmd.Flags().StringVar(&branch, "worktree", "", "run it in the worktree on this branch")
+	open = homeFolder(cmd)
+	return cmd
+}
+
+// worktreeOn is the folder of a repository's worktree on a branch, "" for
+// no branch.
+func worktreeOn(h *home.Home, path, branch string) (string, error) {
+	if branch == "" {
+		return "", nil
+	}
+	repo, _ := h.Repo(path)
+	for _, w := range repo.Worktrees {
+		if w.Branch == branch {
+			return w.Dir, nil
+		}
+	}
+	return "", usageError{fmt.Errorf("%s has no worktree on the branch %s", path, branch)}
+}

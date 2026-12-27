@@ -95,3 +95,57 @@ func (s *homeServer) tidyUp(ctx context.Context, r homeTidyReq) (homeTidyRes, er
 	s.again()
 	return homeTidyRes{did}, err
 }
+
+type homeForkReq struct {
+	Repository string `json:"repository"`
+	Go         bool   `json:"go"`
+}
+
+// fork says where the fork would be, and with go makes it: the one write of
+// home's on a forge.
+func (s *homeServer) fork(ctx context.Context, r homeForkReq) (home.Fork, error) {
+	if err := runsCode(ctx, "a forge is written to"); err != nil {
+		return home.Fork{}, err
+	}
+	if !r.Go {
+		f, err := s.o.Home.Fork(ctx, r.Repository, false)
+		return f, on("repository", err)
+	}
+	return home.Fork{}, s.work("fork", r.Repository, func(ctx context.Context, _ func(string, int, int)) (*home.Adding, error) {
+		_, err := s.o.Home.Fork(ctx, r.Repository, true)
+		return nil, err
+	})
+}
+
+type homeRecipesReq struct {
+	Repository string `query:"repository"`
+	Dir        string `query:"dir"` // one of its worktrees; "" for its own checkout
+}
+
+type homeRecipesRes struct {
+	Recipes []home.Recipe `json:"recipes"`
+}
+
+func (s *homeServer) recipes(_ context.Context, r homeRecipesReq) (homeRecipesRes, error) {
+	out, _, err := s.o.Home.Recipes(r.Repository, r.Dir)
+	if out == nil {
+		out = []home.Recipe{}
+	}
+	return homeRecipesRes{out}, on("repository", err)
+}
+
+type homeRunReq struct {
+	Repository string `json:"repository"`
+	Dir        string `json:"dir"`
+	ID         string `json:"id"` // of the list that the person read
+}
+
+// run starts a recipe in the person's terminal. A request names one, and
+// never sends a command.
+func (s *homeServer) run(ctx context.Context, r homeRunReq) (home.Recipe, error) {
+	if err := runsCode(ctx, "a command is run"); err != nil {
+		return home.Recipe{}, err
+	}
+	out, err := s.o.Home.Run(ctx, r.Repository, r.Dir, r.ID)
+	return out, on("id", err)
+}

@@ -55,11 +55,13 @@
       </div>
     </main>
     <RepoPanel v-if="data && chosen && view === 'library'" ref="panel" :repo="chosen" :name="nameOf(chosen)" :place="placeOf(chosen)" :trees="treesOf(chosen)" :ways="waysFor(chosen)" :last="last" :programs="programs" :gets="gets(chosen)" :busy="!!data.job?.running" :opening="opening"
-      @back="back" @open="go(chosen, $event)" @own="own(chosen)" @settings="choosing = true" @get="get(chosen)" @branch="asks = 'worktree'" @remove="asks = 'remove'" @tag="toggle($event, true)" @tree="openTree" />
+      @back="back" @open="go(chosen, $event)" @own="own(chosen)" @settings="choosing = true" @get="get(chosen)" @branch="asks = 'worktree'" @run="asks = 'run'" @fork="asks = 'fork'" @remove="asks = 'remove'" @tag="toggle($event, true)" @tree="openTree" />
     <ProgramsDialog v-if="choosing && programs" :programs="programs" @close="choosing = false" @chosen="programs = $event" />
     <CloneDialog v-if="asks === 'clone' && data" :folder="data.folder" @close="asks = ''" @done="changed()" />
     <RemoveDialog v-if="asks === 'remove' && chosen" :repo="chosen" :name="nameOf(chosen)" @close="asks = ''" @done="changed($event)" />
     <WorktreeDialog v-if="asks === 'worktree' && chosen" :repo="chosen" :name="nameOf(chosen)" @close="asks = ''" @done="changed($event)" />
+    <RunDialog v-if="asks === 'run' && chosen" :repo="chosen" :name="nameOf(chosen)" :tree="last" @close="asks = ''" @done="say($event)" />
+    <ForkDialog v-if="asks === 'fork' && chosen" :repo="chosen" :name="nameOf(chosen)" @close="asks = ''" @done="changed()" />
     <TidyDialog v-if="asks === 'tidy'" @close="asks = ''" @done="changed($event)" />
     <div class="lib-toast" role="status"><span v-if="toast" class="gb-toast">{{ toast }}</span></div>
   </div>
@@ -72,12 +74,14 @@ import { ApiError } from '@/api/http';
 import type { IconName } from '@/design/icons';
 import LineIcon from '@/design/LineIcon.vue';
 import CloneDialog from './CloneDialog.vue';
+import ForkDialog from './ForkDialog.vue';
 import LevelBar from './LevelBar.vue';
 import LibraryRail from './LibraryRail.vue';
 import ProgramsDialog from './ProgramsDialog.vue';
 import RemoveDialog from './RemoveDialog.vue';
 import RepoPanel from './RepoPanel.vue';
 import RepoTile from './RepoTile.vue';
+import RunDialog from './RunDialog.vue';
 import TidyDialog from './TidyDialog.vue';
 import TodayView from './TodayView.vue';
 import TreeLine from './TreeLine.vue';
@@ -93,7 +97,7 @@ const out = ref(false); // home does not answer this browser
 const opening = ref(''); // the row pressed, until its board is there
 const programs = ref<HomePrograms | null>(null);
 const choosing = ref(false); // the programs
-const asks = ref<'' | 'clone' | 'remove' | 'worktree' | 'tidy'>(''); // the dialog that is open
+const asks = ref<'' | 'clone' | 'remove' | 'worktree' | 'tidy' | 'run' | 'fork'>(''); // the dialog that is open
 const toast = ref('');
 const picked = ref(''); // the path of the repository in the side panel
 const detail = ref(false); // on a narrow page the panel takes the list's place
@@ -158,7 +162,7 @@ const lineOf = (r: HomeRepository) => {
 const opens = (r: HomeRepository) => !['broken', 'reading', 'listed'].includes(r.state);
 // home made its folder, or none: an archived one gets it with the code
 const gets = (r: HomeRepository) => !!r.address && (!!r.made || (r.state === 'listed' && !!r.archived && !r.reason));
-const jobSaid = (j: HomeJob) => (j.error ? `${j.place || 'The refresh'}: ${j.error}` : `${j.kind === 'get' || j.kind === 'clone' ? `Getting the code of ${j.place}` : `At work on ${j.place || 'your organizations'}`}${j.total ? `, ${j.done} of ${j.total}` : ''}`);
+const jobSaid = (j: HomeJob) => (j.error ? `${j.place || 'The refresh'}: ${j.error}` : `${j.kind === 'get' || j.kind === 'clone' ? `Getting the code of ${j.place}` : j.kind === 'fork' ? `Forking ${j.place}` : `At work on ${j.place || 'your organizations'}`}${j.total ? `, ${j.done} of ${j.total}` : ''}`);
 
 function toggle(tag: string, only = false) {
   if (only) clear();

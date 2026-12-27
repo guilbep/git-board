@@ -65,6 +65,12 @@ func (h *Home) Clone(ctx context.Context, text string) (dir string, err error) {
 		return "", err
 	}
 	defer release()
+	return h.cloneTo(ctx, at, url, nil)
+}
+
+// cloneTo clones url in the folder at of home's. login is for a forge that
+// home asked; nil leaves it to the person's git.
+func (h *Home) cloneTo(ctx context.Context, at issues.Place, url string, login [][2]string) (dir string, err error) {
 	folder, err := real(h.o.Folder)
 	if err != nil {
 		return "", err
@@ -85,7 +91,7 @@ func (h *Home) Clone(ctx context.Context, text string) (dir string, err error) {
 	}
 	// beside its place, then moved there: nobody meets half of one
 	now := aside(at.String(), "clone", fmt.Sprint(os.Getpid()))
-	err = h.asPerson(ctx, folder, nil, "clone", "--quiet", "--", url, filepath.Join(folder, filepath.FromSlash(now)))
+	err = h.asPerson(ctx, folder, login, "clone", "--quiet", "--", url, filepath.Join(folder, filepath.FromSlash(now)))
 	if err == nil {
 		err = root.Rename(filepath.FromSlash(now), filepath.FromSlash(at.String()))
 	}
@@ -154,7 +160,7 @@ func (h *Home) NewTree(ctx context.Context, repository, branch string, do bool) 
 		if all.Why != "" {
 			return t, usage("%s. Run it yourself in %s: %s", all.Why, r.Dir, strings.Join(t.Command, " "))
 		}
-		return t, d.in(ctx, terminal, r.Dir, t.Command)
+		return t, d.in(ctx, terminal, r.Dir, d.stays(t.Command))
 	}
 	main := r.Dir
 	if len(r.Worktrees) > 0 {

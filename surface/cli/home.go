@@ -112,7 +112,7 @@ ls, is written ./ls.`,
 	logs.add(cmd)
 	cmd.AddCommand(newHomeLs(), newHomeRepos(), newHomeOpen(), newHomePrograms(), newHomeNews(), newHomeRead(), newHomeSearch(), newHomeShow(),
 		newHomeAdd(), newHomeRm(), newHomeRefresh(), newHomeGet(),
-		newHomeClone(), newHomeDeclone(), newHomeWorktree(), newHomeTidy())
+		newHomeClone(), newHomeDeclone(), newHomeFork(), newHomeWorktree(), newHomeTidy(), newHomeRun())
 	return cmd
 }
 
@@ -444,15 +444,11 @@ git board home programs says which programs, and changes them.`,
 			if err != nil {
 				return err
 			}
-			dir := ""
-			if branch != "" {
-				repo, _ := h.Repo(path)
-				i := slices.IndexFunc(repo.Worktrees, func(w home.Worktree) bool { return w.Branch == branch })
-				if i < 0 {
-					return usageError{fmt.Errorf("%s has no worktree on the branch %s", path, branch)}
-				}
-				dir = repo.Worktrees[i].Dir
+			dir, err := worktreeOn(h, path, branch)
+			if err != nil {
+				return err
 			}
+
 			return h.OpenWith(cmd.Context(), path, dir, with)
 		},
 	}

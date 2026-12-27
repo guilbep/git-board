@@ -98,7 +98,7 @@ export interface HomeOrganization {
 
 // what asks a forge: one at a time, beside the requests
 export interface HomeJob {
-  kind: 'look' | 'add' | 'refresh' | 'get' | 'clone';
+  kind: 'look' | 'add' | 'refresh' | 'get' | 'clone' | 'fork';
   place: string;
   running: boolean;
   doing?: string;
@@ -199,6 +199,19 @@ export interface HomeTree {
   terminal: boolean; // its tool runs in the person's terminal
 }
 export const newWorktree = (repository: string, branch: string, go = false) => send<HomeTree>('POST', '/api/home/worktrees', { body: { repository, branch, go }, background: true, headers: headers() });
+// a copy in the person's own account: the one thing home writes on a forge
+export const forkRepository = (repository: string, go = false) => send<{ from: string; to: string }>('POST', '/api/home/forks', { body: { repository, go }, background: true, headers: headers() });
+// a command that the checkout's own files give; a request names it by its id
+export interface HomeRecipe {
+  id: string;
+  what: 'start' | 'stop' | 'install' | 'build' | 'test';
+  command: string[];
+  in: string; // a folder of the checkout, '' for its own
+  from: string;
+  does?: string; // a package script's own text
+}
+export const getRecipes = (repository: string, dir: string) => get<{ recipes: HomeRecipe[] }>('/api/home/recipes', { query: { repository, dir }, background: true, headers: headers() });
+export const runRecipe = (repository: string, dir: string, id: string) => send<HomeRecipe>('POST', '/api/home/recipes', { body: { repository, dir, id }, background: true, headers: headers() });
 export interface HomeDone {
   repository: string;
   dir: string;

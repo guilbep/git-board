@@ -100,6 +100,28 @@ test('the library finds a repository by what it is, in an address, by keyboard, 
   await dialog.getByRole('button', { name: 'Make it' }).press('Enter');
   await expect(page.getByText('wtx runs in your terminal')).toBeVisible();
   expect(made).toEqual([false, true].map((go) => ({ repository: 'a/heat', branch: '28-read', go })));
+  // a command of the repository's own files, read before; a page names it
+  const recipe = { id: 'ab12', what: 'start', command: ['npm', 'run', 'dev'], in: 'web', from: 'package.json', does: 'vite' };
+  const ran: object[] = [];
+  await page.route(/\/api\/home\/recipes/, (r) => {
+    const runs = r.request().method() === 'POST';
+    if (runs) ran.push(r.request().postDataJSON());
+    return r.fulfill({ json: runs ? recipe : { recipes: [recipe] } });
+  });
+  await page.getByRole('button', { name: 'Run', exact: true }).press('Enter');
+  await expect(dialog.getByRole('listitem')).toContainText('npm run dev');
+  await dialog.getByRole('button', { name: 'Run npm run dev in web' }).press('Enter');
+  await expect(page.getByText('npm run dev runs in your terminal')).toBeVisible();
+  expect(ran).toEqual([{ repository: 'a/heat', dir: '', id: 'ab12' }]);
+  // a fork says first that it writes on the forge
+  await maps.press('Enter');
+  const forked: object[] = [];
+  await page.route('**/api/home/forks', (r) => (forked.push(r.request().postDataJSON()), r.fulfill({ json: { from: 'github.com/lab-a/maps', to: 'github.com/ana/maps' } })));
+  await page.getByRole('button', { name: 'Fork to your account' }).press('Enter');
+  await expect(dialog).toContainText('This writes on github.com');
+  await dialog.getByRole('button', { name: 'Fork it' }).press('Enter');
+  await expect(dialog).toHaveCount(0);
+  expect(forked).toEqual([false, true].map((go) => ({ repository: 'github.com/lab-a/maps', go })));
   // a theme lasts
   await page.getByRole('radio', { name: 'Embers' }).check();
   await page.reload();

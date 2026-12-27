@@ -52,14 +52,20 @@ thing that they named, and the page says before what it does.
 - A repository's own tool, such as wtx, runs in the person's terminal, with its
   command shown before.
 
-### 2. It works from the disk, and asks a forge only to read
+The commands that start, install, build and test a repository come from its own
+files. Home shows each one, and runs it in the person's terminal when they press
+it. A request names a command by an id made of its text, so one that changed
+since the person read it does not run.
+
+### 2. It works from the disk, and asks a forge only to read, but for a fork
 
 Every list, issue and search comes from the disk. A forge is asked only for
 the organizations that the person added, with a refresh, and to add one or get
 code.
 
-- Home sends `GET` requests, and git's fetch. It has no code that writes on
-  a forge.
+- Home sends `GET` requests, and git's fetch. It writes one thing on a forge: a
+  fork, in the person's own account, when they ask for that one. The page says
+  before where it goes, and that it writes there.
 - What is read in home stays unread on the forge.
 - The page refreshes every 15 minutes while it is seen. A switch turns that
   off. Nothing runs after home stops.

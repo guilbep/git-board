@@ -304,10 +304,15 @@ func (h *Home) asPersonSays(ctx context.Context, dir string, login [][2]string, 
 			cmd.Env = append(cmd.Env, kv)
 		}
 	}
-	for i, kv := range append([][2]string{{"http.followRedirects", "false"}}, login...) {
+	if login != nil { // it stays on its host; the person's own git does as they set it
+		login = append([][2]string{{"http.followRedirects", "false"}}, login...)
+	}
+	for i, kv := range login {
 		cmd.Env = append(cmd.Env, fmt.Sprintf("GIT_CONFIG_KEY_%d=%s", n+i, kv[0]), fmt.Sprintf("GIT_CONFIG_VALUE_%d=%s", n+i, kv[1]), fmt.Sprintf("GIT_CONFIG_COUNT=%d", n+i+1))
 	}
-	cmd.Env = append(cmd.Env, "GIT_TERMINAL_PROMPT=0", "LC_ALL=C")
+	// dir's own repository counts, and none above it: its settings could send
+	// this elsewhere
+	cmd.Env = append(cmd.Env, "GIT_TERMINAL_PROMPT=0", "LC_ALL=C", "GIT_CEILING_DIRECTORIES="+filepath.Dir(dir))
 	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
 	cmd.WaitDelay = 5 * time.Second
 	var out, said bytes.Buffer

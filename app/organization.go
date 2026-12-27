@@ -41,6 +41,7 @@ type owner interface {
 	Issues(context.Context, forge.Repository, forge.Cursor) (out []forge.Listed, next forge.Cursor, more bool, err error)
 	Comments(ctx context.Context, r forge.Repository, number string) ([]forge.Comment, error)
 	Notices(ctx context.Context, since string) (forge.Notices, error)
+	Fork(ctx context.Context, path string) (fork string, err error)
 }
 
 // OrganizationKind is the kind of forge at host: named, or what the host
@@ -136,6 +137,17 @@ func (o *Organization) Notices(ctx context.Context, since string) (forge.Notices
 		return out, fmt.Errorf("%s gives its to-dos to a token with read_api or api: this login has another one", o.Place.Host)
 	}
 	return out, refusedOr(err, o.Place.Host)
+}
+
+// Fork makes a copy of the repository at path in the login's own account, and
+// answers its path. It is the one thing that home writes on a forge, for a
+// person who said yes to it.
+func (o *Organization) Fork(ctx context.Context, path string) (string, error) {
+	fork, err := o.o.Fork(ctx, path)
+	if errors.Is(err, forge.ErrRefused) {
+		return "", fmt.Errorf("%s does not let this login fork: it can lack the right to write (on GitLab the scope api), or the owner forbids forks: %w", o.Place.Host, err)
+	}
+	return fork, refusedOr(err, o.Place.Host)
 }
 
 // Settings is the .git-board.toml of a repository's default branch; nil
