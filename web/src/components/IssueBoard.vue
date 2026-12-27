@@ -74,6 +74,10 @@
                 <span v-for="v in m.values" :key="v" class="gb-val" :class="colorClass(m.name, v)"><ValueMark chip :field="m.name" :value="v" />{{ formatValue(m.name, v, fields) }}</span>
               </span>
             </span>
+            <span v-for="t in treesByIssue.get(issue.id)" :key="t.dir" class="card-work">
+              <LineIcon name="branch" :size="14" /><span class="card-branch">{{ t.branch }}</span>
+              <span v-if="t.agent || t.terminal" class="card-agent"><LineIcon name="agent" :size="14" />{{ t.agent || 'At work' }}</span>
+            </span>
             <span v-if="otherLabels(issue.labels, names).length" class="card-other">
               {{ otherLabels(issue.labels, names).join(', ') }}
             </span>
@@ -92,6 +96,8 @@
 import { bottomBarShown } from '@/keys';
 import { prefetchThread } from '@/issue';
 import ValueMark from '@/components/ValueMark.vue';
+import LineIcon from '@/design/LineIcon.vue';
+import { treesByIssue, useWorktrees } from '@/worktrees';
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { idLabel } from '@/idlabel';
 import { limitState, pickCards } from '@/lanes';
@@ -105,6 +111,7 @@ import { displayName, fieldValues, formatValue, otherLabels, type Fields } from 
 // ranked: the board is sorted by rank, ascending, so a drop between two cards
 // is a place in the lane
 const props = defineProps<{ buckets: Bucket[]; names: string[]; fields: Fields; group: string; changed?: Set<string>; limits?: Record<string, number> | undefined; ranked?: boolean }>();
+useWorktrees();
 const emit = defineEmits<{
   open: [issue: Issue];
   move: [issue: Issue, from: string, to: string];
@@ -347,6 +354,9 @@ onBeforeUnmount(unhover);
 .card-title { font-size: 0.9375rem; font-weight: var(--w-bold); line-height: var(--lh-normal); overflow-wrap: anywhere; }
 .card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); min-width: 0; font-size: var(--fs-sm); }
 .meta-name { color: var(--fg-muted); }
+.card-work { display: flex; flex-wrap: wrap; align-items: center; gap: .125rem .375rem; min-width: 0; font-size: var(--fs-xs); color: var(--fg-muted); }
+.card-branch { font-family: var(--font-mono); overflow-wrap: anywhere; }
+.card-agent { display: inline-flex; align-items: center; gap: .25rem; margin-left: auto; color: var(--fg); font-weight: var(--w-bold); }
 .card-other { font-size: var(--fs-xs); color: var(--fg-muted); }
 .cards-more { padding: .5rem; text-align: center; }
 </style>

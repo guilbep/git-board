@@ -30,7 +30,7 @@ import { computed } from 'vue';
 import type { IconName } from '@/design/icons';
 import LineIcon from '@/design/LineIcon.vue';
 import { kinds, type Kind } from './find';
-import { look, looks, shown } from './looks';
+import { look, looks, shown } from '@/design/looks';
 
 defineProps<{
   places: { href: string; name: string; icon: IconName; n: number | string; needs?: boolean; now: boolean }[];

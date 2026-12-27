@@ -15,15 +15,15 @@
     <span class="app-name">{{ title }}</span>
     <nav class="epfl-nav" aria-label="Main">
       <!-- an issue's page (/issues/:id) is under Issues too -->
-      <router-link to="/" :class="{ active: issuesHere }" :aria-current="issuesHere ? 'page' : undefined">Issues</router-link>
-      <router-link to="/inbox" active-class="active">Inbox<span v-if="inboxCount" class="nav-count" :aria-label="`, ${inboxCount} new`">{{ inboxCount }}</span></router-link>
+      <router-link to="/" :class="{ active: issuesHere }" :aria-current="issuesHere ? 'page' : undefined"><LineIcon name="board" /><span class="nav-word">Issues</span></router-link>
+      <router-link to="/inbox" active-class="active"><LineIcon name="inbox" /><span class="nav-word">Inbox</span><span v-if="inboxCount" class="nav-count" :aria-label="`, ${inboxCount} new`">{{ inboxCount }}</span></router-link>
       <!-- the cycle's work units: with the cycle on alone (experimental) -->
-      <router-link v-if="cycleOn" to="/work" active-class="active">Work</router-link>
-      <router-link to="/insights" active-class="active">Insights</router-link>
+      <router-link v-if="cycleOn" to="/work" active-class="active"><LineIcon name="agent" /><span class="nav-word">Work</span></router-link>
+      <router-link to="/insights" active-class="active"><LineIcon name="chart" /><span class="nav-word">Insights</span></router-link>
       <!-- a release's page (/releases/:tag) is under Releases too -->
-      <router-link to="/releases" active-class="active" :class="{ active: releasesHere }" :aria-current="releasesHere ? 'page' : undefined">Releases</router-link>
+      <router-link to="/releases" active-class="active" :class="{ active: releasesHere }" :aria-current="releasesHere ? 'page' : undefined"><LineIcon name="release" /><span class="nav-word">Releases</span></router-link>
       <!-- Settings, as a cog: every /settings page is under it -->
-      <router-link to="/settings" class="nav-cog" :class="{ active: settingsHere }" :aria-current="settingsHere ? 'page' : undefined" aria-label="Settings" title="Settings"><GbIcon name="settings" /></router-link>
+      <router-link to="/settings" class="nav-cog" :class="{ active: settingsHere }" :aria-current="settingsHere ? 'page' : undefined" aria-label="Settings" title="Settings"><GbIcon name="settings" /><span class="nav-word nav-cogword" aria-hidden="true">Settings</span></router-link>
     </nav>
     <!-- the tip, when the header has room for it (else the strip below) -->
     <div ref="tipSlot" class="app-tip"><TipLine v-if="tipWhere === 'header'" /></div>
@@ -106,6 +106,7 @@ import { fetchOnOpen, loadSync, onStep, syncStatus, waiting } from '@/sync';
 import { runWords, waitTotal, waitWords } from '@/ways';
 import { setFavicon } from '@/favicon';
 import GbIcon from '@/components/GbIcon.vue';
+import LineIcon from '@/design/LineIcon.vue';
 import GbAvatar from '@/components/GbAvatar.vue';
 import AccountCard from '@/components/AccountCard.vue';
 import LoginFix from '@/components/LoginFix.vue';

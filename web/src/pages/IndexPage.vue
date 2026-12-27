@@ -46,7 +46,10 @@
 
       <!-- the saved views, a tab each in the file's order; the layout, a
            switch on any of them -->
-      <h1 class="page-h1">Issues{{ activeView ? `: ${viewLabel(activeView)}` : '' }}</h1>
+      <div class="page-top">
+        <h1 class="page-h1">Issues{{ activeView ? `: ${viewLabel(activeView)}` : '' }}</h1>
+        <button v-if="design === 'new'" type="button" class="epfl-btn epfl-btn-primary" title="New issue (keyboard: c)" aria-keyshortcuts="c" @click="newOpen = true"><GbIcon name="plus" small /> New issue</button>
+      </div>
       <div class="view-head">
         <nav class="view-tabs" aria-label="Views">
           <router-link
@@ -95,7 +98,7 @@
             <option v-for="o in sortChoices" :key="o.value" :value="o.value">{{ o.label }}</option>
           </select>
         </div>
-        <div class="toolbar-new">
+        <div v-if="design === 'before'" class="toolbar-new">
           <button type="button" class="epfl-btn epfl-btn-primary" title="New issue (keyboard: c)" aria-keyshortcuts="c" @click="newOpen = true"><GbIcon name="plus" small /> New issue</button>
         </div>
       </div>
@@ -213,6 +216,7 @@
 
 <script setup lang="ts">
 import { begin } from '@/interaction';
+import { design } from '@/design/looks';
 import { prefetchThread } from '@/issue';
 import GbDialog from '@/components/GbDialog.vue';
 import FilterBox from '@/components/FilterBox.vue';

@@ -116,18 +116,24 @@ type Tree struct {
 // it: with the tool that the repository has settings for, which runs in the
 // person's terminal, else with git.
 func (h *Home) NewTree(ctx context.Context, repository, branch string, do bool) (Tree, error) {
+	r, ok := h.Repo(repository)
+	if !ok || !cloned(r) {
+		return Tree{}, &app.Error{Class: app.Usage, Err: errors.New("no code of it here: get it first")}
+	}
+	return h.newTree(ctx, r, branch, do)
+}
+
+func (h *Home) newTree(ctx context.Context, r Repo, branch string, do bool) (Tree, error) {
 	usage := func(format string, a ...any) error {
 		return &app.Error{Class: app.Usage, Err: fmt.Errorf(format, a...)}
 	}
-	r, ok := h.Repo(repository)
-	if !ok || !cloned(r) {
-		return Tree{}, usage("no code of it here: get it first")
-	}
+	// these name things and run nothing
+	ask := func(args ...string) ([]byte, error) { return h.asPersonSays(ctx, r.Dir, nil, args...) }
 	branch = strings.TrimSpace(branch)
 	if strings.HasPrefix(branch, "-") {
 		return Tree{}, usage("%s is no name for a branch", app.PlainLine(branch))
 	}
-	if _, err := app.HomeGit(ctx, h.o.Cache, "", nil, "", "check-ref-format", "refs/heads/"+branch); err != nil {
+	if _, err := ask("check-ref-format", "refs/heads/"+branch); err != nil {
 		return Tree{}, usage("%s is no name for a branch", cmp.Or(app.PlainLine(branch), "nothing"))
 	}
 	for _, w := range r.Worktrees {
@@ -135,7 +141,7 @@ func (h *Home) NewTree(ctx context.Context, repository, branch string, do bool) 
 			return Tree{}, usage("%s is in %s already", branch, w.Dir)
 		}
 	}
-	_, err := app.HomeGit(ctx, h.o.Cache, "", nil, "", "--git-dir="+r.Common, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch)
+	_, err := ask("--git-dir="+r.Common, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch)
 	there := err == nil
 	d := h.desk()
 	for _, tool := range []struct{ file, bin, does string }{{"wtx.toml", "wtx", "go"}, {".config/wt.toml", "wt", "switch"}} {
@@ -175,7 +181,7 @@ func (h *Home) NewTree(ctx context.Context, repository, branch string, do bool) 
 		t.Command = append(t.Command, t.Dir, branch)
 	} else {
 		t.Command = append(t.Command, "-b", branch, t.Dir)
-		if _, err := app.HomeGit(ctx, h.o.Cache, "", nil, "", "--git-dir="+r.Common, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/HEAD"); err == nil {
+		if _, err := ask("--git-dir="+r.Common, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/HEAD"); err == nil {
 			t.Command = append(t.Command, "--no-track", "origin/HEAD")
 		}
 	}

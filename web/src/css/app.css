@@ -6,6 +6,9 @@
 @import './gitboard.css';
 @import './dark.css';
 @import './head.css'; /* the issue head v2: docs/design/issue-head */
+@import '../design/themes.css';
+@import '../design/fonts.css';
+@import './new.css'; /* the new design, on the same parts */
 
 /* The base the app was drawn on: what Quasar's stylesheet gave the page's
    elements before it went (ADR 0023); the EPFL tokens set the rest (the
