@@ -102,7 +102,63 @@ func (h *Home) Refresh(ctx context.Context, place string, tell func(place string
 		})
 	}
 	wg.Wait()
-	return out, ctx.Err()
+	return out, errors.Join(h.handOver(), ctx.Err())
+}
+
+// handOver gives what an organization knows of a repository that it has no
+// more, its folder too, to the other one of this folder that has it now.
+func (h *Home) handOver() error {
+	_, all, err := h.organizations()
+	if err != nil || len(all) < 2 {
+		return err
+	}
+	lists := make([]*listed, len(all))
+	for i, o := range all {
+		lists[i] = h.list(o)
+	}
+	for _, to := range lists {
+		got := map[*listed][]*listedRepo{}
+		for _, r := range to.Repos {
+			if r.Gone || r.Refused == notIn+to.Place {
+				continue
+			}
+			for _, from := range lists {
+				i := slices.IndexFunc(from.Repos, func(x *listedRepo) bool {
+					return from != to && from.key(x) == to.key(r) && (x.Gone || x.Refused == notIn+from.Place) && (x.Made == "" || r.Made == "" && from.Root == to.Root)
+				})
+				if i < 0 {
+					continue
+				}
+				x := from.Repos[i]
+				for _, was := range append(x.Was, x.Path) {
+					if was != r.Path && !slices.Contains(r.Was, was) {
+						r.Was = append(r.Was, was)
+					}
+				}
+				if x.Made != "" {
+					r.Made, r.Config, r.Coming, r.Settings = x.Made, x.Config, x.Coming, x.Settings
+				}
+				got[from] = append(got[from], x)
+			}
+		}
+		if len(got) == 0 {
+			continue
+		}
+		// in both for a moment, never in none
+		if err := h.save(to); err != nil {
+			return err
+		}
+		for from, gone := range got {
+			from.Repos = slices.DeleteFunc(from.Repos, func(x *listedRepo) bool { return slices.Contains(gone, x) })
+			if err := h.save(from); err != nil {
+				return err
+			}
+		}
+		if err := h.moves(to); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (h *Home) refresh(ctx context.Context, l *listed, tell func(done, total int)) Refreshed {
@@ -504,9 +560,18 @@ func (h *Home) withOrganizations(out *Rows, repos []Repo) {
 		}
 	}
 	here := clonesOf(repos)
+	of := map[string]string{}
+	for _, r := range repos {
+		of[r.Path] = r.of
+	}
 	var more []Repository
-	for _, o := range all {
-		l := h.list(o)
+	lists := make([]*listed, len(all))
+	for i, o := range all {
+		lists[i] = h.list(o)
+	}
+	names := namesOf(lists)
+	for i, o := range all {
+		l := lists[i]
 		row := OrganizationRow{Place: o.Place, Repositories: len(l.Repos), Refreshed: l.Refreshed, Tried: l.Tried, Problem: l.Problem}
 		for _, r := range l.Repos {
 			if r.Board {
@@ -537,6 +602,8 @@ func (h *Home) withOrganizations(out *Rows, repos []Repo) {
 				switch moved := !strings.EqualFold(c.Origin, l.path(r)); {
 				case c.taken && r.Gone:
 					why = "its repository is gone from " + o.at().Host + ", and " + c.Origin + " is another one now: send nothing there"
+				case c.made && r.Gone && names.others(c.Path, l.key(r)):
+					why += ", and " + c.Path + " is another repository now"
 				case c.taken:
 					why = cmp.Or(why, "it is called "+l.path(r)+" now, and "+c.Origin+" is another repository. Before you push or pull: git remote set-url origin "+originURL(l, r))
 				case !c.made && moved && !r.Gone:
@@ -554,6 +621,8 @@ func (h *Home) withOrganizations(out *Rows, repos []Repo) {
 					x.Path, x.Address = o.at().Host+"/"+app.PlainLine(r.Path), ""
 				}
 				switch {
+				case at[x.Path] != nil && of[x.Path] != "" && of[x.Path] != l.key(r):
+					x.Reason = "no folder: the one at " + x.Path + " is of another repository. Move or delete that one, then refresh"
 				case x.Reason != "" || r.Archived:
 				case r.Made != "" && filepath.Base(r.Made)[0] == '.':
 					x.Reason = "its folder is in " + r.Made + ": its place is not free"

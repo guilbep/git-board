@@ -70,14 +70,14 @@ func (f *lab) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch p := r.URL.Path; {
 	case p == "/api/v3/user" || p == "/api/v4/user":
 		answer(map[string]any{"id": 7, "login": "ana", "username": "ana"})
-	case p == "/api/v3/orgs/lab/repos" || p == "/api/v4/groups/lab/projects":
+	case p == "/api/v3/orgs/lab/repos" || p == "/api/v3/orgs/team/repos" || p == "/api/v4/groups/lab/projects":
 		out := []map[string]any{}
 		for i, x := range repos {
 			m := map[string]any{"id": i + 1, "full_name": x.Path, "path_with_namespace": x.Path, "default_branch": x.Branch, "pushed_at": x.Pushed, "last_activity_at": x.Pushed, "archived": x.Archived, "fork": x.Fork}
 			if x.Fork {
 				m["forked_from_project"] = map[string]int{"id": 1}
 			}
-			if x.ID != "gone" {
+			if x.ID != "gone" && strings.HasPrefix(x.Path, "team/") == strings.Contains(p, "/team/") {
 				out = append(out, m)
 			}
 		}
@@ -184,9 +184,9 @@ func (f *lab) isHomes(h *Home, path string) bool {
 }
 
 // addTo adds the forge's organization, as a person does.
-func (f *lab) addTo(h *Home) *Adding {
+func (f *lab) addTo(h *Home, name ...string) *Adding {
 	f.t.Helper()
-	o, err := ParseOrganization(f.host+"/lab", f.kind)
+	o, err := ParseOrganization(f.host+"/"+strings.Join(append(name, "lab")[:1], ""), f.kind)
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -810,9 +810,9 @@ func TestReusedNames(t *testing.T) {
 	want := `HOST/lab/a | read, 2 open |
 HOST/lab/c | read, 1 open |
 HOST/lab/e | read, 1 open | it is called HOST/lab/f now, and HOST/lab/e is another repository. Before you push or pull: git remote set-url origin http://HOST/lab/f.git
-HOST/lab/e (on HOST) | listed, 0 open | no folder: something else is at HOST/lab/e: it is left as it is
-HOST/lab/g | read, 1 open | not in the list of HOST any more: deleted, or your login can't read it
-HOST/lab/g (on HOST) | listed, 0 open | no folder: something else is at HOST/lab/g: it is left as it is
+HOST/lab/e (on HOST) | listed, 0 open | no folder: the one at HOST/lab/e is of another repository. Move or delete that one, then refresh
+HOST/lab/g | read, 1 open | not in the list of HOST any more: deleted, or your login can't read it, and HOST/lab/g is another repository now
+HOST/lab/g (on HOST) | listed, 0 open | no folder: the one at HOST/lab/g is of another repository. Move or delete that one, then refresh
 HOST/lab/x | read, 1 open |
 HOST/lab/y | read, 1 open |
 later | no-board, 0 open | no board here yet: open it to look on origin; nothing is fetched for it: HOST/lab/a was the name of another repository before, and this clone can be of either. If it is of the one called HOST/lab/c now, set its origin to that: git remote set-url origin http://HOST/lab/c.git`
@@ -887,7 +887,26 @@ later | no-board, 0 open | no board here yet: open it to look on origin; nothing
 	if rows := f.rowsOf(h); !strings.Contains(rows, "HOST/lab/e | read, 2 open | ") {
 		t.Errorf("home's copy took the other's: %s", rows)
 	}
+	f.answer(nil)
 	refresh()
+	// one that moved to another organization of the folder takes its folder
+	// with it, and who you are there
+	f.add("team/other", nil)
+	f.addTo(h, "team")
+	if err := os.Rename(filepath.Join(f.dir, "lab/x.git"), filepath.Join(f.dir, "team/x.git")); err != nil {
+		t.Fatal(err)
+	}
+	f.change(func(all []forge.Repository) {
+		all[slices.IndexFunc(all, func(r forge.Repository) bool { return r.Path == "lab/x" })].Path = "team/x"
+	})
+	for range 2 {
+		if rows := refresh(); strings.Contains(rows, "HOST/lab/x") || !strings.Contains(rows+"\n", "HOST/team/x | read, 1 open |\n") {
+			t.Errorf("moved to another organization: %s", rows)
+		}
+	}
+	if me := strings.TrimSpace(gitOut(t, filepath.Join(root, f.host, "team/x"), "", "config", "--local", "board.me")); me != "me-in-y" {
+		t.Errorf("who you are in it: %q", me)
+	}
 	if left, _ := filepath.Glob(filepath.Join(root, f.host, "lab", ".git-board-*")); len(left) > 0 {
 		t.Errorf("left after a stop: %v", left)
 	}

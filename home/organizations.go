@@ -401,7 +401,7 @@ func (l *listed) merge(repos []forge.Repository, now time.Time) {
 		case !ok:
 			r.Refused = "its name is not one that an address can hold"
 		case !strings.HasPrefix(k, strings.ToLower(l.at().Path)+"/"):
-			r.Refused = "it is not in " + l.Place
+			r.Refused = notIn + l.Place
 		case unsafe(p.Path) != "":
 			r.Refused = unsafe(p.Path)
 		case small[k] != "" && small[k] != r.Path:
@@ -413,7 +413,10 @@ func (l *listed) merge(repos []forge.Repository, now time.Time) {
 	l.Listed, l.Problem = now, ""
 }
 
-const byCapitals = " by capitals only"
+const (
+	byCapitals = " by capitals only"
+	notIn      = "it is not in "
+)
 
 // path is the repository's folder, from the root.
 func (l *listed) path(r *listedRepo) string { return l.at().Host + "/" + r.Path }
