@@ -357,8 +357,8 @@ func TestSlowAndForgotten(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	opened := 0
-	h.opened = func() { opened++ }
+	var opened atomic.Int32 // a read left behind still counts
+	h.opened = func() { opened.Add(1) }
 	h.patience = time.Second // a read by git-board itself, that would wait for ever
 	old, recent, other := strings.Repeat("a", 64), strings.Repeat("b", 64), "notes"
 	for name, days := range map[string]int{old: 31, recent: 29, other: 400} {
@@ -372,8 +372,8 @@ func TestSlowAndForgotten(t *testing.T) {
 		t.Errorf("%v, %s, want %s", err, text(r), want)
 	}
 	// that read still waits: no second one beside it
-	if again, err := h.Look(t.Context(), nil); err != nil || text(again) != text(r) || opened != 1 {
-		t.Errorf("a look again: %v, %s, %d opened, want 1", err, text(again), opened)
+	if again, err := h.Look(t.Context(), nil); err != nil || text(again) != text(r) || opened.Load() != 1 {
+		t.Errorf("a look again: %v, %s, %d opened, want 1", err, text(again), opened.Load())
 	}
 	for name, want := range map[string]bool{old: false, recent: true, other: true} {
 		if _, err := os.Stat(filepath.Join(cache, name)); (err == nil) != want {
