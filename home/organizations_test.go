@@ -396,6 +396,7 @@ my-clone | read, 0 open |`)
 		"a packed one":           {func() { git(t, plain, "update-ref", "refs/wip/mine", head); git(t, plain, "pack-refs", "--all") }, func() { git(t, plain, "update-ref", "-d", "refs/wip/mine") }},
 		"a ref beside the board": {func() { git(t, plain, "update-ref", "refs/board/reset", head) }, func() { git(t, plain, "update-ref", "-d", "refs/board/reset") }},
 		"a log of a check":       {func() { write(t, filepath.Join(plain, ".git/git-board/ci/log"), "x") }, func() { _ = os.RemoveAll(filepath.Join(plain, ".git/git-board")) }},
+		"a board that is open":   {func() { write(t, filepath.Join(plain, ".git/git-board/server.json"), "{}") }, func() { _ = os.RemoveAll(filepath.Join(plain, ".git/git-board")) }},
 	} {
 		c.do()
 		if got, err := h.Remove(ctx, o.Place, false, nil); err != nil || got.Folders != 0 || len(got.Kept) != 3 || strings.Contains(name, "packed") && !strings.Contains(fmt.Sprint(got.Kept), "refs/wip/mine") {
@@ -458,6 +459,8 @@ my-clone | read, 0 open |`)
 	release()
 	git(t, plain, "gc", "-q") // whose files are nobody's
 	git(t, plain, "update-server-info")
+	write(t, filepath.Join(plain, ".git/git-board/server.json"), "{}") // of a server that was killed
+	h.o.Runs = func(gitDir string) bool { return gitDir != filepath.Join(plain, ".git") }
 	did, err := h.Remove(ctx, o.Place, true, nil)
 	if err != nil || fmt.Sprint(did) != fmt.Sprint(would) {
 		t.Errorf("it removed %+v, %v", did, err)

@@ -354,6 +354,15 @@ func plain(root *os.Root, at string, r *listedRepo) (string, error) {
 	return "", nil
 }
 
+// isOpen says that the board of a folder is served.
+func (h *Home) isOpen(root *os.Root, at string) bool {
+	git := path.Join(at, ".git")
+	if _, err := root.Lstat(path.Join(git, "git-board", "server.json")); err != nil {
+		return false
+	}
+	return h.o.Runs == nil || h.o.Runs(filepath.Join(root.Name(), filepath.FromSlash(git)))
+}
+
 // mine is plain, and says also what of its board was never sent, or is
 // kept here alone.
 func (h *Home) mine(ctx context.Context, root *os.Root, at string, r *listedRepo) (string, error) {
@@ -362,7 +371,7 @@ func (h *Home) mine(ctx context.Context, root *os.Root, at string, r *listedRepo
 		return why, err
 	}
 	git := path.Join(at, ".git")
-	if _, err := root.Lstat(path.Join(git, "git-board", "server.json")); err == nil {
+	if h.isOpen(root, at) {
 		return "its board is open", nil
 	}
 	known := func(dir string, names ...string) (string, error) {
@@ -378,7 +387,7 @@ func (h *Home) mine(ctx context.Context, root *os.Root, at string, r *listedRepo
 		return "", nil
 	}
 	for _, x := range [][]string{
-		{"git-board"}, // logs of checks and of releases
+		{"git-board", "server.json"}, // logs of checks and of releases
 		{"board", "v2", "git-board", filepath.Base(app.HomeSettings("")), "lock"},
 		{"board/git-board", "inbox"}, // what was read: shown again at worst
 	} {
@@ -543,8 +552,7 @@ func (h *Home) moves(l *listed) error {
 		if data, err := root.ReadFile(path.Join(r.Made, ".git", "config")); err == nil && configMark(string(data)) == r.Coming {
 			r.Config, r.Coming = r.Coming, ""
 		}
-		_, open := root.Lstat(path.Join(r.Made, ".git", "git-board", "server.json"))
-		if r.Made != l.path(r) && r.Refused == "" && !r.Gone && open != nil {
+		if r.Made != l.path(r) && r.Refused == "" && !r.Gone && !h.isOpen(root, r.Made) {
 			movers = append(movers, r)
 		}
 	}

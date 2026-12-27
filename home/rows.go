@@ -41,6 +41,9 @@ type Options struct {
 	Me string
 	// Panes answers the folders open in a terminal (TmuxPanes); nil: none.
 	Panes func(context.Context) []string
+	// Runs says that the board of a git directory is served now; nil: the
+	// server's file alone says it, one that a killed server left too.
+	Runs func(gitDir string) bool
 }
 
 // Home reads the repositories under a folder. It keeps their rows, and
