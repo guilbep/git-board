@@ -132,7 +132,7 @@ func (s *homeServer) rmOrganization(ctx context.Context, r homeRmReq) (homeRmRes
 	if busy {
 		return homeRmRes{}, busyHome()
 	}
-	did, err := s.o.Home.Remove(ctx, r.Place, r.Go)
+	did, err := s.o.Home.Remove(ctx, r.Place, r.Go, nil)
 	if r.Go {
 		s.mu.Lock()
 		s.ended = time.Time{}

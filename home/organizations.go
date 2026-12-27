@@ -145,6 +145,16 @@ func replace(path string, data []byte) error {
 	return err
 }
 
+// StandAside leaves the folder that the process was started in for home's
+// cache: that folder can be one that home deletes, and no git runs in a
+// folder that is gone.
+func (h *Home) StandAside() error {
+	if err := os.MkdirAll(h.o.Cache, 0o700); err != nil {
+		return err
+	}
+	return os.Chdir(h.o.Cache)
+}
+
 // Organizations are those of this folder.
 func (h *Home) organizations() (root string, out []Organization, err error) {
 	if root, err = real(h.o.Folder); err != nil {
@@ -299,7 +309,7 @@ func (h *Home) LookAt(ctx context.Context, o Organization, tell func(done, total
 	}
 	l := &listed{Organization: o, Root: root, Login: org.Login}
 	l.merge(repos, time.Now())
-	found, err := h.find(ctx)
+	found, err := h.find(ctx, l)
 	if err != nil {
 		return nil, err
 	}
@@ -327,7 +337,7 @@ func (h *Home) LookAt(ctx context.Context, o Organization, tell func(done, total
 		default:
 			why := r.Refused
 			if why == "" {
-				_, why = freePlace(root, l.path(r))
+				_, why = freePlace(root, l.path(r), nil)
 			}
 			if why == "" {
 				out.Folders++
@@ -407,28 +417,19 @@ const byCapitals = " by capitals only"
 // path is the repository's folder, from the root.
 func (l *listed) path(r *listedRepo) string { return l.at().Host + "/" + r.Path }
 
-// clonesOf are the clones of a walk by their origin, in lower case.
+// clonesOf are the clones of a walk by the repository that they are of.
 func clonesOf(repos []Repo) map[string][]Repo {
 	out := map[string][]Repo{}
 	for _, r := range repos {
-		if r.Origin != "" {
-			k := strings.ToLower(r.Origin)
-			out[k] = append(out[k], r)
+		if r.of != "" {
+			out[r.of] = append(out[r.of], r)
 		}
 	}
 	return out
 }
 
-// clones are the repository's among here (clonesOf), under any name it had.
-func (l *listed) clones(r *listedRepo, here map[string][]Repo) (out []Repo) {
-	if strings.HasSuffix(r.Refused, byCapitals) {
-		return nil // they are the other one's
-	}
-	for _, p := range append([]string{r.Path}, r.Was...) {
-		out = append(out, here[strings.ToLower(l.at().Host+"/"+p)]...)
-	}
-	return out
-}
+// clones are the repository's among here (clonesOf).
+func (l *listed) clones(r *listedRepo, here map[string][]Repo) []Repo { return here[l.key(r)] }
 
 // Add adds what a person said yes to: it makes the folders. Stopped on the
 // way, the next refresh goes on.
@@ -438,6 +439,13 @@ func (h *Home) Add(ctx context.Context, a *Adding, tell func(done, total int)) e
 		return err
 	}
 	defer release()
+	_, had, err := h.organizations() // again: another home can have added it since the look
+	if err != nil {
+		return err
+	}
+	if slices.ContainsFunc(had, func(o Organization) bool { return o.at().Same(a.l.at()) }) {
+		return &app.Error{Class: app.Usage, Err: fmt.Errorf("%s is added already: git board home refresh reads it again", a.Place)}
+	}
 	for _, r := range a.l.Repos { // of the question alone: the refresh asks again
 		r.Problem = ""
 	}
@@ -459,6 +467,9 @@ type Removing struct {
 	Place   string `json:"place"`
 	Folders int    `json:"folders"` // that home made, and deletes
 	Kept    []Kept `json:"kept"`
+	// Stays is why the organization is still in the list: a folder could
+	// not be looked at, so home does not forget that it made it
+	Stays string `json:"stays,omitempty"`
 }
 
 // Says is the sentence that a person says yes to.
@@ -478,9 +489,14 @@ type Kept struct {
 
 // Remove takes an organization out: its copies, and the folders that home
 // made, but for those that hold something of the person's. Without really,
-// it says what it would do.
-func (h *Home) Remove(ctx context.Context, place string, really bool) (Removing, error) {
+// it says what it would do. tell hears how far it is.
+func (h *Home) Remove(ctx context.Context, place string, really bool, tell func(done, total int)) (Removing, error) {
 	out := Removing{Place: place, Kept: []Kept{}}
+	release, err := h.alone(ctx)
+	if err != nil {
+		return out, err
+	}
+	defer release()
 	_, had, err := h.organizations()
 	if err != nil {
 		return out, err
@@ -493,44 +509,49 @@ func (h *Home) Remove(ctx context.Context, place string, really bool) (Removing,
 		return out, &app.Error{Class: app.NotFound, Err: fmt.Errorf("%s is not one of this folder's organizations", app.PlainLine(place))}
 	}
 	out.Place = had[i].Place
-	release, err := h.alone(ctx)
-	if err != nil {
-		return out, err
-	}
-	defer release()
 	l := h.list(had[i])
 	root, err := os.OpenRoot(l.Root)
 	if err != nil {
 		return out, err
 	}
 	defer root.Close()
-	for _, r := range l.Repos {
+	failed := 0
+	for n, r := range l.Repos {
 		if err := ctx.Err(); err != nil {
 			return out, err
 		}
-		if r.Made == "" {
-			continue
+		if tell != nil {
+			tell(n, len(l.Repos))
 		}
-		why, err := h.mine(ctx, root, r)
-		switch {
-		case errors.Is(err, fs.ErrNotExist): // deleted by hand, or on the way
-			if really {
-				_ = root.RemoveAll(aside(r.Made, "old", r.ID))
+		at := locate(root, l, r)
+		if at == "" { // deleted by hand, or on the way
+			if r.Made != "" && really {
+				if why, err := h.clear(root, r.Made, r.ID); why != "" || err != nil {
+					out.Kept = append(out.Kept, Kept{r.Made, cmp.Or(why, fmt.Sprint(err))})
+				}
 			}
 			continue
-		case err != nil:
-			why = err.Error()
+		}
+		why, err := h.mine(ctx, root, at, r.Config)
+		if why == "" && err == nil && really {
+			why, err = h.drop(ctx, root, at, r)
+		}
+		if err != nil {
+			if ctx.Err() != nil {
+				return out, ctx.Err()
+			}
+			failed++
+			why = app.PlainLine(err.Error())
 		}
 		if why != "" {
-			out.Kept = append(out.Kept, Kept{r.Made, why})
+			out.Kept = append(out.Kept, Kept{at, why})
 			continue
 		}
 		out.Folders++
-		if really {
-			if err := h.drop(root, r); err != nil {
-				return out, err
-			}
-		}
+	}
+	if failed > 0 {
+		out.Stays = fmt.Sprintf("%s could not be looked at, so %s stays in the list: remove it again when that is right", counted(failed, "folder", "folders"), out.Place)
+		return out, nil
 	}
 	if !really {
 		return out, nil
@@ -540,6 +561,7 @@ func (h *Home) Remove(ctx context.Context, place string, really bool) (Removing,
 		for _, r := range l.Repos {
 			for _, c := range l.clones(r, here) {
 				_ = os.RemoveAll(h.copyOf(c.Common))
+				_ = os.Remove(h.forFile(c.Common))
 			}
 		}
 	}

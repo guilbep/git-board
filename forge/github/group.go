@@ -44,7 +44,7 @@ func (o *Owner) Token() string { return o.f.token }
 // forge.ErrNotFound. A listing that fails on the way answers none.
 func (o *Owner) Repositories(ctx context.Context) ([]forge.Repository, error) {
 	out, err := o.list(ctx, "/orgs/"+url.PathEscape(o.login)+"/repos?type=all")
-	if !errors.Is(err, forge.ErrNotFound) {
+	if !errors.Is(err, forge.ErrNotFound) || errors.Is(err, forge.ErrMoved) {
 		return out, err
 	}
 	me, merr := o.Me(ctx)
@@ -78,6 +78,9 @@ func (o *Owner) list(ctx context.Context, at string) ([]forge.Repository, error)
 				seen[r.ID] = true
 				out = append(out, forge.Repository{ID: strconv.FormatInt(r.ID, 10), Path: r.FullName, Branch: r.Branch, Pushed: r.Pushed, Archived: r.Archived, Fork: r.Fork})
 			}
+		}
+		if page == forge.MaxPages {
+			return nil, fmt.Errorf("github: %s has more than %d repositories: too many to list", o.login, page*perPage)
 		}
 		// Link says whether more come: a page can be short of what the
 		// token can't see

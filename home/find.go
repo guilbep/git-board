@@ -36,6 +36,9 @@ type Repo struct {
 	Problem   string
 
 	made  bool   // home made it, and it is still home's
+	of    string // the repository of an organization that it is of (listed.key); "" for none
+	doubt string // why that is not sure
+	taken bool   // its origin names another repository now
 	copy  string // home's copy of its board, with what its forge has
 	login string // who its organization's token is
 }

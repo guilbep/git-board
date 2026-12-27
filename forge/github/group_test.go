@@ -55,7 +55,11 @@ func TestOwnerRepositories(t *testing.T) {
 			page(w, r, 1)
 		}, 94, nil},
 		{"another's account", "bob", http.NotFound, 0, forge.ErrNotFound},
-		{"moved", "lab", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, away.URL, http.StatusFound) }, 0, forge.ErrNotFound},
+		{"moved", "lab", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, away.URL, http.StatusFound) }, 0, forge.ErrMoved},
+		{"always one more page", "lab", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Link", `<https://elsewhere.example/>; rel="next"`)
+			fmt.Fprint(w, `[{"id":1,"full_name":"lab/a"}]`)
+		}, 0, errAny},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()

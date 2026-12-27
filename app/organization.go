@@ -105,6 +105,9 @@ func refusedLogin(err error, host string) error {
 // Repositories are the organization's.
 func (o *Organization) Repositories(ctx context.Context) ([]forge.Repository, error) {
 	out, err := o.o.Repositories(ctx)
+	if errors.Is(err, forge.ErrMoved) {
+		return nil, &Error{Class: NotFound, Err: fmt.Errorf("%s has another address now: %s redirects, which git-board does not follow with your login. Open its page to see its name, and add that", o.Place, o.Place.Host)}
+	}
 	if errors.Is(err, forge.ErrNotFound) {
 		return nil, &Error{Class: NotFound, Err: fmt.Errorf("%s: no organization, group or account of your own with that name, or %s can't see it", o.Place, cmp.Or(o.Login, "this login"))}
 	}
@@ -221,14 +224,35 @@ func HomeGit(ctx context.Context, dir, protocols string, config [][2]string, std
 			err = cause
 		}
 		if errors.Is(err, context.DeadlineExceeded) {
-			return nil, fmt.Errorf("no answer in %s", homeGitTime)
+			return nil, fmt.Errorf("%w in %s", ErrSilent, homeGitTime)
 		}
 		if errors.Is(err, context.Canceled) {
 			return nil, err
 		}
-		return nil, errors.New(PlainLine(NoCredentials(cmp.Or(lastLine(stderr.String()), err.Error()))))
+		why := PlainLine(NoCredentials(cmp.Or(lastLine(stderr.String()), err.Error())))
+		if silent(stderr.String()) {
+			return nil, fmt.Errorf("%w: %s", ErrSilent, why)
+		}
+		return nil, errors.New(why)
 	}
 	return stdout.Bytes(), nil
+}
+
+// ErrSilent is a forge that git got no answer of, or one that is broken
+// (5xx) or asks to wait (429): the next repository would get the same.
+var ErrSilent = errors.New("no answer")
+
+// silent reads that in what git says, in English (LC_ALL=C).
+func silent(said string) bool {
+	if _, code, ok := strings.Cut(said, "returned error: "); ok {
+		return code[0] == '5' || strings.HasPrefix(code, "429")
+	}
+	for _, s := range []string{"unable to access ", "ssh: connect to host", "Connection closed", "Connection timed out", "Connection reset", "hung up", "RPC failed"} {
+		if strings.Contains(said, s) {
+			return true
+		}
+	}
+	return false
 }
 
 // homeGitTime is what one git of home gets.

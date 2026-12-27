@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -59,7 +60,12 @@ func TestGroupRepositories(t *testing.T) {
 			page(w, r)
 		}, 294, nil},
 		{"another's account", "bob", http.NotFound, 0, forge.ErrNotFound},
-		{"moved", "lab", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, away.URL, http.StatusFound) }, 0, forge.ErrNotFound},
+		{"moved", "lab", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, away.URL, http.StatusFound) }, 0, forge.ErrMoved},
+		{"always one more page", "lab", func(w http.ResponseWriter, r *http.Request) {
+			n, _ := strconv.Atoi(r.URL.Query().Get("page"))
+			w.Header().Set("X-Next-Page", strconv.Itoa(n+1))
+			fmt.Fprint(w, `[{"id":1,"path_with_namespace":"lab/a"}]`)
+		}, 0, errAny},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -81,9 +87,11 @@ func TestGroupRepositories(t *testing.T) {
 			p.cred = func(context.Context, forge.Account) (string, error) { return "tok", nil }
 			g := &Group{f: &Forge{p: p, token: "tok"}, path: c.group}
 			got, err := g.Repositories(t.Context())
-			if len(got) != c.want || c.err == nil && err != nil || c.err != nil && !errors.Is(err, c.err) {
+			if len(got) != c.want || (err == nil) != (c.err == nil) || c.err != errAny && !errors.Is(err, c.err) {
 				t.Errorf("%d repositories, %v; want %d, %v", len(got), err, c.want, c.err)
 			}
 		})
 	}
 }
+
+var errAny = errors.New("any")

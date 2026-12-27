@@ -205,6 +205,9 @@ func New(o Options) (*Home, error) {
 		}
 		o.Cache = filepath.Join(dir, "git-board", "home")
 	}
+	if abs, err := filepath.Abs(o.Folder); err == nil { // whatever happens to the folder that it was started in
+		o.Folder = abs
+	}
 	return &Home{Before: app.SealGit(), o: o, patience: patience, kept: map[string]keptRows{}, reads: map[string]reading{}, slots: make(chan struct{}, atOnce),
 		finder: finder{readDir: os.ReadDir, levels: maxLevels, folders: maxFolders}}, nil
 }

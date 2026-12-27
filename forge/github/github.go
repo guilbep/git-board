@@ -990,7 +990,7 @@ func (f *Forge) do(ctx context.Context, method, u string, body []byte) (int, htt
 		return 0, nil, nil, err
 	}
 	defer resp.Body.Close()
-	data, err := io.ReadAll(resp.Body)
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
 	if key != "" && err == nil {
 		switch {
 		case resp.StatusCode == http.StatusNotModified:
@@ -1073,7 +1073,9 @@ func statusError(method, u string, code int, msg string, limited bool) error {
 	case limited:
 	case code == http.StatusUnauthorized:
 		why = errUnauthorized
-	case code == http.StatusNotFound || code == http.StatusGone || code/100 == 3:
+	case code/100 == 3:
+		why = forge.ErrMoved
+	case code == http.StatusNotFound || code == http.StatusGone:
 		why = forge.ErrNotFound
 	case code == http.StatusForbidden || code == http.StatusUnprocessableEntity:
 		why = forge.ErrRefused

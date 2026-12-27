@@ -10,9 +10,11 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/guilbep/git-board/app"
+	"github.com/guilbep/git-board/domain/issues"
 	gitstore "github.com/guilbep/git-board/store/git"
 )
 
@@ -40,8 +42,9 @@ func unsafe(p string) string {
 
 // freePlace says why no folder can be made at a path from the root, ""
 // when one can: something is there, or a link or a repository is on the
-// way. missing are the folders between that are not there.
-func freePlace(root, at string) (missing []string, why string) {
+// way. missing are the folders between that are not there. leaves, when
+// set, says that what is at a path goes away first.
+func freePlace(root, at string, leaves func(at string) bool) (missing []string, why string) {
 	parts := strings.Split(at, "/")
 	dir := ""
 	for i, part := range parts {
@@ -55,6 +58,7 @@ func freePlace(root, at string) (missing []string, why string) {
 			}
 		case err != nil:
 			return nil, err.Error()
+		case last && leaves != nil && leaves(at):
 		case last:
 			return nil, "something else is at " + at + ": it is left as it is"
 		case st.Mode()&fs.ModeSymlink != 0:
@@ -79,7 +83,7 @@ func aside(at, what, id string) string {
 // makeFolders makes the folder of each repository that has none and is not
 // cloned. One that fails says why in its row, and stops no other.
 func (h *Home) makeFolders(ctx context.Context, l *listed, tell func(done, total int)) error {
-	found, err := h.find(ctx)
+	found, err := h.find(ctx, l)
 	if err != nil {
 		return err
 	}
@@ -113,7 +117,7 @@ func (h *Home) makeFolder(ctx context.Context, l *listed, r *listedRepo) error {
 	}
 	defer root.Close()
 	at := l.path(r)
-	missing, why := freePlace(l.Root, at)
+	missing, why := freePlace(l.Root, at, nil)
 	if why != "" {
 		r.Refused = why // until the next refresh looks again
 		return nil
@@ -138,20 +142,24 @@ func (h *Home) makeFolder(ctx context.Context, l *listed, r *listedRepo) error {
 	}
 	mark, err := writeOrigin(root, now, originURL(l, r))
 	if err == nil {
-		err = root.Rename(now, at)
+		r.Made, r.Config, r.Problem = at, mark, ""
+		// known before it is there: stopped between the two, it is made again
+		if err = h.save(l); err == nil {
+			err = root.Rename(now, at)
+		}
 	}
 	if err != nil {
+		r.Made, r.Config = "", ""
 		_ = root.RemoveAll(now)
-		return err
 	}
-	r.Made, r.Config, r.Problem = at, mark, ""
-	return nil
+	return err
 }
 
 func originURL(l *listed, r *listedRepo) string { return app.CloneURL(l.at().Host, r.Path) }
 
 // writeOrigin puts the origin's address at the end of the config of a
-// folder home made, in place of the one that home put there before.
+// folder home made, in place of the one that home put there before. With
+// no url it has no origin.
 func writeOrigin(root *os.Root, folder, url string) (mark string, err error) {
 	p := path.Join(folder, ".git", "config")
 	data, err := root.ReadFile(p)
@@ -159,7 +167,12 @@ func writeOrigin(root *os.Root, folder, url string) (mark string, err error) {
 		return "", err
 	}
 	text, _, _ := strings.Cut(string(data), "[remote \"origin\"]")
-	text += "[remote \"origin\"]\n\turl = " + url + "\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n"
+	if url != "" {
+		text += "[remote \"origin\"]\n\turl = " + url + "\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n"
+	}
+	if text == string(data) {
+		return configMark(text), nil
+	}
 	return configMark(text), root.WriteFile(p, []byte(text), 0o644)
 }
 
@@ -181,11 +194,18 @@ func configMark(text string) string {
 
 const hasCode = "it has code"
 
-// plain says why a folder that home made is the person's now: it has code,
-// another file, or other settings. "" while it is home's. The error is
-// fs.ErrNotExist when the folder is gone.
-func plain(root *os.Root, r *listedRepo) (string, error) {
-	st, err := root.Lstat(r.Made)
+// boardRef says what of a ref's name home knows: its board, and what came of
+// its origin's.
+func boardRef(ref string) bool {
+	return strings.HasPrefix(ref, "refs/board/") || strings.HasPrefix(ref, "refs/board-remotes/origin/")
+}
+
+// plain says why the folder at, which home made with the config that mark
+// names, is the person's now; "" while it is home's. It knows what home
+// makes, and git and git-board for it: all else is the person's. The error
+// is fs.ErrNotExist when the folder is gone.
+func plain(root *os.Root, at, mark string) (string, error) {
+	st, err := root.Lstat(at)
 	if err != nil {
 		return "", err
 	}
@@ -203,14 +223,15 @@ func plain(root *os.Root, r *listedRepo) (string, error) {
 		}
 		return out, err
 	}
-	in, err := list(r.Made)
+	in, err := list(at)
 	if err != nil {
 		return "", err
 	}
 	if len(in) != 1 || in[0] != ".git" {
 		return "it has files", nil
 	}
-	in, err = list(path.Join(r.Made, ".git"))
+	git := path.Join(at, ".git")
+	in, err = list(git)
 	if err != nil {
 		return "", err
 	}
@@ -221,52 +242,100 @@ func plain(root *os.Root, r *listedRepo) (string, error) {
 			return "its git directory has " + name, nil
 		}
 	}
-	config, err := root.ReadFile(path.Join(r.Made, ".git", "config"))
+	config, err := root.ReadFile(path.Join(git, "config"))
 	if err != nil {
 		return "", err
 	}
-	if configMark(string(config)) != r.Config {
+	if configMark(string(config)) != mark {
 		return "its git settings were changed", nil
 	}
-	// a branch or a tag is code
-	for _, kind := range []string{"heads", "tags", "remotes", "stash"} {
-		if some, err := list(path.Join(r.Made, ".git", "refs", kind)); err == nil && len(some) > 0 {
-			return hasCode, nil
-		} else if _, serr := root.Lstat(path.Join(r.Made, ".git", "refs", kind)); err != nil && serr == nil {
-			return hasCode, nil // refs/stash is a file
-		}
+	head, err := root.ReadFile(path.Join(git, "HEAD"))
+	if err != nil {
+		return "", err
 	}
-	packed, err := root.ReadFile(path.Join(r.Made, ".git", "packed-refs"))
+	if !strings.HasPrefix(string(head), "ref: refs/heads/") {
+		return hasCode, nil // a commit, on no branch
+	}
+	// any ref that is not the board's holds a commit of the person's
+	why := ""
+	err = fs.WalkDir(root.FS(), path.Join(git, "refs"), func(p string, e fs.DirEntry, err error) error {
+		if err != nil || e.IsDir() {
+			return err
+		}
+		if ref := strings.TrimPrefix(p, git+"/"); !boardRef(ref) {
+			why = hasCode
+			if !strings.HasPrefix(ref, "refs/heads/") && !strings.HasPrefix(ref, "refs/remotes/origin/") && !strings.HasPrefix(ref, "refs/tags/") {
+				why = "it has " + app.PlainLine(ref)
+			}
+			return fs.SkipAll
+		}
+		return nil
+	})
+	if why != "" || err != nil {
+		return why, err
+	}
+	packed, err := root.ReadFile(path.Join(git, "packed-refs"))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return "", err
 	}
 	for line := range strings.Lines(string(packed)) {
-		if _, ref, ok := strings.Cut(strings.TrimSpace(line), " refs/"); ok && !strings.HasPrefix(ref, "board") {
+		if _, ref, ok := strings.Cut(strings.TrimSpace(line), " "); ok && line[0] != '#' && !boardRef(ref) {
 			return hasCode, nil
 		}
 	}
 	return "", nil
 }
 
-// mine is plain, and says also what of its board was never sent.
-func (h *Home) mine(ctx context.Context, root *os.Root, r *listedRepo) (string, error) {
-	why, err := plain(root, r)
+// mine is plain, and says also what of its board was never sent, or is
+// kept here alone.
+func (h *Home) mine(ctx context.Context, root *os.Root, at, mark string) (string, error) {
+	why, err := plain(root, at, mark)
 	if why != "" || err != nil {
 		return why, err
 	}
-	if _, err := root.Lstat(path.Join(r.Made, ".git", "git-board", "server.json")); err == nil {
+	git := path.Join(at, ".git")
+	if _, err := root.Lstat(path.Join(git, "git-board", "server.json")); err == nil {
 		return "its board is open", nil
 	}
-	kept, err := fs.ReadDir(root.FS(), path.Join(r.Made, ".git", "board"))
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return "", err
+	known := func(dir string, names ...string) (string, error) {
+		in, err := fs.ReadDir(root.FS(), path.Join(git, dir))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return "", err
+		}
+		for _, e := range in {
+			if n := e.Name(); !slices.Contains(names, n) && !strings.HasSuffix(n, ".lock") {
+				return "its .git/" + dir + " has " + app.PlainLine(n) + ", on this computer only", nil
+			}
+		}
+		return "", nil
 	}
-	for _, e := range kept { // the view, the inbox, home's settings file, locks
-		if n := e.Name(); n != "v2" && n != "git-board" && n != filepath.Base(app.HomeSettings("")) && !strings.HasSuffix(n, "lock") {
-			return "its board keeps " + n + " on this computer only", nil
+	for _, x := range [][]string{
+		{"git-board"}, // logs of checks and of releases
+		{"board", "v2", "git-board", filepath.Base(app.HomeSettings("")), "lock"},
+		{"board/git-board", "inbox"}, // what was read: shown again at worst
+	} {
+		if why, err := known(x[0], x[1:]...); why != "" || err != nil {
+			return why, err
 		}
 	}
-	n, err := unsent(ctx, filepath.Join(root.Name(), filepath.FromSlash(r.Made), ".git"))
+	dir := filepath.Join(root.Name(), filepath.FromSlash(git))
+	refs, err := h.git(ctx, "", nil, "--git-dir="+dir, "for-each-ref", "--format=%(objectname) %(refname)")
+	if err != nil {
+		return "", err
+	}
+	has := map[string]string{}
+	for line := range strings.Lines(string(refs)) {
+		at, ref, _ := strings.Cut(strings.TrimSpace(line), " ")
+		has[ref] = at
+	}
+	for ref, at := range has { // the board's own, beside its kinds: as its origin has it
+		if name, ok := strings.CutPrefix(ref, "refs/board/"); ok {
+			if kind, _, _ := strings.Cut(name, "/"); !slices.Contains(app.Kinds, kind) && has["refs/board-remotes/origin/"+name] != at {
+				return "it has " + app.PlainLine(ref) + ", which was not sent", nil
+			}
+		}
+	}
+	n, err := unsent(ctx, dir)
 	switch {
 	case err != nil:
 		return "", err
@@ -296,57 +365,156 @@ func unsent(ctx context.Context, gitDir string) (n int, err error) {
 	return n, nil
 }
 
-// drop deletes a folder that is home's (mine), and what home keeps of it.
-// It goes aside first: stopped on the way, no half of it stays in place.
-func (h *Home) drop(root *os.Root, r *listedRepo) error {
-	old := aside(r.Made, "old", r.ID)
-	if err := root.RemoveAll(old); err != nil {
-		return err
+// drop deletes the folder at, which is home's (mine), and what home keeps
+// of it. It goes to a hidden name first and is looked at again there: what
+// a person wrote since the first look brings it back, with the reason.
+func (h *Home) drop(ctx context.Context, root *os.Root, at string, r *listedRepo) (why string, err error) {
+	old, gone := aside(at, "old", r.ID), aside(at, "gone", r.ID)
+	if why, err := h.clear(root, at, r.ID); why != "" || err != nil {
+		return why, err
 	}
-	common := filepath.Join(root.Name(), filepath.FromSlash(r.Made), ".git")
-	if err := root.Rename(r.Made, old); err != nil {
-		return err
+	back := func(from string) error {
+		if _, err := root.Lstat(at); !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("it is in %s now: something else took its place", from)
+		}
+		return root.Rename(from, at)
 	}
-	return errors.Join(root.RemoveAll(old), os.RemoveAll(h.cacheOf(common)))
+	if at != old {
+		if err := root.Rename(at, old); err != nil {
+			return "", err
+		}
+	}
+	if why, err = h.mine(ctx, root, old, r.Config); why != "" || err != nil {
+		return why, errors.Join(err, back(old))
+	}
+	if err := root.Rename(old, gone); err != nil {
+		return "", err
+	}
+	if why, err = h.clear(root, at, r.ID); why != "" {
+		err = errors.Join(err, back(gone))
+	}
+	return why, errors.Join(err, os.RemoveAll(h.cacheOf(filepath.Join(root.Name(), filepath.FromSlash(at), ".git"))))
 }
 
-// move gives a folder of home's the path that its repository has now.
-func (h *Home) move(ctx context.Context, l *listed, r *listedRepo) error {
-	at := l.path(r)
-	if r.Made == "" || r.Made == at || r.Refused != "" || r.Gone {
-		return nil
+// clear deletes what drop found to be home's. A file beside the git
+// directory came since, from a program that had the folder open: it stays.
+func (h *Home) clear(root *os.Root, at, id string) (why string, err error) {
+	gone := aside(at, "gone", id)
+	if _, err := root.Lstat(gone); errors.Is(err, fs.ErrNotExist) {
+		return "", nil
 	}
+	if err := root.RemoveAll(path.Join(gone, ".git")); err != nil {
+		return "", err
+	}
+	if in, err := fs.ReadDir(root.FS(), gone); err != nil {
+		return "", err
+	} else if len(in) > 0 {
+		return "a file came while it was deleted: its board is gone, the file stays", nil
+	}
+	return "", root.Remove(gone)
+}
+
+// locate is where the folder that home made for a repository is: a home
+// that was stopped can have left it under a hidden name. "" when it is
+// nowhere.
+func locate(root *os.Root, l *listed, r *listedRepo) string {
+	if r.Made == "" {
+		return ""
+	}
+	if _, err := root.Lstat(r.Made); !errors.Is(err, fs.ErrNotExist) {
+		return r.Made
+	}
+	for _, at := range []string{aside(r.Made, "move", r.ID), aside(r.Made, "old", r.ID), l.path(r)} {
+		if data, err := root.ReadFile(path.Join(at, ".git", "config")); err == nil && configMark(string(data)) == r.Config {
+			return at
+		}
+	}
+	return ""
+}
+
+// moves gives each folder of home's the origin and the path that its
+// repository has now. Those that move go to a hidden name first, so that two
+// can change places.
+func (h *Home) moves(l *listed) error {
 	root, err := os.OpenRoot(l.Root)
 	if err != nil {
 		return err
 	}
 	defer root.Close()
-	if why, err := plain(root, r); why != "" || err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			r.Made, r.Config = "", "" // deleted by hand: made again
-			return nil
+	n := namesOf([]*listed{l})
+	var movers []*listedRepo
+	for _, r := range l.Repos {
+		if r.Made = locate(root, l, r); r.Made == "" {
+			r.Config = "" // deleted by hand: made again
+			continue
 		}
-		return err // the person's now: its row says what to run
-	}
-	missing, why := freePlace(l.Root, at)
-	if why != "" && !strings.EqualFold(at, r.Made) {
-		return errors.New(why)
-	}
-	for _, d := range missing {
-		if err := root.Mkdir(filepath.FromSlash(d), 0o755); err != nil && !errors.Is(err, fs.ErrExist) {
+		why, err := plain(root, r.Made, r.Config)
+		if err != nil {
+			r.Problem = app.PlainLine(err.Error())
+			continue
+		}
+		if why != "" { // the person's now, if it is still this repository
+			common := filepath.Join(l.Root, filepath.FromSlash(r.Made), ".git")
+			c := Repo{Common: common, Origin: originOf(common)}
+			if of, _ := h.whose(n, c); of != l.key(r) {
+				r.Made, r.Config = "", ""
+			} else if err := h.readsFor(c, of); err != nil {
+				return err
+			}
+			continue
+		}
+		url := originURL(l, r)
+		if _, ok := issues.NewPlace(l.at().Host, r.Path); !ok || r.Gone && n.others(l.path(r), l.key(r)) {
+			url = "" // the name is another's: nothing of this one goes there
+		}
+		if r.Config, err = writeOrigin(root, r.Made, url); err != nil {
 			return err
 		}
-		l.Dirs = append(l.Dirs, d)
+		_, open := root.Lstat(path.Join(r.Made, ".git", "git-board", "server.json"))
+		if r.Made != l.path(r) && r.Refused == "" && !r.Gone && open != nil {
+			movers = append(movers, r)
+		}
 	}
-	mark, err := writeOrigin(root, r.Made, originURL(l, r))
-	if err != nil {
+	if err := h.save(l); err != nil || len(movers) == 0 {
 		return err
 	}
-	r.Config = mark
-	if err := root.Rename(r.Made, at); err != nil {
+	for again := true; again; { // one that can't move holds its place against the others
+		again = false
+		movers = slices.DeleteFunc(movers, func(r *listedRepo) bool {
+			_, why := freePlace(l.Root, l.path(r), func(at string) bool {
+				return slices.ContainsFunc(movers, func(x *listedRepo) bool { return strings.EqualFold(x.Made, at) })
+			})
+			again = again || why != ""
+			return why != ""
+		})
+	}
+	for _, r := range movers {
+		if at := aside(r.Made, "move", r.ID); path.Base(at) != path.Base(r.Made) {
+			if err := root.Rename(r.Made, at); err != nil {
+				return errors.Join(err, h.save(l))
+			}
+			r.Made = at
+		}
+	}
+	if err := h.save(l); err != nil {
 		return err
 	}
-	r.Made = at
+	for _, r := range movers {
+		missing, why := freePlace(l.Root, l.path(r), nil)
+		if why != "" {
+			continue // the next refresh tries again: its row says where it is
+		}
+		for _, d := range missing {
+			if err := root.Mkdir(filepath.FromSlash(d), 0o755); err != nil && !errors.Is(err, fs.ErrExist) {
+				return err
+			}
+			l.Dirs = append(l.Dirs, d)
+		}
+		if err := root.Rename(r.Made, l.path(r)); err != nil {
+			return errors.Join(err, h.save(l))
+		}
+		r.Made = l.path(r)
+	}
 	return h.save(l)
 }
 

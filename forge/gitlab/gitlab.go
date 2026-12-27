@@ -430,6 +430,11 @@ func (f *Forge) Complete(ctx context.Context, is forge.Issue) (forge.Issue, erro
 // false to stop.
 // ponytail: offset paging can skip an item deleted between two pages.
 func each[T interface{ key() int64 }](ctx context.Context, f *Forge, at string, q url.Values, do func(T) (bool, error)) error {
+	return eachUpTo(ctx, f, 0, at, q, do)
+}
+
+// eachUpTo is each, and an error past that many pages; 0 for no limit.
+func eachUpTo[T interface{ key() int64 }](ctx context.Context, f *Forge, pages int, at string, q url.Values, do func(T) (bool, error)) error {
 	q = maps.Clone(q)
 	if q == nil {
 		q = url.Values{}
@@ -456,7 +461,9 @@ func each[T interface{ key() int64 }](ctx context.Context, f *Forge, at string, 
 		if next <= page {
 			next = 0
 		}
-		page = next
+		if page = next; pages > 0 && page > pages {
+			return fmt.Errorf("gitlab: more than %d pages: too many to list", pages)
+		}
 	}
 	return nil
 }
@@ -770,7 +777,9 @@ func refusal(what string, code int, data []byte) error {
 	}
 	err := fmt.Errorf("gitlab: %s: %d %s", what, code, msg)
 	switch {
-	case code == http.StatusNotFound || code == http.StatusGone || code/100 == 3:
+	case code/100 == 3:
+		return fmt.Errorf("%w: %w", err, forge.ErrMoved)
+	case code == http.StatusNotFound || code == http.StatusGone:
 		return fmt.Errorf("%w: %w", err, forge.ErrNotFound)
 	case code == http.StatusBadRequest || code == http.StatusForbidden || code == http.StatusConflict || code == http.StatusUnprocessableEntity:
 		return fmt.Errorf("%w: %w", err, forge.ErrRefused)

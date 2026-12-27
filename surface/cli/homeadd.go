@@ -158,25 +158,44 @@ there.`,
 			if err != nil {
 				return err
 			}
-			would, err := h.Remove(cmd.Context(), args[0], false)
-			if err != nil {
+			if err := h.StandAside(); err != nil {
 				return err
 			}
-			says := cmd.ErrOrStderr()
-			fmt.Fprintln(says, app.PlainLine(would.Says()))
-			for _, k := range would.Kept {
-				fmt.Fprintln(says, app.PlainLine("stays: "+k.Path+": "+k.Why))
-			}
-			if err := confirm(cmd, yes, "Remove "+would.Place+"?"); err != nil {
-				return err
-			}
-			ctx, _, end := homeWork(cmd)
-			did, err := h.Remove(ctx, would.Place, true)
+			ctx, tell, end := homeWork(cmd)
+			would, err := h.Remove(ctx, args[0], false, func(done, total int) { tell("looking at folders:", done, total) })
 			if err = end(err); err != nil {
 				return err
 			}
+			says := cmd.ErrOrStderr()
+			stays := func(r home.Removing) {
+				for _, k := range r.Kept {
+					fmt.Fprintln(says, app.PlainLine("stays: "+k.Path+": "+k.Why))
+				}
+			}
+			fmt.Fprintln(says, app.PlainLine(would.Says()))
+			stays(would)
+			if err := confirm(cmd, yes, "Remove "+would.Place+"?"); err != nil {
+				return err
+			}
+			ctx, tell, end = homeWork(cmd)
+			did, err := h.Remove(ctx, would.Place, true, func(done, total int) { tell("deleting folders:", done, total) })
+			err = end(err)
+			if fmt.Sprint(did.Kept) != fmt.Sprint(would.Kept) { // it is another list than the one said before
+				stays(did)
+			}
+			if err != nil {
+				return err
+			}
 			if js.on() {
-				return js.write(cmd.OutOrStdout(), did)
+				if err := js.write(cmd.OutOrStdout(), did); err != nil {
+					return err
+				}
+			}
+			if did.Stays != "" {
+				return errors.New(app.PlainLine(did.Stays))
+			}
+			if js.on() {
+				return nil
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "removed %s: %d folders deleted, %d stay\n", did.Place, did.Folders, len(did.Kept))
 			return nil

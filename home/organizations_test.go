@@ -318,8 +318,17 @@ func TestAddOrganization(t *testing.T) {
 	// stopped on the way, the next one goes on
 	stopped, stop := context.WithCancel(ctx)
 	defer stop()
-	if err := h.Add(stopped, a, func(int, int) { stop() }); !errors.Is(err, context.Canceled) {
+	if err := h.Add(stopped, a, func(int, int) {
+		stop()
+		// each is known as it is made: a kill forgets none
+		if got := h.list(a.l.Organization); !slices.ContainsFunc(got.Repos, func(r *listedRepo) bool { return r.Made != "" }) {
+			t.Error("a folder is made, and not known")
+		}
+	}); !errors.Is(err, context.Canceled) {
 		t.Errorf("stopped: %v", err)
+	}
+	if err := h.Add(ctx, a, nil); app.Classify(err) != app.Usage {
+		t.Errorf("an old yes: %v", err)
 	}
 	if _, err := h.LookAt(ctx, o, nil); app.Classify(err) != app.Usage {
 		t.Errorf("added twice: %v", err)
@@ -363,20 +372,85 @@ my-clone | read, 0 open |`)
 		t.Fatal(err)
 	}
 	b.Close()
-	would, err := h.Remove(ctx, o.Place, false)
+	would, err := h.Remove(ctx, o.Place, false, nil)
 	if err != nil || would.Folders != 1 || len(would.Kept) != 2 {
 		t.Errorf("it would remove %+v, %v", would, err)
 	}
 	if got := folders(t, root, f.host); !strings.Contains(got, "plain") {
 		t.Errorf("removed before a yes: %s", got)
 	}
-	plain := filepath.Join(lab, "sub", "plain") // and one whose settings a person changed
-	git(t, plain, "config", "core.sshCommand", "mine")
-	if got, err := h.Remove(ctx, o.Place, false); err != nil || got.Folders != 0 || len(got.Kept) != 3 {
-		t.Errorf("with settings of their own: %+v, %v", got, err)
+	// home knows what it makes: anything else keeps the folder
+	plain := filepath.Join(lab, "sub", "plain")
+	head := strings.TrimSpace(gitOut(t, lab, "", "--git-dir="+filepath.Join(f.dir, "lab/sub/plain.git"), "rev-parse", "HEAD"))
+	over(t, plain, "fetch", "-q", "--no-write-fetch-head", filepath.Join(f.dir, "lab/sub/plain.git"), "HEAD")
+	for name, c := range map[string]struct{ do, undo func() }{
+		"a setting":              {func() { git(t, plain, "config", "core.sshCommand", "mine") }, func() { git(t, plain, "config", "--unset", "core.sshCommand") }},
+		"a commit on no branch":  {func() { write(t, filepath.Join(plain, ".git/HEAD"), head+"\n") }, func() { write(t, filepath.Join(plain, ".git/HEAD"), "ref: refs/heads/main\n") }},
+		"a ref of their own":     {func() { git(t, plain, "update-ref", "refs/wip/mine", head) }, func() { git(t, plain, "update-ref", "-d", "refs/wip/mine") }},
+		"a packed one":           {func() { git(t, plain, "update-ref", "refs/wip/mine", head); git(t, plain, "pack-refs", "--all") }, func() { git(t, plain, "update-ref", "-d", "refs/wip/mine") }},
+		"a ref beside the board": {func() { git(t, plain, "update-ref", "refs/board/reset", head) }, func() { git(t, plain, "update-ref", "-d", "refs/board/reset") }},
+		"a log of a check":       {func() { write(t, filepath.Join(plain, ".git/git-board/ci/log"), "x") }, func() { _ = os.RemoveAll(filepath.Join(plain, ".git/git-board")) }},
+	} {
+		c.do()
+		if got, err := h.Remove(ctx, o.Place, false, nil); err != nil || got.Folders != 0 || len(got.Kept) != 3 {
+			t.Errorf("%s: %+v, %v", name, got, err)
+		}
+		c.undo()
 	}
-	git(t, plain, "config", "--unset", "core.sshCommand")
-	did, err := h.Remove(ctx, o.Place, true)
+	// a file written after the look that said it is home's
+	l := h.list(all[0])
+	r := l.Repos[slices.IndexFunc(l.Repos, func(r *listedRepo) bool { return r.Path == "lab/sub/plain" })]
+	disk, err := os.OpenRoot(l.Root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer disk.Close()
+	write(t, filepath.Join(plain, "notes.txt"), "mine")
+	if why, err := h.drop(ctx, disk, r.Made, r); err != nil || why != "it has files" {
+		t.Errorf("a file that came after the look: %q, %v", why, err)
+	}
+	if err := os.Remove(filepath.Join(plain, "notes.txt")); err != nil {
+		t.Errorf("a file that came after the look is gone: %v", err)
+	}
+	// and one that came in the hidden folder, at the last moment
+	gone := filepath.Join(l.Root, filepath.FromSlash(aside(r.Made, "gone", r.ID)))
+	write(t, filepath.Join(gone, "notes.txt"), "mine")
+	if why, err := h.clear(disk, r.Made, r.ID); err != nil || why == "" {
+		t.Errorf("a file at the last moment: %q, %v", why, err)
+	}
+	if err := os.RemoveAll(gone); err != nil {
+		t.Fatal(err)
+	}
+	// a folder that can't be looked at stays, and its organization too
+	config := filepath.Join(plain, ".git", "objects")
+	if err := os.Rename(config, config+"-x"); err != nil {
+		t.Fatal(err)
+	}
+	write(t, config, "broken")
+	if err := os.Rename(config+"-x", filepath.Join(outside, "objects")); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := h.Remove(ctx, o.Place, true, nil); err != nil || got.Stays == "" || len(got.Kept) != 3 || len(h.Places()) != 1 {
+		t.Errorf("one that is broken: %+v, %v, %v", got, err, h.Places())
+	}
+	if err := errors.Join(os.Remove(config), os.Rename(filepath.Join(outside, "objects"), config)); err != nil {
+		t.Fatal(err)
+	}
+	// what waits for another home reads the organizations after it
+	release, err := h.alone(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	past, end := context.WithCancel(ctx)
+	end()
+	if _, err := h.Refresh(past, "github.com/none", nil); !errors.Is(err, context.Canceled) {
+		t.Errorf("a refresh reads before its turn: %v", err)
+	}
+	if _, err := h.Remove(past, "github.com/none", true, nil); !errors.Is(err, context.Canceled) {
+		t.Errorf("a removal reads before its turn: %v", err)
+	}
+	release()
+	did, err := h.Remove(ctx, o.Place, true, nil)
 	if err != nil || fmt.Sprint(did) != fmt.Sprint(would) {
 		t.Errorf("it removed %+v, %v", did, err)
 	}
@@ -530,7 +604,23 @@ both | read, 3 open | 1 issue has news that your clone does not have`
 	}
 	f.answer(nil)
 
-	// on the forge: one renamed, one gone, one new
+	// eight that say no in a row are eight answers; silence is not
+	for _, c := range []struct {
+		err  error
+		want int
+	}{{errors.New("not found"), 40}, {fmt.Errorf("%w: x", app.ErrSilent), 40 - 1}} {
+		n := 0
+		_ = h.eachOf(ctx, 40, nil, func(int) error { h.mu.Lock(); defer h.mu.Unlock(); n++; return c.err })
+		if c.want == 40 && n != 40 || c.want < 40 && n >= 40 {
+			t.Errorf("%v: %d of 40 were asked", c.err, n)
+		}
+	}
+
+	// on the forge: one renamed, one gone, one new. A folder that was
+	// deleted by hand comes back
+	if err := os.RemoveAll(filepath.Join(root, f.host, "lab", "app")); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Rename(filepath.Join(f.dir, "lab/app.git"), filepath.Join(f.dir, "lab/atlas.git")); err != nil {
 		t.Fatal(err)
 	}
@@ -539,7 +629,7 @@ both | read, 3 open | 1 issue has news that your clone does not have`
 		t.Fatal(err)
 	}
 	f.add("lab/new", nil)
-	refresh("2 boards, 0 moved, 0 failed,")
+	refresh("2 boards, 1 moved, 0 failed,")
 	same(t, "on the forge", f.rowsOf(h), `HOST/lab/atlas | read, 1 open |
 HOST/lab/new | no-board, 0 open | no board on its forge
 HOST/lab/plain | no-board, 0 open | no board on its forge; not in the list of HOST any more: deleted, or your login can't read it
@@ -615,4 +705,110 @@ both | read, 3 open | 1 issue has news that your clone does not have; it is call
 		t.Errorf("after a stop: %s", got)
 	}
 	f.noLogin(root, h.o.Cache, filepath.Dir(app.GlobalPath()))
+}
+
+// A name that another repository takes on the forge mixes no two boards:
+// each folder that home made has the board of its origin and no other,
+// and a clone that can be of either is left alone.
+func TestReusedNames(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
+	t.Parallel()
+	ctx, root := t.Context(), t.TempDir()
+	f := newLab(t, "github")
+	for _, name := range []string{"a", "x", "y", "e", "g"} {
+		f.add("lab/"+name, func(b *app.Board) { issue(t, b, "Of "+name) })
+	}
+	clone := func(name, at string) {
+		mkdir(t, root, filepath.Dir(at))
+		over(t, root, "clone", "-q", filepath.Join(f.dir, "lab", name+".git"), filepath.Join(root, at))
+		git(t, filepath.Join(root, at), "config", "remote.origin.url", f.url("lab/"+name))
+	}
+	clone("e", f.host+"/lab/e") // a person's, in the place that home would use
+	h := homeAt(t, root)
+	f.addTo(h)
+	refresh := func() string {
+		t.Helper()
+		got, err := h.Refresh(ctx, "", nil)
+		if err != nil || got[0].Problem != "" || got[0].Failed > 0 {
+			t.Fatalf("refresh: %+v, %v", got, err)
+		}
+		// the rule that no push sends one's issues to another
+		for _, r := range h.list(Organization{Place: f.host + "/lab", Folder: h.o.Folder}).Repos {
+			if r.Made == "" {
+				continue
+			}
+			made := filepath.Join(root, filepath.FromSlash(r.Made), ".git")
+			origin := originOf(made)
+			if origin == "" {
+				continue
+			}
+			ids := func(dir string) string {
+				return gitOut(t, root, "", "--git-dir="+dir, "for-each-ref", "--format=%(refname)", "refs/board/issue")
+			}
+			if a, b := ids(made), ids(filepath.Join(f.dir, strings.TrimPrefix(origin, f.host+"/")+".git")); a != b {
+				t.Errorf("%s has the issues\n%sand its origin %s\n%s", r.Made, a, origin, b)
+			}
+		}
+		return f.rowsOf(h)
+	}
+	refresh()
+
+	rename := func(from, to string) {
+		t.Helper()
+		if err := os.Rename(filepath.Join(f.dir, "lab", from+".git"), filepath.Join(f.dir, "lab", to+".git")); err != nil {
+			t.Fatal(err)
+		}
+		f.change(func(all []forge.Repository) {
+			for i := range all {
+				if all[i].Path == "lab/"+from && all[i].ID != "gone" {
+					all[i].Path = "lab/" + to
+				}
+			}
+		})
+	}
+	rename("a", "c")
+	f.add("lab/a", func(b *app.Board) { issue(t, b, "Of the new a"); issue(t, b, "Of it too") })
+	rename("x", "z")
+	rename("y", "x")
+	rename("z", "y")
+	rename("e", "f")
+	f.add("lab/e", func(b *app.Board) { issue(t, b, "Of the new e"); issue(t, b, "Of it too") })
+	f.change(func(all []forge.Repository) { all[4].ID = "gone" })
+	if err := os.RemoveAll(filepath.Join(f.dir, "lab/g.git")); err != nil {
+		t.Fatal(err)
+	}
+	f.add("lab/g", func(b *app.Board) { issue(t, b, "Of the new g") })
+	clone("a", "later") // home knows it from no time before
+	want := `HOST/lab/a | read, 2 open |
+HOST/lab/c | read, 1 open |
+HOST/lab/e | read, 1 open | 1 issue has news that your clone does not have; it is called HOST/lab/f now, and HOST/lab/e is another repository. Before you push or pull: git remote set-url origin http://HOST/lab/f.git
+HOST/lab/e (on HOST) | listed, 0 open | no folder: something else is at HOST/lab/e: it is left as it is
+HOST/lab/g | read, 1 open | not in the list of HOST any more: deleted, or your login can't read it
+HOST/lab/g (on HOST) | listed, 0 open | no folder: something else is at HOST/lab/g: it is left as it is
+HOST/lab/x | read, 1 open |
+HOST/lab/y | read, 1 open |
+later | no-board, 0 open | no board here yet: open it to look on origin; nothing is fetched for it: HOST/lab/a was the name of another repository before, and this clone can be of either. If it is of the one called HOST/lab/c now, set its origin to that: git remote set-url origin http://HOST/lab/c.git`
+	same(t, "the names were taken", refresh(), want)
+	same(t, "again", refresh(), want)
+	if o := originOf(filepath.Join(root, f.host, "lab/g/.git")); o != "" {
+		t.Errorf("one that is gone sends to another: %s", o)
+	}
+	for _, r := range h.last.found.Repos {
+		if h.Behind(ctx, r) {
+			t.Errorf("%s would pull from another repository", r.Path)
+		}
+	}
+	// stopped between two names of a swap, the next refresh ends it
+	l := h.list(Organization{Place: f.host + "/lab", Folder: h.o.Folder})
+	r := l.Repos[slices.IndexFunc(l.Repos, func(r *listedRepo) bool { return r.Path == "lab/x" })]
+	at := func(p string) string { return filepath.Join(l.Root, filepath.FromSlash(p)) }
+	if err := os.Rename(at(r.Made), at(aside(r.Made, "move", r.ID))); err != nil {
+		t.Fatal(err)
+	}
+	same(t, "after a stop", refresh(), want)
+	if left, _ := filepath.Glob(filepath.Join(root, f.host, "lab", ".git-board-*")); len(left) > 0 {
+		t.Errorf("left after a stop: %v", left)
+	}
 }

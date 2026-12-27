@@ -20,6 +20,10 @@ type gitPlace struct {
 	env []string
 }
 
+// MaxPages is where a list of repositories ends: a forge that always has one
+// more page is not followed for ever.
+const MaxPages = 500
+
 // WithGit is ctx, in which the logins are asked of git and of gh in the
 // folder dir with the environment env. git reads the config of the
 // repository it runs in, which may name a credential helper: a program.

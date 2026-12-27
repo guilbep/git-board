@@ -126,7 +126,7 @@ func (h *Home) caughtUp(ctx context.Context, c Repo) (news int, err error) {
 // Behind says that opening the board of this repository brings something
 // from its forge first.
 func (h *Home) Behind(ctx context.Context, r Repo) bool {
-	if r.copy == "" {
+	if r.copy == "" || r.taken { // a pull would ask another repository
 		return false
 	}
 	n, err := h.caughtUp(ctx, r)
@@ -169,7 +169,25 @@ func (h *Home) get(ctx context.Context, l *listed, r *listedRepo) (string, error
 	if r.Branch == "" || strings.HasPrefix(r.Branch, "-") {
 		return "", usage("%s has no code on its forge yet", l.path(r))
 	}
-	found, err := h.find(ctx)
+	ctx, org, end, err := h.open(ctx, l.Organization)
+	if err != nil {
+		return "", err
+	}
+	defer end()
+	// the list again: since the last one, another repository can have the name
+	repos, err := org.Repositories(ctx)
+	if err != nil {
+		return "", app.Waited(ctx, err)
+	}
+	was := l.path(r)
+	l.merge(repos, time.Now())
+	if err := h.moves(l); err != nil {
+		return "", err
+	}
+	if r.Gone || !strings.EqualFold(was, l.path(r)) || r.Refused != "" {
+		return "", usage("%s changed on its forge: git board home refresh, then look again", was)
+	}
+	found, err := h.find(ctx, l)
 	if err != nil {
 		return "", err
 	}
@@ -180,8 +198,8 @@ func (h *Home) get(ctx context.Context, l *listed, r *listedRepo) (string, error
 		if err := h.makeFolder(ctx, l, r); err != nil {
 			return "", err
 		}
-		if err := h.save(l); err != nil {
-			return "", err
+		if r.Made == "" {
+			return "", usage("%s gets no folder: %s", l.path(r), r.Refused)
 		}
 	}
 	root, err := os.OpenRoot(l.Root)
@@ -190,16 +208,11 @@ func (h *Home) get(ctx context.Context, l *listed, r *listedRepo) (string, error
 	}
 	defer root.Close()
 	// stopped before the end it has code and no file: that goes on
-	if why, err := plain(root, r); err != nil {
+	if why, err := plain(root, r.Made, r.Config); err != nil {
 		return "", err
 	} else if why != "" && why != hasCode {
 		return "", usage("%s is yours: %s", r.Made, why)
 	}
-	ctx, org, end, err := h.open(ctx, l.Organization)
-	if err != nil {
-		return "", err
-	}
-	defer end()
 	dir := filepath.Join(l.Root, filepath.FromSlash(r.Made))
 	_, login := org.Git(r.Path)
 	for _, args := range [][]string{
@@ -215,6 +228,10 @@ func (h *Home) get(ctx context.Context, l *listed, r *listedRepo) (string, error
 		if err := h.asPerson(ctx, dir, login, args...); err != nil {
 			return "", app.Waited(ctx, err)
 		}
+	}
+	common := filepath.Join(dir, ".git")
+	if err := h.readsFor(Repo{Common: common, Origin: originOf(common)}, l.key(r)); err != nil {
+		return "", err
 	}
 	r.Made, r.Config, r.Settings = "", "", "" // it is the person's now
 	return dir, h.save(l)

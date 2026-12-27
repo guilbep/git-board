@@ -54,7 +54,7 @@ func (p groupProject) key() int64 { return p.ID }
 // it is the token's own. A listing that fails on the way answers none.
 func (g *Group) Repositories(ctx context.Context) ([]forge.Repository, error) {
 	out, err := g.list(ctx, "/groups/"+url.PathEscape(g.path)+"/projects", url.Values{"include_subgroups": {"true"}, "with_shared": {"false"}})
-	if !errors.Is(err, forge.ErrNotFound) {
+	if !errors.Is(err, forge.ErrNotFound) || errors.Is(err, forge.ErrMoved) {
 		return out, err
 	}
 	me, merr := g.Me(ctx)
@@ -74,7 +74,7 @@ func (g *Group) list(ctx context.Context, at string, q url.Values) ([]forge.Repo
 	q.Set("order_by", "id")
 	q.Set("sort", "asc")
 	var out []forge.Repository
-	err := each(ctx, g.f, g.f.p.root+at, q, func(p groupProject) (bool, error) {
+	err := eachUpTo(ctx, g.f, forge.MaxPages, g.f.p.root+at, q, func(p groupProject) (bool, error) {
 		out = append(out, forge.Repository{ID: strconv.FormatInt(p.ID, 10), Path: p.Path, Branch: p.Branch, Pushed: p.Active, Archived: p.Archived, Fork: p.Fork != nil})
 		return true, nil
 	})

@@ -85,6 +85,9 @@ ls, is written ./ls.`,
 				show(url)
 				return nil
 			}
+			if err := h.StandAside(); err != nil { // its page can delete folders
+				return err
+			}
 			self, err := os.Executable()
 			if err != nil {
 				return err

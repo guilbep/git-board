@@ -68,7 +68,12 @@ func (r Refreshed) Wrong() string {
 // all, or of the one at place. An organization that fails keeps what it
 // had, says why, and stops no other. tell hears how far each is.
 func (h *Home) Refresh(ctx context.Context, place string, tell func(place string, done, total int)) ([]Refreshed, error) {
-	_, all, err := h.organizations()
+	release, err := h.alone(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	_, all, err := h.organizations() // under the lock: one can have been taken out meanwhile
 	if err != nil {
 		return nil, err
 	}
@@ -78,11 +83,6 @@ func (h *Home) Refresh(ctx context.Context, place string, tell func(place string
 			return nil, &app.Error{Class: app.NotFound, Err: fmt.Errorf("%s is not one of this folder's organizations: git board home add", app.PlainLine(place))}
 		}
 	}
-	release, err := h.alone(ctx)
-	if err != nil {
-		return nil, err
-	}
-	defer release()
 	out := make([]Refreshed, len(all))
 	hosts := map[string][]int{} // one after the other on a host, several hosts at once
 	for i, o := range all {
@@ -137,15 +137,13 @@ func (h *Home) refreshOne(ctx context.Context, l *listed, out *Refreshed, tell f
 	}
 	now := time.Now()
 	l.merge(repos, now)
-	for _, r := range l.Repos {
-		if err := h.move(ctx, l, r); err != nil {
-			r.Problem = app.PlainLine(err.Error())
-		}
+	if err := h.moves(l); err != nil {
+		return err
 	}
 	if err := h.makeFolders(ctx, l, nil); err != nil {
 		return app.Waited(ctx, err)
 	}
-	found, err := h.find(ctx)
+	found, err := h.find(ctx, l)
 	if err != nil {
 		return err
 	}
@@ -241,7 +239,7 @@ func (h *Home) eachOf(ctx context.Context, n int, tell func(done, total int), f 
 				err := f(i)
 				mu.Lock()
 				done++
-				if row++; err == nil {
+				if row++; !errors.Is(err, app.ErrSilent) { // a no is an answer
 					row = 0
 				}
 				if row == inARow {
@@ -296,6 +294,9 @@ func (r Repo) gitBoard() bool {
 func (h *Home) fetch(ctx context.Context, org *app.Organization, r *listedRepo, c Repo) (has, moved bool, err error) {
 	into := c.Common
 	if !c.made {
+		if err := h.readsFor(c, org.Place.Host+" "+r.ID); err != nil {
+			return false, false, err
+		}
 		if into, err = h.makeCopy(ctx, c.Common); err != nil {
 			return false, false, err
 		}
@@ -405,6 +406,11 @@ func (h *Home) withOrganizations(out *Rows, repos []Repo) {
 	for i := range out.Repositories {
 		at[out.Repositories[i].Path] = &out.Repositories[i]
 	}
+	for _, r := range repos {
+		if x := at[r.Path]; x != nil && r.doubt != "" {
+			x.Reason = strings.TrimPrefix(x.Reason+"; "+r.doubt, "; ")
+		}
+	}
 	here := clonesOf(repos)
 	var more []Repository
 	for _, o := range all {
@@ -435,8 +441,16 @@ func (h *Home) withOrganizations(out *Rows, repos []Repo) {
 					continue
 				}
 				x.Address, x.Archived, x.Fork, x.Made = l.path(r), r.Archived, r.Fork, c.made
-				if !c.made && !strings.EqualFold(c.Origin, l.path(r)) && !r.Gone {
+				why := why
+				switch moved := !strings.EqualFold(c.Origin, l.path(r)); {
+				case c.taken && r.Gone:
+					why = "its repository is gone from " + o.at().Host + ", and " + c.Origin + " is another one now: send nothing there"
+				case c.taken:
+					why = cmp.Or(why, "it is called "+l.path(r)+" now, and "+c.Origin+" is another repository. Before you push or pull: git remote set-url origin "+originURL(l, r))
+				case !c.made && moved && !r.Gone:
 					why = cmp.Or(why, "it is called "+l.path(r)+" now: git remote set-url origin "+originURL(l, r))
+				case c.made && c.Path != l.path(r) && !r.Gone:
+					why = cmp.Or(why, "it is called "+l.path(r)+" now: its folder moves there when its board is closed and nothing is in the way")
 				}
 				if why != "" {
 					x.Reason = strings.TrimPrefix(x.Reason+"; "+why, "; ")
@@ -447,12 +461,17 @@ func (h *Home) withOrganizations(out *Rows, repos []Repo) {
 				if r.Refused != "" { // its name is no path
 					x.Path, x.Address = o.at().Host+"/"+app.PlainLine(r.Path), ""
 				}
-				if x.Reason == "" && !r.Archived {
+				switch {
+				case x.Reason != "" || r.Archived:
+				case r.Made != "" && filepath.Base(r.Made)[0] == '.':
+					x.Reason = "its folder is in " + r.Made + ": its place is not free"
+				default:
 					x.Reason = "no folder yet: refresh makes it"
 				}
-				if at[x.Path] == nil {
-					more = append(more, x)
+				if at[x.Path] != nil { // another repository is there
+					x.Path += " (on " + o.at().Host + ")"
 				}
+				more = append(more, x)
 			}
 		}
 		out.Organizations = append(out.Organizations, row)
@@ -461,24 +480,33 @@ func (h *Home) withOrganizations(out *Rows, repos []Repo) {
 	slices.SortStableFunc(out.Repositories, func(a, b Repository) int { return cmp.Compare(a.Path, b.Path) })
 }
 
-// find is the walk, and what home knows of each repository.
-func (h *Home) find(ctx context.Context) (Found, error) {
+// find is the walk, and what home knows of each repository. now are lists
+// newer than those that are kept.
+func (h *Home) find(ctx context.Context, now ...*listed) (Found, error) {
 	f, err := h.finder.find(ctx, h.o.Folder)
 	if err != nil {
 		return f, err
 	}
 	_, all, _ := h.organizations() // the page says what is wrong with it
-	made := map[string]*listedRepo{}
-	logins := map[string]string{}
+	lists := now
 	for _, o := range all {
-		l := h.list(o)
+		if !slices.ContainsFunc(now, func(l *listed) bool { return l.at().Same(o.at()) }) {
+			lists = append(lists, h.list(o))
+		}
+	}
+	names := namesOf(lists)
+	type of struct {
+		r   *listedRepo
+		key string
+	}
+	made := map[string]of{}
+	logins := map[string]string{}
+	for _, l := range lists {
 		for _, r := range l.Repos {
 			if r.Made != "" {
-				made[r.Made] = r
+				made[r.Made] = of{r, l.key(r)}
 			}
-			for _, p := range append([]string{r.Path}, r.Was...) {
-				logins[strings.ToLower(o.at().Host+"/"+p)] = l.Login
-			}
+			logins[l.key(r)] = l.Login
 		}
 	}
 	root, err := os.OpenRoot(f.Root)
@@ -491,12 +519,16 @@ func (h *Home) find(ctx context.Context) (Found, error) {
 		if r.Problem != "" {
 			continue
 		}
-		r.login = logins[strings.ToLower(r.Origin)]
-		if m := made[r.Path]; m != nil && r.Common == filepath.Join(f.Root, filepath.FromSlash(r.Path), ".git") {
-			why, err := plain(root, m)
-			r.made = why == "" && err == nil
+		if m, ok := made[r.Path]; ok && r.Common == filepath.Join(f.Root, filepath.FromSlash(r.Path), ".git") {
+			if why, err := plain(root, r.Path, m.r.Config); why == "" && err == nil {
+				r.made, r.of, r.login = true, m.key, logins[m.key]
+				continue
+			}
 		}
-		if at := h.copyOf(r.Common); !r.made && isGitDir(at) {
+		r.of, r.doubt = h.whose(names, *r)
+		r.taken = r.of != "" && names.others(r.Origin, r.of)
+		r.login = logins[r.of]
+		if at := h.copyOf(r.Common); r.of != "" && h.readFor(*r) == r.of && isGitDir(at) {
 			r.copy = at
 		}
 	}
