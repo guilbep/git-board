@@ -231,6 +231,7 @@ func (r *run) pullNew(p *project, fi forge.Issue) (string, error) {
 	}
 	for _, c := range fi.Comments {
 		sops = append(sops, seenOp(a, now, is.ID, "comment:"+c.ID, c.Body))
+		sops = append(sops, editedSeen(a, now, is.ID, c)...)
 	}
 	if err := p.st.write(r.ctx, r.s, key, sops); err != nil {
 		return "", err
