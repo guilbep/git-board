@@ -37,6 +37,9 @@ type owner interface {
 	Token() string
 	Repositories(context.Context) ([]forge.Repository, error)
 	File(ctx context.Context, r forge.Repository, name string) ([]byte, error)
+	Changed(context.Context, forge.Cursor) (ids []string, next forge.Cursor, more bool, err error)
+	Issues(context.Context, forge.Repository, forge.Cursor) (out []forge.Listed, next forge.Cursor, more bool, err error)
+	Comments(ctx context.Context, r forge.Repository, number string) ([]forge.Comment, error)
 }
 
 // OrganizationKind is the kind of forge at host: named, or what the host

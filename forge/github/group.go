@@ -29,7 +29,7 @@ func NewOwner(ctx context.Context, o Options) (*Owner, error) {
 	if err != nil {
 		return nil, err
 	}
-	f.s.project = o.Project
+	f.s.project, f.s.tagged = o.Project, &quiet
 	return &Owner{f: f, login: o.Project}, nil
 }
 
@@ -68,6 +68,7 @@ func (o *Owner) list(ctx context.Context, at string) ([]forge.Repository, error)
 			Pushed   string `json:"pushed_at"`
 			Archived bool   `json:"archived"`
 			Fork     bool   `json:"fork"`
+			Issues   *bool  `json:"has_issues"`
 		}
 		h, err := o.f.ask(ctx, http.MethodGet, fmt.Sprintf("%s%s&sort=full_name&direction=asc&per_page=%d&page=%d", o.f.s.api, at, perPage, page), nil, &got)
 		if err != nil {
@@ -76,7 +77,7 @@ func (o *Owner) list(ctx context.Context, at string) ([]forge.Repository, error)
 		for _, r := range got {
 			if !seen[r.ID] {
 				seen[r.ID] = true
-				out = append(out, forge.Repository{ID: strconv.FormatInt(r.ID, 10), Path: r.FullName, Branch: r.Branch, Pushed: r.Pushed, Archived: r.Archived, Fork: r.Fork})
+				out = append(out, forge.Repository{ID: strconv.FormatInt(r.ID, 10), Path: r.FullName, Branch: r.Branch, Pushed: r.Pushed, Archived: r.Archived, Fork: r.Fork, NoIssues: r.Issues != nil && !*r.Issues})
 			}
 		}
 		if page == forge.MaxPages {
