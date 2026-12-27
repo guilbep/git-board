@@ -360,7 +360,8 @@ func (h *Home) isOpen(root *os.Root, at string) bool {
 	if _, err := root.Lstat(path.Join(git, "git-board", "server.json")); err != nil {
 		return false
 	}
-	return h.o.Runs == nil || h.o.Runs(filepath.Join(root.Name(), filepath.FromSlash(git)))
+	// aside, a server is not asked: it knows its folder by the name it had
+	return h.o.Runs == nil || strings.HasPrefix(path.Base(at), ".git-board-") || h.o.Runs(filepath.Join(root.Name(), filepath.FromSlash(git)))
 }
 
 // mine is plain, and says also what of its board was never sent, or is
@@ -457,6 +458,14 @@ func (h *Home) drop(ctx context.Context, root *os.Root, at string, r *listedRepo
 		return root.Rename(from, at)
 	}
 	if at != old {
+		// the file of a server that was killed goes first: one that is there
+		// after the rename is of a server that came since
+		file := path.Join(at, ".git", "git-board", "server.json")
+		if had, err := root.ReadFile(file); err == nil && !h.isOpen(root, at) {
+			if now, err := root.ReadFile(file); err == nil && bytes.Equal(now, had) {
+				_ = root.Remove(file)
+			}
+		}
 		if err := root.Rename(at, old); err != nil {
 			return "", err
 		}
