@@ -129,7 +129,7 @@ func homeOf(args []string, me string) (*home.Home, error) {
 		return nil, usageError{fmt.Errorf("%s is not a folder", folder)}
 	}
 	return home.New(home.Options{Folder: folder, Me: resolveMe(me), Panes: home.TmuxPanes,
-		Runs: func(gitDir string) bool { _, ok := httpapi.Running(gitDir); return ok }})
+		Runs: httpapi.MayRun})
 }
 
 func newHomeLs() *cobra.Command {

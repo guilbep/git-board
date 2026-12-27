@@ -268,20 +268,42 @@ func Running(gitDir string) (Instance, bool) {
 	if err != nil || json.Unmarshal(data, &inst) != nil || !isRunning(inst.PID) || !servedHere(inst.URL) {
 		return inst, false
 	}
+	dir := servesOf(inst.URL)
+	return inst, dir != "" && sameDir(dir, gitDir)
+}
+
+// MayRun is Running for who would move or delete the repository: a live
+// process that doesn't say which repository it serves counts as its board.
+func MayRun(gitDir string) bool {
+	var inst Instance
+	data, err := os.ReadFile(instancePath(gitDir))
+	if err != nil || json.Unmarshal(data, &inst) != nil || inst.PID <= 0 || !isRunning(inst.PID) {
+		return false
+	}
+	if !servedHere(inst.URL) {
+		return true
+	}
+	dir := servesOf(inst.URL)
+	return dir == "" || sameDir(dir, gitDir)
+}
+
+// servesOf asks the server at url for its git directory; "" when it says
+// none within a second.
+func servesOf(url string) string {
 	c := http.Client{Timeout: time.Second}
 	for _, probe := range []struct{ path, field string }{{"/api/board", "git_dir"}, {"/api/repository", "gitDir"}} {
-		resp, err := c.Get(inst.URL + probe.path)
+		resp, err := c.Get(url + probe.path)
 		if err != nil {
-			return inst, false
+			return ""
 		}
 		var body map[string]any
 		ok := resp.StatusCode == http.StatusOK && json.NewDecoder(resp.Body).Decode(&body) == nil
 		resp.Body.Close()
 		if dir, _ := body[probe.field].(string); ok && dir != "" {
-			return inst, sameDir(dir, gitDir)
+			return dir
 		}
 	}
-	return inst, false
+	return ""
 }
 
 // servedHere says that a URL is a board's root on this machine: at a
