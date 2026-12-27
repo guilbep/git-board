@@ -88,7 +88,7 @@
         </section>
         <section class="ins-card" aria-labelledby="h-thr">
           <h2 id="h-thr" class="ins-headline">{{ r.headlines.throughput }}</h2>
-          <p class="ins-sub">Throughput: issues closed each week. This week in red.</p>
+          <p class="ins-sub">Throughput: issues closed each week. This week stands out.</p>
           <ColumnChart :items="weekItems" :label="'Issues closed per week'" highlight-last :every-label="Math.ceil(weekItems.length / 6)" />
         </section>
         <section class="ins-card" aria-labelledby="h-cyc">
