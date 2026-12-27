@@ -45,6 +45,68 @@ best on the page. Home also finds worktrees. It does not follow links, or
 look inside a repository for others, or in hidden folders and
 `node_modules`.
 
+## Your organizations
+
+Home can also show repositories that you have not cloned: all those of a
+GitHub organization, a GitLab group with its subgroups, or your own account.
+Use "Add an organization" on the page, or:
+
+```bash
+git board home add --folder ~/git github.com/lab-a
+git board home add --folder ~/git --kind gitlab git.example.org/lab-a
+```
+
+It says first what it will do, and asks: "294 repositories: 41 with a board,
+12 archived. This makes 282 folders in ~/git/github.com/lab-a, without code."
+
+- **Each folder is a normal git repository** with its `origin` and its board,
+  and no code. `git board ls` works in it, offline. An archived repository gets no
+  folder until you ask for its code.
+- **A clone of yours stays as it is.** Home finds it by its `origin`, wherever
+  it is under the folder. What is new for its board goes in home's cache, and
+  the row says "2 issues have news that your clone does not have". Opening
+  its board from home adds them to your clone first, also offline.
+- **"Get the code"**, or `git board home get github.com/lab-a/project`, fetches
+  the code in the folder. From then on the folder is yours, and home writes
+  there no more.
+- **Refresh** brings what is new, or `git board home refresh`. The page does it
+  every 15 minutes while you look at it: the box below the organizations
+  turns that off. When a forge does not answer, or asks to wait, you see what was
+  read before, and why. A repository without a board is looked at once a day.
+- **Remove**, or `git board home rm github.com/lab-a`, deletes the folders
+  that home made. One that has anything else stays, and is named with the
+  reason: code, a file, a changed setting, an issue that was not sent, a
+  branch or another ref, a log of a check. When a folder can't be looked at, the
+  organization stays in the list too.
+
+Close the programs that work in a folder before you remove its organization.
+Home looks at each folder, takes it aside and looks again. A file that a program
+with the folder open writes after that stays, but not what it writes inside `.git` in the last moment,
+a commit too. A commit that no branch or ref names is not seen either.
+
+The login is the one that git board uses for that forge ([forges](forges.md)):
+`gh auth login`, or git's credential helper. The login goes to that host alone, and is
+written in no file. Home only reads on a forge.
+
+A repository whose name can't be a safe folder is listed without one, and
+the row says why. One that was renamed on its forge moves with its folder; for a
+clone of yours, the row shows the `git remote set-url` to run. A folder of
+home's that you delete comes back at the next refresh.
+
+**When a name is used again on the forge**, for example `lab-a/map` is renamed and a
+new `lab-a/map` is made, home keeps the two apart. After the next refresh, not
+before, the row of a clone with the old name says so: run the `git remote set-url` in it before you push or pull there.
+Git-board alone does not know it, and would mix the two boards. When home can't tell which
+of the two a clone is of, it fetches nothing for it and says that. "Get the code"
+asks the forge who has the name, and then fetches by that name: one that changes
+hands between the two, in a second or so, brings the other's code.
+
+git-board 0.19.2 and older read the board in a folder without code, but not the project's own
+fields there: update it, or get the code.
+
+So far home reads the boards. The issues of a repository without a board are
+not read yet.
+
 ## Search
 
 The box at the top searches every board under the folder, the last changed
@@ -108,9 +170,13 @@ the repository's `.git/board`. Home alone does neither.
 
 ## What home reads and writes
 
-- It reads this computer's disk. It fetches nothing and asks no forge, so it
-  knows no pull request, and a row can be older than the forge.
-- It changes no repository, and runs no hook or program that one names.
+- It reads this computer's disk. A forge is asked only for the organizations
+  that you added, and only to read. Home knows no pull request, and a row can
+  be older than the forge.
+- It changes no clone of yours, and runs no hook or program that one names. It
+  writes in the folders that it made, while they have no code.
+- The organizations that you added are in `~/.config/git-board/home.toml`,
+  without a login.
 - It keeps what it computed in your user cache folder (`git-board/home`),
   the texts of the issues too, for your account only. You can delete it at
   any time.
@@ -142,4 +208,7 @@ Other users of the computer can't read home, or open a board with it.
 | A PostgreSQL board is not read | Open its repository: home reads boards kept on this computer |
 | "Too slow" or "too large" | Home gives a repository 30 seconds, and 256 MB for one answer of git. Open that repository alone |
 | A merged branch still asks for work | The base renamed a file after the branch was squashed. Delete the branch |
+| "No login for" a host | Log in as the message says, then add or refresh again |
+| "Rate limit: wait until 14:32" | The forge limits your requests. Refresh after that time |
+| "Not in the list of" a host "any more" | It was deleted, or your login can't read it now. What was read stays |
 | A repository is not there | It must be under the folder you gave |

@@ -99,7 +99,7 @@ while :; do sleep 0.02; done`
 		if err != nil {
 			t.Fatal(err)
 		}
-		if method == "POST" {
+		if method != "GET" {
 			req.Header.Set("Content-Type", "application/json")
 			req.Header.Set("Origin", srv.URL)
 		}
@@ -145,7 +145,7 @@ while :; do sleep 0.02; done`
 	}
 	first := s.door.invite()
 	_, _, was := enter(first)
-	for _, path := range []string{"GET /api/home", "POST /api/home/open", "POST /api/home/code", "GET /api/home/search", "GET /api/home/issue", "POST /api/home/read", "GET /api/home/new", "GET /api/home/enter"} {
+	for _, path := range []string{"GET /api/home", "POST /api/home/open", "POST /api/home/code", "GET /api/home/search", "GET /api/home/issue", "POST /api/home/read", "POST /api/home/organizations", "DELETE /api/home/organizations", "POST /api/home/refresh", "DELETE /api/home/refresh", "POST /api/home/get", "GET /api/home/new", "GET /api/home/enter"} {
 		method, path, _ := strings.Cut(path, " ")
 		closed("nobody", method, path, nil)
 		closed("a cookie alone", method, path, map[string]string{"Cookie": was["Cookie"]})
@@ -231,16 +231,57 @@ while :; do sleep 0.02; done`
 		{"read, a path out", "POST /read", `{"issues":[{"repository":"../src","id":"` + issue + `","events":[]}]}`, nil, 404, "not-found"},
 		{"read, not said what", "POST /read", `{"issues":[{"repository":"lab/app","id":"` + issue + `"}]}`, nil, 400, "events"},
 		{"read", "POST /read", `{"issues":[{"repository":"lab/app","id":"` + issue + `","events":["` + issue + `"]}]}`, nil, 200, "{}"},
+		{"another site adds", "POST /organizations", `{"name":"github.com/lab"}`, map[string]string{"Origin": "https://evil.example"}, 403, "another site"},
+		{"no page removes", "DELETE /organizations?place=github.com/lab", "", map[string]string{"Origin": ""}, 403, "own page"},
+		{"no page refreshes", "POST /refresh", "{}", map[string]string{"Origin": ""}, 403, "own page"},
+		{"no page gets code", "POST /get", "{}", map[string]string{"Origin": ""}, 403, "own page"},
+		{"add, no organization", "POST /organizations", `{"name":"github.com/../x"}`, nil, 400, `"field":"name"`},
+		{"add, not said what it does", "POST /organizations", `{"name":"github.com/lab","go":true}`, nil, 400, "ask without go first"},
+		{"remove one that is not there", "DELETE /organizations?place=github.com/lab&go=true", "", nil, 404, "not-found"},
+		{"refresh none", "POST /refresh", "{}", nil, 404, "not-found"},
+		{"code of a clone that is in no organization", "POST /get", `{"address":"lab/app"}`, nil, 404, "not-found"},
 		{"no issue's id", "POST", open("lab/app", "../../x"), nil, 400, "whole id"},
 		{"a board that runs", "POST", open("runs", ""), nil, 200, `"` + running.URL + `"`},
 	} {
 		path := "/api/home"
 		method, to, _ := strings.Cut(c.method, " ")
-		if method == "POST" {
+		if method == "POST" || method == "DELETE" {
 			path += cmp.Or(to, "/open")
 		}
 		if status, body := do(method, path, c.body, c.header); status != c.status || !strings.Contains(body, c.has) {
 			t.Errorf("%s: %d, %s; want %d, %q", c.name, status, body, c.status, c.has)
+		}
+	}
+	// one work at a time beside the requests, which a person can stop; what
+	// went wrong is said, and forgotten when they saw it
+	if err := s.work("refresh", "", func(ctx context.Context, tell func(string, int, int)) (*home.Adding, error) {
+		tell("read", 1, 2)
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}); err != nil {
+		t.Fatal(err)
+	}
+	const add = `{"name":"127.0.0.1:1/lab","kind":"github"}`
+	for _, c := range []struct {
+		request, body string
+		status        int
+		has           string
+	}{
+		{"POST /organizations", add, 409, "busy"},
+		{"DELETE /refresh", "", 200, ""},
+		{"GET ", "", 200, `"running":false,"doing":"read","done":1,"total":2,"error":"stopped"`},
+		{"POST /organizations", add, 200, ""},
+		{"GET ", "", 200, `"error":"no login for 127.0.0.1:1`},
+		{"DELETE /refresh", "", 200, ""},
+		{"GET ", "", 200, `"reading"`},
+	} {
+		method, to, _ := strings.Cut(c.request, " ")
+		status, body := do(method, "/api/home"+to, c.body, nil)
+		if status != c.status || !strings.Contains(body, c.has) || c.has == `"reading"` && strings.Contains(body, `"job"`) {
+			t.Errorf("%s: %d, %s; want %d, %q", c.request, status, body, c.status, c.has)
+		}
+		if status == 200 && method != "GET" {
+			s.kids.Wait()
 		}
 	}
 	if status, body := do("GET", "/api/home/search?filter=&offset=1&limit=9223372036854775807", "", nil); status != 200 {

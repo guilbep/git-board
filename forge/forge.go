@@ -14,6 +14,9 @@ import (
 var (
 	// ErrNotFound: no such issue or comment, or no access to it.
 	ErrNotFound = errors.New("forge: not found")
+	// ErrMoved is an ErrNotFound whose forge names another address, which is
+	// not followed: a token goes to its own host.
+	ErrMoved = fmt.Errorf("it moved to another address: %w", ErrNotFound)
 	// ErrConfidential: the issue is confidential, and sync never reads it.
 	ErrConfidential = errors.New("forge: confidential issue")
 	// ErrRefused: the forge refused the write for good, as the account may

@@ -115,6 +115,12 @@ From this computer, without pull requests.
 		{[]string{"read", "--all"}, 0, "0 marked as read\n"},
 		{[]string{"read", "lab/app#" + string(b.Issues[0])}, 0, "1 marked as read\n"},
 		{[]string{"read"}, exitUsage, "name the issues"},
+		{[]string{"add", "git.example.org/lab"}, exitUsage, "--kind"},
+		{[]string{"add", "github.com/lab/../x"}, exitUsage, "name an organization"},
+		{[]string{"refresh"}, 0, "No organization in this folder"},
+		{[]string{"refresh", "github.com/lab"}, 3, "not one of this folder's organizations"},
+		{[]string{"rm", "github.com/lab", "--yes"}, 3, "not one of this folder's organizations"},
+		{[]string{"get", "github.com/lab/app"}, 3, "in no organization"},
 	} {
 		if got, code := run(append([]string{"home"}, c.args...)...); code != c.code || !strings.Contains(got, c.has) {
 			t.Errorf("home %v: exit %d, %s; want %d with %q", c.args, code, got, c.code, c.has)

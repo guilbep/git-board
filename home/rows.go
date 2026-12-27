@@ -1,6 +1,7 @@
 package home
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/sha256"
@@ -40,6 +41,9 @@ type Options struct {
 	Me string
 	// Panes answers the folders open in a terminal (TmuxPanes); nil: none.
 	Panes func(context.Context) []string
+	// Runs says that the board of a git directory is served now; nil: the
+	// server's file alone says it, one that a killed server left too.
+	Runs func(gitDir string) bool
 }
 
 // Home reads the repositories under a folder. It keeps their rows, and
@@ -100,13 +104,14 @@ func (b *resting) close() {
 
 // Rows are what home shows: a page, or git board home ls.
 type Rows struct {
-	Folder       string       `json:"folder"`
-	Waits        []Waiting    `json:"waits"`          // yours, then anyone's, each the oldest first
-	News         []News       `json:"news"`           // the newest first
-	Work         []Checkout   `json:"work"`           // the last commit first
-	Repositories []Repository `json:"repositories"`   // by path
-	Left         int          `json:"left,omitempty"` // how many of them are not read yet
-	Cut          string       `json:"cut,omitempty"`
+	Folder        string            `json:"folder"`
+	Waits         []Waiting         `json:"waits"`          // yours, then anyone's, each the oldest first
+	News          []News            `json:"news"`           // the newest first
+	Work          []Checkout        `json:"work"`           // the last commit first
+	Repositories  []Repository      `json:"repositories"`   // by path
+	Left          int               `json:"left,omitempty"` // how many of them are not read yet
+	Cut           string            `json:"cut,omitempty"`
+	Organizations []OrganizationRow `json:"organizations"`
 }
 
 // Waiting is an issue that waits for you, or for anyone.
@@ -166,6 +171,7 @@ const (
 	NoBoard = "no-board"
 	NotRead = "not-read" // its board can't be read from this disk
 	Broken  = "broken"
+	Listed  = "listed" // on its forge, with no folder here
 )
 
 // Repository is a clone, with its counts, or why it has none.
@@ -176,6 +182,11 @@ type Repository struct {
 	Open   int    `json:"open"`
 	Yours  int    `json:"yours"`
 	Anyone int    `json:"anyone"`
+	// of an organization that the person added:
+	Address  string `json:"address,omitempty"` // host/path
+	Made     bool   `json:"made,omitempty"`    // home made its folder: it has no code
+	Archived bool   `json:"archived,omitempty"`
+	Fork     bool   `json:"fork,omitempty"`
 }
 
 // rows are one repository's.
@@ -197,6 +208,9 @@ func New(o Options) (*Home, error) {
 		}
 		o.Cache = filepath.Join(dir, "git-board", "home")
 	}
+	if abs, err := filepath.Abs(o.Folder); err == nil { // whatever happens to the folder that it was started in
+		o.Folder = abs
+	}
 	return &Home{Before: app.SealGit(), o: o, patience: patience, kept: map[string]keptRows{}, reads: map[string]reading{}, slots: make(chan struct{}, atOnce),
 		finder: finder{readDir: os.ReadDir, levels: maxLevels, folders: maxFolders}}, nil
 }
@@ -205,7 +219,7 @@ func New(o Options) (*Home, error) {
 // look. One that can't be read is a row that says so. One look at a time:
 // Now answers meanwhile. found, when set, is told once the list is known.
 func (h *Home) Look(ctx context.Context, found func()) (Rows, error) {
-	f, err := h.finder.find(ctx, h.o.Folder)
+	f, err := h.find(ctx)
 	if err != nil {
 		return Rows{}, err
 	}
@@ -275,7 +289,7 @@ type look struct {
 
 // Now are the rows as far as they are read; none before the first list.
 func (h *Home) Now() Rows {
-	out := Rows{Waits: []Waiting{}, News: []News{}, Work: []Checkout{}, Repositories: []Repository{}}
+	out := Rows{Waits: []Waiting{}, News: []News{}, Work: []Checkout{}, Repositories: []Repository{}, Organizations: []OrganizationRow{}}
 	h.mu.Lock()
 	l := h.last
 	var all []rows
@@ -321,6 +335,7 @@ func (h *Home) Now() Rows {
 	}
 	slices.SortStableFunc(out.Work, func(a, b Checkout) int { return at(b).Compare(at(a)) })
 	terminals(out.Work, l.found.Repos, l.panes)
+	h.withOrganizations(&out, l.found.Repos)
 	return out
 }
 
@@ -477,11 +492,22 @@ func (h *Home) rowsOf(ctx context.Context, r Repo, now time.Time, look bool) row
 // read opens the board, computes its rows, and puts it to rest.
 func (h *Home) read(ctx context.Context, r Repo, now time.Time, look bool) (k keptRows, err error) {
 	k = keptRows{rows: rows{repo: Repository{Path: r.Path, State: Read}}}
+	if r.made && !hasBoard(r.Common) { // most of an organization's: no git is asked
+		k.mark = markOf(r, nil)
+		k.rows.repo.State, k.rows.repo.Reason = NoBoard, "no board on its forge"
+		return k, nil
+	}
+	copied, news := r.copy, 0
+	if copied != "" {
+		if news, err = h.caughtUp(ctx, r); err != nil {
+			copied, err = "", nil // its own board is read
+		}
+	}
 	k.mark = markOf(r, nil) // before the read: what moves meanwhile is read again
 	if h.opened != nil {
 		h.opened()
 	}
-	b, err := app.OpenReader(ctx, r.Dir, h.cacheOf(r.Common), h.o.Me)
+	b, err := app.OpenCopy(ctx, r.Dir, h.cacheOf(r.Common), cmp.Or(h.o.Me, r.login), copied)
 	if errors.Is(err, app.ErrNoBoard) {
 		k.rows.repo.State, k.rows.repo.Reason = NoBoard, "no board here yet: open it to look on origin"
 		k.rows.work, err = checkouts(ctx, r, nil, nil, nil)
@@ -565,11 +591,26 @@ func (h *Home) read(ctx context.Context, r Repo, now time.Time, look bool) (k ke
 	case n > 1:
 		why(fmt.Sprintf("%d issues do not read", n))
 	}
+	switch {
+	case news == 1:
+		why("1 issue has news that your clone does not have")
+	case news > 1:
+		why(fmt.Sprintf("%d issues have news that your clone does not have", news))
+	}
 	if b.Anonymous() {
 		why(nobody)
 	}
 	k.rows.work, err = checkouts(ctx, r, list, steps, name)
 	return k, err
+}
+
+// hasBoard says that a git directory has refs of a board, without git.
+func hasBoard(common string) bool {
+	if some, _ := os.ReadDir(filepath.Join(common, "refs", "board")); len(some) > 0 {
+		return true
+	}
+	packed, _ := os.ReadFile(filepath.Join(common, "packed-refs"))
+	return bytes.Contains(packed, []byte(" refs/board/"))
 }
 
 const nobody = "no one is you here: git board me <id> in it, or --me <login>"

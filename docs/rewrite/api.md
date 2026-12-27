@@ -1019,11 +1019,16 @@ request that a proxy forwards.
 
 | Route | Takes | Answers |
 |---|---|---|
-| `GET /api/home` | `again=1`: read now, however recent the rows | `{folder, waits, news, work, repositories, left, cut, reading}`, the rows as `home ls --json`. `news` is all that is new; a row that also waits for you has `waits: true`, and is the `new` of its row in `waits`: show it there |
+| `GET /api/home` | `again=1`: read now, however recent the rows | `{folder, waits, news, work, repositories, organizations, left, cut, reading, job}`, the rows as `home ls --json`. `news` is all that is new; a row that also waits for you has `waits: true`, and is the `new` of its row in `waits`: show it there |
 | `POST /api/home/open` | `{repository, issue}`: a `path` of the list, and an issue's whole id or `""` | `{url}`: the board that runs for it, else one started here |
 | `POST /api/home/read` | `{issues: [{repository, id, events}]}`: the ids of the events that the page showed, a row's `events` or the issue's own. What came since stays new; without `events`, 400 | `{}`. Kept in the user's settings folder (`app/seen.go`), which each board's inbox reads too |
 | `GET /api/home/search` | `filter` (ls's grammar, and `repo:<folder>`), `offset`, `limit` (50, at most 200) | `{issues, total, missing, no_board, left}`: the last changed first; `missing` are the repositories not searched, each with its `reason` |
 | `GET /api/home/issue` | `name`: a full address, or `<path>#<number or id>` | the thread, as `show --json`, with its `repository`. In the `html` of its texts a picture is a link, and a link is a whole address |
+| `POST /api/home/organizations` | `{name, kind}`: `host/organization`, or its page's address, and `github` or `gitlab` when the host's name does not say. Then `{name, go: true}`, with the `place` of the job: yes to what it said | `{}`: a job, `look`, then `add`. `go` without a look before is 400 |
+| `DELETE /api/home/organizations` | `place`, `go=1`: do it | `{place, folders, kept: [{path, why}], says}`: what it deletes and what stays, or did |
+| `POST /api/home/refresh` | `{place}`: an organization, `""` for all | `{}`: a job |
+| `DELETE /api/home/refresh` | | `{}`: the job is stopped, or forgotten when it has ended |
+| `POST /api/home/get` | `{address}`: a repository's in the list | `{}`: a job |
 | `POST /api/home/code` | the secret of the server file, and no session | `{folder, code}`: a code for the address `/home/#/code=<code>`, which works once, for 2 minutes |
 | `POST /api/home/enter` | `{code}` | `{key}`, and a cookie: together a session, in place of the one before |
 
@@ -1042,6 +1047,20 @@ request that a proxy forwards.
   the list, or is broken, is `not-found`. The board starts with the
   environment that home was started with, and stops when home is told to
   stop.
+- The work that asks a forge is a **job**: one at a time (409 `busy`), beside
+  the requests. `GET /api/home` has it as `job`: `{kind, place, running,
+  doing, done, total, error, adding, says}`, until the next one or a
+  `DELETE`. A `look` ends with `adding`, the counts, and `says`, the sentence
+  that a person says yes to. What a forge did not answer is no error of the
+  job: it is the `problem` of its row in `organizations`.
+- Home sends a forge reads alone, `GET` and git's upload-pack. These routes need the
+  `Origin` of home's own page, as they use the person's login.
+- A clone that lacks something its forge has, which home showed, gets it from
+  home's own copy at `open`, before its board starts. No forge is asked, and
+  the name in the clone's `origin` doesn't count: another repository can have
+  it by now.
+- A refresh takes what it fetched into a board only when the forge's list, read
+  again after the fetch, still gives each repository the same name.
 - A running home is found by a file in the user's cache
   (`git-board/home/servers/`), which no other user can read, checked against
   the `folder` that `code` answers.

@@ -106,6 +106,13 @@ var sealGit = sync.OnceValue(func() (before []string) {
 // board.me names, else who has the login me. GIT_BOARD_DATASTORE is
 // ignored: it would give every repository the same board.
 func OpenReader(ctx context.Context, dir, cache, me string) (*Reader, error) {
+	return OpenCopy(ctx, dir, cache, me, "")
+}
+
+// OpenCopy is OpenReader of the repository at dir, with the board that the
+// git directory board holds in place of its own: home's copy, which has
+// what the forge has too. "" is its own.
+func OpenCopy(ctx context.Context, dir, cache, me, board string) (*Reader, error) {
 	if !sealed.Load() {
 		return nil, errors.New("OpenReader before SealGit")
 	}
@@ -119,7 +126,7 @@ func OpenReader(ctx context.Context, dir, cache, me string) (*Reader, error) {
 	if err := os.MkdirAll(cache, 0o700); err != nil {
 		return nil, err
 	}
-	b, err := Open(ctx, dir, Options{Who: true, cache: cache})
+	b, err := Open(ctx, dir, Options{Who: true, cache: cache, board: board})
 	if err != nil {
 		return nil, err
 	}

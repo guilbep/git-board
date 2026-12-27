@@ -96,8 +96,9 @@ Measured on 4 cores, 200 generated boards of 100 issues, one command each: **5.9
 `git board home add gitlab.epfl.ch/lab-a`, or "Add an organization" on the page. It takes a GitHub organization, a GitLab group with its subgroups, or your own account, on any GitHub or GitLab host. An unknown host needs `--kind gitlab`.
 - **First it says what it will do:** "294 repositories: 41 with a board, 12 archived. This makes 282 folders in ~/git/github.com/lab-a." You confirm.
 - The list comes from the forge: `GET /orgs/{org}/repos`, `GET /user/repos` or `GET /groups/:id/projects?include_subgroups=true&with_shared=false`, 100 at a time. So 294 repositories are 3 requests.
-- The root and the organizations are in `home.toml` in your user config folder. It holds no token. Tokens are found as today (ADR 0010). Without one for the host, home says how to log in: `git board forge login`.
-- A name from a forge becomes a path only by the rules of #256: no `..`, no empty part, no control character. Home also refuses `.git`, a leading `-`, and two names that differ only by capitals. The row says why.
+- **As built (2026-12-27):** the sentence says also how many are forks and are cloned already. Between the look and the yes nothing is written.
+- The organizations are in `home.toml` in your user config folder, each with the folder it was added to: home has no single root, as it runs on any folder. It holds no token. Tokens are found as today (ADR 0010). Without one for the host, home says how to log in: `git board forge login`.
+- A name from a forge becomes a path only by the rules of #256: no `..`, no empty part, no control character. Home also refuses `.git`, a leading `-`, any part that starts with a dot (`.github`: the walk of decision 1 does not look there), a link or a repository on the way, and two names that differ only by capitals. The row says why.
 
 ### 13. What is on the disk
 
@@ -112,9 +113,10 @@ A clone outside the organizations you added stays as in Part A: read from the di
 - **Tried:** 294 such empty folders take 12 MB and 1 s. This project's whole board (165 refs) comes in 0.5 s and is 1.4 MB.
 - **The folder is a normal repository.** `git board ls` works there, offline. "Get the code" (`git board home get <address>`) runs `git fetch` and `git switch`. A person can do the same by hand. Tried: the result is a normal clone, and its board is there already.
 - **Once it has code, the folder is yours.** Home stops writing there and treats it as your clone.
-- Home knows its folders from its own list, never from a mark inside them: a copied folder could bring such a mark. If the list is lost, they count as your clones, and nothing breaks.
-- **Your clone and home's copy make one board.** The copy fetches from the forge and from your clone, and `Merge` joins them, as for two machines. Tried: reading a clone that way changes no file in it, and starts no hook or program that its config names. The row says "2 issues have news that your clone does not have". Opening that board pulls them first, and says so.
-- **The settings of a board** are in `.git-board.toml`, which comes with the code. For a folder without code, home reads that one file from the default branch through the forge's API, and keeps it in `.git/board/`. git-board reads it from there while the folder has no commit. Decision 4 applies to it.
+- **Only an `https` origin is written.** A person who uses ssh has an `insteadOf` in their git config, which counts here too.
+- Home knows its folders from its own list, in its cache, never from a mark inside them: a copied folder could bring such a mark. If the list is lost, they count as your clones, and nothing breaks.
+- **Your clone and home's copy make one board.** The copy fetches from the forge and from your clone, and `Merge` joins them, as for two machines. Tried: reading a clone that way changes no file in it, and starts no hook or program that its config names. The row says "2 issues have news that your clone does not have". Opening that board brings them from home's copy first: no forge is asked, and the name in your `origin` does not count.
+- **The settings of a board** are in `.git-board.toml`, which comes with the code. For a folder without code, home reads that one file from the default branch through the forge's API, and keeps it in `.git/board/home-settings.toml`. git-board reads it from there while the folder has no commit. Decision 4 applies to it.
 - **A clone made by you first,** by `git clone` or an agent, is found by the address of its `origin`. No second folder is made. If another thing is at the place, home leaves it and says so.
 - PostgreSQL and Markdown boards of a clone: as in decision 3. Without the code, a Markdown board can't be seen. The row then shows the forge's issues.
 
@@ -123,12 +125,12 @@ A clone outside the organizations you added stays as in Part A: read from the di
 | On the forge | Home does |
 |---|---|
 | New | makes its folder at the next refresh |
-| Renamed or moved | moves its own folder. Your clone stays, and the row shows the `git remote set-url` line to run |
-| Archived | no folder, read once, listed under "Archived" |
+| Renamed or moved | moves its own folder, also when two names change places. A name that another repository takes makes no mix (2026-12-27): a folder is of the id it was made for, a clone of the id home read for it, and in doubt nothing is fetched. Your clone stays, and the row shows the `git remote set-url` line to run |
+| Archived | no folder, listed as archived; "Get the code" makes the folder (its issues are read once with step 11) |
 | A fork | listed as a fork. Its issues are read only if it has a board, or its issues are on |
 | Deleted, or no longer readable | a forge says 404 for both, so the row says both. What was read stays, marked, until you remove it |
 
-`home rm <organization>` deletes the copies and the folders home made. It keeps each folder with code, with another file, or with an issue not sent (`Ahead`, `store/git/remote.go`), and names them.
+`home rm <organization>` deletes the copies and the folders home made. It keeps each folder with code, with another file, with a changed git setting, or with an issue not sent (`Ahead`, `store/git/remote.go`), and names them.
 
 ### 14. The refresh
 `git board home refresh [address]`, or "Refresh". An open and visible page also does it every 15 minutes (question 1). No service runs when home is closed.
@@ -139,9 +141,10 @@ A clone outside the organizations you added stays as in Part A: read from the di
 Security findings are not part of it, neither a clone's own nor those of a private place (#252).
 
 - **One API request at a time for each host,** as GitHub asks. Several hosts go on side by side.
-- **Home uses half of the hour's limit at most,** so that your syncs and agents keep the rest. It reads what is left from each answer. GitHub gives 5,000 an hour for each user. GitLab's limit is off by default on a self-hosted server, and is 7,200 an hour when an administrator turns it on.
+- (With step 11, which is the one that needs many requests; until then a refresh is one for each 100 repositories, and one for each board that changed.) **Home uses half of the hour's limit at most,** so that your syncs and agents keep the rest. It reads what is left from each answer. GitHub gives 5,000 an hour for each user. GitLab's limit is off by default on a self-hosted server, and is 7,200 an hour when an administrator turns it on.
 - Today the adapters sleep until the limit ends (`forge/github/github.go:952`). Home hears that wait (`WithWaits`, `forge/wait.go`), stops this host and says: "GitHub asks to wait until 14:32. You see the state of 13:50."
 - **The fetch trusts nobody.** Home runs it only in repositories it made, with an address it built from the host you named. From a forge only `https` and `ssh`, no redirect, no hook, objects checked, no prompt, 120 seconds at most. It never fetches inside your clone: a copied `.git/config` could name a program or send a login elsewhere.
+- **As built:** a login goes in the environment of one git, for its host alone. After 8 failures in a row the rest waits for the next refresh. What a person wrote in a folder of home's and did not send is never deleted, also when the forge's board was started over.
 - Only one refresh runs at a time. It can be stopped at any point, and the next one goes on from there.
 
 ### 15. A repository that does not use git-board
@@ -204,7 +207,7 @@ One box at the top of the page, and `git board home search "<filter>"`.
 | | Page | Command (and `:` in the terminal UI) |
 |---|---|---|
 | Add and remove an organization | `POST`, `DELETE /api/home/organizations` | `home add`, `home rm` |
-| Refresh | `POST /api/home/refresh` | `home refresh` |
+| Refresh, and stop | `POST`, `DELETE /api/home/refresh` | `home refresh` |
 | Get the code | `POST /api/home/get` | `home get` |
 | Read an issue | `GET /api/home/issue` | `home show` |
 | News, and mark as read | `GET /api/home` (its `news`), `POST /api/home/read` | `home news`, `home read` |

@@ -48,11 +48,38 @@ export interface HomeCheckout {
 
 export interface HomeRepository {
   path: string;
-  state: 'reading' | 'read' | 'no-board' | 'not-read' | 'broken';
+  state: 'reading' | 'read' | 'no-board' | 'not-read' | 'broken' | 'listed'; // listed: it has no folder here
   reason?: string;
   open: number;
   yours: number;
   anyone: number;
+  address?: string; // of an organization's: host/path
+  made?: boolean; // home made its folder: it has no code
+  archived?: boolean;
+  fork?: boolean;
+}
+
+export interface HomeOrganization {
+  place: string; // host/organization
+  repositories: number;
+  boards: number;
+  archived: number;
+  refreshed: string; // before 1970: never to the end
+  tried: string; // when a refresh last began
+  problem?: string; // why that ended before
+}
+
+// what asks a forge: one at a time, beside the requests
+export interface HomeJob {
+  kind: 'look' | 'add' | 'refresh' | 'get';
+  place: string;
+  running: boolean;
+  doing?: string;
+  done: number;
+  total: number;
+  error?: string;
+  adding?: { refused: string[] }; // a look's end: a person says yes to `says`
+  says?: string;
 }
 
 export interface HomeRows {
@@ -61,6 +88,8 @@ export interface HomeRows {
   news: HomeNews[];
   work: HomeCheckout[];
   repositories: HomeRepository[];
+  organizations: HomeOrganization[];
+  job?: HomeJob;
   left?: number; // not read yet
   cut?: string; // why the walk stopped before the end
   reading: boolean;
@@ -88,6 +117,21 @@ export const getHome = (again = false) => get<HomeRows>('/api/home', { query: { 
 
 // opening may take some seconds: no act of this page waits for it
 export const openBoard = (repository: string, issue = '') => send<{ url: string }>('POST', '/api/home/open', { body: { repository, issue }, background: true, headers: headers() });
+
+// an organization, a group or an account: the look is a
+// job that says what adding it does, and the second is yes to that
+export const lookAtOrganization = (name: string, kind: string) => send<object>('POST', '/api/home/organizations', { body: { name, kind }, background: true, headers: headers() });
+export const addOrganization = (name: string) => send<object>('POST', '/api/home/organizations', { body: { name, go: true }, background: true, headers: headers() });
+export interface HomeRemoving {
+  place: string;
+  kept: { path: string; why: string }[];
+  says: string;
+  stays?: string; // why the organization is still in the list
+}
+export const removeOrganization = (place: string, go = false) => send<HomeRemoving>('DELETE', '/api/home/organizations', { query: { place, go: go || undefined }, background: true, headers: headers() });
+export const refreshHome = (place = '') => send<object>('POST', '/api/home/refresh', { body: { place }, background: true, headers: headers() });
+export const stopHome = () => send<object>('DELETE', '/api/home/refresh', { background: true, headers: headers() });
+export const getCode = (address: string) => send<object>('POST', '/api/home/get', { body: { address }, background: true, headers: headers() });
 
 export interface HomeHit {
   repository: string;

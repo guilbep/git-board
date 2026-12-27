@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 
@@ -26,7 +27,11 @@ func Credential(ctx context.Context, action, in string) (_ string, err error) {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", "credential", action)
 	cmd.Stdin = strings.NewReader(in)
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=", "GCM_INTERACTIVE=never")
+	cmd.Dir, cmd.Env = Git(ctx)
+	if cmd.Env == nil {
+		cmd.Env = os.Environ()
+	}
+	cmd.Env = append(slices.Clip(cmd.Env), "GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=", "GCM_INTERACTIVE=never")
 	cmd.WaitDelay = time.Second // a helper git started may keep the output open
 	out, err := cmd.Output()
 	if err != nil {

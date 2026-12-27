@@ -31,8 +31,10 @@ what waits for you, what waits for anyone, what is at work, and each
 repository. It runs here until Ctrl-C. Where it runs already for the
 folder, it opens that one. "git board home ls" prints the same.
 
-It reads this computer's disk alone: nothing is fetched, no forge is asked,
-and no file of a repository is changed. A click on an issue opens that
+It reads this computer's disk, and changes no file of a clone of yours. A
+forge is asked only for the organizations that you add ("git board home add",
+or on the page), and only to read; the page does so again every 15 minutes
+while you look at it, with a switch to turn that off. A click on an issue opens that
 repository's own board, which may fetch from origin and writes in its
 .git/board. Ctrl-C stops home and the boards it started. A home that is
 killed leaves them running.
@@ -83,6 +85,9 @@ ls, is written ./ls.`,
 				show(url)
 				return nil
 			}
+			if err := h.StandAside(); err != nil { // its page can delete folders
+				return err
+			}
 			self, err := os.Executable()
 			if err != nil {
 				return err
@@ -105,7 +110,8 @@ ls, is written ./ls.`,
 	cmd.Flags().BoolVar(&noOpen, "no-open", false, "print an address to open once, without opening a browser")
 	cmd.Flags().StringVar(&logs.me, "me", "", homeMe)
 	logs.add(cmd)
-	cmd.AddCommand(newHomeLs(), newHomeNews(), newHomeRead(), newHomeSearch(), newHomeShow())
+	cmd.AddCommand(newHomeLs(), newHomeNews(), newHomeRead(), newHomeSearch(), newHomeShow(),
+		newHomeAdd(), newHomeRm(), newHomeRefresh(), newHomeGet())
 	return cmd
 }
 
@@ -122,7 +128,8 @@ func homeOf(args []string, me string) (*home.Home, error) {
 	} else if !st.IsDir() {
 		return nil, usageError{fmt.Errorf("%s is not a folder", folder)}
 	}
-	return home.New(home.Options{Folder: folder, Me: resolveMe(me), Panes: home.TmuxPanes})
+	return home.New(home.Options{Folder: folder, Me: resolveMe(me), Panes: home.TmuxPanes,
+		Runs: func(gitDir string) bool { _, ok := httpapi.Running(gitDir); return ok }})
 }
 
 func newHomeLs() *cobra.Command {
@@ -132,12 +139,13 @@ func newHomeLs() *cobra.Command {
 		Use:   "ls [folder]",
 		Short: "Print what waits, what is at work, and the repositories of a folder",
 		Long: `Walks down from the folder (default: this one) to each repository, and
-prints four lists:
+prints these lists:
 
   what waits for you, then what waits for anyone, the oldest first;
   what else is new for you in the last 14 days, the newest first: what is new
   on an issue that waits for you is in its line above;
   what is at work: each worktree, and each checkout on an issue's branch;
+  the organizations that you added, and when each was refreshed;
   the repositories, with their counts, or why one is not read.
 
 You are who board.me names in each clone. In a clone without one, you are
@@ -238,9 +246,27 @@ func printHome(out io.Writer, r home.Rows) {
 	}
 	list("At work", work)
 
+	var from [][]string
+	for _, o := range r.Organizations {
+		state := "not refreshed yet"
+		if !o.Refreshed.IsZero() {
+			state = "refreshed " + o.Refreshed.Local().Format("2006-01-02 15:04")
+		}
+		if o.Problem != "" {
+			state += ": " + o.Problem
+		}
+		from = append(from, []string{o.Place, fmt.Sprintf("%d repositories, %d with a board, %d archived", o.Repositories, o.Boards, o.Archived), state})
+	}
+	list("Organizations", from)
+
 	var repos [][]string
+	archived := 0
 	for _, x := range r.Repositories {
 		var what string
+		if x.State == home.Listed && x.Archived && x.Reason == "" {
+			archived++
+			continue
+		}
 		if x.State == home.Read {
 			what = fmt.Sprintf("%d open, %d for you, %d for anyone", x.Open, x.Yours, x.Anyone)
 			if x.Reason != "" {
@@ -250,6 +276,9 @@ func printHome(out io.Writer, r home.Rows) {
 			what = "broken: " + what
 		}
 		repos = append(repos, []string{x.Path, what})
+	}
+	if archived > 0 {
+		repos = append(repos, []string{fmt.Sprintf("%d archived", archived), "no folder: --json names them"})
 	}
 	list("Repositories", repos)
 	if len(repos) == 0 {

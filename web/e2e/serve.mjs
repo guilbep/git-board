@@ -13,7 +13,8 @@
 // On E2E_PORT + 10, the verify board (verifyrun.spec.ts): its base declares
 // a check, with a signing key and its signers file, and the fake GitHub
 // merges its pull requests as a merge commit of their own. On E2E_PORT +
-// 11, home (home.spec.ts), over a folder of two repositories.
+// 11, home (home.spec.ts), over a folder of two repositories; on E2E_PORT
+// + 12 a forge with an organization, lab, for it to add (fakelab.mjs).
 // Playwright's webServer runs this; it lives until killed. It starts
 // E2E_WORKERS sets of these boards, the next set 20 ports up.
 import { execFileSync, spawn } from 'node:child_process';
@@ -22,6 +23,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeF
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { fakeLab } from './fakelab.mjs';
 
 const root = resolve(import.meta.dirname, '../..');
 const port = Number(process.env.E2E_PORT ?? '18421');
@@ -299,6 +301,20 @@ async function set() {
   run(bin, ['new', 'Print the legend', '-b', '@E2E In the font of the map.'], maps);
   run('git', ['config', 'board.me', me], maps);
   mkdirSync(join(clones, 'gitlab.example.org/lab-b/old/.git'), { recursive: true });
+  // the organization: a repository with an issue, one without a board, and
+  // an archived one. Home finds its login in git's credential helper
+  const lab = join(work, 'lab');
+  for (const [name, title] of [['atlas', 'Fold the map'], ['paper', '']]) {
+    const dir = join(work, `lab-${name}`);
+    repo(dir, `http://127.0.0.1:${port + 12}/lab/${name}.git`, '[fields.status]\nsingle = true\noptions = ["todo", "done"]\n', { 'user.name': 'E2E', 'user.email': 'e2e@example.com' });
+    run('git', ['clone', '-q', '--bare', dir, join(lab, `lab/${name}.git`)], work);
+    if (!title) continue;
+    run(bin, ['me', '--new'], dir);
+    run(bin, ['new', title], dir);
+    run('git', ['push', '-q', join(lab, `lab/${name}.git`), 'refs/board/*:refs/board/*'], dir);
+  }
+  await new Promise((ok) => fakeLab(lab, [{ path: 'lab/atlas' }, { path: 'lab/paper' }, { path: 'lab/old', archived: true }], 'e2e-lab').listen(port + 12, '127.0.0.1', ok));
+  writeFileSync(join(work, 'lab.gitconfig'), '[credential]\n\thelper = "!f() { echo username=ana; echo password=e2e-lab; }; f"\n');
   // the new board (start.spec.ts): a repository with no file, no origin,
   // no identity and no issue, as on a first run
   mkdirSync(join(work, 'new'));
@@ -321,7 +337,7 @@ async function set() {
     serve(join(work, 'long'), port + 7),
     serve(join(work, 'repo'), port),
     serve(verify, port + 10, { GITHUB_TOKEN: tokenOf(port + 10) }),
-    serve(clones, port + 11, {}, 'home', '/home/'),
+    serve(clones, port + 11, { GIT_CONFIG_GLOBAL: join(work, 'lab.gitconfig'), GIT_ALLOW_PROTOCOL: 'http:file' }, 'home', '/home/'),
   ]);
   console.log(`e2e board: ${join(work, 'repo')} on :${port}; clone board on :${port + 3}; Markdown board on :${port + 5}; new board on :${port + 6}; long board on :${port + 7}; verify board on :${port + 10}; home on :${port + 11}`);
 }

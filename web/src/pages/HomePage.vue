@@ -105,6 +105,8 @@
           </ul>
         </section>
 
+        <HomeOrganizations v-if="!folder || organizations.length" :rows="organizations" :job="data.job" @changed="load(true)" @failed="lost" />
+
         <section aria-labelledby="home-repos">
           <h2 id="home-repos" class="h5">Repositories <span class="home-n">{{ repos.length }}</span></h2>
           <div v-for="g in groups" :key="g.folder" class="home-group">
@@ -112,11 +114,12 @@
               <a :href="hrefOf(g.folder)">{{ g.folder }}</a> <span class="gb-hint">{{ totalOf(g.all) }}</span>
             </h3>
             <ul class="home-rows">
-              <li v-for="r in g.shown" :key="r.path">
-                <component :is="r.state === 'broken' || r.state === 'reading' ? 'div' : 'button'" class="home-repo" v-bind="r.state === 'broken' || r.state === 'reading' ? {} : { type: 'button', 'aria-describedby': 'home-opening', 'aria-busy': opening === r.path }" @click="r.state === 'broken' || r.state === 'reading' || open(r.path)">
+              <li v-for="r in g.shown" :key="r.path" :class="{ 'home-has-act': canGet(r) }">
+                <component :is="opens(r) ? 'button' : 'div'" class="home-repo" v-bind="opens(r) ? { type: 'button', 'aria-describedby': 'home-opening', 'aria-busy': opening === r.path } : {}" @click="opens(r) && open(r.path)">
                   <span class="home-name-of" :class="{ 'is-waiting': r.yours }">{{ nameOf(r.path) }}</span>
                   <span class="home-counts"><GbIcon v-if="r.state === 'broken'" name="warn" small />{{ opening === r.path ? 'Opening…' : saidOf(r) }}</span>
                 </component>
+                <button v-if="canGet(r)" type="button" class="gb-linkbtn home-get" :aria-label="`Get the code of ${r.address}`" :disabled="data.job?.running" @click="code(r)">Get the code</button>
               </li>
             </ul>
             <button v-if="g.folded.length" type="button" class="gb-linkbtn home-fold" @click="showAll(`in ${g.folder}`, $event)">{{ foldOf(g.folded, g.shown.length > 0) }}</button>
@@ -134,6 +137,7 @@
           <p>There is no git repository in <span class="home-mono">{{ data.folder }}</span>.</p>
           <p class="gb-hint">Start home in the folder that holds yours: <span class="home-mono">git board home &lt;folder&gt;</span></p>
           <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="asked" @click="again">Look again</button>
+          <HomeOrganizations :rows="organizations" :job="data.job" @changed="load(true)" @failed="lost" />
         </template>
       </div>
     </template>
@@ -145,8 +149,9 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import '@/theme'; // keeps <html data-theme> in step with the computer's
 import GbIcon from '@/components/GbIcon.vue';
 import HomeIssue from '@/components/HomeIssue.vue';
+import HomeOrganizations from '@/components/HomeOrganizations.vue';
 import HomeSearch from '@/components/HomeSearch.vue';
-import { enter, getHome, markRead, nameInHome, openBoard, type HomeIssue as Shown, type HomeNews, type HomeRepository, type HomeRows, type HomeStep } from '@/api/home';
+import { enter, getCode, getHome, markRead, nameInHome, openBoard, type HomeIssue as Shown, type HomeNews, type HomeRepository, type HomeRows, type HomeStep } from '@/api/home';
 import { ApiError } from '@/api/http';
 import { ago } from '@/work';
 
@@ -187,6 +192,7 @@ const repos = computed(() => (data.value?.repositories ?? []).filter((r) => here
 const waits = computed(() => (data.value?.waits ?? []).filter((r) => here(r.repository)));
 const news = computed(() => (data.value?.news ?? []).filter((n) => !n.waits && here(n.repository))); // the others are in the rows of what waits
 const work = computed(() => (data.value?.work ?? []).filter((r) => here(r.repository)));
+const organizations = computed(() => (data.value?.organizations ?? []).filter((o) => here(o.place) || folder.value.startsWith(`${o.place}/`)));
 const left = computed(() => repos.value.filter((r) => r.state === 'reading').length);
 const yours = computed(() => waits.value.filter((r) => r.yours));
 const fresh = computed(() => yours.value.flatMap((r) => r.new ?? []));
@@ -200,7 +206,7 @@ const shown = <T,>(key: string, rows: T[]) => (all.value.includes(key) ? rows : 
 const parent = (path: string) => path.split('/').slice(0, -1).join('/');
 const nameOf = (path: string) => (path === '.' ? (data.value?.folder.split('/').at(-1) ?? path) : path.split('/').at(-1));
 // nothing to do there: folded, as a folder can hold hundreds
-const quiet = (r: HomeRepository) => r.state === 'no-board' || (r.state === 'read' && !r.open && !r.reason);
+const quiet = (r: HomeRepository) => r.state === 'no-board' || r.state === 'listed' || (r.state === 'read' && !r.open && !r.reason);
 const groups = computed(() => {
   const by = new Map<string, HomeRepository[]>();
   for (const r of repos.value) by.set(parent(r.path), [...(by.get(parent(r.path)) ?? []), r]);
@@ -214,8 +220,10 @@ const groups = computed(() => {
 const foldOf = (rows: HomeRepository[], others: boolean) => {
   const more = others ? ' more' : '';
   const none = rows.filter((r) => r.state === 'no-board').length;
-  const closed = rows.length - none;
-  return [closed && `${closed}${more} with nothing open`, none && `${none}${more} without a board`].filter(Boolean).join(', ');
+  const archived = rows.filter((r) => r.state === 'listed' && r.archived).length;
+  const listed = rows.filter((r) => r.state === 'listed').length - archived;
+  const closed = rows.length - none - archived - listed;
+  return [closed && `${closed}${more} with nothing open`, none && `${none}${more} without a board`, archived && `${archived}${more} archived`, listed && `${listed}${more} without a folder`].filter(Boolean).join(', ');
 };
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -235,8 +243,20 @@ const totalOf = (rows: HomeRepository[]) => {
 const saidOf = (r: HomeRepository) => {
   if (r.state === 'broken') return `Can’t be read: ${r.reason}`;
   if (r.state === 'reading') return 'Reading…';
-  return [r.state === 'read' && counts([r]), r.reason && sentence(r.reason)].filter(Boolean).join(' · ');
+  return [r.state === 'read' && counts([r]), r.archived && 'Archived', r.fork && 'Fork', r.reason && sentence(r.reason)].filter(Boolean).join(' · ');
 };
+
+const opens = (r: HomeRepository) => !['broken', 'reading', 'listed'].includes(r.state);
+// home made its folder, or none: an archived one gets it with the code
+const canGet = (r: HomeRepository) => !!r.address && (!!r.made || (r.state === 'listed' && !!r.archived && !r.reason));
+async function code(r: HomeRepository) {
+  try {
+    await getCode(r.address!);
+  } catch (e) {
+    failed(e);
+  }
+  await load(true);
+}
 
 const headline = computed(() => {
   if (out.value) return 'Home is not open here';
@@ -294,7 +314,7 @@ async function load(again = false) {
   }
   clearTimeout(timer);
   // a page nobody sees reads nothing, nor one that gets no answer
-  if (!document.hidden && !out.value) timer = window.setTimeout(() => void load(), data.value?.reading ? 400 : 10_000);
+  if (!document.hidden && !out.value) timer = window.setTimeout(() => void load(), data.value?.reading || data.value?.job?.running ? 400 : 10_000);
 }
 // showAll shows a list whole. The button goes: the first row it held back
 // has the focus after it.
@@ -311,6 +331,10 @@ function failed(e: unknown) {
     out.value = true;
     data.value = null;
   }
+}
+// lost is for what a part of the page can't say itself
+function lost(e: unknown) {
+  if (e instanceof ApiError && e.code === 'not-connected') failed(e);
 }
 // start gives back the code of the address, if it has one, then reads
 async function start() {
@@ -375,7 +399,7 @@ onBeforeUnmount(() => {
 .home-search { display: flex; flex: 1; justify-content: flex-end; gap: var(--space-2); min-width: 0; margin-left: var(--space-4); }
 .home-search .epfl-input { flex: 0 1 24rem; min-width: 0; }
 .home { max-width: 60rem; }
-.home h1:focus { outline: none; } /* told to a screen reader, no control */
+.home h1:focus, .home h2:focus { outline: none; } /* told to a screen reader, no control */
 .home-crumbs { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); font-size: .875rem; color: var(--fg-muted); overflow-wrap: anywhere; }
 .home .gb-lead { margin-bottom: 0; }
 .home-note { margin-bottom: var(--space-4); }
@@ -410,19 +434,33 @@ button.home-repo:focus-visible { outline: var(--focus-w) solid var(--primary-hov
 .home-name-of { min-width: 0; overflow-wrap: anywhere; }
 .home-name-of.is-waiting { font-weight: var(--w-bold); }
 .home-counts { display: flex; align-items: center; gap: var(--space-2); font-size: .8125rem; color: var(--fg-muted); }
-.home-fold { font-weight: normal; min-height: 2.25rem; padding: var(--space-1) var(--space-2); font-size: .8125rem; }
+.home-fold { text-align: left; font-weight: normal; min-height: 2.25rem; padding: var(--space-1) var(--space-2); font-size: .8125rem; }
 .home-all { margin-left: auto; font-size: .875rem; font-weight: normal; }
 .home-new { display: flex; align-items: flex-start; }
 .home-new .home-row { flex: 1; min-width: 0; }
 .home-new .gb-icon-btn { flex: none; margin-top: var(--space-1); color: var(--fg-muted); }
 .home-more { min-height: 1.5rem; margin-top: var(--space-3); }
+.home-has-act { display: flex; align-items: center; gap: var(--space-2); }
+.home-has-act .home-repo { flex: 1; min-width: 0; }
+.home-get { flex: none; min-height: 2.25rem; padding: 0 var(--space-2); font-size: .8125rem; font-weight: normal; }
+.home-org { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-2) var(--space-4); padding: var(--space-3) var(--space-2); }
+.home-org .home-main { flex: 1 1 18rem; }
+.home-org .gb-icon { width: 1rem; color: var(--fg-muted); }
+.home-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
+.home-org .gb-linkbtn { min-height: 1.5rem; font-size: .875rem; font-weight: normal; }
+.home-add, .home-ask { display: flex; flex-direction: column; gap: var(--space-2); max-width: 36rem; margin: var(--space-3) 0 var(--space-4); padding: var(--space-4); border: var(--border-w) solid var(--border); border-radius: var(--radius); overflow-wrap: anywhere; }
+.home-add p, .home-ask p { margin: 0; }
+.home-ask:focus { outline: none; } /* its buttons have the focus next */
+.home-ask ul { max-height: 16rem; overflow: auto; margin: var(--space-2) 0 0; padding-left: 1.25rem; font-size: .875rem; }
+.home-ask summary { cursor: pointer; font-size: .875rem; }
+.home-auto { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-3); font-size: .875rem; }
 .home-empty { padding: var(--space-4) 0; overflow-wrap: anywhere; }
 @media (max-width: 47.99rem) {
   .home-header { flex-wrap: wrap; height: auto; padding: var(--space-3) 1rem; row-gap: var(--space-3); }
   .home-search { flex-basis: 100%; margin-left: 0; }
   .home-search .epfl-input { flex: 1; }
   .home { padding: 1.5rem 1rem 2rem; }
-  .home-row, .home-repo, .home-fold { padding-inline: 0; }
+  .home-row, .home-repo, .home-fold, .home-org, .home-get { padding-inline: 0; }
   .home-repo, .home-fold { min-height: 2.75rem; }
   .home h3 { padding-right: 0; }
 }
