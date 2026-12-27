@@ -42,7 +42,7 @@ test('EPFL fonts, chosen in Settings, load from their host and stay chosen', asy
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-fonts', 'epfl');
   await expect(page.getByRole('radiogroup', { name: 'Fonts' }).getByRole('radio', { name: /EPFL/ })).toBeChecked();
-  await page.getByRole('radiogroup', { name: 'Fonts' }).getByText('System', { exact: true }).click();
+  await page.getByRole('radiogroup', { name: 'Fonts' }).getByText('git-board', { exact: true }).click();
   await expect(page.locator('html')).not.toHaveAttribute('data-fonts', 'epfl');
   expect(errs).toEqual([]);
 });

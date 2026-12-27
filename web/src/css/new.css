@@ -220,13 +220,14 @@
 :root[data-design="new"] .gb-tl::before { content: none; }
 :root[data-design="new"] .gb-comment { border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; }
 :root[data-design="new"] .gb-comment-head { min-height: 3rem; padding: .5rem 0 0; border: 0; background: none; }
-:root[data-design="new"] .gb-comment-body { padding: .25rem 0 1.25rem 2.375rem; }
+:root[data-design="new"] .gb-comment-body { padding: .25rem 0 1.25rem; }
+:root[data-design="new"] .gb-maincol .gb-comment-body { padding-left: 2.375rem; }
 :root[data-design="new"] .gb-md { font-size: 1rem; }
 :root[data-design="new"] .gb-event-icon { border: 0; border-radius: 999px; background: var(--panel); }
 :root[data-design="new"] :is(.gb-event-closed, .gb-event-open) .gb-event-icon { background: var(--cool-bg); color: var(--ink); }
 @media (max-width: 47.99rem) {
   :root[data-design="new"] .gb-head-title { font-size: 1.5rem; }
-  :root[data-design="new"] .gb-comment-body { padding-left: 0; }
+  :root[data-design="new"] .gb-maincol .gb-comment-body { padding-left: 0; }
 }
 
 /* what acts looks like a button, also in a line of text */
@@ -242,3 +243,53 @@
   :root[data-design="new"] .gb-cyc-cells li { flex: 1 0 5rem; }
 }
 :root[data-design="new"] .app-header > * { box-sizing: border-box; }
+
+/* the other pages: a large title, boxes with round corners */
+:root[data-design="new"] :where(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea, button) { border-radius: var(--radius); }
+:root[data-design="new"] :is(.gb-page, .gb-work-main) > .epfl-eyebrow { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+:root[data-design="new"] .gb-page { padding: 1.5rem var(--gutter) 3rem; }
+:root[data-design="new"] .gb-page h1 { margin: 0 0 .5rem; font-size: 2rem; font-weight: 800; line-height: 1.1; letter-spacing: -.02em; }
+:root[data-design="new"] .gb-lead { margin-bottom: 1.25rem; color: var(--dim); font-size: 1rem; }
+:root[data-design="new"] :is(.h5, h2.h5, h3.h5) { font-size: 1.1875rem; font-weight: 700; }
+:root[data-design="new"] .gb-seg button[aria-pressed="true"] { background: var(--cool); border-color: var(--cool); color: var(--on-cool); }
+:root[data-design="new"] .gb-seg button { border-color: var(--line); border-radius: var(--radius); font-weight: 600; }
+:root[data-design="new"] :is(.ac-seg, .cols-panel, .cp, .cfg-start, .cfg-doc, .cfg-doc-tab, .cfg-editor, .cfg-diff, .ds-kind, .ft-device, .fs-start, .fl-row, .fs-name, .fs-mode, .fs-tomledit, .fs-chips, .fs-tablewrap, .fs-migrate, .fbox-pop, .fc-tip, .hv-scrub, .hv-asof, .hv-box, .hv-comment, .hv-diff, .gb-me-choose, .gb-carries, .table-scroll, .bulk, .lanes-panel, .gb-live, .pf, .pj-conflict, .srep-body, .sp, .cc, .cpm-menu, .crp, .gb-hist-pop, .gb-hist-old, .gb-shot, .gb-dialog, .gb-opt, .gb-env-drift, .gb-box, .gb-cycle-bar, .gb-inbox-menu, .state-empty, .ins-tile, .ins-card, .gb-start-step, .gb-table-wrap, .gb-pop-panel) { border-radius: 12px; }
+:root[data-design="new"] :is(.fs-chip, .fs-cell, .fl-place, .lb-tag, .cfg-state, .csb-state, .rls-found, .rls-count, .lb-count, .fh code, .kh kbd) { border-radius: 6px; }
+:root[data-design="new"] :is(.fs-mode, .cfg-start, .fs-chips, .gb-opt, .ins-tile, .ins-card, .cc, .fl-row) { border-color: var(--line); }
+:root[data-design="new"] .fs-mode { overflow: hidden; }
+:root[data-design="new"] :is(.cc, .fl-row) { border-left-width: 1px; }
+:root[data-design="new"] :is(.gb-opt.on, .fl-row[aria-current="true"], .fl-row.on) { border-color: var(--cool); box-shadow: inset 0 0 0 1px var(--cool); }
+:root[data-design="new"] .crp { border-color: transparent; }
+:root[data-design="new"] .crp-tab[aria-selected="true"], :root[data-design="new"] .crp-tab[aria-pressed="true"] { background: var(--cool); border-color: var(--cool); color: var(--on-cool); }
+:root[data-design="new"] .ins-tile { border-top: 1px solid var(--line); }
+:root[data-design="new"] .ins-tile-value { font-weight: 800; letter-spacing: -.02em; }
+:root[data-design="new"] .gb-table th { background: none; color: var(--dim); font-weight: 600; }
+
+/* the settings: their list is a quiet one beside the rail */
+:root[data-design="new"] .set { gap: 2rem; }
+:root[data-design="new"] .set-nav { width: 13.5rem; }
+:root[data-design="new"] .set-tab { min-height: 2.5rem; align-items: center; padding: .375rem .75rem; border-radius: var(--radius); font-size: .9375rem; font-weight: 600; }
+:root[data-design="new"] .set-tab[aria-current="page"] { background: var(--cool-bg); box-shadow: none; }
+:root[data-design="new"] .set-tab .set-via { display: none; }
+:root[data-design="new"] :is(.set-group, .set-menulabel) { padding: 0 .75rem; font-size: .875rem; font-weight: 400; letter-spacing: 0; text-transform: none; }
+:root[data-design="new"] .set-menulabel { padding: 0; }
+:root[data-design="new"] .set-main :is(h2, .h4):first-child { font-size: 1.5rem; font-weight: 800; }
+@container (max-width: 66rem) {
+  :root[data-design="new"] :is(.set-cols, .cfg-body) { grid-template-columns: minmax(0, 1fr); }
+  :root[data-design="new"] :is(.crp, .cfg-doc) { position: static; height: auto; max-height: 32rem; }
+}
+
+/* the inbox and the work: rows, warm where they wait for you */
+:root[data-design="new"] .gb-inbox-bar { border: 0; }
+:root[data-design="new"] .gb-inbox-row { padding: .75rem .875rem; border-radius: 12px; }
+:root[data-design="new"] .gb-inbox-dot { background: var(--cool); }
+:root[data-design="new"] .gb-work-table .epfl-btn-primary { background: var(--warm); border-color: var(--warm); color: var(--on-warm); }
+
+:root[data-design="new"] :where(select:not(.epfl-select), input:not([type="checkbox"], [type="radio"], [type="range"], .epfl-input)) { border: 1px solid var(--line); background-color: var(--bg); color: var(--ink); }
+:root[data-design="new"] .fs-radio:has(:checked) { background: var(--cool-bg); border-color: var(--cool); color: var(--ink); }
+:root[data-design="new"] .gb-start-step { border-left-width: 1px; border-color: var(--line); }
+:root[data-design="new"] :is(.gb-dialog, .gb-start-step) .gb-me-choose { border: 0; }
+@media (max-width: 47.99rem) {
+  :root[data-design="new"] .app-header .epfl-nav { gap: 0; padding: 0; }
+  :root[data-design="new"] .app-header .epfl-nav > a { padding: 0 .5rem; font-size: .875rem; }
+}

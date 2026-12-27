@@ -198,7 +198,7 @@ const themeOptions = [
   { value: 'dark', label: 'Dark', hint: 'always' },
 ] as const;
 const fontOptions = [
-  { value: 'system', label: 'System', hint: 'the computer’s: nothing to load' },
+  design.value === 'new' ? { value: 'system', label: 'git-board', hint: 'Hanken Grotesk, which git-board has with it: it works offline' } : { value: 'system', label: 'System', hint: 'the computer’s: nothing to load' },
   { value: 'epfl', label: 'EPFL', hint: 'Suisse Int’l, on the EPFL network only (elsewhere, Arial)' },
 ] as const;
 // where pictures come from (docs/prd/avatars.md): each says what the browser asks, and whom
