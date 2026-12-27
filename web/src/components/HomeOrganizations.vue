@@ -3,7 +3,7 @@
      at a time, which says what it does before it does it. -->
 <template>
   <section aria-labelledby="home-orgs">
-    <h2 id="home-orgs" class="h5">Organizations <span v-if="rows.length" class="home-n">{{ rows.length }}</span>
+    <h2 id="home-orgs" ref="title" class="h5" tabindex="-1">Organizations <span v-if="rows.length" class="home-n">{{ rows.length }}</span>
       <button v-if="rows.length && !adding" ref="opener" type="button" class="gb-linkbtn home-all" @click="begin">Add an organization</button>
     </h2>
     <template v-if="!rows.length && !adding && !question && !job?.running">
@@ -49,8 +49,10 @@
     <div v-if="job?.running" class="home-bar">
       <span role="status">{{ doing }}</span>
       <span v-if="job.total" aria-hidden="true">{{ job.done }} of {{ job.total }}</span>
-      <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" @click="act(stopHome)">Stop</button>
+      <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" @click="stop">Stop</button>
     </div>
+
+    <p v-if="waiting" class="home-bar" role="status">{{ waiting }}</p>
 
     <ul v-if="rows.length" class="home-rows">
       <li v-for="o in rows" :key="o.place" class="home-org">
@@ -86,6 +88,8 @@ const kind = ref('');
 const removing = ref<HomeRemoving | null>(null);
 const said = ref(''); // why the last act was refused
 const busy = ref(false);
+const waiting = ref(''); // what takes some seconds and is no job
+const title = ref<HTMLElement | null>(null);
 const opener = ref<HTMLElement | null>(null);
 const field = ref<HTMLElement | null>(null);
 const asked = ref<HTMLElement | null>(null);
@@ -109,8 +113,8 @@ const doing = computed(() => {
 const question = computed(() => {
   const j = props.job;
   const r = removing.value;
-  if (r) return { title: `Remove ${r.place}?`, says: r.says, of: `${plural(r.kept.length, 'folder stays', 'folders stay')}`, list: r.kept.map((k) => `${k.path}: ${k.why}`), act: 'Remove it', yes: remove, no: () => (removing.value = null) };
-  if (j?.adding && !j.running) return { title: `Add ${j.place}?`, says: j.says ?? '', of: `${j.adding.refused.length} without a folder`, list: j.adding.refused, act: 'Add it', yes: () => act(() => addOrganization(j.place)), no: forget };
+  if (r) return { title: `Remove ${r.place}?`, says: r.says, of: `${plural(r.kept.length, 'folder stays', 'folders stay')}`, list: r.kept.map((k) => `${k.path}: ${k.why}`), act: 'Remove it', yes: remove, no: () => { removing.value = null; rest(); } };
+  if (j?.adding && !j.running) return { title: `Add ${j.place}?`, says: j.says ?? '', of: `${j.adding.refused.length} without a folder`, list: j.adding.refused, act: 'Add it', yes: () => { rest(); return act(() => addOrganization(j.place)); }, no: forget };
   return null;
 });
 watch(() => question.value?.title, (is) => is && void nextTick(() => asked.value?.focus()));
@@ -138,11 +142,27 @@ function close() {
   void nextTick(() => opener.value?.focus());
 }
 const look = () => act(() => lookAtOrganization(name.value, unknown.value ? kind.value : ''));
-const ask = (place: string) => act(async () => (removing.value = await removeOrganization(place)));
-const remove = () => act(async () => {
-  await removeOrganization(removing.value!.place, true);
+// a button that goes hands its focus to the part's title
+const rest = () => title.value?.focus({ preventScroll: true });
+function stop() {
+  rest();
+  return act(stopHome);
+}
+async function ask(place: string) {
+  waiting.value = `Looking at the folders of ${place}…`;
+  await act(async () => (removing.value = await removeOrganization(place)));
+  waiting.value = '';
+}
+async function remove() {
+  const { place } = removing.value!;
   removing.value = null;
-});
+  waiting.value = `Deleting the folders that home made for ${place}…`;
+  rest();
+  let stays = '';
+  await act(async () => (stays = (await removeOrganization(place, true)).stays ?? ''));
+  waiting.value = '';
+  if (stays) said.value = stays;
+}
 async function forget() {
   await act(stopHome);
   close();
