@@ -9,7 +9,7 @@ import { errors } from './board.ts';
 // where home opens for one browser, once
 function open(): string {
   const work = process.env.E2E_DIR ?? '';
-  const said = execFileSync(join(import.meta.dirname, '.bin/git-board'), ['home', '--no-open', join(work, 'clones')], { env: { ...process.env, HOME: join(work, 'home') } }).toString();
+  const said = execFileSync(join(import.meta.dirname, '.bin/git-board'), ['home', '--no-open', join(work, 'clones')], { env: { ...process.env, HOME: join(work, 'home'), XDG_CONFIG_HOME: join(work, 'home', '.config'), XDG_CACHE_HOME: join(work, 'home', '.cache') } }).toString();
   return /http:\S+/.exec(said)![0];
 }
 const library = `http://127.0.0.1:${Number(process.env.E2E_PORT ?? '18421') + 11}/home/`;
