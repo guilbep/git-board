@@ -74,8 +74,16 @@ It says first what it will do, and asks: "294 repositories: 41 with a board,
   turns that off. When a forge does not answer, or asks to wait, you see what was
   read before, and why. A repository without a board is looked at once a day.
 - **Remove**, or `git board home rm github.com/lab-a`, deletes the folders
-  that home made. One with code, a file, a changed setting or an issue that
-  was not sent stays, and is named.
+  that home made. One that has anything else stays, and is named with the
+  reason: code, a file, a changed setting, an issue that was not sent, a
+  branch or another ref, a log of a check. When a folder can't be looked at, the
+  organization stays in the list too.
+
+Close the programs that work in a folder before you remove its organization.
+Home looks at each folder, takes it aside and looks again. A file that a program
+with the folder open writes after that stays, but not one that it writes
+inside `.git` in the last moment. A commit that no branch or ref names is not
+seen either.
 
 The login is the one that git board uses for that forge ([forges](forges.md)):
 `gh auth login`, or git's credential helper. The login goes to that host alone, and is
@@ -83,7 +91,17 @@ written in no file. Home only reads on a forge.
 
 A repository whose name can't be a safe folder is listed without one, and
 the row says why. One that was renamed on its forge moves with its folder; for a
-clone of yours, the row shows the `git remote set-url` to run.
+clone of yours, the row shows the `git remote set-url` to run. A folder of
+home's that you delete comes back at the next refresh.
+
+**When a name is used again on the forge**, for example `lab-a/map` is renamed and a
+new `lab-a/map` is made, home keeps the two apart. The row of a clone with the
+old name says so: run the `git remote set-url` in it before you push or pull there.
+Git-board alone does not know it, and would mix the two boards. When home can't tell which
+of the two a clone is of, it fetches nothing for it and says that.
+
+git-board 0.19.2 and older read the board in a folder without code, but not the project's own
+fields there: update it, or get the code.
 
 So far home reads the boards. The issues of a repository without a board are
 not read yet.

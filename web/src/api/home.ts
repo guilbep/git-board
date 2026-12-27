@@ -126,6 +126,7 @@ export interface HomeRemoving {
   place: string;
   kept: { path: string; why: string }[];
   says: string;
+  stays?: string; // why the organization is still in the list
 }
 export const removeOrganization = (place: string, go = false) => send<HomeRemoving>('DELETE', '/api/home/organizations', { query: { place, go: go || undefined }, background: true, headers: headers() });
 export const refreshHome = (place = '') => send<object>('POST', '/api/home/refresh', { body: { place }, background: true, headers: headers() });

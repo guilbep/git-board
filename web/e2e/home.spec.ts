@@ -123,6 +123,7 @@ test('home adds an organization after a yes, gets the code of one, and takes it 
   await orgs.getByRole('button', { name: `Remove ${place}` }).press('Enter');
   await expect(orgs.getByRole('group', { name: `Remove ${place}?` })).toContainText('This deletes 1 folder without code');
   await orgs.getByRole('button', { name: 'Remove it' }).press('Enter');
+  await expect(orgs.getByRole('heading', { level: 2 })).toBeFocused();
   await expect(orgs.getByText('Add a GitHub organization')).toBeVisible();
   await expect(page.getByRole('button', { name: /^atlas 1 open/ })).toBeVisible();
   expect(thrown).toEqual([]);

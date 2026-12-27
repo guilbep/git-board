@@ -399,7 +399,7 @@ onBeforeUnmount(() => {
 .home-search { display: flex; flex: 1; justify-content: flex-end; gap: var(--space-2); min-width: 0; margin-left: var(--space-4); }
 .home-search .epfl-input { flex: 0 1 24rem; min-width: 0; }
 .home { max-width: 60rem; }
-.home h1:focus { outline: none; } /* told to a screen reader, no control */
+.home h1:focus, .home h2:focus { outline: none; } /* told to a screen reader, no control */
 .home-crumbs { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); font-size: .875rem; color: var(--fg-muted); overflow-wrap: anywhere; }
 .home .gb-lead { margin-bottom: 0; }
 .home-note { margin-bottom: var(--space-4); }

@@ -125,7 +125,7 @@ A clone outside the organizations you added stays as in Part A: read from the di
 | On the forge | Home does |
 |---|---|
 | New | makes its folder at the next refresh |
-| Renamed or moved | moves its own folder. Your clone stays, and the row shows the `git remote set-url` line to run |
+| Renamed or moved | moves its own folder, also when two names change places. A name that another repository takes makes no mix (2026-12-27): a folder is of the id it was made for, a clone of the id home read for it, and in doubt nothing is fetched. Your clone stays, and the row shows the `git remote set-url` line to run |
 | Archived | no folder, listed as archived; "Get the code" makes the folder (its issues are read once with step 11) |
 | A fork | listed as a fork. Its issues are read only if it has a board, or its issues are on |
 | Deleted, or no longer readable | a forge says 404 for both, so the row says both. What was read stays, marked, until you remove it |
