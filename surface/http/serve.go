@@ -9,8 +9,10 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"syscall"
 	"time"
@@ -258,11 +260,12 @@ func writeInstance(gitDir string, inst Instance) error {
 // Running is the board's server running for the repository at gitDir,
 // true when one does: its file names a live process, whose server
 // answers that repository. v1's server answers it too (/api/repository):
-// one board per repository, whichever binary serves it.
+// one board per repository, whichever binary serves it. The file may come
+// with a folder that someone else made: an address elsewhere is not asked.
 func Running(gitDir string) (Instance, bool) {
 	var inst Instance
 	data, err := os.ReadFile(instancePath(gitDir))
-	if err != nil || json.Unmarshal(data, &inst) != nil || !isRunning(inst.PID) {
+	if err != nil || json.Unmarshal(data, &inst) != nil || !isRunning(inst.PID) || !servedHere(inst.URL) {
 		return inst, false
 	}
 	c := http.Client{Timeout: time.Second}
@@ -279,6 +282,24 @@ func Running(gitDir string) (Instance, bool) {
 		}
 	}
 	return inst, false
+}
+
+// servedHere says that a URL is a board's root on this machine: at a
+// loopback address, or one of its own (--addr).
+func servedHere(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "http" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
+		return false
+	}
+	if LoopbackAddr(u.Host) || machineName(u.Hostname()) {
+		return true
+	}
+	ip := net.ParseIP(u.Hostname())
+	own, _ := net.InterfaceAddrs()
+	return ip != nil && slices.ContainsFunc(own, func(a net.Addr) bool {
+		n, ok := a.(*net.IPNet)
+		return ok && n.IP.Equal(ip)
+	})
 }
 
 // isRunning: signal 0 tests the process without touching it, and EPERM

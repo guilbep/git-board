@@ -69,7 +69,7 @@ func TestHomeLs(t *testing.T) {
 		return stdout.String() + stderr.String(), cmd.ProcessState.ExitCode()
 	}
 	got, code := run("home", "ls")
-	for re, name := range map[string]string{`20\d\d-\d\d-\d\d`: "<day>", `[0-9a-f]{40}`: "<id>", `#[0-9a-f]{7}\b`: "#<short>"} {
+	for re, name := range map[string]string{`20\d\d-\d\d-\d\d`: "<day>", `[0-9a-f]{40}`: "<id>", `#[0-9a-f]{7,39}\b`: "#<short>"} {
 		got = regexp.MustCompile(re).ReplaceAllString(got, name)
 	}
 	want := `Waits for you
@@ -99,6 +99,29 @@ From this computer, without pull requests.
 	}
 	if got, code := run("home", "ls", root, "--json"); code != 0 || json.Unmarshal([]byte(got), &rows) != nil || len(rows.Waits) != 2 || !rows.Waits[0].Yours || len(rows.Repositories) != 2 {
 		t.Errorf("--json, exit %d: %s", code, got)
+	}
+	for _, c := range []struct {
+		args []string
+		code int
+		has  string
+	}{
+		{[]string{"search", "is:open", "-L", "1"}, 0, "2 more: --limit 0 prints all\nnot searched: bad: its git directory has no HEAD\n"},
+		{[]string{"search", "nowhere to be found"}, 0, "No issue matches.\n"},
+		{[]string{"search", "repo:"}, 1, "repo: a folder of the list"},
+		{[]string{"show", "lab/app#" + string(b.Issues[0])}, 0, "\naddress:   github.com/lab/app#"},
+		{[]string{"show", "github.com/lab/app#1f1f1f1"}, 3, "not found"},
+		{[]string{"show", "12"}, 3, "full address"},
+		{[]string{"news"}, 0, "Nothing new for you.\n"},
+		{[]string{"read", "--all"}, 0, "0 marked as read\n"},
+		{[]string{"read", "lab/app#" + string(b.Issues[0])}, 0, "1 marked as read\n"},
+		{[]string{"read"}, exitUsage, "name the issues"},
+	} {
+		if got, code := run(append([]string{"home"}, c.args...)...); code != c.code || !strings.Contains(got, c.has) {
+			t.Errorf("home %v: exit %d, %s; want %d with %q", c.args, code, got, c.code, c.has)
+		}
+	}
+	if got := plainText("a\n\tb\x1b[31m \u202ec\u009b"); got != "a\n\tb[31m c" {
+		t.Errorf("a text for the terminal: %q", got)
 	}
 	if got, code := run("home", "ls", "nowhere"); code != exitUsage {
 		t.Errorf("a folder that is not there: exit %d, %s", code, got)

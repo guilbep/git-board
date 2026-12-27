@@ -1,7 +1,8 @@
 # Home: one view over many repositories
 
 Status: discussed with the owner on 2026-12-25, widened on 2026-12-26 to whole
-organizations, global news and search. The local page is built
+organizations, global news and search. The local page, its search
+and its news are built
 ([its guide](../guide/home.md)). The plan for all of it is
 [257-home](../plans/257-home.md).
 This note keeps what was decided, what was left open on purpose, and why.
@@ -97,6 +98,6 @@ Added on 2026-12-26, with the plan:
 1. Full addresses for issues (GitHub #256): built.
 2. `git board home ~/git`: one page over all the repositories, read-only
    (GitHub #257, steps 1 to 6): built.
-3. Search and news over them, then whole organizations (#257, steps 7 to 13).
+3. Search and news over them, then whole organizations (#257, steps 7 to 13; 7 and 8 are built).
 4. Use it for two weeks, and write down what is missing.
 5. Only then, the home repository and the shared settings.

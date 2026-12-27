@@ -144,6 +144,19 @@ func unreadable(err error) bool {
 // Close closes the file.
 func (v *View) Close() error { return errors.Join(v.db.Close(), v.ro.Close()) }
 
+// Rest lets the file go: no handle stays open. The next read opens it
+// again, and Wake keeps it open for those after.
+func (v *View) Rest() {
+	v.db.SetMaxIdleConns(-1)
+	v.ro.SetMaxIdleConns(-1)
+}
+
+// Wake undoes Rest, with database/sql's own number of idle connections.
+func (v *View) Wake() {
+	v.db.SetMaxIdleConns(2)
+	v.ro.SetMaxIdleConns(2)
+}
+
 // Mark is what the view holds of a kind; a kind it never held has rev 0.
 func (v *View) Mark(ctx context.Context, kind string) (kernel.Mark, error) {
 	return mark(ctx, v.db, kind)

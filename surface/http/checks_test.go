@@ -50,13 +50,13 @@ func TestRunChecks(t *testing.T) {
 	a := newAPI(t, dir)
 	path := "/api/issues/" + id + "/tests/run"
 
-	if e := want[apiError](t, a.do("POST", path, map[string]any{}), 400); e.Code != "invalid" || !strings.Contains(e.Message, "user.signingkey") {
+	if e := want[apiError](t, a.do("POST", path, map[string]any{}, "Origin", a.srv.URL), 400); e.Code != "invalid" || !strings.Contains(e.Message, "user.signingkey") {
 		t.Fatalf("no key: %+v", e)
 	}
 	gitRun(t, dir, "config", "user.signingkey", key)
 	events, stop := a.s.events.subscribe(true)
 	defer stop()
-	res := want[checksRes](t, a.do("POST", path, map[string]any{}), 202)
+	res := want[checksRes](t, a.do("POST", path, map[string]any{}, "Origin", a.srv.URL), 202)
 	if res.Commit != head || strings.Join(res.Running, ",") != "bad,good" {
 		t.Fatalf("202 = %+v, want bad,good at %s", res, head)
 	}

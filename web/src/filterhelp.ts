@@ -32,6 +32,9 @@ export const GRAMMAR: Word[] = [
   { term: 'comments:>5', means: 'how many comments; 5, <5, 2..5', example: 'comments:>5' },
 ];
 
+// home's own word, in its search over many boards (home/search.go)
+export const REPO: Word = { term: 'repo:lab-a/project', means: 'one repository; repo:lab-a, all of a folder', example: 'repo:lab-a' };
+
 // the panel's ticks, as the shortcut list says them (keys.ts: Alt is ⌥ on a Mac)
 export const TICKS: { keys: string[]; means: string }[] = [
   { keys: ['Click'], means: 'add or remove a value' },

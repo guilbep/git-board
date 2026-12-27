@@ -2,10 +2,13 @@ package issues
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -163,6 +166,63 @@ func (in *Inbox) Prune(keep map[string]bool) {
 	}
 }
 
+// Marks are events read elsewhere than in the clone's inbox, by who reads
+// it: their ids, by issue id. On a copy of a forge's issues, whose ids are
+// others when it is made again, also what they are (EventKeys), by the
+// issue's full address in lower case.
+type Marks struct {
+	Events map[string][]string
+	Same   map[string][]string
+}
+
+// with is the inbox with what m has of threads seen too, in a copy.
+func (in Inbox) with(m Marks, threads []Thread, address func(Issue) string) Inbox {
+	seen := maps.Clone(in.Seen)
+	if seen == nil {
+		seen = map[string][]string{}
+	}
+	for _, th := range threads {
+		ids := slices.Clone(m.Events[th.ID])
+		if len(m.Same) > 0 {
+			read := map[string]bool{}
+			for _, k := range m.Same[strings.ToLower(address(th.Issue))] {
+				read[k] = true
+			}
+			for i, k := range EventKeys(th) {
+				if read[k] {
+					ids = append(ids, th.Events[i].ID)
+				}
+			}
+		}
+		if len(ids) > 0 {
+			seen[th.ID] = append(ids, seen[th.ID]...)
+		}
+	}
+	in.Seen = seen
+	return in
+}
+
+// EventKeys say what each event of a thread is, without its id: the same on
+// another board that has it from the same forge. Two that are alike in all
+// have two keys.
+func EventKeys(th Thread) []string {
+	keys, had := make([]string, len(th.Events)), map[string]int{}
+	for i, e := range th.Events {
+		who := e.Author.Login
+		if who == "" {
+			who = e.Author.Name
+		}
+		data, _ := json.Marshal([]any{e.Kind, strings.ToLower(who), e.At.Unix(), e.Body, e.Added, e.Removed, e.Status, e.Title}) // of strings: it can't fail
+		sum := sha256.Sum256(data)
+		k := hex.EncodeToString(sum[:16])
+		had[k]++
+		if keys[i] = k; had[k] > 1 {
+			keys[i] = fmt.Sprintf("%s-%d", k, had[k])
+		}
+	}
+	return keys
+}
+
 // InboxMe is who an inbox is for: the person who writes, and @me's login.
 type InboxMe struct {
 	ID    string `json:"id"`
@@ -184,6 +244,8 @@ type InboxRow struct {
 	First   string       `json:"first"` // the oldest of those events
 	// ToYou says one of them names you: a mention, a role given or taken.
 	ToYou bool `json:"-"`
+	// Events are the ids of all of them.
+	Events []string `json:"-"`
 }
 
 // projectRole marks a reason that's a role held for the whole project.
@@ -324,6 +386,7 @@ func rowOf(me InboxMe, in Inbox, th Thread, views []string, s *Schema, since tim
 		if row.First == "" {
 			row.First = e.ID
 		}
+		row.Events = append(row.Events, e.ID)
 		if e.At.After(row.Latest) {
 			row.Latest = e.At
 		}
@@ -516,17 +579,26 @@ type StatusReport struct {
 // update, then their inbox's rows, the issues they opened apart. With
 // markRead, what it answers is marked read.
 func (s *Service) Status(ctx context.Context, login string, markRead bool, now time.Time) (StatusReport, error) {
-	ctx = s.Board.Snapshot(ctx)
-	m, err := s.inboxMe(ctx, login)
+	m, err := s.inboxMe(s.Board.Snapshot(ctx), login)
 	if err != nil {
 		return StatusReport{}, err
 	}
+	return s.StatusOf(ctx, m, markRead, now)
+}
+
+// StatusOf is Status for m, who may be a login that is no person of the
+// board: they have no inbox file, so nothing of theirs is seen.
+func (s *Service) StatusOf(ctx context.Context, m InboxMe, markRead bool, now time.Time) (StatusReport, error) {
+	ctx = s.Board.Snapshot(ctx)
 	if m.Login == "" {
 		return StatusReport{}, errors.New("your person has neither a name nor a forge login, so no field and no mention can name you: give them a name, or pass --me")
 	}
-	in, err := LoadInbox(s.Folder, kernel.ID(m.ID))
-	if err != nil {
-		return StatusReport{}, err
+	var in Inbox
+	if m.ID != "" {
+		var err error
+		if in, err = LoadInbox(s.Folder, kernel.ID(m.ID)); err != nil {
+			return StatusReport{}, err
+		}
 	}
 	all, err := s.List(ctx, ListReq{Me: m.Login, Today: now})
 	if err != nil {
@@ -574,7 +646,16 @@ func (s *Service) Status(ctx context.Context, login string, markRead bool, now t
 	if err != nil {
 		return StatusReport{}, err
 	}
-	for _, r := range Rows(m, in, threads, inViews, s.Schema, since) {
+	read := in
+	if s.Marks != nil {
+		read = in.with(s.Marks(m), threads, func(is Issue) string {
+			for _, th := range s.WithAddress(ctx, []Issue{is}, "") {
+				return th.Address
+			}
+			return ""
+		})
+	}
+	for _, r := range Rows(m, read, threads, inViews, s.Schema, since) {
 		if slices.Contains(r.Reasons, "author") {
 			rep.Opened = append(rep.Opened, r)
 		} else {

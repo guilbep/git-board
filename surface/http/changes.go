@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/guilbep/git-board/app"
 	"github.com/guilbep/git-board/domain/issues"
 )
 
@@ -227,7 +228,7 @@ var conditionalGets = map[string]func(context.Context) (string, bool){
 	"/api/inbox": func(ctx context.Context) (string, bool) {
 		b := board(ctx)
 		s := issues.InboxStamp(b.Issues.Folder, b.Issues.Me)
-		return "inbox " + s, s != ""
+		return "inbox " + s + "\n" + app.SeenStamp(), s != ""
 	},
 	// the branches and the PRs read; the hour, as a row says how long it waited
 	"/api/cycle": func(ctx context.Context) (string, bool) {

@@ -125,6 +125,9 @@ func TestGuard(t *testing.T) {
 		{"a write from another site's page", "POST", "", "https://evil.example", 403},
 	} {
 		res := send(c.method, c.host, c.origin)
+		if !unframed(res.Header) {
+			t.Errorf("%s: a site may frame it: %v", c.name, res.Header)
+		}
 		if res.StatusCode != c.status {
 			t.Errorf("%s: %d, want %d", c.name, res.StatusCode, c.status)
 			continue
@@ -150,6 +153,11 @@ func TestGuard(t *testing.T) {
 	if res.StatusCode != 204 || res.Header.Get("Access-Control-Allow-Origin") != "http://localhost:9000" || !strings.Contains(res.Header.Get("Access-Control-Allow-Headers"), "If-Match") {
 		t.Fatalf("preflight: %d %v", res.StatusCode, res.Header)
 	}
+}
+
+// unframed says that no page may show the answer in a frame.
+func unframed(h http.Header) bool {
+	return strings.Contains(h.Get("Content-Security-Policy"), "frame-ancestors 'none'") && h.Get("X-Frame-Options") == "DENY"
 }
 
 func TestServedHost(t *testing.T) {

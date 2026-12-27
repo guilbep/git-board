@@ -35,6 +35,7 @@ export interface Call {
   // reads: a write by its method that changes nothing (a dry run, a text
   // rendered): the GETs on their way are still shared, and those kept stay
   reads?: boolean | undefined;
+  headers?: Record<string, string> | undefined; // home's key (home.ts)
 }
 
 export interface Answer<T> {
@@ -66,7 +67,7 @@ interface Raw {
 }
 
 async function fetchRaw(method: string, path: string, c: Call): Promise<Raw> {
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = { ...c.headers };
   if (method !== 'GET') {
     headers['Content-Type'] = 'application/json';
     headers['X-Git-Board-Client'] = clientId;
@@ -75,7 +76,8 @@ async function fetchRaw(method: string, path: string, c: Call): Promise<Raw> {
   if (c.ifNoneMatch) headers['If-None-Match'] = `"${c.ifNoneMatch}"`;
   if (c.publish) headers['X-Git-Board-Publish'] = '1';
   headers['traceparent'] = traceparent(); // the interaction's trace: the server's spans line up under it
-  const init: RequestInit = { method, headers };
+  // home's cookie (home.ts): from the dev server's port too
+  const init: RequestInit = { method, headers, credentials: API_BASE ? 'include' : 'same-origin' };
   if (method !== 'GET' && method !== 'DELETE') init.body = JSON.stringify(c.body ?? {});
   if (c.signal) init.signal = c.signal;
   if (!c.background) started();

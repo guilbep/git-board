@@ -3,6 +3,7 @@ package httpapi
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -15,12 +16,13 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"sync"
 	"time"
+
+	xhtml "golang.org/x/net/html"
 
 	"github.com/guilbep/git-board/app"
 	"github.com/guilbep/git-board/home"
@@ -44,11 +46,14 @@ type HomeOptions struct {
 	// repository they run in, and say its URL on a line of the output.
 	Command []string
 	Static  fs.FS
-	Ready   func(url string)
+	// Ready is told the address that opens the page, once: it holds a code
+	// after a #. The part before it is the page's.
+	Ready func(url string)
 }
 
 type homeServer struct {
 	o    HomeOptions
+	door *door
 	ctx  context.Context // the server's life, and its children's
 	kids sync.WaitGroup
 
@@ -104,11 +109,9 @@ func ServeHome(ctx context.Context, o HomeOptions) error {
 		go func() { errs <- srv.Serve(l) }()
 	}
 	at := boardURL(host, ls[0])
-	if _, file, err := o.Home.Server(); err == nil && writeHome(file, Instance{URL: at, PID: os.Getpid()}) == nil {
-		defer os.Remove(file)
-	}
+	defer s.keepHome(at)()
 	if o.Ready != nil {
-		o.Ready(at + homePage)
+		o.Ready(pageAt(at, s.door.invite()))
 	}
 	select {
 	case err = <-errs:
@@ -129,60 +132,39 @@ func ServeHome(ctx context.Context, o HomeOptions) error {
 // the same port, its service worker with it.
 const homePage = "/home/"
 
-func writeHome(file string, inst Instance) error {
-	data, err := json.Marshal(inst)
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
-		return err
-	}
-	return os.WriteFile(file, data, 0o600)
-}
-
-// HomeRunning is the page's address where a home runs for the folder
-// already.
-func HomeRunning(h *home.Home) (string, bool) {
-	folder, file, err := h.Server()
-	if err != nil {
-		return "", false
-	}
-	var inst Instance
-	data, err := os.ReadFile(file)
-	if err != nil || json.Unmarshal(data, &inst) != nil || !isRunning(inst.PID) || !ownBoard(inst.URL) {
-		return "", false
-	}
-	c := http.Client{Timeout: 5 * time.Second}
-	res, err := c.Get(inst.URL + "/api/home")
-	if err != nil {
-		return "", false
-	}
-	defer res.Body.Close()
-	var rows home.Rows
-	ok := res.StatusCode == http.StatusOK && json.NewDecoder(res.Body).Decode(&rows) == nil && rows.Folder == folder
-	return inst.URL + homePage, ok
-}
-
 func newHomeServer(ctx context.Context, o HomeOptions) *homeServer {
-	return &homeServer{o: o, ctx: ctx, opening: map[string]*opened{}}
+	return &homeServer{o: o, door: newDoor(), ctx: ctx, opening: map[string]*opened{}}
 }
 
 // handler is the API and the page, behind ADR 0013's checks: this machine
-// alone, whatever hands a request over.
+// alone, whatever hands a request over. The API answers the person who
+// started home (homedoor.go): a route goes in api, and is behind the door.
 func (s *homeServer) handler() http.Handler {
-	mux := http.NewServeMux()
-	Route(mux, "GET /api/home", s.rows)
-	Route(mux, "POST /api/home/open", s.open)
-	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+	api := http.NewServeMux()
+	Route(api, "GET /api/home", s.rows)
+	Route(api, "POST /api/home/open", s.open)
+	Route(api, "GET /api/home/search", s.search)
+	Route(api, "GET /api/home/issue", s.issue)
+	Route(api, "POST /api/home/read", s.read)
+	api.HandleFunc("POST /api/home/code", s.code)
+	api.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, s.o.Log, &coded{code: "not-found", status: http.StatusNotFound, err: errNoRoute(r)})
 	})
+	mux := http.NewServeMux()
+	mux.Handle("/api/", s.door.known(api))
+	mux.HandleFunc("POST /api/home/enter", s.enter) // the one route before the door
 	if s.o.Static != nil {
-		files := static(s.o.Static)
+		page := static(s.o.Static)
+		files := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// besides the page's own: home asks no other site for a picture
+			w.Header().Add("Content-Security-Policy", "img-src 'self' data:")
+			page.ServeHTTP(w, r)
+		})
 		mux.Handle("/", files) // the page's assets, by their absolute paths
 		mux.Handle(homePage, http.StripPrefix("/home", files))
 		mux.Handle("GET /{$}", http.RedirectHandler(homePage, http.StatusFound))
 	}
-	return withLog(s.o.Log, withCORS(withGuard(s.o.Log, nil, notForwarded(loopbackOnly(mux)))))
+	return withLog(s.o.Log, withNoFrame(withCORS(withGuard(s.o.Log, nil, notForwarded(loopbackOnly(mux))))))
 }
 
 // notForwarded refuses what a proxy hands over from another machine.
@@ -237,6 +219,87 @@ func (s *homeServer) rows(ctx context.Context, r homeReq) (homeRes, error) {
 		return homeRes{}, err
 	}
 	return homeRes{Rows: s.o.Home.Now(), Reading: reading}, nil
+}
+
+type homeSearchReq struct {
+	Filter string `query:"filter"`
+	Offset int    `query:"offset"`
+	Limit  int    `query:"limit"` // 0: 50; 200 at most
+}
+
+// search asks the boards read so far: a page that sees some left asks
+// again.
+func (s *homeServer) search(ctx context.Context, r homeSearchReq) (home.Results, error) {
+	res, err := s.o.Home.Search(ctx, home.SearchReq{Filter: r.Filter, Offset: r.Offset, Limit: cmp.Or(min(max(r.Limit, 0), 200), 50)})
+	return res, on("filter", err)
+}
+
+type homeIssueReq struct {
+	Name string `query:"name"` // home.Issue's
+}
+
+// issue is one issue to read. Its texts are another person's: no picture
+// in them is fetched, and no link of them leads into this page.
+func (s *homeServer) issue(ctx context.Context, r homeIssueReq) (home.Shown, error) {
+	th, err := s.o.Home.Issue(ctx, r.Name)
+	for i := range th.Events {
+		if e := &th.Events[i]; e.Body != "" {
+			e.HTML = quiet(render(e.Body, nil))
+		}
+	}
+	return th, err
+}
+
+type homeReadReq struct {
+	Issues []home.ReadItem `json:"issues"`
+}
+
+// read notes what the person has read, beside their settings.
+func (s *homeServer) read(ctx context.Context, r homeReadReq) (struct{}, error) {
+	for _, x := range r.Issues {
+		if x.Events == nil { // all there is now can be more than the page shows
+			return struct{}{}, on("issues", &app.Error{Class: app.Usage, Err: errors.New("send events: the ids of what was shown")})
+		}
+	}
+	return struct{}{}, on("issues", s.o.Home.MarkRead(ctx, r.Issues))
+}
+
+// quiet is clean HTML that asks nothing of any host: a picture is a link to
+// it, and a link that is no whole address is its text.
+func quiet(clean string) string {
+	var out strings.Builder
+	z := xhtml.NewTokenizer(strings.NewReader(clean))
+	whole := func(raw string) bool {
+		u, err := url.Parse(raw)
+		return err == nil && u.Host != "" && (u.Scheme == "https" || u.Scheme == "http")
+	}
+	for {
+		switch z.Next() {
+		case xhtml.ErrorToken:
+			return out.String()
+		case xhtml.StartTagToken, xhtml.SelfClosingTagToken:
+			tok := z.Token()
+			at := map[string]string{}
+			for _, a := range tok.Attr {
+				at[a.Key] = a.Val
+			}
+			switch {
+			case tok.Data == "img":
+				name := xhtml.EscapeString("Picture: " + cmp.Or(at["alt"], "without a name"))
+				if !whole(at["src"]) {
+					out.WriteString(name)
+					continue
+				}
+				fmt.Fprintf(&out, `<a href="%s" target="_blank" rel="nofollow noopener noreferrer">%s</a>`, xhtml.EscapeString(at["src"]), name)
+				continue
+			case tok.Data == "a" && !whole(at["href"]) && !strings.HasPrefix(at["href"], "mailto:"):
+				tok.Attr = nil
+			}
+			out.WriteString(tok.String())
+		default:
+			out.Write(z.Raw())
+		}
+	}
 }
 
 type openReq struct {
@@ -321,10 +384,10 @@ func runsHere(gitDir string) (string, bool) {
 	return inst.URL, ok && ownBoard(inst.URL)
 }
 
-// ownBoard says that a URL is a board's root on this machine.
+// ownBoard says that a URL is a board's root at a loopback address.
 func ownBoard(raw string) bool {
 	u, err := url.Parse(raw)
-	return err == nil && u.Scheme == "http" && u.User == nil && u.Path == "" && u.RawQuery == "" && u.Fragment == "" && LoopbackAddr(u.Host)
+	return err == nil && LoopbackAddr(u.Host) && servedHere(raw)
 }
 
 // start runs the repository's server until home stops. It has the person's
@@ -367,6 +430,9 @@ func (s *homeServer) start(repo home.Repo, o *opened) {
 	why := app.PlainLine(said.last())
 	if why == "" && err != nil {
 		why = err.Error()
+	}
+	if why == "" {
+		why = "it named no address on localhost. Run git board in the repository to see where it runs"
 	}
 	tell("", fmt.Errorf("the board did not start: %s", why))
 }

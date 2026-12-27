@@ -2,11 +2,14 @@ package home
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -221,6 +224,11 @@ repo pipe | broken | 0 open, 0, 0 | .git-board.toml is no plain file, or is too 
 	if again := look(); again != got || opened.Load() != unread {
 		t.Errorf("a look again opened %d, want %d:\n%s", opened.Load(), unread, again)
 	}
+	opened.Store(0)
+	searches(t, h, at)
+	if opened.Load() != 0 {
+		t.Errorf("searches opened %d boards again", opened.Load())
+	}
 	for _, c := range []struct {
 		what   string
 		change func()
@@ -251,6 +259,90 @@ repo pipe | broken | 0 open, 0, 0 | .git-board.toml is no plain file, or is too 
 	h.o.Me, h.kept = "dev0", map[string]keptRows{}
 	if after, want := look(), strings.Replace(before, "; "+nobody, "", 1); after != want {
 		t.Errorf("with --me dev0:\n%s\nwant\n%s", after, want)
+	}
+}
+
+// searches asks home for each word of the filter, and each board alone, as
+// ls does: the same issues. Then what is home's own, and an issue read.
+func searches(t *testing.T, h *Home, at func(string) string) {
+	t.Helper()
+	ctx := t.Context()
+	boards := []string{"cycle", "nobody", "notes", "off", "old"}
+	find := func(filter string, offset, limit int) Results {
+		t.Helper()
+		r, err := h.Search(ctx, SearchReq{Filter: filter, Offset: offset, Limit: limit, Wait: true})
+		if err != nil {
+			t.Fatalf("%s: %v", filter, err)
+		}
+		return r
+	}
+	for _, filter := range []string{"is:open", "is:closed", "status:in-progress", "status:ready,qa", "-status:ready", "no:assignee", "assignee:@me", "sprint:@current",
+		"author:@me", "involves:@me", "follows:@me", "label:bug", "title:*fix*", "#12", "GB-12", "same number", `"same number"`, "number in:title", "page in:comments", "updated:>2024-01-01", "comments:>1"} {
+		var want []string
+		for _, name := range boards {
+			b, err := app.OpenReader(ctx, at(name), filepath.Join(t.TempDir(), "x"), "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			list, err := b.Search(ctx, filter, time.Now())
+			if err != nil && !errors.Is(err, issues.ErrNoMe) {
+				t.Fatal(err)
+			}
+			for _, is := range list {
+				want = append(want, is.ID)
+			}
+			b.Close()
+		}
+		r := find(filter, 0, 0)
+		var got []string
+		for i, x := range r.Issues {
+			got = append(got, x.ID)
+			if i > 0 && x.Updated.After(r.Issues[i-1].Updated) {
+				t.Errorf("%s: not the last changed first", filter)
+			}
+		}
+		slices.Sort(want)
+		slices.Sort(got)
+		if !slices.Equal(got, want) || r.Total != len(want) {
+			t.Errorf("%s: %d of %d, want %d", filter, len(got), r.Total, len(want))
+		}
+	}
+
+	all := find("", 0, 0)
+	var why []string
+	for _, m := range all.Missing {
+		why = append(why, m.Path+" "+m.State)
+	}
+	if got, want := strings.Join(why, ", "), "bad broken, forge not-read, pg not-read, pipe broken"; got != want || all.NoBoard != 1 {
+		t.Errorf("not searched: %s, and %d without a board, want %s and 1", got, all.NoBoard, want)
+	}
+	if page := find("", 2, 3); !slices.Equal(page.Issues, all.Issues[2:5]) || page.Total != all.Total {
+		t.Errorf("the second page: %v of %d", page.Issues, page.Total)
+	}
+	for filter, want := range map[string]string{"repo:OFF": "off", "repo:off,cycle": "cycle off", "-repo:old,cycle": "nobody off", "repo:of": "", "repo:cycle same": ""} {
+		in := map[string]bool{}
+		for _, x := range find(filter, 0, 0).Issues {
+			in[x.Repository] = true
+		}
+		if got := strings.Join(slices.Sorted(maps.Keys(in)), " "); got != want {
+			t.Errorf("%s: %q, want %q", filter, got, want)
+		}
+	}
+	for _, filter := range []string{"repo:", "updated:soon"} {
+		if e := (*issues.FilterError)(nil); !func() bool { _, err := h.Search(ctx, SearchReq{Filter: filter}); return errors.As(err, &e) }() {
+			t.Errorf("%s: no error of the filter", filter)
+		}
+	}
+
+	for name, want := range map[string]string{
+		"github.com/o/cycle#GB-12": "cycle Fix the save", "https://github.com/o/cycle/issues/12": "", "off#GB-12": "off Same number",
+		"github.com/o/other#GB-12": "", "../src/off#GB-12": "", "GB-12": "", "off#nope": "",
+	} {
+		th, err := h.Issue(ctx, name)
+		got := strings.TrimSpace(th.Repository + " " + th.Title)
+		if got != want || (err == nil) != (want != "") || err != nil && !errors.Is(err, issues.ErrNotFound) {
+			t.Errorf("the issue %s: %q, %v, want %q", name, got, err, want)
+		}
 	}
 }
 

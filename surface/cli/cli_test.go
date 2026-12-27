@@ -238,7 +238,7 @@ func TestNamesAnIssue(t *testing.T) {
 	}{
 		{[]string{"show", at + "2"}, 0, "\naddress:   " + at + "2\n"},
 		{[]string{"show", "https://github.com/acme/board/issues/2", "--json", "--jq", ".address"}, 0, at + "2\n"},
-		{[]string{"show", "gitlab.epfl.ch/a/b#1"}, 3, "gitlab.epfl.ch/a/b#1 is in another repository, not in this one"},
+		{[]string{"show", "gitlab.epfl.ch/a/b#1"}, 3, "in another repository, not in this one\nhint: with a clone of it on this computer: git board home show gitlab.epfl.ch/a/b#1 --folder"},
 		{[]string{"cycle", at + "2"}, 0, ""},
 		{[]string{"set", at + "2", "parent=gitlab.epfl.ch/a/b#1"}, 0, ""}, // a plain value
 		{[]string{"show", at + "2"}, 0, "gitlab.epfl.ch/a/b#1"},

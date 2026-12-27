@@ -59,6 +59,7 @@ An address of another repository opens nothing here (exit code 3):
 
 ```
 error: gitlab.epfl.ch/lab-a/project#12 is in another repository, not in this one
+hint: with a clone of it on this computer: git board home show gitlab.epfl.ch/lab-a/project#12 --folder <the folder of your clones>
 ```
 
 Merge requests and pull requests (`!12`, `/pull/12`) are not issues, and the
@@ -675,10 +676,12 @@ git board home ls --me ana       # who you are in a clone without a board.me
 git board home ls --json waits --jq '.waits[] | select(.yours) | .address'
 ```
 
-`git board home` shows the same as a page ([Home](home.md)). Three lists:
+`git board home` shows the same as a page ([Home](home.md)). Four lists:
 
 - **what waits for you, then what waits for anyone**, the oldest first. In
   a board without the cycle: the issues assigned to you, and what names you.
+- **what else is new for you** in the last 14 days, as each board's inbox has
+  it. What is new on an issue that waits for you is in its line above.
 - **at work**: each worktree, and each checkout on an issue's branch, with
   the last commit, its `Agent:` line, and whether a tmux pane is there.
 - **the repositories**, with their counts, or why one is not read. A clone
@@ -692,6 +695,17 @@ your account only, texts of the issues too. You can delete it at any time.
 A PostgreSQL board is listed, not read.
 
 The exit code is 0 when a repository is broken: its line says why.
+
+`home news` prints all that is new for you, alone, and `home read <address>` or
+`home read --all` marks it as read, for each board's inbox too.
+`home search "<filter>"` finds issues in all of them, and `home show
+<address>` prints one, both with `--folder <the folder>`, default here
+([Home](home.md)):
+
+```bash
+git board home search --folder ~/git "is:open repo:lab-a export"
+git board home show --folder ~/git github.com/lab-a/project#12
+```
 
 ## The board as it was
 

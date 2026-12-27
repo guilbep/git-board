@@ -34,7 +34,7 @@ summary: One page over all repositories of your folder, your GitHub organization
 - The walk is done again every 10 seconds while a page is visible, and on "Read again". A new clone then shows alone.
 
 ### 2. One home server, and boards opened for a moment
-- `git board home` is its own small server. It opens a board, computes its rows, closes it, and keeps the rows only. At most 8 boards are open at once, so memory and file handles do not grow with the folder. No idle timer is needed.
+- `git board home` is its own small server. It opens a board, computes its rows, and puts it to rest: its files closed, its list of issues kept in memory (changed with the search, 2026-12-26: a search that opens 200 boards again takes 2 s). At most 8 boards are at work at once, so file handles do not grow with the folder. No idle timer is needed.
 - **It does not serve the boards.** Many full boards in one server needs a repository in each route, event and cache. That is #1's work. The package here, `home/` (find, open, rows), is the part #1 reuses.
 - Opening an issue goes to that repository's own server (decision 7).
 
@@ -55,7 +55,7 @@ A new `app.Options.ReadOnly`, with a folder for the caches:
 - A repository gets 30 seconds. After that its row says "too slow".
 
 ### 5. The page
-1. **Waits for you:** what waits for you, then what waits for anyone, oldest first. Each has its address, title, step and what is asked. With the cycle off: assigned issues and news addressed to you.
+1. **Waits for you:** what waits for you, then what waits for anyone, oldest first. Each has its address, title, step and what is asked. With the cycle off: assigned issues. News addressed to you were here too, until "New for you" came (decision 17).
 2. **At work:** each worktree, and a main checkout on an issue's branch: repository, issue, step, agent, last commit.
    - The issue comes from the branch (`work.Row.Branch`), the agent's name from the commits' `Agent:` line.
    - "Terminal open" when a tmux pane is in that folder. One `tmux list-panes -a` serves all repositories, and nothing shows without tmux. We cannot say that an agent *thinks* or is stuck, so we do not.
@@ -163,11 +163,13 @@ Counted, not measured: 30,000 issues with 60,000 comments on GitHub are about 1,
 ### 16. Reading an issue in home
 Search and news need a page for an issue that has no board to open. `#/issue/<address>` and `git board home show <address>` show the title, fields, text and comments, from the disk.
 - It is read-only. The buttons are "Open its board" (decision 7) and "Open on GitHub". A repository without a board has the second only.
-- Pictures from elsewhere are links, so that reading tells no other host.
+- Pictures are links, so that reading tells no other host.
+- An issue without an address is named by its repository in the tree and its number or id: `lab-a/notes#1f3c222`.
 - This is also where #256 looks for an address of another repository. Its answer "elsewhere" gets one more line: `git board home show <address>`.
 
 ### 17. What is new, and addressed to you
-**Home finds it itself, from the disk.** The inbox has the rules already: mentions, assignments, comments and status changes of issues you follow, in the last 14 days (`Rows`). They run on each board and each copy, so they work offline, and they are the same on GitHub, on GitLab and in a board. The page gets one more list after "Waits for you": **"New for you"**, by repository, newest first. The command is `home news`.
+**Home finds it itself, from the disk.** The inbox has the rules already: mentions, assignments, comments and status changes of issues you follow, in the last 14 days (`Rows`). They run on each board and each copy, so they work offline, and they are the same on GitHub, on GitLab and in a board. The page gets one more list after "Waits for you": **"New for you"**, by repository, newest first. The command is `home news`. **No issue shows in both** (2026-12-26): what is new on an issue that waits for you is in its row there, and "New for you" has the rest. The JSON has both: `news` is all, `waits: true` on those, and `new` in the row that waits.
+- **Measured**, 200 boards with about 50 new issues each, 4 cores: a new process takes 3.5 s for all rows, 2.8 s without news. A running home reads the marks only: 0.03 s.
 - An issue that is in two places, such as a board and its mirror, shows once. Its permanent id, or git-board's marker in the forge's text, says that it is the same.
 
 **The forges' own lists are a second source,** for what no issue tells: a review that is asked of you, or an answer in a pull request (question 3). They are links to the forge, in their own group.
@@ -179,9 +181,12 @@ Search and news need a page for an issue that has no board to open. `#/issue/<ad
 
 With another token the group is missing, and the page says why. The rest works. Git-board's own login gives `repo` through an OAuth App (ADR 0010): if GitHub takes it there has to be tried.
 
-**Marked as read** (`home read <address>` or `--all`, a click on the page, or opening the issue):
-- It is kept in `seen.json` in your user config folder. **Not in your clone, not in the board, not on a forge** (question 2).
-- For a board, the ids of the events, as the inbox keeps them. For a forge's copy, the time of the last event you saw: a copy that is built again gets new ids.
+**Marked as read** (`home read <address>` or `--all`, a click on the page, or opening the issue on the page; `home show` marks nothing, as scripts and agents use it):
+- It is kept in `seen.jsonl` in your user config folder, a line for each act of reading (as built, 2026-12-26), under a lock, so that two processes lose nothing. A mark is dropped 15 days after the reading, or after the last event read when that is later: the inbox looks 14 days back, so nothing read comes back. **Not in your clone, not in the board, not on a forge** (question 2).
+- **An unread event is never lost; one shown twice is better** (review, 2026-12-26). A mark has the ids of the events, as the inbox keeps them, and never a time up to which all is read: a sync can bring an older mention later. The page sends back the ids it showed, so what comes between its drawing and the click stays new. `home read <address>` marks what is there at that moment.
+- A forge's copy that is built again gets new ids. So its marks also have the address, and a hash of what each event is: kind, author, time, text. An event edited since then is new again.
+- On another board that mirrors the issue, only the events that the one read has too are read, by the same hash, and only when you have the same login or name there.
+- A mark names who read: the person of the board, or the login on a copy. A person and an agent on one account each have their own news.
 - A board's own inbox also reads this file, and home reads each clone's inbox. So an issue read in one place is read in the other, on this computer.
 
 ### 18. Search across all
@@ -191,6 +196,7 @@ One box at the top of the page, and `git board home search "<filter>"`.
 - **Measured** with today's code, 300 boards with 30,000 issues, one process, 4 cores: **0.38 to 0.47 s** for each filter tried, with up to 28,000 answers. The full-text part alone takes 0.14 s. Building all the views took 2.6 s, and their text index 4.7 s more, so the refresh builds both before you search.
 - Target: 0.5 s for that size, and answers appear as they come. Searching never asks the network.
 - Newest first, 50 at a time, each with its address, title and state. The end says what is missing: "Not searched: lab-a/old (broken). The comments of 1,240 issues are not read yet."
+- **Measured** as built, 200 boards with 20,000 issues, a running home, 4 cores: 0.11 to 0.21 s. A `home search` in the terminal opens every board first: 1.4 s, and 9 s the first time, which builds the text indexes (on a busy machine).
 - A repository without a board has labels and no fields, so `status:ready` finds nothing there. The help says so.
 
 ### 19. Every surface
@@ -201,7 +207,7 @@ One box at the top of the page, and `git board home search "<filter>"`.
 | Refresh | `POST /api/home/refresh` | `home refresh` |
 | Get the code | `POST /api/home/get` | `home get` |
 | Read an issue | `GET /api/home/issue` | `home show` |
-| News, and mark as read | `GET /api/home/news`, `POST /api/home/read` | `home news`, `home read` |
+| News, and mark as read | `GET /api/home` (its `news`), `POST /api/home/read` | `home news`, `home read` |
 | Search | `GET /api/home/search` | `home search` |
 
 Each prints `--json`. Exit 0 when a forge does not answer and the disk does: a line on stderr says how old the answer is. A repository is always named by its address, never by a path. A folder that is called `add` is written `./add`.
