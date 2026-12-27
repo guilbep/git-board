@@ -14,9 +14,17 @@ test('a lane counts its issues, shows 40 cards, and the rest on demand', async (
   const label = fresh('e2elane');
   for (let i = 0; i < 45; i++) await issue(request, `E2E lane ${i}`, ['status=ready'], [label]);
   await issue(request, 'E2E lane backlog', ['status=backlog'], [label]);
+  // the switch to a board groups it by status, also when it is clicked
+  // before the page has its fields and its issues
+  let clicked = () => {};
+  const click = new Promise<void>((done) => (clicked = done));
+  await page.route('**/api/**', async (r) => {
+    await click;
+    await r.fallback();
+  });
   await page.goto(`/#/?filter=${encodeURIComponent(`label:${label}`)}`);
-  // the switch to a board groups it by status
   await page.getByRole('group', { name: 'Layout' }).getByRole('button', { name: 'Board' }).click();
+  clicked();
   // a lane by its name: the cards go by id, so which 40 come first, and
   // whether "E2E lane 0" is among them, changes from run to run
   const ready = page.getByRole('region', { name: /^ready, / });

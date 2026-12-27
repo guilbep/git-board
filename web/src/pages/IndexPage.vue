@@ -78,7 +78,7 @@
         </div>
         <div class="toolbar-field">
           <label class="epfl-label" for="group">Group by</label>
-          <select id="group" v-model="groupField" class="epfl-select" @change="regroup">
+          <select id="group" v-model="groupField" class="epfl-select" @change="regroupBy">
             <option value="">No grouping</option>
             <option v-for="name in groupChoices" :key="name" :value="name">{{ displayName(name) }}</option>
           </select>
@@ -490,13 +490,25 @@ const sortChoices = computed(() =>
 // a board by nothing is one column: the switch groups it by status, when
 // there's one, and takes that back on the way out
 let switchGrouped = false;
+// the switch was clicked: the fields, or the view, may come after it
+let wantsLanes = false;
+function groupLanes(): boolean {
+  if (!wantsLanes || layout.value !== 'board' || groupField.value || !groupChoices.value.includes('status')) return false;
+  groupField.value = 'status';
+  switchGrouped = true;
+  regroup();
+  return true;
+}
+function regroupBy() {
+  wantsLanes = false; // the person's own choice, no grouping too
+  regroup();
+}
 async function setLayout(l: string) {
+  wantsLanes = l === 'board';
   await setQuery({ layout: l === viewLayout.value ? undefined : l });
-  if (l === 'board' && !groupField.value && groupChoices.value.includes('status')) {
-    groupField.value = 'status';
-    switchGrouped = true;
-    regroup();
-  } else if (l !== 'board' && switchGrouped && groupField.value === 'status') {
+  if (l === 'board') {
+    groupLanes();
+  } else if (switchGrouped && groupField.value === 'status') {
     groupField.value = view.value?.group ?? '';
     switchGrouped = false;
     regroup();
@@ -512,6 +524,7 @@ const groupChoices = computed(() => {
   const g = view.value?.group;
   return g && !names.value.includes(g) ? [...names.value, g] : names.value;
 });
+watch(groupChoices, groupLanes);
 
 // The view as the page shows it now, and whether that differs from the
 // saved one: the bar offers to save it into .git-board.toml.
@@ -554,10 +567,11 @@ function resetView() {
   lanes.value = view.value?.lanes;
   limits.value = view.value?.limits;
   showAllLanes.value = false;
-  void load();
+  if (!groupLanes()) void load();
 }
 
 async function resetAll() {
+  wantsLanes = false;
   await router.replace({ query: requestedView.value ? { view: requestedView.value } : {} });
   resetView();
 }
@@ -577,7 +591,10 @@ watch(sort, () => {
   void load();
 });
 
-watch(activeView, resetView);
+watch(activeView, (_, before) => {
+  if (before) wantsLanes = false; // another view, not the first one to arrive
+  resetView();
+});
 
 // the filter runs on the server (git-bug's full-text index for words):
 // asked once typing pauses, unless a tick or the view asked already
