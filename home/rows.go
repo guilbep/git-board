@@ -53,7 +53,8 @@ type Home struct {
 	o        Options
 	finder   finder
 	patience time.Duration
-	opened   func() // told each board opened, for the tests
+	listing  time.Duration // what a forge gets for its login and its list of repositories
+	opened   func()        // told each board opened, for the tests
 
 	mu     sync.Mutex
 	kept   map[string]keptRows // by common git directory
@@ -213,7 +214,7 @@ func New(o Options) (*Home, error) {
 	if abs, err := filepath.Abs(o.Folder); err == nil { // whatever happens to the folder that it was started in
 		o.Folder = abs
 	}
-	return &Home{Before: app.SealGit(), o: o, patience: patience, kept: map[string]keptRows{}, reads: map[string]reading{}, slots: make(chan struct{}, atOnce),
+	return &Home{Before: app.SealGit(), o: o, patience: patience, listing: time.Minute, kept: map[string]keptRows{}, reads: map[string]reading{}, slots: make(chan struct{}, atOnce),
 		finder: finder{readDir: os.ReadDir, levels: maxLevels, folders: maxFolders}}, nil
 }
 

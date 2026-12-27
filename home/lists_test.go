@@ -31,7 +31,12 @@ func TestForgeLists(t *testing.T) {
 	items := []map[string]any{item(1, "PullRequest", "lab/a", 0), item(2, "Issue", "lab/a", time.Minute), item(3, "Issue", "lab/a", 2*time.Minute), item(4, "Issue", "lab/a", 3*time.Minute),
 		item(5, "PullRequest", "elsewhere/a", 0), item(6, "PullRequest", "labs/a", 0), item(7, "PullRequest", "lab/../up", 0)}
 	code, asked, since, poll := 200, 0, "", "3600"
+	silent := "" // the requests that get no answer
 	f.answer(func(w http.ResponseWriter, r *http.Request) bool {
+		if silent != "" && strings.HasPrefix(r.URL.Path, silent) && r.URL.Path != "/api/v3/notifications" {
+			<-r.Context().Done()
+			return true
+		}
 		if r.URL.Path != "/api/v3/notifications" {
 			return false
 		}
@@ -82,6 +87,9 @@ func TestForgeLists(t *testing.T) {
 		}
 	}
 	refresh()
+	if l := h.hostList(f.host); l.Others != 2 || len(l.Items) != 4 {
+		t.Errorf("kept of repositories elsewhere: %+v", l)
+	}
 	const one, three, four, others = "Item[31m 1 asks for your review http://HOST/lab/a/pull/1 false; ", "Item[31m 3 asks for your review http://HOST/lab/a/issues/3 true; ",
 		"Item[31m 4 asks for your review http://HOST/lab/a/issues/4 false; ", "2 others at http://HOST/notifications, "
 	r, got := rows()
@@ -105,7 +113,7 @@ func TestForgeLists(t *testing.T) {
 	if err := h.MarkRead(ctx, []ReadItem{{Repository: f.host + "/lab/a", ID: at(1), Events: r.OnForges[0].Events}, {ID: at(3), Events: []string{"another"}}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := app.AddSeen(ctx, h.listMarks(nil, map[string]int64{at(4): t0.Add(-3 * time.Minute).Unix(), at(3): t0.Add(-3 * time.Minute).Unix()})); err != nil {
+	if err := app.AddSeen(ctx, h.listMarks(nil, map[string]int64{at(4): t0.Add(-3*time.Minute - 50*time.Second).Unix(), at(3): t0.Add(-3*time.Minute - 10*time.Second).Unix()})); err != nil {
 		t.Fatal(err)
 	}
 	_, got = rows()
@@ -129,6 +137,18 @@ func TestForgeLists(t *testing.T) {
 			t.Errorf("%d: %s", code, got)
 		}
 	}
+	code, poll = 200, "0"
+	due(true)
+	refresh()
+	was := asked
+	h.listing = 100 * time.Millisecond
+	for _, silent = range []string{"/", "/api/v3/orgs/"} { // from the login on, or for the repositories
+		due(true)
+		if got, err := h.Refresh(ctx, "", nil); err != nil || !strings.Contains(got[0].Problem, "no answer in 100ms") || asked != was {
+			t.Errorf("silent for %s: %+v, %v, asked %d times more", silent, got, err, asked-was)
+		}
+	}
+	silent = ""
 	f.noLogin(root, h.o.Cache)
 	if _, err := h.Remove(ctx, org.Place, true, nil); err != nil {
 		t.Fatal(err)

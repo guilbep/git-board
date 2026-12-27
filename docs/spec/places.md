@@ -139,7 +139,7 @@ You can delete it when no home runs.
 |---|---|---|
 | a folder for each repository, named by 64 letters and digits | what home computed of its board, the texts of its issues too. For a clone of yours in an organization, also `copy.git`, the forge's board joined with yours, and `for`, which repository on the forge the clone is of | it is read again. It goes by itself when home has not seen the repository for 30 days |
 | `organizations/` | what each forge said last, and which folders home made | the next refresh asks again. **The folders that home made then count as yours:** home writes in them no more, and `home rm` leaves them |
-| `lists/` | your unread notifications or to-dos of each host | the next refresh asks again |
+| `lists/` | your unread notifications or to-dos of each host, for the organizations that you added | the next refresh asks again |
 | `servers/` | where a running home answers, and its secret | a running home is not found: a second one starts beside it |
 
 **3. The folders that it made**, `<folder>/<host>/<path>`, while they are all

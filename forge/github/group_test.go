@@ -128,6 +128,7 @@ func TestOwnerNotices(t *testing.T) {
 		{"a redirect", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, away.URL, http.StatusFound) }, "", 1, forge.ErrMoved},
 		{"broken: not asked again", fails(502, ``), "", 1, errAny},
 		{"half an answer", fails(200, `[{"id":`), "", 1, errAny},
+		{"no list", fails(200, `null`), "", 1, errAny},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()

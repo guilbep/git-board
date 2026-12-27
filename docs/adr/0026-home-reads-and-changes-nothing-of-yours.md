@@ -82,7 +82,9 @@ is not used, so no repository disappears because of it.
 ### 7. Unread is never lost
 
 A read mark names the events that were shown, not a time. When home is not sure
-that something was read, it shows it again.
+that something was read, it shows it again. One exception: an item of a forge's
+own list on an issue that you read, dated less than a minute after the last
+event that was shown, counts as read.
 
 ## Consequences
 

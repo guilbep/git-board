@@ -33,6 +33,9 @@ const (
 	// a forge keeps an item longer than an inbox looks back, so what was
 	// read of it counts as long
 	listedFor = 180 * 24 * time.Hour
+	// a forge dates an item some seconds after the comment that it is of: what
+	// came in the minute after the last that was read is taken as read too
+	sameMoment = 60
 )
 
 // hostList is what a host's list had last.
@@ -40,6 +43,8 @@ type hostList struct {
 	Kind    string
 	Login   string
 	Items   []forge.Notice
+	For     []string  `json:",omitempty"` // the organizations whose items are kept
+	Others  int       `json:",omitempty"` // of other repositories: only how many
 	Cut     bool      `json:",omitempty"`
 	Since   string    `json:",omitempty"` // forge.Notices.Since
 	Read    time.Time // when it was last answered
@@ -64,7 +69,7 @@ func (h *Home) hostList(host string) hostList {
 
 // askList reads the list of an organization's host, when its time has come.
 // after is how the refresh before it ended: a forge that asks to wait is
-// asked no more. A failure is said beside the list, and what it had stays.
+// or was silent is asked no more. A failure is said beside the list, and what it had stays.
 func (h *Home) askList(ctx context.Context, org *app.Organization, kind string, after error) {
 	host, now := org.Place.Host, time.Now()
 	l := h.hostList(host)
@@ -72,15 +77,27 @@ func (h *Home) askList(ctx context.Context, org *app.Organization, kind string, 
 		l = hostList{Login: org.Login, Kind: kind}
 	}
 	var w *app.ForgeWait
-	if errors.As(after, &w) || ctx.Err() != nil || now.Before(l.Next) && l.Next.Before(now.Add(25*time.Hour)) {
+	if errors.As(after, &w) || errors.Is(after, app.ErrSilent) || ctx.Err() != nil || now.Before(l.Next) && l.Next.Before(now.Add(25*time.Hour)) {
 		return
 	}
+	s, err := readSettings()
+	if err != nil {
+		return
+	}
+	var of []string // of every folder: they share the list
+	for _, o := range s.Organizations {
+		if strings.EqualFold(o.at().Host, host) {
+			of = append(of, strings.ToLower(o.at().Path)+"/")
+		}
+	}
+	slices.Sort(of)
+	of = slices.Compact(of)
 	ctx, end := app.Hurried(ctx)
 	defer end()
 	ctx, stop := context.WithTimeout(ctx, listPatience)
 	defer stop()
 	since := l.Since
-	if now.Sub(l.Whole) > wholeEach {
+	if now.Sub(l.Whole) > wholeEach || !slices.Equal(of, l.For) {
 		since = ""
 	}
 	got, err := org.Notices(ctx, since)
@@ -99,7 +116,16 @@ func (h *Home) askList(ctx context.Context, org *app.Organization, kind string, 
 	default:
 		l.Problem, l.Read, l.Next = "", now, now.Add(got.Wait)
 		if !got.Same {
-			l.Items, l.Cut, l.Since, l.Whole = got.Items, got.Cut, got.Since, now
+			l.Items, l.Others, l.Cut, l.Since, l.Whole, l.For = nil, 0, got.Cut, got.Since, now, of
+			for _, n := range got.Items {
+				if _, ok := issues.NewPlace(host, n.Path); !ok {
+					continue
+				} else if !slices.ContainsFunc(of, func(p string) bool { return strings.HasPrefix(strings.ToLower(n.Path), p) }) {
+					l.Others++
+					continue
+				}
+				l.Items = append(l.Items, n)
+			}
 		}
 	}
 	if data, err := json.Marshal(l); err == nil {
@@ -175,7 +201,7 @@ func (h *Home) withLists(out *Rows) {
 		if l.Kind == "gitlab" {
 			url = strings.TrimSuffix(app.CloneURL(host, "dashboard/todos"), ".git")
 		}
-		state := ForgeList{Host: host, URL: url, Read: l.Read, Problem: l.Problem, Cut: l.Cut}
+		state := ForgeList{Host: host, URL: url, Read: l.Read, Problem: l.Problem, Others: l.Others, Cut: l.Cut}
 		marks := seen.Of("@" + strings.ToLower(l.Login)).Events
 		by := map[string]*News{} // a merge request can have several to-dos
 		var order []*News
@@ -233,7 +259,7 @@ func (h *Home) withLists(out *Rows) {
 // listMarks are the marks of what was read of the lists: the items that a
 // page shows, by their ids, and the issues read in a board of this computer.
 // until is the time of the last event read of an address: an item that is
-// later says something that the board did not have, and stays new.
+// more than a minute later says something that the board did not have, and stays new.
 func (h *Home) listMarks(items []ReadItem, until map[string]int64) (marks []app.SeenMark) {
 	_, all, _ := h.organizations()
 	done := map[string]bool{}
@@ -251,7 +277,7 @@ func (h *Home) listMarks(items []ReadItem, until map[string]int64) (marks []app.
 			address, _ := listAddress(host, l.Kind, n)
 			id := noticeID(host, n)
 			at, read := until[strings.ToLower(address)]
-			read = read && !n.Pull && n.Updated.Unix() <= at
+			read = read && !n.Pull && n.Updated.Unix() <= at+sameMoment
 			for _, x := range items {
 				read = read || strings.EqualFold(x.ID, address) && (x.Events == nil || slices.Contains(x.Events, id))
 			}

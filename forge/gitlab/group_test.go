@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/guilbep/git-board/forge"
 )
@@ -110,8 +111,10 @@ func TestGroupNotices(t *testing.T) {
 				fmt.Fprint(w, `[{"id":9,"action_name":"review_requested","target_type":"MergeRequest","target":{"iid":4,"title":"A"},"author":{"username":"bob"},"project":{"path_with_namespace":"lab/sub/a"},"created_at":"2026-01-02T03:04:05Z"}]`)
 				return
 			}
-			fmt.Fprint(w, `[{"id":9,"target_type":"MergeRequest","target":{"iid":4}},{"id":8,"target_type":"DesignManagement::Design","target":{"iid":1}},{"id":7,"action_name":"new","target_type":"Issue","target":{"iid":5}}]`)
-		}, "lab/sub/a true 4 asks for your review bob 2026,  false 5 something new  1,|false", nil},
+			fmt.Fprint(w, `[{"id":9,"target_type":"MergeRequest","target":{"iid":4}},{"id":8,"target_type":"DesignManagement::Design","target":{"iid":1}},{"id":7,"action_name":"new","target_type":"Issue","target":{"iid":5}},{"id":6,"target_type":"WorkItem","target":{"iid":6}}]`)
+		}, "lab/sub/a true 4 asks for your review bob 2026,  false 5 something new  1,  false 6 something new  1,|false", nil},
+		"no list": {func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, `null`) }, "|false", errAny},
+		"no body": {func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204) }, "|false", errAny},
 		"always one more page": {func(w http.ResponseWriter, r *http.Request) {
 			n, _ := strconv.Atoi(r.URL.Query().Get("page"))
 			w.Header().Set("X-Next-Page", strconv.Itoa(n+1))
@@ -140,7 +143,7 @@ func TestGroupNotices(t *testing.T) {
 			for _, n := range got.Items {
 				said += fmt.Sprintf("%s %v %d %s %s %d,", n.Path, n.Pull, n.Number, n.What, n.Who, n.Updated.Year()) + " "
 			}
-			if said = strings.TrimSpace(said) + fmt.Sprintf("|%v", got.Cut); said != c.want || !errors.Is(err, c.err) {
+			if said = strings.TrimSpace(said) + fmt.Sprintf("|%v", got.Cut); said != c.want || c.err != errAny && !errors.Is(err, c.err) || (err == nil) != (c.err == nil) || err == nil && got.Wait != time.Minute {
 				t.Errorf("%s, %v; want %s, %v", said, err, c.want, c.err)
 			}
 		})

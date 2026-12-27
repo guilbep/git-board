@@ -39,10 +39,11 @@ type todo struct {
 }
 
 // Notices are the login's pending to-dos on issues and merge requests.
-// GitLab says neither that nothing changed nor how often to ask: since is
+// GitLab says neither that nothing changed nor how often to ask (a minute, as
+// GitHub's: the groups of one host share the list): since is
 // not used. Nothing is marked as done there.
 func (g *Group) Notices(ctx context.Context, _ string) (forge.Notices, error) {
-	var out forge.Notices
+	out := forge.Notices{Wait: time.Minute}
 	seen := map[int64]bool{} // a page read after a change can repeat the last one's
 	for page := 1; ; page++ {
 		var got []todo
@@ -53,9 +54,12 @@ func (g *Group) Notices(ctx context.Context, _ string) (forge.Notices, error) {
 			}
 			return forge.Notices{}, err
 		}
+		if got == nil { // null, or no body
+			return forge.Notices{}, errors.New("gitlab: GET /todos: the answer is no list")
+		}
 		for _, t := range got {
 			pull := t.Type == "MergeRequest"
-			if seen[t.ID] || t.Target.IID <= 0 || !pull && t.Type != "Issue" {
+			if seen[t.ID] || t.Target.IID <= 0 || !pull && t.Type != "Issue" && t.Type != "WorkItem" { // an issue is a work item too
 				continue
 			}
 			seen[t.ID] = true

@@ -116,12 +116,12 @@ func (o *Owner) notifications(ctx context.Context, page int, since string) (http
 		}
 		return nil, nil, err
 	}
-	got := []notification{}
+	var got []notification
 	if err := json.Unmarshal(data, &got); err != nil {
 		return nil, nil, fmt.Errorf("github: GET %s: %w", u, err)
 	}
-	if got == nil {
-		got = []notification{}
+	if got == nil { // null
+		return nil, nil, fmt.Errorf("github: GET %s: the answer is no list", u)
 	}
 	return resp.Header, got, nil
 }
