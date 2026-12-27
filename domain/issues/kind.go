@@ -272,6 +272,21 @@ func apply(is *State, e kernel.Entry) error {
 	return nil
 }
 
+// Again are the ids of the copies of a comment pulled more than once, by
+// clones apart: each with the id the comment goes by, its first one.
+func (is *State) Again() map[kernel.OpID]kernel.OpID {
+	var out map[kernel.OpID]kernel.OpID
+	for id, i := range is.comments {
+		if first := is.all[i].ID; id != first {
+			if out == nil {
+				out = map[kernel.OpID]kernel.OpID{}
+			}
+			out[id] = first
+		}
+	}
+	return out
+}
+
 // settleComments makes Comments and Removed what the comments so far
 // are: the live ones, and the hidden ones without their text.
 func (is *State) settleComments() {

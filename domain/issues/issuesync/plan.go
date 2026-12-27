@@ -1,9 +1,13 @@
 package issuesync
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -86,8 +90,9 @@ func changedAt(fi forge.Issue, field string) int64 {
 // wrapLike gives a text the header and marker last seen had, the marker
 // carrying keys, if sync posted it, or the fork's start, if the fork did:
 // the fork's copies end without spaces or blank lines, so a text in its
-// form does too.
-func wrapLike(seen, body, keys string, posted bool) string {
+// form does too. at is when the text was made: another text than seen has
+// takes a stamp of its own, on a copy that has its key.
+func wrapLike(seen, body, keys string, at int64, posted bool) string {
 	w := bsync.Unwrap(seen)
 	switch {
 	case w.Forked():
@@ -95,7 +100,11 @@ func wrapLike(seen, body, keys string, posted bool) string {
 	case !posted || w.Marker == "":
 		return body
 	default:
-		w.Mark(keys)
+		of, st := markerKey(w.Keys, "of"), markerKey(w.Keys, "at")
+		if of != "" && body != w.Body {
+			st = stampOf(w.ID, body, at)
+		}
+		w.Mark(joined(keys, of, st)) // a copy posted without them stays so
 	}
 	w.Body = body
 	return w.String()
@@ -172,6 +181,13 @@ func (r *run) plan(p *project, is *Issue, fi forge.Issue, who map[string]string,
 	// writes nothing.
 	text := func(bucket *[]func(*pushing) error, t textField) {
 		gv, fv, sv := t.g, t.f, seen[t.name]
+		if sv != fv && withoutCopyKeys(sv) == withoutCopyKeys(fv) { // an older git-board took the keys out: no edit
+			sv, t.g = fv, wrapLike(fv, bsync.Unwrap(t.g).Body, bsync.Unwrap(withoutCopyKeys(t.g)).Keys, t.ch.Time, t.posted)
+			gv = t.g
+		}
+		if gv != fv && withoutCopyKeys(gv) == withoutCopyKeys(fv) { // the text is there, whenever it was made
+			gv, t.g = fv, fv
+		}
 		if bsync.Unwrap(sv).Forked() {
 			gv, fv, sv = forkText(gv), forkText(fv), forkText(sv)
 		}
@@ -247,7 +263,7 @@ func (r *run) plan(p *project, is *Issue, fi forge.Issue, who map[string]string,
 		write:  func(fw forge.Forge, v string) error { return fw.SetTitle(r.ctx, fi.Ref(), v) },
 		says:   writeOf(p, is, WriteChange, "title", fi.Title, is.Title)})
 	titled := len(pl.text)
-	text(&pl.text, textField{name: "body", cur: is.Body, g: wrapLike(seen["body"], r.form(p, is.Body, origin(ch["body"]), false), "", posted), f: fi.Body,
+	text(&pl.text, textField{name: "body", cur: is.Body, g: wrapLike(seen["body"], r.form(p, is.Body, origin(ch["body"]), false), "", 0, posted), f: fi.Body,
 		posted: posted, ch: ch["body"], ft: changedAt(fi, "body"),
 		pullOp: func(v string) kernel.Op { return from(EditText(a, is.BodyOp, v), key, ev, changedAt(fi, "body")) },
 		write:  func(fw forge.Forge, v string) error { return fw.SetBody(r.ctx, fi.Ref(), v) },
@@ -304,7 +320,16 @@ func (r *run) plan(p *project, is *Issue, fi forge.Issue, who map[string]string,
 			continue
 		}
 		if cid, ok := p.st.postedBy[fc.ID]; ok {
-			if c, sent = comment(cid), true; c == nil {
+			if c, sent = comment(is.commentID(cid)), true; c == nil {
+				continue
+			}
+			if p.st.postedAs(is, c.ID) != fc.ID {
+				// two clones each posted their copy: one is kept in step, and
+				// the other stays as it is, for a person to delete
+				matched[c.ID] = true
+				if who != nil && pull {
+					r.warn(fmt.Sprintf("%s has a comment twice on issue #%s, written by two clones that had not exchanged the board: %s. The sync leaves the second as it is", key, fi.Number, firstWords(c.Body)))
+				}
 				continue
 			}
 		} else if i := slices.IndexFunc(is.Comments, func(c Comment) bool {
@@ -313,17 +338,27 @@ func (r *run) plan(p *project, is *Issue, fi forge.Issue, who map[string]string,
 			c = &is.Comments[i]
 		} else if w := bsync.Unwrap(fc.Body); who != nil && w.Kind == "comment" && r.isSync(p, fc.Author) {
 			// posted, then stopped before its record
-			switch c = comment(w.ID); {
+			c = comment(is.commentID(w.ID))
+			_, stamped := stampTime(w)
+			same := c != nil && fc.Edited == 0 && !stamped // what is there is what was sent, or was here
+			if c == nil {
+				c = r.twin(p, is, w, matched)
+			}
+			same = same || c != nil && r.form(p, c.Body, origin(ch["comment:"+c.ID]), false) == w.Body
+			switch {
 			case c == nil && (r.opt.ForgeOnly || fc.Time < r.opt.AdoptBefore):
 				// its id never arrives: a forge-only copy has nowhere to
 				// fetch it from, nor a board that started over after it
 				// was posted, so the text is pulled as new (ADR 0002)
-			case c == nil || matched[c.ID] || p.st.posted[[2]string{is.ID, c.ID}] != "":
+			case c == nil || matched[c.ID] || p.st.postedAs(is, c.ID) != "":
 				continue
 			default:
 				sent = true
-				pl.sops = append(pl.sops, postedOp(is.Author, now, is.ID, c.ID, fc.ID), seenOp(is.Author, now, is.ID, field, fc.Body))
-				seen = withSeen(seen, field, fc.Body)
+				pl.sops = append(pl.sops, postedOp(is.Author, now, is.ID, c.ID, fc.ID))
+				if same {
+					pl.sops = append(pl.sops, seenOp(is.Author, now, is.ID, field, fc.Body))
+					seen = withSeen(seen, field, fc.Body)
+				}
 			}
 		} else if w.Kind == "version" && r.isSync(p, fc.Author) {
 			// a published version's note: sync's own, never a comment
@@ -350,18 +385,43 @@ func (r *run) plan(p *project, is *Issue, fi forge.Issue, who map[string]string,
 				pl.came++
 				pl.ops = append(pl.ops, from(NewComment(who[fc.Author.ID], plain(fc.Body)), key, field, fc.Time))
 				pl.sops = append(pl.sops, seenOp(is.Author, now, is.ID, field, fc.Body))
+				pl.sops = append(pl.sops, editedSeen(is.Author, now, is.ID, fc)...)
 			}
 			continue
 		}
 		matched[c.ID] = true
 		cch := ch["comment:"+c.ID]
-		ft := fc.Time
+		cch.Time = r.madeAt(is, *c)
+		like := seen[field]
+		ft, written := fc.Time, sent && fc.Edited == 0 // written: sync wrote the text there
 		if fc.Edited != 0 {
 			ft = fc.Edited
 		}
+		// the time of a text that sync wrote is the text's own, not the one it
+		// was sent at: sent late, it would win over a later one. A copy without
+		// the key, seen here for the first time, was written by an older
+		// git-board, which says no time: it counts as old. Once seen, another
+		// text there can be a person's, and has the forge's time
+		if w := bsync.Unwrap(fc.Body); sent && w.Marker != "" {
+			if at, ok := stampTime(w); ok {
+				ft, written = min(ft, at), true
+			} else if like == "" && markerKey(w.Keys, "of") == "" && copyOf(*c) != "" {
+				ft, written = fc.Time, true
+			}
+		}
+		if sent && like == "" {
+			// the other clone's copy, whose text isn't the one here: what the
+			// two agreed on is in its records. A later text here goes out, and
+			// an edit made there comes in; a text that sync wrote there comes
+			// with those records, or from the forge it is of
+			like = fc.Body
+			if written && cch.Time <= ft {
+				continue
+			}
+		}
 		cid, fcID, ca := c.ID, fc.ID, who[fc.Author.ID]
 		meta := c.Meta
-		text(&pl.comments, textField{name: field, cur: c.Body, g: wrapLike(seen[field], r.form(p, c.Body, origin(cch), false), r.carry(meta), sent), f: fc.Body,
+		text(&pl.comments, textField{name: field, cur: c.Body, g: wrapLike(like, r.form(p, c.Body, origin(cch), false), r.carry(meta), cch.Time, sent), f: fc.Body,
 			posted: sent, ch: cch, ft: ft, guard: []*kernel.Origin{c.Origin},
 			pullOp: func(v string) kernel.Op { return from(EditText(ca, cid, v), key, field, ft) },
 			restore: func(f string) []kernel.Op {
@@ -380,7 +440,7 @@ func (r *run) plan(p *project, is *Issue, fi forge.Issue, who map[string]string,
 	if push {
 		waits := map[string]bool{} // the comments held
 		for _, c := range is.Comments {
-			if matched[c.ID] || p.st.posted[[2]string{is.ID, c.ID}] != "" || (c.Origin != nil && c.Origin.Forge == key) ||
+			if matched[c.ID] || p.st.postedAs(is, c.ID) != "" || (c.Origin != nil && c.Origin.Forge == key) ||
 				(r.opt.Local != nil && r.opt.Local(c.Meta)) {
 				continue
 			}
@@ -388,16 +448,7 @@ func (r *run) plan(p *project, is *Issue, fi forge.Issue, who map[string]string,
 			if r.blocked(p, is.ID, c.Origin, cch.Origin) {
 				continue
 			}
-			_, direct := r.writer(p, c.Author)
-			w := bsync.Wrapped{Body: r.form(p, c.Body, origin(cch), false), Kind: "comment", ID: c.ID}
-			if r.opt.Quote != nil {
-				w.Quote = r.opt.Quote(is.ID, c)
-			}
-			w.Mark(r.carry(c.Meta))
-			if !direct {
-				w.Header = r.header(c.Author, c.Time, c.Origin, is.ID)
-			}
-			body, field, cid := w.String(), "comment:"+c.ID, c.ID
+			body, field, cid := r.asPosted(p, is, c).String(), "comment:"+c.ID, c.ID
 			if refused(field, body) {
 				continue
 			}
@@ -410,14 +461,164 @@ func (r *run) plan(p *project, is *Issue, fi forge.Issue, who map[string]string,
 				continue
 			}
 			pl.comments = append(pl.comments, func(x *pushing) error {
+				if there, err := r.postedMeanwhile(x.p, is, cid); err != nil || there {
+					return err
+				}
 				return r.send(x, c.Author, field, []string{body}, []Write{says}, func(fw forge.Forge) ([]kernel.Op, error) {
-					fc, err := r.post(fw, fi.Ref(), x.p.st.posted[[2]string{is.ID, r.replyTo(c.Meta)}], body)
+					fc, err := r.post(fw, fi.Ref(), x.p.st.postedAs(is, is.commentID(r.replyTo(c.Meta))), body)
 					return []kernel.Op{postedOp(is.Author, time.Now().Unix(), is.ID, cid, fc.ID), rec("comment:"+fc.ID, body)}, err
 				})
 			})
 		}
 	}
 	return pl, nil
+}
+
+// postedMeanwhile says that another clone's records, that came in since the
+// run started, have the comment on p: under its id, or under that of the
+// other clone's copy, which came in with them.
+func (r *run) postedMeanwhile(p *project, is *Issue, comment string) (bool, error) {
+	if err := p.st.refresh(r.ctx, r.s, p.key); err != nil || !p.st.moved {
+		return false, err
+	}
+	now, err := LoadIssue(r.s, is.ID)
+	if err != nil {
+		return false, err
+	}
+	return p.st.postedAs(now, now.commentID(comment)) != "", nil
+}
+
+// asPosted is a comment as sync posts it on p.
+func (r *run) asPosted(p *project, is *Issue, c Comment) bsync.Wrapped {
+	w := bsync.Wrapped{Body: r.form(p, c.Body, origin(is.Changes["comment:"+c.ID]), false), Kind: "comment", ID: c.ID}
+	if r.opt.Quote != nil {
+		w.Quote = r.opt.Quote(is.ID, c)
+	}
+	keys := r.carry(c.Meta)
+	if of := copyOf(c); of != "" {
+		keys = joined(keys, of, stampOf(w.ID, w.Body, r.madeAt(is, c)))
+	}
+	w.Mark(keys)
+	if _, direct := r.writer(p, c.Author); !direct {
+		w.Header = r.header(c.Author, c.Time, c.Origin, is.ID)
+	}
+	return w
+}
+
+// twin is the comment of is, pulled from another forge, that a clone posted
+// on p from its own copy, which isn't here yet: w's marker says of which
+// comment (copyOf). Never by its words, which another comment can have.
+func (r *run) twin(p *project, is *Issue, w bsync.Wrapped, matched map[string]bool) *Comment {
+	of := markerKey(w.Keys, "of")
+	for i := range is.Comments {
+		c := &is.Comments[i]
+		if of != "" && copyOf(*c) == of && c.Origin.Forge != p.key && !matched[c.ID] && p.st.postedAs(is, c.ID) == "" {
+			return c
+		}
+	}
+	return nil
+}
+
+// copyOf is the marker's key that says which forge comment a comment was
+// pulled from, "" for one written in git-board: the same in every clone, and
+// whatever its text becomes. It is a hash of the comment's id on its forge
+// and of the second it was made, and of nothing that names the forge, the
+// project or a person: everyone who reads the copy can read it. Two forges
+// can give one number to two comments, not in the same second of one issue.
+func copyOf(c Comment) string {
+	if c.Origin == nil || !strings.HasPrefix(c.Origin.Event, "comment:") {
+		return ""
+	}
+	h := sha256.Sum256([]byte(c.Origin.Event + " " + strconv.FormatInt(c.Time, 10)))
+	return "of=" + hex.EncodeToString(h[:8])
+}
+
+// stampOf is the marker's key that says when the text of a copy was made, and
+// which text: sync writes it with each text it sends. Unlike the forge's own
+// time of the edit, it is not later for a text that was sent late. A text
+// with another hash was changed by a person since. id is the comment's in the
+// marker: a stamp is no other comment's.
+func stampOf(id, text string, at int64) string {
+	return fmt.Sprintf("at=%d.%s", at, textHash(id, text, at))
+}
+
+// textHash is of a text as each forge gives it back: a forge can drop the
+// spaces at the end of a line, or of the text.
+func textHash(id, text string, at int64) string {
+	lines := strings.Split(strings.TrimSpace(text), "\n")
+	for i := range lines {
+		lines[i] = strings.TrimRight(lines[i], " \t\r")
+	}
+	h := sha256.Sum256(fmt.Appendf(nil, "%s %d %s", id, at, strings.Join(lines, "\n")))
+	return hex.EncodeToString(h[:4])
+}
+
+// stampTime is when the text of a copy was made, as its stamp says. false:
+// it has none, or a person changed the text since.
+func stampTime(w bsync.Wrapped) (int64, bool) {
+	v, sum, _ := strings.Cut(strings.TrimPrefix(markerKey(w.Keys, "at"), "at="), ".")
+	at, err := strconv.ParseInt(v, 10, 64)
+	return at, err == nil && sum == textHash(w.ID, w.Body, at)
+}
+
+// editedSeen records when a comment pulled as new was last edited on its
+// forge: its operation has the time it was made. A stamp, so that it is of
+// this text alone.
+func editedSeen(author string, now int64, issue string, fc forge.Comment) []kernel.Op {
+	if fc.Edited == 0 {
+		return nil
+	}
+	return []kernel.Op{seenOp(author, now, issue, "edited:"+fc.ID, stampOf(fc.ID, plain(fc.Body), fc.Edited))}
+}
+
+// madeAt is when a comment's text here was made.
+func (r *run) madeAt(is *Issue, c Comment) int64 {
+	at := is.Changes["comment:"+c.ID].Time
+	if c.Origin == nil || c.Edited != 0 {
+		return at
+	}
+	id := strings.TrimPrefix(c.Origin.Event, "comment:")
+	if t, ok := stampTime(bsync.Wrapped{ID: id, Body: c.Body, Keys: r.stateOf(c.Origin.Forge).seen[is.ID]["edited:"+id]}); ok {
+		return max(at, t)
+	}
+	return at
+}
+
+// markerKey is the key of that name among a marker's, with its value.
+func markerKey(keys, name string) string {
+	for _, k := range strings.Fields(keys) {
+		if strings.HasPrefix(k, name+"=") {
+			return k
+		}
+	}
+	return ""
+}
+
+// joined are a marker's keys.
+func joined(keys ...string) string {
+	return strings.Join(slices.DeleteFunc(keys, func(k string) bool { return k == "" }), " ")
+}
+
+// withoutCopyKeys is a text sync posted, without the keys of a copy in its
+// marker: as an older git-board writes it.
+func withoutCopyKeys(text string) string {
+	w := bsync.Unwrap(text)
+	if markerKey(w.Keys, "of") == "" {
+		return text
+	}
+	w.Mark(strings.Join(slices.DeleteFunc(strings.Fields(w.Keys), func(k string) bool {
+		return strings.HasPrefix(k, "of=") || strings.HasPrefix(k, "at=")
+	}), " "))
+	return w.String()
+}
+
+// firstWords is the start of a text, on one line, in quotes.
+func firstWords(text string) string {
+	words := strings.Join(strings.Fields(text), " ")
+	if r := []rune(words); len(r) > 60 {
+		words = string(r[:60]) + "…"
+	}
+	return fmt.Sprintf("%q", words)
 }
 
 // hold counts a write of is that Options.May held: it is not sent, and not
@@ -464,7 +665,7 @@ func (r *run) mirrored(p *project, is *Issue, fc forge.Comment, matched map[stri
 	var byText *Comment
 	for i := range is.Comments {
 		c := &is.Comments[i]
-		if matched[c.ID] || p.st.posted[[2]string{is.ID, c.ID}] != "" || c.Origin != nil && c.Origin.Forge == p.key ||
+		if matched[c.ID] || p.st.postedAs(is, c.ID) != "" || c.Origin != nil && c.Origin.Forge == p.key ||
 			r.opt.Local != nil && r.opt.Local(c.Meta) {
 			continue
 		}

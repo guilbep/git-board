@@ -402,6 +402,52 @@ the marker deleted, the comment is plain text from then on, and Restore
 says which keys that clears. A comment never edited on the forge comes
 back by its record, its metadata untouched.
 
+A copy of another forge's comment also carries two keys. `of` says of which
+comment it is a copy, so that a clone that pulled the same comment knows it.
+`at` says when its text was made, and which text that is ([Clones that sync
+apart](#clones-that-sync-apart)):
+
+```text
+<!-- git-board comment 9c41e5b1d97f2a63c18e0b4d5f6a7928e3b1c0d4:7 of=6cbc5284b28d6412 at=1771405200.5d0f3a91 -->
+```
+
+`of` is the first 16 hex digits of the SHA-256 of `comment:<id> <second>`: the
+comment's id on its forge, and the Unix second it was made.
+
+- Everyone who reads the copy can read it, so nothing in it names the forge, its
+  host, the project or a person, and no guess of such a name can be tested
+  with it.
+- Two forges can give the same id to two comments. They would pair only if both
+  were on this one issue and made in the same second.
+- It doesn't change when the text does.
+
+`at` is the Unix second when the text was made, where it was made, then the
+first 8 hex digits of the SHA-256 of `<marker's id> <second> <text>`.
+
+- The text is what sync sends, without its header, its quote and its marker, and
+  without the spaces at the end of a line or of the text, which a forge can
+  drop. The adapters already read `\r\n` as a new line.
+- Sync writes `at` again only with another text. While the hash is the text's,
+  sync wrote the text, and it counts as made at that second, whenever it was
+  sent. When it is not, a person changed the text, at the forge's time of the
+  edit. A forge that changes the text itself looks like that person: its text
+  is pulled once and goes to the other forges, as for any comment, and that is
+  the end of it.
+- A text set back by a person to the one that sync sent counts as the old one:
+  it wins over nothing that changed elsewhere meanwhile.
+- The hash tells nothing of the text beside it. After a person edits the copy,
+  it is still the former text's, until sync writes the next. So who can
+  read the copy can test a guess of what was there. A salt would not
+  help, as it would be in the marker too: the id and the second in the hash only
+  keep two equal texts from having one hash. To take a secret back, delete the
+  comment, and change the secret. A forge can show the former texts anyway.
+- The second is that of the last edit on the first forge. The header already
+  names the day.
+
+Neither key is metadata. A copy posted without them stays without them, so
+nothing already posted is written again, and taking them out on the forge is no
+edit.
+
 On a forge whose comments form threads (GitLab's discussions,
 `forge.Replier`), a reply is posted in its root's thread: `Options.ReplyTo`
 names the root, and the root's forge comment is its record's. With the
@@ -647,8 +693,11 @@ forge, and never makes a thing twice.
   as the create sent them, header and marker included, so that a forge
   edit made since is the forge's change. The issue may have changed here
   since the create, so each of the two is the forge's when an earlier
-  state of the issue sends it, else what the issue sends now: an edit made
-  here since is git-board's change. The push then sends the rest.
+  state of the issue sends it: an edit made here since is git-board's change.
+  Else, or when the forge says that the field changed there after the create,
+  what was sent can't be told, and the last seen value is empty: both sides
+  changed, and the later wins
+  ([The four cases](#the-four-cases)). The push then sends the rest.
 - **A comment posted but not recorded.** The next pull finds the forge
   comment's marker, and records it with a `posted` and a `seen`. It isn't
   posted again.
@@ -832,6 +881,61 @@ did.
   log: after that, a value that comes back here is a new change, and is sent.
   The times are the clones' own: until that `run`, a change made again on a
   clone whose clock is slow can be taken for the older one.
+- **A comment of one forge is written once on another.** Two clones that pull
+  it each have a copy, with an id of its own. The clone that syncs with the
+  second forge later finds there a comment from sync's accounts whose marker
+  names an id not here. The marker's key `of` ([Markers](#markers)) says of
+  which comment it is the copy. When that comment is here too, sync records the
+  copy, and posts nothing. When the two texts differ, the later wins, as for any
+  field: the other clone's records may never come. Only a later text that sync
+  wrote there waits for them, or for the forge it is of. Once the clones
+  exchange the board the two copies are one comment, and a record under either
+  id is its own. No request is made for this: the comments are read with the
+  issue.
+- **A text sent late is no later text.** A clone that can't reach the first
+  forge, or reads it just before an edit, sends an older text to the second. The
+  forge's time of that edit is later than the last person's. So a copy counts as
+  made when its key `at` says, while its text is the one sync sent. A
+  copy whose marker lost the keys was written by an older git-board, which says
+  no time: it counts as old as the comment when this clone first sees it, and
+  then as any text there. So with an older git-board on the board, a text that it
+  sends late can still win. A comment pulled as new keeps the time
+  it was made, and a `seen` for the field `edited:<forge comment id>` says when
+  its text was, if later. This is for copies of another forge's comment. A
+  title, the text of an issue and a comment written in git-board have no such
+  time, and there a text sent late can win. The same goes for an edit made in
+  git-board of a person's comment and sent late to its own forge, and for a copy
+  whose words the forge itself changed.
+- **The key `of` is trusted from sync's accounts.** Someone whose token this
+  clone holds can post a comment with a key copied from another's, and sync then
+  takes it for that copy. The header is no proof: it can be copied too, and two
+  clones can write it otherwise, for a person that one of them renamed.
+- **Words never pair two comments.** Two people can write "+1", and one person
+  can write it twice: paired by it, an edit of one comment would change the
+  other. So a copy with no `of`, which an older git-board posted, or from which
+  someone took the marker, is not recognised, and the second clone posts its
+  own.
+- **A comment that is there twice stays.** After the exchange, sync keeps one
+  of the two in step, leaves the other as it is, and says so when it pulls that
+  issue. It deletes nothing on a forge.
+- **Two clones that write at the same moment** can each post a comment written
+  in git-board, or create an issue on a new forge. Neither can know: no forge
+  offers to create a thing only if it is not there. Before each such write, a
+  run looks whether another clone's records came in since it started, which
+  asks the forge nothing, and does not write what they say is there, under this
+  clone's id of the comment or under the other's. An issue
+  created twice stays twice: the first link holds, and sync says the number of
+  the other. An issue *opened* on one forge and pulled by two clones is two
+  issues here, a [duplicate](data-model.md#sync-state), and each can go to a second
+  forge.
+- **The same change through a second forge.** A clone can meet the other's
+  change to a linked issue on the second forge first, and take it for a new one made there.
+  When the first forge's users had undone it meanwhile, it is sent to them
+  again. The records that would tell come with the exchange.
+- **An older git-board** on the same board posts its copy as it did, so a
+  comment can still be there twice, as often as before. It does not know the keys
+  `of` and `at`, and takes them out, with one edit that changes no words; this
+  version does not put them back.
 - **A change not sent yet** follows [Conflicts](#conflicts): between clones,
   the order decides. When it puts such a change after the forge's edit that
   the other clone pulled, it is sent. The edit stays in the issue's history.
