@@ -2,6 +2,7 @@ package issuesync
 
 import (
 	"context"
+	"fmt"
 	"os/exec"
 	"slices"
 	"strings"
@@ -572,6 +573,128 @@ func TestTwoClonesWriteACommentOnce(t *testing.T) {
 		says("an old copy", []string{"+1", "done", "e6", "f3", "g3", "h2", "hi", "new", "old", "undone"}, "+1", "done", "e6", "f3", "g3", "h2", "hi", "new", "undone")
 		if !slices.ContainsFunc(warned, func(m string) bool { return strings.Contains(m, "has a comment twice on issue #1") }) {
 			t.Errorf("not told: %q", warned)
+		}
+	})
+}
+
+// What a sync wrote late is no later word than a person's: the text on a copy
+// has the time it was made, not the time it was sent (#261). bob's last text
+// is on the first forge, and clone a, which did not see it, sends the one
+// before to the second.
+func TestTwoClonesAnOlderTextSentLate(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
+	inClones(t, func(c *clones) {
+		id := only(t, c.a).ID
+		second := fake.New(other)
+		both := []forge.Forge{clock{c.f}, second}
+		sync := func(s *kernel.Board, on ...forge.Forge) {
+			t.Helper()
+			c.later()
+			if _, err := Sync(t.Context(), s, c.opt, on...); err != nil {
+				t.Fatal(err)
+			}
+		}
+		sync(c.a, both...)
+		c.exchange()
+		sync(c.b, both...)
+		c.exchange()
+		n := 100
+		var here string // the comment bob's text is on
+		bob := func(body string) {
+			c.edit("1", func(fi *forge.Issue) {
+				if i := slices.IndexFunc(fi.Comments, func(fc forge.Comment) bool { return fc.ID == here }); i >= 0 {
+					fi.Comments[i].Body = body
+					return
+				}
+				fi.Comments = append(fi.Comments, forge.Comment{ID: here, Author: forge.Account{ID: "9", Login: "bob"}, Body: body})
+			})
+		}
+		// has checks bob's comment everywhere: here once a clone synced, and on
+		// both forges
+		has := func(when, want string, on ...*kernel.Board) {
+			t.Helper()
+			var got []string
+			for _, s := range on {
+				is := must(LoadIssue(s, id))
+				for _, k := range is.Comments {
+					if k.Origin != nil && k.Origin.Event == "comment:"+here {
+						got = append(got, k.Body)
+					}
+				}
+			}
+			for _, f := range []*fake.Forge{c.f.Forge, second} {
+				fi, _ := f.Get("1")
+				got = append(got, bsync.Unwrap(fi.Comments[len(fi.Comments)-1].Body).Body)
+			}
+			if !slices.Equal(got, slices.Repeat([]string{want}, len(on)+2)) {
+				t.Errorf("%s: %q, want %q in each", when, got, want)
+			}
+		}
+		for _, row := range []struct {
+			name string
+			do   func(first forge.Forge, b func())
+			want string
+		}{
+			{"the first forge out of a's reach", func(first forge.Forge, b func()) {
+				bob("v3")
+				sync(c.a, second)
+			}, "v3"},
+			{"an edit while a runs", func(first forge.Forge, b func()) {
+				c.later()
+				sync(c.a, &onComplete{clock: clock{c.f}, do: func() { bob("v3"); c.later() }}, second)
+			}, "v3"},
+			{"b had recorded the copy", func(first forge.Forge, b func()) {
+				b()
+				bob("v3")
+				sync(c.a, second)
+			}, "v3"},
+			{"the boards exchanged before", func(first forge.Forge, b func()) {
+				c.exchange()
+				bob("v3")
+				sync(c.a, second)
+			}, "v3"},
+			{"a's text is the later", func(first forge.Forge, b func()) {
+				bob("x")
+				c.later()
+				is := must(LoadIssue(c.a, id))
+				c.do(c.a, id, EditText("a", is.Comments[len(is.Comments)-1].ID, "w"))
+				sync(c.a, second)
+			}, "w"},
+		} {
+			for order, on := range [][]forge.Forge{both, {second, clock{c.f}}} {
+				n++
+				here = fmt.Sprint(n)
+				when := fmt.Sprintf("%s, order %d", row.name, order)
+				c.do(c.b, id, ChangeLabels("a", []string{here}, nil)) // else the two pulls are one pack, and one id
+				bob("v1")
+				sync(c.a, both...)
+				bob("v2")
+				if row.name != "an edit while a runs" {
+					sync(c.a, clock{c.f})
+				}
+				row.do(clock{c.f}, func() { bob("v1b"); sync(c.b, on...); bob("v2"); sync(c.a, clock{c.f}) })
+				sync(c.b, on...)
+				sync(c.b, on...)
+				if row.want != "w" { // clone b waits for a's records with that one
+					has(when+", before the exchange", row.want, c.b)
+				}
+				for range 2 {
+					c.exchange()
+					sync(c.a, on...)
+					c.exchange()
+					sync(c.b, on...)
+				}
+				c.exchange()
+				has(when+", after it", row.want, c.a, c.b)
+				writes := len(second.Writes()) + len(c.f.Writes())
+				sync(c.a, on...)
+				sync(c.b, on...)
+				if got := len(second.Writes()) + len(c.f.Writes()); got != writes {
+					t.Errorf("%s: a quiet sync wrote", when)
+				}
+			}
 		}
 	})
 }

@@ -665,8 +665,10 @@ strings.
 
 `field` is one of `title`, `body`, `status`, `labels`, `assignees`, or
 `comment:<forge comment id>` for a comment. `value` is a string. The Sync
-page says how each field's value is written, and how sync uses it. Two
-fields are sync's own: `deleted`, what became of the copy of an issue
+page says how each field's value is written, and how sync uses it. Three
+fields are sync's own: `edited:<forge comment id>`, when the text of a comment
+pulled as new was made, if later than the comment ([Clones that sync
+apart](sync.md#clones-that-sync-apart)), `deleted`, what became of the copy of an issue
 [deleted here](sync.md#deletions), and `unsent`, the version of an issue with
 a value that the forge did not take ([A run](sync.md#a-run)). A git-board
 that doesn't know a field ignores it.
