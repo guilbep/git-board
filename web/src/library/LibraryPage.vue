@@ -55,7 +55,7 @@
       </div>
     </main>
     <RepoPanel v-if="data && chosen && view === 'library'" ref="panel" :repo="chosen" :name="nameOf(chosen)" :place="placeOf(chosen)" :trees="treesOf(chosen)" :ways="waysFor(chosen)" :last="last" :programs="programs" :gets="gets(chosen)" :busy="!!data.job?.running" :opening="opening"
-      @back="back" @open="go(chosen, $event)" @own="own(chosen)" @settings="choosing = true" @get="get(chosen)" @branch="asks = 'worktree'" @run="asks = 'run'" @fork="asks = 'fork'" @remove="asks = 'remove'" @tag="toggle($event, true)" @tree="openTree" />
+      @back="back" @open="go(chosen, $event)" @own="own(chosen)" @settings="choosing = true" @get="get(chosen)" @branch="asks = 'worktree'" @run="asks = 'run'" @fork="asks = 'fork'" @kind="correct(chosen, $event)" @remove="asks = 'remove'" @tag="toggle($event, true)" @tree="openTree" />
     <ProgramsDialog v-if="choosing && programs" :programs="programs" @close="choosing = false" @chosen="programs = $event" />
     <CloneDialog v-if="asks === 'clone' && data" :folder="data.folder" @close="asks = ''" @done="changed()" />
     <RemoveDialog v-if="asks === 'remove' && chosen" :repo="chosen" :name="nameOf(chosen)" @close="asks = ''" @done="changed($event)" />
@@ -69,7 +69,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
-import { enter, getCode, getHome, getPrograms, markRead, openBoard, startWith, type HomeCheckout, type HomeJob, type HomeNews, type HomePrograms, type HomeRepository, type HomeRows } from '@/api/home';
+import { enter, getCode, getHome, getPrograms, markRead, openBoard, setKind, startWith, type HomeCheckout, type HomeJob, type HomeNews, type HomePrograms, type HomeRepository, type HomeRows } from '@/api/home';
 import { ApiError } from '@/api/http';
 import type { IconName } from '@/design/icons';
 import LineIcon from '@/design/LineIcon.vue';
@@ -275,6 +275,16 @@ function say(text: string) {
 function changed(text = '') {
   if (text) say(text);
   void load(true);
+}
+async function correct(r: HomeRepository, kind: string) {
+  try {
+    await setKind(r.path, kind);
+    filter.kind = ''; // it may have been the old one
+    picked.value = r.path;
+    await load(true);
+  } catch (e) {
+    failed(e, `${nameOf(r)}: `);
+  }
 }
 async function get(r: HomeRepository) {
   try {

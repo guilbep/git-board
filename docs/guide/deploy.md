@@ -6,9 +6,10 @@ git-board has no login of its own, so the chart puts one in front:
 [oauth2-proxy](https://oauth2-proxy.github.io/oauth2-proxy/), with your OpenID
 Connect provider (Keycloak, Entra ID, GitLab and others).
 
-**Everyone who logs in writes as one person**: the one chosen in Settings › You.
-git-board does not know yet who is who behind the login. For a board where each
-person writes under their own name, each one runs git-board on their computer.
+Each person who logs in writes under their own name: git-board asks once who
+they are, and remembers it for that login. They choose among the board's people,
+so give access to people who trust each other. On the forge, what the board syncs
+is written with the one token of the server.
 
 ## What you need
 
@@ -46,8 +47,8 @@ person writes under their own name, each one runs git-board on their computer.
     kubectl get httproute board-git-board
     ```
 
-4. Open the address, log in, and choose who the board writes as in
-   Settings › You. This is asked once.
+4. Open the address, log in, and choose who you write as in Settings › You.
+   Each person is asked once.
 
 Without `login.enabled` the chart makes no Service and no route. The board then
 opens for whoever can run `kubectl port-forward`:

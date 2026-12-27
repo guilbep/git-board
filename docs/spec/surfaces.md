@@ -48,6 +48,8 @@ In a cell, **missing** is work to do. **None** is a choice, with its reason.
 | Get the code of a repository of an organization | `POST /api/home/get` | `home get` | |
 | Get the code of any repository | `POST /api/home/clones` | `home clone` | |
 | Remove a clone's code, when all of it is on its origin | `DELETE /api/home/clones` | `home declone` | |
+| Send the branches and tags that are only here | `POST /api/home/sends` | `home send` | |
+| Say what kind a repository is | `PUT /api/home/kinds` | `home kind` | |
 | Fork a repository to your own account, and get its code | `POST /api/home/forks` | `home fork` | |
 | Run what a repository's files say starts, installs, builds or tests it | `GET /api/home/recipes`, `POST /api/home/recipes` | `home run` | |
 | Make a worktree for a branch | `POST /api/home/worktrees` | `home worktree` | |

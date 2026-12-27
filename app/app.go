@@ -52,7 +52,13 @@ type Board struct {
 	readOnly bool   // a Reader's
 	limit    *code.Limit
 	view     *view.View // a Reader's, which rests between two reads
-	work     workKept   // what the Work page computed (work.go)
+	*keeps
+}
+
+// keeps is what a board has read, for its life: the board as another person
+// (As) shares it, as none of it is one person's, or it says whose.
+type keeps struct {
+	work workKept // what the Work page computed (work.go)
 	// forges keeps the remotes and the forges found in them (forges.go)
 	forges forgeCache
 	came   kept[map[kernel.ID]cameFrom] // what the last sync brought in (camein.go)
@@ -170,7 +176,7 @@ func Open(ctx context.Context, dir string, o Options) (*Board, error) {
 	// kernel.Records methods with pgx when such a board is measured slow.
 	rows, _ := v.(kernel.Records)
 	c := &clone{dir: dir}
-	b := &Board{Kernel: kb, Config: cfg, Views: views, Dir: dir, clone: c,
+	b := &Board{keeps: &keeps{}, Kernel: kb, Config: cfg, Views: views, Dir: dir, clone: c,
 		Issues: &issues.Service{Board: kb, Schema: schema, Avatars: people.Forge, Notice: o.Notice, Kept: &issues.KeptList{}, Records: &issues.KeptRecords{}, RecordRows: rows, Long: o.Server, Folder: mine, ReadOnly: o.cache != "", Views: views, Held: cfg.Held,
 			GitHub: cfg.gitHubRepo()},
 		People: &people.Service{Board: kb, Avatars: people.Forge, SetMe: c.setMe}}
@@ -179,10 +185,9 @@ func Open(ctx context.Context, dir string, o Options) (*Board, error) {
 		b.limit = &code.Limit{Max: 256 << 20}
 		b.view, _ = v.(*view.View)
 	}
-	b.Issues.Left, b.Issues.CameIn, b.Issues.Sites = b.leftForges, b.cameIn, b.sites
 	copied := isCopy(ds)
 	b.Issues.Marks = func(me issues.InboxMe) issues.Marks { return ReadSeen().Of(SeenBy(me, copied)) }
-	b.Issues.StatusGate = b.statusGate // the cycle's gates, when it is on
+	b.asks()
 	if o.Who {
 		b.Issues.Me, b.Issues.Avatars = kernel.ID(set.me), people.ParseAvatars(set.avatars)
 		b.People.Me, b.People.Avatars = b.Issues.Me, b.Issues.Avatars
@@ -195,6 +200,24 @@ func Open(ctx context.Context, dir string, o Options) (*Board, error) {
 		b.Files = mdfiles.Open(m.Dir(), ds.Folder(), m.LockFiles, b.Issues, notice)
 	}
 	return b, nil
+}
+
+// asks gives the issues what they ask of the board that they are of.
+func (b *Board) asks() {
+	b.Issues.Left, b.Issues.CameIn, b.Issues.Sites = b.leftForges, b.cameIn, b.sites
+	b.Issues.StatusGate = b.statusGate // the cycle's gates, when it is on
+}
+
+// As is the same open board for another person, "" for one who has not chosen
+// yet: what they read and write is theirs. set keeps who they choose to be, in
+// the place of the clone's board.me. Close the first board, not this one.
+func (b *Board) As(me kernel.ID, set func(context.Context, kernel.ID) error) *Board {
+	to, is, ps := *b, *b.Issues, *b.People
+	is.Me, is.MeName = me, ""
+	ps.Me, ps.SetMe = me, set
+	to.Issues, to.People = &is, &ps
+	to.asks()
+	return &to
 }
 
 // DatastoreEnv names the board's datastore, over board.datastore.

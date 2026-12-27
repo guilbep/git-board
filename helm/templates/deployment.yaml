@@ -59,10 +59,12 @@ spec:
           args:
             - serve
             - --addr=127.0.0.1:8080
+            - --any-user # of this pod: nobody else is on its loopback
             - --log-format=json
             - --log-level={{ .Values.board.logLevel }}
             {{- if .Values.login.enabled }}
             - --public-url=https://{{ .Values.httpRoute.host }}
+            - --login-header=X-Forwarded-User # each login writes as its own person
             {{- end }}
           workingDir: {{ include "git-board.clone" . | quote }}
           env: {{- include "git-board.env" . | nindent 12 }}
@@ -90,6 +92,7 @@ spec:
             - --upstream=http://127.0.0.1:8080/
             - --upstream-timeout=300s
             - --reverse-proxy=true
+            - --pass-user-headers=true
             - --redirect-url=https://{{ .Values.httpRoute.host }}/oauth2/callback
             - --cookie-secure=true
             - --cookie-samesite=lax

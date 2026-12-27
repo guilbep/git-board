@@ -41,8 +41,8 @@ killed leaves them running.
 
 It answers this computer only, and there the browser that it opened: run it
 again for another. With --no-open it prints an address that works once, for
-2 minutes. A board that it opens answers every user of this computer, as
-git board does. A folder named as a command of home, such as
+2 minutes. A board that it opens answers you alone on Linux and macOS, and every user
+of this computer on another system, as git board does. A folder named as a command of home, such as
 ls, is written ./ls.`,
 		Example: `  git board home ~/git
   git board home ls ~/git
@@ -112,7 +112,7 @@ ls, is written ./ls.`,
 	logs.add(cmd)
 	cmd.AddCommand(newHomeLs(), newHomeRepos(), newHomeOpen(), newHomePrograms(), newHomeNews(), newHomeRead(), newHomeSearch(), newHomeShow(),
 		newHomeAdd(), newHomeRm(), newHomeRefresh(), newHomeGet(),
-		newHomeClone(), newHomeDeclone(), newHomeFork(), newHomeWorktree(), newHomeTidy(), newHomeRun())
+		newHomeClone(), newHomeDeclone(), newHomeSend(), newHomeKind(), newHomeFork(), newHomeWorktree(), newHomeTidy(), newHomeRun())
 	return cmd
 }
 

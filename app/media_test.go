@@ -94,7 +94,7 @@ func TestMediaTokenOnce(t *testing.T) {
 		time.Sleep(20 * time.Millisecond) // a credential helper's process
 		return "secret", nil
 	}
-	b := &Board{Config: &Config{}}
+	b := &Board{keeps: &keeps{}, Config: &Config{}}
 	var wg sync.WaitGroup
 	// GitHub's hosts share its one token: one lookup for all
 	hosts := []string{"github.com", "private-user-images.githubusercontent.com", "raw.githubusercontent.com"}

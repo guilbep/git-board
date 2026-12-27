@@ -86,3 +86,5 @@ body { margin: 0; }
 .lib-recipes li{display:flex;gap:14px;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid var(--line)}
 .lib-recipes li>div{min-width:0}
 .lib-recipes .lib-command{display:block}
+.lib-kind{display:flex;align-items:center;gap:10px;color:var(--dim)}
+.gb .lib-kind select{min-height:36px;padding:0 10px;border:1px solid var(--edge);border-radius:var(--radius-md);background:var(--bg);color:var(--ink)}

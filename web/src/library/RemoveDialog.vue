@@ -6,9 +6,10 @@
     <template v-else-if="look?.blocks.length">
       <p>This is only on this computer, or in use. Nothing was removed.</p>
       <ul class="gb-note lib-lines" data-needs>
-        <li v-for="b in look.blocks" :key="b.where + b.why"><span v-if="b.where" class="gb-mono">{{ b.where }}</span> {{ b.where ? b.why : sentence(b.why) }}</li>
+        <li v-for="b in look.blocks" :key="b.where + b.why"><input v-if="b.ref" v-model="ticked" type="checkbox" :value="b.ref" :aria-label="`Send ${b.where}`" /> <span v-if="b.where" class="gb-mono">{{ b.where }}</span> {{ b.where ? b.why : sentence(b.why) }}</li>
       </ul>
-      <p>Commit and send what you keep, then look again.</p>
+      <p v-if="look.blocks.some((b) => b.ref)">Tick a branch or a tag to send it to origin.{{ look.blocks.some((b) => b.main) ? ' The main branch goes straight to the others: tick it only if you mean that.' : '' }} Commit the rest yourself.</p>
+      <p v-else>Commit or finish what you keep, then look again.</p>
     </template>
     <template v-else-if="look">
       <p>All its commits are on its origin. <span class="gb-mono">{{ look.dir }}</span> is deleted from this computer. Nothing changes on the forge.{{ look.stays ? ' Its issues stay, to read offline.' : '' }}</p>
@@ -20,15 +21,16 @@
     <p v-if="error" class="gb-note" data-needs role="alert">{{ error }}</p>
     <footer>
       <button type="button" class="gb-btn" @click="box?.close()">{{ look?.blocks.length ? 'Close' : 'Keep it' }}</button>
-      <button v-if="look?.blocks.length" type="button" class="gb-btn" data-tone="main" :disabled="busy" @click="see">Look again</button>
-      <button v-else-if="look" type="button" class="gb-btn" data-tone="needs" :disabled="busy" @click="go">{{ busy ? 'Removing' : 'Remove the code' }}</button>
+      <button v-if="look?.blocks.length" type="button" class="gb-btn" :data-tone="ticked.length ? undefined : 'main'" :disabled="busy" @click="see">Look again</button>
+      <button v-if="look?.blocks.length && ticked.length" type="button" class="gb-btn" data-tone="main" :disabled="busy" @click="sendThem">{{ busy ? 'Sending' : `Send ${ticked.length}` }}</button>
+      <button v-if="look && !look.blocks.length" type="button" class="gb-btn" data-tone="needs" :disabled="busy" @click="go">{{ busy ? 'Removing' : 'Remove the code' }}</button>
     </footer>
   </dialog>
 </template>
 
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
-import { removeCode, type HomeDeclone, type HomeRepository } from '@/api/home';
+import { removeCode, sendRefs, type HomeDeclone, type HomeRepository } from '@/api/home';
 import { useAct } from './act';
 import { sentence } from './words';
 
@@ -39,7 +41,17 @@ const look = ref<HomeDeclone | null>(null);
 const { busy, error, act } = useAct();
 const { path } = props.repo; // the list behind can change
 const { name } = props;
-const see = () => act(async () => void (look.value = await removeCode(path)));
+const ticked = ref<string[]>([]);
+async function read() {
+  look.value = await removeCode(path);
+  ticked.value = look.value.blocks.flatMap((b) => (b.ref && !b.main ? [b.ref] : []));
+}
+const see = () => act(read);
+const sendThem = () =>
+  act(async () => {
+    await sendRefs(path, ticked.value);
+    await read();
+  });
 const go = () =>
   act(async () => {
     look.value = await removeCode(path, true);

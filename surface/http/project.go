@@ -210,7 +210,7 @@ func (s *Server) configureProject(ctx context.Context, r configureReq) (projectR
 	}
 	h := s.boards.get()
 	defer s.boards.release(h)
-	return s.projectStatus(context.WithValue(ctx, boardKey{}, h.b), none{})
+	return s.projectStatus(context.WithValue(ctx, boardKey{}, s.as(ctx, h.b)), none{})
 }
 
 // resolveReq is route 53: a conflict resolved, the issue on GitHub
@@ -313,5 +313,5 @@ func (s *Server) projectFit(ctx context.Context, r fitReq) (fitRes, error) {
 	s.project.lmu.Unlock()
 	h := s.boards.get()
 	defer s.boards.release(h)
-	return fitRes{projectRes: s.projectAnswer(context.WithValue(ctx, boardKey{}, h.b), nil), Fitted: f}, nil
+	return fitRes{projectRes: s.projectAnswer(context.WithValue(ctx, boardKey{}, s.as(ctx, h.b)), nil), Fitted: f}, nil
 }

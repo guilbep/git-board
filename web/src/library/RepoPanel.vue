@@ -10,6 +10,12 @@
       </div>
     </div>
     <p v-if="repo.about?.text">{{ repo.about.text }}</p>
+    <label class="lib-kind">Kind
+      <select :value="repo.about?.yours ? repo.about.kind : ''" @change="$emit('kind', ($event.target as HTMLSelectElement).value)">
+        <option value="">{{ guess }}</option>
+        <option v-for="(label, k) in kinds" :key="k" :value="k">{{ label }}</option>
+      </select>
+    </label>
     <div v-if="tags.length" class="lib-tags">
       <button v-for="t in tags" :key="t" type="button" class="gb-tag" :title="`Show all with ${t}`" @click="$emit('tag', t)">{{ t }}</button>
     </div>
@@ -49,14 +55,15 @@ import LevelBar from './LevelBar.vue';
 import OpenButton from './OpenButton.vue';
 import RepoTile from './RepoTile.vue';
 import TreeLine from './TreeLine.vue';
-import { tagsOf } from './find';
+import { kinds, tagsOf, type Kind } from './find';
 import type { Choice, Way } from './opening';
 import { sentence } from './words';
 
 const props = defineProps<{ repo: HomeRepository; name: string; place: string; trees: HomeCheckout[]; ways: Choice[]; last?: HomeCheckout | undefined; programs: HomePrograms | null; gets: boolean; busy: boolean; opening: string }>();
-defineEmits<{ back: []; open: [way: Way]; own: []; settings: []; get: []; branch: []; run: []; fork: []; remove: []; tag: [tag: string]; tree: [tree: HomeCheckout, way: Way] }>();
+defineEmits<{ back: []; open: [way: Way]; own: []; settings: []; get: []; branch: []; run: []; fork: []; kind: [kind: string]; remove: []; tag: [tag: string]; tree: [tree: HomeCheckout, way: Way] }>();
 const head = ref<HTMLElement | null>(null);
 defineExpose({ focus: () => head.value?.focus() });
+const guess = computed(() => (props.repo.about?.yours ? 'What git-board guesses' : `${kinds[props.repo.about?.kind as Kind] ?? 'Not known'}, a guess`));
 const here = computed(() => props.repo.level === 'code' && props.repo.state !== 'broken');
 const tags = computed(() => tagsOf(props.repo).slice(0, 12));
 const said = computed(() => {

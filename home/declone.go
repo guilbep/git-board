@@ -38,6 +38,8 @@ type Declone struct {
 type Block struct {
 	Where string `json:"where"` // a worktree's folder, a branch; "" for the clone
 	Why   string `json:"why"`
+	Ref   string `json:"ref,omitempty"`  // a branch or a tag that Send can send
+	Main  bool   `json:"main,omitempty"` // it is the main branch: others get it at once
 }
 
 // Declone looks at a clone, and with go removes it when nothing stops that.
@@ -69,6 +71,32 @@ func (h *Home) Declone(ctx context.Context, repository string, do bool) (Declone
 		return out, nil
 	}
 	return out, h.removeClone(ctx, root, r, dir, &out)
+}
+
+// Send sends to origin the branches and the tags that a look at the clone
+// named (Block.Ref), as the person's own git does, their hooks too. It never
+// forces: one that origin has another way stays, and git says why.
+func (h *Home) Send(ctx context.Context, repository string, refs []string) error {
+	look, err := h.Declone(ctx, repository, false)
+	if err != nil {
+		return err
+	}
+	args := []string{"push", "--quiet", "origin"}
+	for _, ref := range refs {
+		if !slices.ContainsFunc(look.Blocks, func(b Block) bool { return b.Ref != "" && b.Ref == ref }) {
+			return &app.Error{Class: app.Usage, Err: fmt.Errorf("%s has nothing to send: look again", app.PlainLine(ref))}
+		}
+		args = append(args, ref+":"+ref)
+	}
+	if len(refs) == 0 {
+		return &app.Error{Class: app.Usage, Err: errors.New("name what to send")}
+	}
+	release, err := h.alone(ctx, "sends "+repository)
+	if err != nil {
+		return err
+	}
+	defer release()
+	return h.asPerson(ctx, look.Dir, nil, args...)
 }
 
 // removeClone deletes the folder. It goes to a hidden name first and is
@@ -111,7 +139,7 @@ func (h *Home) removeClone(ctx context.Context, root string, r Repo, dir string,
 // was, for who works in it.
 func (h *Home) onlyHere(ctx context.Context, r Repo, dir string, out *Declone) error {
 	block := func(where, why string, a ...any) {
-		out.Blocks = append(out.Blocks, Block{where, fmt.Sprintf(why, a...)})
+		out.Blocks = append(out.Blocks, Block{Where: where, Why: fmt.Sprintf(why, a...)})
 	}
 	git := func(args ...string) (string, error) {
 		text, err := app.HomeGit(ctx, r.Dir, "", nil, "", append([]string{"--git-dir=" + r.Common, "--work-tree=" + r.Dir}, args...)...)
@@ -203,11 +231,20 @@ func (h *Home) onlyHere(ctx context.Context, r Repo, dir string, out *Declone) e
 		block("", "its origin did not say what it has: %s", Short(app.NoCredentials(err.Error())))
 		return nil
 	}
-	return h.unsentOf(ctx, r, theirs, git, block)
+	main := ""
+	if text, err := git("symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"); err == nil {
+		main = "refs/heads/" + strings.TrimPrefix(strings.TrimSpace(text), "refs/remotes/origin/")
+	}
+	return h.unsentOf(ctx, r, theirs, git, block, func(ref string) {
+		if strings.HasPrefix(ref, "refs/heads/") || strings.HasPrefix(ref, "refs/tags/") {
+			b := &out.Blocks[len(out.Blocks)-1]
+			b.Ref, b.Main = ref, ref == main || main == "" && (ref == "refs/heads/main" || ref == "refs/heads/master")
+		}
+	})
 }
 
 // unsentOf blocks for each ref whose commits are not among theirs.
-func (h *Home) unsentOf(ctx context.Context, r Repo, theirs originRefs, git func(...string) (string, error), block func(where, why string, a ...any)) error {
+func (h *Home) unsentOf(ctx context.Context, r Repo, theirs originRefs, git func(...string) (string, error), block func(where, why string, a ...any), sends func(ref string)) error {
 	// what origin has, of what is here: git answers for the others "missing"
 	var ask strings.Builder
 	for id := range theirs.ids {
@@ -284,8 +321,10 @@ func (h *Home) unsentOf(ctx context.Context, r Repo, theirs originRefs, git func
 				many = "commit is"
 			}
 			block(name, "%s %s not on origin", n, many)
+			sends(ref)
 		} else if strings.HasPrefix(ref, "refs/tags/") {
 			block(name, "the tag is not on origin")
+			sends(ref)
 		}
 	}
 	return h.boardAlone(ctx, r.Common, theirs, git, block)

@@ -338,3 +338,91 @@ func worktreeOn(h *home.Home, path, branch string) (string, error) {
 	}
 	return "", usageError{fmt.Errorf("%s has no worktree on the branch %s", path, branch)}
 }
+
+func newHomeSend() *cobra.Command {
+	var yes bool
+	var open func() (*home.Home, error)
+	cmd := &cobra.Command{
+		Use:   "send <repository> [branch or tag]...",
+		Short: "Send the branches and tags that are on this computer only to their origin",
+		Long: `Without a second word it lists the branches and the tags of a clone that have
+what its origin does not have. With names it asks, and pushes those with your
+own git and its hooks. It never forces.
+
+Files that are not committed, stashes and the board are not sent: commit the
+first, and sync the board on its own page.`,
+		Example: `  git board home send --folder ~/git heat-map
+  git board home send heat-map 28-read-files`,
+		Args: cobra.MinimumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			h, path, err := looked(cmd, open, args[0])
+			if err != nil {
+				return err
+			}
+			look, err := h.Declone(cmd.Context(), path, false)
+			if err != nil {
+				return err
+			}
+			by := map[string]string{}
+			for _, b := range look.Blocks {
+				if b.Ref == "" {
+					continue
+				}
+				by[b.Where] = b.Ref
+				if len(args) == 1 {
+					fmt.Fprintln(cmd.OutOrStdout(), app.PlainLine(b.Where+": "+b.Why))
+				}
+			}
+			if len(args) == 1 {
+				if len(by) == 0 {
+					fmt.Fprintln(cmd.ErrOrStderr(), "No branch or tag is only here.")
+				}
+				return nil
+			}
+			var refs []string
+			for _, name := range args[1:] {
+				if by[name] == "" {
+					return usageError{fmt.Errorf("%s has nothing to send", name)}
+				}
+				refs = append(refs, by[name])
+			}
+			if err := confirm(cmd, yes, app.PlainLine("Send "+strings.Join(args[1:], ", ")+" of "+path+" to its origin?")); err != nil {
+				return err
+			}
+			return h.Send(cmd.Context(), path, refs)
+		},
+	}
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "don't ask")
+	open = homeFolder(cmd)
+	return cmd
+}
+
+func newHomeKind() *cobra.Command {
+	var open func() (*home.Home, error)
+	cmd := &cobra.Command{
+		Use:   "kind <repository> <kind>",
+		Short: "Say what a repository is, in place of home's guess",
+		Long: "Keeps your word on what a repository is, in your own settings: one of\n" + strings.Join(home.Kinds, ", ") + `, or "guess" to
+go back to what home makes of its files.`,
+		Example: `  git board home kind --folder ~/git heat-map map`,
+		Args:    cobra.ExactArgs(2),
+		ValidArgsFunction: func(_ *cobra.Command, args []string, _ string) ([]string, cobra.ShellCompDirective) {
+			if len(args) == 1 {
+				return append([]string{"guess"}, home.Kinds...), cobra.ShellCompDirectiveNoFileComp
+			}
+			return nil, cobra.ShellCompDirectiveNoFileComp
+		},
+		RunE: func(cmd *cobra.Command, args []string) error {
+			h, path, err := looked(cmd, open, args[0])
+			if err != nil {
+				return err
+			}
+			if args[1] == "guess" {
+				args[1] = ""
+			}
+			return h.SetKind(cmd.Context(), path, args[1])
+		},
+	}
+	open = homeFolder(cmd)
+	return cmd
+}

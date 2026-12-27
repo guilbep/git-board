@@ -149,3 +149,24 @@ func (s *homeServer) run(ctx context.Context, r homeRunReq) (home.Recipe, error)
 	out, err := s.o.Home.Run(ctx, r.Repository, r.Dir, r.ID)
 	return out, on("id", err)
 }
+
+type homeKindReq struct {
+	Repository string `json:"repository"`
+	Kind       string `json:"kind"` // "" for home's own guess
+}
+
+func (s *homeServer) kind(ctx context.Context, r homeKindReq) (struct{}, error) {
+	return struct{}{}, on("kind", s.o.Home.SetKind(ctx, r.Repository, r.Kind))
+}
+
+type homeSendReq struct {
+	Repository string   `json:"repository"`
+	Refs       []string `json:"refs"` // of the blocks that a look named
+}
+
+func (s *homeServer) send(ctx context.Context, r homeSendReq) (struct{}, error) {
+	if err := runsCode(ctx, "commits are sent"); err != nil {
+		return struct{}{}, err
+	}
+	return struct{}{}, on("refs", s.o.Home.Send(ctx, r.Repository, r.Refs))
+}

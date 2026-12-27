@@ -79,6 +79,7 @@ export interface HomeRepository {
 // what a repository is, from its files or its forge's topics: the kind is a guess
 export interface HomeAbout {
   kind?: string;
+  yours?: boolean; // the kind is the person's word
   text?: string;
   languages: string[];
   stack: string[];
@@ -188,11 +189,13 @@ export const cloneRepository = (address: string) => send<object>('POST', '/api/h
 export interface HomeDeclone {
   repository: string;
   dir: string;
-  blocks: { where: string; why: string }[]; // what is here alone, or in use: it is not removed
+  blocks: { where: string; why: string; ref?: string; main?: boolean }[]; // what is here alone, or in use: it is not removed
   ignored: string[]; // files in no commit, which go too
   stays: boolean; // its organization lists it: its issues stay
 }
 export const removeCode = (repository: string, go = false) => send<HomeDeclone>('DELETE', '/api/home/clones', { query: { repository, go: go || undefined }, background: true, headers: headers() });
+export const setKind = (repository: string, kind: string) => send<object>('PUT', '/api/home/kinds', { body: { repository, kind }, background: true, headers: headers() });
+export const sendRefs = (repository: string, refs: string[]) => send<object>('POST', '/api/home/sends', { body: { repository, refs }, background: true, headers: headers() });
 export interface HomeTree {
   dir?: string;
   command: string[];

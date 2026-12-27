@@ -77,19 +77,27 @@ test('the library finds a repository by what it is, in an address, by keyboard, 
   expect(started).toEqual([{ repository: 'a/heat', dir: '', with: 'editor' }, { repository: 'a/heat', dir: '', with: 'terminal' }]);
   // code goes only when all of it is somewhere else: what is not is named,
   // and there is no button to remove it anyway
-  const look = { repository: 'a/heat', dir: '/x/a/heat', blocks: [{ where: 'main', why: '2 commits are not on origin' }], ignored: ['.env'], stays: false };
+  const look = { repository: 'a/heat', dir: '/x/a/heat', blocks: [{ where: 'main', why: '2 commits are not on origin', ref: 'refs/heads/main', main: true }, { where: '28-read', why: '1 commit is not on origin', ref: 'refs/heads/28-read', main: false }], ignored: ['.env'], stays: false };
   const removed: string[] = [];
   await page.route('**/api/home/clones?*', (r) => (removed.push(new URL(r.request().url()).search), r.fulfill({ json: look })));
   await page.getByRole('button', { name: 'Remove the code' }).press('Enter');
   const dialog = page.getByRole('dialog');
-  await expect(dialog.getByRole('listitem')).toHaveText('main 2 commits are not on origin');
-  await expect(dialog.getByRole('button')).toHaveText(['Close', 'Look again']);
-  look.blocks = [];
-  await dialog.getByRole('button', { name: 'Look again' }).press('Enter');
-  await expect(dialog.getByRole('listitem')).toHaveText('.env');
+  await expect(dialog.getByRole('listitem')).toHaveText(['main 2 commits are not on origin', '28-read 1 commit is not on origin']);
+  await expect(dialog.getByRole('button')).toHaveText(['Close', 'Look again', 'Send 1']);
+  await expect(dialog.getByRole('checkbox', { name: 'Send main' })).not.toBeChecked(); // others get it at once
+  const sent: object[] = [];
+  await page.route('**/api/home/sends', (r) => (sent.push(r.request().postDataJSON()), (look.blocks = []), r.fulfill({ json: {} })));
+  await dialog.getByRole('button', { name: 'Send 1' }).press('Enter');
+  await expect(dialog.getByRole('listitem')).toHaveText(['.env']);
   await dialog.getByRole('button', { name: 'Remove the code' }).press('Enter');
   await expect(page.getByText('The code of heat is removed')).toBeVisible();
   expect(removed).toEqual(['?repository=a%2Fheat', '?repository=a%2Fheat', '?repository=a%2Fheat&go=true']);
+  expect(sent).toEqual([{ repository: 'a/heat', refs: ['refs/heads/28-read'] }]);
+  // the kind is a guess that a person corrects
+  const kinds: object[] = [];
+  await page.route('**/api/home/kinds', (r) => (kinds.push(r.request().postDataJSON()), r.fulfill({ json: {} })));
+  await page.getByRole('combobox', { name: 'Kind' }).selectOption('Databases');
+  await expect.poll(() => kinds).toEqual([{ repository: 'a/heat', kind: 'database' }]);
   // a worktree's command is read before it runs
   const made: object[] = [];
   await page.route('**/api/home/worktrees', (r) => (made.push(r.request().postDataJSON()), r.fulfill({ json: { command: ['wtx', 'go', '28-read'], terminal: true } })));

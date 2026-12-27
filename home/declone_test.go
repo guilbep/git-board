@@ -292,3 +292,81 @@ func TestClone(t *testing.T) {
 		t.Error("cloned over what is there")
 	}
 }
+
+// What is only here goes to origin, by name and never by force; then the
+// code can go.
+func TestSend(t *testing.T) {
+	t.Parallel()
+	c := newChange(t, Options{})
+	c.git(c.dir, "switch", "-q", "-c", "x/y")
+	c.git(c.dir, "commit", "-q", "--allow-empty", "-m", "2")
+	c.git(c.dir, "tag", "v1")
+	c.git(c.dir, "switch", "-q", "main")
+	c.git(c.dir, "commit", "-q", "--allow-empty", "-m", "3")
+	c.look()
+	look, err := c.h.Declone(t.Context(), "lab/app", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	for _, b := range look.Blocks {
+		got[b.Ref] = b.Main
+	}
+	if len(got) != 3 || !got["refs/heads/main"] || got["refs/heads/x/y"] || got["refs/tags/v1"] {
+		t.Fatalf("%+v", look.Blocks)
+	}
+	for _, bad := range [][]string{nil, {"refs/heads/none"}, {"--force"}, {""}} {
+		if err := c.h.Send(t.Context(), "lab/app", bad); err == nil {
+			t.Errorf("sent %q", bad)
+		}
+	}
+	if err := c.h.Send(t.Context(), "lab/app", []string{"refs/heads/x/y", "refs/tags/v1"}); err != nil {
+		t.Fatal(err)
+	}
+	// origin's main went another way: it stays, and nothing is forced
+	other := filepath.Join(c.top, "other")
+	c.git(c.top, "clone", "-q", "origin.git", other)
+	c.git(other, "commit", "-q", "--allow-empty", "-m", "theirs")
+	c.git(other, "push", "-q")
+	was := c.git(filepath.Join(c.top, "origin.git"), "rev-parse", "main")
+	if err := c.h.Send(t.Context(), "lab/app", []string{"refs/heads/main"}); err == nil || c.git(filepath.Join(c.top, "origin.git"), "rev-parse", "main") != was {
+		t.Errorf("main was forced: %v", err)
+	}
+	c.git(c.dir, "reset", "-q", "--hard", "origin/main")
+	if did, err := c.h.Declone(t.Context(), "lab/app", true); err != nil || len(did.Blocks) > 0 {
+		t.Errorf("%+v, %v", did, err)
+	}
+}
+
+// A person's word on the kind stays, and goes back to the guess.
+func TestSetKind(t *testing.T) {
+	t.Parallel()
+	c := newChange(t, Options{})
+	c.h.Describe(t.Context())
+	kind := func() (string, bool) {
+		for _, r := range c.h.Now().Repositories {
+			if r.Path == "lab/app" && r.About != nil {
+				return r.About.Kind, r.About.Yours
+			}
+		}
+		return "none", false
+	}
+	guess, _ := kind()
+	for _, k := range []string{"map", "database"} {
+		if err := c.h.SetKind(t.Context(), "lab/app", k); err != nil {
+			t.Fatal(err)
+		}
+		if got, yours := kind(); got != k || !yours {
+			t.Errorf("%s: %s, %v", k, got, yours)
+		}
+	}
+	if err := c.h.SetKind(t.Context(), "lab/app", "castle"); err == nil {
+		t.Error("a castle")
+	}
+	if err := c.h.SetKind(t.Context(), "lab/app", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got, yours := kind(); got != guess || yours {
+		t.Errorf("back: %s, %v; want %s", got, yours, guess)
+	}
+}
