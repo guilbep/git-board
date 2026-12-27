@@ -709,6 +709,11 @@ issues or its name.
 git board home repos --folder ~/git python compose
 ```
 
+`home open <repository>` opens its code in your editor, `--with terminal`,
+`files` or `agent` in another program, and `--worktree <branch>` a worktree of
+it. `home programs` says which editor and terminal, and `--editor zed` changes
+it.
+
 `home search "<filter>"` finds issues in all of them, and
 `home show <address>` prints one, both with `--folder <the folder>`, default here
 ([Home](home.md)):

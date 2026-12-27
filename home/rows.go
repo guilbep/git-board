@@ -202,7 +202,8 @@ type Repository struct {
 	// what a person looks for one by (about.go)
 	Level   string    `json:"level"` // how much of it is on this computer
 	Changed time.Time `json:"changed,omitzero"`
-	About   *About    `json:"about,omitempty"` // nil until Describe has read it
+	Origin  string    `json:"origin,omitempty"` // host/path of a clone's origin
+	About   *About    `json:"about,omitempty"`  // nil until Describe has read it
 }
 
 // lists says that home has a list of its issues.

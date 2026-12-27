@@ -149,6 +149,9 @@ func (s *homeServer) handler() http.Handler {
 	Route(api, "GET /api/home", s.rows)
 	Route(api, "POST /api/home/open", s.open)
 	Route(api, "GET /api/home/icon", s.icon)
+	Route(api, "GET /api/home/programs", s.programs)
+	Route(api, "PUT /api/home/programs", s.choose)
+	Route(api, "POST /api/home/start", s.startWith)
 	Route(api, "GET /api/home/search", s.search)
 	Route(api, "GET /api/home/issue", s.issue)
 	Route(api, "POST /api/home/read", s.read)
@@ -256,6 +259,38 @@ type homeIconReq struct {
 // for it, as an <img> sends no key (homedoor.go).
 func (s *homeServer) icon(_ context.Context, r homeIconReq) (map[string]string, error) {
 	return map[string]string{"icon": s.o.Home.Icon(r.Repository)}, nil
+}
+
+// programs are the editors and the terminals of this computer.
+func (s *homeServer) programs(context.Context, struct{}) (home.Programs, error) {
+	return s.o.Home.Programs()
+}
+
+type homeProgramsReq struct {
+	Editor   string `json:"editor"` // an id of the list; "" leaves it as it is
+	Terminal string `json:"terminal"`
+}
+
+func (s *homeServer) choose(ctx context.Context, r homeProgramsReq) (home.Programs, error) {
+	if err := s.o.Home.Choose(ctx, r.Editor, r.Terminal); err != nil {
+		return home.Programs{}, on("editor", err)
+	}
+	return s.o.Home.Programs()
+}
+
+type homeStartReq struct {
+	Repository string `json:"repository"` // a path of the list
+	Dir        string `json:"dir"`        // one of its worktrees; "" for its own checkout
+	With       string `json:"with"`       // editor, terminal, files, agent
+}
+
+// startWith opens a checkout with a program of this computer. The page says
+// which of the list, and never what to run.
+func (s *homeServer) startWith(ctx context.Context, r homeStartReq) (struct{}, error) {
+	if err := runsCode(ctx, "a program is opened"); err != nil {
+		return struct{}{}, err
+	}
+	return struct{}{}, on("repository", s.o.Home.OpenWith(ctx, r.Repository, r.Dir, r.With))
 }
 
 type homeSearchReq struct {
