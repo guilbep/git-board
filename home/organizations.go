@@ -69,6 +69,7 @@ type listedRepo struct {
 	Problem  string    `json:",omitempty"` // why the last fetch failed
 	Made     string    `json:",omitempty"` // the folder that home made, from the root, with /
 	Config   string    `json:",omitempty"` // configMark of the config home wrote there
+	Coming   string    `json:",omitempty"` // configMark of the config that home is about to write
 	Settings string    `json:",omitempty"` // Pushed when its settings were read
 }
 
@@ -532,7 +533,7 @@ func (h *Home) Remove(ctx context.Context, place string, really bool, tell func(
 			}
 			continue
 		}
-		why, err := h.mine(ctx, root, at, r.Config)
+		why, err := h.mine(ctx, root, at, r)
 		if why == "" && err == nil && really {
 			why, err = h.drop(ctx, root, at, r)
 		}

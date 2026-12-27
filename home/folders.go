@@ -1,6 +1,7 @@
 package home
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -140,9 +141,9 @@ func (h *Home) makeFolder(ctx context.Context, l *listed, r *listedRepo) error {
 		_ = root.RemoveAll(now)
 		return err
 	}
-	mark, err := writeOrigin(root, now, originURL(l, r))
+	err = writeOrigin(root, now, originURL(l, r), func(mark string) error { r.Config = mark; return nil })
 	if err == nil {
-		r.Made, r.Config, r.Problem = at, mark, ""
+		r.Made, r.Problem = at, ""
 		// known before it is there: stopped between the two, it is made again
 		if err = h.save(l); err == nil {
 			err = root.Rename(now, at)
@@ -157,23 +158,73 @@ func (h *Home) makeFolder(ctx context.Context, l *listed, r *listedRepo) error {
 
 func originURL(l *listed, r *listedRepo) string { return app.CloneURL(l.at().Host, r.Path) }
 
-// writeOrigin puts the origin's address at the end of the config of a
-// folder home made, in place of the one that home put there before. With
-// no url it has no origin.
-func writeOrigin(root *os.Root, folder, url string) (mark string, err error) {
+// withOrigin is the text of a config with url as its origin's address, ""
+// for none: that line alone changes, whoever wrote the others.
+func withOrigin(config, url string) string {
+	lines := slices.Collect(strings.Lines(config))
+	head, at, in := -1, -1, false
+	for i, l := range lines {
+		l = strings.TrimSpace(l)
+		if strings.HasPrefix(l, "[") {
+			if in = strings.EqualFold(l, `[remote "origin"]`); in && head < 0 {
+				head = i
+			}
+		} else if k, _, ok := strings.Cut(l, "="); in && ok && at < 0 && strings.EqualFold(strings.TrimSpace(k), "url") {
+			at = i
+		}
+	}
+	line := []string{"\turl = " + url + "\n"}
+	switch {
+	case at >= 0 && url == "":
+		lines = slices.Delete(lines, at, at+1)
+	case at >= 0:
+		lines[at] = line[0]
+	case url == "":
+	case head >= 0:
+		lines = slices.Insert(lines, head+1, line...)
+	default:
+		if n := len(lines); n > 0 && !strings.HasSuffix(lines[n-1], "\n") {
+			lines[n-1] += "\n"
+		}
+		lines = append(lines, "[remote \"origin\"]\n", line[0], "\tfetch = +refs/heads/*:refs/remotes/origin/*\n")
+	}
+	return strings.Join(lines, "")
+}
+
+// writeOrigin gives a folder that home made its origin's address. coming
+// hears the mark of the config that it is about to write: home that is
+// stopped after the write knows its own words again.
+func writeOrigin(root *os.Root, folder, url string, coming func(mark string) error) error {
 	p := path.Join(folder, ".git", "config")
 	data, err := root.ReadFile(p)
 	if err != nil {
-		return "", err
+		return err
 	}
-	text, _, _ := strings.Cut(string(data), "[remote \"origin\"]")
-	if url != "" {
-		text += "[remote \"origin\"]\n\turl = " + url + "\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n"
-	}
+	text := withOrigin(string(data), url)
 	if text == string(data) {
-		return configMark(text), nil
+		return nil
 	}
-	return configMark(text), root.WriteFile(p, []byte(text), 0o644)
+	if err := coming(configMark(text)); err != nil {
+		return err
+	}
+	// git's own way: the lock file, and then its name
+	f, err := root.OpenFile(p+".lock", os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return err
+	}
+	_, err = f.WriteString(text)
+	if err = errors.Join(err, f.Close()); err == nil {
+		// what git wrote since the read is not lost
+		if again, rerr := root.ReadFile(p); rerr != nil || !bytes.Equal(again, data) {
+			err = errors.Join(rerr, errors.New("its git settings changed meanwhile"))
+		} else {
+			err = root.Rename(p+".lock", p)
+		}
+	}
+	if err != nil {
+		_ = root.Remove(p + ".lock")
+	}
+	return err
 }
 
 // configMark names a config's text, but for git-board's own settings: a
@@ -192,6 +243,13 @@ func configMark(text string) string {
 	return hex.EncodeToString(h.Sum(nil)[:16])
 }
 
+// wrote says that a config is home's own, as it was, or as home was writing
+// it when it was stopped.
+func (r *listedRepo) wrote(config string) bool {
+	mark := configMark(config)
+	return mark == r.Config || mark == r.Coming
+}
+
 const hasCode = "it has code"
 
 // boardRef says what of a ref's name home knows: its board, and what came of
@@ -200,11 +258,20 @@ func boardRef(ref string) bool {
 	return strings.HasPrefix(ref, "refs/board/") || strings.HasPrefix(ref, "refs/board-remotes/origin/")
 }
 
-// plain says why the folder at, which home made with the config that mark
-// names, is the person's now; "" while it is home's. It knows what home
+// refIsTheirs says what a ref that is not the board's makes of a folder.
+func refIsTheirs(ref string) string {
+	for _, code := range []string{"refs/heads/", "refs/remotes/origin/", "refs/tags/"} {
+		if strings.HasPrefix(ref, code) {
+			return hasCode
+		}
+	}
+	return "it has " + app.PlainLine(ref)
+}
+
+// plain says why the folder at, which home made for r, is the person's now; "" while it is home's. It knows what home
 // makes, and git and git-board for it: all else is the person's. The error
 // is fs.ErrNotExist when the folder is gone.
-func plain(root *os.Root, at, mark string) (string, error) {
+func plain(root *os.Root, at string, r *listedRepo) (string, error) {
 	st, err := root.Lstat(at)
 	if err != nil {
 		return "", err
@@ -238,6 +305,10 @@ func plain(root *os.Root, at, mark string) (string, error) {
 	for _, name := range in {
 		switch name {
 		case "HEAD", "config", "objects", "refs", "packed-refs", "FETCH_HEAD", "board", "git-board":
+		case "info": // git gc's list of the refs, and nothing of a person's
+			if in, err := list(path.Join(git, "info")); err != nil || len(in) > 1 || len(in) == 1 && in[0] != "refs" {
+				return "its git directory has info", err
+			}
 		default: // an index, logs, worktrees, a merge on its way
 			return "its git directory has " + name, nil
 		}
@@ -246,7 +317,7 @@ func plain(root *os.Root, at, mark string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if configMark(string(config)) != mark {
+	if !r.wrote(string(config)) {
 		return "its git settings were changed", nil
 	}
 	head, err := root.ReadFile(path.Join(git, "HEAD"))
@@ -263,10 +334,7 @@ func plain(root *os.Root, at, mark string) (string, error) {
 			return err
 		}
 		if ref := strings.TrimPrefix(p, git+"/"); !boardRef(ref) {
-			why = hasCode
-			if !strings.HasPrefix(ref, "refs/heads/") && !strings.HasPrefix(ref, "refs/remotes/origin/") && !strings.HasPrefix(ref, "refs/tags/") {
-				why = "it has " + app.PlainLine(ref)
-			}
+			why = refIsTheirs(ref)
 			return fs.SkipAll
 		}
 		return nil
@@ -280,7 +348,7 @@ func plain(root *os.Root, at, mark string) (string, error) {
 	}
 	for line := range strings.Lines(string(packed)) {
 		if _, ref, ok := strings.Cut(strings.TrimSpace(line), " "); ok && line[0] != '#' && !boardRef(ref) {
-			return hasCode, nil
+			return refIsTheirs(ref), nil
 		}
 	}
 	return "", nil
@@ -288,8 +356,8 @@ func plain(root *os.Root, at, mark string) (string, error) {
 
 // mine is plain, and says also what of its board was never sent, or is
 // kept here alone.
-func (h *Home) mine(ctx context.Context, root *os.Root, at, mark string) (string, error) {
-	why, err := plain(root, at, mark)
+func (h *Home) mine(ctx context.Context, root *os.Root, at string, r *listedRepo) (string, error) {
+	why, err := plain(root, at, r)
 	if why != "" || err != nil {
 		return why, err
 	}
@@ -384,7 +452,7 @@ func (h *Home) drop(ctx context.Context, root *os.Root, at string, r *listedRepo
 			return "", err
 		}
 	}
-	if why, err = h.mine(ctx, root, old, r.Config); why != "" || err != nil {
+	if why, err = h.mine(ctx, root, old, r); why != "" || err != nil {
 		return why, errors.Join(err, back(old))
 	}
 	if err := root.Rename(old, gone); err != nil {
@@ -425,7 +493,7 @@ func locate(root *os.Root, l *listed, r *listedRepo) string {
 		return r.Made
 	}
 	for _, at := range []string{aside(r.Made, "move", r.ID), aside(r.Made, "old", r.ID), l.path(r)} {
-		if data, err := root.ReadFile(path.Join(at, ".git", "config")); err == nil && configMark(string(data)) == r.Config {
+		if data, err := root.ReadFile(path.Join(at, ".git", "config")); err == nil && r.wrote(string(data)) {
 			return at
 		}
 	}
@@ -448,7 +516,7 @@ func (h *Home) moves(l *listed) error {
 			r.Config = "" // deleted by hand: made again
 			continue
 		}
-		why, err := plain(root, r.Made, r.Config)
+		why, err := plain(root, r.Made, r)
 		if err != nil {
 			r.Problem = app.PlainLine(err.Error())
 			continue
@@ -467,8 +535,13 @@ func (h *Home) moves(l *listed) error {
 		if _, ok := issues.NewPlace(l.at().Host, r.Path); !ok || r.Gone && n.others(l.path(r), l.key(r)) {
 			url = "" // the name is another's: nothing of this one goes there
 		}
-		if r.Config, err = writeOrigin(root, r.Made, url); err != nil {
-			return err
+		err = writeOrigin(root, r.Made, url, func(mark string) error { r.Coming = mark; return h.save(l) })
+		if err != nil {
+			r.Problem = "its origin was not set: " + app.PlainLine(err.Error())
+			continue
+		}
+		if data, err := root.ReadFile(path.Join(r.Made, ".git", "config")); err == nil && configMark(string(data)) == r.Coming {
+			r.Config, r.Coming = r.Coming, ""
 		}
 		_, open := root.Lstat(path.Join(r.Made, ".git", "git-board", "server.json"))
 		if r.Made != l.path(r) && r.Refused == "" && !r.Gone && open != nil {

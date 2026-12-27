@@ -208,7 +208,7 @@ func (h *Home) get(ctx context.Context, l *listed, r *listedRepo) (string, error
 	}
 	defer root.Close()
 	// stopped before the end it has code and no file: that goes on
-	if why, err := plain(root, r.Made, r.Config); err != nil {
+	if why, err := plain(root, r.Made, r); err != nil {
 		return "", err
 	} else if why != "" && why != hasCode {
 		return "", usage("%s is yours: %s", r.Made, why)

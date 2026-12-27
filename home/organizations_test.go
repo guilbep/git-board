@@ -177,6 +177,12 @@ func homeAt(t testing.TB, root string) *Home {
 	return h
 }
 
+// isHomes says that home still takes the folder of a repository for its own.
+func (f *lab) isHomes(h *Home, path string) bool {
+	found, err := h.find(f.t.Context())
+	return err == nil && slices.ContainsFunc(found.Repos, func(r Repo) bool { return r.made && r.Path == f.host+"/"+path })
+}
+
 // addTo adds the forge's organization, as a person does.
 func (f *lab) addTo(h *Home) *Adding {
 	f.t.Helper()
@@ -392,7 +398,7 @@ my-clone | read, 0 open |`)
 		"a log of a check":       {func() { write(t, filepath.Join(plain, ".git/git-board/ci/log"), "x") }, func() { _ = os.RemoveAll(filepath.Join(plain, ".git/git-board")) }},
 	} {
 		c.do()
-		if got, err := h.Remove(ctx, o.Place, false, nil); err != nil || got.Folders != 0 || len(got.Kept) != 3 {
+		if got, err := h.Remove(ctx, o.Place, false, nil); err != nil || got.Folders != 0 || len(got.Kept) != 3 || strings.Contains(name, "packed") && !strings.Contains(fmt.Sprint(got.Kept), "refs/wip/mine") {
 			t.Errorf("%s: %+v, %v", name, got, err)
 		}
 		c.undo()
@@ -450,6 +456,8 @@ my-clone | read, 0 open |`)
 		t.Errorf("a removal reads before its turn: %v", err)
 	}
 	release()
+	git(t, plain, "gc", "-q") // whose files are nobody's
+	git(t, plain, "update-server-info")
 	did, err := h.Remove(ctx, o.Place, true, nil)
 	if err != nil || fmt.Sprint(did) != fmt.Sprint(would) {
 		t.Errorf("it removed %+v, %v", did, err)
@@ -754,6 +762,12 @@ func TestReusedNames(t *testing.T) {
 		return f.rowsOf(h)
 	}
 	refresh()
+	// who a person said they are in home's folders, written by git after the
+	// origin, outlasts each refresh, a rename and a swap
+	for _, name := range []string{"a", "x", "y"} {
+		git(t, filepath.Join(root, f.host, "lab", name), "config", "board.me", "me-in-"+name)
+	}
+	refresh()
 
 	rename := func(from, to string) {
 		t.Helper()
@@ -800,6 +814,11 @@ later | no-board, 0 open | no board here yet: open it to look on origin; nothing
 			t.Errorf("%s would pull from another repository", r.Path)
 		}
 	}
+	for name, was := range map[string]string{"c": "a", "y": "x", "x": "y"} {
+		if me := strings.TrimSpace(gitOut(t, filepath.Join(root, f.host, "lab", name), "", "config", "--local", "board.me")); me != "me-in-"+was {
+			t.Errorf("who you are in %s: %q", name, me)
+		}
+	}
 	// stopped between two names of a swap, the next refresh ends it
 	l := h.list(Organization{Place: f.host + "/lab", Folder: h.o.Folder})
 	r := l.Repos[slices.IndexFunc(l.Repos, func(r *listedRepo) bool { return r.Path == "lab/x" })]
@@ -808,6 +827,30 @@ later | no-board, 0 open | no board here yet: open it to look on origin; nothing
 		t.Fatal(err)
 	}
 	same(t, "after a stop", refresh(), want)
+	// stopped after it wrote an origin: the folder is home's all the same,
+	// as what it was about to write is kept before
+	l = h.list(l.Organization)
+	r = l.Repos[slices.IndexFunc(l.Repos, func(r *listedRepo) bool { return r.Path == "lab/x" })]
+	r.Config, r.Coming = "what it was", r.Config
+	if err := h.save(l); err != nil {
+		t.Fatal(err)
+	}
+	if got := refresh(); got != want || !f.isHomes(h, "lab/x") {
+		t.Errorf("after a stop in a write: %s", got)
+	}
+	disk, err := os.OpenRoot(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer disk.Close()
+	config, _ := os.ReadFile(at(r.Made + "/.git/config"))
+	stopped := errors.New("stopped")
+	if err := writeOrigin(disk, r.Made, "https://elsewhere.example/x.git", func(string) error { return stopped }); err != stopped {
+		t.Errorf("a write before its mark is kept: %v", err)
+	}
+	if now, _ := os.ReadFile(at(r.Made + "/.git/config")); string(now) != string(config) {
+		t.Errorf("written before its mark is kept: %s", now)
+	}
 	if left, _ := filepath.Glob(filepath.Join(root, f.host, "lab", ".git-board-*")); len(left) > 0 {
 		t.Errorf("left after a stop: %v", left)
 	}

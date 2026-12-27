@@ -520,7 +520,7 @@ func (h *Home) find(ctx context.Context, now ...*listed) (Found, error) {
 			continue
 		}
 		if m, ok := made[r.Path]; ok && r.Common == filepath.Join(f.Root, filepath.FromSlash(r.Path), ".git") {
-			if why, err := plain(root, r.Path, m.r.Config); why == "" && err == nil {
+			if why, err := plain(root, r.Path, m.r); why == "" && err == nil {
 				r.made, r.of, r.login = true, m.key, logins[m.key]
 				continue
 			}
