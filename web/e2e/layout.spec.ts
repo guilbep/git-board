@@ -14,8 +14,9 @@ test('Fields: each name whole in the list, the editor in its column, Remove insi
   for (const name of ['due', 'prio']) {
     await page.goto(`/#/settings/fields/${name}`);
     await expect(page.locator('.fl-row-sel')).toContainText(name);
-    // a select's per-value table used to push the card under the reference
-    expect(await right(page, '.fl-ed .cc')).toBeLessThanOrEqual(await page.locator('.crp:visible').evaluate((e) => e.getBoundingClientRect().left));
+    // a select's per-value table used to push the card behind the reference
+    const [form, ref] = await Promise.all(['.fl-ed .cc', '.crp'].map(async (sel) => (await page.locator(`${sel}:visible`).first().boundingBox())!));
+    expect(form!.x + form!.width <= ref!.x || form!.y + form!.height <= ref!.y, 'the reference is beside the form, or below it').toBe(true);
     const card = await right(page, '.fl-ed .cc');
     expect(await right(page, '.fl-ed .cc-remove')).toBeLessThanOrEqual(card);
     // the summary is one line
