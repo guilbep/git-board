@@ -56,8 +56,8 @@ listens on this machine only by default, and refuses what another site
 could make a browser send (ADR 0013). Its logs go to stderr.
 
 On Linux it answers only the user who started it, and root: other users of
-the computer are refused, unless you pass --any-user. On another system,
-or with --addr on an address that other machines reach, it answers all.`,
+the computer are refused, unless you pass --any-user. On Windows, or with
+--addr on an address that other machines reach, it answers all.`,
 		Example: `  git board serve
   git board serve --addr 127.0.0.1:9090 --log-level debug --log-format json`,
 		Args: cobra.NoArgs,

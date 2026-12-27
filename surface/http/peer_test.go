@@ -1,82 +1,17 @@
 package httpapi
 
 import (
+	"encoding/binary"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
-	"os"
-	"path/filepath"
-	"strconv"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
 )
-
-// The system's list of connections, as Linux writes it: the user of a live
-// one, and no user for one that is closed, half closed or not there.
-func TestProcUser(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	const head = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n"
-	row := func(client, server, state, uid, inode string) string {
-		return "   0: " + client + " " + server + " " + state + " 00000000:00000000 00:00000000 00000000 " + uid + "        0 " + inode + " 1 0000000066f3fba9 20 4 30 10 -1\n"
-	}
-	const at, at6, mapped = "0100007F:1F90", "00000000000000000000000001000000:1F90", "0000000000000000FFFF00000100007F:"
-	for name, rows := range map[string]string{
-		"tcp": row(at, "0100007F:9C41", "01", "7", "9") + // the server's end of the first
-			row("0100007F:9C41", at, "01", "1000", "101") +
-			row("0100007F:9C42", at, "01", "0", "0") +
-			row("0100007F:9C43", at, "05", "1000", "103") +
-			row("0100007F:9C44", at, "06", "0", "0") +
-			row("0100007F:9C45", "0100007F:1F91", "01", "1000", "105"), // to another server
-		"tcp6": row("00000000000000000000000001000000:9C41", at6, "01", "1001", "201") +
-			row(mapped+"9C46", mapped+"1F90", "01", "1002", "202"),
-	} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(head+rows), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for _, c := range []struct {
-		name, client, server string
-		uid                  int // -1: none
-	}{
-		{"a user's", "127.0.0.1:40001", "127.0.0.1:8080", 1000},
-		{"closed, and listed as root's", "127.0.0.1:40002", "127.0.0.1:8080", -1},
-		{"half closed", "127.0.0.1:40003", "127.0.0.1:8080", -1},
-		{"over", "127.0.0.1:40004", "127.0.0.1:8080", -1},
-		{"to another server", "127.0.0.1:40005", "127.0.0.1:8080", -1},
-		{"IPv4 of an IPv6 socket", "127.0.0.1:40006", "127.0.0.1:8080", 1002},
-		{"the same, as the server may see it", "[::ffff:127.0.0.1]:40006", "[::ffff:127.0.0.1]:8080", 1002},
-		{"IPv6", "[::1]:40001", "[::1]:8080", 1001},
-		{"not there", "127.0.0.1:40007", "127.0.0.1:8080", -1},
-	} {
-		uid, err := procUser(dir, netip.MustParseAddrPort(c.client), netip.MustParseAddrPort(c.server))
-		if err != nil {
-			uid = -1
-		}
-		if uid != c.uid {
-			t.Errorf("%s: user %d (%v), want %d", c.name, uid, err, c.uid)
-		}
-	}
-	if _, err := procUser(t.TempDir(), netip.MustParseAddrPort("127.0.0.1:1"), netip.MustParseAddrPort("127.0.0.1:2")); err == nil {
-		t.Error("no list, and no error")
-	}
-	for name, c := range map[string]struct {
-		proc fstest.MapFS
-		ok   bool
-	}{
-		"Linux":       {fstest.MapFS{"sys/kernel/osrelease": {Data: []byte("6.8.0-generic\n")}}, true},
-		"WSL":         {fstest.MapFS{"sys/kernel/osrelease": {Data: []byte("5.15.153.1-microsoft-standard-WSL2\n")}}, false},
-		"a container": {fstest.MapFS{"sys/kernel/overflowuid": {Data: []byte(strconv.Itoa(os.Geteuid()) + "\n")}, "self/uid_map": {Data: []byte("0 1000 1\n")}}, false},
-		"nobody":      {fstest.MapFS{"sys/kernel/overflowuid": {Data: []byte(strconv.Itoa(os.Geteuid()) + "\n")}, "self/uid_map": {Data: []byte("         0          0 4294967295\n")}}, true},
-	} {
-		if err := peersOn(c.proc); (err == nil) != c.ok {
-			t.Errorf("%s: %v", name, err)
-		}
-	}
-}
 
 // A server with the check refuses each route to another user, and to a
 // connection that it can't tell the user of. It asks once for a connection.
@@ -85,7 +20,7 @@ func TestOwnUserOnly(t *testing.T) {
 	dir, ids := newBoard(t)
 	asked := 0
 	uid, fails := 1000, error(nil)
-	p := &peers{uid: 1000, ask: func(client, server netip.AddrPort) (int, error) { asked++; return uid, fails }}
+	p := &peers{uid: 1000, ask: func(client, server netip.AddrPort) (peer, error) { asked++; return peer{uid: uid}, fails }}
 	s, err := New(ctx, Options{Dir: dir, own: p, Static: fstest.MapFS{"index.html": {Data: []byte("the page")}}})
 	if err != nil {
 		t.Fatal(err)
@@ -144,10 +79,49 @@ func TestOwnUserOnly(t *testing.T) {
 	if res, err := http.Get(bare.URL + "/api/board"); err != nil || res.StatusCode != 403 {
 		t.Errorf("no answer from the system: %v, %v", res, err)
 	}
-	if err := (&peers{uid: 1000, ask: func(_, _ netip.AddrPort) (int, error) { return 0, nil }}).try([]netip.Addr{netip.MustParseAddr("127.0.0.1")}); err == nil {
-		t.Error("a system that names another user for one's own connection is believed")
+	here := []netip.Addr{netip.MustParseAddr("127.0.0.1")}
+	for name, ask := range map[string]func(_, _ netip.AddrPort) (peer, error){
+		"names another user":    func(_, _ netip.AddrPort) (peer, error) { return peer{uid: 0}, nil },
+		"names another process": func(_, _ netip.AddrPort) (peer, error) { return peer{uid: 1000, pid: 1}, nil },
+		"can't tell":            func(_, _ netip.AddrPort) (peer, error) { return peer{uid: 1000}, errNoRow },
+	} {
+		if err := (&peers{uid: 1000, ask: ask}).try(here); err == nil {
+			t.Errorf("a system that %s is believed, for one's own connection", name)
+		}
 	}
-	if err := (&peers{ask: func(_, _ netip.AddrPort) (int, error) { return 0, errors.New("x") }}).try([]netip.Addr{netip.MustParseAddr("127.0.0.1")}); err == nil {
-		t.Error("a system that can't tell is believed")
+}
+
+// macOS's table is taken only as Apple's sources write it: whatever else it
+// holds, nothing is told, and no length in it is followed out of it. That it
+// tells the user is proved on a Mac alone (.github/scripts/own-user.sh).
+func TestPCBTableIsNotTrusted(t *testing.T) {
+	t.Parallel()
+	client, server := netip.MustParseAddrPort("127.0.0.1:40001"), netip.MustParseAddrPort("127.0.0.1:8080")
+	rec := func(n, kind uint32, size int) []byte {
+		b := make([]byte, size)
+		binary.NativeEndian.PutUint32(b, n)
+		binary.NativeEndian.PutUint32(b[4:], kind)
+		return b
+	}
+	head := rec(pcbHeader, 1, pcbHeader)
+	for name, table := range map[string][]byte{
+		"nothing":                  nil,
+		"half a header":            head[:10],
+		"no end":                   head,
+		"a header of another size": rec(32, 1, 32),
+		"more after the end":       slices.Concat(head, head, head),
+		"a length of 0":            slices.Concat(head, rec(0, pcbSocket, 104), head),
+		"a length past the end":    slices.Concat(head, rec(1<<20, pcbSocket, 104), head),
+		"the largest length":       slices.Concat(head, rec(1<<32-1, pcbSocket, 104), head),
+		"another socket's size":    slices.Concat(head, rec(112, pcbSocket, 112), head),
+		"another address's size":   slices.Concat(head, rec(112, pcbAddrs, 112), head),
+		"a state with no socket":   slices.Concat(head, rec(204, pcbTCP, 208), head),
+	} {
+		if who, err := pcbPeer(table, client, server); !errors.Is(err, errPCB) {
+			t.Errorf("%s: %+v, %v", name, who, err)
+		}
+	}
+	if _, err := pcbPeer(slices.Concat(head, head), client, server); !errors.Is(err, errNoRow) {
+		t.Errorf("a table with no connection: %v", err)
 	}
 }

@@ -1,0 +1,49 @@
+# A board on localhost answers the user who started it, and refuses another
+# user of the same computer (ADR 0010, section 7). The system says who made a
+# connection, so only that system can prove it: real connections, as this
+# user, as root and as nobody, on Linux and on two versions of macOS, one for
+# each processor. When the code that asks changes, or by hand.
+name: own-user
+
+on:
+  pull_request:
+    paths:
+      - surface/http/peer*.go
+      - surface/http/serve.go
+      - surface/http/server.go
+      - .github/scripts/own-user.sh
+      - .github/workflows/own-user.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: own-user-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  own-user:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-26, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+
+      - run: go build -o "$RUNNER_TEMP/git-board" ./cmd/git-board
+
+      - run: .github/scripts/own-user.sh "$RUNNER_TEMP/git-board"
+
+      - name: Git identity for the tests' throwaway repositories
+        run: |
+          git config --global user.name ci
+          git config --global user.email ci@example.com
+
+      - run: go test -run 'PCB|ProcUser|OwnUser' -v ./surface/http/

@@ -1104,10 +1104,12 @@ offers nothing when it can't read them.
 
 - **On Linux,** the board answers you and root. Another user of the computer gets
   "this board answers only the user who started it".
-- **On a Mac, on Windows, and in WSL** (Linux inside Windows), every user of the
-  computer can read and write the board while it runs, and through it your forges.
-  Linux warns at the start when it can't tell who connects, as in some
-  containers.
+- **On Windows, and in WSL** (Linux inside Windows), every user of the computer
+  can read and write the board while it runs, and through it your forges.
+- **On a Mac,** count on the same for now: the check is there, and is not proved
+  yet.
+- When git-board can't tell who connects, as in some containers, it answers
+  every user, and warns once at the start.
 - **With `--addr`** on an address that other machines reach, everyone who
   reaches it can.
 

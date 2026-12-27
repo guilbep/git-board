@@ -1,8 +1,10 @@
-//go:build !linux
+//go:build !linux && !darwin
 
 package httpapi
 
-import "io/fs"
+import "net/netip"
 
 // peersKnown is an error where git-board does not know how to ask.
-func peersKnown(fs.FS) error { return errOtherSystem }
+func peersKnown() error { return errOtherSystem }
+
+func peerOf(_, _ netip.AddrPort) (peer, error) { return peer{}, errOtherSystem }

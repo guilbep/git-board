@@ -45,7 +45,13 @@ tabs, and the event stream and the pictures can't send a key in a header.
 - **If the system can't tell,** the board starts as today and warns once. The
   server tries the check on a connection of its own first. After that, a
   connection that it can't find is refused.
-- **On a Mac and on Windows** it is as today, and the guide says so.
+- **On a Mac** the same question goes to the kernel's table of connections,
+  `net.inet.tcp.pcblist_n`, which `netstat` reads without rights. Apple's sources
+  give its layout, and promise nothing: with another length than theirs the
+  answer is "can't tell". A Mac lists the user of a closed connection, or none,
+  and says 0 where it knows no user: such a row is no answer. **It waits for its
+  proof** on a real Mac, by the job `own-user`.
+- **On Windows** it is as today, and the guide says so.
 - **A clone that two users share:** each gets a board of their own. The second
   leaves `server.json` to the first, or can't write it, and says that the next
   `git board` starts another. `git board reset` still sees the first.
@@ -73,9 +79,8 @@ tabs, and the event stream and the pictures can't send a key in a header.
 ## Steps, one pull request each
 
 1. The dev server's address counts only in development.
-2. **The user check on Linux,** this one.
-3. The Mac: a trial first, then the same check.
-4. Home uses the check where the system has it, and drops its code, cookie and
+2. **The user check on Linux and macOS,** this one.
+3. Home uses the check where the system has it, and drops its code, cookie and
    key there. It comes after a release with step 2 was used for some weeks.
 
 ## Tests
@@ -84,5 +89,9 @@ tabs, and the event stream and the pictures can't send a key in a header.
   and IPv4 of an IPv6 socket.
 - A server with a replaced answer: a refusal on the page, the API, the events and
   the uploads, and one question for a connection.
-- A real server and the system's own answer. As root, a connection of `nobody` is
-  refused. CI is not root: there, the first two cover it.
+- macOS's table: no length in it is trusted. A made-up table proves nothing
+  more, so what a Mac answers is tested on a Mac only.
+- A real server and the system's own answer, as this user, as root and as
+  `nobody`: `.github/scripts/own-user.sh`, run by the job `own-user` on Linux and
+  on macOS 15 and 26, when the code that asks changes. It is the only proof for
+  the Mac.

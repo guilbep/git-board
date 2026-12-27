@@ -180,7 +180,11 @@ user and root. Another user gets 403 `other-user`.
   can't tell, it answers every user of the computer, as before, and warns. That is
   so in WSL, where Windows' programs are not listed, without `/proc/net`, and in
   a container that has no number for the server's own user.
-- A Mac and Windows are as before.
+- Windows is as before.
+- macOS has a table of connections too (`net.inet.tcp.pcblist_n`,
+  `surface/http/peer_pcb.go`). Its layout is Apple's own and can change: git-board
+  takes the lengths it knows, and can't tell otherwise. This waits for its proof
+  on a Mac (the job `own-user`).
 - `git board serve --any-user` turns it off, for a proxy that runs as another
   user. No setting does: a repository's file could then open the board.
 - `--addr` beyond this computer is not checked, and warns.
