@@ -1,8 +1,15 @@
-# Everyday work
+---
+type: Guide
+title: Every day
+description: Set fields, move statuses, find, write and discuss issues, change many at once, and follow what changes.
+tags: [guide, issues]
+---
 
-The command line and the web UI read and write the same board: use either,
-or both. Each section shows the command; the web UI does the same from an
-issue's panel or the board.
+# Every day
+
+The command line and the web page read and write the same board. Each section
+shows the command. The page does the same from an issue's panel or the board. Every
+flag is in [Commands](cli.md).
 
 ## Fields
 
@@ -55,7 +62,7 @@ git board view backlog --md                   # a named view from .git-board.tom
 ```
 
 The same filter works in the web UI's Filter box, the filters panel and
-⌘K. The whole grammar is in [Configuration › Filters](../guide/configuration.md#filters).
+⌘K. The whole grammar is in [Configuration › Filters](configuration.md#filters).
 
 ## Creating issues
 
@@ -115,7 +122,7 @@ git board set 624a sprint=@next         # into the next one
 ```
 
 Sprints are `[sprints]` in `.git-board.toml`
-([Configuration › Sprints](../guide/configuration.md)).
+([Configuration › Sprints](configuration.md#sprints)).
 
 ## The inbox
 

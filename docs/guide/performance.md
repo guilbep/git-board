@@ -1,3 +1,10 @@
+---
+type: Guide
+title: Performance
+description: How to measure git-board on a large board, what was measured, and how it stays fast. For developers.
+tags: [performance, tests]
+---
+
 # Performance
 
 How fast git-board answers on a board of thousands of issues, how to
@@ -52,7 +59,7 @@ OpenTelemetry spans, and sends them to Grafana Tempo, when
 `OTEL_EXPORTER_OTLP_ENDPOINT` says where (`OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`,
 whole, wins; `OTEL_SERVICE_NAME` names the service, `git-board` by
 default). Without it nothing is recorded. The spans are the OTLP/JSON
-format, sent by the `obs` package with no SDK (ADR 0014).
+format, sent by the `obs` package with no SDK (ADR 0006).
 
 ```sh
 make obs-up        # Tempo on :4318 and :3200, Grafana on http://localhost:3001

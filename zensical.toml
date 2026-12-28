@@ -1,7 +1,6 @@
-# The docs site: the guide, the core's spec, the decisions. Build it with
-# `make docs`, preview it with `make docs-serve`. docs/prd/ and
-# docs/implementation-plan.md are the history, in the folder but not on
-# the site.
+# The docs site: the guide, the spec, the architecture, the decisions. Build
+# it with `make docs`, preview it with `make docs-serve`. docs/plans/ holds
+# the plans of open issues, in the folder but not on the site's navigation.
 [project]
 site_name = "git-board"
 docs_dir = "docs"
@@ -10,29 +9,23 @@ site_dir = "site"
 # (v0.11's docs/embed.go was one)
 exclude_docs = """
 *.go
-prd/
-implementation-plan.md
 """
 nav = [
   { "Overview" = "index.md" },
-  { "Manual" = [
-    { "User manual" = "manual/index.md" },
-    { "Install" = "manual/install.md" },
-    { "First steps" = "manual/first-steps.md" },
-    { "Everyday work" = "manual/everyday.md" },
-    { "Working as a team" = "manual/together.md" },
-    { "Owning your issues" = "manual/ownership.md" },
-    { "Questions" = "manual/faq.md" },
-  ] },
   { "Guide" = [
-    { "Issues from the command line" = "guide/cli.md" },
+    { "Start" = "guide/start.md" },
+    { "Every day" = "guide/everyday.md" },
+    { "Forges" = "guide/forges.md" },
+    { "In a team" = "guide/team.md" },
+    { "Where the board is kept" = "guide/datastores.md" },
     { "Home: all your repositories" = "guide/home.md" },
+    { "On a domain, with Helm" = "guide/deploy.md" },
+    { "Questions" = "guide/questions.md" },
+  ] },
+  { "Reference" = [
+    { "Commands" = "guide/cli.md" },
     { "Configuration" = "guide/configuration.md" },
     { "The file's schema version" = "guide/config-schema.md" },
-    { "Forges" = "guide/forges.md" },
-    { "Where the board is kept" = "guide/datastores.md" },
-    { "On a domain, with Helm" = "guide/deploy.md" },
-    { "Performance" = "guide/performance.md" },
   ] },
   { "Spec" = [
     { "Where it goes: a forge in your clone" = "spec/forge.md" },
@@ -42,31 +35,30 @@ nav = [
     { "Other datastores and the counter" = "spec/datastores.md" },
     { "Queries and search" = "spec/queries.md" },
     { "Sync" = "spec/sync.md" },
-    { "Forges" = "spec/forges.md" },
+    { "What GitHub and GitLab need" = "spec/forges.md" },
     { "Where a value lives" = "spec/places.md" },
+    { "Threads and versions" = "spec/threads.md" },
     { "What each surface does" = "spec/surfaces.md" },
     { "Proof notes" = "spec/proof.md" },
   ] },
+  { "Architecture" = [
+    { "The architecture" = "rewrite/design.md" },
+    { "The HTTP API" = "rewrite/api.md" },
+    { "The web app" = "rewrite/web.md" },
+    { "The golden boards" = "rewrite/compat.md" },
+    { "Performance" = "guide/performance.md" },
+  ] },
   { "Decisions" = [
     { "The decisions" = "adr/index.md" },
-    { "The spec's decisions" = "spec/decisions.md" },
-    { "ADR 0003: the board is the team's" = "adr/0003-own-core-instead-of-git-bug.md" },
-    { "ADR 0002: where the board is kept" = "adr/0002-datastores.md" },
-    { "ADR 0004: issues are operation logs, fields are labels" = "adr/0004-entities-are-operation-logs.md" },
-    { "ADR 0011: shared settings in the file, your own in git config" = "adr/0011-shared-settings-in-git-board-toml.md" },
-    { "ADR 0008: one truth, many mirrors, and how they sync" = "adr/0008-sync-state-in-the-data-model.md" },
-    { "ADR 0010: no secret is stored, and the server answers on localhost" = "adr/0010-tokens-from-env-or-git-credential-helper.md" },
-    { "ADR 0006: one binary, built in layers" = "adr/0006-go-git-reads-git-binary-moves-refs.md" },
-    { "ADR 0014: tests on real repositories, few licences" = "adr/0014-hermetic-tests-on-real-repositories.md" },
-    { "ADR 0001: proof in git notes, and the opt-in cycle" = "adr/0001-check-results-are-signed-git-notes.md" },
-    { "ADR 0026: home reads many repositories, and changes none of yours" = "adr/0026-home-reads-and-changes-nothing-of-yours.md" },
-  ] },
-  { "Rewrite" = [
-    { "v2: the design of a rewrite" = "rewrite/design.md" },
-    { "v2: the golden boards and make compat" = "rewrite/compat.md" },
-    { "v2: the HTTP API" = "rewrite/api.md" },
-    { "v2: the web app" = "rewrite/web.md" },
-    { "How v2 came to be" = "rewrite/history.md" },
+    { "0003: The board is the team's" = "adr/0003-ownership-and-settings.md" },
+    { "0002: Storage" = "adr/0002-storage.md" },
+    { "0008: Sync with the forges" = "adr/0008-sync-and-mirrors.md" },
+    { "0010: Access, identity and signing" = "adr/0010-access-and-identity.md" },
+    { "0006: One binary in layers" = "adr/0006-one-binary-in-layers.md" },
+    { "0023: The web page" = "adr/0023-web-page.md" },
+    { "0024: Releases" = "adr/0024-releases.md" },
+    { "0026: Home" = "adr/0026-home.md" },
+    { "0001: Proof, the cycle, security findings" = "adr/0001-proof-cycle-and-findings.md" },
   ] },
   { "Related work" = "related-work.md" },
 ]

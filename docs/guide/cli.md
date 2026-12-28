@@ -1,3 +1,10 @@
+---
+type: Reference
+title: Issues from the command line
+description: Every issue command, its flags, its JSON output and its exit codes, and the same for people who come from gh or glab.
+tags: [guide, cli]
+---
+
 # Issues from the command line
 
 Everything you do to an issue on a forge, you can do with `git board`,
@@ -231,11 +238,11 @@ in every clone that fetched it, and on the forges it was synced to: a
 forge keeps its copy. **A secret pasted into an issue is leaked: revoke
 it.** Deleting it keeps it from being shown, searched or synced again. A
 pull never brings a deleted issue or comment back.
-[ADR 0019](../adr/0019-deleting-is-a-tombstone.md) says why.
+[ADR 0002](../adr/0002-storage.md) says why.
 
 On a terminal it asks first. `--yes` doesn't ask, and is needed when no
-one is at a terminal (a script, CI): without it, exit code 2. Deleting is
-in the command line only, not yet in the web UI.
+one is at a terminal (a script, CI): without it, exit code 2. In the web page, it
+is **Delete this issue…** in the issue's More menu.
 
 ## `undo`: your last change
 
@@ -250,7 +257,7 @@ one removed added back; a status, a title or a text goes back to what it
 was; a new comment is deleted. A change is what one command wrote, so
 `edit -e`'s title and description go back together. Undoing twice redoes,
 but for a new comment: its undo is a delete, and a delete is final ([ADR
-0019](../adr/0019-deleting-is-a-tombstone.md)), so a second undo refuses
+0002](../adr/0002-storage.md)), so a second undo refuses
 and says so; post the text again with `git board comment`. Nothing is
 erased: the change and its undo are both in `git board log`.
 
@@ -362,7 +369,7 @@ and a line for each thing it left to the template: a Project field kept
 in labels, a label whose field lives in the Project, a second Project.
 The forge is read with the token a sync uses: an environment variable,
 else git's credential helper ([ADR
-0010](../adr/0010-tokens-from-env-or-git-credential-helper.md)). No
+0010](../adr/0010-access-and-identity.md)). No
 token, or nothing read: the template, and a line saying what wasn't read.
 
 ## `state`: the board's state, and what to do next
@@ -452,7 +459,7 @@ It doesn't touch the network, unless `--check`. `--json` prints it.
 
 `forge login <forge>` stores a token in git's credential helper (`git
 credential approve`), as Settings › Sync does: git-board keeps no token
-of its own ([ADR 0010](../adr/0010-tokens-from-env-or-git-credential-helper.md)).
+of its own ([ADR 0010](../adr/0010-access-and-identity.md)).
 The token is read at a hidden prompt on a terminal, else from the first
 line of stdin; never from the command line. It is for `--login`, by
 default your own account on that host, else the forge's posting account.
