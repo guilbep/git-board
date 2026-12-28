@@ -167,7 +167,7 @@ their deviations. Times measured hours apart do not compare.
 | Benchmarks | |
 |---|---|
 | `surface/cli` | `Ls`, `LsFields`, `LsText`, `LsFirst` (no view), `LsTextFirst` (no index), `Show`, `Comment`, `Set`, `New` |
-| `surface/http` | `ListOpen`, `ListColumn`, `ListAll`, `Facets`, `Thread`, `EventsFanOut` (a comment told to 50 pages), `WorkTeam`, `WorkTeamPage`, `WorkTeamFirst` |
+| `surface/http` | `ListOpen`, `ListColumn`, `ListAll`, `Facets`, `Thread`, `EventsFanOut` (a comment told to 50 pages), `Insights`, `WorkTeam`, `WorkTeamPage`, `WorkTeamFirst` |
 | `web` (`make perf-web`) | `BoardLCP`, `BoardFCP`, `BoardTBT`, `IssueLCP`, `IssueFCP`, `IssueTBT`: Lighthouse's mobile run on the 5k board's page and an issue's, `PERF_WEB_RUNS` (3) each |
 
 The web timings slow the CPU down to act as a low-end phone. A CI runner
@@ -212,6 +212,23 @@ The Library over 1,000 repositories, 20 of 10,000 issues and 980 of 50
   the index of the texts, once: 22 s.
 - Each board remembers its words, so a search opens the files of the boards
   that have the word (`view/words.go`). They stay open for 30 s.
+
+### A board of 10,000 issues
+
+What a person waits for, from the click to the paint, on 4 cores. The aim is
+200 ms.
+
+| | Before | After |
+|---|---|---|
+| Insights' numbers | 900 ms | 40 ms |
+| to Work | 510 ms | 90 ms |
+| from the table to the board | 224 ms | 175 ms |
+| to the inbox, Releases, the settings | | 30 to 85 ms |
+| open an issue, filter, rename, comment | | 25 to 65 ms |
+
+- Insights keeps each issue's history while the issue stays, and replays it once
+  for all the days, not once a day.
+- Work has the questions of a step in one group, and draws 50 rows at a time.
 
 ### The Work page
 

@@ -32,23 +32,34 @@ type History struct {
 // History is the label and status changes of the issues with these ids
 // (every issue when nil), by id. A deleted or broken issue is left out,
 // as a list leaves it, and told to Notice.
+//
+// Each issue's is kept while the issue stays at its version (Kept): the
+// next one reads those that moved.
 func (s *Service) History(ctx context.Context, ids map[string]bool) ([]History, error) {
-	ctx = s.Board.Snapshot(ctx)
+	listing, err := s.Board.Store().Heads(ctx, Kind.Name())
+	if err != nil {
+		return nil, fmt.Errorf("listing the issues: %w", err)
+	}
+	had := s.Kept.histories()
+	kept := make(map[kernel.ID]keptHistory, len(listing))
+	var miss []kernel.Head
+	for _, h := range listing {
+		id, v := kernel.ID(h.ID), kernel.Version(h.Version)
+		if k, ok := had[id]; ok && k.v == v {
+			kept[id] = k
+		} else if ids == nil || ids[h.ID] {
+			miss = append(miss, kernel.Head{ID: id, Version: v})
+		}
+	}
 	var mu sync.Mutex
-	var out []History
-	err := Kind.Logs(ctx, s.Board, func(id kernel.ID, log []kernel.Entry, err error) {
-		if ids != nil && !ids[string(id)] {
-			return
-		}
+	if err := Kind.LogsOf(ctx, s.Board, miss, func(id kernel.ID, v kernel.Version, log []kernel.Entry, err error) {
+		k := keptHistory{v: v}
+		var st State
 		if err == nil {
-			var st State
-			if st, err = Kind.Fold(id, log); err == nil && st.Deleted {
-				return
-			}
+			st, err = Kind.Fold(id, log)
 		}
-		h := History{}
-		if err == nil {
-			h = s.historyOf(id, log)
+		if k.gone = st.Deleted; err == nil && !k.gone {
+			k.h = s.historyOf(id, log)
 		}
 		mu.Lock()
 		defer mu.Unlock()
@@ -56,13 +67,45 @@ func (s *Service) History(ctx context.Context, ids map[string]bool) ([]History, 
 			s.notice("issue %s: %v", id, err)
 			return
 		}
-		out = append(out, h)
-	})
-	if err != nil {
+		kept[id] = k
+	}); err != nil {
 		return nil, fmt.Errorf("listing the issues: %w", err)
+	}
+	s.Kept.keepHistories(kept)
+	var out []History
+	for id, k := range kept {
+		if !k.gone && (ids == nil || ids[string(id)]) {
+			out = append(out, k.h)
+		}
 	}
 	slices.SortFunc(out, func(a, b History) int { return strings.Compare(a.ID, b.ID) })
 	return out, nil
+}
+
+// keptHistory is an issue's history at a version.
+type keptHistory struct {
+	v    kernel.Version
+	h    History
+	gone bool // deleted
+}
+
+func (k *KeptList) histories() map[kernel.ID]keptHistory {
+	if k == nil {
+		return nil
+	}
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.history
+}
+
+// keepHistories takes the place of what was kept: no one changes it after.
+func (k *KeptList) keepHistories(by map[kernel.ID]keptHistory) {
+	if k == nil {
+		return
+	}
+	k.mu.Lock()
+	k.history = by
+	k.mu.Unlock()
 }
 
 // historyOf replays the labels and the status as the state folds them: a

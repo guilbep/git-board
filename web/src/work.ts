@@ -12,7 +12,7 @@ export function ago(iso: string, now: Date = new Date()): string {
   return `${Math.floor(s / (7 * 86400))} w`;
 }
 
-const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s);
+export const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s);
 
 // waitsFor is the "Waits for" cell: what the viewer owes, or who the row
 // waits for.

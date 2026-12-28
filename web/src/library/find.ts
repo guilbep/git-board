@@ -13,9 +13,21 @@ export interface Filter {
   here: boolean; // with its code alone
 }
 
-export const tagsOf = (r: HomeRepository) => [...new Set([...(r.about?.languages ?? []), ...(r.about?.stack ?? [])])];
+// what is read of a repository again and again, at each key: kept with it
+const once = <T>(f: (r: HomeRepository) => T) => {
+  const kept = new WeakMap<HomeRepository, T>();
+  return (r: HomeRepository): T => {
+    if (!kept.has(r)) kept.set(r, f(r));
+    return kept.get(r)!;
+  };
+};
 
-const textOf = (r: HomeRepository) => [r.path, r.address, r.level, r.about?.kind, r.about?.kind ? kinds[r.about.kind as Kind] : '', r.about?.text, ...tagsOf(r)].join('\n').toLowerCase();
+export const tagsOf = once((r) => [...new Set([...(r.about?.languages ?? []), ...(r.about?.stack ?? [])])]);
+
+const textOf = once((r) => [r.path, r.address, r.level, r.about?.kind, r.about?.kind ? kinds[r.about.kind as Kind] : '', r.about?.text, ...tagsOf(r)].join('\n').toLowerCase());
+
+let words = { of: '', all: [''] };
+const wordsOf = (s: string) => (words.of === s ? words : (words = { of: s, all: s.toLowerCase().split(/\s+/) })).all;
 
 export function matches(r: HomeRepository, f: Filter): boolean {
   if (f.kind && r.about?.kind !== f.kind) return false;
@@ -23,7 +35,7 @@ export function matches(r: HomeRepository, f: Filter): boolean {
   const tags = tagsOf(r);
   if (!f.tags.every((t) => tags.includes(t))) return false;
   const text = textOf(r);
-  return f.words.toLowerCase().split(/\s+/).every((w) => text.includes(w));
+  return wordsOf(f.words).every((w) => text.includes(w));
 }
 
 // what waits first would jump about while one reads: the last changed is first
