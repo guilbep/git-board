@@ -43,5 +43,16 @@ test('a Markdown board: an issue made, set, commented and closed, in its file', 
   expect(file).toContain('state: closed');
   expect(file).not.toContain('closed-as'); // closed as completed
   expect(file).toMatch(/status:\n\s+- done/); // closing takes the status to its last option
+
+  // the comment deleted, asked first: gone from the page and from the file
+  await panel.getByRole('button', { name: 'Edit your comment' }).click();
+  await panel.getByRole('button', { name: 'Delete', exact: true }).click();
+  await panel.getByRole('button', { name: 'Keep it' }).click();
+  await panel.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(panel.getByText('Its text stays in the board’s history.')).toBeVisible();
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  await panel.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(panel.getByText('Written in Markdown.')).toHaveCount(0);
+  await expect.poll(read).not.toContain('Written in Markdown.');
   expect(errs).toEqual([]);
 });

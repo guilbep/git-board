@@ -148,7 +148,7 @@
             <ol class="gb-tl" aria-label="Conversation">
               <template v-for="e in rest" :key="e.id">
                 <li v-if="e.kind === 'comment'" :data-event="e.id">
-                  <CommentCard :event="e" :forges="thread.forges" :mine="e.author.id === meId" :save="edit" :role="roleOf(fields, e.author.login)" plain @ref="onRef" @line="(p: string, l: number, side: 'old' | 'new') => cyclePanel?.showLine(p, l, side)" />
+                  <CommentCard :event="e" :forges="thread.forges" :mine="e.author.id === meId" :save="edit" :remove="remove" :role="roleOf(fields, e.author.login)" plain @ref="onRef" @line="(p: string, l: number, side: 'old' | 'new') => cyclePanel?.showLine(p, l, side)" />
                 </li>
                 <TimelineEvent v-else :data-event="e.id" :event="e" :fields="fields" />
               </template>
@@ -245,7 +245,7 @@ const props = defineProps<{
 const emit = defineEmits<{ close: []; prev: []; next: []; changed: [thread: Thread]; open: [id: string] }>();
 
 const uid = useId();
-const { thread, error, saving, saveError, conflict, load, reload, overwrite, comment, edit, rename, setStatus, labels, set } =
+const { thread, error, saving, saveError, conflict, load, reload, overwrite, comment, edit, remove, rename, setStatus, labels, set } =
   useIssue(toRef(props, 'id'), (t) => emit('changed', t));
 // the head's editors write through the panel (issuewrite.ts)
 provide(issueWriter, { set: async (a: string[]) => ((await set(a)) ? '' : saveError.value || 'not saved') });

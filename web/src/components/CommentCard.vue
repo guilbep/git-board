@@ -53,8 +53,15 @@
         <GbIcon name="warn" small />
         <span><b>Someone changed this text meanwhile.</b> Saving yours replaces it; theirs stays in the edit history.</span>
       </div>
-      <p v-else-if="error" class="gb-save-error" role="alert"><GbIcon name="error" small /> <b>Not saved.</b> {{ error }}</p>
-      <div class="gb-composer-foot">
+      <p v-else-if="error" class="gb-save-error" role="alert"><GbIcon name="error" small /> <b>{{ removing ? 'Not deleted.' : 'Not saved.' }}</b> {{ error }}</p>
+      <!-- asked first, here: the text goes, and a leaked secret stays in history -->
+      <div v-if="removing" class="gb-composer-foot">
+        <span class="gb-hint"><b>Delete this comment?</b> {{ forges?.length ? 'A copy on a forge stays there. ' : '' }}Its text stays in the board’s history.</span>
+        <button type="button" class="gb-btn gb-btn-sm" :disabled="busy" @click="removing = false">Keep it</button>
+        <button type="button" class="gb-btn gb-btn-primary gb-btn-sm" :disabled="busy" @click="removeIt">Delete</button>
+      </div>
+      <div v-else class="gb-composer-foot">
+        <button v-if="remove && event.kind === 'comment'" type="button" class="gb-btn gb-btn-sm" :disabled="busy" @click="removing = true">Delete</button>
         <span class="gb-hint">{{ busy ? 'Saving…' : 'Saved in git-board, on the forges at the next sync.' }}</span>
         <button type="button" class="gb-btn gb-btn-sm" :disabled="busy" @click="editing = false">Cancel</button>
         <button v-if="changed" type="button" class="gb-btn gb-btn-sm" :disabled="busy || uploading" @click="saveEdit(true)">Save mine anyway</button>
@@ -98,6 +105,7 @@ const props = defineProps<{
   mine: boolean;
   // saves an edit; base is the text it started from (409 "changed" if not current)
   save: (id: string, body: string, base: string) => Promise<unknown>;
+  remove?: ((id: string) => Promise<unknown>) | undefined; // deletes a comment
   role?: string | undefined; // the author's project role: "po"
   anchor?: string | undefined; // a body thread root's anchor: "§3 › 3"
   list?: StageStep[] | undefined; // the project's steps, for the chip's number
@@ -115,6 +123,7 @@ const uploading = ref(false); // a file uploads in the editor: sending waits for
 const error = ref('');
 const changed = ref(false);
 const shown = ref(0);
+const removing = ref(false); // asked whether to delete it
 
 // a line comment, a reply to one, or a review: on the pull request, not
 // the issue
@@ -141,7 +150,20 @@ function startEdit() {
   base.value = props.event.body ?? '';
   error.value = '';
   changed.value = false;
+  removing.value = false;
   editing.value = true;
+}
+
+async function removeIt() {
+  busy.value = true;
+  error.value = '';
+  try {
+    await props.remove?.(props.event.id);
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : String(e);
+  } finally {
+    busy.value = false;
+  }
 }
 
 async function saveEdit(anyway = false) {
