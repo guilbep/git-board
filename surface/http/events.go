@@ -40,18 +40,26 @@ type Event struct {
 // dropped: its stream closes, it reconnects and reloads.
 const subBuffer = 64
 
-type broker struct {
-	mu   sync.Mutex
-	subs map[chan []byte]bool // true: the page is on this machine
+// audience is who a stream is for.
+type audience struct {
+	here   bool // the page is on this machine
+	issues bool // and it sees no code: a sync's, a check's and a release's events say what is in it
 }
 
-func (b *broker) subscribe(here bool) (<-chan []byte, func()) {
+var issueEvents = map[string]bool{"issue": true, "person": true, "me": true, "config": true}
+
+type broker struct {
+	mu   sync.Mutex
+	subs map[chan []byte]audience
+}
+
+func (b *broker) subscribe(who audience) (<-chan []byte, func()) {
 	ch := make(chan []byte, subBuffer)
 	b.mu.Lock()
 	if b.subs == nil {
-		b.subs = map[chan []byte]bool{}
+		b.subs = map[chan []byte]audience{}
 	}
-	b.subs[ch] = here
+	b.subs[ch] = who
 	b.mu.Unlock()
 	return ch, func() {
 		b.mu.Lock()
@@ -76,8 +84,8 @@ func (b *broker) publish(e Event) {
 	data, _ := json.Marshal(e)
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	for ch, here := range b.subs {
-		if e.here && !here {
+	for ch, who := range b.subs {
+		if e.here && !who.here || who.issues && !issueEvents[e.Kind] {
 			continue
 		}
 		select {
@@ -111,7 +119,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("X-Accel-Buffering", "no") // a proxy in front must not hold the stream
-	ch, cancel := s.events.subscribe(fromLoopback(r.Context()))
+	ch, cancel := s.events.subscribe(audience{here: fromLoopback(r.Context()), issues: !seesCode(r.Context())})
 	defer cancel()
 	fmt.Fprint(w, "retry: 3000\n\n")
 	fl.Flush()

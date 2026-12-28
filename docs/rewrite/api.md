@@ -94,6 +94,9 @@ that gives the CLI its exit code.
 | `busy` | 409 | Busy | 1 | a sync, a copy or a release runs; try again |
 | `ask` | 409 | | | a sync's `confirm` names a summary that no longer holds: nothing was sent, ask for a new one (31) |
 | `missing` | 409 | Missing | 1 | the datastore can't do it (ADR 0002 §3): numbers on a folder |
+| `login` | 401 | | | on a server with `--login`: no login, or one that ended |
+| `no-project` | 403 | | | with `--login`: the forge does not show the project to this person |
+| `forge-silent` | 503 | | | with `--login`: the forge has not said for 15 minutes what this person may see, so nobody sees anything |
 | `not-connected` | 401 | | | home alone: a request without its session, or a code that no longer works |
 | `forbidden` | 403 | Forbidden | 1 | the host or the origin checks (ADR 0013); a cycle's step that waits for someone else |
 | `other-user` | 403 | | | on Linux and macOS, on localhost: the connection is not of the user who runs the server, nor of root ([ADR 0010](../adr/0010-tokens-from-env-or-git-credential-helper.md), section 7) |
@@ -258,7 +261,8 @@ opened it, you are assigned).
 | 72 | `DELETE /api/people/{id}/accounts/{server}/{account}` | | the same as 70. Writes `remove-account` |
 | 73 | `POST /api/people/{id}/same` | `{other, name}` | the same as 70. The two persons are one human: each takes the accounts of the other, and `name`, when given, names the one they show as |
 | 74 | `GET /api/releases/discover` | | `{environments, checks, images, chart_path, deploy, binaries, notes, missing}`: what the files of the repository say of a `[release]` table. It reads the Dockerfiles, `helm/` or `chart/`, the Makefile, the main packages and the GitHub workflows. It writes nothing. A part that the files do not tell is empty, and `missing` names it. |
-| 18 | `GET /api/me` | | `{me, avatars, looks}`: `looks` as `GET /api/looks`, for who is at this computer |
+| 18 | `GET /api/me` | | `{me, avatars, login, looks}`: `looks` as `GET /api/looks`, for who is at this computer. `login`, with `--login` alone, is `{host, login, code, fields, push}`: who logged in, and what they may do |
+| 18a | `POST /login/out` | | 204: with `--login`, the login ends. `GET /login` starts one, and the forge sends people back to `GET /login/callback` |
 | 19 | `PUT /api/me` | `{id}`, or `{name, email}`, or `{avatars, global}` | the same as 18 |
 | 54 | `POST /api/fields/{name}/migrate` | `dry_run` | `{plans, error}`, as `sync --migrate` |
 

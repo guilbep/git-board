@@ -22,6 +22,7 @@
         <MarkdownEditor v-model="body" v-model:uploading="uploading" label="Description" @submit="create(false)" />
       </div>
 
+      <template v-if="sets">
       <h3 class="gb-section-title gb-gap">Fields</h3>
       <p v-if="view" class="gb-hint">Prefilled from the view <b>{{ view }}</b>. Change any of them now or later in the panel.</p>
       <div class="gb-fieldgrid">
@@ -41,6 +42,8 @@
           <input autocomplete="off" data-1p-ignore data-lpignore="true" data-form-type="other" id="new-labels" v-model="plain" class="epfl-input" placeholder="comma-separated" />
         </div>
       </div>
+      </template>
+      <p v-else class="gb-hint gb-gap">A person of the project sets its fields.</p>
       <p v-if="error" class="gb-save-error" role="alert"><GbIcon name="error" small /> {{ error }}</p>
     </form>
 
@@ -58,7 +61,7 @@ import { createIssue } from '@/api';
 import { displayName, formatValue, type Fields } from '@/fields';
 import { message } from '@/issue';
 import { assignments } from '@/newissue';
-import { me } from '@/me';
+import { me, sets } from '@/me';
 import GbIcon from '@/components/GbIcon.vue';
 import IdentityChooser from '@/components/IdentityChooser.vue';
 import MarkdownEditor from '@/components/MarkdownEditor.vue';
@@ -107,7 +110,7 @@ async function create(another: boolean) {
   error.value = '';
   try {
     const labels = plain.value.split(',').map((l) => l.trim()).filter(Boolean);
-    const issue = await createIssue({ title: title.value, body: body.value, labels, set: assignments(values, isMulti) });
+    const issue = await createIssue({ title: title.value, body: body.value, ...(sets.value ? { labels, set: assignments(values, isMulti) } : {}) });
     emit('created', issue.id, another);
     if (another) {
       title.value = '';

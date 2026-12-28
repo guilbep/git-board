@@ -22,15 +22,19 @@ board:
   postgresSecret: ""
   logLevel: info
 
-# git-board has no login of its own: who reaches it reads and writes the board
-# with its token. So nothing but this proxy (oauth2-proxy) is reachable, and
-# without it the chart makes no Service and no route:
+# Who comes in. Without a login the chart makes no Service and no route:
 #   kubectl port-forward deploy/<release>-git-board 8080:8080
 login:
   enabled: false
+  # forge: people log in at the forge of the repository, GitLab or GitHub, and
+  # see and do here what they can there. existingSecret has the keys client-id
+  # and client-secret; nothing below it is used.
+  # proxy: oauth2-proxy stands in front, with your OpenID Connect provider. Who
+  # it lets in may do all, as the person of the board that they choose.
+  with: proxy
   provider: oidc
   issuerUrl: "" # https://login.example.com/realms/lab
-  # A Secret with the keys client-id, client-secret and cookie-secret.
+  # A Secret with the keys client-id, client-secret and, for proxy, cookie-secret.
   existingSecret: ""
   # Who comes in: one of these two at least; with both, a person needs both.
   # "*" as a domain is everyone who has an account at the issuer.

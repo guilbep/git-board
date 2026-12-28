@@ -55,19 +55,36 @@ spec:
         - name: board
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
-          # the pod's own loopback: the login below, or a port-forward, reaches it
+          {{- $forge := and .Values.login.enabled (eq .Values.login.with "forge") }}
+          # the pod's own loopback: the login below, or a port-forward, reaches
+          # it. With the login at the forge, git-board asks for it itself
           args:
             - serve
-            - --addr=127.0.0.1:8080
+            - --addr={{ if $forge }}0.0.0.0{{ else }}127.0.0.1{{ end }}:8080
             - --any-user # of this pod: nobody else is on its loopback
             - --log-format=json
             - --log-level={{ .Values.board.logLevel }}
             {{- if .Values.login.enabled }}
             - --public-url=https://{{ .Values.httpRoute.host }}
+            {{- if $forge }}
+            - --login
+            {{- else }}
             - --login-header=X-Forwarded-User # each login writes as its own person
             {{- end }}
+            {{- end }}
           workingDir: {{ include "git-board.clone" . | quote }}
-          env: {{- include "git-board.env" . | nindent 12 }}
+          env:
+            {{- include "git-board.env" . | nindent 12 }}
+            {{- if $forge }}
+            - name: GIT_BOARD_LOGIN_ID
+              valueFrom: { secretKeyRef: { name: {{ .Values.login.existingSecret | quote }}, key: client-id } }
+            - name: GIT_BOARD_LOGIN_SECRET
+              valueFrom: { secretKeyRef: { name: {{ .Values.login.existingSecret | quote }}, key: client-secret } }
+            {{- end }}
+          {{- if $forge }}
+          ports:
+            - { name: http, containerPort: 8080 }
+          {{- end }}
           {{- range $probe, $every := dict "startupProbe" (list 5 60) "livenessProbe" (list 20 3) "readinessProbe" (list 10 3) }}
           {{ $probe }}:
             exec: { command: [wget, -q, -O, /dev/null, "http://127.0.0.1:8080/"] }
@@ -80,7 +97,7 @@ spec:
           volumeMounts:
             - { name: data, mountPath: /data }
             - { name: tmp, mountPath: /tmp }
-        {{- if .Values.login.enabled }}
+        {{- if and .Values.login.enabled (not $forge) }}
         - name: login
           image: "{{ .Values.login.image.repository }}:{{ .Values.login.image.tag }}"
           args:

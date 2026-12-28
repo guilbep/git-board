@@ -5,6 +5,7 @@
 // check of 1,000 issues is a few tallies, never 5,000 rows.
 import { ref } from 'vue';
 import { getSync, quietFetch, type RemoteResult, type SyncStatus } from '@/api';
+import { pushes } from '@/me';
 import type { LiveEvent } from '@/live';
 
 export const syncStatus = ref<SyncStatus | null>(null);
@@ -37,7 +38,7 @@ export function noteRemote(r: RemoteResult): void {
 // kept elsewhere than git all leave it unknown, said nowhere
 let fetched = false;
 export async function fetchOnOpen(): Promise<void> {
-  if (fetched || !syncStatus.value?.remotes.includes('origin') || syncStatus.value.run?.state === 'running') return;
+  if (fetched || !pushes.value || !syncStatus.value?.remotes.includes('origin') || syncStatus.value.run?.state === 'running') return;
   fetched = true;
   try {
     noteRemote(await quietFetch('origin'));

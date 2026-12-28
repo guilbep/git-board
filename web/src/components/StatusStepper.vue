@@ -12,7 +12,7 @@
         <ValueMark v-if="current" field="status" :value="current" />
         <span class="gb-stepper-word" :class="{ 'is-fading': moving }">{{ current ? formatValue('status', current, fields) : 'No status' }}</span>
         <span v-if="flag" class="gb-flag" :class="`is-${flag}`">{{ flag }}</span>
-        <GbIcon name="down" small />
+        <GbIcon v-if="sets" name="down" small />
       </template>
       <template #default="{ close }">
         <ul class="gb-pop-list" role="menu" aria-label="Status">
@@ -27,7 +27,7 @@
         <p v-if="!options.length" class="gb-pop-note">No workflow in the project file: these are the values found.</p>
       </template>
     </GbPopover>
-    <button v-if="next" type="button" class="gb-stepper-arrow" :class="`is-${next.icon}`" :aria-label="next.label" :title="next.label" :disabled="moving || busy" @click="step(next)">
+    <button v-if="next && sets" type="button" class="gb-stepper-arrow" :class="`is-${next.icon}`" :aria-label="next.label" :title="next.label" :disabled="moving || busy" @click="step(next)">
       <GbIcon :name="next.icon" />
     </button>
     <span v-if="error" class="gb-stepper-error" role="alert"><GbIcon name="error" small /> Not saved. {{ error }}</span>
@@ -37,6 +37,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { inject } from 'vue';
+import { sets } from '@/me';
 import { formatValue, type Fields } from '@/fields';
 import { issueWriter } from '@/issuewrite';
 import { message } from '@/issue';

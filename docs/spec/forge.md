@@ -50,8 +50,8 @@ Rights are three questions. Each has one place that answers it, and no copy.
 
 | Question | Who answers | Built |
 |---|---|---|
-| Who are you? | your SSH key on your computer, the forge's login on a server | in part |
-| What can you read and write? | the forge | on your computer, yes |
+| Who are you? | your SSH key on your computer, the forge's login on a server | yes, with GitLab and GitHub |
+| What can you read and write? | the forge | yes, with GitLab and GitHub |
 | What can you decide? | the repository, in `.git-board.toml` | yes |
 
 ### Who are you
@@ -67,10 +67,13 @@ one login, and git-board never sees a password.
  you ──▶ the hosted page ──▶ GitLab or Forgejo ──▶ Keycloak
 ```
 
-The login gives your name on the board. Today a person who logs in picks a name
-among the board's people, and could pick another's. That stops: an account of the
-forge is one person of the board, by the account that this person already has
-there.
+The login gives your name on the board. An account of the forge is one person of
+the board, by the account that this person already has there. Nobody picks a name.
+A person who is not on the board yet is added with the first thing that they write:
+to look adds nobody.
+
+This is built for GitLab and GitHub (`git board serve --login`,
+`surface/http/login.go`, `forge/login`). Forgejo comes with its connector.
 
 ### What can you read and write
 
@@ -91,8 +94,22 @@ and shows that and nothing else:
 A role goes beside this. The repository can give one to a project manager who sees
 no code.
 
-The answer is kept for some minutes in memory and never on the disk. When the
-forge still does not answer after that, the page closes, and says why.
+The answer is kept for 5 minutes in memory and never on the disk. When the forge
+does not answer, the last answer holds for 10 minutes more. Then the page closes,
+and says why.
+
+Three things follow:
+
+- The settings of the project and of the server are changed in a clone, by nobody
+  on the hosted page. A decision is made there, as today.
+- A person who sees no code does not see it through an issue either: not the
+  branches, the plan's file, the pull request, or the line that a review's comment
+  is about. They read the words of the comment.
+- Nothing of the board stays in the browser: neither the issues nor the page's
+  copy for a time without network. On your own computer both stay.
+
+On GitHub who sees a project sees its issues and its code. So a public project's
+board is open to everyone who has an account there.
 
 ### What can you decide
 
@@ -312,7 +329,8 @@ fixes.
 2. Signed changes, and a key for each agent. **Built** (`domain/sign`,
    `app/signing.go`, Settings › Keys, `git board keys`).
 3. Passkeys: a person without an SSH key signs in the browser. **Built.**
-4. The login at the forge gives the name, and the rights.
+4. The login at the forge gives the name, and the rights. **Built** for GitLab and
+   GitHub, for the board of one repository.
 5. The hosted Library.
 
 *Done when:*
@@ -327,7 +345,7 @@ fixes.
   them see and no other, and writes an issue and a comment.
 - [x] That person approves with a passkey, a clone checks the signature offline, and
   the server never had the key.
-- [ ] A person whom the forge removes sees nothing some minutes later.
+- [x] A person whom the forge removes sees nothing some minutes later.
 - [ ] A developer with no network does all that they do today.
 
 **Stage 3. Several labs.**
@@ -357,9 +375,11 @@ fixes.
   Forgejo](https://forgejo.org/docs/latest/user/authentication/oauth2-provider/)
   say that such a token can do all that the person can. The server would
   then hold strong tokens: they stay in memory, and git-board only reads with them.
+- **The login at a real forge.** Built and tested against a stand-in for GitLab.
+  Not yet tried with a real GitLab, a real GitHub, or Keycloak behind them.
 - **The people who can see issues and no code.** [GitLab's Guest
-  role](https://docs.gitlab.com/user/permissions) is that. How Forgejo and GitHub
-  say it is to be looked up.
+  role](https://docs.gitlab.com/user/permissions) is that, in a private project.
+  GitHub has no such role. How Forgejo says it is to be looked up.
 - **Many boards in one server.** Its memory and its speed with some hundreds of
   repositories are not measured.
 

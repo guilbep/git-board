@@ -8,7 +8,7 @@
 // reconnects (retry): it may have missed events, so the listeners hear a
 // `resync`, and reload.
 import { ref } from 'vue';
-import { clientId, eventsURL, forgetPending, type ChangeEvent } from '@/api';
+import { clientId, eventsURL, getMe, forgetPending, type ChangeEvent } from '@/api';
 import { lookForNewBuild } from '@/newbuild';
 
 export type LiveEvent = ChangeEvent | { kind: 'resync'; id?: undefined; by?: undefined; step?: undefined; version?: undefined };
@@ -55,6 +55,10 @@ function connect() {
       void lookForNewBuild(); // the server may have restarted on a new build
     }
     opened = true;
+  };
+  // refused, and not tried again: the login ended. An answer says so (closed)
+  source.onerror = () => {
+    if (source?.readyState === EventSource.CLOSED) void getMe().catch(() => {});
   };
 }
 

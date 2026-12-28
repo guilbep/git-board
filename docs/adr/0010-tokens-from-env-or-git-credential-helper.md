@@ -49,7 +49,7 @@ git-board stores no token itself, in git or anywhere.
 The S3 keys for attachments are plain environment variables of the server
 ([ADR 0002](0002-datastores.md), section 7).
 
-### 2. The server has no login, and only this machine's pages reach it
+### 2. The server has no login of its own, and only this machine's pages reach it
 
 The server has no accounts. It trusts whoever reaches its port, and makes
 sure that only this machine's own pages can.
@@ -84,6 +84,15 @@ sure that only this machine's own pages can.
   keeps in `.git/git-board/logins.json` (`surface/http/person.go`). A request
   without that header is refused. The proxy must drop one that a browser sends:
   oauth2-proxy does. Without the option, all write as `board.me`.
+- With `--login`, people log in at the forge of origin instead
+  (`surface/http/login.go`), and each may do what the forge lets them
+  ([spec](../spec/forge.md#what-can-you-read-and-write)). Each route says what it
+  asks of a person; one that says nothing is refused. The flow is OAuth's
+  authorization code with PKCE. The person's token and their session are in the
+  server's memory alone, and git-board only reads with that token. The browser has
+  a cookie that no script reads. The application's id and secret come from
+  `GIT_BOARD_LOGIN_ID` and `GIT_BOARD_LOGIN_SECRET`; the secret leaves the
+  environment before any program starts.
 - Who writes elsewhere is `board.me`, the clone's own setting
   ([ADR 0011](0011-shared-settings-in-git-board-toml.md)).
 

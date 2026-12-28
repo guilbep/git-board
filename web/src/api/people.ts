@@ -16,6 +16,13 @@ export async function getPeople(): Promise<Person[]> {
   return (await get<Items<Person>>('/api/people')).items;
 }
 
+// logout ends the login on the server, then leaves this page: nothing of the
+// board stays in it
+export async function logout(): Promise<void> {
+  await send('POST', '/login/out');
+  location.assign('/login/out');
+}
+
 export function getMe(): Promise<MeResponse> {
   return get('/api/me');
 }

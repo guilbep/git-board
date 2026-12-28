@@ -46,7 +46,7 @@
           <template #button><GbIcon name="more" /></template>
           <template #default="{ close }">
             <div class="gb-pop-menu" role="menu" aria-label="This issue">
-              <button type="button" role="menuitem" class="gb-pop-item" @click="close(false), startRename()"><GbIcon name="edit" small /> Edit the title</button>
+              <button v-if="sets || thread.author.id === meId" type="button" role="menuitem" class="gb-pop-item" @click="close(false), startRename()"><GbIcon name="edit" small /> Edit the title</button>
               <button type="button" role="menuitem" class="gb-pop-item" @click="copy('id', thread.id)"><GbIcon :name="textCopied === 'id' ? 'check' : 'copy'" small /> {{ textCopied === 'id' ? 'Copied' : `Copy the id, ${thread.id.slice(0, 7)}` }}</button>
               <button v-if="thread.address" type="button" role="menuitem" class="gb-pop-item" @click="copy('address', thread.address)"><GbIcon :name="textCopied === 'address' ? 'check' : 'copy'" small /> {{ textCopied === 'address' ? 'Copied' : 'Copy address' }}</button>
               <button v-if="thread.markdown" type="button" role="menuitem" class="gb-pop-item" @click="copy('markdown', thread.markdown)"><GbIcon :name="textCopied === 'markdown' ? 'check' : 'copy'" small /> {{ textCopied === 'markdown' ? 'Copied' : 'Copy as Markdown' }}</button>
@@ -54,7 +54,7 @@
               <router-link v-if="!page" role="menuitem" class="gb-pop-item gb-narrow-only" :to="`/issues/${id}`"><GbIcon name="external" small /> Open as a page of its own</router-link>
               <button type="button" role="menuitemcheckbox" class="gb-pop-item gb-mid-only" :aria-checked="fill" @click="close(), setWidth(fill ? 'fit' : 'fill')"><GbIcon name="maximize" small /> Fill the panel<GbIcon v-if="fill" name="check" small class="gb-pop-check" /></button>
               <button type="button" role="menuitemcheckbox" class="gb-pop-item gb-mid-only" :aria-checked="compact" @click="close(), setDensity(compact ? 'comfortable' : 'compact')"><GbIcon name="align-justify" small /> Compact spacing<GbIcon v-if="compact" name="check" small class="gb-pop-check" /></button>
-              <button type="button" role="menuitem" class="gb-pop-item" @click="close(), openDelete()"><GbIcon name="close" small /> Delete this issue…</button>
+              <button v-if="pushes" type="button" role="menuitem" class="gb-pop-item" @click="close(), openDelete()"><GbIcon name="close" small /> Delete this issue…</button>
             </div>
           </template>
         </GbPopover>
@@ -117,8 +117,8 @@
             </form>
           </template>
         </IssueHead>
-        <BranchLine v-if="board" :id="thread.id" :version="thread.version" :cycle="cycleOn" :given="cycle?.id === thread.id ? cycle?.branches : undefined" @made="readCycle" />
-        <WorktreeLine :id="thread.id" :closed="thread.status === 'closed'" />
+        <BranchLine v-if="board && sees" :id="thread.id" :version="thread.version" :cycle="cycleOn" :given="cycle?.id === thread.id ? cycle?.branches : undefined" @made="readCycle" />
+        <WorktreeLine v-if="sees" :id="thread.id" :closed="thread.status === 'closed'" />
         <p v-if="saveError && !renaming && !conflict" class="gb-save-error" role="alert"><GbIcon name="error" small /> <b>Not saved.</b> {{ saveError }}</p>
         <!-- a write refused as stale (412): someone wrote in between -->
         <p v-if="conflict" class="gb-stale" role="alert">
@@ -203,7 +203,7 @@ import { issueWriter } from '@/issuewrite';
 import { loadVisit, saveVisit, visit } from '@/lastvisit';
 import type { Fields } from '@/fields';
 import { useIssue } from '@/issue';
-import { board, cycleOn, loadMe, me, meLoaded } from '@/me';
+import { board, cycleOn, loadMe, me, meLoaded, pushes, sees, sets } from '@/me';
 import { getCycle } from '@/api';
 import BranchLine from '@/components/BranchLine.vue';
 import WorktreeLine from '@/components/WorktreeLine.vue';

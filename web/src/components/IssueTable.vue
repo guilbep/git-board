@@ -55,6 +55,7 @@
             <tr>
               <th scope="col" class="cell-pick">
                 <input
+                  v-if="sets"
                   type="checkbox"
                   :aria-label="`Select all ${bucket.issues.length} issues${group ? ` in ${groupLabel(bucket.group)}` : ''}`"
                   :checked="bucket.issues.length > 0 && bucket.issues.every((i) => selected.has(i.id))"
@@ -85,7 +86,7 @@
                  entry point (its click bubbles up to the row). -->
             <tr v-for="issue in bucket.issues.slice(...win(bucket))" :key="issue.id" :class="{ 'is-picked': selected.has(issue.id) }" @click="emit('open', issue)" @mouseenter="hover(issue.id)" @focusin="hover(issue.id)" @mouseleave="unhover">
               <td class="cell-pick" @click.stop>
-                <input type="checkbox" :aria-label="`Select ${issue.shown_title}`" :checked="selected.has(issue.id)" @click="toggleRow(issue.id, $event)" />
+                <input v-if="sets" type="checkbox" :aria-label="`Select ${issue.shown_title}`" :checked="selected.has(issue.id)" @click="toggleRow(issue.id, $event)" />
               </td>
               <template v-for="key in cols" :key="key">
                 <td v-if="key === 'id'" class="cell-id">{{ issue.id.slice(0, 8) }}</td>
@@ -118,7 +119,7 @@
 
 <script setup lang="ts">
 import GbAvatar from '@/components/GbAvatar.vue';
-import { people as everyone } from '@/me';
+import { people as everyone, sets } from '@/me';
 import { prefetchThread } from '@/issue';
 import { safeHref } from '@/links';
 import { computed, reactive, ref, watch, onBeforeUnmount } from 'vue';

@@ -220,6 +220,7 @@ func listPeople(ctx context.Context, _ none) (items[people.Who], error) {
 type meRes struct {
 	Me      *people.Who `json:"me"`
 	Avatars string      `json:"avatars"`
+	Login   *loginRes   `json:"login,omitempty"` // they logged in at the forge
 	// the look that this computer keeps (looks.go): every page asks who you
 	// are first, and so asks nothing more for it
 	Looks *looksRes `json:"looks,omitempty"`
@@ -234,6 +235,12 @@ func me(ctx context.Context, _ none) (meRes, error) {
 	w, ok, err := b.People.WhoAmI(ctx)
 	if ok {
 		res.Me = &w
+	}
+	if a := accessOf(ctx); a != nil {
+		res.Login = &loginRes{Host: a.Who.Server, Login: a.Who.Login, Code: a.Code, Fields: a.Fields, Push: a.Push}
+		if !ok { // nothing of theirs is on the board yet
+			res.Me = &people.Who{Name: cmp.Or(a.Who.Name, a.Who.Login), Login: a.Who.Login}
+		}
 	}
 	if l, err := looks(ctx, none{}); err == nil && l.Here {
 		res.Looks = &l
@@ -285,6 +292,9 @@ func (s *Server) setMe(ctx context.Context, r setMeReq) (meRes, error) {
 }
 
 func inbox(ctx context.Context, _ none) (issues.StatusReport, error) {
+	if nobodyYet(ctx) {
+		return issues.StatusReport{Me: issues.InboxMe{Login: accessOf(ctx).Who.Login}, Assigned: []issues.Issue{}, Opened: []issues.InboxRow{}, Follows: []issues.InboxRow{}}, nil
+	}
 	return board(ctx).Issues.Status(ctx, "", false, time.Now())
 }
 
@@ -293,6 +303,9 @@ type seenReq struct {
 }
 
 func seenIssues(ctx context.Context, r seenReq) (struct{}, error) {
+	if nobodyYet(ctx) {
+		return struct{}{}, nil
+	}
 	err := board(ctx).Issues.Seen(ctx, r.Issues, "")
 	return struct{}{}, on("issues", err)
 }
@@ -348,6 +361,15 @@ func getConfig(ctx context.Context, _ none) (Reply, error) {
 	text, _, err := app.ConfigText(dir)
 	if err != nil {
 		return Reply{}, err
+	}
+	if !seesCode(ctx) && text != nil {
+		// the views and the fields, for the board to look as it does; what the
+		// project runs is its code
+		part, err := conf.Part(string(text), "board", "experimental", "fields", "labels", "roles", "sprints", "teams", "views")
+		if err != nil {
+			return Reply{}, err
+		}
+		text = []byte(part)
 	}
 	c := configOf(dir, text)
 	return Reply{ETag: c.Version, Body: c}, nil

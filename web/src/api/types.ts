@@ -193,9 +193,19 @@ export interface FieldConfig {
 
 export type AvatarsMode = 'forge' | 'gravatar' | 'none';
 
+// what the forge lets the person do; the server refuses the rest
+export interface ForgeLogin {
+  host: string;
+  login: string;
+  code: boolean; // see what the code says
+  fields: boolean; // set the fields: they push, or have a role
+  push: boolean;
+}
+
 export interface MeResponse {
   me: Person | null;
   avatars: AvatarsMode;
+  login?: ForgeLogin; // on a server where people log in at the forge
   looks?: Looks; // for who is at the server's computer
 }
 

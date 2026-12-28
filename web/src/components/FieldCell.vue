@@ -7,9 +7,9 @@
   <td
     class="cell-field"
     :class="{ 'is-editing': editing }"
-    :tabindex="editing ? -1 : 0"
-    :aria-label="`${displayName(name)}: ${values.join(', ') || 'not set'}. Enter to edit`"
-    @click.stop="open"
+    :tabindex="editing || !sets ? -1 : 0"
+    :aria-label="`${displayName(name)}: ${values.join(', ') || 'not set'}${sets ? '. Enter to edit' : ''}`"
+    @click="onClick"
     @keydown.enter.self.prevent="open"
   >
     <!-- a person field shows pictures: the name is the cell's label and each picture's title -->
@@ -19,7 +19,7 @@
     <span v-else-if="!editing" class="cell-tags">
       <span v-for="v in values" :key="v" class="gb-val" :class="colorClass(name, v)"><ValueMark chip :field="name" :value="v" />{{ formatValue(name, v, fields) }}</span>
       <span v-if="!values.length && inherited" class="cell-inherited">{{ formatValue(name, inherited, fields) }}</span>
-      <span v-else-if="!values.length" class="cell-empty" aria-hidden="true">+</span>
+      <span v-else-if="!values.length && sets" class="cell-empty" aria-hidden="true">+</span>
     </span>
 
     <select
@@ -83,7 +83,7 @@ import { patchIssue, type Issue } from '@/api';
 import { colorClass } from '@/colors';
 import { displayName, fieldValues, formatValue, typeOf, type Fields } from '@/fields';
 import { message } from '@/issue';
-import { me } from '@/me';
+import { me, sets } from '@/me';
 import ValueMark from '@/components/ValueMark.vue';
 
 const props = defineProps<{ issue: Issue; name: string; fields: Fields }>();
@@ -117,8 +117,15 @@ const kind = computed(() => {
   return t === 'number' ? 'number' : t === 'date' ? 'date' : 'text';
 });
 
+// a person who sets no field opens the issue, as anywhere on its row
+function onClick(e: Event) {
+  if (!sets.value) return;
+  e.stopPropagation();
+  void open();
+}
+
 async function open() {
-  if (editing.value) return;
+  if (editing.value || !sets.value) return;
   error.value = '';
   editing.value = true;
   await nextTick();

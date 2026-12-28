@@ -40,7 +40,12 @@
         <h2 class="h4">You</h2>
         <section aria-labelledby="set-me">
           <h3 id="set-me" class="h5">Who you write as</h3>
-          <p v-if="me?.me && !choosing">
+          <template v-if="me?.login && me.me">
+            <p>You are <b>{{ me.me.name }}</b>, logged in as {{ me.login.login }} at {{ me.login.host }}. What you write here is in your name.</p>
+            <p>{{ mayDo }}</p>
+            <p><button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" @click="logout">Log out</button></p>
+          </template>
+          <p v-else-if="me?.me && !choosing">
             You write as <b>{{ me.me.name }}</b><span v-if="me.me.login && !me.me.name.includes(me.me.login)" class="set-login"> ({{ me.me.login }})</span>.
             <button type="button" class="gb-linkbtn" @click="choosing = true">Change</button>
           </p>
@@ -104,6 +109,7 @@
       <!-- the project file, a tab per section: each form drafts its own
            section and saves it alone, the file's other lines untouched.
            v-show: switching tabs keeps an unsaved draft. -->
+      <template v-if="!atForge">
       <div v-show="tab === 'fields'" class="set-wrap set-wrap-wide"><FieldsSettings /></div>
       <div v-show="tab === 'labels'" class="set-wrap set-wrap-wide"><LabelsSettings /></div>
       <div v-show="tab === 'views'" class="set-wrap set-wrap-wide"><ViewsSettings /></div>
@@ -119,6 +125,7 @@
       <div v-show="tab === 'advanced'" class="set-wrap set-wrap-wide">
         <ConfigEditor @saved="reload" />
       </div>
+      </template>
 
       <SyncSettings v-if="tab === 'sync'" />
 
@@ -139,7 +146,7 @@ import { onLive } from '@/live';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
 import { resetTips, setTipsOff, tipsOff } from '@/tips';
-import { message, setMe, type AvatarsMode } from '@/api';
+import { logout, message, setMe, type AvatarsMode } from '@/api';
 import { board, cycleOn, loadMe, me } from '@/me';
 import { featureOn, type Feature } from '@/experimental';
 import { configModel, dirtySections, loadConfigModel } from '@/configmodel';
@@ -172,9 +179,16 @@ const route = useRoute();
 const router = useRouter();
 // an experimental feature's tab shows while it is on (GET /api/board)
 const isOn = (f: string) => featureOn(board.value?.experimental, f as Feature);
-const tab = computed(() => settingsTab(route.params.tab, isOn));
-const groups = computed(() => settingsGroups(isOn));
-const tabs = computed(() => visibleTabs(isOn));
+const atForge = computed(() => !!me.value?.login);
+const tab = computed(() => settingsTab(route.params.tab, isOn, atForge.value));
+// as the forge says it, asked again every few minutes
+const mayDo = computed(() => {
+  const l = me.value?.login;
+  const can = l?.push ? 'read the code’s changes, write issues and set their fields' : l?.fields ? 'write issues, comment, and set the fields, by your role in the project' : l?.code ? 'read the code’s changes, write issues and comment' : 'read the issues, write one and comment';
+  return `You can ${can}. ${l?.host ?? 'The forge'} decides that.`;
+});
+const groups = computed(() => settingsGroups(isOn, atForge.value));
+const tabs = computed(() => visibleTabs(isOn, atForge.value));
 
 // the dropdown's move: a plain push — the leave guard asks on dirty tabs
 function goTab(id: string) {

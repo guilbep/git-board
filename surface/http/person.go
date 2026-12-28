@@ -109,6 +109,11 @@ func (s *Server) withLogin(next http.Handler) http.Handler {
 
 // as is the board for who asks: b itself, but for a login of a proxy.
 func (s *Server) as(ctx context.Context, b *app.Board) *app.Board {
+	if a := accessOf(ctx); a != nil {
+		return b.As(a.person, func(context.Context, kernel.ID) error {
+			return forbidden(errors.New("your login at the forge says who you are"))
+		})
+	}
 	login, ok := ctx.Value(loginKey{}).(string)
 	if s.persons == nil || !ok {
 		if g, _ := ctx.Value(codeKey{}).(codeGate); !g.here {

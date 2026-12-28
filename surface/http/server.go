@@ -5,6 +5,7 @@ package httpapi
 
 import (
 	"context"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -58,8 +59,9 @@ type Server struct {
 	firstMu sync.Mutex
 	first   *app.FirstPull // what the first open of a fresh clone pulled (firstpull.go)
 
-	persons *persons // who each login writes as; nil: all as the clone's person
-	logins  logins   // the tokens known bad (logins.go)
+	door    *forgeDoor // the login at the forge (login.go); nil for none
+	persons *persons   // who each login writes as; nil: all as the clone's person
+	logins  logins     // the tokens known bad (logins.go)
 }
 
 // Options say what a Server serves.
@@ -69,9 +71,10 @@ type Options struct {
 	Version     string // the binary's
 	Me          string // what @me means: serve's --me, GIT_BOARD_ME; "" for who writes
 	Exposed     []string
-	LoginHeader string // where it names who logged in (person.go); "" for one person for all
-	Proxied     bool   // a proxy hands the requests over: none is this machine's
-	Static      fs.FS  // the web app's files; nil serves none
+	LoginHeader string      // where it names who logged in (person.go); "" for one person for all
+	Login       *ForgeLogin // people log in at the forge of origin (login.go); nil for none
+	Proxied     bool        // a proxy hands the requests over: none is this machine's
+	Static      fs.FS       // the web app's files; nil serves none
 	// Open opens the board; nil is app.Open with who writes.
 	Open func(ctx context.Context, dir string) (*app.Board, error)
 	// Pulls is the cycle's PR cache; nil is a new one, on origin's forge.
@@ -116,6 +119,14 @@ func New(ctx context.Context, o Options) (*Server, error) {
 	s.boards = bs
 	s.configPath = app.ConfigPath(o.Dir)
 	s.gitDir = gitDir(ctx, o.Dir)
+	if o.Login != nil {
+		t, err := bs.cur.b.OriginForge(ctx)
+		if err != nil {
+			_ = s.boards.close()
+			return nil, fmt.Errorf("--login: %w", err)
+		}
+		s.door = newForgeDoor(o.Login.at(t), o.Login.Public, s.log)
+	}
 	if o.LoginHeader != "" {
 		if s.persons, err = readPersons(o.LoginHeader, s.gitDir); err != nil {
 			_ = s.boards.close()
@@ -151,7 +162,13 @@ func (s *Server) Handler() http.Handler {
 	if s.static != nil {
 		mux.Handle("/", static(s.static))
 	}
-	var h http.Handler = withCORS(withGuard(s.log, s.exposed, markLoopback(s.withLogin(s.withBoard(withConditional(mux))))))
+	in := func(next http.Handler) http.Handler { return next }
+	if s.door != nil {
+		in = func(next http.Handler) http.Handler {
+			return s.in(s.door, func(r *http.Request) string { _, p := mux.Handler(r); return p }, next)
+		}
+	}
+	var h http.Handler = withCORS(withGuard(s.log, s.exposed, markLoopback(in(s.withLogin(s.withBoard(withConditional(mux)))))))
 	if s.peers != nil {
 		h = s.peers.only(h)
 	}

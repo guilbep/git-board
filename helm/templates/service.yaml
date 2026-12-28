@@ -7,5 +7,5 @@ metadata:
 spec:
   selector: {{- include "git-board.selector" . | nindent 4 }}
   ports:
-    - { name: http, port: 80, targetPort: http } # the login, never the board
+    - { name: http, port: 80, targetPort: http } # what asks for the login
 {{- end }}

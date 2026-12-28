@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
+	"strings"
 	"time"
 
 	"github.com/guilbep/git-board/app"
@@ -50,6 +52,11 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, r, http.StatusOK, up)
 }
 
+// attached is the address of a picture that someone put in an issue. A person
+// who logged in gets these alone: a repository's own files are fetched with
+// the server's token, which may see more than they do.
+var attached = regexp.MustCompile(`^https://(github\.com/(user-attachments/|[^/?#]+/[^/?#]+/assets/)|(private-)?user-images\.githubusercontent\.com/|avatars\.githubusercontent\.com/|[^/?#]+/([^?#]*/)?uploads/[0-9a-f]{32}/)[^?#%]*(\?[^#]*)?$`)
+
 // media is route 42: a forge's picture of issue text, through this
 // server, which has the forge's token (app.Media). Its ETag answers a
 // browser's If-None-Match with 304; an address that names one picture
@@ -59,6 +66,10 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 // reach needs a cookie or a signed ?sig= before it serves a private
 // repository's pictures; this one serves its own user's, with their token.
 func media(w http.ResponseWriter, r *http.Request) {
+	if accessOf(r.Context()) != nil && !isAttached(r.URL.Query().Get("url")) {
+		writeError(w, r, logOf(r.Context()), invalid("url", errors.New("only a picture attached to an issue is shown here")))
+		return
+	}
 	p, err := board(r.Context()).Media(r.Context(), r.URL.Query().Get("url"))
 	if err != nil {
 		writeError(w, r, logOf(r.Context()), on("url", err))
@@ -77,3 +88,5 @@ func media(w http.ResponseWriter, r *http.Request) {
 	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; "+noFrame)
 	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(p.Data))
 }
+
+func isAttached(url string) bool { return attached.MatchString(url) && !strings.Contains(url, "..") }

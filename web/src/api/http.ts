@@ -11,9 +11,23 @@ export const API_BASE = import.meta.env.DEV ? 'http://localhost:8080' : '';
 // events carry it as `by`, so the page can tell its own changes.
 export const clientId = Math.random().toString(36).slice(2) + Date.now().toString(36);
 
+import { shallowRef } from 'vue';
 import { ApiError, errorOf } from './error.ts';
 import { passkeyHeaders, signPasskey } from '../passkey.ts';
 import { active, begin, finished, onSlow, routeName, started, traceparent } from '../interaction.ts';
+
+// closed is why this page shows nothing any more: the login ended, the forge
+// took the project away, or it does not answer. App shows it in place of all.
+export interface Closed {
+  code: string;
+  message: string;
+}
+export const closed = shallowRef<Closed | null>(null);
+const closing = ['login', 'no-project', 'forge-silent'];
+
+// keepsNothing: the server said that its answers stay in no browser (people
+// log in there): the board is not kept for the next visit
+export let keepsNothing = false;
 
 export { ApiError, errorOf, forPage, isNotFound, isStale, message, publishLabel, type ErrorCode } from './error.ts';
 
@@ -88,6 +102,7 @@ async function fetchRaw(method: string, path: string, c: Call): Promise<Raw> {
       if (e instanceof DOMException && e.name === 'AbortError') throw e;
       throw new ApiError('The git-board server is not reachable.', 0, 'unreachable');
     });
+    if (res.headers.get('Cache-Control')?.includes('no-store')) keepsNothing = true;
     const text = res.status === 204 || res.status === 304 ? '' : await res.text();
     return { status: res.status, ok: res.ok, version: unquote(res.headers.get('ETag')), location: res.headers.get('Location') ?? '', text };
   } finally {
@@ -181,6 +196,7 @@ export async function call<T>(method: string, path: string, c: Call = {}): Promi
   if (r.status === 204 || r.status === 304) return { ...answer, data: undefined as T };
   if (!r.ok) {
     const e = errorOf(r.text);
+    if (closing.includes(e.code)) closed.value = { code: e.code, message: e.message };
     throw new ApiError(e.message || `${method} ${path} failed (${r.status})`, r.status, e.code, e.field);
   }
   return { ...answer, data: (r.text ? JSON.parse(r.text) : undefined) as T };

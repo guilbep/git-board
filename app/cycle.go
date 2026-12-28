@@ -37,6 +37,9 @@ func (b *Board) CycleOn() bool { return b.Config.On("cycle") }
 
 // viewer is who reads the cycle: me's login, else the person who writes.
 func (b *Board) viewer(ctx context.Context, me string) (issues.InboxMe, error) {
+	if me != "" && b.Issues.Me == "" { // to look asks for no person on the board
+		return issues.InboxMe{Login: me}, nil
+	}
 	m, err := b.Issues.InboxMe(ctx, me)
 	if err == nil && m.Login == "" {
 		err = ErrNoLogin
