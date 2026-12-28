@@ -6,7 +6,7 @@
 // without a version, the last writer wins, field by field).
 import { ref, watch, type Ref } from 'vue';
 import {
-  addComment, ApiError, changesHeard, editComment, getCycle, getFollow, getThread, getThreadSince, isStale, message, patchIssue,
+  addComment, ApiError, changesHeard, deleteComment, editComment, getCycle, getFollow, getThread, getThreadSince, isStale, message, patchIssue,
   type IssueChange, type IssueEvent, type Thread,
 } from '@/api';
 import { latestOnly } from '@/latest';
@@ -177,6 +177,7 @@ export function useIssue(id: Ref<string>, onChange: (t: Thread) => void = () => 
       shown(withComment(body, status), () => (status ? patch({ status, comment: body }) : write((v) => addComment(id.value, v, body)))),
     // throws: the comment card shows why (ApiError code "changed")
     edit: (commentId: string, body: string, base: string) => write((v) => editComment(id.value, v, commentId, body, base), true),
+    remove: (commentId: string) => write((v) => deleteComment(id.value, v, commentId), true),
     rename: (title: string) => shown({ title, shown_title: title }, () => patch({ title })),
     setStatus: (status: 'open' | 'closed') => shown({ status }, () => patch({ status })),
     labels: (add: string[], remove: string[]) => shown(relabeled(add, remove), () => patch({ labels: { add, remove } })),
