@@ -204,7 +204,26 @@ func commentHead(e issues.Event) string {
 	if e.Edited {
 		s += " (edited)"
 	}
-	return s + " [" + commentRef(e.ID) + "]"
+	return s + sealWords(e) + " [" + commentRef(e.ID) + "]"
+}
+
+// sealWords are a comment's signature, of its last text; none is not said.
+func sealWords(e issues.Event) string {
+	seal := e.Seal
+	if n := len(e.History); n > 0 {
+		seal = e.History[n-1].Seal
+	}
+	switch {
+	case seal == nil || seal.State == issues.SealNone:
+		return ""
+	case seal.State == issues.SealGood && seal.Agent != "":
+		return " (signed by the agent " + seal.Agent + ")"
+	case seal.State == issues.SealGood:
+		return " (signed)"
+	case seal.State == issues.SealUnlisted:
+		return " (signed, and " + seal.Why + ")"
+	}
+	return " (the signature is not valid: " + seal.Why + ")"
 }
 
 func writeThread(out io.Writer, th issues.Thread, s *issues.Schema, comments bool) {

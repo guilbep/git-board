@@ -21,6 +21,7 @@
         changed the title <span class="gb-strike">{{ event.was }}</span> to <b>{{ event.title }}</b>
       </template>
       · <time :datetime="event.at">{{ when(event.at) }}</time>
+      <SealMark :event="event" />
       <span v-if="event.pending?.length" class="gb-fstate gb-fstate-local"><GbIcon name="clock" small /> not on {{ event.pending.join(' or ') }} yet, next sync</span>
     </span>
   </li>
@@ -32,6 +33,7 @@ import type { IssueEvent } from '@/api';
 import { displayName, formatValue, type Fields } from '@/fields';
 import { describeLabels } from '@/history';
 import { when } from '@/me';
+import SealMark from '@/components/SealMark.vue';
 import GbIcon, { type IconName } from '@/components/GbIcon.vue';
 
 const props = defineProps<{ event: IssueEvent; fields: Fields }>();

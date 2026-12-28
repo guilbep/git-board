@@ -24,6 +24,7 @@ export const settingsTabs = [
   { id: 'datastore', label: 'Datastore', group: 'Kept elsewhere', via: 'git config board.datastore' },
   { id: 'numbers', label: 'Numbers', group: 'Kept elsewhere', via: 'refs/board/seq' },
   { id: 'people', label: 'People', group: 'Kept elsewhere', via: 'refs/board/person' },
+  { id: 'keys', label: 'Keys', group: 'Kept elsewhere', via: 'the signers file' },
   { id: 'you', label: 'You', group: 'Kept elsewhere', via: 'git config, this browser' },
 ] as const;
 

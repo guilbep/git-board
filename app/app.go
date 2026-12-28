@@ -50,6 +50,7 @@ type Board struct {
 	clone    *clone
 	folder   string // the clone's own, <common dir>/board: a Reader's datastore names another
 	readOnly bool   // a Reader's
+	signs    bool   // this is the person's own computer: what they write is signed (signing.go)
 	limit    *code.Limit
 	view     *view.View // a Reader's, which rests between two reads
 	*keeps
@@ -64,6 +65,8 @@ type keeps struct {
 	came   kept[map[kernel.ID]cameFrom] // what the last sync brought in (camein.go)
 	code   codeKept                     // the code's reads an issue's cycle makes (evidence.go)
 	links  linkRefs                     // the issues a link's value names (links.go)
+	seals  kept[*seals]                 // the base's signers file (signing.go)
+	silent keySilent                    // a key that did not answer (signing.go)
 }
 
 // Options say how to open a board.
@@ -187,6 +190,7 @@ func Open(ctx context.Context, dir string, o Options) (*Board, error) {
 	}
 	copied := isCopy(ds)
 	b.Issues.Marks = func(me issues.InboxMe) issues.Marks { return ReadSeen().Of(SeenBy(me, copied)) }
+	b.signs = o.Who && !b.readOnly
 	b.asks()
 	if o.Who {
 		b.Issues.Me, b.Issues.Avatars = kernel.ID(set.me), people.ParseAvatars(set.avatars)
@@ -206,6 +210,9 @@ func Open(ctx context.Context, dir string, o Options) (*Board, error) {
 func (b *Board) asks() {
 	b.Issues.Left, b.Issues.CameIn, b.Issues.Sites = b.leftForges, b.cameIn, b.sites
 	b.Issues.StatusGate = b.statusGate // the cycle's gates, when it is on
+	if !b.readOnly {
+		b.Issues.Signer, b.Issues.Seals = b.sign, b.readSeals
+	}
 }
 
 // As is the same open board for another person, "" for one who has not chosen
@@ -215,7 +222,17 @@ func (b *Board) As(me kernel.ID, set func(context.Context, kernel.ID) error) *Bo
 	to, is, ps := *b, *b.Issues, *b.People
 	is.Me, is.MeName = me, ""
 	ps.Me, ps.SetMe = me, set
+	to.signs = false // the key here is the server's, and it signs for nobody
 	to.Issues, to.People = &is, &ps
+	to.asks()
+	return &to
+}
+
+// Unsigned is the same open board, for who is not at this computer: its key
+// signs nothing that they write.
+func (b *Board) Unsigned() *Board {
+	to, is := *b, *b.Issues
+	to.Issues, to.signs = &is, false
 	to.asks()
 	return &to
 }

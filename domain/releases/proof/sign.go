@@ -31,9 +31,15 @@ var ErrUnknownSigner = errors.New("unknown signer")
 func SigningKey(ctx context.Context, dir string) (string, error) {
 	out, _ := git(ctx, dir, nil, "config", "--get", "user.signingkey")
 	key := strings.TrimSpace(string(out))
-	switch {
-	case key == "":
+	if key == "" {
 		return "", errors.New("set git's user.signingkey to the SSH key that signs your commits")
+	}
+	return KeyPath(key)
+}
+
+// KeyPath is a value of git's user.signingkey as SignAs takes it.
+func KeyPath(key string) (string, error) {
+	switch {
 	case literal(key) != "":
 		return key, nil
 	}
@@ -135,8 +141,18 @@ func literal(key string) string {
 	return ""
 }
 
+type quietKey struct{}
+
+// Quiet is ctx for a signature that asks nothing on the terminal: a key with a
+// passphrase that no agent holds does not sign.
+func Quiet(ctx context.Context) context.Context { return context.WithValue(ctx, quietKey{}, true) }
+
 func sshKeygen(ctx context.Context, stdin []byte, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, "ssh-keygen", args...)
+	if quiet, _ := ctx.Value(quietKey{}).(bool); quiet {
+		apart(cmd)
+		cmd.Env = append(os.Environ(), "SSH_ASKPASS_REQUIRE=never")
+	}
 	var out, errb bytes.Buffer
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = bytes.NewReader(stdin), &out, &errb
 	if err := cmd.Run(); err != nil {

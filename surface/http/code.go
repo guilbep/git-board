@@ -20,7 +20,7 @@ import (
 // pushed to, checks the command a merge must pass. [cycle.tests] and
 // [cycle.checks] are argvs that `git board verify` runs, and
 // cycle.signers says whose signed results prove them.
-var codeKeys = [][]string{{"release"}, {"cycle", "tests"}, {"cycle", "checks"}, {"cycle", "signers"}}
+var codeKeys = [][]string{{"release"}, {"cycle", "tests"}, {"cycle", "checks"}, {"cycle", "signers"}, {"signing"}}
 
 // codeChanged is the first code key whose value differs between two
 // texts of .git-board.toml, "" when none does. An old text that doesn't

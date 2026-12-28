@@ -33,6 +33,8 @@ type Sources struct {
 	// teams that a role can name (issues.Schema)
 	Roles map[string]string
 	Teams map[string][]string
+	// Signed says the project asks for signed decisions ([signing] required).
+	Signed bool
 	// Render is the plan's Markdown as HTML (Plan.HTML); nil leaves it "".
 	Render func(markdown string) string
 }
@@ -94,6 +96,10 @@ func Gather(th issues.Thread, src Sources) (Input, error) {
 			in.Assignees = append(in.Assignees, a)
 		}
 	}
+	var risk string
+	if th.Events, in.Uncounted, risk = counted(th, src.Signed); src.Signed {
+		in.Signed, in.Risk = true, risk
+	}
 	login := func(p people.Who) string {
 		if me != "" && p.ID != "" && string(p.ID) == src.Me.ID {
 			return me
@@ -154,6 +160,10 @@ func Gather(th issues.Thread, src Sources) (Input, error) {
 				in.PlanReturn = &Return{By: by, Agent: AgentOf(m), Commit: m["plan:commit"], At: at, Body: e.Body}
 			}
 		case m["signoff:status"] != "":
+			if e.Seal != nil && e.Seal.Agent != "" && !slices.Contains(stages.AgentSignoff, in.Risk) {
+				in.Uncounted = append(in.Uncounted, Uncounted{ID: e.ID, By: by, What: Decision(m), Why: "it is signed by the agent " + e.Seal.Agent + ", and a person signs off", At: at})
+				continue
+			}
 			in.Signoffs = append(in.Signoffs, Signoff{Status: m["signoff:status"], By: by, Agent: AgentOf(m), Commit: m["signoff:commit"], Why: m["signoff:why"], At: at})
 		case m["verify:return"] != "":
 			// sent back: what was checked, run and signed off before counts

@@ -11,6 +11,7 @@
       <span v-if="v" class="gb-time">wrote the description, <b class="gb-ver">v{{ v }}</b> · {{ on(event.at, true) }}</span>
       <span v-else class="gb-time">{{ verb }} {{ on(event.at, true) }}<template v-if="anchor"> · on <button type="button" class="gb-anchor" @click="emit('anchor')">{{ anchor }}</button></template></span>
       <span v-if="step" class="gb-time">· step {{ step }}</span>
+      <SealMark :event="event" />
       <span v-if="review?.state" class="gb-mono gb-time">at {{ review.commit?.slice(0, 7) }}</span>
       <details v-if="event.edited && event.history" class="gb-hist">
         <summary>edited<GbIcon name="down" small /></summary>
@@ -82,6 +83,7 @@ import { ApiError, type Forge, type IssueEvent } from '@/api';
 import type { StageStep } from '@/api/cycletypes';
 import { on, when } from '@/me';
 import GbIcon from '@/components/GbIcon.vue';
+import SealMark from '@/components/SealMark.vue';
 import MarkdownBody from '@/components/MarkdownBody.vue';
 import MarkdownEditor from '@/components/MarkdownEditor.vue';
 import { editable, verbOf } from '@/review';

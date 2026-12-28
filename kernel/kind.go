@@ -187,6 +187,9 @@ func (k *K[S, R]) Create(ctx context.Context, b *Board, id ID, ops ...Op) (Entit
 		return Entity[S]{}, err // refused before anything is written
 	}
 	v, es, err := b.write(ctx, k.s.Name, id, "", 1, ops)
+	if u := (unsigned{}); errors.As(err, &u) {
+		return Entity[S]{}, u.error
+	}
 	if err != nil {
 		return Entity[S]{}, fmt.Errorf("creating a %s: %w", k.s.Name, err)
 	}
@@ -231,6 +234,9 @@ func (k *K[S, R]) Do(ctx context.Context, b *Board, id ID, decide func(cur Entit
 		nv, added, err := b.write(ctx, k.s.Name, id, v, clock+1, ops)
 		if errors.Is(err, store.ErrMoved) && try < tries {
 			continue
+		}
+		if u := (unsigned{}); errors.As(err, &u) {
+			return cur, u.error
 		}
 		if err != nil {
 			return cur, fmt.Errorf("writing %s %s: %w", k.s.Name, id, err)

@@ -65,7 +65,7 @@ func (s *Service) Undo(ctx context.Context, name string, force bool) (Undone, er
 		return string(id[:min(8, len(id))])
 	}
 	var res Undone
-	e, err := Kind.Do(ctx, s.Board, id, func(cur kernel.Entity[State]) ([]kernel.Op, error) {
+	e, err := Kind.Do(kernel.Signing(ctx, s.Signer), s.Board, id, func(cur kernel.Entity[State]) ([]kernel.Op, error) {
 		if cur.State.Deleted {
 			return nil, fmt.Errorf("%w: issue %s is deleted, and a delete is never undone (docs/adr/0019)", ErrCantUndo, id[:8])
 		}

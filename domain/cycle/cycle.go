@@ -137,6 +137,10 @@ type Input struct {
 	// or without the step
 	Security *SecurityWork `json:"security,omitempty"`
 	verdict  Verdict       // the last on the whole change
+	// Signed says the project counts signed decisions alone; Uncounted are
+	// the ones that do not count
+	Signed    bool        `json:"signed,omitempty"`
+	Uncounted []Uncounted `json:"uncounted,omitempty"`
 	// Commits are the evidence branch's commits since the base, newest
 	// first, with the lines each adds and removes (step 5's list); only
 	// the issue's own read fills them
@@ -394,7 +398,7 @@ func ApprovedPlan(in Input) bool {
 	case in.Plan != nil && slices.Contains([]string{"accepted", "in-progress", "delivered"}, in.Plan.Status):
 		return true
 	case in.Risk == "structural" && !in.Solo:
-		return in.PlanPR != nil && (in.PlanPR.Decision == "APPROVED" || in.PlanPR.State == "MERGED")
+		return in.PlanPR != nil && (in.PlanPR.Decision == "APPROVED" && !in.Signed || in.PlanPR.State == "MERGED")
 	}
 	return in.PlanApproval != nil
 }

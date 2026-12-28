@@ -12,5 +12,6 @@ export * from './project.ts';
 export * from './insights.ts';
 export * from './releases.ts';
 export * from './cycle.ts';
+export * from './keys.ts';
 export * from './state.ts';
 export * from './local.ts';

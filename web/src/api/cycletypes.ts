@@ -55,6 +55,8 @@ export interface CycleEvidence {
   plan_approval?: { by: string; agent?: CycleAgent; commit?: string; at: string; solo?: boolean }; // solo: a structural plan approved in a project of one person
   plan_return?: { by: string; agent?: CycleAgent; commit?: string; at: string; body: string }; // the plan's last send-back, plan:commit its head then
   plan_pr?: GatePR | null;
+  signed?: boolean; // the project counts signed decisions only
+  uncounted?: { id: string; by: string; what: string; why: string; at: string }[]; // the decisions that do not count
   tests?: { path: string; commit?: string }[];
   pr?: GatePR | null;
   signoffs?: CycleSignoff[];

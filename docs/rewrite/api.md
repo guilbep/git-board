@@ -755,7 +755,22 @@ and its signers.
 | `POST /api/cycle/signers` | `{name, key}`: adds a public key (`""`: this machine's own) |
 | `DELETE /api/cycle/signers?key=` | removes the lines of this key, in base64 |
 
-Each write answers the set-up after it, and passes the code gate: it sets a
+**The keys (built, `app/signing.go`)** are Settings › Keys: who can sign a
+change ([Signed changes](../spec/forge.md#signed-changes)).
+
+| Route | Answers |
+|---|---|
+| `GET /api/keys` | `{base, file, required, required_here, not_on_base, base_error, keys: [{name, agent, of, type, key, fingerprint, for, before, yours, on_base}], signs, yours, key_error, silent, hosted}`. `for` is what a key signs: `changes`, `checks`, `releases`. `hosted` says that this server is not the person's computer: it signs nothing |
+| `POST /api/keys` | `{name, key}`: lets a public key sign changes (`""`: this computer's own, and you) |
+| `PATCH /api/keys` | `{key, until}`: the key counts until that day. `{signs}`: `all`, `decisions` or `none`. `{required}`: `[signing] required` |
+| `DELETE /api/keys?key=` | removes the lines of this key, in base64 |
+
+Each write answers the keys after it, and passes the code gate. An event of a
+thread has a `seal`, `{state, by, agent, why}`, in a project where somebody can
+sign: `state` is `good`, `unlisted`, `bad` or `none`. The cycle's evidence has
+`signed`, and `uncounted`: the decisions that do not count, and why.
+
+Each write of the set-up answers the set-up after it, and passes the code gate: it sets a
 command that a run executes, or whose results count. `no_checks` in the
 cycle's read says `none` or `not-on-base` at Code and Review when the base
 declares no check.

@@ -52,7 +52,7 @@ func (s *Service) do(ctx context.Context, name string, decide func(me kernel.ID,
 	if err != nil {
 		return State{}, err
 	}
-	e, err := Kind.Do(ctx, s.Board, id, func(cur kernel.Entity[State]) ([]kernel.Op, error) {
+	e, err := Kind.Do(kernel.Signing(ctx, s.Signer), s.Board, id, func(cur kernel.Entity[State]) ([]kernel.Op, error) {
 		if cur.State.Deleted {
 			return nil, fmt.Errorf("issue %s: %w", id, ErrDeleted)
 		}
@@ -94,7 +94,7 @@ func (s *Service) New(ctx context.Context, r NewReq) (Issue, error) {
 	if add, _ := s.stored(labels, nil, nil); len(add) > 0 {
 		ops = append(ops, op("change-labels", me, map[string]any{"add": add, "remove": nil}))
 	}
-	e, err := Kind.Create(ctx, s.Board, "", ops...)
+	e, err := Kind.Create(kernel.Signing(ctx, s.Signer), s.Board, "", ops...)
 	if err != nil {
 		return Issue{}, fmt.Errorf("creating the issue: %w", err)
 	}
