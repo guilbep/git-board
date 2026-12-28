@@ -35,7 +35,7 @@ nav = [
     { "Performance" = "guide/performance.md" },
   ] },
   { "Spec" = [
-    { "Proposed: a forge in your clone" = "spec/forge.md" },
+    { "Where it goes: a forge in your clone" = "spec/forge.md" },
     { "How the data flows" = "spec/data-flow.md" },
     { "Data model" = "spec/data-model.md" },
     { "Storage" = "spec/storage.md" },

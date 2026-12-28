@@ -1,8 +1,8 @@
 # A forge in your clone
 
-**Status: proposed on 2026-12-28.** This page says where git-board goes. Each
-part says what is built today. The rest is a proposal. Nothing here is decided until the
-[questions](#questions-to-decide) at the end have an answer.
+**Status: the direction is decided on 2026-12-28, and little of it is built.** This
+page says where git-board goes, and each part says what is there today. The
+[decisions](#decisions) are at the end.
 
 ## In short
 
@@ -40,8 +40,9 @@ So either one works without the other, and there is no new way to sync.
 | An agent | the same program, in a worktree | a key of its own |
 | A project manager, a partner | a web page on the server | a login, no clone and no key |
 
-The hosted page is for people who do not use git. They read issues, write them,
-comment, and give the approvals that their role has.
+The hosted page is for people who do not use git. They read issues, write them
+and comment. In a project that asks for signatures they do not approve, until
+they have [a key](#people-without-a-key).
 
 ## Three questions, three places
 
@@ -56,7 +57,7 @@ Rights are three questions. Each has one place that answers it, and no copy.
 ### Who are you
 
 **On your computer** nobody logs in. Your changes carry your name, and your
-decisions carry your [signature](#signed-decisions).
+[signature](#signed-changes).
 
 **On a server** you log in through the forge. GitLab and Forgejo can each do
 that, and can ask Keycloak or another provider in their turn. So a lab keeps its
@@ -87,8 +88,8 @@ and shows that and nothing else:
 | see its code | also read the changes of a branch |
 | push | also change fields, and move cards |
 
-A role goes beside this: a project manager who sees no code still signs off, when
-the repository gives them that role.
+A role goes beside this. The repository can give one to a project manager who sees
+no code.
 
 The answer is kept for some minutes in memory and never on the disk. When the
 forge still does not answer after that, the page closes, and says why.
@@ -118,13 +119,17 @@ reviewer = "maps"     # any one of the team
   which do not answer offline. A command can fill a list from a group of the
   forge, and you see the change before you keep it.
 
-## Signed decisions
+## Signed changes
 
 **The problem.** Results of checks and the files of a release are signed today.
-Approvals are not. A person who can push the board can write "approved by
-Alice", and the forge does not stop them: no forge protects `refs/board/*`.
+Changes of an issue are not. A person who can push the board can write "approved
+by Alice", or a comment in her name, and the forge does not stop them: we know of
+no forge that protects `refs/board/*`.
 
-**What is signed.** Decisions, and not every comment:
+**What is signed.** Every change, as with signed commits. A setting limits it to
+decisions, for a person whose key asks for a touch each time.
+
+A **decision** is:
 
 - the approval of a description, of a plan, and of a review;
 - a sign-off;
@@ -132,31 +137,49 @@ Alice", and the forge does not stop them: no forge protects `refs/board/*`.
 - the risk that a person sets;
 - on a security finding: accepted, or confirmed as fixed.
 
-**What the signature covers.** The issue, the decision, the exact text or commit
-that it is about, the role, the person and the time. So a signature can't be moved
-to another issue, or to a text that changed since.
+**How.** One write is one [pack](storage.md#packs), and gets one signature, in a
+field of the pack that an older git-board ignores. It is the same in git,
+PostgreSQL and Markdown. `ssh-keygen -Y sign` makes it, as for
+[proof notes](proof.md), in a namespace of its own. The keys are in the signers
+file that checks already use, read from the main branch.
 
-**How.** With `ssh-keygen -Y sign`, as [proof notes](proof.md) do, in a namespace
-of its own. The signature is in the operation, as a field that an older git-board
-ignores. It is the same in git, PostgreSQL and Markdown. The keys are in the
-signers file that checks already use, read from the main branch.
+**What it covers.** The issue, all that the write says, and its place in the
+order. A decision also names the exact text or commit that it is about. So a
+signature can't be moved to another issue, or to a text that changed since.
+
+**The settings.** Two questions, in two places:
+
+| Question | Where | Values |
+|---|---|---|
+| What does my computer sign? | your git config, `git-board.sign` | `all` (without a setting), `decisions`, `none` |
+| What does this project ask? | `.git-board.toml`, `[signing] required` | `false` (without a setting), `true` |
+
+- Without a signing key in your git config, nothing is signed and nothing asks.
+- A key that does not answer, as one that waits for a password, does not lose
+  your text. The change is written without a signature, and the page says so. A
+  decision in a project that asks for signatures is refused.
 
 **What a reader does:**
 
-| The decision has | The page says | It counts |
+| The change has | The page says | A decision counts |
 |---|---|---|
-| a good signature of a person who has the role | signed by Alice | yes |
-| no signature | not signed | until the project asks for signatures |
+| a good signature of its author | signed by Alice | when Alice has the role |
+| no signature | not signed | only while the project does not ask |
 | a bad signature, or a key that is not listed | not valid, and why | no |
 
-- A project asks with `signed = true` in `[cycle]`. Without it, nothing changes
-  for one person who works alone.
+- `required` is about decisions. A comment without a signature still shows, with
+  its mark. Every clone has to build the same issue, so none leaves a change out.
 - A signed decision is taken back only by a signed one. A plain delete does not
   hide it.
+- What a sync brings from GitHub or GitLab has no signature. The page says where
+  it comes from. A review given on the forge counts as the forge's word, as today,
+  where the project does not ask for signatures.
 - The status of an issue is not a decision. When it is past a step that has no
   valid decision, the page says so.
 - A person who leaves keeps their line in the signers file with an end date
-  (`valid-before`). Their old decisions stay valid.
+  (`valid-before`). Their old decisions stay valid. A signature holds the time that
+  the signer wrote, so a stolen key can sign for an earlier day: its line is
+  deleted, and its decisions are given again.
 
 ### Agents
 
@@ -165,23 +188,21 @@ then says "signed by the agent coder of Alice", and an agent's key never counts
 where a person has to decide.
 
 This has a limit, and the page must not hide it: **an agent that runs in your
-account can use your key.** A key that asks for a touch, on a security key or in
-a password manager, closes that. git-board recommends one, and does not ask for
-it.
+account can use your key.** A key that asks for a touch closes that. With such a
+key, `decisions` asks for it only where it matters.
 
 ### People without a key
 
-The server has a key, and signs for them: "signed by board.example.com for
-Claire". The project says for which roles it accepts this:
+**The server signs for nobody.** It would be the simple way: "signed by the server
+for Claire". But who breaks into the server could then approve all that it may
+sign for. So, to be secure first, a person without a key reads, writes and
+comments, and does not decide in a project that asks for signatures. In a project
+that does not ask, their login is enough.
 
-```toml
-[cycle]
-signed = true
-server-signs = ["pm"]   # the server can sign for these roles, and no other
-```
-
-So a server that is broken into can write a project manager's decision, and not a
-reviewer's.
+**Later, a passkey.** A browser can sign with the fingerprint or the PIN of the
+person's own computer or phone. The key never reaches the server. This is the way
+to give a project manager a real signature. It needs a trial first: OpenSSH has a
+format for such signatures, and we have not checked one with it.
 
 ## The hosted Library
 
@@ -210,7 +231,7 @@ all repositories, works for one person on their own computer.
 | The forge is down | Developers go on. The hosted page closes after some minutes, as nobody can say who may read it |
 | Two people change two fields | Both stay |
 | Two people change the same field, or the text | One order for all clones. The other change stays in the history |
-| One approves, one asks for changes, at the same time | Both stay. Proposed: the request for changes holds until it is taken back |
+| One approves, one asks for changes, at the same time | Both stay. The request for changes holds until it is taken back |
 | A person leaves | The forge closes the login. The signers file gets an end date |
 | The server's disk is lost | It clones again. What it had not sent is lost: some seconds of writing |
 
@@ -254,18 +275,20 @@ fixes.
 **Stage 2. Your lab,** with the forge that it has.
 
 1. Teams: a role can be several people.
-2. Signed decisions, and a key for each agent.
+2. Signed changes, and a key for each agent.
 3. The login at the forge gives the name, and the rights.
 4. The hosted Library.
 
 *Done when:*
 
 - [ ] A role that names a team takes the decision of any one of its people.
-- [ ] With `signed = true`, an approval that another person wrote in Alice's name
+- [ ] With `required = true`, an approval that another person wrote in Alice's name
   does not count, and the page says why.
+- [ ] Without a key, nobody is asked for one, and all works as today.
+- [ ] An older git-board reads a board with signatures, and shows the same issues.
 - [ ] An agent's decision never passes for its person's when it uses its own key.
 - [ ] A person without a clone logs in, sees the projects that the forge lets
-  them see and no other, and signs off an issue.
+  them see and no other, and writes an issue and a comment.
 - [ ] A person whom the forge removes sees nothing some minutes later.
 - [ ] A developer with no network does all that they do today.
 
@@ -284,6 +307,8 @@ fixes.
 
 ## To test before we rely on it
 
+- **The time of a signature.** One for each change has to stay unseen when a
+  person writes, and when a sync writes thousands. To be measured.
 - **The board on Forgejo.** It should take a push of `refs/board/*`, as any git
   server does. Not tested.
 - **What a login token can do.** The [documents of
@@ -296,14 +321,16 @@ fixes.
 - **Many boards in one server.** Its memory and its speed with some hundreds of
   repositories are not measured.
 
-## Questions to decide
+## Decisions
 
-| | Question | Proposed |
+Taken on 2026-12-28.
+
+| | Question | Decided |
 |---|---|---|
-| 1 | Does a person log in at the forge, or at Keycloak directly? | At the forge, with Keycloak behind it. Else we need our own list of rights |
-| 2 | Are teams written in the repository, or read from the forge? | In the repository |
-| 3 | Do we sign decisions, or every change? | Decisions. Every change would ask for a key at each comment |
+| 1 | Where does a person log in? | At the forge, with Keycloak or another behind it. Else we need our own list of rights |
+| 2 | Where are teams written? | In the repository |
+| 3 | What is signed? | Every change, like signed commits. A setting limits it to decisions |
 | 4 | Must a project use signatures? | No. It asks for them with one line |
-| 5 | Can the server sign for people without a key? | Yes, for the roles that the project names |
+| 5 | Does the server sign for people without a key? | No. Secure first. A passkey is the way to try |
 | 6 | Can a person who sees no code read the board? | Yes, the issues without the changes |
-| 7 | Forgejo or Gitea? | Forgejo, as a non-profit runs it. The connector should serve both |
+| 7 | Which git server does the chart offer? | Forgejo, at stage 3. A non-profit runs it. The connector should serve Gitea too |
