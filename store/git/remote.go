@@ -38,17 +38,28 @@ func copyPrefix(remote, kind string) string { return "refs/board-remotes/" + rem
 // pruning the copies of refs it no longer has (a merge of the copies would
 // bring back what it deleted), and answers the copies' heads.
 func (s *Store) Fetch(ctx context.Context, remote string, kinds ...string) ([]store.Head, error) {
-	if err := checkRemote(remote); err != nil {
-		return nil, err
-	}
-	args := []string{"fetch", "--prune", "--quiet", remote}
-	for _, k := range kinds {
-		args = append(args, "+refs/board/"+k+"/*:"+copyPrefix(remote, k)+"*")
-	}
-	if _, err := s.git(ctx, nil, args...); err != nil {
+	if err := s.FetchWith(ctx, remote, nil, kinds...); err != nil {
 		return nil, err
 	}
 	return s.copies(ctx, remote, kinds)
+}
+
+// FetchWith is Fetch, bringing the single refs too, refs/board/<name> to
+// refs/board-remotes/<remote>/<name>: one that the remote has not is no
+// error, and its copy goes.
+func (s *Store) FetchWith(ctx context.Context, remote string, single []string, kinds ...string) error {
+	if err := checkRemote(remote); err != nil {
+		return err
+	}
+	args := []string{"fetch", "--prune", "--no-write-fetch-head", "--quiet", remote}
+	for _, k := range kinds {
+		args = append(args, "+refs/board/"+k+"/*:"+copyPrefix(remote, k)+"*")
+	}
+	for _, name := range single { // a pattern, as git refuses a missing ref by its name
+		args = append(args, "+"+name+"*:refs/board-remotes/"+remote+"/"+strings.TrimPrefix(name, "refs/board/")+"*")
+	}
+	_, err := s.git(ctx, nil, args...)
+	return err
 }
 
 // copies are the heads of the remote's copies here, entities alone, in
@@ -294,6 +305,50 @@ func (s *Store) Push(ctx context.Context, remote string, kinds ...string) error 
 	_, err := s.git(ctx, nil, args...)
 	_, ferr := s.Fetch(ctx, remote, kinds...)
 	return errors.Join(err, ferr)
+}
+
+// mostNamed is how many refs a push names one by one.
+const mostNamed = 100
+
+// PushChanged is Push when the copies here say what the remote has, as just
+// after a fetch: it sends the refs that differ, and nothing when none does.
+// What it sent is then what the copies say, with no fetch.
+func (s *Store) PushChanged(ctx context.Context, remote string, kinds ...string) error {
+	if err := checkRemote(remote); err != nil {
+		return err
+	}
+	args := []string{"push", "--quiet", remote}
+	var tx bytes.Buffer
+	for _, k := range kinds {
+		prefix := "refs/board/" + k + "/"
+		ours, err := s.refs(ctx, prefix)
+		if err != nil {
+			return err
+		}
+		theirs, err := s.refs(ctx, copyPrefix(remote, k))
+		if err != nil {
+			return err
+		}
+		for _, name := range slices.Sorted(maps.Keys(ours)) {
+			copied := copyPrefix(remote, k) + strings.TrimPrefix(name, prefix)
+			if ours[name] != theirs[copied] {
+				args = append(args, ours[name]+":"+name)
+				fmt.Fprintf(&tx, "update %s %s\n", copied, ours[name])
+			}
+		}
+	}
+	switch n := len(args) - 3; {
+	case n == 0:
+		return nil
+	case n > mostNamed: // more than a command line may hold
+		return s.Push(ctx, remote, kinds...)
+	}
+	if _, err := s.git(ctx, nil, args...); err != nil {
+		_, ferr := s.Fetch(ctx, remote, kinds...)
+		return errors.Join(err, ferr)
+	}
+	_, err := s.git(ctx, tx.Bytes(), "update-ref", "--stdin")
+	return err
 }
 
 // Ahead counts what a merge of the remote's copies of kind would receive

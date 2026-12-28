@@ -432,11 +432,11 @@ takes the later line's number.
 `numbers` (a blob, mode `100644`), holding the counter's bytes; its first
 commit has no parent, each later one the commit it was written on. The
 commits are written as an entity's (no name, no email, no message,
-unsigned). It isn't an entity: fetch and push of the board never name it.
+unsigned). It isn't an entity: a push of the board never names it.
 
 - **Only origin hands numbers out.** A mirror never does.
-- **Fetching it**: `git fetch --no-write-fetch-head origin
-  +refs/board/seq:refs/board-remotes/origin/seq`. A remote without it is no
+- **Fetching it**: with the board, or alone after a refused push, to
+  `refs/board-remotes/origin/seq`. A remote without it is no
   error: the project doesn't number its issues. This clone's counter takes
   origin's when it is origin's or one of its ancestors; ahead or apart, it
   is refused (its numbers aren't on origin yet).

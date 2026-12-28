@@ -181,3 +181,45 @@ func initBare(t *testing.T) string {
 	}
 	return origin
 }
+
+// A push of what changed leaves the copies saying what the remote has, and
+// refuses what a push refuses.
+func TestPushChanged(t *testing.T) {
+	t.Parallel()
+	origin := filepath.Join(t.TempDir(), "origin.git")
+	if out, err := exec.Command("git", "init", "-q", "--bare", origin).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, out)
+	}
+	a, b := clone(t, origin), clone(t, origin)
+	id := storetest.ID(1)
+	v1, err := a.Add(ctx, "issue", id, packAt(t, 1, "create"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.PushChanged(ctx, "origin", "issue", "person"); err != nil {
+		t.Fatal(err)
+	}
+	if r, s, err := a.Ahead(ctx, "origin", "issue"); r != 0 || s != 0 || err != nil {
+		t.Errorf("after the push: %d to receive, %d to send, %v", r, s, err)
+	}
+	if hs, err := b.Fetch(ctx, "origin", "issue"); err != nil || len(hs) != 1 || hs[0].Version != v1 {
+		t.Fatalf("b fetched %v, %v", hs, err)
+	}
+	if _, err := b.Merge(ctx, "origin", "issue"); err != nil {
+		t.Fatal(err)
+	}
+	for i, s := range []*Store{a, b} { // both write on v1: the second is refused
+		if _, err := s.Add(ctx, "issue", id, packAt(t, 2, fmt.Sprint("w", i)), v1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := a.PushChanged(ctx, "origin", "issue"); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.PushChanged(ctx, "origin", "issue"); err == nil || !strings.Contains(err.Error(), "rejected") {
+		t.Errorf("a push that drops a's: %v", err)
+	}
+	if r, s, err := b.Ahead(ctx, "origin", "issue"); r != 1 || s != 1 || err != nil {
+		t.Errorf("b after the refusal: %d to receive, %d to send, %v", r, s, err)
+	}
+}
