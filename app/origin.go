@@ -42,12 +42,17 @@ func (b *Board) behind(ctx context.Context, ours, theirs string) bool {
 // remoteSeq fetches the remote's counter, and says where it is: "" for
 // none.
 func (b *Board) remoteSeq(ctx context.Context, remote string) (string, error) {
+	x := exchangeOf(ctx)
+	if x.knowsSeq(remote) {
+		return b.ref(ctx, seqCopy(remote))
+	}
 	if _, err := gitRun(ctx, b.Dir, "fetch", "--no-write-fetch-head", "--quiet", remote, "+"+seqRef+":"+seqCopy(remote)); err != nil {
 		if strings.Contains(err.Error(), "couldn't find remote ref") {
 			return "", nil
 		}
 		return "", fmt.Errorf("fetching the numbers from %s: %w", remote, err)
 	}
+	x.setSeq(remote, true)
 	return b.ref(ctx, seqCopy(remote))
 }
 
@@ -103,6 +108,7 @@ func (b *Board) pullNumbers(ctx context.Context, remote string, receive bool) (s
 		if receive {
 			return "numbers " + remote + " hasn't wait to be sent", nil
 		}
+		exchangeOf(ctx).setSeq(remote, false)
 		if _, err := gitRun(ctx, b.Dir, "push", "--quiet", remote, seqRef+":"+seqRef); err != nil {
 			return "", fmt.Errorf("sending the numbers to %s: %w", remote, err)
 		}
@@ -114,6 +120,7 @@ func (b *Board) pullNumbers(ctx context.Context, remote string, receive bool) (s
 // pullCheck is Pull's check: a fetch, which merges nothing, what waits
 // to be received and sent, and what it would do with the numbers.
 func (b *Board) pullCheck(ctx context.Context, remote string, receive bool) (Waiting, string, error) {
+	ctx = exchanging(ctx)
 	w, err := b.Fetch(ctx, remote)
 	if err != nil {
 		return w, "", err
@@ -188,6 +195,7 @@ func (b *Board) pushCounter(ctx context.Context, remote string, c issues.Counter
 	if err != nil {
 		return false, err
 	}
+	exchangeOf(ctx).setSeq(remote, false)
 	if _, err := gitRun(ctx, b.Dir, "push", "--quiet", remote, seqRef+":"+seqRef); err != nil {
 		err = fmt.Errorf("pushing the numbers to %s: %w", remote, err)
 		theirs, ferr := b.remoteSeq(ctx, remote)

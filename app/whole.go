@@ -150,6 +150,7 @@ func (b *Board) SyncWhole(ctx context.Context, w Whole) error {
 			return "", w.Forges(ctx)
 		}
 	}
+	ctx = exchanging(ctx) // the push does not ask again what the pull just read
 	var errs []error
 	for i, s := range steps {
 		if s.do == nil {

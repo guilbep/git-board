@@ -301,9 +301,17 @@ twice (see [A run](sync.md#a-run)).
 
 Fetch and push run the `git` binary, so every remote, push URL and
 credential helper git knows works. Both name the four entity kinds, one
-refspec each, in one call. `refs/board/seq` and any other ref under
-`refs/board/` belong to git-board, not to the core, and the core never
-fetches nor pushes them.
+refspec each, in one call. `refs/board/seq`, `refs/board/reset` and any other
+ref under `refs/board/` belong to git-board, not to the core, which never
+pushes them.
+
+A command talks to a remote once. Its first step fetches the kinds, and in
+the same call `+refs/board/reset*` and `+refs/board/seq*` to
+`refs/board-remotes/<remote>/`: a pattern, as git refuses a missing ref by its
+name. The steps after read these copies for 3 seconds, and then ask again. A
+push after such a fetch names only the refs that differ, up to 100, and
+connects to nothing when none does. What it sent is then written to the copies.
+A quiet `git board sync` had seven connections, and now has one (`app/exchange.go`).
 
 Fetch:
 

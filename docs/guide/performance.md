@@ -226,6 +226,8 @@ What a person waits for, from the click to the paint, on 4 cores. The aim is
 | from the table to the board | 224 ms | 175 ms |
 | to the inbox, Releases, the settings | | 30 to 85 ms |
 | open an issue, filter, rename, comment | | 25 to 75 ms |
+| connections of a `git board sync` with nothing new | 7 | 1, and one beside it with the cycle on |
+| `git board pull`, nothing new, with no network between | 0.67 s | 0.37 s |
 | `git board import --md`, nothing changed | 17 s | 1.9 s |
 | `git board export --md`, nothing changed | 2.7 s | 2.0 s |
 

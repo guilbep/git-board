@@ -89,10 +89,8 @@ func (b *Board) Fetch(ctx context.Context, remote string) (w Waiting, err error)
 	if err != nil {
 		return w, err
 	}
-	if err := b.resetGuard(ctx, remote, false); err != nil {
-		return w, err
-	}
-	if _, err := g.Fetch(ctx, remote, Kinds...); err != nil {
+	ctx = exchanging(ctx)
+	if err := b.resetGuard(ctx, remote, false); err != nil { // it fetched the board
 		return w, err
 	}
 	for _, k := range []struct {
@@ -136,13 +134,11 @@ func (b *Board) pull(ctx context.Context, remote string, receive bool) (string, 
 	if err != nil {
 		return "", err
 	}
-	if err := b.resetGuard(ctx, remote, true); err != nil {
+	ctx = exchanging(ctx)
+	if err := b.resetGuard(ctx, remote, true); err != nil { // it fetched the board
 		return "", err
 	}
-	if _, err := g.Fetch(ctx, remote, Kinds...); err != nil {
-		return "", err
-	}
-	if err := b.fetchProofs(ctx, remote); err != nil {
+	if err := exchangeOf(ctx).broughtProofs(remote); err != nil {
 		return "", err
 	}
 	if _, err := g.Merge(ctx, remote, Kinds...); err != nil {
@@ -162,6 +158,7 @@ func (b *Board) Push(ctx context.Context, remote string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	ctx = exchanging(ctx)
 	if err := b.resetGuard(ctx, remote, true); err != nil {
 		return "", err
 	}
@@ -172,7 +169,7 @@ func (b *Board) Push(ctx context.Context, remote string) (string, error) {
 	if note := b.pushWarns(ctx, g, remote); note != "" {
 		warn = strings.TrimPrefix(warn+"; "+note, "; ")
 	}
-	if err := g.Push(ctx, remote, Kinds...); err != nil {
+	if err := b.push(ctx, g, remote); err != nil {
 		if msg := err.Error(); strings.Contains(msg, "non-fast-forward") || strings.Contains(msg, "fetch first") {
 			return "", fmt.Errorf("%s has changes this repository doesn't have: git board pull first", remote)
 		}

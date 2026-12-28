@@ -85,6 +85,9 @@ func (b *Board) markTime(ctx context.Context, h string) time.Time {
 // fetchResetMark takes the remote's mark to its copy here, and drops the
 // copy of a remote that has none.
 func (b *Board) fetchResetMark(ctx context.Context, remote string) error {
+	if g, ok := b.Kernel.Store().(*git.Store); ok && exchangeOf(ctx) != nil {
+		return b.bring(ctx, exchangeOf(ctx), g, remote)
+	}
 	_, err := gitRun(ctx, b.Dir, "fetch", "--no-write-fetch-head", "--quiet", remote, "+"+resetRef+":"+resetCopy(remote))
 	if err == nil || !strings.Contains(err.Error(), "couldn't find remote ref") {
 		return err
