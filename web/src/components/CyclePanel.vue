@@ -173,11 +173,12 @@
       <div v-for="ch in acting ? redChecks : []" :key="'red' + ch.name" class="gb-cyc-actions" role="group" :aria-label="`The check ${ch.name} failed`">
         <span data-testid="cycle-red">The check {{ ch.name }} failed on {{ forgeName(pr.url) }}.<template v-if="pr.can_merge"> The forge allows the merge all the same.</template></span>
         <a v-if="ch.url" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :href="safeHref(ch.url)" target="_blank" rel="noopener noreferrer">Open the run</a>
-        <button v-if="ch.url" type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy" @click="act('rerun-check', { number: pr.number, check: ch.name })">Run it again</button>
+        <button v-if="ch.url && !atForge" type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy" @click="act('rerun-check', { number: pr.number, check: ch.name })">Run it again</button>
       </div>
       <div v-if="acting" class="gb-cyc-actions">
-        <button v-if="pr.state === 'OPEN'" type="button" class="epfl-btn epfl-btn-sm" :class="mergeMain ? 'epfl-btn-primary' : 'epfl-btn-secondary'" :disabled="busy || !pr.can_merge || !!cycle.security_left" @click="act('merge', { number: pr.number, sha: pr.head })">Merge #{{ pr.number }}</button>
-        <button v-if="pr.state === 'OPEN'" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :aria-expanded="editing" :disabled="busy" @click="startEdit">Edit</button>
+        <a v-if="pr.state === 'OPEN' && atForge" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :href="safeHref(pr.url)" target="_blank" rel="noopener noreferrer">Merge #{{ pr.number }} on {{ forgeName(pr.url) }}</a>
+        <button v-if="pr.state === 'OPEN' && !atForge" type="button" class="epfl-btn epfl-btn-sm" :class="mergeMain ? 'epfl-btn-primary' : 'epfl-btn-secondary'" :disabled="busy || !pr.can_merge || !!cycle.security_left" @click="act('merge', { number: pr.number, sha: pr.head })">Merge #{{ pr.number }}</button>
+        <button v-if="pr.state === 'OPEN' && !atForge" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :aria-expanded="editing" :disabled="busy" @click="startEdit">Edit</button>
         <button type="button" class="gb-linkbtn" :disabled="busy" @click="act('refresh')">Check again</button>
         <span v-if="pr.state === 'OPEN' && cycle.security_left" class="gb-hint" data-testid="merge-security">The merge waits for the security step: {{ cycle.security_left }}.</span>
         <span v-if="pr.state === 'OPEN' && hereOnly" class="gb-hint" data-testid="merge-here">Others can merge without seeing this.</span>
@@ -189,7 +190,7 @@
         <button type="submit" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy || !prTitle.trim()">Save</button>
       </form>
     </div>
-    <div v-else-if="acting && ev.branch && cycle.step >= 4" class="gb-cyc-actions">
+    <div v-else-if="acting && !atForge && ev.branch && cycle.step >= 4" class="gb-cyc-actions">
       <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy || cycle.pushed === false" @click="act('open-pull', { branch: ev.branch })">Open a pull request from {{ ev.branch }}</button>
       <span v-if="cycle.pushed === false" class="gb-hint" data-testid="cycle-unpushed">The branch is not on origin yet: push it to open a pull request.</span>
     </div>
@@ -334,7 +335,7 @@ import { checksEvent, proofAt, proofChecks, suiteChecks, unproven } from '@/chec
 import { onLive } from '@/live';
 import type { Cycle, CycleActBody } from '@/api/cycletypes';
 import type { IssueEvent } from '@/api/types';
-import { on } from '@/me';
+import { me, on } from '@/me';
 import { RISKS, agentName, byWhom, cells, controls, criteria, criteriaHow as criteriaHowOf, failed, forgeName, held, independence, kindAt, lastReview, reviewLine, needsUpdate, noteStep, notOpen, planParts, planPull, planToDeliver, prLine, ranAtHead, reason, returnMoved, riskBy, riskLine, short, stepHref, testRule, verifyLeft } from '@/cycleact';
 import { SECURITY, STEPS, kindOf, linesLabel, listOf } from '@/cycle';
 import { safeHref } from '@/links';
@@ -364,6 +365,8 @@ watch([() => props.id, () => props.cycle.at], () => view(''));
 watch(() => props.step, (s) => (viewing.value = known(s)));
 const shownId = computed(() => viewing.value || props.cycle.at);
 const shown = computed(() => steps.value.find((c) => c.id === shownId.value));
+// where people log in, a pull request is the forge's: it says who may
+const atForge = computed(() => !!me.value?.login);
 const acting = computed(() => shownId.value === props.cycle.at);
 const kind = computed(() => kindAt(props.cycle, shownId.value));
 const passed = computed(() => (shown.value ? reason(props.cycle, shown.value) : ''));

@@ -123,7 +123,7 @@ func newHosted(t *testing.T) *hosted {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fmt.Fprint(f, "\n[roles]\nproject-manager = \"manager\"\n[release]\ncommand = \"make release\"\n")
+	fmt.Fprint(f, "\n[roles]\nproject-manager = \"manager\"\n[experimental]\nfeatures = [\"cycle\"]\n[release]\ncommand = \"make release\"\n")
 	f.Close()
 	x := &hosted{t: t, lab: newLab(t), dir: dir, at: time.Now(), jar: map[string]string{}}
 	x.s, err = New(ctx, Options{Dir: dir, Version: "test", Exposed: []string{"board.example.com"}, Proxied: true,
@@ -278,7 +278,7 @@ func TestForgeRights(t *testing.T) {
 		{"POST", "/api/issues/" + id + "/comments", `{"body":"a word"}`, [4]int{201, 201, 201, 201}},
 		{"GET", "/api/issues/" + id + "/log", "", [4]int{200, 200, no, no}},
 		{"GET", "/api/config", "", [4]int{200, 200, 200, 200}},
-		{"PATCH", "/api/issues/" + id, `{"set":["status=doing"]}`, [4]int{200, no, no, 200}},
+		{"PATCH", "/api/issues/" + id, `{"set":["status=todo"]}`, [4]int{200, no, no, 200}},
 		{"PATCH", "/api/issues/" + id, `{"labels":{"add":["x"]}}`, [4]int{200, no, no, 200}},
 		{"PATCH", "/api/issues/" + id, `{"status":"closed"}`, [4]int{200, no, no, 200}},
 		{"PATCH", "/api/issues/" + id, `{"title":"Better"}`, [4]int{200, no, 200, 200}},
@@ -290,6 +290,11 @@ func TestForgeRights(t *testing.T) {
 		{"POST", "/api/issues/" + id + "/branches", `{}`, [4]int{no, no, no, no}},
 		{"GET", "/api/sync", "", [4]int{200, no, no, no}},
 		{"PATCH", "/api/forges/x", `{}`, [4]int{no, no, no, no}},
+		// with the server's login, which can do more than theirs
+		{"POST", "/api/issues/" + id + "/cycle/merge", `{}`, [4]int{no, no, no, no}},
+		{"POST", "/api/issues/" + id + "/cycle/open-pull", `{}`, [4]int{no, no, no, no}},
+		{"POST", "/api/issues/" + id + "/cycle/edit-pull", `{}`, [4]int{no, no, no, no}},
+		{"POST", "/api/issues/" + id + "/cycle/rerun-check", `{}`, [4]int{no, no, no, no}},
 		{"GET", "/api/nothing", "", [4]int{404, 404, 404, 404}},
 	} {
 		for i, n := range who {
