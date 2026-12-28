@@ -25,6 +25,7 @@
           <option value="" disabled>Choose</option>
           <option value="github">GitHub</option>
           <option value="gitlab">GitLab</option>
+          <option value="forgejo">Forgejo or Gitea</option>
         </select>
       </template>
       <div class="home-acts">

@@ -199,7 +199,7 @@ func TestInferNonGitHubRemote(t *testing.T) {
 	}
 	shiptest.Git(t, fx.App, "remote", "set-url", "origin", "https://example.com/acme/app.git")
 	s, _ = ship.Infer(context.Background(), fx.App)
-	if s.Forge != "" || s.Note != "https://example.com/acme/app.git isn't on github.com nor a GitLab host: git-board publishes releases there only." {
+	if s.Forge != "" || s.Note != "https://example.com/acme/app.git isn't on github.com nor a GitLab or Forgejo host: git-board publishes releases there only." {
 		t.Errorf("%+v", s)
 	}
 }

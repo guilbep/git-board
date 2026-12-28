@@ -13,6 +13,7 @@ import (
 
 	"github.com/guilbep/git-board/domain/people"
 	"github.com/guilbep/git-board/forge"
+	"github.com/guilbep/git-board/forge/forgejo"
 	"github.com/guilbep/git-board/forge/github"
 	"github.com/guilbep/git-board/forge/gitlab"
 	"github.com/guilbep/git-board/kernel"
@@ -57,8 +58,11 @@ type ForgeStatus struct {
 // credential approve.
 var (
 	FindToken = func(ctx context.Context, f forge.Table, login string) (string, error) {
-		if f.Kind == "gitlab" {
+		switch f.Kind {
+		case "gitlab":
 			return gitlab.Token(ctx, baseURL(f), login)
+		case "forgejo":
+			return forgejo.Token(ctx, baseURL(f), login)
 		}
 		return github.Token(ctx, f.Host, login)
 	}
@@ -230,9 +234,9 @@ func StoreToken(ctx context.Context, f forge.Table, login, token string) error {
 }
 
 // tokenURL is where f's token is kept: its host, over https (http on a
-// loopback GitLab).
+// loopback one that is no GitHub).
 func tokenURL(f forge.Table) string {
-	if f.Kind == "gitlab" {
+	if f.Kind != "github" {
 		return baseURL(f)
 	}
 	return "https://" + f.Host
@@ -270,6 +274,8 @@ func tokenSource(f forge.Table, login string) string {
 		return "GITHUB_ENTERPRISE_TOKEN"
 	case f.Kind == "gitlab" && f.Host == cmp.Or(os.Getenv("GITLAB_HOST"), "gitlab.com") && os.Getenv("GITLAB_TOKEN") != "":
 		return "GITLAB_TOKEN"
+	case f.Kind == "forgejo" && f.Host == os.Getenv("FORGEJO_HOST") && os.Getenv("FORGEJO_TOKEN") != "":
+		return "FORGEJO_TOKEN"
 	}
 	return "git's credential helper"
 }

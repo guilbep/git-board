@@ -8,7 +8,7 @@ import type { ConfigField } from './configparse.ts';
 // ForgeModel is one [forges.<name>] table, as the config model carries it.
 export interface ForgeModel {
   name: string;
-  kind: string; // github, gitlab
+  kind: string; // github, gitlab, forgejo
   project: string;
   host: string;
   sync: boolean;
@@ -94,6 +94,8 @@ export function targetsFor(kind: string, fieldType: string, field: string): { id
       if (fieldType === 'number') all.splice(1, 0, entry('weight', 'needs a paid tier'));
       return all;
     }
+    case 'forgejo': // labels and assignees alone
+      return [...(fieldType === 'person' && field === 'assignee' ? [entry('assignees')] : []), ...(fieldType === 'issue' || fieldType === 'text' ? [entry('none'), entry('label')] : [entry('label'), ...(fieldType === 'person' && field !== 'assignee' ? [entry('assignees')] : []), entry('none')])];
     default: {
       if (fieldType === 'issue') return [entry('none'), entry('sub-issues', 'the parent'), entry('dependencies', 'the issues that block it'), entry('label')];
       if (fieldType === 'person') return field === 'assignee' ? [entry('assignees'), entry('label'), entry('none')] : [entry('label'), entry('assignees'), entry('none')];

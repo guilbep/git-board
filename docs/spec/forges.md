@@ -1,15 +1,15 @@
 ---
 type: Specification
-title: What GitHub and GitLab need
-description: What the adapters of GitHub and GitLab read, write and work around.
+title: What GitHub, GitLab and Forgejo need
+description: What the adapters of GitHub, GitLab and Forgejo read, write and work around.
 tags: [spec, sync, forges]
 ---
 
 # Forges
 
 An adapter speaks to one forge's API for sync. This page says what
-GitHub and GitLab need, as checked live for the git-bug fork that came
-before the core. [Sync](sync.md) gives the rules they serve, and
+each needs: GitHub and GitLab as checked live for the git-bug fork that came
+before the core, Forgejo as seen on a Forgejo 15 and a Gitea 28. [Sync](sync.md) gives the rules they serve, and
 [Where a value lives](places.md) the model they serve it in: one truth,
 many mirrors, the three decisions that place a value, and the
 agreement that makes a mirror reversible.
@@ -319,3 +319,30 @@ query for the times REST doesn't give.
 
 [609]: https://github.com/git-bug/git-bug/issues/609
 [1638]: https://github.com/git-bug/git-bug/issues/1638
+
+## Forgejo
+
+`forge/forgejo` speaks the REST API v1, for Forgejo and for Gitea. What it works
+around, each seen on 2026-12-28:
+
+- **A comment's edit does not change its issue.** A listing by time leaves that issue
+  out. So the comments are listed by time too, and their issues read.
+- **No time for the text.** The timeline has a new title, a close and a reopening,
+  and nothing for a new description. The adapter leaves its time out, so the sync
+  takes it as changed when the issue last was (`forgetest.RunUntimed`).
+- **A page is smaller than asked.** 50 is the most by default, and the owner of the
+  server sets it. A list ends with `X-Total-Count`, or an empty page.
+- **Labels.** A name that nobody made is left out without a word, and a second label
+  of a name is made. The adapter works with ids, and looks before it makes one.
+- **Assignees.** One who can't be assigned makes the whole write fail with a 500. A
+  write without the right to it answers 201, and does nothing. The adapter asks who
+  can be assigned first, and reads back what was kept.
+- **A comment that is not there.** Its edit answers 204, with no comment.
+- **Pull requests.** There is no filter by branch: the adapter reads the open ones,
+  and the 200 closed ones that changed last. `mergeable` is false for conflicts, for a
+  draft, and for some seconds after a push. A merge in that time answers 405, "try
+  again later", and is tried again.
+- **A repository with another name** answers with a redirect. It is not followed: the
+  token would go along.
+- **The login** is OAuth 2 with PKCE, at `/login/oauth/authorize`. It takes the scopes
+  `read:user read:repository read:issue`, and a token with these can write nothing.

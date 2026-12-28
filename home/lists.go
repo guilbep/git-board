@@ -164,6 +164,8 @@ func listAddress(host, kind string, n forge.Notice) (address, url string) {
 	switch {
 	case n.Pull && kind == "gitlab":
 		mark, at = "!", "/-/merge_requests/"
+	case n.Pull && kind == "forgejo":
+		at = "/pulls/"
 	case n.Pull:
 		at = "/pull/"
 	}

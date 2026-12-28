@@ -3,6 +3,7 @@
 // viewer (api.md route 50), the criteria to check at Verify, the PR's
 // line. v1's IssueStep and its Cycle* panels, lean. Pure: node runs
 // cycleact.test.ts.
+import { kindName, kindOf as forgeOf } from './forgekinds.ts';
 import type { Cycle, CycleAgent, GateCheck, GatePR, Publishing } from './api/cycletypes.ts';
 import { proofChecks } from './checksrun.ts';
 import { SECURITY, kindOf, listOf } from './cycle.ts';
@@ -310,7 +311,7 @@ export function planToDeliver(c: Cycle): boolean {
 // forgeName is the forge a pull request's URL is on, as a sentence names it.
 export function forgeName(url: string): string {
   const host = /^https?:\/\/([^/]+)/.exec(url)?.[1] ?? '';
-  return host === 'github.com' ? 'GitHub' : host.includes('gitlab') ? 'GitLab' : 'the forge';
+  return kindName(forgeOf(host)) || (host.includes('gitlab') ? 'GitLab' : 'the forge');
 }
 
 // failed are the pull request's checks that failed: each said in words

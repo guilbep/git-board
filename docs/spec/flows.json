@@ -4,7 +4,7 @@
   "externals": [
     { "id": "browser", "title": "Web UI", "sub": "web/ · Vue", "side": "left", "near": "surface/http", "links": ["surface/http"],
       "doc": "The pages, served by surface/http from web/. They call the HTTP API and listen to GET /api/events." },
-    { "id": "forges", "title": "GitHub · GitLab", "sub": "REST · GraphQL", "side": "right", "near": "forge/github", "links": ["forge/github", "forge/gitlab"],
+    { "id": "forges", "title": "GitHub · GitLab · Forgejo", "sub": "REST · GraphQL", "side": "right", "near": "forge/github", "links": ["forge/github", "forge/gitlab", "forge/forgejo"],
       "doc": "Optional hosting. The adapters read and write their issues, releases and Projects; the board never needs them." }
   ],
   "params": [
@@ -16,7 +16,8 @@
     ]},
     { "id": "forge", "label": "forge", "options": [
       { "id": "github", "name": "GitHub", "pkg": "forge/github", "type": "Forge" },
-      { "id": "gitlab", "name": "GitLab", "pkg": "forge/gitlab", "type": "Forge" }
+      { "id": "gitlab", "name": "GitLab", "pkg": "forge/gitlab", "type": "Forge" },
+      { "id": "forgejo", "name": "Forgejo", "pkg": "forge/forgejo", "type": "Forge" }
     ]}
   ],
   "where": {

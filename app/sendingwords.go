@@ -1,7 +1,6 @@
 package app
 
 import (
-	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -189,7 +188,7 @@ func EndWords(s *Sending, left []SendingLeft) []string {
 
 // where is a forge: "gh · GitHub · owner/repo".
 func (f *SendingForge) where() string {
-	kind := cmp.Or(map[string]string{"github": "GitHub", "gitlab": "GitLab"}[f.Kind], f.Kind)
+	kind := forge.KindName(f.Kind)
 	parts := slices.DeleteFunc([]string{f.Name, kind, f.Project}, func(p string) bool { return p == "" })
 	return PlainLine(strings.Join(parts, " · "))
 }

@@ -59,7 +59,7 @@ func TestForges(t *testing.T) {
 			t.Errorf("the file has no %s:\n%s", w, text)
 		}
 	}
-	for _, bad := range []map[string]any{{"kind": "gitea", "url": "https://x.org/o/r"}, {"kind": "github", "url": "github.com/o/r"},
+	for _, bad := range []map[string]any{{"kind": "bitbucket", "url": "https://x.org/o/r"}, {"kind": "github", "url": "github.com/o/r"},
 		{"kind": "github", "url": "https://github.com/o"}, {"kind": "github", "url": "https://github.com/o/s", "name": "gh"}, {"kind": "github", "url": "https://github.com/o/s", "name": "a b"}} {
 		want[map[string]any](t, a.do("POST", "/api/forges", bad), http.StatusBadRequest)
 	}

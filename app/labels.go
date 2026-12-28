@@ -16,6 +16,7 @@ import (
 
 	"github.com/guilbep/git-board/domain/issues"
 	"github.com/guilbep/git-board/forge"
+	"github.com/guilbep/git-board/forge/forgejo"
 	"github.com/guilbep/git-board/forge/github"
 	"github.com/guilbep/git-board/forge/gitlab"
 )
@@ -195,8 +196,10 @@ var OpenLabeler = func(ctx context.Context, f forge.Table) (forge.Labeler, error
 		return github.New(ctx, github.Options{Project: f.Project, Host: f.Host, Login: f.Login, API: api})
 	case "gitlab":
 		return gitlab.New(ctx, baseURL(f), f.Project, f.Login)
+	case "forgejo":
+		return forgejo.New(ctx, baseURL(f), f.Project, f.Login)
 	}
-	return nil, fmt.Errorf("kind %q: github or gitlab", f.Kind)
+	return nil, fmt.Errorf("kind %q: "+forge.Kinds, f.Kind)
 }
 
 // OriginGitHub is the checkout's GitHub repository: the one origin's URL

@@ -7,7 +7,7 @@ People log in first. There are two ways:
 
 | `login.with` | Who comes in | What they may do |
 |---|---|---|
-| `forge` | everyone who sees the project at your GitLab or on GitHub | what they may do there |
+| `forge` | everyone who sees the project at your GitLab or Forgejo, or on GitHub | what they may do there |
 | `proxy` | whom your OpenID Connect provider lets in (Keycloak, Entra ID and others) | everything |
 
 **With `forge`**, git-board never sees a password, and nobody chooses a name: the
@@ -41,6 +41,9 @@ On the forge, what the board syncs is written with the one token of the server.
       `https://board.example.com/login/callback`;
     - on GitHub, a GitHub App that is installed on the repository, with the same
       address as callback URL, and read access to its contents, issues and metadata.
+    - on Forgejo or Gitea, an OAuth2 application (Settings, Applications), with the
+      same address as redirect URI. git-board asks for the rights to read alone.
+
     For a Library, the GitHub App is installed on the organization.
 - For `proxy`, a client at your OpenID Connect provider, with the redirect address
   `https://board.example.com/oauth2/callback`.
@@ -88,7 +91,7 @@ kubectl port-forward deploy/board-git-board 8080:8080
 ## A Library: the boards of organizations
 
 With `library.organizations` in place of `repository.url`, one server has the board of
-each repository of these GitHub organizations or GitLab groups, with their subgroups.
+each repository of these GitHub or Forgejo organizations, or GitLab groups, with their subgroups.
 `helm/example-library.yaml` is a start:
 
 ```yaml
@@ -103,7 +106,7 @@ login:
 ```
 
 - People log in at the forge, so `login.with` is `forge`, and all organizations are at
-  one forge. Each person sees the projects that the forge shows them, and does in each
+  one forge. Of a Forgejo, say `library.kind: forgejo`. Each person sees the projects that the forge shows them, and does in each
   what they may do there. The page says nothing of the others.
 - A repository is there once it has a board: once someone ran `git board push` in a
   clone. The server looks for new ones every 10 minutes.
@@ -122,7 +125,7 @@ does the same behind any proxy that ends TLS.
 ## Good to know
 
 - **A forge that git-board does not know by its address** (it knows github.com,
-  gitlab.com and hosts whose name starts with gitlab): name it in
+  codeberg.org, and hosts whose name starts with gitlab, forgejo or gitea): name it in
   `.git-board.toml`, in one `[forges.<name>]` table with `sync = true`.
 - **After an update** people log in again: logins are in the server's memory alone.
 - **Who comes in** by a proxy is `login.groups`, `login.emailDomains`, or both. The chart

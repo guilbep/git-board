@@ -18,6 +18,7 @@
 </template>
 
 <script setup lang="ts">
+import { kindName } from '@/forgekinds';
 import { computed, nextTick, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import type { BadLogin } from '@/api';
@@ -34,7 +35,7 @@ const emit = defineEmits<{ done: [] }>();
 const router = useRouter();
 const open = ref(false);
 const error = ref('');
-const kind = computed(() => ({ github: 'GitHub', gitlab: 'GitLab' })[props.login.kind] ?? props.login.kind);
+const kind = computed(() => kindName(props.login.kind));
 const title = computed(() => `${blockWords(props.login)} (forge ${props.login.forge}): log in again`);
 const { dev, copied, start, copyCode } = useDeviceLogin(() => emit('done'));
 

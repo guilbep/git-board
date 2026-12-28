@@ -19,11 +19,12 @@ import (
 	"github.com/guilbep/git-board/conf"
 	"github.com/guilbep/git-board/domain/issues"
 	"github.com/guilbep/git-board/forge"
+	"github.com/guilbep/git-board/forge/forgejo"
 	"github.com/guilbep/git-board/forge/github"
 	"github.com/guilbep/git-board/forge/gitlab"
 )
 
-// Organization is a GitHub organization, a GitLab group with its
+// Organization is a GitHub or Forgejo organization, a GitLab group with its
 // subgroups, or the person's own account, on their forge: read, and never
 // written to. It has no way to write.
 type Organization struct {
@@ -47,18 +48,16 @@ type owner interface {
 // OrganizationKind is the kind of forge at host: named, or what the host
 // says; a usage error when neither does.
 func OrganizationKind(host, named string) (string, error) {
-	first, _, _ := strings.Cut(strings.ToLower(host), ".")
-	switch {
-	case named == "github" || named == "gitlab":
-		return named, nil
-	case named != "":
-		return "", &Error{Class: Usage, Err: fmt.Errorf("--kind %s: github or gitlab", named)}
-	case strings.EqualFold(host, "github.com"):
-		return "github", nil
-	case strings.Contains(first, "gitlab"):
-		return "gitlab", nil
+	if kind := forge.Kind(named); kind != "" {
+		return kind, nil
 	}
-	return "", &Error{Class: Usage, Err: fmt.Errorf("%s: what kind of forge is it? --kind github, or --kind gitlab", host)}
+	if named != "" {
+		return "", &Error{Class: Usage, Err: fmt.Errorf("--kind %s: "+forge.Kinds, named)}
+	}
+	if kind := forge.KindOf(host); kind != "" {
+		return kind, nil
+	}
+	return "", &Error{Class: Usage, Err: fmt.Errorf("%s: what kind of forge is it? --kind "+forge.Kinds, host)}
 }
 
 // OpenOrganization finds the token for the organization's host as a sync
@@ -68,7 +67,8 @@ func OpenOrganization(ctx context.Context, p issues.Place, kind string) (*Organi
 	t := forge.Table{Name: p.Host, Kind: kind, Host: p.Host, Project: p.Path}
 	out := &Organization{Place: p}
 	var err error
-	if kind == "github" {
+	switch kind {
+	case "github":
 		o := github.Options{Project: p.Path, Host: p.Host}
 		if base := baseURL(t); strings.HasPrefix(base, "http://") { // a loopback host: a test's
 			o.API = base + "/api/v3"
@@ -76,7 +76,9 @@ func OpenOrganization(ctx context.Context, p issues.Place, kind string) (*Organi
 			o.API = GitHubAPI
 		}
 		out.o, err = github.NewOwner(ctx, o)
-	} else {
+	case "forgejo":
+		out.o, err = forgejo.NewOwner(ctx, baseURL(t), p.Path, "")
+	default:
 		out.o, err = gitlab.NewGroup(ctx, baseURL(t), p.Path, "")
 	}
 	if err != nil {
@@ -94,7 +96,10 @@ func OpenOrganization(ctx context.Context, p issues.Place, kind string) (*Organi
 }
 
 func howToLogin(kind, host string) string {
-	if kind == "github" {
+	switch kind {
+	case "forgejo":
+		return "give git's credential helper a token that reads repositories, issues, organizations, notifications and the user for " + host + " (git credential approve)"
+	case "github":
 		return "gh auth login --hostname " + host + ", or git's credential helper"
 	}
 	return "give git's credential helper a token with read_api and read_repository for " + host + " (git credential approve)"

@@ -21,7 +21,7 @@ import (
 // Its token is never here.
 type Table struct {
 	Name    string `toml:"-"`
-	Kind    string `toml:"kind"`    // github, gitlab
+	Kind    string `toml:"kind"`    // github, gitlab, forgejo
 	Project string `toml:"project"` // owner/repo; GitLab's numeric id
 	Host    string `toml:"host"`    // default github.com, gitlab.com
 	Login   string `toml:"login"`   // the posting account
@@ -182,6 +182,7 @@ func (f Table) Direction() string {
 // can't sync with.
 func checkForge(f *Table) error {
 	where := "[forges." + f.Name + "]"
+	f.Kind = cmp.Or(Kind(f.Kind), f.Kind)
 	switch f.Kind {
 	case "github":
 		f.Host = cmp.Or(f.Host, "github.com")
@@ -193,8 +194,15 @@ func checkForge(f *Table) error {
 		if !glProject.MatchString(f.Project) {
 			return fmt.Errorf("%s project: the project's numeric id, not %q", where, f.Project)
 		}
+	case "forgejo":
+		if f.Host == "" {
+			return fmt.Errorf("%s host: a Forgejo's, as forge.example.com", where)
+		}
+		if !ghProject.MatchString(f.Project) {
+			return fmt.Errorf("%s project: owner/repo, not %q", where, f.Project)
+		}
 	default:
-		return fmt.Errorf("%s kind: github or gitlab, not %q", where, f.Kind)
+		return fmt.Errorf("%s kind: "+Kinds+", not %q", where, f.Kind)
 	}
 	if !forgeHost.MatchString(f.Host) {
 		return fmt.Errorf("%s host: a host name, not %q", where, f.Host)

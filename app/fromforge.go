@@ -56,8 +56,8 @@ func ReadForge(ctx context.Context, t forge.Table) (f FromForge, notes []string)
 	f.Labels = labels
 	pl, ok := l.(projectLister)
 	if !ok {
-		if t.Kind == "gitlab" {
-			notes = append(notes, fmt.Sprintf("%s is on GitLab, which has no Projects: the template's fields", repo))
+		if t.Kind != "github" {
+			notes = append(notes, fmt.Sprintf("%s is on %s, which has no Projects: the template's fields", repo, forge.KindName(t.Kind)))
 		}
 		return f, notes
 	}

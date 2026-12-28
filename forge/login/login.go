@@ -5,6 +5,7 @@
 package login
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -23,7 +24,7 @@ import (
 // App is git-board as the forge knows it: an application that a person of the
 // forge registered, for one project.
 type App struct {
-	Kind    string // github or gitlab
+	Kind    string // github, gitlab or forgejo
 	Host    string // github.com, gitlab.example.com
 	Project string // its path
 	ID      string
@@ -75,6 +76,8 @@ func (a App) api() string {
 		return strings.TrimSuffix(a.API, "/")
 	case a.Kind == "gitlab":
 		return a.web() + "/api/v4"
+	case a.Kind == "forgejo":
+		return a.web() + "/api/v1"
 	case a.Host == "github.com":
 		return "https://api.github.com"
 	}
@@ -93,8 +96,11 @@ func (a App) URL(state, verifier, redirect string) string {
 	sum := sha256.Sum256([]byte(verifier))
 	q := url.Values{"client_id": {a.ID}, "redirect_uri": {redirect}, "response_type": {"code"}, "state": {state},
 		"code_challenge": {base64.RawURLEncoding.EncodeToString(sum[:])}, "code_challenge_method": {"S256"}}
-	if a.Kind == "gitlab" {
-		q.Set("scope", "read_api") // it can write nothing
+	switch a.Kind { // it can write nothing
+	case "gitlab":
+		q.Set("scope", "read_api")
+	case "forgejo":
+		q.Set("scope", "read:user read:repository read:issue")
 	} // a GitHub App has the rights that it was made with, and asks for no scope
 	return a.path("authorize") + "?" + q.Encode()
 }
@@ -150,6 +156,7 @@ func (a App) Who(ctx context.Context, t Token) (Account, error) {
 		Login    string `json:"login"`
 		Username string `json:"username"`
 		Name     string `json:"name"`
+		Full     string `json:"full_name"` // Forgejo's
 		Avatar   string `json:"avatar_url"`
 	}
 	status, err := a.get(ctx, t, "/user", &u)
@@ -163,7 +170,7 @@ func (a App) Who(ctx context.Context, t Token) (Account, error) {
 	if status != http.StatusOK || u.ID == 0 || login == "" {
 		return Account{}, fmt.Errorf("%s did not say who this is: %d", a.Host, status)
 	}
-	return Account{Server: a.Host, ID: strconv.FormatInt(u.ID, 10), Login: login, Name: u.Name, Avatar: u.Avatar}, nil
+	return Account{Server: a.Host, ID: strconv.FormatInt(u.ID, 10), Login: login, Name: cmp.Or(u.Name, u.Full), Avatar: u.Avatar}, nil
 }
 
 // Rights asks the forge what the person can do in the project. None is no
@@ -178,6 +185,17 @@ func (a App) Rights(ctx context.Context, t Token) (Rights, error) {
 	ok, err := a.sees(ctx, t, "/repos/"+a.Project, &p)
 	if err != nil || !ok {
 		return Rights{}, err
+	}
+	if a.Kind == "forgejo" { // a team can see the issues, and not the code
+		r := Rights{}
+		if r.Code, err = a.sees(ctx, t, "/repos/"+a.Project+"/branches?limit=1", nil); err != nil {
+			return Rights{}, err
+		}
+		if r.Issues, err = a.sees(ctx, t, "/repos/"+a.Project+"/issues?limit=1", nil); err != nil {
+			return Rights{}, err
+		}
+		r.Issues, r.Push = r.Issues || r.Code, r.Code && p.Permissions.Push
+		return r, nil
 	}
 	return Rights{Issues: true, Code: true, Push: p.Permissions.Push}, nil
 }

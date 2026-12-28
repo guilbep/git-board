@@ -15,6 +15,7 @@
           <option value="" disabled>Choose</option>
           <option value="github">GitHub</option>
           <option value="gitlab">GitLab</option>
+          <option value="forgejo">Forgejo or Gitea</option>
         </select>
       </div>
       <p v-if="error" class="gb-note" data-needs role="alert">{{ error }}</p>

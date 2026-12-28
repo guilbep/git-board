@@ -1,9 +1,9 @@
 // The logins the server knows bad (GET /api/sync's logins, 7226651): the
 // header's pill, the Sync page's box, and when the page asks the server
 // to look again. A good login and an unknown one say nothing.
+import { kindName } from './forgekinds.ts';
 import type { BadLogin } from './api/types.ts';
 
-const kindName = (k: string): string => ({ github: 'GitHub', gitlab: 'GitLab' })[k] ?? k;
 
 // the pill's words: one, for the first bad login
 export function pillWords(logins: BadLogin[] | undefined): string {

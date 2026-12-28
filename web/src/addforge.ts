@@ -3,12 +3,14 @@
 // [forges.<name>] table and gives the token to git's credential helper,
 // never the file (ADR 0010).
 // Pure, no "@/" imports: node runs addforge.test.ts on it.
+import { kindOf } from './forgekinds.ts';
 
-// the two forges the sync supports (token: what docs/guide/forges.md says
+// the forges the sync supports (token: what docs/guide/forges.md says
 // it needs, in short)
 export const forges = [
-  { target: 'github', name: 'GitHub', short: 'gh', placeholder: 'https://github.com/owner/repo', token: 'a classic token with the repo scope' },
-  { target: 'gitlab', name: 'GitLab', short: 'gl', placeholder: 'https://gitlab.epfl.ch/group/project', token: 'a token with the api scope' },
+  { target: 'github', name: 'GitHub', where: 'github.com', short: 'gh', placeholder: 'https://github.com/owner/repo', token: 'a classic token with the repo scope' },
+  { target: 'gitlab', name: 'GitLab', where: 'gitlab.com, or your own', short: 'gl', placeholder: 'https://gitlab.epfl.ch/group/project', token: 'a token with the api scope' },
+  { target: 'forgejo', name: 'Forgejo', where: 'codeberg.org, or your own. Gitea too', short: 'fj', placeholder: 'https://forge.example.com/owner/repo', token: 'a token that writes repositories and issues, and reads the user' },
 ];
 
 export const forgeSteps = ['Forge', 'Project'];
@@ -43,9 +45,7 @@ export function hostOf(u: string): string {
 // guessForge is the forge an address says, '' when it doesn't
 export function guessForge(url: string): string {
   const host = hostOf(url);
-  if (host === 'github.com') return 'github';
-  if (host.includes('gitlab')) return 'gitlab';
-  return '';
+  return kindOf(host) || (host.includes('gitlab') ? 'gitlab' : '');
 }
 
 const forgeName = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;

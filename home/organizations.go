@@ -248,7 +248,7 @@ func ParseOrganization(name, kind string) (Organization, error) {
 	if err != nil {
 		return Organization{}, err
 	}
-	if kind == "github" && strings.Contains(path, "/") {
+	if kind != "gitlab" && strings.Contains(path, "/") {
 		return Organization{}, bad
 	}
 	return Organization{Place: p.String(), Kind: kind}, nil

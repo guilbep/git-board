@@ -126,7 +126,7 @@ func (b *Board) releaseForge(ctx context.Context) (string, func(context.Context)
 	t, _ := forge.FromRemote(NoCredentials(strings.TrimSpace(out)))
 	open := func(ctx context.Context) (forge.Releaser, error) {
 		if t.Kind == "" {
-			return nil, fmt.Errorf("%s isn't on github.com nor a GitLab host: git-board publishes releases there only", remote)
+			return nil, fmt.Errorf("%s isn't on github.com nor a GitLab or Forgejo host: git-board publishes releases there only", remote)
 		}
 		t.Name, t.Sync = t.Kind, true
 		project, err := resolveProject(ctx, t)
@@ -144,13 +144,7 @@ func (b *Board) releaseForge(ctx context.Context) (string, func(context.Context)
 		}
 		return rel, nil
 	}
-	switch t.Kind {
-	case "github":
-		return "GitHub", open
-	case "gitlab":
-		return "GitLab", open
-	}
-	return "", open
+	return forge.KindName(t.Kind), open
 }
 
 // releaseMapper is the releases' mapper over the board's records and the

@@ -54,7 +54,7 @@ type Disk struct {
 }
 
 // New is the folder dir for organizations such as gitlab.example.com/lab, all
-// of one forge. kind is github or gitlab, "" where the host says it.
+// of one forge. kind is github, gitlab or forgejo, "" where the host says it.
 func New(dir string, organizations []string, kind string) (*Disk, error) {
 	d := &Disk{Dir: dir}
 	for _, name := range organizations {
