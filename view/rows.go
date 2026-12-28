@@ -47,6 +47,14 @@ func newRowFiles(dir string) *rowFiles {
 	return &rowFiles{dir: dir, at: map[string]kernel.Mark{}, rows: map[string][]row{}}
 }
 
+// forget drops what this process read of the files.
+func (v *rowFiles) forget() {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	clear(v.at)
+	clear(v.rows)
+}
+
 func (v *rowFiles) rowsPath(kind string) string { return filepath.Join(v.dir, "rows-"+kind) }
 
 // all is every row of a kind at mark m, by (created, id): from this

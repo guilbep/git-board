@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -111,12 +112,13 @@ func (h *Home) Rouse(ctx context.Context) {
 		repos = h.last.found.Repos
 	}
 	h.mu.Unlock()
-	var next atomic.Int64
+	var next, read atomic.Int64
 	var wg sync.WaitGroup
 	for range max(1, runtime.GOMAXPROCS(0)/2) {
 		wg.Go(func() {
 			for i := int(next.Add(1)) - 1; i < len(repos) && ctx.Err() == nil; i = int(next.Add(1)) - 1 {
 				if asleep, old := h.asleep(repos[i]); asleep || old {
+					read.Add(1)
 					h.slots <- struct{}{}
 					h.rowsOf(ctx, repos[i], time.Now(), old)
 					<-h.slots
@@ -130,7 +132,13 @@ func (h *Home) Rouse(ctx context.Context) {
 		})
 	}
 	wg.Wait()
+	if read.Load() > manyRead { // what that took is twice what stays, and Go gives it back slowly
+		debug.FreeOSMemory()
+	}
 }
+
+// manyRead boards leave enough behind to be worth a collection.
+const manyRead = 20
 
 // unready says that a repository's open board has not looked for a word yet.
 func (h *Home) unready(r Repo) bool {
