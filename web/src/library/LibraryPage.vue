@@ -160,7 +160,7 @@ const chips = computed(() => choices(repos.value, filter));
 const withCode = computed(() => repos.value.filter((r) => matches(r, { ...filter, here: true })).length);
 const filtered = computed(() => toQuery(filter) !== '');
 const kindRows = computed(() => (Object.keys(kinds) as Kind[]).map((kind) => ({ kind, on: view.value === 'library' && filter.kind === kind, n: repos.value.filter((r) => matches(r, { ...filter, kind })).length })).filter((k) => k.on || repos.value.some((r) => r.about?.kind === k.kind)));
-const yours = computed(() => data.value?.waits.filter((w) => w.yours).length ?? 0);
+const yours = computed(() => data.value?.yours ?? 0);
 const places = computed<{ href: string; name: string; icon: IconName; n: number | string; needs?: boolean; now: boolean }[]>(() => [
   { href: '#/today', name: 'Today', icon: 'check', n: yours.value || '', needs: yours.value > 0, now: view.value === 'today' },
   { href: '#/', name: 'Library', icon: 'board', n: data.value ? repos.value.length : '', now: view.value === 'library' },
