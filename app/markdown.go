@@ -24,12 +24,17 @@ import (
 // ImportReport is what an import did, by file name.
 type ImportReport = mdfiles.Report
 
+// flatKind says a label is a kind of its own, with no name before it.
+func (b *Board) flatKind(l string) bool {
+	s := b.Issues.Schema
+	_, ok := s.Kinds[l]
+	return ok && s.FlatKinds()
+}
+
 // ExportMarkdown writes every issue as dir/NNN-slug.md, flat kinds as the
 // kind field, and answers the files it wrote.
 func (b *Board) ExportMarkdown(ctx context.Context, dir string) ([]string, error) {
-	s := b.Issues.Schema
-	flat := func(l string) bool { _, ok := s.Kinds[l]; return ok && s.FlatKinds() }
-	return mdfiles.Export(ctx, b.Issues, dir, flat)
+	return mdfiles.Export(ctx, b.Issues, dir, b.flatKind)
 }
 
 // ExportMarkdownFiles is ExportMarkdown for git board export --md: each
@@ -38,11 +43,9 @@ func (b *Board) ExportMarkdown(ctx context.Context, dir string) ([]string, error
 // not downloaded goes to warn, and its link stays. The web app's zip
 // keeps ExportMarkdown: it holds the issue files only.
 func (b *Board) ExportMarkdownFiles(ctx context.Context, dir string, warn func(string)) ([]string, error) {
-	s := b.Issues.Schema
-	flat := func(l string) bool { _, ok := s.Kinds[l]; return ok && s.FlatKinds() }
 	public, prefix, ok := b.uploadsAt()
 	if !ok {
-		return mdfiles.Export(ctx, b.Issues, dir, flat)
+		return mdfiles.Export(ctx, b.Issues, dir, b.flatKind)
 	}
 	own := regexp.MustCompile(`\]\((` + regexp.QuoteMeta(public+"/"+prefix+"/") + `[A-Za-z0-9._/-]+)\)`)
 	client := &http.Client{Timeout: 2 * time.Minute}
@@ -66,7 +69,7 @@ func (b *Board) ExportMarkdownFiles(ctx context.Context, dir string, warn func(s
 			return []byte("](" + rel + ")")
 		})
 	}
-	written, err := mdfiles.ExportWith(ctx, b.Issues, dir, flat, edit)
+	written, err := mdfiles.ExportWith(ctx, b.Issues, dir, b.flatKind, edit)
 	return append(written, got...), err
 }
 
@@ -131,7 +134,7 @@ func (b *Board) ImportMarkdown(ctx context.Context, dir string) (rep ImportRepor
 	case dir == "":
 		return rep, false, nil
 	default:
-		rep, err = mdfiles.ImportWith(ctx, b.Issues, dir, b.attachmentsBack())
+		rep, err = mdfiles.ImportWith(ctx, b.Issues, dir, b.flatKind, b.attachmentsBack())
 	}
 	return rep, true, err
 }

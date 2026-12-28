@@ -226,9 +226,13 @@ What a person waits for, from the click to the paint, on 4 cores. The aim is
 | from the table to the board | 224 ms | 175 ms |
 | to the inbox, Releases, the settings | | 30 to 85 ms |
 | open an issue, filter, rename, comment | | 25 to 75 ms |
+| `git board import --md`, nothing changed | 17 s | 1.9 s |
+| `git board export --md`, nothing changed | 2.7 s | 2.0 s |
 
 - Insights keeps each issue's history while the issue stays, and replays it once
   for all the days, not once a day.
+- An import first compares each file with what an export would write now, and
+  reads only those that differ.
 - Work has the questions of a step in one group, and draws 50 rows at a time.
 
 ### The Work page
