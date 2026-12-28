@@ -9,7 +9,7 @@
 // the older one's requests.
 import { ref, shallowRef, watch, type Ref } from 'vue';
 import { ApiError, batchIssues, getLabels, issueIDs, type Issue, type LabelCount } from '@/api';
-import { catchUp, current, get, issues as kept } from '@/local/store';
+import { catchUp, current, get, issues as kept, moment } from '@/local/store';
 import { localIDs } from '@/local/query';
 import type { Bucket } from '@/bucket';
 import { configModel } from '@/configmodel';
@@ -158,15 +158,25 @@ export function useBoardLists(fields: Ref<Fields>) {
     // watch below) keeps its list's ids, a page loaded or a card moved doesn't
     const asAnswered = () => !signal.aborted && buckets.value?.length === mine.length && buckets.value.every((b, i) => b.ids === mine[i]!.ids);
     try {
-      const r = await issueIDs({ f: filters, sort: p.sort || undefined, limit }, signal, true);
+      const ask = () => issueIDs({ f: filters, sort: p.sort || undefined, limit }, signal, true);
+      let r = await ask();
       if (!asAnswered()) return;
       const same = (i: number, ids: string[], total: number) => ids.join() === (r.lists[i] ?? []).join() && total === (r.totals[i] ?? 0);
-      const off = mine.map((b, i) => !same(i, b.ids ?? [], b.total ?? 0));
-      if (!off.some(Boolean)) return;
-      // a change the page hadn't caught up with yet (the server's answer is
-      // newer): caught up, answered again; one that still differs is a
-      // rule the page got wrong, and says so
+      if (mine.every((b, i) => same(i, b.ids ?? [], b.total ?? 0))) return;
+      // the two may be of two moments: asked again until the board stood still
+      // around the server's answer. One that never does is asked again by its
+      // next change. A list that differs then is a rule the page got wrong, and
+      // says so
       await catchUp();
+      let still = false;
+      for (let i = 0; i < 3 && !still; i++) {
+        const before = moment();
+        r = await ask();
+        await catchUp();
+        still = moment() === before;
+      }
+      if (!still) return;
+      const off = mine.map((b, i) => !same(i, b.ids ?? [], b.total ?? 0));
       const all = [...kept.value.values()];
       off.forEach((o, i) => {
         if (!o) return;

@@ -55,3 +55,28 @@ test('a table shows its first 100 rows, and the next page as its end comes near'
   await expect(page.locator('.row-more')).toHaveCount(0);
   expect(errs).toEqual([]);
 });
+
+test('a board that changes while the page checks its answer is no error', async ({ page, request }) => {
+  const errs = errors(page);
+  await identity(request);
+  const label = fresh('e2emoves');
+  const made: { id: string }[] = [];
+  for (let i = 0; i < 4; i++) made.push(await issue(request, `E2E moves ${i}`, [], [label]));
+  const take = (i: number) => request.patch(`/api/issues/${made[i]!.id}`, { data: { labels: { remove: [label] } } });
+  // no live event: the page hears of the changes when it catches up
+  await page.route('**/api/events', (r) => r.abort());
+  // one change before the server's answer, and one before the page has it
+  let moved = false;
+  await page.route('**/api/issues/ids*', async (r) => {
+    if (moved || !r.request().url().includes(label)) return r.fallback();
+    moved = true;
+    await take(0);
+    const answer = await r.fetch();
+    await take(1);
+    await r.fulfill({ response: answer });
+  });
+  await page.goto(`/#/?filter=${encodeURIComponent(`label:${label}`)}`);
+  await expect.poll(() => moved).toBe(true);
+  await expect(page.locator('tbody tr, .issue-card').filter({ hasText: /E2E moves/ })).toHaveCount(2);
+  expect(errs).toEqual([]);
+});
