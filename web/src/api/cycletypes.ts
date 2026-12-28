@@ -340,6 +340,7 @@ export interface WorkRow {
   question?: { id: string; body: string; by: Person; at: string };
   branch?: string;
   problem?: string; // what of the issue does not read: its step is not known
+  more?: number; // how many like it follow, left out of a first answer
 }
 
 // Needs you, and Waiting on others, oldest wait first.

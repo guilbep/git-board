@@ -55,6 +55,12 @@ func TestCycle(t *testing.T) {
 	if mine.Needs == nil || mine.Waiting == nil || len(team.Needs)+len(team.Waiting) != 1 {
 		t.Fatalf("GET /api/cycle = %+v, team %+v: want the one open issue in team's", mine, team)
 	}
+	if first := want[groups](t, b.do("GET", "/api/cycle?who=team&first=true", nil), 200); len(first.Needs)+len(first.Waiting) != 1 {
+		t.Errorf("first of one issue: %+v", first)
+	}
+	if e := want[apiError](t, b.do("GET", "/api/cycle?first=true&limit=5", nil), 400); e.Field != "first" {
+		t.Errorf("first with a limit: %+v", e)
+	}
 	if e := want[apiError](t, b.do("GET", "/api/cycle?who=all", nil), 400); e.Field != "who" {
 		t.Fatalf("who=all = %+v", e)
 	}
