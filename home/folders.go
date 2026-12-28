@@ -433,7 +433,7 @@ func (h *Home) mine(ctx context.Context, root *os.Root, at string, r *listedRepo
 	}
 	for _, x := range [][]string{
 		{"git-board", "server.json"}, // logs of checks and of releases
-		{"board", "v2", "git-board", filepath.Base(app.HomeSettings("")), "lock"},
+		{"board", "v2", "git-board", filepath.Base(app.HomeSettings("")), filepath.Base(takenAt(Repo{made: true}, "")), "lock"},
 		{"board/git-board", "inbox"}, // what was read: shown again at worst
 	} {
 		if why, err := known(x[0], x[1:]...); why != "" || err != nil {
