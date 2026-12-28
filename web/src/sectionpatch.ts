@@ -87,10 +87,12 @@ export function sectionPatch(section: string, body: unknown, model: { raw: Table
       const { on: _, ...cycle } = tableOf(b.cycle); // the model's own mark, not a key
       return model.raw.cycle === undefined ? { cycle: clean(cycle) } : keysOf('cycle', cycle, had);
     }
-    case 'roles': {
+    case 'roles': { // {roles, teams}: two tables of one tab, each whole
       const out: Table = {};
-      for (const [k, v] of Object.entries(b)) if (!empty(v)) out[`roles.${k}`] = v;
-      for (const k of Object.keys(had)) if (!(`roles.${k}` in out)) out[`roles.${k}`] = null;
+      for (const t of ['roles', 'teams']) {
+        for (const [k, v] of Object.entries(tableOf(b[t]))) if (!empty(v)) out[`${t}.${k}`] = v;
+        for (const k of Object.keys(tableOf(model.raw[t]))) if (!(`${t}.${k}` in out)) out[`${t}.${k}`] = null;
+      }
       return out;
     }
     default:

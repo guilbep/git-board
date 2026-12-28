@@ -162,6 +162,28 @@ test('a role half typed stays when the file changes elsewhere, its roles too', a
   }
 });
 
+test('a team is written with its people, and a role can name it', async ({ page, request }) => {
+  const before = (await (await request.get('/api/config')).json()) as { text: string };
+  try {
+    await page.goto('/#/settings/roles');
+    await page.getByRole('button', { name: 'Add a team' }).click();
+    await page.getByLabel('Team', { exact: true }).last().fill('maps');
+    await page.getByLabel('Who is in the team').last().fill('@alice, bob alice');
+    await page.getByRole('button', { name: 'Add a role' }).click();
+    await page.getByLabel('Role', { exact: true }).last().fill('tester');
+    await page.getByLabel('Who holds the role').last().fill('maps');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect.poll(boardFile).toContain('maps = ["alice", "bob"]');
+    expect(boardFile()).toContain('tester = "maps"');
+    await expect(page.getByLabel('Who is in the team').last()).toHaveValue('alice, bob');
+    const fields = (await (await request.get('/api/fields')).json()) as Record<string, { inherits?: string; team?: string[] }>;
+    expect(fields.tester).toMatchObject({ inherits: 'maps', team: ['alice', 'bob'] });
+  } finally {
+    const now = (await (await request.get('/api/config')).json()) as { version: string };
+    await request.put('/api/config', { data: { text: before.text }, headers: { 'If-Match': `"${now.version}"` } });
+  }
+});
+
 test('Cycle turned off can be saved', async ({ page }) => {
   await page.goto('/#/settings/cycle');
   await page.getByRole('checkbox').first().uncheck();

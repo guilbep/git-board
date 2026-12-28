@@ -61,6 +61,9 @@ type Schema struct {
 	// Roles are the project's people by role (lead-dev = "bob"): a person
 	// field an issue inherits when it sets none (inherited).
 	Roles map[string]string
+	// Teams are the people of each team, by its name: a role can name a
+	// team, and any one of its people holds it then ([teams]).
+	Teams map[string][]string
 	// Kinds are [branches] kinds: plain labels read as kind:<label> while
 	// [fields.kind] has no options of its own.
 	Kinds map[string]string
@@ -110,6 +113,7 @@ type Tables struct {
 	fields   *conf.Handle[map[string]Field]
 	sprints  *conf.Handle[Sprints]
 	roles    *conf.Handle[map[string]string]
+	teams    *conf.Handle[map[string][]string]
 	branches *conf.Handle[Branches]
 	views    *conf.Handle[map[string]View]
 	labels   *conf.Handle[Labels]
@@ -148,6 +152,7 @@ func Declare(f *conf.File) Tables {
 		fields:   conf.Declare(f, conf.Table[map[string]Field]{Name: "fields"}),
 		sprints:  conf.Declare(f, conf.Table[Sprints]{Name: "sprints"}),
 		roles:    conf.Declare(f, conf.Table[map[string]string]{Name: "roles"}),
+		teams:    conf.Declare(f, conf.Table[map[string][]string]{Name: "teams"}),
 		branches: conf.Declare(f, conf.Table[Branches]{Name: "branches"}),
 		views:    conf.Declare(f, conf.Table[map[string]View]{Name: "views"}),
 		labels:   conf.Declare(f, conf.Table[Labels]{Name: "labels"}),
@@ -165,6 +170,8 @@ func (t Tables) Schema() (*Schema, []conf.Problem) {
 	s.Sprints, p = t.sprints.Get()
 	probs = append(probs, p...)
 	s.Roles, p = t.roles.Get()
+	probs = append(probs, p...)
+	s.Teams, p = t.teams.Get()
 	probs = append(probs, p...)
 	b, p := t.branches.Get()
 	probs = append(probs, p...)
@@ -246,13 +253,33 @@ func all(values []string, re *regexp.Regexp) bool {
 // FlatKinds says the kinds are plain labels: bug is read kind:bug.
 func (s *Schema) FlatKinds() bool { return s.Fields["kind"].Flat }
 
+// Holds says that login is who, or one of the people of the team who. who
+// is a role's value; "" is held by nobody.
+func Holds(teams map[string][]string, who, login string) bool {
+	if who == "" || login == "" {
+		return false
+	}
+	if team, ok := teams[who]; ok { // a team, whoever has its name as a login
+		return slices.ContainsFunc(team, func(l string) bool { return strings.EqualFold(l, login) })
+	}
+	return strings.EqualFold(who, login)
+}
+
 // RolesFor are the role labels an issue inherits: each role it doesn't
-// set itself, as role:<login>, by role.
+// set itself, as role:<login>, by role. A role that names a team is one
+// label for each of its people: a filter, a count and the inbox know people.
 func (s *Schema) RolesFor(labels []string) []string {
 	var out []string
 	for _, role := range slices.Sorted(maps.Keys(s.Roles)) {
 		if !slices.ContainsFunc(labels, func(l string) bool { return strings.HasPrefix(l, role+":") }) {
-			out = append(out, role+":"+s.Roles[role])
+			who := s.Roles[role]
+			if team, ok := s.Teams[who]; ok {
+				for _, l := range team {
+					out = append(out, role+":"+l)
+				}
+				continue
+			}
+			out = append(out, role+":"+who)
 		}
 	}
 	return out

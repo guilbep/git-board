@@ -243,13 +243,26 @@ pm = "claire"
 reviewer = "alice"
 ```
 
+A role can also be a team. Any one of its people then holds it: each can approve, review or sign off what the role does, and one of them is enough.
+
+```toml
+[teams]
+maps = ["alice", "bob"]
+
+[roles]
+reviewer = "maps"
+```
+
+A team is written in the repository, so it works offline and has a history. It has logins, and never another team. An issue waits for "maps (alice, bob)", and `reviewer:@me` finds it for both. The description of an issue is not approved by its author when a team has the `spec` role. A git-board from before teams reads `maps` as a login that nobody has: it lets nobody through, and says who it waits for.
+
 A role is a `person` field of the same name: `lead-dev:dan` on an issue overrides the project's `bob` for that issue, and removing it gives `bob` back. Filters, boards and the filters panel see the inherited value: `lead-dev:@me` finds the issues that take you as lead dev, the PM's board above (`pm:@me`) every issue while the project names them PM, and `no:lead-dev` finds none while the project names a lead dev. The side panel shows an inherited value greyed, "bob · project". `assignee` is the contributing developer, set per issue.
 
 The inbox brings a role you hold for the project only the project's new issues and closes, not their discussions: the PM of a project isn't in every comment. A role set on the issue itself (`lead-dev:dan`) follows it like an assignee does. `involves:@me` and `follows:@me` count the issue's own roles, not the project's.
 
 | Key | What it is |
 | --- | --- |
-| a role (`lead-dev`, `pm`, `reviewer`, …) | One login. The name is a field's: lower-case letters, digits and `-`; declared in `[fields]`, it is a `person`. |
+| a role (`lead-dev`, `pm`, `reviewer`, …) | One login, or the name of one team. The role's name is a field's: lower-case letters, digits and `-`; declared in `[fields]`, it is a `person`. |
+| `[teams]`, a team (`maps`, …) | The logins of its people, one or more. The name has lower-case letters, digits and `-`. When a person has the same login, the name is the team's. |
 
 ## Filters
 

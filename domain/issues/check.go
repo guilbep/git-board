@@ -53,6 +53,7 @@ func (s *Schema) check(text []byte) []conf.Problem {
 		{"fields", s.checkColors},
 		{"fields", s.checkTypes},
 		{"roles", s.checkRoles},
+		{"teams", s.checkTeams},
 		{"fields", s.checkDescriptions},
 		{"branches", func() error { return checkKindWords(text, s.Kinds) }},
 		{"labels", s.checkLabels},
@@ -100,11 +101,37 @@ func (s *Schema) checkRoles() error {
 		case !roleName.MatchString(role):
 			return fmt.Errorf("roles.%s: a role is a field name: lower-case letters, digits and -", role)
 		case strings.TrimSpace(who) == "" || strings.ContainsAny(who, " ,:"):
-			return fmt.Errorf("roles.%s: one login, not %q", role, who)
+			return fmt.Errorf("roles.%s: one login or one team, not %q", role, who)
 		case strings.HasPrefix(who, "@"):
 			return fmt.Errorf("roles.%s: a login without @: %q", role, strings.TrimPrefix(who, "@"))
 		case t != "" && t != TypePerson:
 			return fmt.Errorf("roles.%s: fields.%s is a %s; a role is a person", role, role, t)
+		}
+	}
+	return nil
+}
+
+// checkTeams refuses a team that isn't a plain name, has nobody, or has
+// someone who is no login. A team in a team is refused too: its people
+// would be somewhere else than where one reads.
+func (s *Schema) checkTeams() error {
+	for _, team := range slices.Sorted(maps.Keys(s.Teams)) {
+		if !roleName.MatchString(team) {
+			return fmt.Errorf("teams.%s: a team's name has lower-case letters, digits and -", team)
+		}
+		if len(s.Teams[team]) == 0 {
+			return fmt.Errorf("teams.%s: a team has one login or more", team)
+		}
+		for _, who := range s.Teams[team] {
+			_, nested := s.Teams[who]
+			switch {
+			case strings.TrimSpace(who) == "" || strings.ContainsAny(who, " ,:"):
+				return fmt.Errorf("teams.%s: a login, not %q", team, who)
+			case strings.HasPrefix(who, "@"):
+				return fmt.Errorf("teams.%s: a login without @: %q", team, strings.TrimPrefix(who, "@"))
+			case nested:
+				return fmt.Errorf("teams.%s: %q is the name of a team: a team has logins alone, and none with a team's name", team, who)
+			}
 		}
 	}
 	return nil

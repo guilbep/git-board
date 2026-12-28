@@ -20,6 +20,7 @@ type Described struct {
 	Unit     string            `json:"unit,omitempty"`
 	Current  string            `json:"current,omitempty"`  // an iteration's sprint today
 	Inherits string            `json:"inherits,omitempty"` // a role's project value ([roles])
+	Team     []string          `json:"team,omitempty"`     // its people, when that value is a team ([teams])
 	People   []string          `json:"people,omitempty"`   // who a person field offers
 	Colors   map[string]string `json:"colors,omitempty"`   // a value's color, as configured
 }
@@ -84,7 +85,7 @@ func (s *Service) Fields(ctx context.Context, today time.Time) (map[string]Descr
 	}
 	for role, who := range s.Schema.Roles {
 		f := res[role]
-		f.Type, f.Single, f.Inherits = TypePerson, false, who
+		f.Type, f.Single, f.Inherits, f.Team = TypePerson, false, who, s.Schema.Teams[who]
 		res[role] = f
 	}
 	var names []string

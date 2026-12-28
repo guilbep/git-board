@@ -277,9 +277,9 @@ the plans say what landed. A field nothing configures is `invalid`.
 
 **Fields (16)** are the fields with their types: the configured ones and
 those the labels show (`date`, `person`, `issue`…). Each is `{type,
-single, numeric, options, unit, current, inherits, people, colors}`:
+single, numeric, options, unit, current, inherits, team, people, colors}`:
 `current` an iteration's sprint today, `inherits` a role's project
-value, `people` who a person field offers, `colors` each value's color
+value, `team` its people when that is a team, `people` who a person field offers, `colors` each value's color
 as `.git-board.toml` sets it. v1's `/api/colors` and `/api/sprints` are
 in it. v1 also gave a color to every value the file doesn't color, and
 dates red once past: the new web app colors those itself.
@@ -653,8 +653,9 @@ thread's texts: a plan comes from any branch), the runs, checks and sign-offs, a
 the evidence branch's pull request as the forge gates it (`{number, url,
 state, draft, title, body, base, head, merge_commit, author, decision,
 mergeable, merge_state, checks, reviews, requested, can_merge, checking,
-waits}`, GitHub's words; a GitLab merge request in them). `actions` are
-what the viewer can press now. `body_version` is the description's
+waits}`, GitHub's words; a GitLab merge request in them). `waits` is
+`{role, login, team, what, anyone}`: `login` is a team's name with `team`, its
+people, any one of whom can act. `actions` are what the viewer can press now. `body_version` is the description's
 version, what `spec-verdict`'s `on` names. `pr_checked_at` is when the PR was last
 read from the forge. `environments` are `[release]`'s, `[{name, version,
 in}]`: `in` when the environment runs one of the issue's merged

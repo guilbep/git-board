@@ -176,6 +176,7 @@ export interface FieldConfig {
   unit?: string;
   current?: string; // an iteration's sprint today
   inherits?: string; // a role's project value
+  team?: string[]; // its people, when that is a team ([teams])
   people?: string[]; // who a person field offers
   colors?: Record<string, string>; // a value's color, as the file sets it
 }

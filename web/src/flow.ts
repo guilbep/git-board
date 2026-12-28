@@ -230,7 +230,7 @@ export function resolvedBy(t: Item, events: IssueEvent[]): string {
 // roleOf is the project role a person holds ([roles]): the first person
 // field whose project value is their login.
 export const roleOf = (fields: Fields, login: string | undefined): string | undefined =>
-  login ? Object.entries(fields).find(([, f]) => f.type === 'person' && f.inherits === login)?.[0] : undefined;
+  login ? Object.entries(fields).find(([, f]) => f.type === 'person' && (f.team ? f.team.includes(login) : f.inherits === login))?.[0] : undefined;
 
 // carries is the step a new comment is written in, as its segment's
 // divider names it: "02 Review"; nothing without a cycle.

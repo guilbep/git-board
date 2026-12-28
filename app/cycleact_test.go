@@ -375,6 +375,42 @@ func TestReturnPlan(t *testing.T) {
 	}
 }
 
+// A role that a team has: any one of its people decides, and nobody else,
+// a person with the team's name as a login included.
+func TestTeamDecides(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
+	t.Parallel()
+	ctx := t.Context()
+	dir, b, _ := cycleBoardWith(t, "\n[teams]\nleads = [\"bob\", \"dan\"]\n\n[roles]\nlead = \"leads\"\n\n[cycle]\nplan = \"lead\"\nspec = \"lead\"\n")
+	is, err := b.Issues.New(ctx, issues.NewReq{Title: "For a team", Body: "## Done when\n- one\n", Assign: []string{"status=ready", "risk=normal"}, Force: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gitT(t, dir, "switch", "-q", "-c", "feat/"+is.ID[:7]+"-team")
+	commitFile(t, dir, "docs/src/implementation-plans/team.md", "---\nissue: "+is.ID[:7]+"\nstatus: draft\n---\n# Plan\n")
+	gitT(t, dir, "switch", "-q", "dev")
+	for me, mine := range map[string]bool{"bob": true, "DAN": true, "carol": false, "leads": false} {
+		v, err := b.Cycle(ctx, is.ID, me)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if v.Mine != mine || v.Waits.Login != "leads" || len(v.Waits.Team) != 2 {
+			t.Errorf("as %s: mine %v, waits %+v", me, v.Mine, v.Waits)
+		}
+	}
+	if _, err := b.Act(ctx, CycleAct{Name: is.ID, Me: "carol", Action: "approve-plan"}); Code(err) != "forbidden" || !strings.Contains(err.Error(), "leads (bob, dan)") {
+		t.Fatalf("approved by carol: %v", err)
+	}
+	if v, err := b.Act(ctx, CycleAct{Name: is.ID, Me: "dan", Action: "approve-plan"}); err != nil || v.Step != 4 || v.Evidence.PlanApproval == nil || v.Evidence.PlanApproval.By != "dan" {
+		t.Fatalf("approved by dan: %+v, %v", v, err)
+	}
+	if got, err := b.Issues.List(ctx, issues.ListReq{Filter: "lead:bob"}); err != nil || len(got) != 1 {
+		t.Errorf("the issues of bob as lead: %d, %v", len(got), err)
+	}
+}
+
 // A structural plan in a project of one person is approved in the panel,
 // and says that nobody else reviewed it; with two people, the forge's
 // approval stays the gate (dc39549).
