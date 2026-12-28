@@ -401,10 +401,25 @@ while :; do sleep 0.02; done`
 		}
 		_ = os.Chmod(path, st.Mode().Perm())
 	}
-	stop()
+	// it is stopped from another program that has the file, and by nobody else
+	res, err := http.Post(strings.TrimSuffix(page, "/home/")+"/api/home/stop", "application/json", strings.NewReader("{}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Body.Close(); res.StatusCode == http.StatusOK {
+		t.Error("home is stopped by anyone")
+	}
+	if ok, err := StopHome(ctx, h); !ok || err != nil {
+		t.Errorf("stop: %v, %v", ok, err)
+		stop()
+	}
 	if err := <-ended; err != nil {
 		t.Error(err)
 	}
+	if ctx.Err() != nil {
+		t.Error("it did not stop by itself")
+	}
+	stop()
 	for _, secret := range []string{code, inst.Secret} {
 		if secret == "" || strings.Contains(log.String(), secret) {
 			t.Errorf("%q is in the log:\n%s", secret, &log)

@@ -223,12 +223,12 @@ func readHome(file string) (homeFile, error) {
 // HomeRunning is the address that opens the page once, where a home runs
 // for the folder already.
 func HomeRunning(ctx context.Context, h *home.Home) (string, bool) {
-	folder, file, err := h.Server()
+	folder, _, err := h.Server()
 	if err != nil {
 		return "", false
 	}
-	inst, err := readHome(file)
-	if err != nil || inst.Secret == "" || !isRunning(inst.PID) || !ownBoard(inst.URL) {
+	inst, ok := homeInstance(h)
+	if !ok {
 		return "", false
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
@@ -244,7 +244,7 @@ func HomeRunning(ctx context.Context, h *home.Home) (string, bool) {
 	}
 	defer res.Body.Close()
 	var got invited
-	ok := res.StatusCode == http.StatusOK && json.NewDecoder(res.Body).Decode(&got) == nil && got.Folder == folder && got.Code != ""
+	ok = res.StatusCode == http.StatusOK && json.NewDecoder(res.Body).Decode(&got) == nil && got.Folder == folder && got.Code != ""
 	return pageAt(inst.URL, got.Code), ok
 }
 

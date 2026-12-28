@@ -28,7 +28,8 @@ GitLab. Your issues are yours: independent of any forge, every change kept.
   with the web app inside: tables, boards, a roadmap, the inbox, insights,
   releases and Settings.
 - **One page over many repositories.** `git board home ~/git` shows what
-  waits for you in all of them ([Home](docs/guide/home.md)).
+  waits for you in all of them, as a page or as an app with an icon
+  ([Home](docs/guide/home.md)).
 - **On a domain.** A Helm chart puts a board behind your login
   ([On a domain, with Helm](docs/guide/deploy.md)).
 

@@ -49,6 +49,9 @@ type HomeOptions struct {
 	// Ready is told the address that opens the page, once: it holds a code
 	// after a #. The part before it is the page's.
 	Ready func(url string)
+	// Say shows a notification of what is new, also with no page open; nil
+	// for none.
+	Say func(ctx context.Context, text string) error
 }
 
 type homeServer struct {
@@ -56,6 +59,7 @@ type homeServer struct {
 	door *door
 	ctx  context.Context // the server's life, and its children's
 	kids sync.WaitGroup
+	stop context.CancelFunc // ends ctx; nil in a test that has no server
 
 	mu      sync.Mutex
 	looking bool
@@ -103,6 +107,7 @@ func ServeHome(ctx context.Context, o HomeOptions) error {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	s := newHomeServer(ctx, o)
+	s.stop = stop
 	srv := &http.Server{Handler: s.handler(), BaseContext: func(net.Listener) context.Context { return ctx },
 		ReadHeaderTimeout: 10 * time.Second, ErrorLog: slog.NewLogLogger(o.Log.Handler(), slog.LevelWarn)}
 	errs := make(chan error, len(ls))
@@ -118,6 +123,9 @@ func ServeHome(ctx context.Context, o HomeOptions) error {
 	defer s.keepHome(at)()
 	if o.Ready != nil {
 		o.Ready(pageAt(at, s.door.invite()))
+	}
+	if o.Say != nil {
+		s.kids.Go(func() { s.tell(tellEvery) })
 	}
 	select {
 	case err = <-errs:
@@ -166,6 +174,7 @@ func (s *homeServer) handler() http.Handler {
 	Route(api, "DELETE /api/home/organizations", s.rmOrganization)
 	Route(api, "POST /api/home/refresh", s.refresh)
 	Route(api, "DELETE /api/home/refresh", s.stopWork)
+	Route(api, "POST /api/home/stop", s.stopHome)
 	Route(api, "POST /api/home/get", s.getCode)
 	Route(api, "POST /api/home/clones", s.clone)
 	Route(api, "DELETE /api/home/clones", s.declone)

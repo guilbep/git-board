@@ -740,6 +740,9 @@ git board home repos --folder ~/git python compose
 it. `home programs` says which editor and terminal, and `--editor zed` changes
 it.
 
+`home app`, `home install` and `home stop` are [home as an app](home.md#as-an-app): a window of its
+own, an icon, a start with the computer, and notifications.
+
 `home theme` lists the themes that the pages can have, and `home theme fir` takes
 one ([a theme of your own](home.md#the-theme)).
 

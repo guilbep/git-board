@@ -18,10 +18,41 @@ git board home ls ~/git  # the same in the terminal
 It opens in the browser and runs until Ctrl-C. If it already runs for that
 folder, it opens that one.
 
-Home answers only the browser that it opened, the last one. For another
+Home answers only the browser or the window that it opened, the last one. For another
 browser, or when the page says "Home is not open here", run the command
 again. `--no-open` prints an address to open yourself. It works once, for 2
 minutes.
+
+## As an app
+
+```bash
+git board home install ~/git --at-login   # an icon, and a start with the computer
+git board home app ~/git                  # the window, without the icon
+git board home stop ~/git
+git board home install --remove
+```
+
+`install` puts git-board among the applications of your computer, on Linux and on a
+Mac. The icon opens the same page in a window of its own, with no terminal. With
+`--at-login`, home also starts with the computer, without a window.
+
+- **Notifications.** While the app runs, it tells you when an issue starts to wait for
+  you, and when something is new for you, also with the window closed. It looks every 5
+  minutes. `git board home --notify` does the same from a terminal. On Linux it needs
+  `notify-send`.
+- **It asks the forges** of the organizations that you added every 15 minutes, also with the
+  window closed. A clone of your own shows what you pulled.
+- **The window** is one of Chrome, Chromium, Edge, Brave or Vivaldi, whichever you have.
+  Without them, the page opens in your browser. A board opens as a tab there.
+- **To stop it**, use `git board home stop`, or "Stop home" in Ctrl K. It goes on when
+  you close the window.
+- **After a change of your PATH**, or for another folder, run `install` again: the icon has
+  the PATH of that moment, to find git and your other tools.
+
+It writes a few small files, in your own folders: on Linux under `~/.local/share` and
+`~/.config/autostart`, on a Mac `~/Applications/git-board.app` and
+`~/Library/LaunchAgents`. It copies no program, so an update of git-board is
+an update of the app.
 
 ## The page
 

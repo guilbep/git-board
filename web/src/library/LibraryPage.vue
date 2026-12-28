@@ -84,7 +84,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
-import { enter, getAllCode, getCode, getHome, getHomeLooks, getPrograms, keepHomeLook, markRead, openBoard, refreshHome, removeOrganization, setKind, startWith, stopHome, type HomeCheckout, type HomeIssue, type HomeJob, type HomeNews, type HomePrograms, type HomeRepository, type HomeRows } from '@/api/home';
+import { enter, getAllCode, getCode, getHome, getHomeLooks, getPrograms, keepHomeLook, markRead, openBoard, refreshHome, removeOrganization, setKind, startWith, stopHome, stopServer, type HomeCheckout, type HomeIssue, type HomeJob, type HomeNews, type HomePrograms, type HomeRepository, type HomeRows } from '@/api/home';
 import { ApiError } from '@/api/http';
 import type { IconName } from '@/design/icons';
 import LineIcon from '@/design/LineIcon.vue';
@@ -203,6 +203,14 @@ const jobSaid = (j: HomeJob) => (j.error ? `${j.place || 'The refresh'}: ${j.err
 const auto = useRefreshing(() => data.value, () => void load());
 const refresh = (place: string) => tryIt(() => refreshHome(place), place);
 const stop = () => tryIt(stopHome);
+async function quit() {
+  try {
+    await stopServer();
+    say('Home stops, and the boards that it opened');
+  } catch (e) {
+    failed(e);
+  }
+}
 async function tryIt(what: () => Promise<unknown>, of = '') {
   try {
     await what();
@@ -373,6 +381,7 @@ const things = computed<Thing[]>(() => {
     ['Tidy up the worktrees', 'branch', () => (asks.value = 'tidy')],
     ['Choose the programs', 'settings', () => (choosing.value = true)],
     ['Read again', 'clock', () => void load(true)],
+    ['Stop home', 'x', () => void quit()],
   ];
   return [
     ...repos.value.slice(0, 4).map(of),

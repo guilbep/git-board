@@ -185,6 +185,7 @@ export interface HomeRemoving {
 export const removeOrganization = (place: string, go = false) => send<HomeRemoving>('DELETE', '/api/home/organizations', { query: { place, go: go || undefined }, background: true, headers: headers() });
 export const refreshHome = (place = '') => send<object>('POST', '/api/home/refresh', { body: { place }, background: true, headers: headers() });
 export const stopHome = () => send<object>('DELETE', '/api/home/refresh', { background: true, headers: headers() });
+export const stopServer = () => send<object>('POST', '/api/home/stop', { background: true, headers: headers() });
 export const getCode = (address: string) => send<object>('POST', '/api/home/get', { body: { address }, background: true, headers: headers() });
 // all the code of an organization: what it is, then yes to that
 export interface HomeWanted {

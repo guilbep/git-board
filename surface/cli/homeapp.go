@@ -1,0 +1,204 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/guilbep/git-board/home"
+	httpapi "github.com/guilbep/git-board/surface/http"
+)
+
+func folders(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective) {
+	return nil, cobra.ShellCompDirectiveFilterDirs
+}
+
+// self is this program's path that the next version has too: the one of PATH,
+// when that is this one. Homebrew's own has the version in it.
+func self() (string, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	if p, err := exec.LookPath("git-board"); err == nil {
+		a, errA := os.Stat(p)
+		b, errB := os.Stat(exe)
+		if errA == nil && errB == nil && os.SameFile(a, b) {
+			return filepath.Abs(p)
+		}
+	}
+	return exe, nil
+}
+
+// newHomeApp is home app: what the icon runs.
+func newHomeApp() *cobra.Command {
+	var me string
+	var noOpen bool
+	cmd := &cobra.Command{
+		Use:   "app [folder]",
+		Short: "Open home in a window of its own, without a terminal",
+		Long: `Opens the page of home in a window of its own, and ends: home goes on without a
+terminal, and shows a notification when something is new for you. It then asks the
+forges of the organizations that you added every 15 minutes. "git board home stop"
+stops it.
+
+The window is one of Chrome, Chromium, Edge, Brave or Vivaldi. Without them the page
+opens in your browser. "git board home install" makes an icon for it.`,
+		Example:           `  git board home app ~/git`,
+		Args:              cobra.MaximumNArgs(1),
+		ValidArgsFunction: folders,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			h, err := homeOf(args, me)
+			if err != nil {
+				return err
+			}
+			url, ok := httpapi.HomeRunning(cmd.Context(), h)
+			if !ok {
+				if url, err = startHome(cmd.Context(), h, resolveMe(me)); err != nil {
+					return err
+				}
+			}
+			if noOpen {
+				return nil
+			}
+			if did, err := openWindow(h, url); did && err == nil {
+				return nil
+			}
+			return openURL(url)
+		},
+	}
+	cmd.Flags().BoolVar(&noOpen, "no-open", false, "start home, and open no window")
+	cmd.Flags().StringVar(&me, "me", "", homeMe)
+	return cmd
+}
+
+// openWindow is a var for the tests.
+var openWindow = (*home.Home).Window
+
+// startHome starts home beside this program, and answers the address that
+// opens its page.
+func startHome(ctx context.Context, h *home.Home, me string) (string, error) {
+	program, err := self()
+	if err != nil {
+		return "", err
+	}
+	folder, file, err := h.Server()
+	if err != nil {
+		return "", err
+	}
+	args := []string{"home", "--no-open", "--notify", "--log-level", "error"}
+	if me != "" {
+		args = append(args, "--me", me)
+	}
+	log := file + ".log"
+	if err := h.Behind(program, append(args, "--", folder), log); err != nil {
+		return "", err
+	}
+	for range 100 {
+		if url, ok := httpapi.HomeRunning(ctx, h); ok {
+			return url, nil
+		}
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	said, _ := os.ReadFile(log)
+	return "", fmt.Errorf("home did not start in 10 seconds: %s", home.Short(string(said)))
+}
+
+func newHomeInstall() *cobra.Command {
+	var me string
+	var atLogin, remove bool
+	cmd := &cobra.Command{
+		Use:   "install [folder]",
+		Short: "Put git-board among the applications of this computer, with an icon",
+		Long: `Makes an icon that opens home for a folder (default: this one) in a window of its
+own, as "git board home app" does. With --at-login, home also starts with the
+computer, without a window, and shows a notification when something is new for you.
+
+It writes a few small files in your own folders, and copies no program. Run it again
+for another folder, or after a change of your PATH: the icon has PATH as it is now.
+--remove takes the icon and the start with the computer away. For Linux and macOS.`,
+		Example: `  git board home install ~/git --at-login
+  git board home install --remove`,
+		Args:              cobra.MaximumNArgs(1),
+		ValidArgsFunction: folders,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			out := cmd.OutOrStdout()
+			if remove {
+				if atLogin || len(args) > 0 {
+					return usageError{errors.New("--remove goes alone")}
+				}
+				if err := home.Uninstall(); err != nil {
+					return err
+				}
+				fmt.Fprintln(out, "git-board is no longer among the applications. A home that runs goes on until git board home stop.")
+				return nil
+			}
+			h, err := homeOf(args, me)
+			if err != nil {
+				return err
+			}
+			folder, _, err := h.Server()
+			if err != nil {
+				return err
+			}
+			program, err := self()
+			if err != nil {
+				return err
+			}
+			icon, err := fs.ReadFile(httpapi.WebApp(), "icons/icon-512x512.png")
+			if err != nil {
+				return fmt.Errorf("this git-board was built without its page: %w", err)
+			}
+			at, err := home.Install{Program: program, Path: os.Getenv("PATH"), Folder: folder, Me: resolveMe(me), AtLogin: atLogin, Icon: icon}.Write()
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(out, "git-board is among the applications: %s\nIt opens %s.\n", at, folder)
+			if atLogin {
+				fmt.Fprintln(out, "It starts with the computer.")
+			}
+			return nil
+		},
+	}
+	cmd.Flags().BoolVar(&atLogin, "at-login", false, "start home with the computer too")
+	cmd.Flags().BoolVar(&remove, "remove", false, "take the icon and the start with the computer away")
+	cmd.Flags().StringVar(&me, "me", "", homeMe)
+	return cmd
+}
+
+func newHomeStop() *cobra.Command {
+	return &cobra.Command{
+		Use:               "stop [folder]",
+		Short:             "Stop the home that runs for a folder",
+		Long:              `Stops the home that runs for a folder (default: this one), and the boards that it opened.`,
+		Args:              cobra.MaximumNArgs(1),
+		ValidArgsFunction: folders,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			h, err := homeOf(args, "")
+			if err != nil {
+				return err
+			}
+			ok, err := httpapi.StopHome(cmd.Context(), h)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				fmt.Fprintln(cmd.OutOrStdout(), "no home runs for this folder")
+				return nil
+			}
+			fmt.Fprintln(cmd.OutOrStdout(), "home stops, and the boards that it opened")
+			return nil
+		},
+	}
+}

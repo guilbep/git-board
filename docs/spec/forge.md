@@ -330,7 +330,12 @@ GitHub keeps it.
 
 The same program and the same page, in a window. It adds an icon, notifications,
 and a start with the computer. It has no feature that the browser page lacks.
-Nothing waits for it, so it comes last.
+
+**Built** (`git board home install`, `home/desktop.go`), for Linux and macOS. The window is
+one of a browser that is there already, opened without its bars. So there is no
+second program to build for each system, to sign and to update. The price: without
+Chrome, Edge or another of their family, the page is a tab. Tried on Linux, with a real
+window on a virtual screen. Not yet tried on a Mac.
 
 ## What we do not build
 
@@ -380,7 +385,7 @@ fixes.
 1. The Forgejo connector. **Built.**
 2. Forgejo as an option of the chart. **Built** (`forgejo.enabled`,
    `helm/templates/forgejo.yaml`, `git board library prepare`).
-3. The desktop app.
+3. The desktop app. **Built.**
 
 *Done when:*
 
