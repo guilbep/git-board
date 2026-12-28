@@ -1,4 +1,4 @@
-<!-- The fit (docs/prd/config-fit.md): what .git-board.toml lacks for the
+<!-- The fit (docs/guide/cli.md, project): what .git-board.toml lacks for the
      Project the team already has, from the last check. A change git-board
      derived is a ticked box; another is a question, with no answer chosen.
      Apply shows the diff a dry run answers, then writes it, and the

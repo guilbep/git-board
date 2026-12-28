@@ -1,6 +1,6 @@
 # git-board's project file, from ENAC's template: the EPFL-ENAC labels and
 # the "ENAC-IT4R Template" GitHub Project, their names, colors and
-# descriptions as GitHub has them (docs/prd/board-template.md), so the
+# descriptions as GitHub has them (docs/guide/configuration.md, A new board), so the
 # forge and this file agree from the first day. Every key is in
 # docs/guide/configuration.md, and beside the editor in Settings → Project
 # file.

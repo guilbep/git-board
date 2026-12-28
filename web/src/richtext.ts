@@ -63,7 +63,7 @@ export type RefLink =
 // an http(s) href, whatever the caller built it from (links.ts). null when
 // the text has no ref, mention or address: the node stays as it is. Tested in
 // node without a DOM (richtext.test.ts), so no DOM library is needed
-// (ADR 0017).
+// (ADR 0006).
 export function refLinks(text: string, opts: Pick<EnhanceOptions, 'refHref' | 'mentionHref' | 'addressHref'>): RefLink[] | null {
   const tokens = refTokens(text);
   if (tokens.length === 1 && !tokens[0]!.ref && !tokens[0]!.mention && !tokens[0]!.address) return null;

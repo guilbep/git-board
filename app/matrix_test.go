@@ -17,7 +17,7 @@ import (
 
 // The matrix's fake mode: each cell of matrixCells on the fake forge, in
 // go test, so in make ci. The real run on GitHub and GitLab waits for the
-// accounts and their tokens (docs/prd/visibility-matrix.md).
+// accounts and their tokens (docs/spec/sync.md, Nothing private published).
 
 // matrixAuthor opens the source's issue, as a user of the forge does. It
 // is not the posting account, so the issue is the forge's own.

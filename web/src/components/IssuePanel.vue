@@ -94,7 +94,7 @@
     </div>
 
     <template v-else>
-      <!-- the head (docs/design/issue-head): the title alone, the fields
+      <!-- the head (ADR 0023, section 5): the title alone, the fields
            line, the branch line; the identity is the bar's -->
       <div class="gb-ihead gb-ihead-v2">
         <IssueHead
@@ -128,7 +128,7 @@
         </p>
       </div>
 
-      <!-- the classic page (docs/prd/classic-view.md): the description, then
+      <!-- the classic page (ADR 0023, section 5): the description, then
            every comment and change in order, the composer; the fields are
            the head's -->
       <div class="gb-cols">

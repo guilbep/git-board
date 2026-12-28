@@ -13,7 +13,7 @@ const repo = join(work, 'repo');
 const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, stdio: 'pipe' }).toString();
 
 // own is the board's own page's Origin: a [release] write passes the
-// code gate (ADR 0013) from it alone.
+// code gate (ADR 0010) from it alone.
 const own = (baseURL: string | undefined) => ({ Origin: baseURL ?? '' });
 
 async function config(request: APIRequestContext): Promise<{ text: string; version: string }> {

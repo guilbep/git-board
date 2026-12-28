@@ -3,7 +3,7 @@
      gate waits for the viewer (or, in Team, for anyone), or that carry a
      question to them; Waiting on others is the viewer's other issues
      (Team: every other open one). v1's agents went to their own binary
-     (ADR 0021). -->
+     (ADR 0006). -->
 <template>
   <AppHeader :views="viewNames" />
   <main class="gb-page gb-work">

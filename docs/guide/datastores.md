@@ -1,10 +1,19 @@
+---
+type: Guide
+title: Where the board is kept
+description: Keep the board in git, PostgreSQL, Markdown files or on the forges alone, move between them, export it, and leave a forge or git-board.
+tags: [guide, storage]
+---
+
 # Where the board is kept
 
-Your issues, people, sync records and release records are the board. By
-default git-board keeps them in git, beside your code, under
-`refs/board/*`. A clone can keep them elsewhere instead: in a PostgreSQL
-database, in a folder of Markdown files, or on the forges alone. Your code stays in git whatever you
-choose. [How the data flows](../spec/data-flow.md) shows the layers.
+Your issues are your data. Every change to an issue is kept, by whom and when, and
+an issue has the same id in every clone and every store.
+
+By default git-board keeps the board in git, beside your code, under
+`refs/board/*`: every clone has all of it, and `git board push` backs it up at your
+remote. A clone can keep it elsewhere instead: in a PostgreSQL database, in a folder of
+Markdown files, or on the forges alone. Your code stays in git whatever you choose.
 
 ## Choosing
 
@@ -75,14 +84,10 @@ write, or run `git board import`, before the copy.
 
 ## PostgreSQL
 
-- **The tables** are made on first use, in two schemas:
-  `git_board` (the board: `entities`, `packs`, `counter`) and
-  `git_board_index_v<version>` (lists and search, one schema per version
-  of its tables, so two git-board versions can share the database; an
-  older one's is left for you to drop once nothing reads it, as is
-  `git_board_index`, older builds'). The user needs the right to create
-  schemas in that database the first time, and to read and write them
-  after.
+- **The tables** are made on first use, in two schemas: `git_board` (the
+  board) and `git_board_view_v1` (lists and search, which git-board builds
+  again when they are missing). The user needs the right to create schemas in
+  that database the first time, and to read and write them after.
 - **One database is one board.** Give each project its own database.
 - **Who you write as** is this clone's, `board.me` in its git config, as
   for any board. Choose it in Settings › You.
@@ -92,9 +97,7 @@ write, or run `git board import`, before the copy.
 - **One sync at a time.** A forge sync holds the board's lock in the
   database: a second one, from any machine, is refused while it runs
   ("another sync runs"), and a sync killed midway holds nothing.
-- **Backups** are the database's: `pg_dump` the two schemas.
-- **Tests.** `make test-pg` runs the PostgreSQL tests against
-  `GIT_BOARD_TEST_POSTGRES`, a DSN whose user may create databases.
+- **Backups** are the database's: `pg_dump` the schema `git_board`.
 
 ## Markdown files
 
@@ -234,3 +237,23 @@ nothing under `refs/board/*`.
   numbers.
 - A board that syncs with a second forge has a store of its own to keep:
   choose git or PostgreSQL then.
+
+## Attachments
+
+Files in comments go to an S3 bucket, not into the board: the board holds links. They
+are public to anyone with the link. An export or a copy keeps the links, not the files.
+
+## Leaving a forge, or git-board
+
+**A forge.** Run `git board sync` a last time, then turn its sync off in Settings ›
+Sync, or remove it. The issues, comments and history stay. To move to another forge, add
+it and sync: its issues are made from the board.
+
+**git-board.** `git board export --md issues` writes one Markdown file for each issue,
+with YAML front matter, which any program can read. The changes themselves are JSON in git
+objects: `git cat-file -p refs/board/issue/<id>:pack` shows the latest. [The
+spec](../spec/storage.md) gives the format.
+
+**Coming from GitHub or GitLab:** `git board sync --check` says what it would bring in, and
+`git board sync` brings every issue and comment, with their authors. From git-bug, see
+[Leaving git-bug](forges.md#leaving-git-bug).

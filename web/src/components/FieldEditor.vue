@@ -1,5 +1,5 @@
-<!-- One field, edited in place from the fields line (docs/design/issue-head,
-     16a): a field with options is a menu, one click sets it ("Not set"
+<!-- One field, edited in place from the fields line (ADR 0023, section 5):
+     a field with options is a menu, one click sets it ("Not set"
      clears it), several values are checkboxes; a person field lists the
      people to pick, and takes a login; a date, a number, a text or an
      issue is one small input, saved on Enter. Dense: rows of 2rem, no

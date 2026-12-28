@@ -12,7 +12,7 @@ import (
 )
 
 // Shown is one issue, read here without opening its board
-// (docs/plans/257-home.md, 16).
+// (ADR 0026).
 type Shown struct {
 	Repository string `json:"repository"`
 	issues.Thread

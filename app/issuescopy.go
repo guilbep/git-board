@@ -16,7 +16,7 @@ import (
 )
 
 // The issues of a repository without a board, read from its forge into a
-// copy of home's (docs/plans/257-home.md, 15). What is here reads on the
+// copy of home's (ADR 0026). What is here reads on the
 // forge, and has no way to write there.
 
 // Changed is a page of the ids of the repositories with an issue that

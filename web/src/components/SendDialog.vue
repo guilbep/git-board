@@ -1,4 +1,4 @@
-<!-- What a sync sends, asked before it sends (docs/plans/121): where it
+<!-- What a sync sends, asked before it sends (ADR 0008, section 8): where it
      goes and who can read it there, how much, and each write under See the
      details. One dialog for the forge popover, Settings › Sync and the
      Start page; asks.ts holds its run and its answers, and the words are

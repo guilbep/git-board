@@ -1,10 +1,10 @@
 // Package cycle is an issue's step in the development cycle, computed from
 // its status (the floor) and the evidence: the risk field, the plan file,
 // the tests in the branch's diff, the PR, and comments with metadata. The
-// step is never stored (docs/prd/dev-cycle.md). The [cycle] table is its
+// step is never stored (ADR 0001, section 11). The [cycle] table is its
 // Config; Gather makes the evidence from what the app reads (Sources:
 // git through Repo, the PRs through Pulls), and fetches nothing itself.
-// Experimental (ADR 0018): the app turns it on.
+// Experimental (ADR 0001): the app turns it on.
 package cycle
 
 import (
@@ -185,8 +185,8 @@ func Commits(log string) []Commit {
 	return out
 }
 
-// Lane is one branch of the issue in the cycle (docs/design/issue-head,
-// open point 6, branched out): Intent, Risk and Plan are the issue's,
+// Lane is one branch of the issue in the cycle (ADR 0001, section 11):
+// Intent, Risk and Plan are the issue's,
 // once; from Tests on, each branch of its folder runs its own Tests, Code
 // and Review; the lanes join again at Verify once each is merged or
 // closed. The issue's step is its least advanced open lane.
@@ -602,7 +602,7 @@ func Compute(in Input) Cycle {
 		case !criteria:
 			act = "no-criteria"
 		case in.Stages.Ready == "":
-		case in.People["spec"] != "" && listed("intent"): // the verdict moves the status (docs/prd/time-flow.md, open point 1)
+		case in.People["spec"] != "" && listed("intent"): // the verdict moves the status (docs/spec/threads.md)
 			w, act = Waits{Role: "spec", Login: in.People["spec"], What: "give the verdict on the description"}, "spec-verdict"
 		default:
 			w.What, act = "move the status to "+in.Stages.Ready, "move-ready"

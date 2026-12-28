@@ -53,7 +53,7 @@ func newServe() *cobra.Command {
 		Long: `Serve the web app and its JSON API (docs/rewrite/api.md) for the board of
 the repository in the working directory, until stopped. No login by default: it
 listens on this machine only by default, and refuses what another site
-could make a browser send (ADR 0013). Its logs go to stderr.
+could make a browser send (ADR 0010). Its logs go to stderr.
 
 On Linux and macOS it answers only the user who started it, and root: other
 users of the computer are refused, unless you pass --any-user. On Windows, or

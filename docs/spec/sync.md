@@ -1,3 +1,10 @@
+---
+type: Specification
+title: Sync
+description: How an issue stays the same on the board and on each forge, field by field.
+tags: [spec, sync]
+---
+
 # Sync
 
 Sync keeps an issue the same in git-board and on each forge project it is
@@ -385,7 +392,7 @@ and its marker.
 A comment's marker also carries keys of its metadata, after its id, as
 `key=value` pairs separated by spaces; which keys, under which names, is
 the application's (`Options.Carry`; git-board's are in
-`docs/design/time-flow/protocol.md`):
+[Threads and versions](threads.md)):
 
 ```text
 <!-- git-board comment 9c41e5b1d97f2a63c18e0b4d5f6a7928e3b1c0d4:7 step=1 anchor=body@v1/expected#3 -->
@@ -574,7 +581,7 @@ deleted in git-board closes its forge copies.
   record or its marker. Its forge copy isn't edited.
 - **git-board deletes nothing on a forge.** A `delete` hides the issue or
   the comment in git-board. The forge keeps its copy, closed for an issue
-  ([ADR 0004](../adr/0004-entities-are-operation-logs.md), section 6).
+  ([ADR 0002](../adr/0002-storage.md), section 11).
 - **"Not found" is checked twice.** Sync takes a forge issue as deleted only
   when the posting account's token gets "not found" too. A forge gives
   the same answer when a token lacks access to a private project. When
@@ -610,7 +617,7 @@ deleted in git-board closes its forge copies.
   either. The cost, if that's too strict: private to internal needs
   `publish-private`.
 - **A security finding that nobody published goes to a private project
-  only** ([ADR 0025](../adr/0025-security-findings-stay-in-the-clone.md)).
+  only** ([ADR 0001](../adr/0001-proof-cycle-and-findings.md), section 12).
   A comment with `security:severity` and without `security:published` is
   not sent to a public or an internal project. An answer to it
   (`security:of`) and a reply to it wait with it, and so do the looks

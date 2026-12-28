@@ -1,4 +1,4 @@
-// The issue's flow (docs/prd/time-flow.md): its whole life as one column,
+// The issue's flow (docs/spec/threads.md): its whole life as one column,
 // cut into a segment per step, and the readings a person picks of it.
 // Pure: built from the thread the server already sends.
 import type { IssueEvent } from './api/types.ts';
@@ -190,7 +190,7 @@ export function pick(segs: Segment[], events: IssueEvent[], r: Reading, meId: st
 export interface Item { event: IssueEvent; replies: IssueEvent[]; resolved?: boolean }
 
 // A thread in either protocol: a review line comment (review:*) or a
-// comment on the body (thread:*, docs/design/time-flow/protocol.md).
+// comment on the body (thread:*, docs/spec/threads.md).
 export const rootOf = (e: IssueEvent): string | undefined => e.review?.reply_to || e.meta?.['thread:reply-to'] || undefined;
 export const isRoot = (e: IssueEvent): boolean =>
   e.review ? !!e.review.path && !e.review.reply_to : !!e.meta?.['thread:anchor'] && !e.meta['thread:reply-to'];

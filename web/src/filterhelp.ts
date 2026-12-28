@@ -1,5 +1,5 @@
 // What the filter's words are, and examples for this board
-// (docs/prd/header-help.md, 5): the "How filtering works" popover and the
+// (ADR 0023): the "How filtering works" popover and the
 // Filter box's list read it. The grammar is domain/issues/filter.go's (its package
 // comment, and docs/guide/configuration.md's Filters table): change one,
 // change the others. Pure: node --test imports it.

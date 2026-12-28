@@ -4,14 +4,6 @@
 
 - Go 1.27.5+ (`GOTOOLCHAIN=auto` will fetch a newer one automatically if
   `go.mod` needs it).
-- This is a private module: `go install`/`go get` need
-  ```
-  go env -w GOPRIVATE=github.com/guilbep/*
-  git config --global url."git@github.com:".insteadOf "https://github.com/"
-  ```
-  Without `GOPRIVATE`, `go install` tries the public module proxy/checksum
-  DB first, 404s (it's private), and fails — even with the SSH rewrite
-  above already in place.
 - Node 22.12+ for the web app (`web/`), which the binary embeds.
 - PostgreSQL, optional: the PostgreSQL datastore's tests and its golden
   board run on the server `GIT_BOARD_TEST_POSTGRES` names (a DSN whose
@@ -21,8 +13,7 @@
 
 One Go module, `github.com/guilbep/git-board`, in layers ([the
 design](docs/rewrite/design.md#packages), [ADR
-0020](docs/adr/0020-the-core-in-layers.md), [ADR
-0021](docs/adr/0021-git-board-v2-same-data-new-code.md)), from the bottom:
+0006](docs/adr/0006-one-binary-in-layers.md)), from the bottom:
 
 | Path | What |
 |---|---|
@@ -114,6 +105,67 @@ The `web/` frontend (Vue on Vite) has its own toolchain: `make web-dev` /
 `make web-build`, or `cd web && npm run dev`/`build`/`typecheck` directly
 ([web/README.md](web/README.md)).
 
+## Documents
+
+`docs/` is a bundle in the [Open Knowledge
+Format](https://github.com/open-knowledge-format/open-knowledge-format) 0.3:
+Markdown files that start with YAML front matter (`type`, `title`,
+`description`, `tags`), and `index.md` files that list them. `make docs` builds
+the site, whose navigation is in `zensical.toml`.
+
+- **`docs/guide`** is for users. The web page shows the `##` sections of
+  `configuration.md` and `forges.md` in Settings, found by the first word of the
+  heading: keep that word.
+- **`docs/spec`** is the format of the data and the rules of the sync. Tests read
+  some of these pages.
+- **`docs/adr`** is the decisions, a record for each topic. Change the record that
+  has the topic ([how](docs/adr/index.md#writing-a-record)).
+- **`docs/rewrite`** is the architecture, the HTTP API and the golden boards.
+- **`docs/plans`** holds the plan of an issue that is not built yet. When it is
+  built, move what still holds to the guide, the spec or a record, and delete the
+  plan.
+
+## A new version of the file's format
+
+A change to the format of `.git-board.toml` is a new version:
+
+1. **Code.** Append a `Migration` to `Migrations` in
+   `conf/schema.go`, `From` the current version, `To` the next, a
+   one-line `Desc`, and raise `Current`. Build `Up` and `Down` from the
+   edits in `conf/migrate.go`: `RenameKey`, `MoveKey`,
+   `RenameTable`, `MapValue`, `CommentKey` and `UncommentKey`, `DropKey`,
+   joined with `Chain`. Each takes a value over several lines (an array,
+   a `"""` string) whole: `CommentKey` comments every line of it and
+   `UncommentKey` gives them all back; `MapValue` refuses one. Each checks
+   the file it gives back, so a key in a form it doesn't edit (an inline
+   table, a dotted key) is an error the user reads, never a key left
+   behind.
+2. **The domain.** The table's domain reads the new form alone: an older
+   file reaches it migrated. Don't keep a reader for the old form.
+3. **Both directions.** `Down` undoes `Up`. When it can't, keep what it
+   would lose in a comment (`CommentKey`), or say what is lost in
+   `Lossy`. Keep the lines where they are when you can: a read migrates
+   in memory, and an error message names a line.
+4. **A changed meaning renames the key.** An older git-board then warns
+   of a key it doesn't know, instead of reading a value wrongly.
+5. **Tests.** Add a file to `conf/testdata/schema/<name>.v1.toml`
+   that has the old form, run
+   `GIT_BOARD_GOLDEN_UPDATE=1 go test ./conf -run TestMigrateBothWays`,
+   and review the `<name>.v<N>.toml` it writes: `TestMigrateBothWays`
+   then checks every fixture up to each version and back, byte for byte
+   when no step is lossy. Test the forms the edit refuses beside it.
+6. **The guide.** A line in the table of versions of [The file's schema
+   version](docs/guide/config-schema.md), and the form in
+   [Configuration](docs/guide/configuration.md).
+7. **Compatibility.** `make compat`.
+
+`app` gives the versions: `Config.SchemaVersion` is the file's (0
+without a file), `app.CurrentSchema` git-board's, `app.ConfigSchema` both
+and the pending steps, `app.MigrateConfig` an upgrade or a downgrade,
+and `conf.ForWrite` the text a write starts from (upgraded, or refused
+when newer). `app.SetConfig` returns the write's `ConfigWrite`, whose
+`Notice` is the line to show.
+
 ## Commit hooks
 
 Install the hooks once per clone (worktrees share them):
@@ -165,7 +217,7 @@ send. The per-issue sync touches only that issue.
   kept in memory that passes the adapters' conformance suite
   (`forge/fake`, `forge/forgetest`), and fakes served by `httptest`
   (`tools/ghproject/projectfake`), not hand-rolled mocks ([ADR
-  0014](docs/adr/0014-hermetic-tests-on-real-repositories.md)).
+  0006](docs/adr/0006-one-binary-in-layers.md)).
 - Every bug fix ships with a regression test that fails without the fix.
   A crash fix lands on its own, the day it is found, not with the branch
   it was found on.
@@ -177,16 +229,15 @@ send. The per-issue sync touches only that issue.
   entry to `web/e2e/interactions.ts` (whether it shows before the server
   answers, how many requests it may make) and its budget line,
   `5k/web/Interaction<Name>`, to `testdata/perf/budgets.txt` ([ADR
-  0023](docs/adr/0023-v3-local-first-traced.md)).
+  0023](docs/adr/0023-web-page.md)).
 - A new cache of the server's keeps its value while a stamp holds, with
   `app/kept.go`'s `kept`, or says in its comment why not (kept by time,
   kept by entry).
 - A slow request is asked of its trace before it is read in the code:
   `make obs-up`, serve with `OTEL_EXPORTER_OTLP_ENDPOINT`, and query Tempo
   ([Traces](docs/guide/performance.md#traces)).
-- Read [the design](docs/rewrite/design.md) before starting: its section 5
-  is the status of each milestone, what was built and what was left.
-  `docs/implementation-plan.md` is v1's log, kept as history.
+- Read [the architecture](docs/rewrite/design.md) and [the
+  decisions](docs/adr/index.md) before starting.
 - A change to what git-board prints on the golden boards is a change of
   the contract: `make golden`, its diff reviewed and explained in the
   commit ([compat.md](docs/rewrite/compat.md#running-it)).
@@ -195,7 +246,5 @@ send. The per-issue sync touches only that issue.
   resolves to the newest semver *tag*, not the newest commit, so an
   untagged `main` silently ships nothing new to installs.
 - No new dependency for what an already-installed one, the stdlib, or a
-  few lines already covers — see the "why" notes throughout
-  `docs/implementation-plan.md` for examples (stdlib `html/template` over
-  a template engine, `bubbles/list` over a third-party dropdown, shelling
-  to `gh`/`git-board` instead of importing their whole dependency graph).
+  few lines already covers ([ADR 0006](docs/adr/0006-one-binary-in-layers.md),
+  section 7).

@@ -15,7 +15,7 @@ import (
 	bsync "github.com/guilbep/git-board/sync"
 )
 
-// Counter is the project numbers' counter (ADR 0016; datastores.md, The
+// Counter is the project numbers' counter (ADR 0002; datastores.md, The
 // counter): a prefix, the first number, and each numbered issue's.
 type Counter struct {
 	Prefix string

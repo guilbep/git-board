@@ -1,4 +1,4 @@
-# The dogfooding job (docs/rewrite/design.md, section 5): this
+# The dogfooding job (docs/rewrite/compat.md, Dogfooding): this
 # repository's own board, read by v1 and by this commit's git-board. It
 # fetches the board's refs (refs/board/*, docs/spec/storage.md), builds v1
 # from V1_REF (or the old_ref input) and git-board from this commit, and
@@ -24,7 +24,7 @@ permissions:
   issues: write # the nightly's issue (.github/scripts/nightly-issue.sh)
 
 env:
-  # v1 as it was last: the merge base of the switch to v2 (v0.12, ADR 0021)
+  # v1 as it was last: the merge base of the switch to v2 (v0.12, ADR 0006)
   # with main, "Merge pull request #95 from guilbep/feat/kernel". No v0.11
   # release can be the baseline: none has show, nor ls --json's closed_at
   # and comments. Keep it in step with the Makefile's V1_REF.

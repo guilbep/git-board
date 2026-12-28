@@ -1,3 +1,10 @@
+---
+type: Guide
+title: Home - all your repositories on one page
+description: One page for the work that waits for you in many repositories.
+tags: [guide, home]
+---
+
 # Home: all your repositories on one page
 
 If you work in many repositories, or have agents in many, `git board home`

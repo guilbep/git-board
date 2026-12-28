@@ -28,7 +28,7 @@ import (
 	"github.com/guilbep/git-board/home"
 )
 
-// The home server (docs/plans/257-home.md): one page over the repositories
+// The home server (ADR 0026): one page over the repositories
 // of a folder. It is a server of its own, not a board's: it reads each
 // board for a moment (package home) and writes in none. A click opens a
 // board on that repository's own server, started here when none runs.
@@ -146,7 +146,7 @@ func newHomeServer(ctx context.Context, o HomeOptions) *homeServer {
 	return &homeServer{o: o, door: newDoor(), ctx: ctx, opening: map[string]*opened{}}
 }
 
-// handler is the API and the page, behind ADR 0013's checks: this machine
+// handler is the API and the page, behind ADR 0010's checks: this machine
 // alone, whatever hands a request over. The API answers the person who
 // started home (homedoor.go): a route goes in api, and is behind the door.
 func (s *homeServer) handler() http.Handler {

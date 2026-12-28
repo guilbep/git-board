@@ -1,5 +1,5 @@
-<!-- The issue's forges, in the bar (docs/design/issue-head/README.md, 16e
-     and 18): GitHub's or GitLab's icon each; nothing waiting, the bare
+<!-- The issue's forges, in the bar (ADR 0023, section 5):
+     GitHub's or GitLab's icon each; nothing waiting, the bare
      icon; changes to send, a count with an up arrow; changes that came in
      with the last sync, one with a down arrow; a sync running, a
      forge the last sync could not reach, a value changed on both sides, a

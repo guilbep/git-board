@@ -40,7 +40,7 @@ var _ forge.Forge = (*counted)(nil)
 
 // replying is a counted forge whose comments form threads: it forwards
 // forge.Replier, which counted alone would hide, so a reply lands as a
-// reply (ADR 0021: v1 posted it as a top-level comment).
+// reply (ADR 0006: v1 posted it as a top-level comment).
 type replying struct{ *counted }
 
 var _ forge.Replier = replying{}

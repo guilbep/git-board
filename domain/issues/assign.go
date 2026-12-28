@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// The field assignments of set and new (ADR 0007), as v1's core/fields
+// The field assignments of set and new (ADR 0002), as v1's core/fields
 // reads them: field=value sets, +value adds, -value removes, field=
 // clears; label=+name and label=-name a plain label.
 

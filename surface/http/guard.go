@@ -17,7 +17,7 @@ import (
 	"github.com/guilbep/git-board/app"
 )
 
-// The checks of ADR 0013, ported from v1's internal/server/cors.go: the
+// The checks of ADR 0010, ported from v1's internal/server/cors.go: the
 // server has no login, so only this machine's own pages may reach it.
 // Every request must name this machine in its Host (DNS rebinding); a
 // write must come from this server's own origin, and be JSON, which a
@@ -122,7 +122,7 @@ func withGuard(log *slog.Logger, exposed []string, next http.Handler) http.Handl
 	})
 }
 
-// The code gate (ADR 0013, Amendment 2026-11-05): no login means whoever
+// The code gate (ADR 0010, section 3): no login means whoever
 // reaches the port writes the board, and that is accepted; it must not
 // mean they run code as the user. A request that makes this machine run
 // code, or changes what code a later run runs, passes runsCode: the
@@ -205,7 +205,7 @@ var localRoutes = []string{
 }
 
 // loopbackOnly answers next on a loopback address alone: what reaches
-// another datastore, or this machine's files (ADR 0013, Consequences).
+// another datastore, or this machine's files (ADR 0010, section 4).
 func loopbackOnly(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host, _, err := net.SplitHostPort(r.RemoteAddr)

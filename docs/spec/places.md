@@ -1,3 +1,10 @@
+---
+type: Specification
+title: Where a value lives
+description: Which side is the truth for each value, the agreement that makes a mirror safe, and the tests that prove each rule.
+tags: [spec, sync]
+---
+
 # Where a value lives
 
 The board is the one truth. Each forge and the GitHub Project is a
@@ -20,7 +27,7 @@ what each forge needs, [Datastores](datastores.md) where the board is kept.
 ```
 
 - **The board's value is the truth.** A field's value is a label in the
-  board (`status:ready`, ADR 0004). A pull writes a mirror's value into
+  board (`status:ready`, ADR 0002). A pull writes a mirror's value into
   the board, and from then on the board holds it as its own. A mirror
   can be where a change starts; it is never the truth.
 - **The board is your clone's.** Two clones meet through git (origin, a
@@ -119,7 +126,7 @@ is the issue's `git-board:<owner>/<number>:<field>` metadata.
 ## What home writes
 
 `git board home` shows many repositories, and is no place for a board. Its
-rules are in [ADR 0026](../adr/0026-home-reads-and-changes-nothing-of-yours.md).
+rules are in [ADR 0026](../adr/0026-home.md).
 It writes in three places on this computer, and in none on a forge.
 
 **1. Your settings folder**, `~/.config/git-board/`, or
@@ -184,13 +191,13 @@ written. The rows say what the code does on 2026-12-06.
 
 | Part | Where git-board stands | What is missing | Written in |
 |---|---|---|---|
-| Issues | The board is the truth, in git, PostgreSQL or Markdown files. GitHub and GitLab are mirrors. | A forge that a team can host, such as Forgejo or Gitea (related work, action 1). | ADR 0022, this page |
-| Projects | Every field is a label of the board. Views and the web board do the work of a Project. A GitHub Project is one more mirror. | A Project's item order as the rank (action 2). It waits for GB-69. | ADR 0007, GB-69 |
+| Issues | The board is the truth, in git, PostgreSQL or Markdown files. GitHub and GitLab are mirrors. | A forge that a team can host, such as Forgejo or Gitea (related work, action 1). | ADR 0008, this page |
+| Projects | Every field is a label of the board. Views and the web board do the work of a Project. A GitHub Project is one more mirror. | A Project's item order as the rank (action 2). It waits for GB-69. | ADR 0002, GB-69 |
 | Releases | The record is in git. A forge's release is a place and a mirror. `[release] deliver` puts the archives at any other place. | A package on npm, PyPI or crates.io. See the decisions below. | ADR 0024, sections 5 and 6 |
 | CI/CD | git-board runs no CI. Check results can live in git as signed notes. This repository's four workflows run on GitHub Actions, the docs go to GitHub Pages, and `.github/scripts/nightly-issue.sh` opens a GitHub issue with `gh`. | A runner off GitHub for this repository. | ADR 0001, `.github/workflows/` |
 | Code review, and review by a bot | The cycle's gate reads the review from the forge: `latestOpinionatedReviews` on GitHub (`forge/github/pulls.go`), the merge request and its head pipeline on GitLab (`forge/gitlab/pulls.go`). | No review lives in git. Not planned. | ADR 0001 |
 | Community: pull requests, merge requests, forks | They live on the forge. git-board reads them and hosts none. | An intake for outsiders with no forge. The public form (action 6) is refused until a hosted server exists. | [Related work](../related-work.md), section 5 |
-| Rights and permissions | The server has no login and answers on localhost. A person who can push the repository can write the board. The forge's rights apply to its copy. | Permissions in the board. Not planned: a board kept in git has none. | ADR 0010 |
+| Rights and permissions | The server answers on localhost, or on a domain behind a login. A person who can push the repository can write the board. The forge's rights apply to its copy. | Permissions in the board. Not planned: a board kept in git has none. | ADR 0010 |
 
 Decisions of 2026-12-06 on releases:
 

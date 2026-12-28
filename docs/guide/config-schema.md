@@ -1,3 +1,10 @@
+---
+type: Reference
+title: The file's schema version
+description: The versions of the format of .git-board.toml, and how to upgrade and downgrade a file.
+tags: [guide, settings]
+---
+
 # The file's schema version
 
 `.git-board.toml` says which version of its format it is written in: a
@@ -100,44 +107,4 @@ done at the newer version:
 A lossy step says what it loses in `config downgrade`'s output and in
 this table's last column.
 
-## Adding a migration
-
-A change to the file's format is a new version. The checklist:
-
-1. **Code.** Append a `Migration` to `Migrations` in
-   `conf/schema.go`, `From` the current version, `To` the next, a
-   one-line `Desc`, and raise `Current`. Build `Up` and `Down` from the
-   edits in `conf/migrate.go`: `RenameKey`, `MoveKey`,
-   `RenameTable`, `MapValue`, `CommentKey` and `UncommentKey`, `DropKey`,
-   joined with `Chain`. Each takes a value over several lines (an array,
-   a `"""` string) whole: `CommentKey` comments every line of it and
-   `UncommentKey` gives them all back; `MapValue` refuses one. Each checks
-   the file it gives back, so a key in a form it doesn't edit (an inline
-   table, a dotted key) is an error the user reads, never a key left
-   behind.
-2. **The domain.** The table's domain reads the new form alone: an older
-   file reaches it migrated. Don't keep a reader for the old form.
-3. **Both directions.** `Down` undoes `Up`. When it can't, keep what it
-   would lose in a comment (`CommentKey`), or say what is lost in
-   `Lossy`. Keep the lines where they are when you can: a read migrates
-   in memory, and an error message names a line.
-4. **A changed meaning renames the key.** An older git-board then warns
-   of a key it doesn't know, instead of reading a value wrongly.
-5. **Tests.** Add a file to `conf/testdata/schema/<name>.v1.toml`
-   that has the old form, run
-   `GIT_BOARD_GOLDEN_UPDATE=1 go test ./conf -run TestMigrateBothWays`,
-   and review the `<name>.v<N>.toml` it writes: `TestMigrateBothWays`
-   then checks every fixture up to each version and back, byte for byte
-   when no step is lossy. Test the forms the edit refuses beside it.
-6. **This page.** A line in the table of versions, and the form in
-   [Configuration](configuration.md).
-7. **Compatibility.** `make compat`.
-
-## For Settings and the HTTP API
-
-`app` gives the versions: `Config.SchemaVersion` is the file's (0
-without a file), `app.CurrentSchema` git-board's, `app.ConfigSchema` both
-and the pending steps, `app.MigrateConfig` an upgrade or a downgrade,
-and `conf.ForWrite` the text a write starts from (upgraded, or refused
-when newer). `app.SetConfig` returns the write's `ConfigWrite`, whose
-`Notice` is the line to show.
+To add a version, see [CONTRIBUTING](https://github.com/guilbep/git-board/blob/main/CONTRIBUTING.md#a-new-version-of-the-files-format).

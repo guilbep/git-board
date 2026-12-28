@@ -1,8 +1,8 @@
 // Package golden runs a git-board binary over the golden boards and
-// compares what it prints with what v1 printed (design.md, section 3,
-// Golden boards; docs/rewrite/compat.md). It knows the binary only by its
+// compares what it prints with what v1 printed (docs/rewrite/compat.md).
+// It knows the binary only by its
 // command line: v1 recorded the outputs before it was deleted (v0.12, ADR
-// 0021), and git-board must give them again (make compat).
+// 0006), and git-board must give them again (make compat).
 //
 // The boards are in testdata/golden/boards, written by v1's code; the
 // outputs in testdata/golden/cli/<board>: index.txt lists each case, a

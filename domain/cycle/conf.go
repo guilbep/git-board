@@ -1,4 +1,4 @@
-// Package cycle is an issue's steps, experimental (ADR 0018). M2 reads
+// Package cycle is an issue's steps, experimental (ADR 0001). M2 reads
 // its table of .git-board.toml, [cycle], with v1's rules; the cycle
 // itself comes with M6.
 package cycle

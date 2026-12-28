@@ -21,7 +21,7 @@ import (
 )
 
 // The issues of an organization's repositories that have no board
-// (docs/plans/257-home.md, 15): read from the forge into a copy in home's
+// (ADR 0026): read from the forge into a copy in home's
 // cache, so that lists, news and search work as for a board, offline. A copy
 // is of a repository by the forge's id for it (listed.key), and of no other.
 // Every request is a read. The lists come first, then the comments; what a

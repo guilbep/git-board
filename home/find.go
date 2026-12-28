@@ -1,5 +1,5 @@
 // Package home reads many repositories for one page
-// (docs/plans/257-home.md): it finds them under a folder, opens each
+// (ADR 0026): it finds them under a folder, opens each
 // board for a moment without writing, and keeps its rows. It never
 // changes a clone that a person made: not a file, not its .git.
 package home

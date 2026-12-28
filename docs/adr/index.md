@@ -1,72 +1,59 @@
-# The decisions
+# Decisions
 
-git-board keeps a team's issues in the team's own repository, and shows
-them on the forges the team uses. Eleven decisions make it what it is. Read
-them in this order.
+Nine records say what holds today, why, and what was rejected. Each one is in
+force. A record changes when the decision changes, and git keeps the earlier
+text. A decision that is not taken yet is under "Still open" in its record.
 
-[ADR 0003: The board is the team's](0003-own-core-instead-of-git-bug.md).
-The team owns its issues, their history and the people who wrote them.
-git-board owns its data model, depends on no forge, and loses nothing
-when the team leaves a forge or git-board itself.
+* [ADR 0003: The board is the team's, and so are its
+  settings](0003-ownership-and-settings.md) - what belongs in git-board, the
+  committed file, your own git config
+* [ADR 0002: Storage](0002-storage.md) - packs, datastores, the view,
+  attachments, numbers, labels, deletes, names
+* [ADR 0008: Sync with the forges](0008-sync-and-mirrors.md) - one truth and
+  many mirrors, conflicts, privacy, the question before a send
+* [ADR 0010: Access, identity and signing](0010-access-and-identity.md) -
+  tokens, the local server, the hosted board, signatures and passkeys
+* [ADR 0006: One binary in layers, tested on real
+  repositories](0006-one-binary-in-layers.md) - the build, the layers, git,
+  the contract, tests, licences
+* [ADR 0023: The web page](0023-web-page.md) - the page's copy of the board,
+  traces, one place for each thing, the inbox
+* [ADR 0024: Releases](0024-releases.md) - levels, the record, steps that
+  check first, proof
+* [ADR 0026: Home reads many repositories, and changes none of
+  yours](0026-home.md) - what the page over many repositories may do
+* [ADR 0001: Proof, the development cycle and security
+  findings](0001-proof-cycle-and-findings.md) - signed results, the opt-in
+  cycle, findings kept in the clone
 
-[ADR 0002: Where the board is kept](0002-datastores.md). A board lives in
-git, in PostgreSQL, in a folder of Markdown files, or on the forges
-alone. Every datastore keeps the same packs, so a board keeps its ids
-when it moves. A disposable view answers the queries, attachments go to
-S3, and project numbers come from one counter.
+# Earlier numbers
 
-[ADR 0004: Issues are operation logs, fields are labels](0004-entities-are-operation-logs.md).
-An issue is a log of operations that every clone orders the same way, so
-clones merge with no server. Every field is a label, so a new field
-needs no code. A delete hides an issue or a comment, and keeps every id.
+The records keep their numbers, so the list has gaps. A commit, an issue or an
+older git-board can name one of these:
 
-[ADR 0011: Shared settings in the file, your own in git config](0011-shared-settings-in-git-board-toml.md).
-The team's configuration is `.git-board.toml`, reviewed like code and
-versioned by its schema. Who you are, where your clone keeps the board,
-and what you try alone stay in your git config.
+| Earlier record | Now in |
+|---|---|
+| 0004 operation logs | [0002](0002-storage.md), section 9 |
+| 0005 the core is a library | [0006](0006-one-binary-in-layers.md), section 2 |
+| 0007 every field is a label | [0002](0002-storage.md), section 10. On a forge: [0008](0008-sync-and-mirrors.md), section 5 |
+| 0009 a disposable index | [0002](0002-storage.md), section 6 |
+| 0011 shared settings | [0003](0003-ownership-and-settings.md), sections 4 to 6 |
+| 0012 one Go binary | [0006](0006-one-binary-in-layers.md), section 1 |
+| 0013 a local server without login | [0010](0010-access-and-identity.md), sections 2 to 4 |
+| 0014 hermetic tests | [0006](0006-one-binary-in-layers.md), sections 5 and 6 |
+| 0015 attachments on S3 | [0002](0002-storage.md), section 7 |
+| 0016 project numbers | [0002](0002-storage.md), section 8 |
+| 0017 licences and dependencies | [0006](0006-one-binary-in-layers.md), section 7 |
+| 0018 you own your issues | [0003](0003-ownership-and-settings.md), section 1. The switch: [0001](0001-proof-cycle-and-findings.md), section 10 |
+| 0019 a delete is a tombstone | [0002](0002-storage.md), section 11 |
+| 0020 the core in layers | [0006](0006-one-binary-in-layers.md), section 2 |
+| 0021 v2, the same data | [0006](0006-one-binary-in-layers.md), section 4 |
+| 0022 one truth, many mirrors | [0008](0008-sync-and-mirrors.md), sections 1, 5 and 6 |
+| 0025 security findings | [0001](0001-proof-cycle-and-findings.md), section 12 |
 
-[ADR 0008: One truth, many mirrors, and how they sync](0008-sync-state-in-the-data-model.md).
-The board is the only truth, and every forge and the GitHub Project are
-mirrors of it. The sync records each agreement as operations, compares
-three values per field, and moves only the side that changed.
+# Writing a record
 
-[ADR 0010: No secret is stored, and the server answers on localhost](0010-tokens-from-env-or-git-credential-helper.md).
-Tokens come from the environment or from git's credential helper, never
-from a file. On github.com, a person logs in in the browser, and the
-token still goes to git's credential helper. The local server has no
-login, so it answers only this machine's pages, and runs code only for
-them.
-
-[ADR 0006: One binary, built in layers](0006-go-git-reads-git-binary-moves-refs.md).
-One static binary is the CLI, the terminal UI, the server and the web
-app. Its packages sit in layers that a test enforces, and it reads git
-through `git cat-file`.
-
-[ADR 0014: Tests on real repositories, few licences](0014-hermetic-tests-on-real-repositories.md).
-Tests run on real repositories and stateful fakes, sealed off the
-network and the user's tokens. git-board is MIT, builds no GPL module,
-and adds a dependency only when a few lines cannot do the work.
-
-[ADR 0001: Proof in git notes, and the opt-in cycle](0001-check-results-are-signed-git-notes.md).
-A check's result is a signed line in a git note, keyed by the content it
-checked, so the proof travels with the code. The development cycle that
-reads it is opt-in.
-
-[ADR 0023: The page keeps the board, the server says what it costs](0023-v3-local-first-traced.md).
-Requests, git, forges and a page's acts are traced to Tempo, and every
-reply says its cost. The page keeps the whole board, filters it itself,
-and hears what changed; the server builds the issues once while the
-board stays. Vue runs on plain Vite, without Quasar.
-
-[ADR 0025: A security finding stays in the clone](0025-security-findings-stay-in-the-clone.md).
-When others than the team can read the board, a finding is kept in a file
-of the clone, not in the board. A person reads it, then publishes it.
-
-[ADR 0026: Home reads many repositories, and changes none of yours](0026-home-reads-and-changes-nothing-of-yours.md).
-The page over all your repositories writes in its cache, its settings and the
-folders that it made. It asks a forge only for the organizations that you
-added, and only to read.
-
-Merged and kept as stubs: 0005, 0012, 0020 and 0021 into 0006, 0007 into
-0004 and 0008, 0009, 0015 and 0016 into 0002, 0013 into 0010, 0017 into
-0014, 0018 into 0003 and 0001, 0019 into 0004, 0022 into 0008.
+First look for the record that has the topic, and change it there. A new topic
+gets the next free number, 0027. Say what holds, why, what it costs, what is
+not tested and what was rejected. Name the prior art that you looked at, and
+credit what you keep. Plans and step lists go in the issue, not here.

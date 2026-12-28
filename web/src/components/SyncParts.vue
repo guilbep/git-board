@@ -1,5 +1,5 @@
-<!-- What a whole check found, part by part (docs/prd/config-fit.md, Part
-     2): the issues to pull that changed, the new ones, those to create on
+<!-- What a whole check found, part by part (docs/guide/cli.md, sync):
+     the issues to pull that changed, the new ones, those to create on
      the forge, those to send. Each count opens its issues; each box says
      whether Sync runs that part. A part left out waits for the next sync. -->
 <template>

@@ -217,7 +217,7 @@ export interface BoardInfo {
   datastore: { name: string; where: string };
   experimental: string[];
   // this clone opened with no board, and the server pulled origin's, or
-  // couldn't (docs/prd/clone-shows-board.md)
+  // couldn't (ADR 0023, section 7)
   first_pull?: { remote: string; issues: number; error?: string; refused?: boolean };
 }
 

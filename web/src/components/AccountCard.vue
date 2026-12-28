@@ -1,5 +1,5 @@
-<!-- The account card, under the header's avatar (docs/prd/header-help.md,
-     A2): who you are, your profile, switching who you write as, and how
+<!-- The account card, under the header's avatar (ADR 0023):
+     who you are, your profile, switching who you write as, and how
      the app looks. Settings is the nav's cog; the shortcuts are the search
      field's ?; Sync's last check is Sync's tooltip. -->
 <template>

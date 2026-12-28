@@ -477,7 +477,7 @@ type ForgeRun struct {
 }
 
 // Part is one part of what a forge run writes: pull-changes, pull-new,
-// create or send (docs/prd/config-fit.md, Part 2).
+// create or send (docs/guide/cli.md, sync).
 type Part = issuesync.Part
 
 // Parts are the parts, in a run's order.

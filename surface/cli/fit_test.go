@@ -18,7 +18,7 @@ import (
 	"github.com/guilbep/git-board/tools/ghproject/projectfake"
 )
 
-// The co2 case, end to end (docs/prd/config-fit.md, The test): a team
+// The co2 case, end to end (docs/guide/cli.md, project): a team
 // with a repository, its issues and a Project of nine statuses, six
 // Categories and three dated iterations starts from the default file.
 // The check proposes twelve changes; fit writes them once the six

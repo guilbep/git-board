@@ -159,7 +159,7 @@ func (s *Server) Close() error {
 // Watch tells the pages what changes outside the API, until ctx ends.
 func (s *Server) Watch(ctx context.Context, interval time.Duration) { s.watch(ctx, interval) }
 
-// Handler is the API and the web app, behind ADR 0013's checks, each
+// Handler is the API and the web app, behind ADR 0010's checks, each
 // request logged.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()

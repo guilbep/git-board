@@ -1,5 +1,4 @@
-// A forge's icon in the bar (docs/design/issue-head/README.md, 16e and 18;
-// docs/prd/issue-head.md, forge badges; docs/spec/sync.md, What came in): GitHub's or
+// A forge's icon in the bar (ADR 0023, section 5; docs/spec/sync.md, What came in): GitHub's or
 // GitLab's shape; nothing waiting, the bare icon; changes to send, a count
 // with an up arrow; changes that came in with the last sync, a count with a
 // down arrow; a run going, out of reach, changed on

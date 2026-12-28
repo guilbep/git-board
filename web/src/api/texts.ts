@@ -6,7 +6,7 @@ export function renderMarkdown(body: string): Promise<{ html: string }> {
   return send('POST', '/api/markdown', { reads: true, body: { body } });
 }
 
-// whether files can be attached (ADR 0015); a server without the route
+// whether files can be attached (ADR 0002); a server without the route
 // (an older one) has them off
 export async function getUploads(): Promise<UploadStatus> {
   try {

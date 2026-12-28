@@ -1,4 +1,4 @@
-<!-- The fields, as a dense list (docs/design/issue-head, 16a): one row
+<!-- The fields, as a dense list (ADR 0023, section 5): one row
      each, its name and its value; a row opens its editor in place, and
      Back returns to the list. A single name opens its editor at once. -->
 <template>

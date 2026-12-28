@@ -203,7 +203,7 @@ func (m *missing) Heads(ctx context.Context, kinds ...string) ([]store.Head, err
 }
 
 // A listing that misses an entity costs a read, never the entity: it is
-// dropped only once a point read says it's gone (design.md, 2.6).
+// dropped only once a point read says it's gone (design.md, section 2).
 func TestMissedListingKeepsTheEntity(t *testing.T) {
 	t.Parallel()
 	ds := &missing{Datastore: mem.New(t.TempDir())}

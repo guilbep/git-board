@@ -9,7 +9,7 @@ import (
 	"github.com/guilbep/git-board/domain/issues"
 )
 
-// The fit (docs/prd/config-fit.md): what .git-board.toml lacks for the
+// The fit (docs/guide/cli.md, project): what .git-board.toml lacks for the
 // Project a team already has, as proposals. A proposal adds: an option, a
 // Project name, a kind's alias, a kind, a sprint, a value left out by
 // choice. It removes nothing. One git-board derives with no guess is

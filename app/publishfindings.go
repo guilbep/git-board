@@ -19,7 +19,7 @@ import (
 )
 
 // Publishing the security findings kept in this clone
-// (docs/plans/121-say-what-a-send-writes.md, Publishing): a person reads
+// (ADR 0001, section 12): a person reads
 // the whole text, says so, and the entries become comments of the issue.
 // This is a guard against accidents, not a proof: what runs as the person
 // can read the file too.

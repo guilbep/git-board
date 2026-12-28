@@ -1,6 +1,13 @@
+---
+type: Specification
+title: What GitHub and GitLab need
+description: What the adapters of GitHub and GitLab read, write and work around.
+tags: [spec, sync, forges]
+---
+
 # Forges
 
-An adapter speaks to one forge's API for sync (M4). This page says what
+An adapter speaks to one forge's API for sync. This page says what
 GitHub and GitLab need, as checked live for the git-bug fork that came
 before the core. [Sync](sync.md) gives the rules they serve, and
 [Where a value lives](places.md) the model they serve it in: one truth,

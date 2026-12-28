@@ -74,7 +74,7 @@ func TestNoIdentity(t *testing.T) {
 	}
 }
 
-// ADR 0013: a request must name this machine; a write must come from
+// ADR 0010: a request must name this machine; a write must come from
 // this server's own pages, or the dev server's, or no page at all.
 func TestGuard(t *testing.T) {
 	if testing.Short() {

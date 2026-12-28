@@ -48,7 +48,7 @@ func TestSealed(t *testing.T) {
 	}
 }
 
-// Every test binary of the module is sealed (ADR 0014): a package whose
+// Every test binary of the module is sealed (ADR 0006): a package whose
 // tests do not call Run from TestMain reaches the network with the
 // user's tokens and credential helper. contrib/ is its own module, with
 // its own guard.

@@ -1,4 +1,4 @@
-// The filters' help (docs/prd/header-help.md, 5): the ?s explain
+// The filters' help (ADR 0023): the ?s explain
 // filtering, and the Filter box offers examples and completions.
 import { expect, test } from '@playwright/test';
 

@@ -1,4 +1,4 @@
-// What a sync sends, before it sends it (docs/plans/121): a run that would
+// What a sync sends, before it sends it (ADR 0008, section 8): a run that would
 // write on a forge or on the GitHub Project ends in the state asks, with a
 // summary, and the page asks (SendDialog.vue). The words are the server's
 // (app/sendingwords.go), the command line's too: this only puts them in the

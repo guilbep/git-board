@@ -217,7 +217,7 @@ const fontOptions = [
   design.value === 'new' ? { value: 'system', label: 'git-board', hint: 'Hanken Grotesk, which git-board has with it: it works offline' } : { value: 'system', label: 'System', hint: 'the computer’s: nothing to load' },
   { value: 'epfl', label: 'EPFL', hint: 'Suisse Int’l, on the EPFL network only (elsewhere, Arial)' },
 ] as const;
-// where pictures come from (docs/prd/avatars.md): each says what the browser asks, and whom
+// where pictures come from (ADR 0010, section 10): each says what the browser asks, and whom
 const avatarOptions = [
   { value: 'forge', label: 'Forge accounts', hint: 'GitHub pictures, by account: GitHub learns which of its users this page shows' },
   { value: 'gravatar', label: 'Forge accounts, then Gravatar', hint: 'also Gravatar, by a hash of each person’s email: mostly people made here, who have one' },

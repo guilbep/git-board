@@ -22,7 +22,7 @@ const (
 	Changed         // the text changed meanwhile
 	Busy            // a sync or a release runs; try again
 	Missing         // the datastore can't (ADR 0002 §3)
-	Forbidden       // the server's host and origin checks (ADR 0013)
+	Forbidden       // the server's host and origin checks (ADR 0010)
 	Off             // an experimental feature is off
 	Stale           // a write from a version the entity moved from (If-Match)
 )

@@ -1,4 +1,4 @@
-// Every keyboard shortcut, once (docs/prd/header-help.md, 1): the list
+// Every keyboard shortcut, once (ADR 0023): the list
 // behind ? (KeyboardHelp), the palette's keys, the key line at the foot
 // and the tips all read it. The handlers stay where they act and call
 // noteUse, so a shortcut you use stops being a tip.

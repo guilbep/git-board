@@ -27,7 +27,7 @@ export interface ProjectChange {
   warnings: string[];
 }
 
-// a change the check proposes to .git-board.toml (docs/prd/config-fit.md):
+// a change the check proposes to .git-board.toml (docs/guide/cli.md, project):
 // ticked, git-board derived it; else a question, with the answers it takes
 export interface FitProposal {
   id: string; // field:name, as an answer names it

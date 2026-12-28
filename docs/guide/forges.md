@@ -1,3 +1,10 @@
+---
+type: Guide
+title: Forges
+description: Where issues go, the sync with GitHub, GitLab and a GitHub Project, the tokens, and leaving git-bug.
+tags: [guide, sync, forges]
+---
+
 # Forges
 
 ## Where your issues go
@@ -15,7 +22,7 @@ A failed pull stops the steps after it. A check writes nothing, so it goes on pa
 
 A forge doesn't replace a remote: the people who use git-board pull and push the issues with git; a forge is for the people who stay on GitHub or GitLab.
 
-The model behind all of it is **one truth, many mirrors**: the board holds every field's value as a label; each forge and the GitHub Project show it as whatever they offer, per field; and every write either side accepts is recorded as the value both sides last agreed on, so switching a mirror on, off or round moves only what changed since. [The spec's Where a value lives](../spec/places.md) states it; [ADR 0008](../adr/0008-sync-state-in-the-data-model.md) records it.
+The model behind all of it is **one truth, many mirrors**: the board holds every field's value as a label; each forge and the GitHub Project show it as whatever they offer, per field; and every write either side accepts is recorded as the value both sides last agreed on, so switching a mirror on, off or round moves only what changed since. [The spec's Where a value lives](../spec/places.md) states it; [ADR 0008](../adr/0008-sync-and-mirrors.md) records it.
 
 ## Tokens
 
@@ -75,7 +82,7 @@ Only `origin` is read: a fork's `upstream`, or a colleague's remote, isn't where
 
 They are named by their kind, `github`, `gitlab`, then `github-2`… when a kind repeats. One table or more turns this off, and so does `discover = false` in `[forges]`.
 
-Settings › Sync › **+ Add a forge**, for a forge no remote names, in four steps:
+Settings › Sync › **+ Add a forge**, for a forge no remote names, in five steps:
 
 1. **Forge**: GitHub or GitLab.
 2. **Project**: its address, as in your browser (`https://github.com/owner/repo`, `https://gitlab.epfl.ch/group/project`); a short name, `gh` or `gl` when left empty; and whether it syncs.

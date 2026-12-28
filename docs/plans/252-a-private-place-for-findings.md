@@ -10,7 +10,7 @@ summary: A project can name a private place where its machines share security fi
 1. The clone's own file stays, and every read uses it. The shared place is a second copy. Without network, everything but a merge works.
 2. Entries are only added, never changed. Two copies merge by the entry's id, so none is lost and none is there twice.
 3. No finding goes to a place that is not known to be private. It then stays in the clone, and git-board says why.
-4. The board, its forges and its git remote never get a finding's text before a person publishes it (ADR 0025).
+4. The board, its forges and its git remote never get a finding's text before a person publishes it (ADR 0001, section 12).
 
 ## Decisions
 ### 1. Two kinds first

@@ -362,7 +362,7 @@ func TestASyncAfterACheckReadsWhatChanged(t *testing.T) {
 }
 
 // A reply reaches a forge with threads as a reply, through the wrapper
-// that hears the run's writes (ADR 0021: v1 posted it as a top-level
+// that hears the run's writes (ADR 0006: v1 posted it as a top-level
 // comment); a forge without threads, a counted one, gets none.
 func TestSyncForgesReplies(t *testing.T) {
 	if testing.Short() {

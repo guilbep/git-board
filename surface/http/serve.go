@@ -21,7 +21,7 @@ import (
 	boardweb "github.com/guilbep/git-board/web"
 )
 
-// Serving a board (ADR 0012, ADR 0013): this machine's loopback, port
+// Serving a board (ADR 0006, ADR 0010): this machine's loopback, port
 // 8080 or the next free one, the web app embedded, and a file in the
 // repository saying where it runs, so that a `git board` finds it.
 

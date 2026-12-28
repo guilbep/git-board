@@ -2,7 +2,7 @@ package app
 
 import "github.com/guilbep/git-board/forge"
 
-// The visibility matrix (GB-45, docs/prd/visibility-matrix.md): every pair
+// The visibility matrix (GB-45, docs/spec/sync.md): every pair
 // of forge projects, private, internal and public, as GitHub and GitLab
 // have them, synced through git-board, checked against the rule of
 // docs/spec/sync.md, "Nothing private published". This file is the

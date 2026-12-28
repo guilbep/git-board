@@ -17,8 +17,8 @@ import (
 )
 
 // The security findings that are in the board with nobody's word that they
-// may be public (docs/plans/121-say-what-a-send-writes.md, Findings that
-// are already in the board): written while the repository was private, or
+// may be public (ADR 0001, section 12):
+// written while the repository was private, or
 // before git-board kept them in the clone, or with an older one. A sync
 // holds them off a forge that is not private; a git push sends them and
 // says so.

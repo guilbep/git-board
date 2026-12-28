@@ -18,7 +18,7 @@ import (
 )
 
 // The texts that name a private project
-// (docs/plans/256-full-issue-addresses.md, decision 7): an address that
+// (ADR 0002, section 12): an address that
 // git-board gave holds a project's name and an issue's title, and so does a
 // forge's link. On its way to a forge that is not private, such a text waits
 // until a person says yes to a summary that names the project. It is a guard

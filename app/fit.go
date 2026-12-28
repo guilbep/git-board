@@ -8,7 +8,7 @@ import (
 	"github.com/guilbep/git-board/tools/ghproject"
 )
 
-// The fit (docs/prd/config-fit.md): the proposals of a Project check
+// The fit (docs/guide/cli.md, project): the proposals of a Project check
 // (ghproject.Fit) written to .git-board.toml. Each adds its lines with a
 // conf editor, so every other line, comment and order stays, and the
 // whole goes through SaveConfig: checked, and refused when the file

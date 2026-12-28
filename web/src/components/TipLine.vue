@@ -1,5 +1,5 @@
-<!-- One tip at a time (docs/prd/header-help.md, 4; the canvas's D1, D2,
-     D3): a shortcut that works where you are and that you don't use yet,
+<!-- One tip at a time (ADR 0023):
+     a shortcut that works where you are and that you don't use yet,
      every 12 s. Hover or focus pauses it; a click opens the list; × hides
      that tip for good. With reduced motion: one tip, no change, no fade.
      A note, never a live region: a screen reader isn't told each change. -->

@@ -1,5 +1,5 @@
 // Package sarif reads what a security scanner writes: a SARIF 2.1 file,
-// the results and what git-board needs of each (docs/plans/251). It knows
+// the results and what git-board needs of each (ADR 0001, section 12). It knows
 // no git and no board. An error names a place in the file, never what is
 // there: a finding's text goes into no error, log or trace.
 package sarif

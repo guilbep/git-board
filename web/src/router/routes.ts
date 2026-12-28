@@ -11,7 +11,7 @@ const routes: RouteRecordRaw[] = [
   // v1's GitHub Project conflicts page: Settings › Project now
   { path: '/conflicts', redirect: { path: '/settings/sync', hash: '' } },
   { path: '/inbox', component: () => import('@/pages/InboxPage.vue') },
-  // a new board's first run (docs/design/first-run/proposal.md)
+  // a new board's first run (ADR 0003, section 7)
   { path: '/start', component: () => import('@/pages/StartPage.vue') },
   // the cycle's (experimental): off, the page says how to turn it on
   { path: '/work', component: () => import('@/pages/WorkPage.vue') },

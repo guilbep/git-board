@@ -21,7 +21,7 @@ export interface ForgeDraft {
   way: string; // push (a backup), pull (read-only), or both ('')
 }
 
-// the ways of a mirror ([forges.<name>] way, ADR 0022), in words
+// the ways of a mirror ([forges.<name>] way, ADR 0008), in words
 export const forgeWays = [
   { way: 'both', name: 'both ways', hint: 'the sync pulls from it, then pushes to it' },
   { way: 'push', name: 'push only, a backup', hint: 'the issues go there, and nothing comes back; an edit made there is drift, reported and never taken' },

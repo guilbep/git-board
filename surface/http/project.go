@@ -262,7 +262,7 @@ func resolves(issue string, c ghproject.Conflict) bool {
 }
 
 // fitReq writes the last check's proposals to .git-board.toml
-// (docs/prd/config-fit.md): those take names (absent: every ticked or
+// (docs/guide/cli.md, project): those take names (absent: every ticked or
 // answered one), the questions settled by answers, by proposal id. A dry
 // run answers the diff and writes nothing.
 type fitReq struct {

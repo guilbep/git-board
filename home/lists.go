@@ -19,7 +19,7 @@ import (
 	"github.com/guilbep/git-board/forge"
 )
 
-// The forges' own lists (docs/plans/257-home.md, 17): what GitHub's
+// The forges' own lists (ADR 0026): what GitHub's
 // notifications and GitLab's to-dos have for the login, which no board
 // tells: a review that is asked, an answer in a pull request. Home reads
 // them with a refresh, for the hosts of the organizations that a person

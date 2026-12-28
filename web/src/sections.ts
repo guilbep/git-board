@@ -1,4 +1,4 @@
-// The issue body's sections (docs/design/time-flow/protocol.md): the
+// The issue body's sections (docs/spec/threads.md): the
 // rendered text cut at its headings, the slugs anchors name, the anchor
 // grammar, the version count, and a suggestion applied to the Markdown.
 // Pure: built from the thread the server already sends.

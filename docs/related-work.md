@@ -1,3 +1,10 @@
+---
+type: Comparison
+title: Related work
+description: Other tools that keep issues beside the code, what git-board takes from each, and what it misses.
+tags: [prior-art]
+---
+
 # Related work
 
 git-board keeps a project's issues as the team's own data, independent of
@@ -10,7 +17,7 @@ wrong, what it missed, and what to do next.
   day: its repository, its docs, and its last commit or release.
 - A claim about another tool links to its source. A claim about git-board
   links to its ADRs, spec or guide.
-- [ADR 0003](adr/0003-own-core-instead-of-git-bug.md)'s clean room asks
+- [ADR 0003](adr/0003-ownership-and-settings.md)'s clean room asks
   whoever implements the core not to read git-bug's code or spec. This page
   quotes git-bug's public design notes. It is for reading, not for
   implementing from.
@@ -101,7 +108,7 @@ for citing the software itself. GPL-3.0.
 fully integrated in git" and "bridges to other bug trackers"
 ([README](https://github.com/git-bug/git-bug/blob/trunk/README.md)).
 git-board was built on it, then on a fork of it, until October 2026
-([ADR 0003](adr/0003-own-core-instead-of-git-bug.md)). GPL-3.0.
+([ADR 0003](adr/0003-ownership-and-settings.md)). GPL-3.0.
 
 - **Storage.** An entity is a chain of commits under `refs/<namespace>/<id>`.
   Each commit holds an "OperationPack", a JSON blob of operations, and
@@ -200,7 +207,7 @@ notes under `refs/notes/devtools/`, one JSON line each, merged with the
 `cat_sort_uniq` strategy
 ([README](https://github.com/google/git-appraise/blob/be4751005fb49ddfc7b7f01259d1d4906aa288bf/README.md)).
 Mirrors to GitHub pull requests and Phabricator are separate tools. Last
-commit 2023-08-11. [ADR 0001](adr/0001-check-results-are-signed-git-notes.md)
+commit 2023-08-11. [ADR 0001](adr/0001-proof-cycle-and-findings.md)
 already weighed its notes layout for check results.
 
 ### git-dit
@@ -289,36 +296,36 @@ It replaces the forge rather than mirroring one.
    echoes what it pulled, leaves markers that make a cut run safe to run
    again, posts for people without a token under a header naming them, and
    defuses mentions and `#n` that would point elsewhere
-   ([ADR 0008](adr/0008-sync-state-in-the-data-model.md), [Sync](spec/sync.md)).
+   ([ADR 0008](adr/0008-sync-and-mirrors.md), [Sync](spec/sync.md)).
    Every adapter, the fake included, passes one conformance suite
    (`forge/forgetest`). It reads only what changed since the last run, with
    a margin ([Forges](spec/forges.md)).
 2. **The data outlives the code.** One pack format, the same bytes and ids
    in git, PostgreSQL and a Markdown folder
-   ([ADR 0002](adr/0002-datastores.md)); a board copied between them stays
+   ([ADR 0002](adr/0002-storage.md)); a board copied between them stays
    the same board. v0.12 rewrote everything and kept the data byte for
    byte, proven by `make compat` on golden boards
-   ([ADR 0021](adr/0021-git-board-v2-same-data-new-code.md),
+   ([ADR 0006](adr/0006-one-binary-in-layers.md),
    [compat](rewrite/compat.md)). No other tool here offers a choice of store
    with the same ids.
 3. **It is for project managers too.** Fields as labels, configured in a
-   committed file ([ADR 0007](adr/0007-every-field-is-a-label.md)), boards,
+   committed file ([ADR 0002](adr/0002-storage.md)), boards,
    sprints, a roadmap, insights, and a two-way bridge to GitHub Projects
    ([CLI › project](guide/cli.md#project-the-github-project)). The
    git-only trackers here have lists; git-bug's board is partly built
    ([feature matrix](https://github.com/git-bug/git-bug/blob/trunk/doc/feature-matrix.md)).
 4. **Numbers people can say.** `CO2-3075`, forge-independent, from one
-   counter in git ([ADR 0016](adr/0016-project-numbers-are-a-counter-on-origin.md)).
+   counter in git ([ADR 0002](adr/0002-storage.md)).
    git-issue, git-bug, Bugs Everywhere and git-dit show hashes; bug shows
    a place in the list.
 5. **Honest deletes.** A tombstone that hides, keeps history, and tells you
-   a pasted secret is leaked ([ADR 0019](adr/0019-deleting-is-a-tombstone.md)).
+   a pasted secret is leaked ([ADR 0002](adr/0002-storage.md)).
 6. **Measured speed.** After v1, budgets and complexity guards on boards of
    2,000 to 20,000 issues ([Performance](guide/performance.md)). The index
    is disposable, as Fossil's ticket table is
-   ([ADR 0009](adr/0009-queries-read-a-disposable-index.md)).
+   ([ADR 0002](adr/0002-storage.md)).
 7. **A permissive licence, checked.** MIT, with a test that fails on a GPL
-   dependency ([ADR 0017](adr/0017-permissive-licences-few-dependencies.md)).
+   dependency ([ADR 0006](adr/0006-one-binary-in-layers.md)).
    git-issue and git-bug are GPL-3.0.
 
 ## 3. Where we did wrong
@@ -326,21 +333,19 @@ It replaces the forge rather than mirroring one.
 1. **We built before we looked.** The core's PRD (2026-10-24) has no
    survey of prior art. git-issue had synced with GitHub and GitLab since
    2019; git-bug's data model, which we used for weeks, is the model the
-   core kept. The README's related-work list came on 2026-11-05, the day of
-   v0.12, and follows git-issue's own list entry by entry. The release PRD
-   did look (`docs/prd/release.md`, "Records in git"), and ADR 0001 has a
-   prior-art list: the habit exists, but not where it mattered most.
+   core kept. This page came on 2026-11-05, the day of v0.12. The release PRD
+   did look, and ADR 0001 has a prior-art list: the habit exists, but not
+   where it mattered most.
 2. **We reinvented git-bug's format without saying so.** An entity as
    commits under one ref, each holding a JSON pack; a Lamport clock; order
    by clock, then pack hash; merge commits with no operation
-   ([ADR 0004](adr/0004-entities-are-operation-logs.md),
+   ([ADR 0002](adr/0002-storage.md),
    [Storage](spec/storage.md)). That is
    [git-bug's design](https://github.com/git-bug/git-bug/blob/trunk/doc/design/data-model.md).
-   Keeping it was right. Not crediting it, and not listing it among ADR
-   0004's alternatives, was not.
+   Keeping it was right. Not crediting it at first was not.
 3. **The road through git-bug cost two migrations.** git-board stood on a
    git-bug library, then a fork, then its own core
-   ([ADR 0003](adr/0003-own-core-instead-of-git-bug.md)). The fork kept
+   ([ADR 0003](adr/0003-ownership-and-settings.md)). The fork kept
    sync state in metadata strings that git-bug's bridges misread, which
    duplicated issues on GitHub. The switch lost what lived only in
    git-bug: issues never sent to a forge, local labels, git-board's caches.
@@ -349,20 +354,19 @@ It replaces the forge rather than mirroring one.
 4. **v1's code had to be thrown away a month later.** Caches on caches, a
    facade of 125 methods, domain rules in HTTP handlers, races found by
    luck, and speed never budgeted (`ls` at 77 s on 20,000 issues)
-   ([design, section 2](rewrite/design.md)). The data held; the code
+   ([the architecture, section 2](rewrite/design.md)). The data held; the code
    didn't.
 5. **Parts of the board aren't owned.** Attachments go to an S3 bucket
-   with EPFL's defaults, and an export keeps the links, not the files
-   ([ADR 0015](adr/0015-attachments-on-s3-not-in-git.md),
-   [Owning your issues](manual/ownership.md#attachments)). Authors are ids
+   with EPFL's defaults, and the board holds only the links
+   ([ADR 0002](adr/0002-storage.md),
+   [Attachments](guide/datastores.md#attachments)). Authors are ids
    nobody checks: anyone who can push can write as anyone
    ([Data model](spec/data-model.md#operations)).
 6. **"Any forge" is two forges.** GitHub and GitLab. Gitea, Forgejo and
-   Jira wait "until someone asks" ([ADR 0003](adr/0003-own-core-instead-of-git-bug.md)).
+   Jira wait "until someone asks" ([ADR 0003](adr/0003-ownership-and-settings.md)).
    git-bug has four bridges, SD had five.
-7. **The docs drift.** ADR 0003, 0004 and 0007 each list texts that still
-   describe git-bug, a commit identity the code no longer writes, or a
-   decision since amended.
+7. **The docs drift.** The records and plans grew faster than anyone
+   corrected them. In December 2026 they were merged into nine records.
 
 ## 4. What we missed
 
@@ -383,11 +387,11 @@ GitHub Projects.
    and deft made rank a principle. git-board sorts by fields; the bridge
    doesn't carry the order PMs drag.
 4. **An install without a clone.** git-issue is one script in Guix; Fossil
-   is one file. git-board needs a clone and `gh`, or Go and Node
-   ([Install](manual/install.md)).
+   is one file. git-board had none until its
+   install script ([Start](guide/start.md#install)).
 5. **Signed operations.** git-bug designed signing keys; Radicle signs
    every ref. git-board already signs check results with SSH keys
-   ([ADR 0001](adr/0001-check-results-are-signed-git-notes.md)), but not
+   ([ADR 0001](adr/0001-proof-cycle-and-findings.md)), but not
    the board.
 6. **Attachments in the store.** git-bug keeps media in the entity's tree.
    git-board's export loses the files.
@@ -431,12 +435,12 @@ below. Each of the seven gets its own issue when it is next.
 | 1 | A Forgejo/Gitea adapter passing `forge/forgetest` | "Any forge" needs a forge a team can host | Worth doing when a team asks for it. It fits "no forge needed" best (ADR 0003). Size L. |
 | 2 | Sync GitHub Project item position as a rank field | It is how PMs keep priority | Not before the rank of GB-69 is in use. A Project position is "after this item", not a value. Size L. |
 | 3 | A rank field on the web board: drag sets it, views sort by it | Rank without a Project, for teams that left GitHub | Its own issue: GB-69. |
-| 4 | Release archives and an install script that needs neither `gh` nor a clone | Adoption starts with one command | Its own issue: GB-68. |
+| 4 | Release archives and an install script that needs neither `gh` nor a clone | Adoption starts with one command | Built (GB-68): `install.sh`. |
 | 5 | Sign entity commits with the person's SSH key; mark unsigned authors | Owned data should say who wrote it, provably | Not now. Everyone who can push is already trusted. Size L, with an ADR. |
 | 6 | A public "new issue" form on `git board serve`, off by default | An intake without a forge | No. The server is local with no login (ADR 0010). A public form needs a hosted server first. |
 | 7 | Attachments kept in the datastore, as an option; export copies files | The export should hold the whole issue | Next: the export copies the linked files (size M). Files kept in the store: no, every clone grows. |
 | 8 | `git board import --git-issue <dir>` | git-issue's users are the closest to ours | Wait for a git-issue user to ask. That user can already write the files that `import --md` reads. |
 | 9 | Map GitLab time tracking (`time_estimate`, `total_time_spent`) to fields | Data GitLab users already keep | No. No GitLab user asked. If native fields come, weight and due date come first. Size L. |
-| 10 | Credit git-bug in ADR 0004 and [Storage](spec/storage.md) | Honest lineage | Its own issue: GB-67. |
+| 10 | Credit git-bug in ADR 0002 and [Storage](spec/storage.md) | Honest lineage | Its own issue: GB-67. |
 | 11 | A "Prior art" section in the PRD template | Makes the first process lesson a habit | Its own issue: GB-67. |
-| 12 | Fix the drift ADR 0003, 0004 and 0007 list under "Left open" | The spec is the contract | Its own issue: GB-67. |
+| 12 | Fix the drift that the older decision records listed | The spec is the contract | Its own issue: GB-67. |

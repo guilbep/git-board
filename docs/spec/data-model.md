@@ -1,3 +1,10 @@
+---
+type: Specification
+title: Data model
+description: Entities, operations and their ids, and the operations and the state of each kind.
+tags: [spec, data]
+---
+
 # Data model
 
 The core keeps one kind of record, the entity. This page says what an
@@ -242,7 +249,7 @@ the issue's own metadata.
 `target` is an operation's id, as for `edit-text`: the `create`
 operation's hides the issue, a `comment` operation's hides that comment.
 A delete is a tombstone: the text it hides stays in the log, in every
-clone that has it ([ADR 0019](../adr/0019-deleting-is-a-tombstone.md)).
+clone that has it ([ADR 0002](../adr/0002-storage.md)).
 
 ```json
 {
@@ -629,7 +636,7 @@ sync entity is:
 "56f7a8e819f90e968812bac54ae4b06142d8e735"
 ```
 
-The adapters (M4) fix each forge's form of key.
+The adapters fix each forge's form of key.
 
 A sync entity has five operations:
 

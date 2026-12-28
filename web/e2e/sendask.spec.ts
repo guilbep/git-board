@@ -1,4 +1,4 @@
-// What a sync sends, asked before it sends (docs/plans/121): one dialog for
+// What a sync sends, asked before it sends (ADR 0008, section 8): one dialog for
 // the forge popover, Settings › Sync and the Start page. Most tests answer
 // the server's side themselves (fakesync.ts); the last two go through the
 // real one, to a fake GitHub.

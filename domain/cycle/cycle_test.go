@@ -377,7 +377,7 @@ func pr(n int, state string, draft bool) *forge.PR {
 	return &forge.PR{Number: n, State: state, Draft: draft}
 }
 
-// Branched out (docs/design/issue-head, open point 6): each branch its own
+// Branched out (ADR 0001, section 11): each branch its own
 // Tests, Code and Review; the issue's evidence is its least advanced open
 // branch, merged and closed ones aside.
 func TestPickLane(t *testing.T) {

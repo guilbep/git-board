@@ -148,7 +148,7 @@ func TestUndoEachInverse(t *testing.T) {
 	}
 }
 
-// A new comment's undo deletes it, and that delete is final (ADR 0019):
+// A new comment's undo deletes it, and that delete is final (ADR 0002):
 // the second undo refuses, names the comment and says how to post it
 // again; the comment stays out of the issue.
 func TestUndoCommentIsFinal(t *testing.T) {
@@ -291,7 +291,7 @@ func TestUndoRefuses(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	// by name it isn't found, as every lookup (ADR 0019)
+	// by name it isn't found, as every lookup (ADR 0002)
 	if _, err := s.Undo(ctx, two.ID, false); !errors.Is(err, issues.ErrNotFound) {
 		t.Fatalf("a deleted issue, by name: %v", err)
 	}

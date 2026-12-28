@@ -50,7 +50,7 @@ type Ref struct{ Kind, ID, Version string }
 type Caps struct {
 	Pinned  bool    // a version names its packs for good (git): no recheck
 	Shared  bool    // every machine reads the same store (PostgreSQL)
-	Counter Counter // project numbers (ADR 0016)
+	Counter Counter // project numbers (ADR 0002)
 	Locker  Locker  // a lock every machine shares (PostgreSQL)
 	Remote  Remote  // fetch, push, start over (git)
 	SQL     SQL     // a database the view may live in, beside the board (PostgreSQL)
@@ -73,7 +73,7 @@ type Putter interface {
 	Put(ctx context.Context, kind, id string, packs [][]byte, prev string) (string, error)
 }
 
-// Counter keeps the project numbers' counter (ADR 0016).
+// Counter keeps the project numbers' counter (ADR 0002).
 type Counter interface {
 	Count(ctx context.Context) (value []byte, version string, err error)
 	SetCount(ctx context.Context, value []byte, prev string) (version string, err error)

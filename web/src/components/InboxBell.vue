@@ -1,4 +1,4 @@
-<!-- The inbox bell, in the bar (docs/design/issue-head/README.md, 16g): a
+<!-- The inbox bell, in the bar (ADR 0023, section 5): a
      bell in the text color when the issue reaches your inbox, a grey
      bell-off when it doesn't, a grey bell when a project role brings its
      creation and closing only. Its popover offers git-board's three

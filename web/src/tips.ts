@@ -1,4 +1,4 @@
-// Tips, one shortcut at a time (docs/prd/header-help.md, 4): chosen among
+// Tips, one shortcut at a time (ADR 0023): chosen among
 // the shortcuts that work where you are, never one you already use (3
 // uses, keys.ts), nor one you dismissed; none at all once tips are off.
 // Per browser, in localStorage. Pure but for the shared refs.

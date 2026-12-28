@@ -1,3 +1,10 @@
+---
+type: Reference
+title: Configuration
+description: Every table and key of .git-board.toml, and the settings of a clone.
+tags: [guide, settings]
+---
+
 # `.git-board.toml`
 
 ## Overview
@@ -13,7 +20,7 @@ A repository without one starts from the default: **Write the default file** in 
 `git board init` starts the file from a template, then, when origin is on GitHub or GitLab, from the forge itself, so the two agree on the first day (Settings › Labels shows nothing to adopt):
 
 1. **The template.** `--template` names it: `enac` (built in: EPFL-ENAC's labels and GitHub Project, values spelled as GitHub has them, `P0`, `Must`), a file, or an `http(s)` URL. Without the flag, the global file's `template`; without that, the default above.
-2. **The forge.** With the token a sync uses (`GITHUB_TOKEN` for github.com, `GITLAB_TOKEN` for `GITLAB_HOST`, else git's credential helper: [ADR 0010](../adr/0010-tokens-from-env-or-git-credential-helper.md)), init reads origin's labels and, on GitHub, its first Project: their names, colors and descriptions, and each Project field's values in order. They win over the template, which fills only what the forge lacks. A label `<field>:<value>` (`hold:blocked`, `prio:P0`) is a value of that field, a kind's label (`bug`) colors the kind, any other is a plain label in `[labels]`. The Project goes in `[github-project]`, so its fields' labels are held there, not created; with more than one, the first, and a line saying so. GitLab has no Projects: its labels alone, and a line saying so. No token, or nothing read: the template, and a line saying what wasn't read.
+2. **The forge.** With the token a sync uses (`GITHUB_TOKEN` for github.com, `GITLAB_TOKEN` for `GITLAB_HOST`, else git's credential helper: [ADR 0010](../adr/0010-access-and-identity.md)), init reads origin's labels and, on GitHub, its first Project: their names, colors and descriptions, and each Project field's values in order. They win over the template, which fills only what the forge lacks. A label `<field>:<value>` (`hold:blocked`, `prio:P0`) is a value of that field, a kind's label (`bug`) colors the kind, any other is a plain label in `[labels]`. The Project goes in `[github-project]`, so its fields' labels are held there, not created; with more than one, the first, and a line saying so. GitLab has no Projects: its labels alone, and a line saying so. No token, or nothing read: the template, and a line saying what wasn't read.
 
 The global file is `~/.config/git-board/config.toml` (`$XDG_CONFIG_HOME/git-board/config.toml` when it is set):
 
@@ -415,7 +422,7 @@ No token goes in this file, which is committed. A token comes from `GITHUB_TOKEN
 
 ### Where a field goes on a forge
 
-In the board, every field is a label. On a forge, a field goes where its mapping says, else to its type's default on that forge's kind ([ADR 0008](../adr/0008-sync-state-in-the-data-model.md), section 5).
+In the board, every field is a label. On a forge, a field goes where its mapping says, else to its type's default on that forge's kind ([ADR 0008](../adr/0008-sync-and-mirrors.md), section 5).
 
 ```toml
 [forges.epfl.fields.sprint]
@@ -479,7 +486,7 @@ prefix = "git-board/app"
 
 Files are public to anyone with the link, even for a private repository, and stay cached on the CDN for up to a year after a delete.
 
-A file is 25 MB at most, GitHub's own limit. Its key in the bucket is `<prefix>/YYYY-MM/<random>/<name>`: the bucket is not browsable, so the random part is the only protection. The defaults are EPFL ENAC's. On another install, set `[uploads]` and the server's `UPLOADS_ENDPOINT`. `git board datastore copy` and the Markdown export do not copy the files: they stay in the bucket, linked ([ADR 0002](../adr/0002-datastores.md), section 7).
+A file is 25 MB at most, GitHub's own limit. Its key in the bucket is `<prefix>/YYYY-MM/<random>/<name>`: the bucket is not browsable, so the random part is the only protection. The defaults are EPFL ENAC's. On another install, set `[uploads]` and the server's `UPLOADS_ENDPOINT`. `git board datastore copy` and the Markdown export do not copy the files: they stay in the bucket, linked ([ADR 0002](../adr/0002-storage.md), section 7).
 
 ## Branches
 
@@ -548,7 +555,7 @@ A name the list doesn't know is a warning, and ignored.
 
 **On or off.** The cycle is experimental: with `"cycle"` in [`[experimental] features`](#experimental-features), a board with a `[cycle]` table walks the cycle. Any of its keys, or a subtable such as `[cycle.signoffs]` alone, is enough, even an empty `[cycle]`. Turning the cycle off loses nothing: the cycle's comments, verdicts and sign-offs stay comments, and come back as the cycle's when it is on again.
 
-With the cycle on, an issue's page shows its **step** in the development cycle (docs/prd/cycle-protocol.md) above the description, in one box: the project's steps, a cell each, numbered in order (by default the seven, Intent, Risk, Plan, Tests, Code, Review and Verify: `steps`, below), the current step with its gate and whose turn it is, the issue's branches, the pull request with its checks (Open, Edit, Merge, Check again), the environments, and the controls the server offers the viewer now: Accept without criteria, the description's verdict, the risk class, the status moves, Approve the plan, Mark ready for review, the review, and at Verify the criteria's checks, a pasted run and the sign-off ([the web app](../rewrite/web.md)). The step is never stored: the server computes it on every read from the status and the evidence. The status is the floor (its stage gives the first step it can be at), and the evidence moves the step within that stage, never below it. Evidence that disagrees with the status shows after the line ("plan not approved"), it never makes another step.
+With the cycle on, an issue's page shows its **step** in the development cycle ([ADR 0001](../adr/0001-proof-cycle-and-findings.md)) above the description, in one box: the project's steps, a cell each, numbered in order (by default the seven, Intent, Risk, Plan, Tests, Code, Review and Verify: `steps`, below), the current step with its gate and whose turn it is, the issue's branches, the pull request with its checks (Open, Edit, Merge, Check again), the environments, and the controls the server offers the viewer now: Accept without criteria, the description's verdict, the risk class, the status moves, Approve the plan, Mark ready for review, the review, and at Verify the criteria's checks, a pasted run and the sign-off ([the web app](../rewrite/web.md)). The step is never stored: the server computes it on every read from the status and the evidence. The status is the floor (its stage gives the first step it can be at), and the evidence moves the step within that stage, never below it. Evidence that disagrees with the status shows after the line ("plan not approved"), it never makes another step.
 
 Each cell of the steps is a link. A click shows the record of that step below the bar, and a middle click opens it in a new tab. A step has an address, `#/issues/<id>?step=<step>`, with the step's id (`plan`, `review`, `qa`). An address with a step that the project does not have opens the current step.
 
@@ -740,7 +747,7 @@ A comment is the viewer's when git-board's identity wrote it, since the server w
 
 ### Tests and checks
 
-The cycle runs the project's own commands, and keeps each result as proof in git: a signed line in a git note, which any clone can read and check without git-board's server or the forge (docs/adr/0001-check-results-are-signed-git-notes.md). Two tables, with the same keys:
+The cycle runs the project's own commands, and keeps each result as proof in git: a signed line in a git note, which any clone can read and check without git-board's server or the forge (docs/adr/0001-proof-cycle-and-findings.md). Two tables, with the same keys:
 
 - **`[cycle.tests.<suite>]`** is a test suite. Tests never gate a move. A run starts a suite only when the request names it (A run, below).
 - **`[cycle.checks.<check>]`** is a fast check: lint, vet, a type-check. Mark ready for review waits until every check is proven at the branch's last commit.
@@ -896,7 +903,7 @@ A question is a comment by someone else than the viewer with `ask` metadata, or,
 git-board starts no coding agent and makes no worktree: v0.12 moved them
 to a program of their own, `git-board-agents` (`git board-agents`, in
 `contrib/board-agents` until it has its own repository; [ADR
-0021](../adr/0021-git-board-v2-same-data-new-code.md)). It runs
+0006](../adr/0006-one-binary-in-layers.md)). It runs
 [wtx](https://github.com/EPFL-ENAC/wtx), one agent, one worktree, one
 branch, one PR, and speaks to the board through git-board's command line
 and HTTP API alone. Its README says how to install it, what it needs, and
@@ -1005,7 +1012,7 @@ that runs in your account signs with your key, and nobody can tell the differenc
 
 *These are the forms of Settings › Release; this section is the reference.*
 
-`[release]` is how the project's code reaches its environments: the ordered `environments`, the `checks` a merge must pass, what to build (`images`, `chart`) and the config repos holding each environment's overlay (`[[release.deploy]]`). Without `environments` or `binaries`, the project has no releases. See [the release design](https://github.com/guilbep/git-board/blob/main/docs/prd/release.md).
+`[release]` is how the project's code reaches its environments: the ordered `environments`, the `checks` a merge must pass, what to build (`images`, `chart`) and the config repos holding each environment's overlay (`[[release.deploy]]`). Without `environments` or `binaries`, the project has no releases. See [ADR 0024](../adr/0024-releases.md).
 
 In the web page, Settings › Release has a button, **Discover from the repository**. It fills the form from the files of the repository, and saves nothing until you save:
 
