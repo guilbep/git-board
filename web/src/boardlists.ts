@@ -210,16 +210,25 @@ export function useBoardLists(fields: Ref<Fields>) {
       if (!still) return;
       const off = mine.map((b, i) => !same(i, b.ids ?? [], b.total ?? 0));
       const all = [...kept.value.values()];
-      off.forEach((o, i) => {
-        if (!o) return;
-        const again = localIDs(all, filters[i]!, p.sort || '', limit);
-        if (again && !same(i, again.ids, again.total)) console.warn(`git-board: the page's answer for ${filters[i]} differs from the server's; the server's shows`);
+      const wrong = filters.filter((f, i) => {
+        const again = off[i] ? localIDs(all, f, p.sort || '', limit) : null;
+        return again && !same(i, again.ids, again.total);
       });
+      if (wrong.length) void say(wrong, moment());
       if (!asAnswered()) return;
       buckets.value = buckets.value!.map((b, i) => (off[i] ? bucketOf(b.group, r.lists[i] ?? [], r.totals[i] ?? 0) : b));
     } catch {
       // the page's answer stays
     }
+  }
+
+  // say names the filters that the page got wrong, if the board stands still a
+  // while longer: the server's lists have a write a moment before its changes
+  // tell of it, and until then two moments look like one
+  async function say(wrong: string[], then: string) {
+    await new Promise((ok) => setTimeout(ok, 500));
+    await catchUp();
+    if (moment() === then) for (const f of wrong) console.warn(`git-board: the page's answer for ${f} differs from the server's; the server's shows`);
   }
 
   // the filters panel: the shared counts, and each facet the filter has a

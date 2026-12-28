@@ -537,9 +537,6 @@ func statusOf(labels []string) string {
 	return ""
 }
 
-// closedAs is the label close --reason writes.
-const closedAs = "closed-as"
-
 var closeReasons = []string{"completed", "not-planned", "duplicate"}
 
 func newClose() *cobra.Command {
