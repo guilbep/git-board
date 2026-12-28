@@ -253,18 +253,18 @@ dist: web-build ## Build the release archives and checksums.txt into dist/
 # The docs site (zensical.toml: docs/, the guide, the core's spec, the
 # decisions) in site/. Strict: a broken link or a missing page fails the
 # build.
-# The image that helm/ runs. IMAGE=registry.example.com/git-board:1 make image,
-# then docker push it.
+# The image that helm/ runs. A release has one ready at ghcr.io. For your own:
+# IMAGE=registry.example.com/git-board:1 make image, then docker push it.
 IMAGE ?= git-board:local
 image: ## Build the container image for the Helm chart
-	docker build -t $(IMAGE) .
+	docker build --build-arg VERSION=$$(git describe --tags --always --dirty) -t $(IMAGE) .
 
 helm-check: ## Lint the Helm chart, and render it with its domain and login
-	helm lint helm -f helm/example.yaml
-	helm template board helm -f helm/example.yaml > /dev/null
-	helm template board helm -f helm/example-forge.yaml > /dev/null
-	helm template board helm -f helm/example-library.yaml > /dev/null
-	helm template board helm -f helm/example-forgejo.yaml > /dev/null
+	helm lint helm --set image.tag=try -f helm/example.yaml
+	helm template board helm --set image.tag=try -f helm/example.yaml > /dev/null
+	helm template board helm --set image.tag=try -f helm/example-forge.yaml > /dev/null
+	helm template board helm --set image.tag=try -f helm/example-library.yaml > /dev/null
+	helm template board helm --set image.tag=try -f helm/example-forgejo.yaml > /dev/null
 
 flow: ## Draw docs/spec/data-flow.html again, from the code and docs/spec/flows.json (go test fails while it is stale)
 	go run ./tools/flowgen

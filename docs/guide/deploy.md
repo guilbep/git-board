@@ -52,12 +52,8 @@ On the forge, what the board syncs is written with the one token of the server.
 
 ## Install
 
-1. Build the image and push it:
-
-    ```sh
-    IMAGE=registry.example.com/git-board:1 make image
-    docker push registry.example.com/git-board:1
-    ```
+1. Choose a [release](https://github.com/guilbep/git-board/releases) after v0.19.2. Each has
+   its chart and its image, for amd64 and arm64, at `ghcr.io/guilbep`.
 
 2. Make the two Secrets. Nothing secret goes in the chart's values.
 
@@ -74,12 +70,22 @@ On the forge, what the board syncs is written with the one token of the server.
 3. Copy `helm/example-forge.yaml`, or `helm/example.yaml` for a proxy, write your own names in it, and install:
 
     ```sh
-    helm install board ./helm -f my-board.yaml
+    helm install board oci://ghcr.io/guilbep/charts/git-board --version 0.20.0 -f my-board.yaml
     kubectl get httproute board-git-board
     ```
 
 4. Open the address and log in. With a proxy, choose who you write as in
    Settings › You: each person is asked once.
+
+For a commit that is in no release, or for a registry of your own, build the image and
+install the chart from a clone:
+
+```sh
+IMAGE=registry.example.com/git-board:1 make image
+docker push registry.example.com/git-board:1
+helm install board ./helm -f my-board.yaml \
+  --set image.repository=registry.example.com/git-board --set image.tag=1
+```
 
 Without `login.enabled` the chart makes no Service and no route. The board then
 opens for whoever can run `kubectl port-forward`:

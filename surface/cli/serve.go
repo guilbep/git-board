@@ -170,8 +170,14 @@ func flush(out io.Writer) {
 	}
 }
 
+// built is the version that the image's build tells: it has no git folder.
+var built string
+
 // version is the binary's: its module's, or its commit's.
 func version() string {
+	if built != "" {
+		return built
+	}
 	bi, ok := debug.ReadBuildInfo()
 	if !ok {
 		return "unknown"

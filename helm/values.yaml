@@ -2,9 +2,8 @@
 # docs/guide/deploy.md has the steps.
 
 image:
-  # where you pushed the image of `make image`; required
-  repository: ""
-  tag: "" # required: one you do not use twice
+  repository: ghcr.io/guilbep/git-board # or where you pushed the image of `make image`
+  tag: "" # "": the one of this chart's release; a chart from the repository has none
   pullPolicy: IfNotPresent
 imagePullSecrets: []
 
