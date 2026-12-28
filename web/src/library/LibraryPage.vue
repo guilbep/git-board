@@ -472,13 +472,17 @@ const onKey = (e: KeyboardEvent) => {
   }
   if (e.key !== '/' || typing || e.ctrlKey || e.metaKey || e.altKey) return;
   e.preventDefault();
+  // the box that is there takes the focus now: a letter typed right after is
+  // its own
+  const box = () => document.querySelector<HTMLInputElement>('.lib-main .gb-search input');
+  const take = () => {
+    box()?.focus();
+    box()?.select();
+  };
+  if ((view.value === 'library' || view.value === 'issues') && !detail.value) return take();
   if (view.value !== 'library' && view.value !== 'issues') location.hash = '#/';
   detail.value = false;
-  void nextTick(() => window.setTimeout(() => {
-    const at = document.querySelector<HTMLInputElement>('.lib-main .gb-search input');
-    at?.focus();
-    at?.select();
-  }));
+  void nextTick(() => window.setTimeout(take));
 };
 onMounted(() => {
   window.addEventListener('hashchange', onHash);
