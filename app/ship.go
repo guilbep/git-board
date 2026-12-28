@@ -53,6 +53,7 @@ func (b *Board) Runner(ctx context.Context) (*ship.Runner, error) {
 		return nil, err
 	}
 	r.Forge = name
+	r.Writer = func() error { _, err := b.People.Whom(); return err }
 	// the key is read when a cut signs, not at each read of the releases
 	r.Sign = func(ctx context.Context, payload []byte) (string, error) {
 		key, err := proof.SigningKey(ctx, b.Dir)

@@ -66,6 +66,13 @@ jobs:
           "$RUNNER_TEMP/git-board" release cut --dry-run --final | tee "$RUNNER_TEMP/dry"
           { echo '```'; cat "$RUNNER_TEMP/dry"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
+      # the board is here now: the record of the release is by who pressed the
+      # button, whom it may know already
+      - name: Who writes the record
+        run: |
+          id=$("$RUNNER_TEMP/git-board" me --ls --json id,login --jq ".[] | select(.login == \"$GITHUB_ACTOR\") | .id" | head -1)
+          if [ -n "$id" ]; then "$RUNNER_TEMP/git-board" me "$id"; else "$RUNNER_TEMP/git-board" me --new; fi
+
       # before the tag: what does not build leaves none. The cut builds it again,
       # at the tag, which is where the programs read their version
       - run: make dist && cat dist/checksums.txt
