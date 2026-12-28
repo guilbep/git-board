@@ -113,7 +113,9 @@ export interface HomeJob {
 
 export interface HomeRows {
   folder: string;
-  waits: HomeWaiting[];
+  waits: HomeWaiting[]; // the first 200 of yours, then of anyone's
+  yours: number; // how many there are
+  anyone: number;
   news: HomeNews[];
   work: HomeCheckout[];
   repositories: HomeRepository[];

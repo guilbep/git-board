@@ -228,9 +228,27 @@ type homeReq struct {
 // homeRes are the rows, and whether they are being read.
 type homeRes struct {
 	home.Rows
+	Yours   int      `json:"yours"`  // how many issues wait for you: waits has the first of them
+	Anyone  int      `json:"anyone"` // and for anyone
 	Reading bool     `json:"reading"`
 	Job     *homeJob `json:"job,omitempty"`
 	Alone   bool     `json:"alone"` // the organizations are refreshed every 15 minutes
+}
+
+// mostWaits is how many issues of a kind the page is sent, the oldest first:
+// a person reads the first ones, and a thousand boards have 90,000.
+const mostWaits = 200
+
+// firstWaits are the first of yours and the first of anyone's, and how many
+// there are of each. waits has yours first.
+func firstWaits(waits []home.Waiting) (first []home.Waiting, yours, anyone int) {
+	yours = slices.IndexFunc(waits, func(w home.Waiting) bool { return !w.Yours })
+	if yours < 0 {
+		yours = len(waits)
+	}
+	anyone = len(waits) - yours
+	first = append([]home.Waiting{}, waits[:min(yours, mostWaits)]...) // [] in JSON, never null
+	return append(first, waits[yours:yours+min(anyone, mostWaits)]...), yours, anyone
 }
 
 // rows are the rows as far as they are known. Old ones are read again
@@ -267,6 +285,7 @@ func (s *homeServer) rows(ctx context.Context, r homeReq) (homeRes, error) {
 		return homeRes{}, err
 	}
 	out := homeRes{Rows: s.o.Home.Now(), Reading: reading, Alone: home.RefreshesAlone()}
+	out.Waits, out.Yours, out.Anyone = firstWaits(out.Waits)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.job != nil {

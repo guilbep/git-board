@@ -1,7 +1,7 @@
 <!-- What waits for a person, what is new for them, and who is at work. -->
 <template>
   <div class="lib-list">
-    <article v-for="w in yours" :key="w.repository + w.id" class="gb-row" data-needs>
+    <article v-for="w in yours.slice(0, moreYours)" :key="w.repository + w.id" class="gb-row" data-needs>
       <RepoTile v-if="at.get(w.repository)" :repo="at.get(w.repository)!" />
       <div>
         <a class="gb-name" :href="issueHref(w)">{{ w.title }}</a>
@@ -11,6 +11,8 @@
       <button type="button" class="gb-btn" data-tone="needs" :aria-label="`Open ${w.title}`" :aria-busy="opening === w.repository + w.id" @click="$emit('issue', w.repository, w.id)">{{ opening === w.repository + w.id ? 'Opening' : 'Open' }}</button>
     </article>
   </div>
+  <button v-if="yours.length > moreYours" type="button" class="gb-btn lib-more" @click="moreYours += most">Show {{ Math.min(most, yours.length - moreYours) }} more</button>
+  <p v-else-if="data.yours > yours.length" class="gb-dim">And {{ data.yours - yours.length }} more, after these.</p>
   <section v-if="fresh.length" class="lib-part">
     <header><h2 class="gb-h2">New for you</h2><button type="button" class="gb-btn" @click="$emit('read', fresh)">Mark all as read</button></header>
     <div v-for="n in fresh.slice(0, most)" :key="n.repository + n.id" class="gb-line">
@@ -36,6 +38,7 @@
       <button type="button" class="gb-btn" :aria-label="`Open ${w.title}`" :aria-busy="opening === w.repository + w.id" @click="$emit('issue', w.repository, w.id)">Open</button>
     </div>
     <button v-if="anyone.length > more" type="button" class="gb-btn lib-more" @click="more += most">Show {{ Math.min(most, anyone.length - more) }} more</button>
+    <p v-else-if="data.anyone > anyone.length" class="gb-dim">And {{ data.anyone - anyone.length }} more, after these. Each repository’s own board has all of them.</p>
   </section>
 </template>
 
@@ -54,6 +57,7 @@ import { newsOf, sentence } from './words';
 const props = defineProps<{ data: HomeRows; at: Map<string, HomeRepository>; opening: string; programs: HomePrograms | null }>();
 defineEmits<{ issue: [repository: string, id: string]; tree: [tree: HomeCheckout, way: Way]; read: [rows: HomeNews[]] }>();
 const most = 20;
+const moreYours = ref(most);
 const more = ref(most); // of what waits for anyone
 const yours = computed(() => props.data.waits.filter((w) => w.yours));
 const anyone = computed(() => props.data.waits.filter((w) => !w.yours));

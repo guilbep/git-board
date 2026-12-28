@@ -170,9 +170,13 @@ func (r *Reader) as(ctx context.Context, login string) error {
 // Close lets the board go.
 func (r *Reader) Close() error { return r.b.Close() }
 
-// Rest lets go of the view's file and of the gits that wait for the next
-// read: a Reader kept for later costs its lists in memory, and no handle.
+// Rest lets go of the view's file, of the gits that wait for the next read
+// and of what Work computed: a Reader kept for later costs its lists in
+// memory, and no handle.
 func (r *Reader) Rest() {
+	r.b.work.mu.Lock()
+	r.b.work.mark, r.b.work.by = "", nil
+	r.b.work.mu.Unlock()
 	r.b.view.Rest()
 	_ = r.b.Kernel.Store().Close() // its idle gits; the store reads on
 }
