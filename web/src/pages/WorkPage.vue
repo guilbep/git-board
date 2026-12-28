@@ -30,14 +30,14 @@
       <template v-if="data">
         <p v-if="data.problem" class="gb-error" role="alert" data-testid="work-problem">{{ data.problem }}</p>
         <section class="gb-work-group" aria-labelledby="needs-h">
-          <h2 id="needs-h" class="h5">Needs you <span class="gb-work-n">{{ data.needs.length }}</span></h2>
+          <h2 id="needs-h" class="h5">Needs you <span class="gb-work-n">{{ countOf(data.needs) }}</span></h2>
           <div v-if="data.needs.length" class="gb-table-wrap">
             <!-- grouped by what they wait for: the step and its gate, five a group until asked -->
             <table class="gb-table gb-work-table">
               <thead><tr><th>Issue</th><th>Since</th><th><span class="visually-hidden">Action</span></th></tr></thead>
               <tbody v-for="g in needGroups" :key="g.key">
                 <tr class="gb-work-grouprow">
-                  <th colspan="3" scope="colgroup"><span class="gb-work-step">{{ g.step }}</span> · {{ g.waits }} <span class="gb-work-n">{{ g.rows.length }}</span></th>
+                  <th colspan="3" scope="colgroup"><span class="gb-work-step">{{ g.step }}</span> · {{ g.waits }} <span class="gb-work-n">{{ countOf(g.rows) }}</span></th>
                 </tr>
                 <tr v-for="r in shownRows(g)" :key="r.issue.id">
                   <td>
@@ -54,8 +54,8 @@
                     <router-link v-else-if="label(r) !== 'Open'" :to="`/issues/${r.issue.id}`" class="gb-btn gb-btn-sm">{{ label(r) }}</router-link>
                   </td>
                 </tr>
-                <tr v-if="g.rows.length > shownRows(g).length">
-                  <td colspan="3"><button type="button" class="gb-linkbtn" @click="opened[g.key] = shownRows(g).length + most">Show {{ Math.min(most, g.rows.length - shownRows(g).length) }} more</button></td>
+                <tr v-if="countOf(g.rows) > shownRows(g).length">
+                  <td colspan="3"><button type="button" class="gb-linkbtn" @click="opened[g.key] = shownRows(g).length + most">Show {{ Math.min(most, countOf(g.rows) - shownRows(g).length) }} more</button></td>
                 </tr>
               </tbody>
             </table>
@@ -67,7 +67,7 @@
         </section>
 
         <section class="gb-work-group" aria-labelledby="waiting-h">
-          <h2 id="waiting-h" class="h5">Waiting on others <span class="gb-work-n">{{ data.waiting.length }}</span></h2>
+          <h2 id="waiting-h" class="h5">Waiting on others <span class="gb-work-n">{{ countOf(data.waiting) }}</span></h2>
           <div v-if="data.waiting.length" class="gb-table-wrap">
             <table class="gb-table gb-work-table">
               <thead><tr><th>Issue</th><th>Step</th><th>Waits for</th><th>Since</th></tr></thead>
@@ -81,8 +81,8 @@
                   <td>{{ waitsFor(r) }}</td>
                   <td class="gb-work-since">{{ ago(r.since) }}</td>
                 </tr>
-                <tr v-if="data.waiting.length > waiting">
-                  <td colspan="4"><button type="button" class="gb-linkbtn" @click="waiting += most">Show {{ Math.min(most, data.waiting.length - waiting) }} more</button></td>
+                <tr v-if="countOf(data.waiting) > waiting">
+                  <td colspan="4"><button type="button" class="gb-linkbtn" @click="waiting += most">Show {{ Math.min(most, countOf(data.waiting) - waiting) }} more</button></td>
                 </tr>
               </tbody>
             </table>
@@ -103,8 +103,9 @@
     no-focus
     @hide="setIssue(undefined)"
   >
-    <IssuePanel
-      v-if="detailId"
+    <component
+      :is="IssuePanel"
+      v-if="IssuePanel && detailId"
       :id="detailId"
       :key="detailId"
       :names="names"
@@ -115,6 +116,7 @@
       @close="detailOpen = false"
       @open="(id: string) => setIssue(id)"
     />
+    <h2 v-else-if="detailId" class="h5 gb-dialog-body">{{ detailRow?.issue.shown_title }}</h2>
   </GbDialog>
 </template>
 
@@ -123,7 +125,7 @@ import GbDialog from '@/components/GbDialog.vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import AppHeader from '@/components/AppHeader.vue';
-import IssuePanel from '@/components/IssuePanel.vue';
+import { late } from '@/late';
 import { ApiError, cycleAct, getFields, getWork, type Issue } from '@/api';
 import type { WorkGroups, WorkRow } from '@/api/cycletypes';
 import { configModel, loadConfigModel } from '@/configmodel';
@@ -157,15 +159,25 @@ const label = (r: WorkRow) => {
 };
 const asError = (e: unknown) => (e instanceof ApiError ? e : new ApiError(e instanceof Error ? e.message : String(e), 0, 'internal'));
 
+// the rows, with those that a first answer left out
+const countOf = (rs: WorkRow[]) => rs.reduce((n, r) => n + 1 + (r.more ?? 0), 0);
+
 // Me then Team quickly: the one asked last shows, whichever answers last
 const reloads = latestOnly();
+let shownFor = '';
 async function reload() {
   const current = reloads.start();
   try {
-    const got = await getWork(who.value);
+    // the rows that show first, then all of them: a board of 10,000 issues has
+    // a megabyte of them
+    let got = await getWork(who.value, shownFor !== who.value);
     if (!current()) return;
     data.value = got;
+    shownFor = who.value;
     error.value = null;
+    if (![...got.needs, ...got.waiting].some((r) => r.more)) return;
+    got = await getWork(who.value);
+    if (current()) data.value = got;
   } catch (e) {
     if (!current()) return;
     error.value = asError(e);
@@ -211,6 +223,7 @@ const shownRows = (g: { key: string; rows: WorkRow[] }) => g.rows.slice(0, opene
 // Answer: the panel, scrolled to the question
 const detailOpen = ref(false);
 const detailId = ref('');
+const { part: IssuePanel } = late(() => import('@/components/IssuePanel.vue'), () => !!data.value || !!error.value || detailOpen.value);
 const detailRow = computed(() => rows.value.find((r) => r.issue.id === detailId.value));
 function answer(r: WorkRow) {
   setIssue(r.issue.id);

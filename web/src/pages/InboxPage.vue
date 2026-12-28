@@ -72,8 +72,9 @@
     no-focus
     @hide="setIssue(undefined)"
   >
-    <IssuePanel
-      v-if="detailId"
+    <component
+      :is="IssuePanel"
+      v-if="IssuePanel && detailId"
       :id="detailId"
       :key="detailId"
       :names="names"
@@ -89,6 +90,7 @@
       @next="step(1)"
       @open="(id: string) => setIssue(id)"
     />
+    <h2 v-else-if="detailId" class="h5 gb-dialog-body">{{ detailRow?.issue.shown_title }}</h2>
   </GbDialog>
 </template>
 
@@ -99,7 +101,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import AppHeader from '@/components/AppHeader.vue';
 import GbIcon from '@/components/GbIcon.vue';
-import IssuePanel from '@/components/IssuePanel.vue';
+import { late } from '@/late';
 import { getFields, markSeen, remoteAction, type InboxRow } from '@/api';
 import { configModel, loadConfigModel } from '@/configmodel';
 import { namespaces } from '@/facets';
@@ -223,6 +225,7 @@ async function markAll() {
 // The issue panel: ?issue=<id>, as on the board; j / k go through the rows.
 const detailOpen = ref(false);
 const detailId = ref('');
+const { part: IssuePanel } = late(() => import('@/components/IssuePanel.vue'), () => loaded.value || !!error.value || detailOpen.value);
 const detailRow = computed(() => rows.value.find((r) => r.issue.id === detailId.value));
 const index = computed(() => rows.value.findIndex((r) => r.issue.id === detailId.value));
 function setIssue(id: string | undefined) {

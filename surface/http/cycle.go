@@ -127,9 +127,17 @@ type workReq struct {
 	// rows, its total and the cursor after them; Group and Cursor, one
 	// group's next page. None: every row, unpaged.
 	Limit  *int   `query:"limit"`
+	First  bool   `query:"first"` // what the page shows before a person asks for more
 	Group  string `query:"group"` // needs or waiting
 	Cursor string `query:"cursor"`
 }
+
+// The rows that the page shows at first (web/src/pages/WorkPage.vue), of each
+// of its groups.
+const (
+	firstNeeds   = 5
+	firstWaiting = 50
+)
 
 // workPage is the Work page's rows; paged, each group's total and the
 // cursor of its next page.
@@ -156,6 +164,9 @@ func workRows(ctx context.Context, r workReq) (workPage, error) {
 	if r.Cursor != "" && r.Group == "" {
 		return workPage{}, invalid("group", errors.New("a cursor is a group's: give the group"))
 	}
+	if r.Limit != nil && r.First {
+		return workPage{}, invalid("first", errors.New("first is a part of its own: without a limit"))
+	}
 	if r.Limit != nil && (*r.Limit < 1 || *r.Limit > maxLimit) {
 		return workPage{}, invalid("limit", fmt.Errorf("limit %d: from 1 to %d", *r.Limit, maxLimit))
 	}
@@ -166,6 +177,9 @@ func workRows(ctx context.Context, r workReq) (workPage, error) {
 				rows[i].Branch, rows[i].Problem = "", ""
 			}
 		}
+	}
+	if r.First && err == nil {
+		g = g.First(firstNeeds, firstWaiting)
 	}
 	if err != nil || r.Limit == nil {
 		return workPage{WorkGroups: g}, err

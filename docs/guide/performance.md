@@ -286,6 +286,11 @@ Lighthouse did not show it: its largest paint is the page's title.
   (`web/src/late.ts`): a browser loads six files at a time, and they held up those
   that the first paint needs.
 
+The Work page, measured the same way: all its rows (0.8 MB, 5,566 of them) were
+there before one showed. It now asks for those that it shows (`first=true`), and
+for the rest behind them. Its content is there after 3.0 s, not 7.4; on a second
+visit after 0.8 s, not 1.3. The other pages take 1.7 to 3.1 s, then 0.5 to 1.4 s.
+
 ### The refresh of an organization
 
 Measured with 200 repositories that have a board, and a forge that answers after

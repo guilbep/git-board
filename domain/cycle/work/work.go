@@ -30,6 +30,7 @@ type Row struct {
 	Question *Question    `json:"question,omitempty"`
 	Branch   string       `json:"branch,omitempty"`  // the evidence branch (agents match it)
 	Problem  string       `json:"problem,omitempty"` // what of the issue does not read: its step is not known
+	More     int          `json:"more,omitempty"`    // how many like it follow, left out (Groups.First)
 }
 
 // Stuck makes the row wait for anyone to repair what does not read: the
@@ -37,6 +38,44 @@ type Row struct {
 func (r *Row) Stuck(problem, repair string) {
 	r.Problem, r.Actions, r.Done, r.Mine = problem, nil, false, true
 	r.Waits = cycle.Waits{What: repair, Anyone: true}
+}
+
+// First is the start of the groups, for a page that shows it before the rest:
+// of what needs you, the first needs rows of each step and wait, and the first
+// waiting rows of the others. The last one kept of each says how many are left
+// out. g stays as it is.
+func (g Groups) First(needs, waiting int) Groups {
+	out := g
+	out.Needs = firstOf(g.Needs, needs, func(r *Row) any {
+		return struct {
+			step                    int
+			name, login, what, risk string
+			anyone, mine, asks      bool
+		}{r.Step, r.Name, r.Waits.Login, r.Waits.What, r.Risk, r.Waits.Anyone, r.Mine, r.Question != nil}
+	})
+	out.Waiting = firstOf(g.Waiting, waiting, func(*Row) any { return nil })
+	return out
+}
+
+func firstOf(rows []Row, most int, like func(*Row) any) []Row {
+	out := []Row{}
+	type kept struct{ n, last int }
+	seen := map[any]*kept{}
+	for i := range rows {
+		k := like(&rows[i])
+		at := seen[k]
+		if at == nil {
+			at = &kept{}
+			seen[k] = at
+		}
+		if at.n == most {
+			out[at.last].More++
+			continue
+		}
+		at.n, at.last = at.n+1, len(out)
+		out = append(out, rows[i])
+	}
+	return out
 }
 
 // Question is an agent's question to the viewer: a comment with ask

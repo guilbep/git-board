@@ -21,8 +21,10 @@ export async function cycleAct(id: string, action: string, version: string | und
   return withStages(await send<Read>('POST', `/api/issues/${enc(id)}/cycle/${enc(action)}`, { body, ifMatch: version, publish: action === 'publish-findings' }));
 }
 
-export async function getWork(who: 'me' | 'team'): Promise<WorkGroups> {
-  const g = await get<WorkGroups>('/api/cycle', { query: { who: who === 'team' ? 'team' : undefined } });
+// first: the rows that the page shows at first, each group's last one saying
+// how many follow
+export async function getWork(who: 'me' | 'team', first = false): Promise<WorkGroups> {
+  const g = await get<WorkGroups>('/api/cycle', { query: { who: who === 'team' ? 'team' : undefined, first: first || undefined } });
   return { needs: g.needs ?? [], waiting: g.waiting ?? [], ...(g.problem && { problem: g.problem }) };
 }
 
