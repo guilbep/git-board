@@ -151,7 +151,7 @@ while :; do sleep 0.02; done`
 	}
 	first := s.door.invite()
 	_, _, was := enter(first)
-	for _, path := range []string{"GET /api/home", "POST /api/home/open", "POST /api/home/code", "GET /api/home/icon", "GET /api/home/programs", "PUT /api/home/programs", "GET /api/home/looks", "PUT /api/home/looks", "POST /api/home/start", "GET /api/home/search", "GET /api/home/issue", "POST /api/home/read", "POST /api/home/organizations", "DELETE /api/home/organizations", "POST /api/home/refresh", "DELETE /api/home/refresh", "POST /api/home/get", "POST /api/home/clones", "DELETE /api/home/clones", "POST /api/home/forks", "PUT /api/home/kinds", "POST /api/home/sends", "POST /api/home/worktrees", "GET /api/home/recipes", "POST /api/home/recipes", "GET /api/home/tidy", "POST /api/home/tidy", "GET /api/home/new", "GET /api/home/enter"} {
+	for _, path := range []string{"GET /api/home", "POST /api/home/open", "POST /api/home/code", "GET /api/home/icon", "GET /api/home/programs", "PUT /api/home/programs", "GET /api/home/looks", "PUT /api/home/looks", "POST /api/home/start", "GET /api/home/search", "GET /api/home/issue", "POST /api/home/read", "POST /api/home/organizations", "DELETE /api/home/organizations", "POST /api/home/refresh", "PUT /api/home/refresh", "DELETE /api/home/refresh", "POST /api/home/get", "POST /api/home/clones", "DELETE /api/home/clones", "POST /api/home/forks", "PUT /api/home/kinds", "POST /api/home/sends", "POST /api/home/worktrees", "GET /api/home/recipes", "POST /api/home/recipes", "GET /api/home/tidy", "POST /api/home/tidy", "GET /api/home/new", "GET /api/home/enter"} {
 		method, path, _ := strings.Cut(path, " ")
 		closed("nobody", method, path, nil)
 		closed("a cookie alone", method, path, map[string]string{"Cookie": was["Cookie"]})
