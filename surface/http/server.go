@@ -130,6 +130,7 @@ func New(ctx context.Context, o Options) (*Server, error) {
 			return nil, fmt.Errorf("--login: %w", err)
 		}
 		s.door = newForgeDoor(o.Login.at(t), o.Login.Public, s.log)
+		s.door.members = o.Login.Members
 		s.of = s.door.app.Project
 	}
 	if o.in != nil {

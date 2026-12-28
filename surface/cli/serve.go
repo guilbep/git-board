@@ -45,7 +45,7 @@ func (l *logFlags) options(stderr io.Writer, dir, addr string, ready func(string
 
 func newServe() *cobra.Command {
 	var addr, public, loginHeader string
-	var anyUser, login bool
+	var anyUser, login, members bool
 	var logs logFlags
 	cmd := &cobra.Command{
 		Use:   "serve",
@@ -89,7 +89,7 @@ GIT_BOARD_LOGIN_ID and GIT_BOARD_LOGIN_SECRET (docs/guide/deploy.md).`,
 			defer stop()
 			o.Public, o.LoginHeader = public, loginHeader
 			if login {
-				o.Login = &httpapi.ForgeLogin{ID: os.Getenv(httpapi.LoginIDEnv), Secret: os.Getenv(httpapi.LoginSecretEnv)}
+				o.Login = &httpapi.ForgeLogin{ID: os.Getenv(httpapi.LoginIDEnv), Secret: os.Getenv(httpapi.LoginSecretEnv), Members: members}
 				os.Unsetenv(httpapi.LoginSecretEnv) // git and its hooks have no use for it
 			}
 			return httpapi.Serve(ctx, o)
@@ -102,6 +102,7 @@ GIT_BOARD_LOGIN_ID and GIT_BOARD_LOGIN_SECRET (docs/guide/deploy.md).`,
 	cmd.Flags().StringVar(&public, "public-url", "", "the https address of a proxy that asks for a login and hands requests to this server, as https://board.example.com")
 	cmd.Flags().StringVar(&loginHeader, "login-header", "", "with --public-url: the header where the proxy names who logged in, as X-Forwarded-User. Each login then writes as the person they choose")
 	cmd.Flags().BoolVar(&login, "login", false, "with --public-url: people log in at the forge of origin, and can do here what they can there (docs/guide/deploy.md)")
+	cmd.Flags().BoolVar(&members, "members-only", false, "with --login: "+membersUsage)
 	cmd.Flags().BoolVar(&anyUser, "any-user", false, "on localhost, answer every user of this computer too (for a proxy that runs as another user)")
 	logs.add(cmd)
 	return cmd

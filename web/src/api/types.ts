@@ -200,6 +200,7 @@ export interface ForgeLogin {
   code: boolean; // see what the code says
   fields: boolean; // set the fields: they push, or have a role
   push: boolean;
+  write: boolean; // issues and comments
   library?: boolean; // the server has more boards, at /
 }
 

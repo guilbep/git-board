@@ -115,13 +115,21 @@ login:
   one forge. Of a Forgejo, say `library.kind: forgejo`. Each person sees the projects that the forge shows them, and does in each
   what they may do there. The page says nothing of the others.
 - A repository is there once it has a board: once someone ran `git board push` in a
-  clone. The server looks for new ones every 10 minutes.
+  clone, or pressed "Start a board" on the page, below "Projects without a board". That
+  button is for who pushes to the repository. While someone looks at the page, a new
+  repository shows within a minute. "Look for new projects" asks at once.
+- In a public project, everyone with an account at the forge can write issues and
+  comments, as they can there. Who has only that can write 30 texts at once, then 6 a
+  minute. `login.membersOnly: true` leaves writing to the project's own people. GitHub and
+  Forgejo do not say who only reads a public project as a member: there it is who
+  triages (GitHub) or pushes, or has a role in `[roles]`.
 - What people write is at the forge a few seconds later, in `refs/board/*`. What is
   new comes within a minute in a project that someone looks at, and within 10 minutes
   in the others.
 - The server does not copy issues to the issues of GitLab or GitHub. Run `git board
   sync` in a clone for that.
-- Releases, deployments and the sync's settings are not shown there.
+- Releases are there to read: the tags, with their notes and files. Where each one runs,
+  the deployments and the sync's settings are not shown.
 - It keeps a clone of each repository: give the volume the room (`persistence.size`).
   60 boards of 200 issues took about 550 MB of memory.
 
@@ -161,7 +169,7 @@ Both domains go through your Gateway, and its certificate covers both.
     OpenID Connect provider there, under Authentication sources. Then put each person in a
     team of their lab.
 3. **People make a repository** there, clone it, and run `git board push` once. Its board
-   is on the board's domain 10 minutes later at most.
+   is on the board's domain a minute later. Or they start it there, with "Start a board".
 
 Good to know:
 
@@ -170,10 +178,24 @@ Good to know:
   stops working. Make another administrator for yourself.
 - **An issue has one place, the board.** The Forgejo's own issues are off in a new
   repository. So someone who may not see the code does not see the board either.
-- **Clones go over https.** ssh is off, as the route takes https alone.
+- **Clones go over https.** For ssh too, set `forgejo.ssh.enabled`. The Gateway's route
+  takes https alone, so ssh has a Service of its own, `board-git-board-forgejo-ssh`, with its
+  own address. Point the domain of `forgejo.ssh.host` at it. People add their keys at
+  the Forgejo, under Settings.
 - **The data** is in the volume `board-git-board-forgejo`: repositories, accounts, and a
-  SQLite database. Back it up with its Secret: the key in it opens what the Forgejo
-  encrypted. `helm uninstall` keeps both.
+  SQLite database. The key in its Secret opens what the Forgejo encrypted.
+  `helm uninstall` keeps both.
+- **Back it up**, with your own kubectl:
+
+    ```sh
+    git board library backup --namespace lab lab-2026-12-28.tar.gz
+    git board library restore --namespace lab lab-2026-12-28.tar.gz
+    ```
+
+    The Forgejo stops while it is copied. The file has all of it, passwords too: keep it
+    safe. `restore` works in a new cluster too, once the chart is installed there. It moves
+    what was there to a folder in the volume, and deletes nothing. With Argo CD, turn its
+    self-heal off meanwhile. A database of your own (`forgejo.extraEnv`) is not in it.
 - **More settings**, as a mail server or PostgreSQL, go in `forgejo.extraEnv`, with
   [Forgejo's names](https://forgejo.org/docs/latest/admin/config-cheat-sheet/).
 - **With Argo CD, or `helm template`**, make the Secret yourself and name it in

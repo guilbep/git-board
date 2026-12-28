@@ -15,7 +15,7 @@
     <div class="gb-titlerow gb-rel-title">
       <h1 class="gb-h1">{{ tag }}</h1>
       <span v-if="badge" :class="['epfl-badge', badge.cls]">{{ badge.text }}</span>
-      <div v-if="row" class="gb-titlerow-actions">
+      <div v-if="row && !ofLibrary" class="gb-titlerow-actions">
         <button v-if="record && !record.yanked" type="button" class="epfl-btn epfl-btn-secondary" :disabled="busy" @click="openYank">Yank…</button>
         <button v-if="row?.missing?.length && !record?.yanked" type="button" class="epfl-btn epfl-btn-secondary" :disabled="busy" @click="startFinish"><GbIcon name="check" />Finish</button>
         <button v-if="promote" type="button" class="epfl-btn epfl-btn-primary" :disabled="busy" @click="startPromote"><GbIcon name="forward" />Promote to {{ promote.to }} as {{ promote.final }}</button>
@@ -36,7 +36,7 @@
         <span v-if="source.source === 'tag'" class="gb-tag">tag only</span>
         <span v-else-if="row.beforeGitBoard && source.source !== 'forge'" class="gb-tag">before git-board</span>
         <span v-if="record?.previous">after <router-link :to="releasePath(record.previous)">{{ record.previous }}</router-link></span>
-        <span><b>{{ plural(detail.issues.length, 'issue') }}</b></span>
+        <span v-if="!ofLibrary"><b>{{ plural(detail.issues.length, 'issue') }}</b></span>
         <span v-if="promote">Promoting adds the tag <span class="gb-mono gb-fg">{{ promote.final }}</span> to this same commit: no new build.</span>
       </p>
 
@@ -60,7 +60,7 @@
           <section aria-labelledby="notes">
             <div class="gb-side-head">
               <h2 id="notes" class="gb-h2">Notes</h2>
-              <button v-if="record && !editing" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy" @click="editNotes"><GbIcon name="edit" small />Edit notes</button>
+              <button v-if="record && !editing && !ofLibrary" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy" @click="editNotes"><GbIcon name="edit" small />Edit notes</button>
             </div>
             <template v-if="editing">
               <div class="gb-composer">
@@ -78,14 +78,14 @@
             <p v-else-if="record" class="gb-hint">No notes yet.</p>
             <p v-else class="gb-hint">No release record yet: the next sync writes one, as a cut, promotion or rollback does once its tag is an hour old. Its notes and conversation live there.</p>
             <p v-if="source.source === 'forge' && record?.notes && !editing" class="gb-note gb-rel-after">
-              Taken in from the release on {{ forgeHost }}. The notes live here now: edit them here, and the next sync writes them over the text on {{ forgeHost }}.
+              Taken in from the release on {{ forgeHost }}. The notes live here now<template v-if="!ofLibrary">: edit them here, and the next sync writes them over the text on {{ forgeHost }}</template>.
             </p>
             <p v-if="record?.notes && !editing && !row.beforeGitBoard" class="gb-note gb-rel-after">
               Drafted by git-board from the issues merged since {{ record.previous || 'the start' }}.<template v-if="!finalCut && row.tag.version.rc && !row.tag.version.pre"> They become {{ finalTag }}'s notes when it is promoted.</template>
             </p>
           </section>
 
-          <section aria-labelledby="issues">
+          <section v-if="!ofLibrary" aria-labelledby="issues">
             <div class="gb-side-head">
               <h2 id="issues" class="gb-h2">Issues it carries</h2>
               <span class="gb-note">Merged {{ record?.previous ? `between ${previousCommit ? sha7(previousCommit) : record.previous} and` : 'up to' }} {{ sha7(row.tag.commit) }}</span>
@@ -133,7 +133,7 @@
                 <MarkdownBody class="gb-comment-body" :html="commentsHtml[i] ?? ''" />
               </article>
             </div>
-            <div class="gb-composer gb-rel-composer">
+            <div v-if="!ofLibrary" class="gb-composer gb-rel-composer">
               <MarkdownEditor v-model="commentText" v-model:uploading="commentUploading" label="Comment" placeholder="Leave a comment" :disabled="busy" @submit="sendComment" />
               <p v-if="errors.comment" class="gb-save-error" role="alert"><GbIcon name="error" small /> <b>Your comment was not posted.</b> {{ errors.comment }} Your text is still here.</p>
               <div class="gb-composer-foot">
@@ -261,7 +261,7 @@ import { commentRelease, finishRelease, getRelease, getReleases, promoteRelease,
 import { configModel, loadConfigModel } from '@/configmodel';
 import { message } from '@/issue';
 import { debounced, onLive } from '@/live';
-import { initials } from '@/me';
+import { initials, ofLibrary } from '@/me';
 import { safeHref } from '@/links';
 import { artifactLines, checkText, installSteps, proofText, scanText, releaseSource, bump, envMark, finalOf, markClass, newest, older, plural, promotion, registryName, releaseBadge, releasePath, repoNames, runs, sha7, tagPattern } from '@/releases';
 import { on, when } from '@/when';

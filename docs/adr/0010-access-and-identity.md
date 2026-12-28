@@ -73,7 +73,8 @@ chart in `helm/`):
   token of the server that covers all. The rights are asked for each project.
   One that a person may not see answers as one that does not exist. A project's
   settings can name no other forge there, its pictures are its own, and the
-  routes that ask another server are refused ([the hosted
+  routes that ask another server are refused. Who sets no field writes at a pace,
+  or not at all with `--members-only` ([the hosted
   Library](../spec/forge.md#the-hosted-library)).
 - For a team with no forge, the chart can start a Forgejo beside the board
   ([Forgejo](../spec/forge.md#forgejo)). git-board sets it up with the

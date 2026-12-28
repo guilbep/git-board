@@ -119,6 +119,11 @@ func (s *Server) deployments(ctx context.Context, _ struct{}) (app.Deployments, 
 	return b.Deployments(ctx, st.Envs, r.CacheDir), nil
 }
 
+// inLibrary says that the board is one of a Library's. What its settings name,
+// a registry or a repository of overlays, is then asked nothing: the server's
+// login is for every project. Its releases are its tags and their records.
+func inLibrary(ctx context.Context) bool { a := accessOf(ctx); return a != nil && a.library }
+
 type releasesReq struct {
 	Local bool `query:"local"`
 }
@@ -126,7 +131,7 @@ type releasesReq struct {
 // releases is route 43; local: this clone's, at once, without a fetch.
 func (s *Server) releases(ctx context.Context, q releasesReq) (releasesRes, error) {
 	res := releasesRes{Environments: []ship.EnvState{}, Binaries: []string{}, Releases: []ship.ReleaseRow{}, Proposals: []ship.Proposal{}, TagBuilds: []string{}, Job: s.lastJob()}
-	if b := board(ctx); !b.Config.Release.Enabled() { // level 1: the tags and their records, nothing to cut or deploy
+	if b := board(ctx); !b.Config.Release.Enabled() || inLibrary(ctx) { // level 1: the tags and their records, nothing to cut or deploy
 		rows, err := ship.List(ctx, b.Dir, b.Book())
 		res.Releases = orEmpty(rows)
 		return res, err
@@ -164,7 +169,10 @@ type releaseReq struct {
 // release is route 45: a release's page; the tag next is the draft of
 // the next cut (final: of the final).
 func (s *Server) release(ctx context.Context, q releaseReq) (any, error) {
-	if b := board(ctx); !b.Config.Release.Enabled() && q.Tag != "next" {
+	if inLibrary(ctx) && q.Tag == "next" {
+		return nil, forbidden(errors.New("a release is cut in git-board on your own computer, and not on the server"))
+	}
+	if b := board(ctx); (!b.Config.Release.Enabled() || inLibrary(ctx)) && q.Tag != "next" {
 		rows, err := ship.List(ctx, b.Dir, b.Book())
 		if err != nil {
 			return nil, err

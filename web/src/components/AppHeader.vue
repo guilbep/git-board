@@ -22,7 +22,7 @@
       <router-link v-if="cycleOn" to="/work" active-class="active"><LineIcon name="agent" /><span class="nav-word">Work</span></router-link>
       <router-link to="/insights" active-class="active"><LineIcon name="chart" /><span class="nav-word">Insights</span></router-link>
       <!-- a release's page (/releases/:tag) is under Releases too -->
-      <router-link v-if="sees && !ofLibrary" to="/releases" active-class="active" :class="{ active: releasesHere }" :aria-current="releasesHere ? 'page' : undefined"><LineIcon name="release" /><span class="nav-word">Releases</span></router-link>
+      <router-link v-if="sees" to="/releases" active-class="active" :class="{ active: releasesHere }" :aria-current="releasesHere ? 'page' : undefined"><LineIcon name="release" /><span class="nav-word">Releases</span></router-link>
       <!-- Settings, as a cog: every /settings page is under it -->
       <router-link to="/settings" class="nav-cog" :class="{ active: settingsHere }" :aria-current="settingsHere ? 'page' : undefined" aria-label="Settings" title="Settings"><GbIcon name="settings" /><span class="nav-word nav-cogword" aria-hidden="true">Settings</span></router-link>
     </nav>

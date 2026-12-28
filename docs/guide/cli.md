@@ -813,6 +813,7 @@ own repositories on your own computer, use [`git board home`](home.md).
 | `--public-url` | the https address that people open; required |
 | `--addr` | where it listens; default `localhost:8080` |
 | `--kind` | `github`, `gitlab` or `forgejo`, where the host's name does not say it |
+| `--members-only` | who has only an account at the forge reads a public project here, and writes nothing |
 | `--log-format`, `--log-level` | as [`serve`](#logs) |
 
 At a Forgejo of your own, `git board library prepare` makes what the server needs: the
@@ -831,6 +832,21 @@ git board library prepare lab-a lab-b --at http://forge:3000 \
 | `--at` | where the Forgejo answers; required |
 | `--public-url` | the https address of the board, that the login goes back to; required |
 | `--into` | the file for the token and the login's secret; required |
+
+`git board library backup` writes the chart's Forgejo to a file, with your kubectl, and
+`git board library restore` puts it back ([how](deploy.md#a-git-server-too-for-labs-that-share-no-forge)):
+
+```sh
+git board library backup --namespace lab lab.tar.gz
+git board library restore --namespace lab lab.tar.gz
+```
+
+| Option | What it says |
+|---|---|
+| `-n`, `--namespace` | the namespace of the release; default `default` |
+| `--release` | its name; default `board` |
+| `--context` | the cluster, as kubectl names it; default: the one that kubectl uses now |
+| `-y`, `--yes` | `restore`: do not ask |
 
 ## The board as it was
 

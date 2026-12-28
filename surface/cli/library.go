@@ -16,9 +16,12 @@ import (
 	httpapi "github.com/guilbep/git-board/surface/http"
 )
 
+const membersUsage = "who has only an account at the forge reads a public project here, and writes nothing"
+
 // newLibrary is library: the boards of organizations, on a server.
 func newLibrary() *cobra.Command {
 	var dir, addr, public, kind string
+	var members bool
 	var logs logFlags
 	cmd := &cobra.Command{
 		Use:   "library <host/organization>...",
@@ -27,9 +30,14 @@ func newLibrary() *cobra.Command {
 their subgroups, on a server. People log in at the forge. Each sees the projects
 that the forge shows them, and does there what they can do at the forge.
 
-It keeps clones of its own in the folder, of the repositories that have a board.
+It keeps clones of its own in the folder, of the repositories that have a board. Who
+pushes to a repository without one can start it on the page.
 What people write is sent to the forge within seconds. What is new comes within a
 minute in a project that someone looks at, and within 10 minutes in the others.
+
+In a public project, everyone with an account at the forge can write issues and
+comments, as they can there: 30 at once, then 6 a minute. --members-only leaves
+writing to the project's people.
 
 git finds the server's login for the forge as it does elsewhere: a credential
 helper. It reads the repositories and pushes refs/board/*. The application that
@@ -55,7 +63,7 @@ On your own computer, "git board home" is the page for all your repositories.`,
 			if err != nil {
 				return err
 			}
-			login := httpapi.ForgeLogin{ID: os.Getenv(httpapi.LoginIDEnv), Secret: os.Getenv(httpapi.LoginSecretEnv)}
+			login := httpapi.ForgeLogin{ID: os.Getenv(httpapi.LoginIDEnv), Secret: os.Getenv(httpapi.LoginSecretEnv), Members: members}
 			os.Unsetenv(httpapi.LoginSecretEnv) // git and its hooks have no use for it
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
@@ -70,8 +78,9 @@ On your own computer, "git board home" is the page for all your repositories.`,
 	cmd.Flags().StringVar(&addr, "addr", "localhost:8080", "listen address")
 	cmd.Flags().StringVar(&public, "public-url", "", "the https address that people open, as https://board.example.com (required)")
 	cmd.Flags().StringVar(&kind, "kind", "", "github, gitlab or forgejo, where the host's name does not say it")
+	cmd.Flags().BoolVar(&members, "members-only", false, membersUsage)
 	logs.add(cmd)
-	cmd.AddCommand(newLibraryPrepare())
+	cmd.AddCommand(newLibraryPrepare(), newLibraryBackup(), newLibraryRestore())
 	return cmd
 }
 

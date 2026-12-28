@@ -103,6 +103,9 @@ spec:
             - --log-level={{ .Values.board.logLevel }}
             {{- if .Values.login.enabled }}
             - --public-url=https://{{ .Values.httpRoute.host }}
+            {{- if and $forge .Values.login.membersOnly }}
+            - --members-only
+            {{- end }}
             {{- if $many }}
             {{- with .Values.library.kind }}
             - --kind={{ . }}

@@ -39,6 +39,16 @@ forgejo:
   # or with valueFrom, for a password: a database, a mail server.
   extraEnv: []
   parentRefs: [] # those of httpRoute, when empty
+  # Clones over ssh too, with the keys that people add at the Forgejo. The Gateway
+  # has https alone, so this is a Service of its own with its own address.
+  ssh:
+    enabled: false
+    host: "" # what a clone address says, when it is not the host above
+    port: 22 # and its port: with a NodePort, the same number
+    service:
+      type: LoadBalancer # NodePort; or ClusterIP, behind a TCPRoute of yours
+      nodePort: ""
+      annotations: {}
   persistence:
     size: 20Gi
     storageClass: ""
@@ -71,6 +81,9 @@ login:
   # proxy: oauth2-proxy stands in front, with your OpenID Connect provider. Who
   # it lets in may do all, as the person of the board that they choose.
   with: proxy
+  # with forge, in a public project: true leaves writing to its own people. false:
+  # everyone with an account there too, 30 texts at once and then 6 a minute.
+  membersOnly: false
   provider: oidc
   issuerUrl: "" # https://login.example.com/realms/lab
   # A Secret with the keys client-id, client-secret and, for proxy, cookie-secret.

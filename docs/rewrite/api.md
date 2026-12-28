@@ -261,7 +261,7 @@ opened it, you are assigned).
 | 72 | `DELETE /api/people/{id}/accounts/{server}/{account}` | | the same as 70. Writes `remove-account` |
 | 73 | `POST /api/people/{id}/same` | `{other, name}` | the same as 70. The two persons are one human: each takes the accounts of the other, and `name`, when given, names the one they show as |
 | 74 | `GET /api/releases/discover` | | `{environments, checks, images, chart_path, deploy, binaries, notes, missing}`: what the files of the repository say of a `[release]` table. It reads the Dockerfiles, `helm/` or `chart/`, the Makefile, the main packages and the GitHub workflows. It writes nothing. A part that the files do not tell is empty, and `missing` names it. |
-| 18 | `GET /api/me` | | `{me, avatars, login, looks}`: `looks` as `GET /api/looks`, for who is at this computer. `login`, with `--login` alone, is `{host, login, code, fields, push}`: who logged in, and what they may do; on a Library also `library: true` |
+| 18 | `GET /api/me` | | `{me, avatars, login, looks}`: `looks` as `GET /api/looks`, for who is at this computer. `login`, with `--login` alone, is `{host, login, code, fields, push, write}`: who logged in, and what they may do; on a Library also `library: true` |
 | 18a | `POST /login/out` | | 204: with `--login`, the login ends. `GET /login` starts one, and the forge sends people back to `GET /login/callback` |
 | 19 | `PUT /api/me` | `{id}`, or `{name, email}`, or `{avatars, global}` | the same as 18 |
 | 54 | `POST /api/fields/{name}/migrate` | `dry_run` | `{plans, error}`, as `sync --migrate` |
@@ -1070,6 +1070,7 @@ request that a proxy forwards.
 | `DELETE /api/home/organizations` | `place`, `go=1`: do it | `{place, folders, kept: [{path, why}], says}`: what it deletes and what stays, or did |
 | `POST /api/home/refresh` | `{place}`: an organization, `""` for all | `{}`: a job |
 | `POST /api/home/stop` | | `{}`: home stops, and the boards that it opened |
+| `PUT /api/home/refresh` | `{alone}` | `{}`: whether the page and the app refresh the organizations by themselves, every 15 minutes. `alone` is in the answer of `GET /api/home` too |
 | `DELETE /api/home/refresh` | | `{}`: the job is stopped, or forgotten when it has ended |
 | `POST /api/home/get` | `{address}`: a repository's in the list | `{}`: a job |
 | | `{address, go}`: an organization's | without `go`: `says`, `repositories`, `size` in bytes, `unsaid`, `archived`; with it, a job that gets them all |
@@ -1083,7 +1084,7 @@ request that a proxy forwards.
 | `POST /api/home/recipes` | `{repository, dir, id}` | the recipe, which runs in the person's terminal. A request names one of the list and never a command; one that changed since is 400 |
 | `GET /api/home/tidy` | | `{worktrees: [{repository, dir, branch, ignored}]}`: those whose last commit is on origin's main branch, with nothing uncommitted and no tmux pane in them |
 | `POST /api/home/tidy` | `{dirs}`: of that list | the same, of those removed. Each is looked at again first |
-| `POST /api/home/code` | the secret of the server file, and no session | `{folder, code}`: a code for the address `/home/#/code=<code>`, which works once, for 2 minutes |
+| `POST /api/home/code` | the secret of the server file, and no session | `{folder, code}`: a code for the address `/home/#/code=<code>`, which works once, for 2 minutes. `&to=<view>` after it names the view to open, as `issue%2F<name>` |
 | `POST /api/home/enter` | `{code}` | `{key}`, and a cookie: together a session, in place of the one before |
 
 - Every route but `enter` answers 401 `not-connected` without a session (the
@@ -1132,11 +1133,16 @@ request that a proxy forwards.
 `git board library` serves many boards (docs/spec/forge.md). Each is this whole
 API under `/r/<path>/`, as `/r/lab/maps/api/issues`, for a person whom the forge
 shows the project. A project that they may not see and one that does not exist
-answer the same 403 `no-project`. Refused there for everyone: releases,
-deployments, the GitHub Project, the sync, the remotes, the tokens and the
-datastore. Two routes are of the server itself, and need the login:
+answer the same 403 `no-project`. Refused there for everyone: deployments, the
+GitHub Project, the sync, the remotes, the tokens and the datastore. Its releases
+are its tags and their records, to read. A person who sets no field gets 429
+`too-fast` for more than 30 writes at once, or then 6 a minute (`--login` too).
+These routes are of the server itself, and need the login:
 
 | Route | Query | Answer |
 |---|---|---|
-| `GET /api/library` | | `{host, me, reading, problem, projects, waits, news}`: `projects` are `{path, about, open, changed, late, broken}`, `waits` and `news` are `{project, id, number, title, status, what, at}`. `reading`: the forge has not said yet which projects there are |
+| `GET /api/library` | | `{host, me, reading, looking, problem, projects, waits, news}`: `projects` are `{path, about, open, changed, late, broken}`, `waits` and `news` are `{project, id, number, title, status, what, at}`. `reading`: the forge has not said yet which projects there are; `looking`: it is asked now |
 | `GET /api/library/search` | `q`, a filter | `{hits, total, missing}`: the 50 that changed last, and the projects that do not read this filter |
+| `POST /api/library/look` | | `{}`: the forge is asked now for new projects, at most each 15 seconds |
+| `GET /api/library/bare` | | `{projects}`: `{path, about, start}` of those without a board that the person may see; `start`: they push there |
+| `POST /api/library/start` | `{project}` | `{}`: it has a board, here and at the forge. 403 for who does not push there |

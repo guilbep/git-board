@@ -272,16 +272,23 @@ The chart does it with `library.organizations`.
   exist give the same answer.
 - **The page in front** has the boards that a person may see, what waits for them,
   what is new for them, and a search in all of these. Each board is at
-  `/r/<its path>/`.
+  `/r/<its path>/`. When asked, it shows the projects without a board too. Who pushes
+  to one can start its board: that person is the first thing on it.
+- **Who only writes texts has a pace.** In a public project that is everyone with an
+  account at the forge: 30 writes at once, then 6 a minute. With `--members-only` they
+  read, and write nothing.
 - **To and from the forge.** What a person writes is pushed after 2 seconds. What is
   new comes within a minute in a project that someone looked at in the last
-  15 minutes, and within 10 minutes in the others. A project whose changes did not
+  15 minutes, and within 10 minutes in the others. A new repository with a board shows within a minute while
+  someone looks at the page, and else within 10. A project whose changes did not
   get there says so, and the server tries again each minute.
 - **Settings stay inside their project.** The server's login is for all projects, so
   a board there asks one forge only: its own project's. What `[forges]` says of
   another one is ignored. A symbolic link in a repository is not followed.
 - **What it does not do.** It opens no program, runs no check, cuts no release and
-  merges nothing. It does not show releases, deployments, or the sync. Security
+  merges nothing. Its releases are the tags and their records, to read: what the settings
+  name, a registry or a repository of overlays, is not asked. It does not show
+  deployments, or the sync. Security
   findings that are kept in a clone are not shown.
 - The server writes with its own account. Each change names the person who made it.
 

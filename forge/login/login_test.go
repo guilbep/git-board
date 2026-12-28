@@ -54,7 +54,7 @@ func TestGitHub(t *testing.T) {
 	if who, err := a.Who(ctx, tok); err != nil || who.ID != "7" || who.Server != "github.com" {
 		t.Errorf("%+v, %v", who, err)
 	}
-	if r, err := a.Rights(ctx, tok); err != nil || r != (Rights{true, true, true}) {
+	if r, err := a.Rights(ctx, tok); err != nil || r != (Rights{true, true, true, true}) {
 		t.Errorf("%+v, %v", r, err)
 	}
 	if r, err := a.Rights(ctx, Token{Access: "bob"}); err != nil || r != (Rights{}) {

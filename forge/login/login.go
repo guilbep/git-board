@@ -50,6 +50,10 @@ type Rights struct {
 	Issues bool // see its issues; without it, the project is not theirs to know of
 	Code   bool // see its code
 	Push   bool
+	// Member: the project is theirs in some way, and not open to every account
+	// of the forge. GitHub and Forgejo do not tell a public project's readers
+	// from its members, so there it is who triages or pushes.
+	Member bool
 }
 
 // ErrEnded: the forge does not take the token any more. The person logs in
@@ -180,14 +184,16 @@ func (a App) Rights(ctx context.Context, t Token) (Rights, error) {
 		return a.gitlab(ctx, t)
 	}
 	var p struct {
-		Permissions struct{ Push bool } `json:"permissions"`
+		Private     bool                        `json:"private"`
+		Permissions struct{ Triage, Push bool } `json:"permissions"`
 	}
 	ok, err := a.sees(ctx, t, "/repos/"+a.Project, &p)
 	if err != nil || !ok {
 		return Rights{}, err
 	}
+	member := p.Private || p.Permissions.Triage || p.Permissions.Push
 	if a.Kind == "forgejo" { // a team can see the issues, and not the code
-		r := Rights{}
+		r := Rights{Member: member}
 		if r.Code, err = a.sees(ctx, t, "/repos/"+a.Project+"/branches?limit=1", nil); err != nil {
 			return Rights{}, err
 		}
@@ -197,7 +203,7 @@ func (a App) Rights(ctx context.Context, t Token) (Rights, error) {
 		r.Issues, r.Push = r.Issues || r.Code, r.Code && p.Permissions.Push
 		return r, nil
 	}
-	return Rights{Issues: true, Code: true, Push: p.Permissions.Push}, nil
+	return Rights{Issues: true, Code: true, Push: p.Permissions.Push, Member: member}, nil
 }
 
 // developer is the GitLab role that pushes.
@@ -211,6 +217,7 @@ func (a App) gitlab(ctx context.Context, t Token) (Rights, error) {
 		Level int `json:"access_level"`
 	}
 	var p struct {
+		Visibility  string `json:"visibility"`
 		Permissions struct {
 			Project *access `json:"project_access"`
 			Group   *access `json:"group_access"`
@@ -220,7 +227,7 @@ func (a App) gitlab(ctx context.Context, t Token) (Rights, error) {
 	if err != nil || !ok {
 		return Rights{}, err
 	}
-	var r Rights
+	r := Rights{Member: p.Visibility == "private"}
 	if r.Issues, err = a.sees(ctx, t, at+"/issues?per_page=1", nil); err != nil {
 		return Rights{}, err
 	}
@@ -232,6 +239,7 @@ func (a App) gitlab(ctx context.Context, t Token) (Rights, error) {
 	r.Issues = r.Issues || r.Code
 	for _, x := range []*access{p.Permissions.Project, p.Permissions.Group} {
 		r.Push = r.Push || r.Code && x != nil && x.Level >= developer
+		r.Member = r.Member || x != nil && x.Level > 0
 	}
 	return r, nil
 }

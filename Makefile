@@ -265,6 +265,7 @@ helm-check: ## Lint the Helm chart, and render it with its domain and login
 	helm template board helm --set image.tag=try -f helm/example-forge.yaml > /dev/null
 	helm template board helm --set image.tag=try -f helm/example-library.yaml > /dev/null
 	helm template board helm --set image.tag=try -f helm/example-forgejo.yaml > /dev/null
+	helm template board helm --set image.tag=try --set forgejo.ssh.enabled=true -f helm/example-forgejo.yaml > /dev/null
 
 flow: ## Draw docs/spec/data-flow.html again, from the code and docs/spec/flows.json (go test fails while it is stale)
 	go run ./tools/flowgen
