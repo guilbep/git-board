@@ -7,6 +7,21 @@ tags: [guide, install]
 
 # Start
 
+## In short
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/guilbep/git-board/main/install.sh | sh
+cd your-repository
+git board init             # the board's settings, from your forge's labels when it has one
+git board me --new         # who you are, from git's user.name and user.email
+git board new "Login fails on Safari"
+git board                  # the board, in your browser
+```
+
+To see all your repositories on one page: `git board home ~/code`. To send the
+issues to the others: `git board sync` ([In a team](team.md)). The rest of this
+page says the same, step by step.
+
 ## Install
 
 git-board is one binary: the command line, a terminal UI, a web server and its
@@ -31,39 +46,6 @@ curl -fsSL https://raw.githubusercontent.com/guilbep/git-board/main/install.sh |
 
 On Windows, download the `.zip` from the [releases
 page](https://github.com/guilbep/git-board/releases).
-
-From a clone:
-
-```sh
-git clone https://github.com/guilbep/git-board.git
-cd git-board
-make install-latest          # the latest release's binary, checksum checked (needs gh)
-# or
-make install                 # build it here: needs Go and Node 22.12+
-git-board --version
-```
-
-### What it needs
-
-`git` on the `PATH` is all for issues, the web page, the views, and Markdown
-export and import. A sync needs a login for each forge ([Forges ›
-Tokens](forges.md#tokens)). Some features need more:
-
-| Feature | Needs |
-| --- | --- |
-| GitHub Projects (`git board project`) | the GitHub token with the `read:project` scope, `project` to write |
-| A board kept in PostgreSQL | a PostgreSQL database, tested with 16 ([Where the board is kept](datastores.md#postgresql)) |
-| Attachments in comments | an S3 bucket ([Configuration › Attachments](configuration.md#attachments)) |
-| The development cycle | [Configuration › Experimental features](configuration.md#experimental-features) |
-| Coding agents, each in its worktree | `git-board-agents` and [wtx](https://github.com/EPFL-ENAC/wtx) ([Configuration › Worktrees](configuration.md#worktrees)) |
-
-### Shell completion
-
-```sh
-git-board completion zsh > "${fpath[1]}/_git-board"   # zsh
-git-board completion bash > /etc/bash_completion.d/git-board
-git-board completion fish > ~/.config/fish/completions/git-board.fish
-```
 
 ## A board in your repository
 
@@ -134,6 +116,41 @@ address bar of Chrome or Edge, **File › Add to Dock** in Safari on a Mac.
 Without the server, the page still shows the last board that it read, from the
 second time that you open it. You can read it, and not change it. A list that
 only the server can answer (free text, a date) says so.
+
+## More on the installation
+
+From a clone:
+
+```sh
+git clone https://github.com/guilbep/git-board.git
+cd git-board
+make install-latest          # the latest release's binary, checksum checked (needs gh)
+# or
+make install                 # build it here: needs Go and Node 22.12+
+git-board --version
+```
+
+### What it needs
+
+`git` on the `PATH` is all for issues, the web page, the views, and Markdown
+export and import. A sync needs a login for each forge ([Forges ›
+Tokens](forges.md#tokens)). Some features need more:
+
+| Feature | Needs |
+| --- | --- |
+| GitHub Projects (`git board project`) | the GitHub token with the `read:project` scope, `project` to write |
+| A board kept in PostgreSQL | a PostgreSQL database, tested with 16 ([Where the board is kept](datastores.md#postgresql)) |
+| Attachments in comments | an S3 bucket ([Configuration › Attachments](configuration.md#attachments)) |
+| The development cycle | [Configuration › Experimental features](configuration.md#experimental-features) |
+| Coding agents, each in its worktree | `git-board-agents` and [wtx](https://github.com/EPFL-ENAC/wtx) ([Configuration › Worktrees](configuration.md#worktrees)) |
+
+### Shell completion
+
+```sh
+git-board completion zsh > "${fpath[1]}/_git-board"   # zsh
+git-board completion bash > /etc/bash_completion.d/git-board
+git-board completion fish > ~/.config/fish/completions/git-board.fish
+```
 
 ## Next
 

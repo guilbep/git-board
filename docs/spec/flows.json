@@ -150,8 +150,8 @@
           "label": "the release mapper", "text": "The second mapper, publish only: the board's releases to the forge." },
         { "when": "releases", "hops": "domain/releases/releasesync -> forge -> $forge -> forges", "calls": ["forge.Releaser"],
           "label": "publish the releases", "text": "Through forge.Releaser, to GitHub and GitLab alike." },
-        { "when": "project", "hops": "sync -> tools/ghproject -> forge/github -> forges", "calls": ["tools/ghproject.Mapper.Run", "forge/github.ProjectV2"],
-          "label": "the GitHub Project mapper", "text": "The third mapper: a Project's fields, decided field by field against the base both last agreed on, through GitHub's GraphQL API." }
+        { "when": "project", "hops": "app -> tools/ghproject -> forge/github -> forges", "calls": ["tools/ghproject.RunAsking", "forge/github.ProjectV2"],
+          "label": "the GitHub Project", "text": "A Project's fields, decided field by field against the base both last agreed on, through GitHub's GraphQL API." }
       ]
     }
   ]

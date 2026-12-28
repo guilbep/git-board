@@ -3,7 +3,7 @@
 // between, and the page offers to reload or to overwrite (the same write
 // without a version: the last writer wins, field by field).
 import { call, enc, get, send } from './http.ts';
-import type { FollowState, Issue, LogEntry, Page, Thread, Undone } from './types.ts';
+import type { FollowState, Issue, Page, Thread, Undone } from './types.ts';
 
 const path = (id: string) => `/api/issues/${enc(id)}`;
 
@@ -98,10 +98,6 @@ export function patchIssue(id: string, version: string, change: IssueChange): Pr
 
 export async function deleteIssue(id: string, version: string): Promise<void> {
   await call('DELETE', path(id), { ifMatch: version });
-}
-
-export async function issueLog(id: string, q: { field?: string; since?: string } = {}): Promise<LogEntry[]> {
-  return (await get<{ items: LogEntry[] }>(`${path(id)}/log`, { query: q })).items;
 }
 
 export function addComment(id: string, version: string, body: string): Promise<Thread> {

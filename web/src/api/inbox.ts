@@ -10,6 +10,3 @@ export function markSeen(issues: string[]): Promise<object> {
   return send('POST', '/api/inbox/seen', { body: { issues } });
 }
 
-export function setInboxSettings(views: string[], fields: boolean): Promise<object> {
-  return send('PUT', '/api/inbox/settings', { body: { views, fields } });
-}
