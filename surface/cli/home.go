@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -21,7 +22,7 @@ import (
 // newHome is home: many repositories at once (ADR 0026).
 func newHome() *cobra.Command {
 	var addr string
-	var noOpen bool
+	var noOpen, notify bool
 	var logs logFlags
 	cmd := &cobra.Command{
 		Use:   "home [folder]",
@@ -98,7 +99,11 @@ ls, is written ./ls.`,
 			}
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
-			return httpapi.ServeHome(ctx, httpapi.HomeOptions{Home: h, Addr: addr, Log: o.Log, Static: httpapi.WebApp(),
+			var say func(context.Context, string) error
+			if notify {
+				say = func(ctx context.Context, text string) error { return home.Say(ctx, "git-board", text) }
+			}
+			return httpapi.ServeHome(ctx, httpapi.HomeOptions{Home: h, Say: say, Addr: addr, Log: o.Log, Static: httpapi.WebApp(),
 				Command: []string{self, "--no-open", "--log-level", "error"},
 				Ready: func(url string) {
 					fmt.Fprintf(out, "git-board: home is at %s (Ctrl-C stops it, and the boards it opened)\n", said(url))
@@ -108,9 +113,10 @@ ls, is written ./ls.`,
 	}
 	cmd.Flags().StringVar(&addr, "addr", "", "listen address, of this computer only (default: localhost, port 8080 or the next free one)")
 	cmd.Flags().BoolVar(&noOpen, "no-open", false, "print an address to open once, without opening a browser")
+	cmd.Flags().BoolVar(&notify, "notify", false, "show a notification when something is new for you, also with the page closed; then the forges of the organizations that you added are asked every 15 minutes")
 	cmd.Flags().StringVar(&logs.me, "me", "", homeMe)
 	logs.add(cmd)
-	cmd.AddCommand(newHomeLs(), newHomeRepos(), newHomeOpen(), newHomePrograms(), newHomeTheme(), newHomeNews(), newHomeRead(), newHomeSearch(), newHomeShow(),
+	cmd.AddCommand(newHomeApp(), newHomeInstall(), newHomeStop(), newHomeLs(), newHomeRepos(), newHomeOpen(), newHomePrograms(), newHomeTheme(), newHomeNews(), newHomeRead(), newHomeSearch(), newHomeShow(),
 		newHomeAdd(), newHomeRm(), newHomeRefresh(), newHomeGet(),
 		newHomeClone(), newHomeDeclone(), newHomeSend(), newHomeKind(), newHomeFork(), newHomeWorktree(), newHomeTidy(), newHomeRun())
 	return cmd

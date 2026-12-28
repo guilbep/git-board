@@ -1069,6 +1069,7 @@ request that a proxy forwards.
 | `POST /api/home/organizations` | `{name, kind}`: `host/organization`, or its page's address, and `github`, `gitlab` or `forgejo` when the host's name does not say. Then `{name, go: true}`, with the `place` of the job: yes to what it said | `{}`: a job, `look`, then `add`. `go` without a look before is 400 |
 | `DELETE /api/home/organizations` | `place`, `go=1`: do it | `{place, folders, kept: [{path, why}], says}`: what it deletes and what stays, or did |
 | `POST /api/home/refresh` | `{place}`: an organization, `""` for all | `{}`: a job |
+| `POST /api/home/stop` | | `{}`: home stops, and the boards that it opened |
 | `DELETE /api/home/refresh` | | `{}`: the job is stopped, or forgotten when it has ended |
 | `POST /api/home/get` | `{address}`: a repository's in the list | `{}`: a job |
 | | `{address, go}`: an organization's | without `go`: `says`, `repositories`, `size` in bytes, `unsaid`, `archived`; with it, a job that gets them all |

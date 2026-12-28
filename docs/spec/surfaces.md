@@ -47,6 +47,8 @@ In a cell, **missing** is work to do. **None** is a choice, with its reason.
 | Fetch what is new in the organizations, with the issues of repositories without a board, and stop it | `POST /api/home/refresh`, `DELETE /api/home/refresh` | `home refresh` | |
 | Get the code of a repository of an organization, or of all of them | `POST /api/home/get` | `home get` | |
 | Get the code of any repository | `POST /api/home/clones` | `home clone` | |
+| Open home in a window of its own, and stop it | `POST /api/home/stop` | `home app`, `home stop` | |
+| Put git-board among the computer's applications, and start it with the computer | none: it makes the icon that opens the page | `home install` | |
 | Serve the boards of organizations to people who log in at the forge | `GET /api/library` (a server of its own) | `library`, `library prepare` (sets up a Forgejo for it) | |
 | Search the boards of that server | `GET /api/library/search` | missing: `home search` does it in your own clones | |
 | Remove a clone's code, when all of it is on its origin | `DELETE /api/home/clones` | `home declone` | |

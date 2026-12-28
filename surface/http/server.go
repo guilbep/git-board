@@ -231,9 +231,10 @@ func board(ctx context.Context) *app.Board { return ctx.Value(boardKey{}).(*app.
 // config changes: a request holds the one it started with, which closes
 // once the last request holding it ends.
 type boards struct {
-	dir     string
-	open    func(ctx context.Context, dir string) (*app.Board, error)
-	observe func(ctx context.Context, cs []kernelChange)
+	reopening sync.Mutex // held through a reopen; mu is for a moment
+	dir       string
+	open      func(ctx context.Context, dir string) (*app.Board, error)
+	observe   func(ctx context.Context, cs []kernelChange)
 
 	mu  sync.Mutex
 	cur *held
@@ -281,7 +282,10 @@ func (bs *boards) release(h *held) {
 }
 
 // reopen opens the board again, for the requests that start from now.
+// One at a time: of two, the last to end has read the file last.
 func (bs *boards) reopen(ctx context.Context) error {
+	bs.reopening.Lock()
+	defer bs.reopening.Unlock()
 	b, err := bs.opened(ctx)
 	if err != nil {
 		return err

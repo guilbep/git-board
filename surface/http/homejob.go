@@ -162,8 +162,12 @@ func (s *homeServer) refresh(ctx context.Context, r homeRefreshReq) (struct{}, e
 	if places := s.o.Home.Places(); r.Place != "" && !slices.Contains(places, r.Place) || len(places) == 0 {
 		return struct{}{}, on("place", &app.Error{Class: app.NotFound, Err: errors.New("no such organization in this folder")})
 	}
-	return struct{}{}, s.work("refresh", r.Place, func(ctx context.Context, tell func(string, int, int)) (*home.Adding, error) {
-		_, err := s.o.Home.Refresh(ctx, r.Place, func(place string, done, total int) { tell("repositories of "+place+" read", done, total) })
+	return struct{}{}, s.refreshed(r.Place)
+}
+
+func (s *homeServer) refreshed(at string) error {
+	return s.work("refresh", at, func(ctx context.Context, tell func(string, int, int)) (*home.Adding, error) {
+		_, err := s.o.Home.Refresh(ctx, at, func(place string, done, total int) { tell("repositories of "+place+" read", done, total) })
 		return nil, err // what a forge did not answer is in its organization's row
 	})
 }
