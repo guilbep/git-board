@@ -2,6 +2,7 @@ package git
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -301,5 +302,86 @@ func TestRefusesAnotherFormat(t *testing.T) {
 		if _, err := OpenGitDir(filepath.Join(dir, ".git")); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("OpenGitDir(%s repository) = %v; want it refused", want, err)
 		}
+	}
+}
+
+// The writes after the first ones go through one open git: a refusal is told
+// as before and does not stop the next, nor does a git that was killed.
+func TestManyRefs(t *testing.T) {
+	t.Parallel()
+	s := newRepo(t)
+	add := func(n int, clock uint64, prev string) (string, error) {
+		return s.Add(ctx, "issue", storetest.ID(n), packAt(t, clock, fmt.Sprint("op", n, clock)), prev)
+	}
+	heads := map[string]string{}
+	for n := 1; n <= 20; n++ {
+		v, err := add(n, 1, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		heads[storetest.ID(n)] = v
+		if n == 10 {
+			if s.refWriter.cmd == nil {
+				t.Fatal("no git is open after 10 writes")
+			}
+			if err := s.refWriter.cmd.Process.Kill(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if n%5 == 0 {
+			if _, err := add(n, 1, ""); !errors.Is(err, store.ErrMoved) {
+				t.Fatalf("a second create of %d: %v", n, err)
+			}
+			v2, err := add(n, 2, v)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := add(n, 2, v); !errors.Is(err, store.ErrMoved) {
+				t.Fatalf("a write on an old head: %v", err)
+			}
+			heads[storetest.ID(n)] = v2
+		}
+	}
+	got, err := s.Heads(ctx, "issue")
+	if err != nil || len(got) != 20 {
+		t.Fatalf("%d heads, %v", len(got), err)
+	}
+	for _, h := range got {
+		if heads[h.ID] != h.Version {
+			t.Errorf("%s is at %s, want %s", h.ID, h.Version, heads[h.ID])
+		}
+	}
+	if err := s.Close(); err != nil {
+		t.Error(err)
+	}
+	if s.refWriter.cmd != nil {
+		t.Error("a git is open after Close")
+	}
+}
+
+// The open git ends when packed-refs changed since its last write: it could
+// answer from the one it remembers.
+func TestManyRefsAndPackRefs(t *testing.T) {
+	t.Parallel()
+	s := newRepo(t)
+	prev := ""
+	for clock := uint64(1); clock <= 5; clock++ {
+		v, err := s.Add(ctx, "issue", storetest.ID(1), packAt(t, clock, "op"), prev)
+		if err != nil {
+			t.Fatal(err)
+		}
+		prev = v
+	}
+	if s.refWriter.cmd == nil {
+		t.Fatal("no git is open after 5 writes")
+	}
+	if _, err := s.git(ctx, nil, "pack-refs", "--all"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Add(ctx, "issue", storetest.ID(1), packAt(t, 6, "op"), prev); err != nil {
+		t.Fatal(err)
+	}
+	if s.refWriter.cmd != nil {
+		t.Error("the git from before pack-refs is still open")
 	}
 }

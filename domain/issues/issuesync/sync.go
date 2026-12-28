@@ -8,6 +8,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	gosync "sync"
 	"time"
 
 	"github.com/guilbep/git-board/domain/issues"
@@ -208,9 +209,10 @@ type run struct {
 	pull, push bool
 	j          *bsync.Journal // what a cut run read, and what this one does
 	report     Report
-	mirrors    map[string][]string // a place, in lower case -> the others of its group
-	later      []listed            // the fork's mirrors, pulled once every original is
-	forkIDs    map[string]string   // the fork's marker id -> the issue it went to
+	mirrors    map[string][]string        // a place, in lower case -> the others of its group
+	pulled     map[kernel.Origin][]string // the issues by the forge issue they were pulled from (match)
+	later      []listed                   // the fork's mirrors, pulled once every original is
+	forkIDs    map[string]string          // the fork's marker id -> the issue it went to
 }
 
 // listed is a forge issue a project listed.
@@ -428,17 +430,36 @@ func start(ctx context.Context, s *kernel.Board, opt Options, forges []forge.For
 // loadIssues reads every issue.
 // ponytail: every run loads every issue; the index when repositories get big.
 func (r *run) loadIssues() error {
-	ids, err := ListIssues(r.s)
+	heads, err := r.s.Store().Heads(r.ctx, issues.Kind.Name())
 	if err != nil {
 		return err
 	}
-	r.issues = map[string]*Issue{}
-	for _, id := range ids {
-		is, err := LoadIssue(r.s, id)
-		if err != nil {
-			return fmt.Errorf("syncer: issue %s: %w", id, err)
+	list := make([]kernel.Head, len(heads))
+	for i, h := range heads {
+		list[i] = kernel.Head{ID: kernel.ID(h.ID), Version: kernel.Version(h.Version)}
+	}
+	r.issues = make(map[string]*Issue, len(list))
+	broken := map[string]error{}
+	var mu gosync.Mutex
+	err = issues.Kind.LogsOf(r.ctx, r.s, list, func(id kernel.ID, v kernel.Version, log []kernel.Entry, err error) {
+		var is *Issue
+		if err == nil {
+			is, err = issueFold(string(id), log)
 		}
-		r.issues[id] = is
+		mu.Lock()
+		defer mu.Unlock()
+		if err != nil {
+			broken[string(id)] = err
+			return
+		}
+		is.Version = string(v)
+		r.issues[string(id)] = is
+	})
+	if err != nil {
+		return err
+	}
+	for _, id := range slices.Sorted(maps.Keys(broken)) {
+		return fmt.Errorf("syncer: issue %s: %w", id, broken[id])
 	}
 	return nil
 }
@@ -1010,9 +1031,16 @@ func (r *run) match(p *project, fi forge.Issue, final bool) (string, error) {
 		return id, err
 	}
 	from := kernel.Origin{Forge: p.key, Event: "issue:" + fi.ID}
-	for _, id := range slices.Sorted(maps.Keys(r.issues)) { // ponytail: a scan per unlinked forge issue
-		is := r.issues[id]
-		if is.Origin != nil && *is.Origin == from && !p.st.anyLink[id] {
+	if r.pulled == nil { // those that this run pulls are linked as they come
+		r.pulled = map[kernel.Origin][]string{}
+		for _, id := range slices.Sorted(maps.Keys(r.issues)) {
+			if o := r.issues[id].Origin; o != nil {
+				r.pulled[*o] = append(r.pulled[*o], id)
+			}
+		}
+	}
+	for _, id := range r.pulled[from] {
+		if is := r.issues[id]; !p.st.anyLink[id] {
 			r.did(p.key, "linked", id, 0)
 			return id, p.st.write(r.ctx, r.s, p.key, []kernel.Op{linkOp(is.Author, r.now, id, fi.ID, fi.Number, fi.URL)})
 		}

@@ -332,22 +332,26 @@ type state struct {
 	held   []kernel.Op // those that wait: the state has them already
 	heldOf int         // how many writes they are of
 	after  []func()    // what waits for them
+	due    time.Time   // when the next may be written: a tenth of the run's time, at most
 }
 
-// batch is how many writes are held at most.
+// batch is how many writes are held at least. A write of them reads the whole
+// entity again, 0.2 s with 10,000 issues: they wait until that is a tenth of
+// the time since the one before.
 const batch = 100
 
 // flush writes the records that wait.
 func (st *state) flush(ctx context.Context, b *kernel.Board, key string) error {
 	ops, after := st.held, st.after
 	st.held, st.after, st.heldOf = nil, nil, 0
-	hold := st.hold
+	hold, began := st.hold, time.Now()
 	st.hold = false
 	err := st.write(ctx, b, key, ops)
 	st.hold = hold
 	if err != nil {
 		return err
 	}
+	st.due = time.Now().Add(10 * time.Since(began))
 	for _, f := range after {
 		f()
 	}
@@ -428,7 +432,7 @@ func (st *state) write(ctx context.Context, b *kernel.Board, key string, ops []k
 		}
 		st.held = append(st.held, ops...)
 		st.writes++
-		if st.heldOf++; st.heldOf < batch {
+		if st.heldOf++; st.heldOf < batch || time.Now().Before(st.due) {
 			return nil
 		}
 		return st.flush(ctx, b, key)
