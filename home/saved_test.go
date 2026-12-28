@@ -2,6 +2,7 @@ package home
 
 import (
 	"context"
+	"encoding/gob"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -75,6 +76,55 @@ func TestSavedRows(t *testing.T) {
 	if r := look(h); *n != 1 || !reflect.DeepEqual(r, first) {
 		t.Errorf("after a change %d boards were opened", *n)
 	}
+	h, n = start()
+	if r := look(h); *n != 0 || !reflect.DeepEqual(r, first) {
+		t.Errorf("the rows read again were not kept: %d boards were opened", *n)
+	}
+
+	// yesterday's rows, and another git-board's: read again before they
+	// show, or with ShowOld after
+	for _, age := range []func(*saved){
+		func(s *saved) { s.Mark = "2001-01-01" + s.Mark[len("2001-01-01"):] },
+		func(s *saved) { s.Exe = "another" },
+	} {
+		for _, behind := range []bool{true, false} {
+			files, err := filepath.Glob(filepath.Join(cache, "*", "home-rows"))
+			if err != nil || len(files) != 2 {
+				t.Fatalf("%v, %v", files, err)
+			}
+			for _, p := range files {
+				var s saved
+				if f, err := os.Open(p); err != nil || gob.NewDecoder(f).Decode(&s) != nil {
+					t.Fatal(err)
+				}
+				age(&s)
+				f, err := os.Create(p)
+				if err != nil || gob.NewEncoder(f).Encode(s) != nil || f.Close() != nil {
+					t.Fatal(err)
+				}
+			}
+			h, n = start()
+			h.ShowOld = behind
+			want := 2
+			if behind {
+				want = 0
+			}
+			if r := look(h); *n != want || !reflect.DeepEqual(r, first) {
+				t.Errorf("behind %v: a look opened %d boards, the same rows: %v", behind, *n, reflect.DeepEqual(r, first))
+			}
+			if behind {
+				h.Rouse(t.Context())
+				if r := look(h); *n != 2 || !reflect.DeepEqual(r, first) {
+					t.Errorf("after Rouse: %d opened", *n)
+				}
+			}
+			h, n = start()
+			if look(h); *n != 0 {
+				t.Errorf("behind %v: the rows read again were not kept: %d opened", behind, *n)
+			}
+		}
+	}
+
 	// another person's rows are not mine
 	h, n = start()
 	h.o.Me = "dev0"

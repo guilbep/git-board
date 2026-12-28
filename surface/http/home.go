@@ -149,6 +149,7 @@ func ServeHome(ctx context.Context, o HomeOptions) error {
 const homePage = "/home/"
 
 func newHomeServer(ctx context.Context, o HomeOptions) *homeServer {
+	o.Home.ShowOld = true // rows reads them again behind the answer (Rouse)
 	return &homeServer{o: o, door: newDoor(), ctx: ctx, opening: map[string]*opened{}}
 }
 
