@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -93,6 +94,7 @@ while :; do sleep 0.02; done`
 	defer srv.Close()
 	var session map[string]string // the person's browser
 	set := ""                     // the last cookie given
+	var setting sync.Mutex        // two ask at once, below
 	do := func(method, path, body string, header map[string]string) (int, string) {
 		t.Helper()
 		req, err := http.NewRequest(method, srv.URL+path, strings.NewReader(body))
@@ -119,9 +121,13 @@ while :; do sleep 0.02; done`
 		}
 		defer res.Body.Close()
 		data, _ := io.ReadAll(res.Body)
-		if set = res.Header.Get("Set-Cookie"); set != "" && !strings.HasSuffix(set, "; Path=/api/home; HttpOnly; SameSite=Strict") {
-			t.Errorf("cookie: %s", set)
+		given := res.Header.Get("Set-Cookie")
+		if given != "" && !strings.HasSuffix(given, "; Path=/api/home; HttpOnly; SameSite=Strict") {
+			t.Errorf("cookie: %s", given)
 		}
+		setting.Lock()
+		set = given
+		setting.Unlock()
 		if !unframed(res.Header) {
 			t.Errorf("%s %s: a site may frame it: %v", method, path, res.Header)
 		}
@@ -326,12 +332,13 @@ while :; do sleep 0.02; done`
 	}
 	// a live process that says nothing can be a board: its folder is not
 	// deleted. One that serves another repository, or is dead, is none
-	says := ""
+	var says atomic.Value // text, for the server below
+	says.Store("")
 	silent := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		if says == "" {
+		if says.Load() == "" {
 			panic(http.ErrAbortHandler)
 		}
-		fmt.Fprintf(w, `{"git_dir":%q}`, says)
+		fmt.Fprintf(w, `{"git_dir":%q}`, says.Load())
 	}))
 	defer silent.Close()
 	served := t.TempDir()
@@ -340,7 +347,7 @@ while :; do sleep 0.02; done`
 		says string
 		want bool
 	}{{os.Getpid(), "", true}, {os.Getpid(), served, true}, {os.Getpid(), root, false}, {1 << 30, "", false}} {
-		says = x.says
+		says.Store(x.says)
 		if err := writeInstance(served, Instance{URL: silent.URL, PID: x.pid}); err != nil {
 			t.Fatal(err)
 		}

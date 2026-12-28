@@ -75,6 +75,11 @@ chart in `helm/`):
   settings can name no other forge there, its pictures are its own, and the
   routes that ask another server are refused ([the hosted
   Library](../spec/forge.md#the-hosted-library)).
+- For a team with no forge, the chart can start a Forgejo beside the board
+  ([Forgejo](../spec/forge.md#forgejo)). git-board sets it up with the
+  administrator's account, before the server starts. The server itself has an account
+  that is no administrator, in a team of each organization. Its token is new at each
+  start, and in memory alone.
 
 ### 3. No code runs from beyond loopback
 
@@ -191,6 +196,8 @@ list](../spec/forge.md#to-test-before-we-rely-on-it)).
 
 - **Tokens in a file of git-board's:** one more place to leak from.
 - **Accounts in git-board:** a second list of who can read what.
+- **A git server of our own:** Forgejo is one, with accounts and rights, and a
+  non-profit runs it.
 - **The server signs for people without a key:** who breaks into it could
   approve everything.
 - **A GitHub App for the local login:** its token expires, and needs a refresh
