@@ -32,6 +32,17 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
+          cache: false # the step below: setup-go's own is kept once for a go.sum, and gets old
+
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-${{ runner.os }}-${{ hashFiles('go.mod') }}-${{ github.sha }}
+          restore-keys: |
+            go-${{ runner.os }}-${{ hashFiles('go.mod') }}-
+            go-${{ runner.os }}-
 
       # the proofs: the base branch (its rules and signers file) and every
       # writer's notes. A fetch that finds no notes still passes.
@@ -68,6 +79,10 @@ jobs:
           git config --global user.name ci
           git config --global user.email ci@example.com
 
+      # main runs every test again: none is taken from the cache
+      - if: github.event_name == 'push'
+        run: go clean -testcache
+
       # The Makefile's budgets are a 14-core laptop's: wider ones here. They
       # only warn.
       - if: steps.proof.outputs.proven != 'true'
@@ -76,6 +91,19 @@ jobs:
           GO_SHORT_BUDGET: 120
         # a pull request: the short run. A push to main: every check.
         run: make ${{ github.event_name == 'push' && 'ci-full' || 'ci' }}
+
+      # What main compiled, for the next runs: a pull request compiles what it
+      # changes, and Go repeats only the tests that this can touch. What a day
+      # did not use goes, so it stays small.
+      - if: github.event_name == 'push'
+        run: find ~/.cache/go-build -type f -mmin +1440 -delete
+      - if: github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-${{ runner.os }}-${{ hashFiles('go.mod') }}-${{ github.sha }}
 
   # The browser tests (web/e2e): web/e2e/serve.mjs builds the web app and
   # the binary itself, and serves throwaway boards, so this job needs Go and Node, and the headless
@@ -88,6 +116,17 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
+          cache: false # the step below: setup-go's own is kept once for a go.sum, and gets old
+
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-${{ runner.os }}-${{ hashFiles('go.mod') }}-${{ github.sha }}
+          restore-keys: |
+            go-${{ runner.os }}-${{ hashFiles('go.mod') }}-
+            go-${{ runner.os }}-
 
       # the proofs: the base branch (its rules and signers file) and every
       # writer's notes. A fetch that finds no notes still passes.

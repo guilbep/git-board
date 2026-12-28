@@ -1,4 +1,4 @@
-.PHONY: help build test test-short test-budget ci-full web-e2e-full race flow test-pg perf perf-web obs-up obs-down web-e2e lint fmt fmt-check vet licences ci compat dogfood golden agents install install-latest web-dev web-check web-build dist image helm-check docs docs-serve clean
+.PHONY: help build test test-short test-budget ci-full ci-go ci-go-full web-e2e-full race flow test-pg perf perf-web obs-up obs-down web-e2e lint fmt fmt-check vet licences ci compat dogfood golden agents install install-latest web-dev web-check web-build dist image helm-check docs docs-serve clean
 
 # The Go of go.mod, as on CI: a newer one formats and words a few things
 # differently, so a check could pass here and fail there. An exported
@@ -65,9 +65,22 @@ licences: ## Check every licence, Go modules and the web app's packages
 # Go build, vet, the short tests and gofmt. make ci-full adds the slow
 # tests and the contract with v1: CI runs it on each push to main
 # (.github/workflows/ci.yml), and a release waits for it.
-ci: fmt-check web-check web-build build vet test-short proved ## The short run, about 20 s: before a commit and on a pull request
+#
+# The page's checks need nothing of Go's, and run beside them. Go's come after
+# web-build, as the binary embeds its files.
+ci: fmt-check ## The short run, about 30 s: before a commit and on a pull request
+	@$(MAKE) --no-print-directory -j2 web-check ci-go
+	@$(MAKE) --no-print-directory proved
 
-ci-full: fmt-check web-check web-build build vet test-budget compat proved ## Every check, the slow tests too: CI on main, and before a release
+ci-full: fmt-check ## Every check, the slow tests too: CI on main, and before a release
+	@$(MAKE) --no-print-directory -j2 web-check ci-go-full
+	@$(MAKE) --no-print-directory proved
+
+ci-go: web-build
+	@$(MAKE) --no-print-directory build vet test-short
+
+ci-go-full: web-build
+	@$(MAKE) --no-print-directory build vet test-budget compat
 
 # git-board-agents (contrib/board-agents): v1's agents and wtx, out of the
 # binary (ADR 0006). A module of its own, so ./... above never reaches it,

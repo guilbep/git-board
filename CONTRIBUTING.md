@@ -53,12 +53,13 @@ make golden  # record those outputs again from git-board: a change of the contra
 make dogfood DIR=<repo> # a real board read by v1 (V1_REF) and by git-board, every issue compared
 make perf    # the timed budgets on 5,000 and 20,000 issues (testdata/perf/budgets.txt)
 make agents  # build and test contrib/board-agents, its own module
-make ci      # the short run, about 20 s: the web app's checks and build, then build, vet, the short Go tests, gofmt. CI runs it on a pull request
+make ci      # the short run, about 30 s: the web app's checks, and beside them its build, then build, vet, the short Go tests, gofmt. CI runs it on a pull request
 make ci-full # every check, about 2 min: the slow Go tests and compat too. CI runs it on each push to main
 make race    # the Go tests with the race detector: CI runs it at night, not in make ci
 make install # the web app built, then go install the git-board binary
 make install-latest # the latest release's binary instead, web app inside
 make dist    # a release's archives, in dist/
+make image   # the container image: 40 s the first time, then 1 to 7 s, as it keeps its caches. A file that it needs may be left out in .dockerignore
 make docs    # the docs site (guide, spec, decisions), in site/: a broken link fails it
 make docs-serve # the docs site on localhost, rebuilt on save
 ```
@@ -66,7 +67,8 @@ make docs-serve # the docs site on localhost, rebuilt on save
 Run `make ci` and `make web-e2e` once a change is done, before it's pushed:
 a pull request runs the same two on GitHub. They leave out the slow tests.
 A push to main runs `make ci-full` and `make web-e2e-full`, and a release
-waits for a green run of both. If main is red, fix it before any other work.
+waits for a green run of both. Main also keeps what it compiled: a pull request
+on GitHub starts from it, and Go repeats the tests that the change can touch. If main is red, fix it before any other work.
 `make ci` installs the web app's dependencies
 (`npm ci`) only when `web/package-lock.json` is newer than `web/node_modules`.
 While working, the package's own tests are enough
