@@ -10,10 +10,7 @@ import (
 	"time"
 
 	"github.com/guilbep/git-board/domain/issues"
-	"github.com/guilbep/git-board/forge"
 	"github.com/guilbep/git-board/forge/github"
-	"github.com/guilbep/git-board/kernel"
-	bsync "github.com/guilbep/git-board/sync"
 )
 
 // DefaultLimit is how many Project items a sync reads by default.
@@ -319,17 +316,6 @@ const (
 	Both   Side = "both"
 )
 
-// SideOf is the side a sync way writes.
-func SideOf(w bsync.Way) Side {
-	switch w {
-	case bsync.Pull:
-		return Labels
-	case bsync.Push:
-		return OnGH
-	}
-	return Both
-}
-
 // Report is one run: what it planned, and, applied, what it skipped.
 type Report struct {
 	Project   string    `json:"project"` // owner/number
@@ -462,34 +448,4 @@ func RunAsking(ctx context.Context, p Project, b Board, c *Config, limit int, si
 	r.Applied = true
 	r.Skipped, r.Waiting, err = apply(ctx, b, p, plan, c, s.Meta, may)
 	return r, err
-}
-
-// Mapper is the bridge on the sync engine (bsync.Mapper): the Project's
-// fields, a third kind after the issues and the releases. It carries no
-// forge's items: a run is given the GitHub forges, and reads the Project
-// [github-project] names.
-type Mapper struct {
-	Project Project
-	Board   Board
-	Config  *Config
-	Limit   int
-	Check   bool   // plan, write nothing
-	Report  Report // the last run's
-}
-
-var _ bsync.Mapper = (*Mapper)(nil)
-
-func (m *Mapper) Kind() string { return "project" }
-
-// Carries says the forge is a GitHub one: the Project is GitHub's.
-func (m *Mapper) Carries(f forge.Forge) bool {
-	return f != nil && strings.HasPrefix(f.Key(), "github.com/")
-}
-
-// Run runs the bridge one way: a pull takes the Project's changes into
-// the labels, a push writes git-board's, a sync both.
-func (m *Mapper) Run(ctx context.Context, _ *kernel.Board, way bsync.Way, _ []forge.Forge) error {
-	r, err := Run(ctx, m.Project, m.Board, m.Config, m.Limit, SideOf(way), !m.Check)
-	m.Report = r
-	return err
 }

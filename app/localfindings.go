@@ -77,9 +77,6 @@ func newEntryID() string {
 	return hex.EncodeToString(b[:]) + ":0"
 }
 
-// isFinding says the entry is a finding, not an answer or a look.
-func (e findingEntry) isFinding() bool { return e.Meta["security:severity"] != "" }
-
 // valid says the cycle reads the entry: one it would leave aside is a
 // broken place, not a finding less.
 func (e findingEntry) valid() bool {

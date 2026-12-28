@@ -80,18 +80,10 @@ func newRoot() *cobra.Command {
 	root := &cobra.Command{
 		Use:   "git-board",
 		Short: "Fields, sprints and views over issues kept in git",
-		Long: `Fields, sprints and views over issues kept in git: a config-as-code
-replacement for GitHub Projects. Field values (status, priority, sprint,
-assignees, ...) live as namespaced labels, set in .git-board.toml.
+		Long: `The issues of a repository, kept in its git.
 
-A sync moves the issues three places, each with its own commands: the
-git remote ("git board fetch", "pull", "push"), the forges ("git board
-forge pull|push|sync") and the GitHub Project ("git board project
-pull|push|sync"). "git board sync" runs all three.
-
-With no command, "git board" opens this repository's web app: in the
-browser where its server already runs, else it starts one here on
-localhost until Ctrl-C. "git board serve" runs the server alone.`,
+"git board" alone opens the board in your browser. A repository's first
+one: "git board init", then "git board me --new" to say who you are.`,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		Version:       version(),
@@ -119,6 +111,7 @@ localhost until Ctrl-C. "git board serve" runs the server alone.`,
 	root.AddCommand(newReset(), newExport(), newImport(), newInit(), newLint())
 	root.SetVersionTemplate("git-board version {{.Version}}\n") // v1's, as the binary it replaces
 	root.AddCommand(newGet(), newDiff(), newHome(), newLibrary(), newKeys())
+	addGroups(root)
 	addCompletions(root)
 	var walk func(*cobra.Command)
 	walk = func(c *cobra.Command) {
