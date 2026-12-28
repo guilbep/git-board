@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/guilbep/git-board/app"
+	"github.com/guilbep/git-board/domain/people"
 	"github.com/guilbep/git-board/domain/releases"
 	"github.com/guilbep/git-board/tools/ship"
 	"github.com/guilbep/git-board/tools/ship/shiptest"
@@ -221,6 +222,25 @@ func TestCutNoDeploy(t *testing.T) {
 	}
 	if _, err := execute(t, []string{"release", "cut", "--version", "1.0.1-rc.2"}); err == nil || !strings.Contains(err.Error(), "final version") {
 		t.Errorf("cut --version rc: %v", err)
+	}
+}
+
+// With no one to write the record as, a cut says so before it pushes a tag:
+// v0.20.0 was tagged and published first, and had no record.
+func TestCutAsksWhoWritesFirst(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
+	_, fx := shippedRepo(t)
+	shiptest.Git(t, fx.App, "config", "--unset", "board.me")
+	before := shiptest.Git(t, fx.AppBare, "tag", "-l")
+	for _, args := range [][]string{{"release", "cut", "--no-deploy"}, {"release", "cut", "v1.0.0"}} {
+		if _, err := execute(t, args); err == nil || !strings.Contains(err.Error(), people.ErrNoMe.Error()) {
+			t.Errorf("%v: %v", args, err)
+		}
+	}
+	if got := shiptest.Git(t, fx.AppBare, "tag", "-l"); got != before {
+		t.Errorf("tags are now %q", got)
 	}
 }
 

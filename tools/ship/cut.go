@@ -219,6 +219,11 @@ func (r *Runner) Finish(ctx context.Context, name string) (releases.Tag, error) 
 	if err != nil {
 		return t, err
 	}
+	if r.Writer != nil {
+		if err := r.Writer(); err != nil {
+			return t, err
+		}
+	}
 	rec, _, err := r.B.For(ctx, t.Commit)
 	if err != nil {
 		return t, err
@@ -280,6 +285,11 @@ func (r *Runner) cut(ctx context.Context, c Cut, promote bool) (releases.Tag, er
 			return releases.Tag{}, err
 		}
 		return t, nil
+	}
+	if r.Writer != nil {
+		if err := r.Writer(); err != nil {
+			return releases.Tag{}, err
+		}
 	}
 	if err := r.push(ctx, t, ""); err != nil {
 		return releases.Tag{}, err

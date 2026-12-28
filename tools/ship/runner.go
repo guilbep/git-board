@@ -43,6 +43,10 @@ type Runner struct {
 	// Places are where a release's archives go besides the forge (ADR
 	// 0024): the S3 bucket of [uploads], the [release] deliver command.
 	Places []Place
+	// Writer says why the records can't be written, as no one is chosen to
+	// write as: asked before a tag is pushed, which has no way back. nil asks
+	// nothing.
+	Writer func() error
 	// Sign signs what a published line's signature signs, as this clone's
 	// runner (ADR 0024, section 7). nil signs nothing; its error is why a
 	// line stays unsigned, as the record step tells it.
