@@ -112,6 +112,10 @@ test('a board that changes while the page checks its answer is no error', async 
   await page.route('**/api/events', (r) => r.abort());
   // one change before the server's answer, and one before the page has it
   let moved = false;
+  // the first list is the server's own: a later one is checked
+  await page.goto(`/#/?filter=${encodeURIComponent(`is:open label:${label}`)}`);
+  await expect(page.getByText('E2E moves 3', { exact: true }).first()).toBeVisible();
+  await expect(page.locator('main [aria-busy="false"]').first()).toBeVisible();
   await page.route('**/api/issues/ids*', async (r) => {
     if (moved || !r.request().url().includes(label)) return r.fallback();
     moved = true;

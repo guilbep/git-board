@@ -49,7 +49,7 @@ const MAX_KB = 200;
 // once a page load, after the page painted. The e2e board's origin can't
 // be read, so it fails at once, and still counts
 const budgets: [string, number][] = [
-  ['/#/', 14], // 9 every page asks (board, config, fields, me, people, state, sync, inbox, origin's fetch), the board kept (the snapshot: a 304 once kept, ADR 0023), the list's ids, the filters' 2 label counts, the closed count
+  ['/#/', 14], // 9 every page asks (board, config, fields, me, people, state, sync, inbox, origin's fetch), the board kept (the snapshot: a 304 once kept, ADR 0023), the list's first page (the board kept answers the same, so its ids are not asked again), the filters' 2 label counts, the closed count
   ['/#/issues/{id}', 15], // the issue, its cycle, follow, the uploads' settings; and one more since the issue shows its worktrees and who works in them (GET /api/worktrees, after the page painted)
   ['/#/inbox', 9],
   ['/#/work?who=team', 10],
