@@ -21,9 +21,12 @@ func TestFromRemote(t *testing.T) {
 		{"ssh://git@github.com/guilbep/git-board.git/", gh, ""},
 		{"git@gitlab-ssh.epfl.ch:enac/co2.git", gl, ""},
 		{"https://gitlab.epfl.ch/enac/co2.git", gl, ""},
+		{"git@codeberg.org:o/r.git", Table{Kind: "forgejo", Host: "codeberg.org", Project: "o/r", Sync: true, Discovered: true}, ""},
+		{"https://gitea.lab.ch/o/r", Table{Kind: "forgejo", Host: "gitea.lab.ch", Project: "o/r", Sync: true, Discovered: true}, ""},
+		{"https://gitea.lab.ch/a/b/c", Table{}, "not owner/repo on a Forgejo"},
 		{"/home/me/repo", Table{}, ""},
 		{"http://github.com/o/r", Table{}, "not git@host:path, ssh:// or https://"},
-		{"https://example.com/o/r", Table{}, "not github.com, nor a GitLab host"},
+		{"https://example.com/o/r", Table{}, "not github.com, nor a GitLab or Forgejo host"},
 		{"https://github.com/onlyowner", Table{}, "not owner/repo on github.com"},
 	} {
 		if f, skip := FromRemote(c.url); !reflect.DeepEqual(f, c.want) || skip != c.skip {

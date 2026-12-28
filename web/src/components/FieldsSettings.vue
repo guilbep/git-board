@@ -82,7 +82,7 @@
                     <span class="fl-values">{{ valueless(f) ? '' : f.options.join(' → ') }}</span>
                     <span v-if="(configModel?.forges.length || project?.project) && f.name.trim()" class="fl-places">
                       <span v-for="pl in placeChips(f)" :key="pl.forge" class="fl-place" :class="{ 'fl-place-own': pl.own, 'fl-place-missing': pl.missing }" :title="`On ${pl.title}: ${pl.text}${pl.missing ? ' — the GitHub Project has no such column (its last check)' : ''}`">
-                        <GbIcon :name="pl.kind === 'gitlab' ? 'gitlab' : 'github'" small />{{ pl.text }}
+                        <GbIcon :name="kindIcon(pl.kind)" small />{{ pl.text }}
                       </span>
                     </span>
                   </router-link>
@@ -335,6 +335,7 @@
 </template>
 
 <script setup lang="ts">
+import { kindIcon, kindName } from '@/forgekinds';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { onLive } from '@/live';
@@ -571,7 +572,7 @@ function placeChips(f: FieldRow): { forge: string; kind: string; title: string; 
     const column = v.places[forge.name]?.[name]?.field;
     const mark = to === 'project' ? projectMark(places, forge.name, name) : null;
     const text = to === 'project' ? `Project › ${column ?? mark?.column ?? columnFor(name)}` : (targetLabels[to] ?? to);
-    return { forge: forge.name, kind: forge.kind, title: forge.kind === 'gitlab' ? 'GitLab' : 'GitHub', text, own: to !== def, missing: !!mark?.missing && (column ?? mark.column) === mark.column };
+    return { forge: forge.name, kind: forge.kind, title: kindName(forge.kind), text, own: to !== def, missing: !!mark?.missing && (column ?? mark.column) === mark.column };
   });
 }
 // the model's fields with this one as drafted: its type decides its places

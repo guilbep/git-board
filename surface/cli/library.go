@@ -66,7 +66,7 @@ On your own computer, "git board home" is the page for all your repositories.`,
 	cmd.Flags().StringVar(&dir, "dir", ".", "the folder for the server's clones")
 	cmd.Flags().StringVar(&addr, "addr", "localhost:8080", "listen address")
 	cmd.Flags().StringVar(&public, "public-url", "", "the https address that people open, as https://board.example.com (required)")
-	cmd.Flags().StringVar(&kind, "kind", "", "github or gitlab, where the host's name does not say it")
+	cmd.Flags().StringVar(&kind, "kind", "", "github, gitlab or forgejo, where the host's name does not say it")
 	logs.add(cmd)
 	return cmd
 }

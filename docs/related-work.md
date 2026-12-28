@@ -362,8 +362,8 @@ It replaces the forge rather than mirroring one.
    [Attachments](guide/datastores.md#attachments)). Authors are ids
    nobody checks: anyone who can push can write as anyone
    ([Data model](spec/data-model.md#operations)).
-6. **"Any forge" is two forges.** GitHub and GitLab. Gitea, Forgejo and
-   Jira wait "until someone asks" ([ADR 0003](adr/0003-ownership-and-settings.md)).
+6. **"Any forge" is three forges.** GitHub, GitLab, and Forgejo with Gitea.
+   Jira waits "until someone asks" ([ADR 0003](adr/0003-ownership-and-settings.md)).
    git-bug has four bridges, SD had five.
 7. **The docs drift.** The records and plans grew faster than anyone
    corrected them. In December 2026 they were merged into nine records.

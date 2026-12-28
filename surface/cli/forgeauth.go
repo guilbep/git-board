@@ -64,7 +64,7 @@ each token is, and says so.`,
 
 func printForgeStatus(out io.Writer, list []app.ForgeStatus) {
 	if len(list) == 0 {
-		fmt.Fprintln(out, "no forge: none in .git-board.toml, and no GitHub or GitLab remote (git board init sets one up)")
+		fmt.Fprintln(out, "no forge: none in .git-board.toml, and no GitHub, GitLab or Forgejo remote (git board init sets one up)")
 		return
 	}
 	for _, f := range list {
@@ -214,7 +214,8 @@ value back there, and says so.
 
 <url> is the project's address, like https://gitlab.example.com/team/repo.
 The kind comes from the host's name: a host that names gitlab is GitLab,
-one that names github is GitHub; any other host needs --kind. The token
+one that names github is GitHub, one that names forgejo or gitea, and
+codeberg.org, is Forgejo; any other host needs --kind. The token
 is for --login, by default your own account on that host. It is read at
 a hidden prompt on a terminal, else from the first line of stdin, and
 stored in git's credential helper, never in .git-board.toml (ADR 0010).`,
@@ -233,13 +234,14 @@ stored in git's credential helper, never in .git-board.toml (ADR 0010).`,
 				return usageError{fmt.Errorf("%s isn't a project's address, like https://gitlab.example.com/team/repo", args[0])}
 			}
 			if kind == "" {
-				switch {
+				switch kind = forge.KindOf(u.Host); {
+				case kind != "":
 				case strings.Contains(u.Host, "gitlab"):
 					kind = "gitlab"
 				case strings.Contains(u.Host, "github"):
 					kind = "github"
 				default:
-					return usageError{fmt.Errorf("%s: whose forge is this? say it with --kind github or --kind gitlab", u.Host)}
+					return usageError{fmt.Errorf("%s: whose forge is this? say it with --kind "+forge.Kinds, u.Host)}
 				}
 			}
 			who := login
@@ -264,7 +266,7 @@ stored in git's credential helper, never in .git-board.toml (ADR 0010).`,
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&kind, "kind", "", "the forge's kind: github or gitlab (default: the host's name says)")
+	cmd.Flags().StringVar(&kind, "kind", "", "the forge's kind: github, gitlab or forgejo (default: the host's name says)")
 	cmd.Flags().StringVar(&login, "login", "", "the account the token is for (default: yours on that host)")
 	cmd.Flags().StringVar(&name, "name", "backup", "the forge's name in .git-board.toml")
 	return cmd

@@ -1,6 +1,9 @@
 package forge
 
-import "strings"
+import (
+	"cmp"
+	"strings"
+)
 
 // ForgeOf is the forge a sync key names ("github.com/o/r"): the table
 // whose host starts the key. No table for the host: a synthetic one, the
@@ -12,11 +15,8 @@ func (fs Forges) ForgeOf(key string) Table {
 			return f
 		}
 	}
-	kind := "github"
-	if !strings.HasPrefix(strings.ToLower(key), "github.com/") {
-		kind = "gitlab"
-	}
-	return Table{Kind: kind, Host: strings.SplitN(key, "/", 2)[0]}
+	host, _, _ := strings.Cut(key, "/")
+	return Table{Kind: cmp.Or(KindOf(host), GitLab), Host: host}
 }
 
 // Target is where a field lives on forge f: its mapping's target, else,

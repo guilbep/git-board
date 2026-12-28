@@ -22,7 +22,7 @@ design](docs/rewrite/design.md#packages), [ADR
 | `view/` | the index the lists read (SQLite, or the PostgreSQL datastore's tables) |
 | `conf/` | `.git-board.toml`, table by table, and its schema versions |
 | `domain/` | the kinds and their rules: `issues` (with `issuesync`, `mdfiles`), `people`, `releases` (with `proof`, `releasesync`), `cycle` |
-| `forge/`, `sync/` | the GitHub and GitLab adapters, a fake and their conformance suite; the sync engine |
+| `forge/`, `sync/` | the GitHub, GitLab and Forgejo adapters, a fake and their conformance suite; the sync engine |
 | `tools/` | the release runner (`ship`), the GitHub Project bridge (`ghproject`), `insights`, `uploads`, `boardgen`, `perfcheck` |
 | `app/` | opens a board and wires the domains: the one API every surface calls |
 | `home/` | many repositories read for one page, none of them written |
@@ -180,6 +180,13 @@ web typecheck when `.ts` or `.vue` files under `web/` are staged. There is no
 pre-push hook: wtx's push guard is `.git/hooks/pre-push`.
 
 ## Live tests
+
+The Forgejo connector has a live test, for a Forgejo or a Gitea that you start on
+your computer and throw away. `forge/forgejo/live_test.go` and
+`forge/login/live_test.go` say what they need. It makes a repository there, and
+deletes it.
+
+For GitHub and GitLab:
 
 Only on the scratch forges: guilbep/git-board-test, guilbep/git-bug-sync-test,
 gitlab.epfl.ch project 42400, GitHub Project #1. Run the server on a scratch

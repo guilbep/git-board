@@ -1,7 +1,7 @@
 ---
 type: Guide
 title: Forges
-description: Where issues go, the sync with GitHub, GitLab and a GitHub Project, the tokens, and leaving git-bug.
+description: Where issues go, the sync with GitHub, GitLab, Forgejo and a GitHub Project, the tokens, and leaving git-bug.
 tags: [guide, sync, forges]
 ---
 
@@ -12,7 +12,7 @@ tags: [guide, sync, forges]
 Your issues travel with git, like your code. Forges and the GitHub Project are mirrors, for the people who work there. One sync moves them all, from Settings › Sync or with `git board sync`, in this order:
 
 1. **git pull** from `origin`: the issues and people, as code goes, and the numbers origin hands out.
-2. **The forges** whose sync is on, over their API: a mirror of the issues, comments, labels and assignees on GitHub or GitLab, with the forges of `.git-board.toml` (`[forges]`), or with none there, those its git remotes are on.
+2. **The forges** whose sync is on, over their API: a mirror of the issues, comments, labels and assignees on GitHub, GitLab or Forgejo, with the forges of `.git-board.toml` (`[forges]`), or with none there, those its git remotes are on.
 3. **The GitHub Project**, with `[github-project]`: its fields (status, priority, sprint, est. hours) as `ns:value` labels here, and back when `write = true`. Its conflicts are on the Conflicts page. Those labels stay off GitHub, the Project being their home there; GitLab, which has no Project, gets them as labels. Fields naming issues (`parent:`, `blocked-by:`) and `milestone:`, a forge's own, stay off every forge.
 4. **git push** to `origin`, which numbers the issues origin now has.
 
@@ -20,13 +20,13 @@ A failed pull stops the steps after it. A check writes nothing, so it goes on pa
 
 **Check** runs the same steps and writes nothing: a fetch from origin and a compare, the forges' dry run, the Project's check. **Sync** first looks at what it would write on the forges and on the Project, and [asks](#it-asks-before-it-sends). On one issue, in its panel: Send now and Refresh.
 
-A forge doesn't replace a remote: the people who use git-board pull and push the issues with git; a forge is for the people who stay on GitHub or GitLab.
+A forge doesn't replace a remote: the people who use git-board pull and push the issues with git; a forge is for the people who stay on GitHub, GitLab or Forgejo.
 
 The model behind all of it is **one truth, many mirrors**: the board holds every field's value as a label; each forge and the GitHub Project show it as whatever they offer, per field; and every write either side accepts is recorded as the value both sides last agreed on, so switching a mirror on, off or round moves only what changed since. [The spec's Where a value lives](../spec/places.md) states it; [ADR 0008](../adr/0008-sync-and-mirrors.md) records it.
 
 ## Tokens
 
-A forge is read and written with a token, never kept in git-board's files: `.git-board.toml` is committed, and names only the forge's posting account, `login`. The token comes from the environment when it is set for that forge's host (`GITHUB_TOKEN` for github.com, `GITHUB_ENTERPRISE_TOKEN` for the host `GITHUB_ENTERPRISE_HOST` names, `GITLAB_TOKEN` for the host `GITLAB_HOST` names, gitlab.com by default), as in CI; else from git's credential helper for the host, with the login as user name (`git credential fill`). On GitHub, a third source follows: the login of the `gh` command, when it is installed (`gh auth token`). gh's login is also used when GitHub refuses the token that the helper holds, for example an old one: a working `gh auth login` is enough to sync. On github.com, **Log in with GitHub** in Settings › Sync › **Tokens** (and on the Start page) shows a code: type it on GitHub and approve, and the token GitHub gives goes to that helper. A token pasted in the same section goes to that helper (`git credential approve`), and is never shown again; the same section says, for each forge and account, whether a token is found and where, and **Check** asks each forge whose it is. On the command line, `git board forge login <forge>` stores one the same way, read at a hidden prompt or from stdin, and `git board forge status` says the same.
+A forge is read and written with a token, never kept in git-board's files: `.git-board.toml` is committed, and names only the forge's posting account, `login`. The token comes from the environment when it is set for that forge's host (`GITHUB_TOKEN` for github.com, `GITHUB_ENTERPRISE_TOKEN` for the host `GITHUB_ENTERPRISE_HOST` names, `GITLAB_TOKEN` for the host `GITLAB_HOST` names, gitlab.com by default, `FORGEJO_TOKEN` for the host `FORGEJO_HOST` names), as in CI; else from git's credential helper for the host, with the login as user name (`git credential fill`). On GitHub, a third source follows: the login of the `gh` command, when it is installed (`gh auth token`). gh's login is also used when GitHub refuses the token that the helper holds, for example an old one: a working `gh auth login` is enough to sync. On github.com, **Log in with GitHub** in Settings › Sync › **Tokens** (and on the Start page) shows a code: type it on GitHub and approve, and the token GitHub gives goes to that helper. A token pasted in the same section goes to that helper (`git credential approve`), and is never shown again; the same section says, for each forge and account, whether a token is found and where, and **Check** asks each forge whose it is. On the command line, `git board forge login <forge>` stores one the same way, read at a hidden prompt or from stdin, and `git board forge status` says the same.
 
 A good login shows nothing. When the server starts, it asks each syncing forge in the background whether it takes its token. It asks again after a login, and when you come back to the page after a minute or more. A refused token, or a missing one on a forge of `.git-board.toml`, shows one pill beside the Sync link, for example **GitHub: log in**. On github.com, a click on it starts the login in the browser. Elsewhere, it opens the Tokens section. With no network, nothing shows.
 
@@ -36,6 +36,7 @@ When git's credential helper holds a token that GitHub refuses, and gh's login w
 
 - **GitHub**: a classic personal access token (github.com/settings/tokens) with the `repo` scope, or `public_repo` for a public repository.
 - **GitLab**: a personal access token of the instance (`/-/user_settings/personal_access_tokens`) with the `api` scope; `read_api` is enough to only get. Reporter on the project to read, Developer to send.
+- **Forgejo, or Gitea**: an access token (Settings, Applications) with `read:user`, and read and write on `repository` and `issue`; read alone is enough to only get.
 
 Someone else with a token of their own on the forge, in their own credential helper, has their comments posted as themselves when they sync; the others' are posted by the posting account, under a line naming them.
 
@@ -51,6 +52,8 @@ The GitHub Project is read and written through GitHub's GraphQL API with the Git
 | Fetches the boards, and the code with "Get the code" | classic: `repo`; a public repository needs no scope. Fine-grained: Contents, read | `read_repository` |
 | Reads `.git-board.toml` of a repository whose code is not here | the same | `read_api` |
 | Reads your notifications or to-dos | classic only: `notifications` or `repo` | `read_api` |
+
+On Forgejo, home needs `read:repository`, `read:issue`, `read:organization`, `read:user`, and `read:notification` for your notifications.
 
 On GitLab, `api` is enough for all four, and so are `read_api` and `read_repository` together.
 
@@ -78,19 +81,34 @@ Only `origin` is read: a fork's `upstream`, or a colleague's remote, isn't where
 
 - `github.com` is GitHub, its project `owner/repo` as GitHub spells it: each run reads the repository's `full_name` once, as a URL's case is only your typing and the sync keys its links on the name (`git@github.com:epfl-enac/wiki.git` is `EPFL-ENAC/wiki`, as a table naming it). One GitHub doesn't answer for is left out of that run, with why.
 - `gitlab.com`, or a host whose first label holds `gitlab`, is GitLab. The web host drops a first label `ssh`, or a first label's `-ssh`: `git@gitlab-ssh.epfl.ch:EPFL-ENAC/wiki.git` is `gitlab.epfl.ch`, project `EPFL-ENAC/wiki`. Each run reads the project's numeric id once, as its links are keyed on it; a project whose id can't be read is left out of that run, with why, and the others go on.
+- `codeberg.org`, or a host whose first label holds `forgejo` or `gitea`, is Forgejo, its project `owner/repo`. A Forgejo often has another name: write its table then, with `kind = "forgejo"` and its `host`.
 - Any other host is skipped, and Settings › Sync and `git board sync` say which URL.
 
 They are named by their kind, `github`, `gitlab`, then `github-2`… when a kind repeats. One table or more turns this off, and so does `discover = false` in `[forges]`.
 
 Settings › Sync › **+ Add a forge**, for a forge no remote names, in five steps:
 
-1. **Forge**: GitHub or GitLab.
-2. **Project**: its address, as in your browser (`https://github.com/owner/repo`, `https://gitlab.epfl.ch/group/project`); a short name, `gh` or `gl` when left empty; and whether it syncs.
+1. **Forge**: GitHub, GitLab or Forgejo.
+2. **Project**: its address, as in your browser (`https://github.com/owner/repo`, `https://gitlab.epfl.ch/group/project`); a short name, `gh`, `gl` or `fj` when left empty; and whether it syncs.
 3. **Its way**: both ways (the default), push only (a backup), or read only — see [The way of a mirror](#the-way-of-a-mirror).
 4. **Token**: one git's credential helper holds for that host already, or a new one pasted.
 5. **Check**: git-board asks the forge whose token it is, the posting account, and whether it sees the project. Nothing is kept when it doesn't. A GitLab project is kept by its numeric id, which a renamed group doesn't change.
 
 Adding writes a `[forges.<name>]` table, and syncs nothing: the first sync is yours to start, from Settings › Sync, after its check. While the forges come from the remotes, adding one writes their tables too, as a table turns the finding off; one the remotes name already is refused. The address `#/settings/sync?add=1` opens the steps.
+
+## Forgejo and Gitea
+
+The kind `forgejo` serves both. It was tried with a Forgejo 15 and a Gitea 28.
+It syncs as GitHub does, with these differences:
+
+- **When a text was edited** is not something that Forgejo tells. When an issue's
+  description changed here and there since the last sync, Forgejo's is taken. Yours
+  stays in the issue's history here.
+- **Labels and assignees** are the only places for a field. There is no Project, no
+  issue type and no milestone.
+- **Pictures** in a private repository show only in a browser that is logged in at
+  the Forgejo.
+- **A failed check** is run again there, not from git-board.
 
 ## The way of a mirror
 
@@ -108,7 +126,7 @@ Settings › Sync sets it per row; `git board forge backup <url>` writes it in o
 git board forge backup https://gitlab.example.com/team/repo
 ```
 
-The command reads the kind from the host's name (a host that names gitlab is GitLab, one that names github is GitHub; any other needs `--kind`), asks for a token at a hidden prompt (or reads it from stdin, as `forge login` does), and writes the `[forges.backup]` table with `way = "push"`. From then on, `git board sync` and `git board forge sync` send the issues there, and pull nothing from it.
+The command reads the kind from the host's name (a host that names gitlab is GitLab, one that names github is GitHub, one that names forgejo or gitea is Forgejo; any other needs `--kind`), asks for a token at a hidden prompt (or reads it from stdin, as `forge login` does), and writes the `[forges.backup]` table with `way = "push"`. From then on, `git board sync` and `git board forge sync` send the issues there, and pull nothing from it.
 
 ## Sync on or off
 

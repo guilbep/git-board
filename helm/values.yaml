@@ -21,7 +21,7 @@ repository:
 # (login.with: forge). Each sees the projects that the forge shows them.
 library:
   organizations: [] # gitlab.example.com/lab-a
-  kind: "" # github or gitlab, where the host's name does not say it
+  kind: "" # github, gitlab or forgejo, where the host's name does not say it
 
 board:
   # The login that @me means.
@@ -35,7 +35,7 @@ board:
 #   kubectl port-forward deploy/<release>-git-board 8080:8080
 login:
   enabled: false
-  # forge: people log in at the forge of the repository, GitLab or GitHub, and
+  # forge: people log in at the forge of the repository, GitLab, GitHub or Forgejo, and
   # see and do here what they can there. existingSecret has the keys client-id
   # and client-secret; nothing below it is used.
   # proxy: oauth2-proxy stands in front, with your OpenID Connect provider. Who

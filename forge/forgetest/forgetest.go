@@ -35,7 +35,14 @@ import (
 type NewForge func(t *testing.T, f *fake.Forge) forge.Forge
 
 // Run runs every scenario against the adapter newForge gives.
-func Run(t *testing.T, newForge NewForge) {
+func Run(t *testing.T, newForge NewForge) { run(t, newForge, false) }
+
+// RunUntimed is Run for a forge that does not tell when an issue's text was
+// last edited: when both sides changed it, the forge's is taken. The board
+// keeps the other in its history, and no one would have the forge's.
+func RunUntimed(t *testing.T, newForge NewForge) { run(t, newForge, true) }
+
+func run(t *testing.T, newForge NewForge, untimed bool) {
 	for _, sc := range []struct {
 		name string
 		run  func(*env)
@@ -66,7 +73,9 @@ func Run(t *testing.T, newForge NewForge) {
 	} {
 		t.Run(sc.name, func(t *testing.T) {
 			t.Parallel()
-			sc.run(newEnv(t, newForge))
+			e := newEnv(t, newForge)
+			e.untimed = untimed
+			sc.run(e)
 		})
 	}
 }
@@ -85,6 +94,7 @@ type env struct {
 	me       string
 	newForge NewForge
 	warnings []string
+	untimed  bool // RunUntimed
 }
 
 func newEnv(t *testing.T, newForge NewForge) *env {
@@ -392,10 +402,14 @@ func conflictKeepsLater(e *env) {
 	})
 	e.sync(issuesync.Options{}, a)
 	got := e.load(fi.ID)
-	if got.Title != "theirs" || got.Body != "my body" {
-		e.t.Fatalf("git-board = %q, %q; want theirs, my body", got.Title, got.Body)
+	body := "my body"
+	if e.untimed {
+		body = "their body"
 	}
-	if on := onForge(e.t, f, "theirs"); on.Body != "my body" {
+	if got.Title != "theirs" || got.Body != body {
+		e.t.Fatalf("git-board = %q, %q; want theirs, %s", got.Title, got.Body, body)
+	}
+	if on := onForge(e.t, f, "theirs"); on.Body != body {
 		e.t.Fatalf("forge body = %q", on.Body)
 	}
 	e.stable(map[*fake.Forge]forge.Forge{f: a})

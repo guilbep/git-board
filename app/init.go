@@ -174,14 +174,14 @@ func InitConfig(ctx context.Context, dir, spec string) (string, []string, error)
 }
 
 // originForge is the forge project origin's URL names: a repository on
-// github.com, or a GitLab project; false for another or no origin.
+// github.com or a Forgejo, or a GitLab project; false for another or no origin.
 func originForge(ctx context.Context, root string) (forge.Table, bool) {
 	url, err := gitRun(ctx, root, "remote", "get-url", NumbersRemote)
 	if err != nil {
 		return forge.Table{}, false
 	}
 	t, _ := forge.FromRemote(NoCredentials(strings.TrimSpace(url)))
-	return t, t.Kind == "github" || t.Kind == "gitlab"
+	return t, t.Kind != ""
 }
 
 // ErrConfigExists is the file init never overwrites. The CLI says it as

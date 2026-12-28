@@ -72,8 +72,8 @@ the board, by the account that this person already has there. Nobody picks a nam
 A person who is not on the board yet is added with the first thing that they write:
 to look adds nobody.
 
-This is built for GitLab and GitHub (`git board serve --login`,
-`surface/http/login.go`, `forge/login`). Forgejo comes with its connector.
+This is built for GitLab, GitHub and Forgejo (`git board serve --login`,
+`surface/http/login.go`, `forge/login`).
 
 ### What can you read and write
 
@@ -315,8 +315,11 @@ GitHub keeps it.
 
 - Forgejo stores the code, the accounts and the rights. Its own issues are off,
   so an issue has one place.
-- git-board gets a third connector, beside GitHub and GitLab. Gitea has almost
-  the same API, so the same one should serve it. That is to be tested.
+- The third connector, beside GitHub and GitLab, is **built** (`forge/forgejo`). It
+  serves Gitea too. It was tried on 2026-12-28 with a real Forgejo 15 and a real
+  Gitea 28: the issues, comments, labels, assignees, pull requests, releases, the
+  login, and a push of `refs/board/*`. A sync and the hosted Library were tried with
+  the Forgejo.
 - Pull requests and the merge stay Forgejo's, as they are GitHub's and GitLab's
   today.
 
@@ -371,7 +374,7 @@ fixes.
 
 **Stage 3. Several labs.**
 
-1. The Forgejo connector.
+1. The Forgejo connector. **Built.**
 2. Forgejo as an option of the chart.
 3. The desktop app.
 
@@ -390,19 +393,12 @@ fixes.
   file: a comment takes about 8 ms more, and `git board show` 6 ms more, with a
   signature or without. A sync signs nothing. A key in an agent, on a Mac or on a
   security key was not measured.
-- **The board on Forgejo.** It should take a push of `refs/board/*`, as any git
-  server does. Not tested.
-- **What a login token can do.** The [documents of
-  Forgejo](https://forgejo.org/docs/latest/user/authentication/oauth2-provider/)
-  say that such a token can do all that the person can. The server would
-  then hold strong tokens: they stay in memory, and git-board only reads with them.
-- **The login at a real forge.** Built and tested against a stand-in for GitLab.
-  Not yet tried with a real GitLab, a real GitHub, or Keycloak behind them.
+- **The login at a real forge.** Tried with a real Forgejo and a real Gitea, by a
+  program that acts as a browser. Not yet tried with a real GitLab, a real GitHub, or Keycloak behind them.
 - **The people who can see issues and no code.** [GitLab's Guest
   role](https://docs.gitlab.com/user/permissions) is that, in a private project.
-  GitHub has no such role. How Forgejo says it is to be looked up.
-- **Many boards in one server.** Its memory and its speed with some hundreds of
-  repositories are not measured.
+  GitHub has no such role. On Forgejo a team can have it. That was not tried.
+- **Many boards in one server.** Measured with 60. Some hundreds were not tried.
 
 ## Decisions
 

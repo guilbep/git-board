@@ -47,9 +47,10 @@ func invalidForge(format string, a ...any) error {
 // as a sync reads it); one naming n's project already refuses n. It
 // answers the name written.
 func (b *Board) AddForge(ctx context.Context, n NewForge) (string, error) {
-	if n.Kind != "github" && n.Kind != "gitlab" {
-		return "", invalidForge("forge %q: github or gitlab", n.Kind)
+	if forge.Kind(n.Kind) == "" {
+		return "", invalidForge("forge %q: "+forge.Kinds, n.Kind)
 	}
+	n.Kind = forge.Kind(n.Kind)
 	u, err := url.Parse(strings.TrimSpace(n.URL))
 	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
 		return "", invalidForge("%q isn't a project's address, like https://github.com/owner/repo", n.URL)
@@ -87,7 +88,7 @@ func (b *Board) AddForge(ctx context.Context, n NewForge) (string, error) {
 			taken = append(taken, g.Name)
 		}
 	}
-	short := map[string]string{"github": "gh", "gitlab": "gl"}[n.Kind]
+	short := map[string]string{"github": "gh", "gitlab": "gl", "forgejo": "fj"}[n.Kind]
 	switch {
 	case n.Name != "" && slices.Contains(taken, n.Name):
 		return "", invalidForge("a forge is named %s already", n.Name)

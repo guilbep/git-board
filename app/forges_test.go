@@ -97,7 +97,7 @@ func TestForgesFromRemotes(t *testing.T) {
 	if err != nil || len(fs) != 0 {
 		t.Fatalf("forges %+v, %v", fs, err)
 	}
-	if want := []string{"skipped https://example.com/x/y.git: not github.com, nor a GitLab host"}; !slices.Equal(said, want) {
+	if want := []string{"skipped https://example.com/x/y.git: not github.com, nor a GitLab or Forgejo host"}; !slices.Equal(said, want) {
 		t.Errorf("said %q, want %q", said, want)
 	}
 }

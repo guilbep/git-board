@@ -1,5 +1,5 @@
-<!-- Add a forge no git remote names, in two steps: the forge, GitHub or
-     GitLab; the project (its address, a short name, a token, its way, sync
+<!-- Add a forge no git remote names, in two steps: the forge, GitHub,
+     GitLab or Forgejo; the project (its address, a short name, a token, its way, sync
      or not). POST /api/forges writes its [forges.<name>] table and gives
      the token to git's credential helper, never the file (ADR 0010). -->
 <template>
@@ -23,13 +23,13 @@
         <fieldset v-if="step === 0" class="af-fields">
           <legend class="af-legend">Which forge?</legend>
           <p v-for="f in found" :key="f.name" class="gb-hint af-found">
-            Already found in your git remotes: <b>{{ f.kind === 'gitlab' ? 'GitLab' : 'GitHub' }} · {{ f.project }}</b>, synced without a table.
+            Already found in your git remotes: <b>{{ kindName(f.kind) }} · {{ f.project }}</b>, synced without a table.
             Add it here only to give it a name or a field mapping of its own.
           </p>
           <div class="gb-opts">
             <label v-for="f in forges" :key="f.target" class="gb-opt" :class="{ on: draft.target === f.target }">
               <input v-model="draft.target" type="radio" name="af-forge" :value="f.target" />
-              <span><b>{{ f.name }}</b><br /><span class="gb-hint">{{ f.target === 'github' ? 'github.com' : 'gitlab.com, or your own' }}</span></span>
+              <span><b>{{ f.name }}</b><br /><span class="gb-hint">{{ f.where }}</span></span>
             </label>
           </div>
         </fieldset>
@@ -79,6 +79,7 @@
 </template>
 
 <script setup lang="ts">
+import { kindName } from '@/forgekinds';
 import GbDialog from '@/components/GbDialog.vue';
 import { computed, reactive, ref, watch } from 'vue';
 import { addForge, message, type ForgeWay, type SyncForge } from '@/api';

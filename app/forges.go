@@ -18,6 +18,7 @@ import (
 	"github.com/guilbep/git-board/domain/issues/issuesync"
 	"github.com/guilbep/git-board/domain/releases/releasesync"
 	"github.com/guilbep/git-board/forge"
+	"github.com/guilbep/git-board/forge/forgejo"
 	"github.com/guilbep/git-board/forge/github"
 	"github.com/guilbep/git-board/forge/gitlab"
 	"github.com/guilbep/git-board/kernel"
@@ -343,6 +344,12 @@ func resolveProject(ctx context.Context, f forge.Table) (string, error) {
 			return "", err
 		}
 		return g.FullName(ctx)
+	case "forgejo":
+		g, err := forgejo.New(ctx, baseURL(f), f.Project, f.Login)
+		if err != nil {
+			return "", err
+		}
+		return g.FullName(ctx)
 	}
 	return f.Project, nil
 }
@@ -392,8 +399,10 @@ var OpenForge = func(ctx context.Context, f forge.Table) (forge.Forge, error) {
 		return github.New(ctx, github.Options{Project: f.Project, Host: f.Host, Login: f.Login, API: api, Types: f.Types, Links: f.Links(), LinkOut: f.LinkOut, LinkIn: f.LinkIn})
 	case "gitlab":
 		return gitlab.New(ctx, baseURL(f), f.Project, f.Login)
+	case "forgejo":
+		return forgejo.New(ctx, baseURL(f), f.Project, f.Login)
 	}
-	return nil, fmt.Errorf("kind %q: github or gitlab", f.Kind)
+	return nil, fmt.Errorf("kind %q: "+forge.Kinds, f.Kind)
 }
 
 // IssueTypes are the GitHub issue type of each stored label of the field

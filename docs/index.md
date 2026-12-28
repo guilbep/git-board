@@ -62,7 +62,7 @@ format is not git-bug's, on purpose: git-bug never reads `refs/board/`.
   events
 * [Sync](spec/sync.md) - how an issue stays the same on the board and on each
   forge
-* [What GitHub and GitLab need](spec/forges.md) - each forge's API, as the
+* [What GitHub, GitLab and Forgejo need](spec/forges.md) - each forge's API, as the
   adapters use it
 * [Where a value lives](spec/places.md) - one truth, many mirrors, and the
   test of each rule

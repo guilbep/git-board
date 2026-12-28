@@ -25,7 +25,8 @@ var scpURL = regexp.MustCompile(`^(?:[^@/:]+@)?([^@/:]+):(.+)$`)
 //
 // The web host is the URL's, less a first label ssh, or a first label's
 // -ssh: gitlab-ssh.epfl.ch is gitlab.epfl.ch. github.com is GitHub;
-// gitlab.com, or a host whose first label holds gitlab, is GitLab.
+// gitlab.com, or a host whose first label holds gitlab, is GitLab; codeberg.org,
+// or one whose first label holds forgejo or gitea, is Forgejo.
 func FromRemote(raw string) (f Table, skip string) {
 	host, path, scheme, _ := remoteAt(raw)
 	switch {
@@ -34,22 +35,27 @@ func FromRemote(raw string) (f Table, skip string) {
 	case scheme != "ssh" && scheme != "https":
 		return Table{}, "not git@host:path, ssh:// or https://"
 	}
-	first, _, _ := strings.Cut(host, ".")
+	kind := KindOf(host)
 	switch {
 	case !forgeHost.MatchString(host):
 		return Table{}, "not a host name"
-	case host == "github.com":
+	case kind == GitHub:
 		if !ghProject.MatchString(path) {
 			return Table{}, "not owner/repo on github.com"
 		}
 		f = Table{Kind: "github", Host: host, Project: path}
-	case host == "gitlab.com" || strings.Contains(first, "gitlab"):
+	case kind == GitLab:
 		if !glPath.MatchString(path) {
 			return Table{}, "not a GitLab project's path"
 		}
 		f = Table{Kind: "gitlab", Host: host, Project: path, Path: path}
+	case kind == Forgejo:
+		if !ghProject.MatchString(path) {
+			return Table{}, "not owner/repo on a Forgejo"
+		}
+		f = Table{Kind: "forgejo", Host: host, Project: path}
 	default:
-		return Table{}, "not github.com, nor a GitLab host"
+		return Table{}, "not github.com, nor a GitLab or Forgejo host"
 	}
 	f.Sync, f.Discovered = true, true
 	return f, ""

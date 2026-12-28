@@ -92,7 +92,7 @@ func Infer(ctx context.Context, dir string) (Setup, error) {
 	case s.Remote == "":
 		s.Note = "No remote: add one, then enable."
 	case s.Forge == "":
-		s.Note = url + " isn't on github.com nor a GitLab host: git-board publishes releases there only."
+		s.Note = url + " isn't on github.com nor a GitLab or Forgejo host: git-board publishes releases there only."
 	}
 	return s, nil
 }
@@ -107,7 +107,7 @@ func (r *Runner) binaries(ctx context.Context, t releases.Tag, notes string) (as
 		return nil, nil, nil
 	}
 	if r.Forge == "" {
-		return nil, nil, fmt.Errorf("%s isn't on github.com nor a GitLab host: git-board publishes releases there only", r.Cfg.RemoteName())
+		return nil, nil, fmt.Errorf("%s isn't on github.com nor a GitLab or Forgejo host: git-board publishes releases there only", r.Cfg.RemoteName())
 	}
 	dir, err := r.checkout(ctx, t.Commit)
 	if err != nil {

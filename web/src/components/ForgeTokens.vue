@@ -101,6 +101,7 @@
 </template>
 
 <script setup lang="ts">
+import { kindName } from '@/forgekinds';
 import GbDialog from '@/components/GbDialog.vue';
 import { onMounted, ref, watch } from 'vue';
 import { getForgeAuth, message, storeForgeToken, useGhLogin, type ForgeAuth, type ForgeToken } from '@/api';
@@ -122,7 +123,6 @@ const adding = ref(false);
 const guideOpen = ref(false);
 const draft = ref({ forge: '', login: '', token: '' });
 
-const kindName = (k: string) => ({ github: 'GitHub', gitlab: 'GitLab' })[k] ?? k;
 const who = (t: ForgeToken) =>
   t.role === 'you' ? `${t.login} (you)` : t.login ? `${t.login} (posting)` : 'any login (posting)';
 

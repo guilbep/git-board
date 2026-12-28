@@ -265,7 +265,7 @@ export interface Copied {
 // sync: the forges, the remotes, the run
 export interface SyncForge {
   name: string;
-  kind: string; // github, gitlab
+  kind: string; // github, gitlab, forgejo
   project: string;
   host: string;
   login?: string;

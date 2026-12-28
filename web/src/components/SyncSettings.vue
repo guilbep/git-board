@@ -222,6 +222,7 @@
 </template>
 
 <script setup lang="ts">
+import { kindName } from '@/forgekinds';
 import GbDialog from '@/components/GbDialog.vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import LoginFix from '@/components/LoginFix.vue';
@@ -305,7 +306,6 @@ async function addOrigin() {
   }
 }
 const noGit = (what: string) => needsGit(datastore.value, what);
-const kindName = (k: string) => ({ github: 'GitHub', gitlab: 'GitLab' })[k] ?? k;
 // the forge a remote's URL names, when one does
 const forgeOf = (r: string) => {
   const f = forges.value.find((x) => x.discovered);

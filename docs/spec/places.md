@@ -191,7 +191,7 @@ written. The rows say what the code does on 2026-12-06.
 
 | Part | Where git-board stands | What is missing | Written in |
 |---|---|---|---|
-| Issues | The board is the truth, in git, PostgreSQL or Markdown files. GitHub and GitLab are mirrors. | A forge that a team can host, such as Forgejo or Gitea (related work, action 1). | ADR 0008, this page |
+| Issues | The board is the truth, in git, PostgreSQL or Markdown files. GitHub, GitLab and Forgejo are mirrors. | | ADR 0008, this page |
 | Projects | Every field is a label of the board. Views and the web board do the work of a Project. A GitHub Project is one more mirror. | A Project's item order as the rank (action 2). It waits for GB-69. | ADR 0002, GB-69 |
 | Releases | The record is in git. A forge's release is a place and a mirror. `[release] deliver` puts the archives at any other place. | A package on npm, PyPI or crates.io. See the decisions below. | ADR 0024, sections 5 and 6 |
 | CI/CD | git-board runs no CI. Check results can live in git as signed notes. This repository's four workflows run on GitHub Actions, the docs go to GitHub Pages, and `.github/scripts/nightly-issue.sh` opens a GitHub issue with `gh`. | A runner off GitHub for this repository. | ADR 0001, `.github/workflows/` |

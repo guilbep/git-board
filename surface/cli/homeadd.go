@@ -110,9 +110,9 @@ goes on.`,
 		},
 	}
 	open = homeFolder(cmd)
-	cmd.Flags().StringVar(&kind, "kind", "", "the kind of forge: github or gitlab (default: what the host's name says)")
+	cmd.Flags().StringVar(&kind, "kind", "", "the kind of forge: github, gitlab or forgejo (default: what the host's name says)")
 	cmd.Flags().BoolVar(&yes, "yes", false, "don't ask")
-	_ = cmd.RegisterFlagCompletionFunc("kind", cobra.FixedCompletions([]string{"github", "gitlab"}, cobra.ShellCompDirectiveNoFileComp))
+	_ = cmd.RegisterFlagCompletionFunc("kind", cobra.FixedCompletions([]string{"github", "gitlab", "forgejo"}, cobra.ShellCompDirectiveNoFileComp))
 	js = addJSON(cmd, "print what it did as JSON", jsonFields(home.Adding{}), true)
 	return cmd
 }

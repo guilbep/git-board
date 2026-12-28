@@ -8,7 +8,7 @@
     <h3 :id="`fp-${field}`" class="fp-title">Where it lives</h3>
     <p class="fp-hint">On each forge. <b>Default</b> follows the field’s type and writes nothing.</p>
     <div v-for="r in rows" :key="r.forge.name" class="fp-row">
-      <span class="fp-forge"><GbIcon :name="r.forge.kind === 'gitlab' ? 'gitlab' : 'github'" small />{{ forgeTitle(r.forge) }}</span>
+      <span class="fp-forge"><GbIcon :name="kindIcon(r.forge.kind)" small />{{ forgeTitle(r.forge) }}</span>
       <select class="fp-select" :class="{ 'fp-override': r.target !== r.defaultTarget }" :value="r.target" :aria-label="`${field} lives on ${forgeTitle(r.forge)} in`" @change="pick(r, ($event.target as HTMLSelectElement).value)">
         <option v-for="t in r.targets" :key="t.id" :value="t.id">{{ targetLabels[t.id] ?? t.label }}{{ t.id === r.defaultTarget ? ' (default)' : '' }}</option>
       </select>
@@ -34,6 +34,7 @@
 </template>
 
 <script setup lang="ts">
+import { kindIcon, kindName } from '@/forgekinds';
 import { computed } from 'vue';
 import type { ConfigField } from '@/configparse';
 import { fieldTarget, targetLabels, targetsFor, typeOf, type ForgeMapping, type ForgeModel } from '@/fieldtargets';
@@ -51,7 +52,6 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ set: [forge: string, field: string, mapping: ForgeMapping | null] }>();
 
-const kindName = (k: string) => (k === 'gitlab' ? 'GitLab' : 'GitHub');
 const forgeTitle = (f: ForgeModel) => (f.name === f.kind ? kindName(f.kind) : `${f.name} (${kindName(f.kind)})`);
 // the targets that keep the values' names: a label spells them, a Project column names them
 const keepsNames = (to: string) => to === 'project' || to === 'label' || to === 'scoped-label';

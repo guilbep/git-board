@@ -44,10 +44,10 @@ the forge's CI, and is no git server.
 - A repository that still holds `refs/bugs` is refused. git-board v0.11
   migrates it, by a pull from its forges.
 
-### 3. The forges are GitHub and GitLab
+### 3. The forges are GitHub, GitLab and Forgejo
 
-Forgejo is planned with the hosted board ([A forge in your
-clone](../spec/forge.md#forgejo)). Jira, Launchpad and review comments
+One connector serves Forgejo and Gitea, as they answer almost the same
+([A forge in your clone](../spec/forge.md#forgejo)). Jira, Launchpad and review comments
 mirrored to pull requests wait until someone asks.
 
 ### 4. The project's settings are `.git-board.toml`, committed

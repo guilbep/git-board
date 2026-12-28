@@ -380,7 +380,7 @@ git-board reads and writes the Project through GitHub's GraphQL API with the Git
 
 ## Forges
 
-The forge projects the issues sync with, GitHub or GitLab, one table each, named as you like: Settings › Sync adds, switches and removes them. [Forges](forges.md) says how a sync goes. With no table, the forges are those `origin` is on, its fetch and push URLs, the push-only ones with their sync off ([Forges](forges.md#adding-a-forge)); one table or more, or `discover = false`, turns that off.
+The forge projects the issues sync with, on GitHub, GitLab or Forgejo, one table each, named as you like: Settings › Sync adds, switches and removes them. [Forges](forges.md) says how a sync goes. With no table, the forges are those `origin` is on, its fetch and push URLs, the push-only ones with their sync off ([Forges](forges.md#adding-a-forge)); one table or more, or `discover = false`, turns that off.
 
 ```toml
 [forges]
@@ -411,14 +411,14 @@ way = "push"
 | --- | --- | --- | --- |
 | `publish-private` | true / false | false | Lets what came from a project that isn't public go to one that is. An internal project (GitLab's, or a GitHub Enterprise's) counts as public when it receives, and as not public when it sends. Settings › Sync sets it with the box “Publish what came from a project that isn't public”. |
 | `discover` | true / false | true | With no `[forges.<name>]` table, finds the forges in `origin`'s URLs. A table turns it off whatever it says. |
-| `kind` | `github` or `gitlab` | none | The forge. |
-| `project` | string | none | GitHub: `owner/repo`. GitLab: the project's numeric id, on its page under its name, which a renamed group doesn't change. |
-| `host` | string | `github.com`, `gitlab.com` | The forge's host, for GitHub Enterprise or a GitLab instance. |
+| `kind` | `github`, `gitlab` or `forgejo` | none | The forge. `gitea` is read as `forgejo`. |
+| `project` | string | none | GitHub and Forgejo: `owner/repo`. GitLab: the project's numeric id, on its page under its name, which a renamed group doesn't change. |
+| `host` | string | `github.com`, `gitlab.com` | The forge's host, for GitHub Enterprise or a GitLab instance. A Forgejo has no default. |
 | `login` | string | none | The posting account: who sync writes as, for the people without a token there. |
 | `sync` | true / false | false | Takes part in the sync. Off, the forge is kept but left out. |
 | `way` | `push`, `pull` or `both` | `both` | The mirror's direction (ADR 0008). `push`: the issues go there, and nothing is pulled from it — a backup ([The way of a mirror](forges.md#the-way-of-a-mirror)). `pull`: read-only, the sync reads its issues and writes nothing there. |
 
-No token goes in this file, which is committed. A token comes from `GITHUB_TOKEN` (github.com only), `GITHUB_ENTERPRISE_TOKEN` (the host `GITHUB_ENTERPRISE_HOST` names) or `GITLAB_TOKEN` (the host `GITLAB_HOST` names, `gitlab.com` by default), else from git's credential helper for the host and login: `git credential fill`. A helper with nothing for that login is asked once more for the host alone, as a keychain keeps a host's token without a username; a person's token counts only when the forge says it is theirs.
+No token goes in this file, which is committed. A token comes from `GITHUB_TOKEN` (github.com only), `GITHUB_ENTERPRISE_TOKEN` (the host `GITHUB_ENTERPRISE_HOST` names), `GITLAB_TOKEN` (the host `GITLAB_HOST` names, `gitlab.com` by default) or `FORGEJO_TOKEN` (the host `FORGEJO_HOST` names), else from git's credential helper for the host and login: `git credential fill`. A helper with nothing for that login is asked once more for the host alone, as a keychain keeps a host's token without a username; a person's token counts only when the forge says it is theirs.
 
 ### Where a field goes on a forge
 

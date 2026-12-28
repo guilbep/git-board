@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/guilbep/git-board/app"
+	"github.com/guilbep/git-board/forge"
 )
 
 // The logins (7226651): what the server knows of each syncing forge's
@@ -207,21 +208,11 @@ func (s *Server) badLoginsNow() []Login {
 // errLogin is the sync's early refusal: a forge the run needs has a
 // token the server knows is bad. Unknown never refuses.
 func errLogin(l Login) error {
-	what := "No token for " + kindWord(l.Kind)
+	what := "No token for " + forge.KindName(l.Kind)
 	if l.State == "refused" {
-		what = kindWord(l.Kind) + " refused your token"
+		what = forge.KindName(l.Kind) + " refused your token"
 	}
 	return &coded{code: "login", status: http.StatusConflict, err: fmt.Errorf("%s (forge %s): log in again in Settings › Sync › Tokens, then sync", what, l.Forge)}
-}
-
-func kindWord(k string) string {
-	switch k {
-	case "github":
-		return "GitHub"
-	case "gitlab":
-		return "GitLab"
-	}
-	return k
 }
 
 // loginBlocks is the first known-bad login of the forges a run needs: the
