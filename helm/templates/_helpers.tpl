@@ -20,7 +20,7 @@ helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
 
 {{- define "git-board.check" -}}
 {{- $_ := required "image.repository: where you pushed the image of `make image`" .Values.image.repository }}
-{{- $_ := required "image.tag: the tag that you pushed" .Values.image.tag }}
+{{- $_ := required "image.tag: the tag that you pushed. The chart of a release needs none: oci://ghcr.io/guilbep/charts/git-board" (.Values.image.tag | default .Chart.AppVersion) }}
 {{- if .Values.forgejo.enabled }}
 {{- if or .Values.library.organizations .Values.library.kind .Values.repository.url .Values.repository.existingSecret .Values.login.existingSecret }}{{ fail "forgejo.enabled sets the organizations, the token and the login itself: leave library, repository and login.existingSecret empty" }}{{ end }}
 {{- $_ := required "forgejo.host: the domain of the git server, as git.example.com" .Values.forgejo.host }}

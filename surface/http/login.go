@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"html"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -55,6 +56,48 @@ type forgeDoor struct {
 	mu       sync.Mutex
 	sessions map[[sha256.Size]byte]*sess // by the hash of the cookie: the memory does not hold one to use
 	making   sync.Mutex                  // one person is made at a time
+
+	members bool // only the project's people write
+	pace    pace
+}
+
+// pace is how much a person who only writes texts may write: anyone with an
+// account at the forge can be one, and each text is kept for good.
+type pace struct {
+	mu   sync.Mutex
+	left map[string]allowance // by the account's id
+}
+
+type allowance struct {
+	n  float64
+	at time.Time
+}
+
+const (
+	paceFirst = 30               // writes at once
+	paceEach  = 10 * time.Second // and then one more each
+)
+
+// takes says whether the account may write once more now.
+func (p *pace) takes(id string, now time.Time) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	has := func(a allowance) float64 { return min(paceFirst, a.n+float64(now.Sub(a.at))/float64(paceEach)) }
+	if len(p.left) > 1000 { // those with all of it again say nothing
+		maps.DeleteFunc(p.left, func(_ string, a allowance) bool { return has(a) >= paceFirst })
+	}
+	n := float64(paceFirst)
+	if a, ok := p.left[id]; ok {
+		n = has(a)
+	}
+	if n < 1 {
+		return false
+	}
+	if p.left == nil {
+		p.left = map[string]allowance{}
+	}
+	p.left[id] = allowance{n - 1, now}
+	return true
 }
 
 type sess struct {
@@ -118,6 +161,7 @@ func newForgeDoor(a login.App, public string, log *slog.Logger) *forgeDoor {
 type access struct {
 	login.Rights
 	Fields bool // they push, or hold a role of the project
+	reads  bool // they only read: this server is written by the project's people
 	Who    login.Account
 	person kernel.ID
 
@@ -148,6 +192,9 @@ func makes(pattern string) bool {
 	return !strings.HasPrefix(pattern, "GET ")
 }
 
+// writes says that the route leaves something at the forge.
+func writes(pattern string) bool { return makes(pattern) || pattern == "POST /api/uploads" }
+
 // nobodyYet says that the person logged in, and nothing on the board is theirs:
 // they are made with the first thing that they write.
 func nobodyYet(ctx context.Context) bool { a := accessOf(ctx); return a != nil && a.person == "" }
@@ -159,6 +206,7 @@ type loginRes struct {
 	Code   bool   `json:"code"`
 	Fields bool   `json:"fields"`
 	Push   bool   `json:"push"`
+	Write  bool   `json:"write"` // issues and comments
 	// Library: the server has more boards, at /
 	Library bool `json:"library,omitempty"`
 }
@@ -168,6 +216,7 @@ type ForgeLogin struct {
 	ID, Secret string
 	Public     string // the board's address, where the forge sends people back
 	Web, API   string // the forge's, "" for its host's own; a test's fake
+	Members    bool   // only the project's people write
 }
 
 func (l ForgeLogin) at(t forge.Table) login.App {
@@ -255,7 +304,7 @@ var needs = map[string]need{
 // or of another server is named in the project's settings, and the login of a
 // Library's server is for every project.
 var ofOne = map[string]bool{
-	"GET /api/releases": true, "GET /api/releases/discover": true, "GET /api/releases/{tag}": true, "POST /api/releases/{tag}/comments": true, "GET /api/deployments": true,
+	"GET /api/releases/discover": true, "POST /api/releases/{tag}/comments": true, "GET /api/deployments": true,
 	"GET /api/github-project": true, "GET /api/sync": true, "POST /api/sync": true, "DELETE /api/sync": true, "POST /api/remotes/{name}/{action}": true,
 	"GET /api/forges/auth": true, "GET /api/forges/credentials": true, "POST /api/logins/check": true, "GET /api/datastore": true,
 }
@@ -271,6 +320,8 @@ func (a *access) may(pattern string) error {
 		why = "this is done in git-board on your own computer, and not on the server"
 	case n == needsCode && !a.Code:
 		why = "this shows the code, and at the forge you do not see it"
+	case a.reads && writes(pattern):
+		why = "only the project's own people write on this server: you can read here"
 	case n == needsFields && !a.Fields:
 		why = "at the forge you do not push to this project, and you have no role in it: you can write issues and comments"
 	case n == needsPush && !a.Push:
@@ -527,8 +578,12 @@ func (s *Server) accessOf(ctx context.Context, d *forgeDoor, x *sess, pattern st
 	h := s.boards.get()
 	defer s.boards.release(h)
 	a := &access{Rights: g.rights, Who: x.who, library: d.many, of: s.of, path: s.path, Fields: g.rights.Push || h.b.HasRole(x.who.Login)}
+	a.reads = d.members && !g.rights.Member && !a.Fields
 	if err := a.may(pattern); err != nil {
 		return nil, err
+	}
+	if !a.Fields && writes(pattern) && !d.pace.takes(x.who.ID, d.now()) {
+		return nil, &coded{code: "too-fast", status: http.StatusTooManyRequests, err: errors.New("you wrote a lot in a short time. Wait a minute, then send it again")}
 	}
 	if g.person == "" {
 		d.making.Lock()

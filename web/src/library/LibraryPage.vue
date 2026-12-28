@@ -200,7 +200,7 @@ const opens = (r: HomeRepository) => !['broken', 'reading', 'listed'].includes(r
 const gets = (r: HomeRepository) => !!r.address && (!!r.made || (r.state === 'listed' && !!r.archived && !r.reason));
 const doing = { look: 'Looking at', add: 'Adding', refresh: 'Refreshing', get: 'Getting the code of', clone: 'Getting the code of', fork: 'Forking' };
 const jobSaid = (j: HomeJob) => (j.error ? `${j.place || 'The refresh'}: ${j.error}` : `${doing[j.kind]} ${j.place || 'your organizations'}${j.total ? `, ${j.done} of ${j.total}` : ''}`);
-const auto = useRefreshing(() => data.value, () => void load());
+const auto = useRefreshing(() => data.value, () => void load(), failed);
 const refresh = (place: string) => tryIt(() => refreshHome(place), place);
 const stop = () => tryIt(stopHome);
 async function quit() {
@@ -307,7 +307,8 @@ function failed(e: unknown, of = '') {
 let shared = false; // the look is this computer's, once home answers
 async function start() {
   let refused: unknown;
-  await enter().catch((e: unknown) => (refused = e));
+  // the address can name a view too: a notification opens its issue
+  if (await enter().catch((e: unknown) => ((refused = e), false))) onHash();
   await load();
   if (!out.value && !shared) {
     shared = true;

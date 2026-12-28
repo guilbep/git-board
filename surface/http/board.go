@@ -237,7 +237,7 @@ func me(ctx context.Context, _ none) (meRes, error) {
 		res.Me = &w
 	}
 	if a := accessOf(ctx); a != nil {
-		res.Login = &loginRes{Host: a.Who.Server, Login: a.Who.Login, Code: a.Code, Fields: a.Fields, Push: a.Push, Library: a.library}
+		res.Login = &loginRes{Host: a.Who.Server, Login: a.Who.Login, Code: a.Code, Fields: a.Fields, Push: a.Push, Write: !a.reads, Library: a.library}
 		if !ok { // nothing of theirs is on the board yet
 			res.Me = &people.Who{Name: cmp.Or(a.Who.Name, a.Who.Login), Login: a.Who.Login}
 		}

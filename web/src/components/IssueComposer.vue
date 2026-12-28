@@ -1,7 +1,8 @@
 <!-- Commenting as …: a comment, "Close with comment" / "Reopen", and while a
      sync with the forges runs, the change waits and is saved after it. -->
 <template>
-  <IdentityChooser v-if="me && !me.me" />
+  <p v-if="!writes" class="gb-hint">You can read here. The project’s own people write.</p>
+  <IdentityChooser v-else-if="me && !me.me" />
   <template v-else>
     <p class="gb-composer-as">
       <GbAvatar :name="me?.me?.name ?? '?'" :src="me?.me?.avatar_url" small dark />
@@ -29,7 +30,7 @@
 import GbAvatar from '@/components/GbAvatar.vue';
 import { computed, ref } from 'vue';
 import type { Forge } from '@/api';
-import { me, sets } from '@/me';
+import { me, sets, writes } from '@/me';
 import GbIcon from '@/components/GbIcon.vue';
 import IdentityChooser from '@/components/IdentityChooser.vue';
 import MarkdownEditor from '@/components/MarkdownEditor.vue';

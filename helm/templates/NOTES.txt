@@ -1,7 +1,11 @@
 {{- if .Values.forgejo.enabled }}
 The git server is at https://{{ .Values.forgejo.host }}. Its administrator, who makes the accounts:
   kubectl -n {{ .Release.Namespace }} get secret {{ include "git-board.forgejo.secret" . }} -o jsonpath='{.data.password}' | base64 -d
+{{ if .Values.forgejo.ssh.enabled }}
+Clones over ssh go to {{ .Values.forgejo.ssh.host | default .Values.forgejo.host }}, port {{ .Values.forgejo.ssh.port }}. Point that name at this address:
+  kubectl -n {{ .Release.Namespace }} get service {{ include "git-board.forgejo" . }}-ssh
 {{ end }}
+{{- end }}
 {{- if .Values.httpRoute.enabled }}
 The board is at https://{{ .Values.httpRoute.host }}, once its Gateway takes the route:
   kubectl -n {{ .Release.Namespace }} get httproute {{ include "git-board.name" . }}

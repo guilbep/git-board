@@ -48,7 +48,7 @@
            switch on any of them -->
       <div class="page-top">
         <h1 class="page-h1">Issues{{ activeView ? `: ${viewLabel(activeView)}` : '' }}</h1>
-        <button v-if="design === 'new'" type="button" class="epfl-btn epfl-btn-primary" title="New issue (keyboard: c)" aria-keyshortcuts="c" @click="newOpen = true"><GbIcon name="plus" small /> New issue</button>
+        <button v-if="design === 'new'" type="button" class="epfl-btn epfl-btn-primary" :disabled="!writes" :title="writes ? 'New issue (keyboard: c)' : 'The project’s own people write here'" aria-keyshortcuts="c" @click="newOpen = true"><GbIcon name="plus" small /> New issue</button>
       </div>
       <div class="view-head">
         <nav class="view-tabs" aria-label="Views">
@@ -99,7 +99,7 @@
           </select>
         </div>
         <div v-if="design === 'before'" class="toolbar-new">
-          <button type="button" class="epfl-btn epfl-btn-primary" title="New issue (keyboard: c)" aria-keyshortcuts="c" @click="newOpen = true"><GbIcon name="plus" small /> New issue</button>
+          <button type="button" class="epfl-btn epfl-btn-primary" :disabled="!writes" :title="writes ? 'New issue (keyboard: c)' : 'The project’s own people write here'" aria-keyshortcuts="c" @click="newOpen = true"><GbIcon name="plus" small /> New issue</button>
         </div>
       </div>
 
@@ -228,6 +228,7 @@ import { boardReload } from '@/livereload';
 import { neighbours } from '@/panelnav';
 import { panelMode } from '@/panelsize';
 import { filtersHidden, newIssueRequested, recordRecent } from '@/commands';
+import { writes } from '@/me';
 import { numberName } from '@/palette';
 import { changedSince, loadVisit, saveVisit, visit } from '@/lastvisit';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
@@ -705,7 +706,7 @@ watch(
   (v) => {
     if (!v) return;
     newIssueRequested.value = false;
-    newOpen.value = true;
+    newOpen.value = writes.value;
   },
   { immediate: true },
 );
@@ -717,7 +718,7 @@ function onCreated(id: string, another: boolean) {
   }
 }
 function onKey(e: KeyboardEvent) {
-  if (e.key !== 'c' || e.ctrlKey || e.metaKey || e.altKey || detailOpen.value || newOpen.value) return;
+  if (e.key !== 'c' || !writes.value || e.ctrlKey || e.metaKey || e.altKey || detailOpen.value || newOpen.value) return;
   if (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable]')) return;
   e.preventDefault();
   noteUse('new');

@@ -51,6 +51,15 @@ type Disk struct {
 	Host string // one forge: people log in there
 	Kind string
 	orgs []home.Organization
+
+	mu   sync.Mutex
+	bare map[string]bare // the repositories without a board, by their id
+}
+
+// bare is a repository without a board, as last looked at.
+type bare struct {
+	of     Project
+	pushed string
 }
 
 // New is the folder dir for organizations such as gitlab.example.com/lab, all
@@ -92,8 +101,9 @@ const atOnce = 4
 // List asks the forge for the repositories of the organizations, and clones
 // those that have a board and are not here. One that fails is told and holds
 // no other up; one that fails and is here already stays. A list that does not
-// come is an error, and the last one holds.
-func (d *Disk) List(ctx context.Context, told func(path string, err error)) ([]Project, error) {
+// come is an error, and the last one holds. A repository that had no board is
+// asked again when it changed since, or with all.
+func (d *Disk) List(ctx context.Context, all bool, told func(path string, err error)) ([]Project, error) {
 	var repos []forge.Repository
 	for _, o := range d.orgs {
 		host, path, _ := strings.Cut(o.Place, "/")
@@ -117,7 +127,11 @@ func (d *Disk) List(ctx context.Context, told func(path string, err error)) ([]P
 		wg   sync.WaitGroup
 		room = make(chan struct{}, atOnce)
 		seen = map[string]bool{} // an organization and its subgroup can both be named
+		none = map[string]bare{}
 	)
+	d.mu.Lock()
+	before := d.bare
+	d.mu.Unlock()
 	for _, r := range repos {
 		if r.Archived || r.Branch == "" || seen[r.ID] {
 			continue
@@ -126,14 +140,20 @@ func (d *Disk) List(ctx context.Context, told func(path string, err error)) ([]P
 		wg.Go(func() {
 			room <- struct{}{}
 			defer func() { <-room }()
-			p, has, err := d.bring(ctx, r, was[r.ID])
+			p, has, err := d.projectOf(r, was[r.ID]), false, error(nil)
+			if b, ok := before[r.ID]; all || !ok || r.Pushed == "" || b.pushed != r.Pushed {
+				p, has, err = d.bring(ctx, r, was[r.ID], nil)
+			}
 			if err != nil {
 				told(r.Path, err)
 			}
-			if has {
-				mu.Lock()
+			mu.Lock()
+			defer mu.Unlock()
+			switch {
+			case has:
 				out = append(out, p)
-				mu.Unlock()
+			case err == nil:
+				none[r.ID] = bare{p, r.Pushed}
 			}
 		})
 	}
@@ -141,25 +161,74 @@ func (d *Disk) List(ctx context.Context, told func(path string, err error)) ([]P
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	slices.SortFunc(out, func(a, b Project) int { return strings.Compare(strings.ToLower(a.Path), strings.ToLower(b.Path)) })
-	data, err := json.MarshalIndent(out, "", "  ")
+	d.mu.Lock()
+	d.bare = none
+	d.mu.Unlock()
+	return out, d.keep(out)
+}
+
+// keep sorts the projects, and writes them down for the next start.
+func (d *Disk) keep(all []Project) error {
+	slices.SortFunc(all, byPath)
+	data, err := json.MarshalIndent(all, "", "  ")
 	if err == nil {
 		err = os.WriteFile(d.listFile()+".new", data, 0o600)
 	}
 	if err == nil {
 		err = os.Rename(d.listFile()+".new", d.listFile())
 	}
-	return out, err
+	return err
+}
+
+func byPath(a, b Project) int {
+	return strings.Compare(strings.ToLower(a.Path), strings.ToLower(b.Path))
+}
+
+// Bare are the repositories without a board, as last listed. They have no
+// clone here.
+func (d *Disk) Bare() []Project {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	var out []Project
+	for _, b := range d.bare {
+		out = append(out, b.of)
+	}
+	slices.SortFunc(out, byPath)
+	return out
+}
+
+// Start gives the repository of Bare with this id a board: first writes the
+// first thing there, and it goes to the forge. Until it is there, nothing is
+// here either. One List or Start at a time.
+func (d *Disk) Start(ctx context.Context, id string, first func(*app.Board) error) (Project, error) {
+	d.mu.Lock()
+	b, ok := d.bare[id]
+	d.mu.Unlock()
+	if !ok {
+		return Project{}, errors.New("no such repository without a board")
+	}
+	p, _, err := d.bring(ctx, forge.Repository{ID: id, Path: b.of.Path, About: b.of.About, Branch: b.of.Branch}, Project{}, first)
+	if err != nil {
+		return p, err
+	}
+	d.mu.Lock()
+	delete(d.bare, id)
+	d.mu.Unlock()
+	return p, d.keep(append(d.Known(), p))
+}
+
+func (d *Disk) projectOf(r forge.Repository, was Project) Project {
+	return Project{ID: r.ID, Path: r.Path, About: r.About, Branch: r.Branch, Dir: was.Dir}
 }
 
 // a folder's name comes from the forge: no part of it is a way out
 var plain = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]*$`)
 
 // bring is the project of a repository, cloned when it has a board and is not
-// here.
-func (d *Disk) bring(ctx context.Context, r forge.Repository, was Project) (p Project, has bool, err error) {
+// here. first gives it one.
+func (d *Disk) bring(ctx context.Context, r forge.Repository, was Project, first func(*app.Board) error) (p Project, has bool, err error) {
 	url := app.CloneURL(d.Host, r.Path)
-	p = Project{ID: r.ID, Path: r.Path, About: r.About, Branch: r.Branch, Dir: was.Dir}
+	p = d.projectOf(r, was)
 	if was.Dir != "" {
 		if was.Path != r.Path {
 			_, err = git(ctx, was.Dir, "remote", "set-url", "origin", url)
@@ -167,7 +236,7 @@ func (d *Disk) bring(ctx context.Context, r forge.Repository, was Project) (p Pr
 		return p, true, err
 	}
 	refs, err := git(ctx, d.Dir, "ls-remote", "--refs", url, "refs/board/issue/*", "refs/board/person/*")
-	if err != nil || strings.TrimSpace(refs) == "" {
+	if err != nil || strings.TrimSpace(refs) == "" && first == nil {
 		return p, false, err
 	}
 	name := path.Base(r.Path)
@@ -196,6 +265,11 @@ func (d *Disk) bring(ctx context.Context, r forge.Repository, was Project) (p Pr
 		return p, false, err
 	}
 	_, err = b.Pull(ctx, app.NumbersRemote)
+	if err == nil && first != nil {
+		if err = first(b); err == nil {
+			_, err = b.Push(ctx, app.NumbersRemote)
+		}
+	}
 	if err = errors.Join(err, b.Close()); err != nil {
 		return p, false, err
 	}
@@ -205,10 +279,10 @@ func (d *Disk) bring(ctx context.Context, r forge.Repository, was Project) (p Pr
 	return p, true, os.Rename(at, p.Dir)
 }
 
-// Code brings the clone's branches and its files to what the forge has: its
-// settings are read there.
+// Code brings the clone's branches, its tags and its files to what the forge
+// has: its settings and its releases are read there.
 func (d *Disk) Code(ctx context.Context, p Project) error {
-	if _, err := git(ctx, p.Dir, "fetch", "--quiet", "--prune", "--no-tags", "origin"); err != nil {
+	if _, err := git(ctx, p.Dir, "fetch", "--quiet", "--prune", "--no-tags", "origin", "+refs/heads/*:refs/remotes/origin/*", "+refs/tags/*:refs/tags/*"); err != nil {
 		return err
 	}
 	now, _ := git(ctx, p.Dir, "rev-parse", "HEAD")

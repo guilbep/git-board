@@ -107,7 +107,7 @@
           </ul>
         </section>
 
-        <HomeOrganizations v-if="!folder || organizations.length" :rows="organizations" :job="data.job" @changed="load(true)" @failed="lost" />
+        <HomeOrganizations v-if="!folder || organizations.length" :rows="organizations" :alone="data.alone" :job="data.job" @changed="load(true)" @failed="lost" />
 
         <section aria-labelledby="home-repos">
           <h2 id="home-repos" class="h5">Repositories <span class="home-n">{{ repos.length }}</span></h2>
@@ -139,7 +139,7 @@
           <p>There is no git repository in <span class="home-mono">{{ data.folder }}</span>.</p>
           <p class="gb-hint">Start home in the folder that holds yours: <span class="home-mono">git board home &lt;folder&gt;</span></p>
           <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="asked" @click="again">Look again</button>
-          <HomeOrganizations :rows="organizations" :job="data.job" @changed="load(true)" @failed="lost" />
+          <HomeOrganizations :rows="organizations" :alone="data.alone" :job="data.job" @changed="load(true)" @failed="lost" />
         </template>
       </div>
     </template>

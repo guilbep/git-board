@@ -44,6 +44,30 @@ spec:
   ports:
     - { name: http, port: 3000, targetPort: http }
 ---
+{{- with .Values.forgejo.ssh }}
+{{- if .enabled }}
+# ssh is no http: it has an address of its own, beside the Gateway
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}-ssh
+  labels: {{- include "git-board.forgejo.labels" $ | nindent 4 }}
+  {{- with .service.annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .service.type }}
+  selector: {{- include "git-board.forgejo.selector" $ | nindent 4 }}
+  ports:
+    - name: ssh
+      port: {{ .port }}
+      targetPort: ssh
+      {{- with .service.nodePort }}
+      nodePort: {{ . }}
+      {{- end }}
+---
+{{- end }}
+{{- end }}
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -112,7 +136,16 @@ spec:
             - { name: FORGEJO__server__ROOT_URL, value: "https://{{ .Values.forgejo.host }}/" }
             - { name: FORGEJO__server__DOMAIN, value: {{ .Values.forgejo.host | quote }} }
             - { name: FORGEJO__server__HTTP_PORT, value: "3000" }
+            {{- if .Values.forgejo.ssh.enabled }}
+            - { name: FORGEJO__server__DISABLE_SSH, value: "false" }
+            - { name: FORGEJO__server__START_SSH_SERVER, value: "true" } # its own
+            - { name: FORGEJO__server__SSH_LISTEN_PORT, value: "2222" }
+            - { name: FORGEJO__server__SSH_DOMAIN, value: {{ .Values.forgejo.ssh.host | default .Values.forgejo.host | quote }} }
+            - { name: FORGEJO__server__SSH_PORT, value: {{ .Values.forgejo.ssh.port | quote }} } # what clone addresses say
+            - { name: FORGEJO__server__BUILTIN_SSH_SERVER_USER, value: git }
+            {{- else }}
             - { name: FORGEJO__server__DISABLE_SSH, value: "true" } # the Gateway has https alone
+            {{- end }}
             - { name: FORGEJO__security__INSTALL_LOCK, value: "true" }
             - { name: FORGEJO__service__DISABLE_REGISTRATION, value: "true" }
             - { name: FORGEJO__service__DEFAULT_USER_VISIBILITY, value: limited }
@@ -135,6 +168,9 @@ spec:
             {{- else }}
           ports:
             - { name: http, containerPort: 3000 }
+            {{- if .Values.forgejo.ssh.enabled }}
+            - { name: ssh, containerPort: 2222 }
+            {{- end }}
           startupProbe:
             httpGet: { path: /api/healthz, port: http }
             periodSeconds: 5

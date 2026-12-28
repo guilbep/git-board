@@ -1,0 +1,88 @@
+# The container image and the Helm chart of a release: a tag vX.Y.Z builds
+# ghcr.io/<owner>/git-board:X.Y.Z for both processors, and pushes the chart
+# that names it. A pull request that changes the image or the chart builds
+# them, runs the image once, and publishes nothing.
+name: image
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+  pull_request:
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - helm/**
+      - .github/workflows/image.yml
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/git-board
+
+jobs:
+  image:
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, os: ubuntu-latest }
+          - { arch: arm64, os: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: What to build
+        run: |
+          version=v0.0.0-try
+          if [ "$GITHUB_EVENT_NAME" = push ]; then version=$GITHUB_REF_NAME; fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "NAME=$IMAGE:${version#v}-${{ matrix.arch }}" >> "$GITHUB_ENV"
+
+      - run: docker build --build-arg "VERSION=$VERSION" --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" -t "$NAME" .
+
+      - name: The image runs, says its version, and has git
+        run: |
+          docker run "$NAME" --version | grep -F "$VERSION"
+          docker run --entrypoint git "$NAME" --version
+
+      - name: Push it
+        if: github.event_name == 'push'
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$NAME"
+
+  chart:
+    needs: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - run: make helm-check
+
+      - name: The chart names the image of its release
+        run: |
+          version=0.0.0-try
+          if [ "$GITHUB_EVENT_NAME" = push ]; then version=${GITHUB_REF_NAME#v}; fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          helm package helm --version "$version" --app-version "$version" -d "$RUNNER_TEMP"
+          helm template board "$RUNNER_TEMP/git-board-$version.tgz" -f helm/example-library.yaml | grep -F "image: \"ghcr.io/guilbep/git-board:$version\""
+
+      - name: One image for both processors, then the chart
+        if: github.event_name == 'push'
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx imagetools create -t "$IMAGE:$VERSION" "$IMAGE:$VERSION-amd64" "$IMAGE:$VERSION-arm64"
+          echo "$TOKEN" | helm registry login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          helm push "$RUNNER_TEMP/git-board-$VERSION.tgz" "oci://ghcr.io/$GITHUB_REPOSITORY_OWNER/charts"

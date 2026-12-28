@@ -26,8 +26,9 @@
 
     <section v-if="data && !data.enabled && !data.releases.length" aria-labelledby="setup">
       <h2 id="setup" class="gb-h2 gb-rel-setup">No releases here yet</h2>
-      <p>A <span class="gb-mono">[release]</span> table in .git-board.toml says what this repository releases: its environments and their overlays, or the binaries git-board builds and publishes.</p>
-      <p><router-link to="/settings/release">Set up the release in Settings</router-link></p>
+      <p v-if="ofLibrary">A release is a tag of the repository, as v1.0.0. A new one shows here within a minute.</p>
+      <p v-else>A <span class="gb-mono">[release]</span> table in .git-board.toml says what this repository releases: its environments and their overlays, or the binaries git-board builds and publishes.</p>
+      <p v-if="!ofLibrary"><router-link to="/settings/release">Set up the release in Settings</router-link></p>
     </section>
 
     <template v-else-if="data">
@@ -130,7 +131,8 @@
           <button v-if="groups.length > shownGroups.length" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" @click="showAll = true">Show older releases</button>
           <span v-if="legacy" class="gb-note">Releases cut before git-board get their record from their tag: commit and images by digest.</span>
         </div>
-        <p v-if="!data.enabled" class="gb-note">These are the repository's release tags. To cut and deploy them here, <router-link to="/settings/release">set up the release in Settings</router-link>.</p>
+        <p v-if="ofLibrary" class="gb-note">These are the repository's release tags. Where each one runs shows in git-board on your own computer.</p>
+        <p v-else-if="!data.enabled" class="gb-note">These are the repository's release tags. To cut and deploy them here, <router-link to="/settings/release">set up the release in Settings</router-link>.</p>
       </section>
     </template>
 
@@ -158,6 +160,7 @@ import { message } from '@/issue';
 import { debounced, onLive } from '@/live';
 import { safeHref } from '@/links';
 import { noteRemote } from '@/sync';
+import { ofLibrary } from '@/me';
 import { behindText, byVersion, deploymentText, envMark, groupReleases, markClass, newest, promotion, releasePath, releaseSource, repoNames, runs, sha7, splitParts, tagPattern } from '@/releases';
 import { on, when } from '@/when';
 

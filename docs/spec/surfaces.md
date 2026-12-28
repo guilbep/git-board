@@ -44,12 +44,14 @@ In a cell, **missing** is work to do. **None** is a choice, with its reason.
 | What is new for you in all of them, and in the forges' own lists, and mark it as read | `GET /api/home`, `POST /api/home/read` | `home news`, `home read` | |
 | Search all of them, and read an issue of one, with a board or without | `GET /api/home/search`, `GET /api/home/issue` | `home search`, `home show` | |
 | Add an organization to a folder, and take it out | `POST /api/home/organizations`, `DELETE /api/home/organizations` | `home add`, `home rm` | |
-| Fetch what is new in the organizations, with the issues of repositories without a board, and stop it | `POST /api/home/refresh`, `DELETE /api/home/refresh` | `home refresh` | |
+| Fetch what is new in the organizations, with the issues of repositories without a board, and stop it | `POST /api/home/refresh`, `PUT /api/home/refresh`, `DELETE /api/home/refresh` | `home refresh` | |
 | Get the code of a repository of an organization, or of all of them | `POST /api/home/get` | `home get` | |
 | Get the code of any repository | `POST /api/home/clones` | `home clone` | |
 | Open home in a window of its own, and stop it | `POST /api/home/stop` | `home app`, `home stop` | |
 | Put git-board among the computer's applications, and start it with the computer | none: it makes the icon that opens the page | `home install` | |
 | Serve the boards of organizations to people who log in at the forge | `GET /api/library` (a server of its own) | `library`, `library prepare` (sets up a Forgejo for it) | |
+| Look for new projects on that server, and start a board in one without | `POST /api/library/look`, `GET /api/library/bare`, `POST /api/library/start` | none: in a clone, `push` starts a project's board | |
+| Save the Forgejo of the chart in a file, and put it back | none: it reaches the cluster with your own kubectl | `library backup`, `library restore` | |
 | Search the boards of that server | `GET /api/library/search` | missing: `home search` does it in your own clones | |
 | Remove a clone's code, when all of it is on its origin | `DELETE /api/home/clones` | `home declone` | |
 | Send the branches and tags that are only here | `POST /api/home/sends` | `home send` | |

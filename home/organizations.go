@@ -46,6 +46,7 @@ type homeSettings struct {
 	Terminal      string            `toml:"terminal,omitempty"`
 	Kinds         map[string]string `toml:"kinds,omitempty"` // a person's word on what a repository is (about.go)
 	Look          string            `toml:"look,omitempty"`  // looks.go
+	ByHand        bool              `toml:"refresh-by-hand,omitempty"`
 	Organizations []Organization    `toml:"organization"`
 }
 
@@ -126,11 +127,20 @@ func changeSettings(ctx context.Context, change func(*homeSettings)) error {
 	}
 	change(&s)
 	var out strings.Builder
-	out.WriteString("# git board home: your programs, the kinds you corrected and your organizations. Written by git board home programs, kind, theme, add and rm.\n")
+	out.WriteString("# git board home: your programs, the kinds you corrected and your organizations. Written by git board home programs, kind, theme, refresh, add and rm.\n")
 	if err := toml.NewEncoder(&out).Encode(s); err != nil {
 		return err
 	}
 	return replace(p, []byte(out.String()))
+}
+
+// RefreshesAlone says whether the organizations are refreshed every 15 minutes, by
+// a page that is seen and by the app.
+func RefreshesAlone() bool { s, err := readSettings(); return err == nil && !s.ByHand }
+
+// RefreshAlone turns that on or off.
+func RefreshAlone(ctx context.Context, on bool) error {
+	return changeSettings(ctx, func(s *homeSettings) { s.ByHand = !on })
 }
 
 // replace writes a file of the person's alone, whole or not at all.

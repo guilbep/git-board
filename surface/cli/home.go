@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"io"
@@ -99,11 +100,18 @@ ls, is written ./ls.`,
 			}
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
-			var say func(context.Context, string) error
+			var say func(context.Context, string, string) error
+			build := ""
 			if notify {
-				say = func(ctx context.Context, text string) error { return home.Say(ctx, "git-board", text) }
+				if build = home.Build(self); build == "" {
+					build = "unknown"
+				}
+				folder, _, _ := h.Server()
+				say = func(ctx context.Context, text, issue string) error {
+					return h.Say(ctx, "git-board", text, []string{self, "home", "app", "--at", cmp.Or(issue, "new"), "--", folder})
+				}
 			}
-			return httpapi.ServeHome(ctx, httpapi.HomeOptions{Home: h, Say: say, Addr: addr, Log: o.Log, Static: httpapi.WebApp(),
+			return httpapi.ServeHome(ctx, httpapi.HomeOptions{Home: h, Say: say, Build: build, Addr: addr, Log: o.Log, Static: httpapi.WebApp(),
 				Command: []string{self, "--no-open", "--log-level", "error"},
 				Ready: func(url string) {
 					fmt.Fprintf(out, "git-board: home is at %s (Ctrl-C stops it, and the boards it opened)\n", said(url))

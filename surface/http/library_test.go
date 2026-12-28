@@ -151,12 +151,12 @@ func TestLibrary(t *testing.T) { // serial: the server's login is in the environ
 	pages := fstest.MapFS{"index.html": {Data: []byte("a board")}, "hosted.html": {Data: []byte("the library")}, "theme.js": {Data: []byte("theme")}}
 	l := newLibrary(ctx, LibraryOptions{Disk: disk, Public: "https://board.example.com", Login: ForgeLogin{ID: "app", Secret: "s"}, Log: slog.New(slog.DiscardHandler), Static: pages})
 	exposed := []string{"board.example.com"}
-	found, err := disk.List(ctx, func(path string, err error) { t.Errorf("%s: %v", path, err) })
+	found, err := disk.List(ctx, true, func(path string, err error) { t.Errorf("%s: %v", path, err) })
 	if err != nil || len(found) != 3 {
 		t.Fatalf("%v, %v", found, err)
 	}
 	l.put(found, exposed)
-	l.listed = true
+	l.listed, l.exposed = true, exposed
 	if gitIn(t, found[0].Dir, "for-each-ref", "refs/board/issue") == "" {
 		t.Error("a board shows without its issues")
 	}
@@ -215,8 +215,37 @@ func TestLibrary(t *testing.T) { // serial: the server's login is in the environ
 	want("guest", "GET", "/r/lab/sub/soil/api/issues", "", 403)
 	want("guest", "GET", "/r/lab/maps/api/issues", "", 200)
 
+	// the project without a board: told to who asks and may see it, and started
+	// by who pushes there
+	forge.mu.Lock()
+	forge.sees["guest"]["lab/plain"], forge.sees["dev"]["lab/plain"] = 0, 30
+	forge.mu.Unlock()
+	bare := func(who string) string { return fmt.Sprint(want(who, "GET", "/api/library/bare", "", 200)["projects"]) }
+	if got := bare("dev"); got != "[map[about:About lab/plain path:lab/plain start:true]]" {
+		t.Errorf("dev: without a board: %s", got)
+	}
+	if got := bare("guest"); got != "[map[about:About lab/plain path:lab/plain start:false]]" {
+		t.Errorf("guest: without a board: %s", got)
+	}
+	want("guest", "POST", "/api/library/start", `{"project":"lab/plain"}`, 403)
+	want("dev", "POST", "/api/library/start", `{"project":"lab/secret"}`, 403)
+	want("dev", "POST", "/api/library/start", `{"project":"lab/plain"}`, 200)
+	if gitIn(t, filepath.Join(root, "lab/plain.git"), "for-each-ref", "refs/board/person") == "" {
+		t.Error("the board that was started is not at the forge")
+	}
+	if got := bare("dev"); got != "[]" {
+		t.Errorf("without a board after the start: %s", got)
+	}
+	want("dev", "GET", "/r/lab/plain/api/issues", "", 200)
+	if found, err = disk.List(ctx, false, func(path string, err error) { t.Errorf("%s: %v", path, err) }); err != nil || len(found) != 4 {
+		t.Errorf("the list after the start: %v, %v", found, err)
+	}
+	forge.mu.Lock()
+	delete(forge.sees["dev"], "lab/plain")
+	forge.mu.Unlock()
+
 	// what one project's settings name is not asked with the server's login
-	for _, p := range []string{"GET /api/sync", "POST /api/sync", "GET /api/releases", "GET /api/deployments", "GET /api/github-project", "POST /api/remotes/origin/push"} {
+	for _, p := range []string{"GET /api/sync", "POST /api/sync", "GET /api/releases/discover", "GET /api/releases/next", "GET /api/deployments", "GET /api/github-project", "POST /api/remotes/origin/push"} {
 		method, path, _ := strings.Cut(p, " ")
 		want("dev", method, "/r/lab/maps"+path, "", 403)
 	}
@@ -281,6 +310,42 @@ func TestLibrary(t *testing.T) { // serial: the server's login is in the environ
 		t.Error("the code at the forge did not come")
 	}
 
+	// its releases are its tags, whatever its settings name
+	gitIn(t, w, "tag", "-a", "v1.2.3", "-m", "one")
+	gitIn(t, w, "push", "-q", "origin", "v1.2.3")
+	if err := maps.exchange(ctx, disk, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := want("dev", "GET", "/r/lab/maps/api/releases", "", 200); got["enabled"] != false || len(got["releases"].([]any)) != 1 {
+		t.Errorf("releases: %v", got)
+	}
+	want("dev", "GET", "/r/lab/maps/api/releases/v1.2.3", "", 200)
+	want("guest", "GET", "/r/lab/maps/api/releases", "", 403)
+
+	// who only writes texts has a pace, and who pushes has none
+	refused := 0
+	for range paceFirst + 2 {
+		for _, who := range []string{"guest", "dev"} {
+			if w := x.send("POST", "/r/lab/maps/api/issues/"+id+"/comments", `{"body":"more"}`, x.jar[who]); w.Code == http.StatusTooManyRequests {
+				refused++
+				if who == "dev" {
+					t.Error("one who pushes is held")
+				}
+			} else if w.Code != 201 && w.Code != 200 {
+				t.Fatalf("%s: %d %s", who, w.Code, w.Body)
+			}
+		}
+	}
+	if refused < 2 {
+		t.Errorf("%d writes were refused", refused)
+	}
+	// and nothing at all where only members write
+	l.door.members = true
+	want("guest", "POST", "/r/lab/maps/api/issues", `{"title":"Not here"}`, 403)
+	want("guest", "GET", "/r/lab/maps/api/issues", "", 200)
+	want("dev", "POST", "/r/lab/maps/api/issues/"+id+"/comments", `{"body":"mine"}`, 201)
+	l.door.members = false
+
 	// a project that the forge does not list any more is gone, and one that
 	// has another name is at its new address
 	forge.mu.Lock()
@@ -290,11 +355,11 @@ func TestLibrary(t *testing.T) { // serial: the server's login is in the environ
 	if err := os.Rename(filepath.Join(root, "lab/sub/soil.git"), filepath.Join(root, "lab/earth.git")); err != nil {
 		t.Fatal(err)
 	}
-	if found, err = disk.List(ctx, func(string, error) {}); err != nil {
+	if found, err = disk.List(ctx, true, func(string, error) {}); err != nil {
 		t.Fatal(err)
 	}
 	l.put(found, exposed)
-	if got := sees("dev"); got != "lab/earth lab/maps" {
+	if got := sees("dev"); got != "lab/earth lab/maps lab/plain" { // the last: until the forge is asked again
 		t.Errorf("dev sees %s", got)
 	}
 	want("dev", "GET", "/r/lab/earth/api/issues", "", 200)
@@ -302,7 +367,7 @@ func TestLibrary(t *testing.T) { // serial: the server's login is in the environ
 
 	// a server that starts while the forge is down has its boards, and shows
 	// nobody anything
-	if known := disk.Known(); len(known) != 3 {
+	if known := disk.Known(); len(known) != 4 {
 		t.Errorf("known: %v", known)
 	}
 	forge.mu.Lock()

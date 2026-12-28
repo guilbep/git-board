@@ -1,8 +1,5 @@
 # A board at https://board.example.com, behind an OpenID Connect login
 # (docs/guide/deploy.md). make helm-check renders it.
-image:
-  repository: registry.example.com/git-board
-  tag: "1"
 repository:
   url: https://github.com/lab-a/maps.git
   existingSecret: board-repository

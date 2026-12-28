@@ -29,7 +29,7 @@
     <strong>No organization yet.</strong>
     <span class="gb-dim">Add a GitHub organization, a GitLab group or your own account. All of its repositories then show in the Library with their issues, before you get any code. Nothing is written there.</span>
   </div>
-  <label v-if="rows.length" class="gb-check"><input v-model="auto" type="checkbox" /><span>Refresh every 15 minutes<small>While this page is open and seen.</small></span></label>
+  <label v-if="rows.length" class="gb-check"><input v-model="auto" type="checkbox" /><span>Refresh every 15 minutes<small>While you look at this page, and by the app.</small></span></label>
 </template>
 
 <script setup lang="ts">

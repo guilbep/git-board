@@ -2,7 +2,9 @@
 # user of the same computer (ADR 0010, section 7). The system says who made a
 # connection, so only that system can prove it: real connections, as this
 # user, as root and as nobody, on Linux and on two versions of macOS, one for
-# each processor. When the code that asks changes, or by hand.
+# each processor. The app of home too (docs/guide/home.md): its icon and its
+# start are files that only that system reads. When their code changes, or by
+# hand.
 name: own-user
 
 on:
@@ -14,8 +16,13 @@ on:
       - surface/cli/serve.go
       - surface/cli/reset.go
       - surface/cli/home.go
+      - surface/cli/homeapp.go
+      - surface/http/homeapp.go
+      - surface/http/homedoor.go
+      - home/desktop.go
       - go.mod
       - .github/scripts/own-user.sh
+      - .github/scripts/app.sh
       - .github/workflows/own-user.yml
   workflow_dispatch:
 
@@ -41,9 +48,21 @@ jobs:
         with:
           go-version-file: go.mod
 
+      # the icon is one of the page's files
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - run: npm ci --ignore-scripts && npm run build
+        working-directory: web
+
       - run: go build -o "$RUNNER_TEMP/git-board" ./cmd/git-board
 
       - run: .github/scripts/own-user.sh "$RUNNER_TEMP/git-board"
+
+      - run: .github/scripts/app.sh "$RUNNER_TEMP/git-board"
 
       - name: Git identity for the tests' throwaway repositories
         run: |

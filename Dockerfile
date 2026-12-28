@@ -1,5 +1,6 @@
 # The image that the Helm chart (helm/) runs: git-board with its web app, and
-# git, which it moves refs with. make image builds it.
+# git, which it moves refs with. A release has one ready
+# (.github/workflows/image.yml); make image builds it here.
 FROM node:24-alpine AS web
 WORKDIR /src
 COPY web/package.json web/package-lock.json web/
@@ -13,7 +14,9 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 COPY --from=web /src/web/dist web/dist
-RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /git-board ./cmd/git-board
+# the folder is not a git one here, so the version is told
+ARG VERSION=
+RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X github.com/guilbep/git-board/surface/cli.built=$VERSION" -o /git-board ./cmd/git-board
 
 FROM alpine:3.25
 RUN apk add --no-cache git ca-certificates && adduser -D -u 10001 board

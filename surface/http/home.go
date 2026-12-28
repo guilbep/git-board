@@ -50,8 +50,10 @@ type HomeOptions struct {
 	// after a #. The part before it is the page's.
 	Ready func(url string)
 	// Say shows a notification of what is new, also with no page open; nil
-	// for none.
-	Say func(ctx context.Context, text string) error
+	// for none. issue is the one that it is of, "" for more than one.
+	Say func(ctx context.Context, text, issue string) error
+	// Build is home.Build of the program, for the app to know a new one.
+	Build string
 }
 
 type homeServer struct {
@@ -173,6 +175,7 @@ func (s *homeServer) handler() http.Handler {
 	Route(api, "POST /api/home/organizations", s.addOrganization)
 	Route(api, "DELETE /api/home/organizations", s.rmOrganization)
 	Route(api, "POST /api/home/refresh", s.refresh)
+	Route(api, "PUT /api/home/refresh", refreshAlone)
 	Route(api, "DELETE /api/home/refresh", s.stopWork)
 	Route(api, "POST /api/home/stop", s.stopHome)
 	Route(api, "POST /api/home/get", s.getCode)
@@ -232,6 +235,7 @@ type homeRes struct {
 	home.Rows
 	Reading bool     `json:"reading"`
 	Job     *homeJob `json:"job,omitempty"`
+	Alone   bool     `json:"alone"` // the organizations are refreshed every 15 minutes
 }
 
 // rows are the rows as far as they are known. Old ones are read again
@@ -267,7 +271,7 @@ func (s *homeServer) rows(ctx context.Context, r homeReq) (homeRes, error) {
 	if !reading && err != nil {
 		return homeRes{}, err
 	}
-	out := homeRes{Rows: s.o.Home.Now(), Reading: reading}
+	out := homeRes{Rows: s.o.Home.Now(), Reading: reading, Alone: home.RefreshesAlone()}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.job != nil {

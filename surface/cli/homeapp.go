@@ -39,7 +39,7 @@ func self() (string, error) {
 
 // newHomeApp is home app: what the icon runs.
 func newHomeApp() *cobra.Command {
-	var me string
+	var me, at string
 	var noOpen bool
 	cmd := &cobra.Command{
 		Use:   "app [folder]",
@@ -47,7 +47,7 @@ func newHomeApp() *cobra.Command {
 		Long: `Opens the page of home in a window of its own, and ends: home goes on without a
 terminal, and shows a notification when something is new for you. It then asks the
 forges of the organizations that you added every 15 minutes. "git board home stop"
-stops it.
+stops it. After an update of git-board, the next start is of the new one.
 
 The window is one of Chrome, Chromium, Edge, Brave or Vivaldi. Without them the page
 opens in your browser. "git board home install" makes an icon for it.`,
@@ -57,26 +57,76 @@ opens in your browser. "git board home install" makes an icon for it.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			h, err := homeOf(args, me)
 			if err != nil {
-				return err
+				return unseen(cmd, h, err)
 			}
-			url, ok := httpapi.HomeRunning(cmd.Context(), h)
-			if !ok {
-				if url, err = startHome(cmd.Context(), h, resolveMe(me)); err != nil {
-					return err
-				}
-			}
-			if noOpen {
-				return nil
-			}
-			if did, err := openWindow(h, url); did && err == nil {
-				return nil
-			}
-			return openURL(url)
+			return unseen(cmd, h, openApp(cmd.Context(), h, me, at, noOpen))
 		},
 	}
 	cmd.Flags().BoolVar(&noOpen, "no-open", false, "start home, and open no window")
+	cmd.Flags().StringVar(&at, "at", "", "the issue to open, by its full address or as lab/maps#12; \"new\" for what is new")
 	cmd.Flags().StringVar(&me, "me", "", homeMe)
 	return cmd
+}
+
+// unseen says an error in a notification too, where no terminal shows it: the
+// icon and the start with the computer have none.
+func unseen(cmd *cobra.Command, h *home.Home, err error) error {
+	if err != nil && !isTerminal(cmd.ErrOrStderr()) {
+		if h == nil {
+			h = &home.Home{Before: os.Environ()}
+		}
+		_ = h.Say(cmd.Context(), "git-board did not open", home.Short(err.Error()), nil)
+	}
+	return err
+}
+
+func openApp(ctx context.Context, h *home.Home, me, at string, noOpen bool) error {
+	program, err := self()
+	if err != nil {
+		return err
+	}
+	if build, ok := httpapi.HomeApp(h); ok && build != home.Build(program) { // git-board was updated since
+		if err := stopApp(ctx, h); err != nil {
+			return err
+		}
+	}
+	url, ok := httpapi.HomeRunning(ctx, h)
+	if !ok {
+		if url, err = startHome(ctx, h, program, resolveMe(me)); err != nil {
+			return err
+		}
+	}
+	if noOpen {
+		return nil
+	}
+	if at != "" {
+		if at == "new" {
+			at = ""
+		}
+		url = httpapi.AtIssue(url, at)
+	}
+	if did, err := openWindow(h, url); did && err == nil {
+		return nil
+	}
+	return openURL(url)
+}
+
+// stopApp stops the app that runs, and waits for its end.
+func stopApp(ctx context.Context, h *home.Home) error {
+	if _, err := httpapi.StopHome(ctx, h); err != nil {
+		return err
+	}
+	for range 150 { // home gives its boards 10 seconds
+		if _, ok := httpapi.HomeApp(h); !ok {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	return errors.New("the git-board from before the update does not stop: git board home stop, then open it again")
 }
 
 // openWindow is a var for the tests.
@@ -84,11 +134,7 @@ var openWindow = (*home.Home).Window
 
 // startHome starts home beside this program, and answers the address that
 // opens its page.
-func startHome(ctx context.Context, h *home.Home, me string) (string, error) {
-	program, err := self()
-	if err != nil {
-		return "", err
-	}
+func startHome(ctx context.Context, h *home.Home, program, me string) (string, error) {
 	folder, file, err := h.Server()
 	if err != nil {
 		return "", err

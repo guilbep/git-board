@@ -40,8 +40,14 @@ Mac. The icon opens the same page in a window of its own, with no terminal. With
   you, and when something is new for you, also with the window closed. It looks every 5
   minutes. `git board home --notify` does the same from a terminal. On Linux it needs
   `notify-send`.
+- **Click a notification** to open the issue in home. On Linux this needs a `notify-send` that
+  has `--action` (0.7.9 or later), for an hour. On a Mac it needs
+  [`terminal-notifier`](https://github.com/julienXX/terminal-notifier): the notifications that
+  macOS gives a script can't be clicked. A notification of more than one issue opens home.
+- **When it does not start** from its icon, a notification says why.
 - **It asks the forges** of the organizations that you added every 15 minutes, also with the
-  window closed. A clone of your own shows what you pulled.
+  window closed. The box below the organizations turns that off, or
+  `git board home refresh --alone off`: one switch for the page and the app. A clone of your own shows what you pulled.
 - **The window** is one of Chrome, Chromium, Edge, Brave or Vivaldi, whichever you have.
   Without them, the page opens in your browser. A board opens as a tab there.
 - **To stop it**, use `git board home stop`, or "Stop home" in Ctrl K. It goes on when
@@ -52,7 +58,7 @@ Mac. The icon opens the same page in a window of its own, with no terminal. With
 It writes a few small files, in your own folders: on Linux under `~/.local/share` and
 `~/.config/autostart`, on a Mac `~/Applications/git-board.app` and
 `~/Library/LaunchAgents`. It copies no program, so an update of git-board is
-an update of the app.
+an update of the app: the next time you open it, the old one stops and the new one starts.
 
 ## The page
 
@@ -134,8 +140,8 @@ It says first what it will do, and asks: "294 repositories: 41 with a board,
   report there). The archived ones stay out. Stop it when you like: what came
   stays, and the next time goes on. It takes one repository at a time.
 - **Refresh** brings what is new, or `git board home refresh`. The page does it
-  every 15 minutes while you look at it: the box below the organizations
-  turns that off. When a forge does not answer, or asks to wait, you see what was
+  every 15 minutes while you look at it, and so does the app: the box below the
+  organizations turns that off. When a forge does not answer, or asks to wait, you see what was
   read before, and why. A repository without a board is looked at once a day.
   One of these works at a time. While a long refresh runs, "Get the code" and
   "Remove" say so: wait for its end, or press Stop (Ctrl-C in a terminal). The

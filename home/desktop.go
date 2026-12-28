@@ -84,6 +84,16 @@ func (h *Home) Behind(program string, args []string, log string) error {
 	return nil
 }
 
+// Build tells one git-board from the next: the program's file, by its size and
+// its time. "" when it can't be read.
+func Build(program string) string {
+	st, err := os.Stat(program)
+	if err != nil {
+		return ""
+	}
+	return fmt.Sprintf("%d-%d", st.Size(), st.ModTime().UnixNano())
+}
+
 // Install is the icon among the computer's applications.
 type Install struct {
 	Program string // git-board's own path
@@ -306,29 +316,83 @@ func icns(png []byte) []byte {
 	return append(out, png...)
 }
 
-// Say shows a notification of the desktop.
-func Say(ctx context.Context, title, text string) error {
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	args := sayArgs(runtime.GOOS, title, text)
+// Say shows a notification of the desktop. open is the program that runs, and
+// its arguments, when the person clicks on it: nil for nothing. It comes back
+// at once: the program that shows a notification stays until it is clicked.
+func (h *Home) Say(ctx context.Context, title, text string, open []string) error {
+	_, err := exec.LookPath("terminal-notifier")
+	clicks := err == nil
+	if runtime.GOOS == "linux" {
+		help, _ := exec.CommandContext(ctx, "notify-send", "--help").Output()
+		clicks = bytes.Contains(help, []byte("--action"))
+	}
+	if !clicks {
+		open = nil
+	}
+	args := sayArgs(runtime.GOOS, title, text, open)
 	if args == nil {
 		return fmt.Errorf("no notifications on %s", runtime.GOOS)
 	}
-	if out, err := exec.CommandContext(ctx, args[0], args[1:]...).CombinedOutput(); err != nil {
-		return fmt.Errorf("%s: %w: %s", args[0], err, Short(string(out)))
+	wait := 10 * time.Second
+	if runtime.GOOS == "linux" && open != nil {
+		wait = clickable
+	}
+	ctx, cancel := context.WithTimeout(ctx, wait)
+	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+	cmd.Env, cmd.WaitDelay = h.Before, time.Second
+	var out, wrong bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &wrong
+	if err := cmd.Start(); err != nil {
+		cancel()
+		return err
+	}
+	ended := make(chan error, 1)
+	go func() {
+		defer cancel()
+		err := cmd.Wait()
+		if err == nil && open != nil && strings.TrimSpace(out.String()) == "default" {
+			_ = startAlone(ctx, h.Before, "", open)
+		}
+		ended <- err
+	}()
+	select { // one that fails at once says why
+	case err := <-ended:
+		if err != nil {
+			return fmt.Errorf("%s: %w: %s", args[0], err, Short(wrong.String()))
+		}
+	case <-time.After(2 * time.Second):
 	}
 	return nil
 }
 
-func sayArgs(system, title, text string) []string {
+// clickable is how long a notification can be clicked.
+const clickable = time.Hour
+
+func sayArgs(system, title, text string, open []string) []string {
 	switch system {
-	case "darwin": // the texts are arguments of the script, and never a part of it
+	case "darwin":
+		if open != nil { // it can be clicked, and macOS's own can't
+			line := make([]string, len(open))
+			for i, w := range open {
+				line[i] = quoted(w)
+			}
+			return []string{"terminal-notifier", "-title", title, "-message", strings.TrimPrefix(strings.Replace("\n"+text, "\n[", "\n\\[", 1), "\n"), "-group", appID, "-execute", strings.Join(line, " ")}
+		}
+		// the texts are arguments of the script, and never a part of it
 		return []string{"osascript", "-e", "on run argv", "-e", "display notification (item 2 of argv) with title (item 1 of argv)", "-e", "end run", title, text}
 	case "linux": // some desktops read tags in the text
-		return []string{"notify-send", "--app-name=git-board", "--", title, strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(text)}
+		args := []string{"notify-send", "--app-name=git-board"}
+		if open != nil {
+			args = append(args, "--action=default=Open")
+		}
+		return append(args, "--", title, strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(text))
 	}
 	return nil
 }
+
+// Told is one thing that is new, and the issue that home shows for it: "" for
+// what is on a forge alone.
+type Told struct{ Line, Issue string }
 
 // Teller knows what a person was told already.
 type Teller struct {
@@ -337,12 +401,12 @@ type Teller struct {
 
 // New are the lines for what came since the rows before. The first rows are
 // what the page shows already, and say nothing.
-func (t *Teller) New(r Rows) []string {
+func (t *Teller) New(r Rows) []Told {
 	first := t.events == nil
 	if first {
 		t.events = map[string]bool{}
 	}
-	var out []string
+	var out []Told
 	said, waits := map[string]bool{}, map[string]bool{}
 	for _, w := range r.Waits {
 		if !w.Yours {
@@ -353,7 +417,7 @@ func (t *Teller) New(r Rows) []string {
 		waits[key] = true
 		if !t.waits[key] {
 			said[issue] = true
-			out = append(out, w.Title+", "+w.Address+": "+w.What)
+			out = append(out, Told{w.Title + ", " + w.Address + ": " + w.What, w.Repository + "#" + w.ID})
 		}
 	}
 	t.waits = waits
@@ -370,7 +434,11 @@ func (t *Teller) New(r Rows) []string {
 			if len(n.Who) > 0 {
 				line += ", by " + strings.Join(n.Who, ", ")
 			}
-			out = append(out, line)
+			at := n.Repository + "#" + n.ID
+			if n.URL != "" {
+				at = ""
+			}
+			out = append(out, Told{line, at})
 		}
 	}
 	if first {

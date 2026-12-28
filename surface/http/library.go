@@ -35,8 +35,9 @@ const (
 	takeEvery = time.Minute      // what is new in a project that someone looks at
 	restEvery = 10 * time.Minute // and in one that nobody does
 	inUse     = 15 * time.Minute
-	sendAfter = 2 * time.Second // a write waits so long for the next
-	askedAt   = 8               // projects asked for at once, for one person
+	sendAfter = 2 * time.Second  // a write waits so long for the next
+	askedAt   = 8                // projects asked for at once, for one person
+	lookAgain = 15 * time.Second // a person can ask for a new list so often
 )
 
 // LibraryOptions say how to serve a Library.
@@ -57,11 +58,17 @@ type library struct {
 	ctx  context.Context
 	jobs sync.WaitGroup
 	room chan struct{} // the boards that ask the forge at once
+	wake chan bool     // ask for the list now; true for all of it
+
+	changing sync.Mutex // the projects: one change of what there is at a time
 
 	mu      sync.Mutex
 	at      map[string]*shelf // by the project's id
 	listed  bool              // the forge has said what there is, once
 	problem string            // why the last list did not come
+	looking bool              // it is asked for now
+	last    time.Time         // when it was last asked for
+	exposed []string          // the names that the server answers to
 }
 
 // shelved is what a board has of its Library.
@@ -144,8 +151,8 @@ func newLibrary(ctx context.Context, o LibraryOptions) *library {
 		a.Web = strings.TrimSuffix(app.CloneURL(o.Disk.Host, "x"), "/x.git")
 	}
 	d := newForgeDoor(a, o.Public, o.Log)
-	d.many = true
-	return &library{o: o, door: d, ctx: ctx, at: map[string]*shelf{}, room: make(chan struct{}, askedAt)}
+	d.many, d.members = true, o.Login.Members
+	return &library{o: o, door: d, ctx: ctx, at: map[string]*shelf{}, room: make(chan struct{}, askedAt), wake: make(chan bool, 1)}
 }
 
 func (l *library) close() {
@@ -160,35 +167,76 @@ func (l *library) close() {
 
 // keep opens what is here, then asks the forge what there is, again and again.
 func (l *library) keep(exposed []string) {
+	l.mu.Lock()
+	l.exposed = exposed
+	l.mu.Unlock()
 	l.put(l.o.Disk.Known(), exposed)
-	for {
-		found, err := l.o.Disk.List(l.ctx, func(path string, err error) {
-			l.o.Log.Warn("a repository was not read", "repository", path, "error", err)
-		})
+	next := time.Now() // when all is asked again
+	for all := true; ; {
+		err := l.list(all)
 		if l.ctx.Err() != nil {
 			return
 		}
-		if err == nil {
-			l.put(found, exposed)
-		} else {
-			l.o.Log.Warn("the forge did not say which repositories there are", "error", err)
-		}
-		l.mu.Lock()
-		l.listed, l.problem = l.listed || err == nil, ""
-		if err != nil {
-			l.problem = l.door.app.Host + " did not say which projects there are, so a new one is missing here"
-		}
-		l.mu.Unlock()
-		wait := listEvery
-		if err != nil {
-			wait = takeEvery
+		if all && err == nil {
+			next = time.Now().Add(listEvery)
+		} else if err != nil {
+			next = time.Now().Add(takeEvery)
 		}
 		select {
 		case <-l.ctx.Done():
 			return
-		case <-time.After(wait):
+		case all = <-l.wake:
+		case <-time.After(time.Until(next)):
+			all = true
 		}
 	}
+}
+
+// list asks the forge once.
+func (l *library) list(all bool) error {
+	l.changing.Lock()
+	defer l.changing.Unlock()
+	l.mu.Lock()
+	l.looking, l.last = true, time.Now()
+	exposed := l.exposed
+	l.mu.Unlock()
+	found, err := l.o.Disk.List(l.ctx, all, func(path string, err error) {
+		l.o.Log.Warn("a repository was not read", "repository", path, "error", err)
+	})
+	switch {
+	case l.ctx.Err() != nil:
+	case err == nil:
+		l.put(found, exposed)
+	default:
+		l.o.Log.Warn("the forge did not say which repositories there are", "error", err)
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.looking, l.listed, l.problem = false, l.listed || err == nil, ""
+	if err != nil {
+		l.problem = l.door.app.Host + " did not say which projects there are, so a new one is missing here"
+	}
+	return err
+}
+
+// ask has the list asked for now, unless it was so a moment ago.
+func (l *library) ask(all bool, every time.Duration) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.looking || time.Since(l.last) < every {
+		return
+	}
+	select {
+	case l.wake <- all:
+		l.looking = true // from now on, for the page
+	default:
+	}
+}
+
+// look is POST /api/library/look: is there a new project?
+func (l *library) look(context.Context, none) (struct{}, error) {
+	l.ask(true, lookAgain)
+	return struct{}{}, nil
 }
 
 // put opens the boards that are new, and closes those that are gone.
@@ -196,23 +244,8 @@ func (l *library) put(found []hosted.Project, exposed []string) {
 	there := map[string]bool{}
 	for _, p := range found {
 		there[p.ID] = true
-		l.mu.Lock()
-		was := l.at[p.ID]
-		l.mu.Unlock()
-		if was != nil && was.p == p {
-			continue
-		}
-		x, err := l.open(p, exposed)
-		if err != nil {
+		if err := l.shelve(p, exposed); err != nil {
 			l.o.Log.Warn("a board does not open", "repository", p.Path, "error", err)
-			continue
-		}
-		l.mu.Lock()
-		l.at[p.ID] = x
-		l.mu.Unlock()
-		if was != nil { // it has another name now
-			was.stop()
-			_ = was.s.Close()
 		}
 	}
 	l.mu.Lock()
@@ -228,6 +261,28 @@ func (l *library) put(found []hosted.Project, exposed []string) {
 		x.stop()
 		_ = x.s.Close()
 	}
+}
+
+// shelve opens the board of one project.
+func (l *library) shelve(p hosted.Project, exposed []string) error {
+	l.mu.Lock()
+	was := l.at[p.ID]
+	l.mu.Unlock()
+	if was != nil && was.p == p {
+		return nil
+	}
+	x, err := l.open(p, exposed)
+	if err != nil {
+		return err
+	}
+	l.mu.Lock()
+	l.at[p.ID] = x
+	l.mu.Unlock()
+	if was != nil { // it has another name now
+		was.stop()
+		_ = was.s.Close()
+	}
+	return nil
 }
 
 func (l *library) open(p hosted.Project, exposed []string) (*shelf, error) {
@@ -379,6 +434,9 @@ func (l *library) handler(exposed []string) http.Handler {
 	api := http.NewServeMux()
 	Route(api, "GET /api/library", l.rows)
 	Route(api, "GET /api/library/search", l.search)
+	Route(api, "POST /api/library/look", l.look)
+	Route(api, "GET /api/library/bare", l.bare)
+	Route(api, "POST /api/library/start", l.start)
 	api.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, l.o.Log, &coded{code: "not-found", status: http.StatusNotFound, err: errNoRoute(r)})
 	})
@@ -452,20 +510,30 @@ type sessKey struct{}
 func (l *library) each(ctx context.Context, f func(i int, x *shelf, b *app.Board, a *access)) (int, error) {
 	who := ctx.Value(sessKey{}).(*sess)
 	all := l.shelves()
-	errs := make([]error, len(all))
+	return len(all), l.askAll(ctx, len(all), func(i int) error {
+		x := all[i]
+		a, err := x.s.accessOf(ctx, l.door, who, "GET /api/issues")
+		if err != nil {
+			return err
+		}
+		h := x.s.boards.get()
+		defer x.s.boards.release(h)
+		f(i, x, h.b.As(a.person, nil), a)
+		return nil
+	})
+}
+
+// askAll asks for n projects, some at a time. An error is one that is for all
+// of them: the login's, or the forge's.
+func (l *library) askAll(ctx context.Context, n int, one func(i int) error) error {
+	errs := make([]error, n)
 	room := make(chan struct{}, askedAt)
 	var wg sync.WaitGroup
-	for i, x := range all {
+	for i := range n {
 		wg.Go(func() {
 			room <- struct{}{}
 			defer func() { <-room }()
-			a, err := x.s.accessOf(ctx, l.door, who, "GET /api/issues")
-			if errs[i] = err; err != nil {
-				return
-			}
-			h := x.s.boards.get()
-			defer x.s.boards.release(h)
-			f(i, x, h.b.As(a.person, nil), a)
+			errs[i] = one(i)
 		})
 	}
 	wg.Wait()
@@ -473,20 +541,107 @@ func (l *library) each(ctx context.Context, f func(i int, x *shelf, b *app.Board
 		c := (*coded)(nil)
 		switch {
 		case errors.Is(err, login.ErrEnded):
-			return 0, l.door.first()
+			return l.door.first()
 		case errors.As(err, &c) && c.code == "forge-silent":
-			return 0, err
+			return err
 		case err != nil && (c == nil || c.code != "no-project"):
 			l.o.Log.WarnContext(ctx, "a project was left out of the Library", "error", err)
 		}
 	}
-	return len(all), nil
+	return nil
+}
+
+// rightsIn is what the person may do in a project that has no board here.
+func (l *library) rightsIn(ctx context.Context, who *sess, p hosted.Project) (login.Rights, error) {
+	of := p.Forge(l.o.Disk.Kind, l.o.Disk.Host).Project
+	g := who.grant(of)
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	ask, stop := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
+	defer stop()
+	if err := l.door.check(ask, who, g, of); err != nil {
+		return login.Rights{}, err
+	}
+	return g.rights, nil
+}
+
+type bareProject struct {
+	Path  string `json:"path"`
+	About string `json:"about,omitempty"`
+	Start bool   `json:"start"` // they push there, so they can give it a board
+}
+
+type bareRes struct {
+	Projects []bareProject `json:"projects"`
+}
+
+// bare is GET /api/library/bare: the projects without a board that the person
+// may see. Each is asked for at the forge, so the page asks when someone wants
+// to know.
+func (l *library) bare(ctx context.Context, _ none) (bareRes, error) {
+	who := ctx.Value(sessKey{}).(*sess)
+	all := l.o.Disk.Bare()
+	may := make([]login.Rights, len(all))
+	err := l.askAll(ctx, len(all), func(i int) (err error) {
+		may[i], err = l.rightsIn(ctx, who, all[i])
+		return err
+	})
+	res := bareRes{Projects: []bareProject{}}
+	for i, p := range all {
+		if may[i].Issues {
+			res.Projects = append(res.Projects, bareProject{p.Path, p.About, may[i].Push})
+		}
+	}
+	return res, err
+}
+
+type startReq struct {
+	Project string `json:"project"`
+}
+
+// start is POST /api/library/start: a board for a project without one. The
+// person who starts it is the first thing on it.
+func (l *library) start(ctx context.Context, r startReq) (struct{}, error) {
+	who := ctx.Value(sessKey{}).(*sess)
+	all := l.o.Disk.Bare()
+	i := slices.IndexFunc(all, func(p hosted.Project) bool { return p.Path == r.Project })
+	if i < 0 {
+		return struct{}{}, l.door.noProject()
+	}
+	may, err := l.rightsIn(ctx, who, all[i])
+	switch {
+	case errors.Is(err, login.ErrEnded):
+		return struct{}{}, l.door.first()
+	case err != nil:
+		return struct{}{}, err
+	case !may.Issues:
+		return struct{}{}, l.door.noProject()
+	case !may.Push:
+		return struct{}{}, forbidden(errors.New("at the forge you do not push to this project: a person who does starts its board"))
+	}
+	l.changing.Lock()
+	defer l.changing.Unlock()
+	run, stop := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Minute)
+	defer stop()
+	p, err := l.o.Disk.Start(run, all[i].ID, func(b *app.Board) error {
+		_, err := b.PersonAt(run, people.Account{Server: who.who.Server, ID: who.who.ID, Login: who.who.Login, Avatar: who.who.Avatar}, who.who.Name, true)
+		return err
+	})
+	if err != nil {
+		l.o.Log.WarnContext(ctx, "a board was not started", "repository", r.Project, "error", err)
+		return struct{}{}, fmt.Errorf("%s did not take the board. The server's log says why", l.door.app.Host)
+	}
+	l.mu.Lock()
+	exposed := l.exposed
+	l.mu.Unlock()
+	return struct{}{}, l.shelve(p, exposed)
 }
 
 type libraryRes struct {
 	Host     string           `json:"host"`
 	Me       people.Who       `json:"me"`
 	Reading  bool             `json:"reading"` // the forge has not said yet what there is
+	Looking  bool             `json:"looking"` // it is asked now
 	Problem  string           `json:"problem,omitempty"`
 	Projects []libraryProject `json:"projects"`
 	Waits    []libraryIssue   `json:"waits"`
@@ -520,12 +675,13 @@ func issueOf(p string, is issues.Issue, what string, at time.Time) libraryIssue 
 // waits for them.
 func (l *library) rows(ctx context.Context, _ none) (libraryRes, error) {
 	who := ctx.Value(sessKey{}).(*sess).who
+	l.ask(false, takeEvery) // while someone looks, a new project shows within a minute
 	type part struct {
 		p           *libraryProject
 		waits, news []libraryIssue
 	}
 	l.mu.Lock()
-	res := libraryRes{Host: l.door.app.Host, Me: people.Who{Name: cmp.Or(who.Name, who.Login), Login: who.Login}, Reading: !l.listed && l.problem == "", Problem: l.problem,
+	res := libraryRes{Host: l.door.app.Host, Me: people.Who{Name: cmp.Or(who.Name, who.Login), Login: who.Login}, Reading: !l.listed && l.problem == "", Looking: l.looking, Problem: l.problem,
 		Projects: []libraryProject{}, Waits: []libraryIssue{}, News: []libraryIssue{}}
 	l.mu.Unlock()
 	var mu sync.Mutex

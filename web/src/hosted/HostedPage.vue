@@ -50,7 +50,7 @@
           <p v-if="data.news.length > most" class="gb-dim">And {{ data.news.length - most }} more: read these first.</p>
         </section>
         <section class="lib-part">
-          <header><h2 class="gb-h2">Boards</h2></header>
+          <header class="hosted-head"><h2 class="gb-h2">Boards</h2><button type="button" class="gb-btn" :disabled="data.looking" @click="look">{{ data.looking ? 'Looking' : 'Look for new projects' }}</button></header>
           <div v-if="data.projects.length" class="lib-list">
             <article v-for="p in data.projects" :key="p.path" class="gb-row">
               <span class="gb-tile" data-kind="none"><LineIcon name="board" /></span>
@@ -68,6 +68,19 @@
             <p>{{ data.reading ? `The server asks ${data.host} which there are. This takes a minute or two the first time.` : `This page has the projects that have a board and that ${data.host} shows you.` }}</p>
           </div>
         </section>
+        <section class="lib-part">
+          <h2 class="gb-h2">Projects without a board</h2>
+          <button v-if="!bare" type="button" class="gb-btn" :disabled="busy !== ''" @click="showBare">{{ busy === 'bare' ? 'Asking' : 'Show them' }}</button>
+          <div v-else-if="bare.length" class="lib-list">
+            <article v-for="p in bare" :key="p.path" class="gb-row">
+              <span class="gb-tile" data-kind="none"><LineIcon name="branch" /></span>
+              <div><span class="gb-name">{{ p.path }}</span><span v-if="p.about" class="gb-dim gb-sub">{{ p.about }}</span></div>
+              <button v-if="p.start" type="button" class="gb-btn" :aria-label="`Start a board for ${p.path}`" :disabled="busy !== ''" @click="start(p.path)">{{ busy === p.path ? 'Starting' : 'Start a board' }}</button>
+              <span v-else class="gb-dim">Who pushes there can start one</span>
+            </article>
+          </div>
+          <p v-else class="gb-dim">None: each project that you see has one.</p>
+        </section>
       </template>
       <p v-else-if="!error" class="gb-dim" role="status">Reading</p>
     </main>
@@ -77,7 +90,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { closed, message } from '@/api/http';
-import { getLibrary, searchLibrary, type Library, type LibraryHits, type LibraryIssue } from '@/api/library';
+import { getBare, getLibrary, lookForProjects, searchLibrary, startBoard, type BareProject, type Library, type LibraryHits, type LibraryIssue } from '@/api/library';
 import { logout } from '@/api/people';
 import LineIcon from '@/design/LineIcon.vue';
 import LooksPicker from '@/library/LooksPicker.vue';
@@ -102,6 +115,29 @@ const foundSaid = computed(() => {
   return missing.length ? `${n}. ${plural(missing.length, 'board does', 'boards do')} not read this filter: ${missing.join(', ')}` : n;
 });
 const again = () => location.reload();
+const bare = ref<BareProject[] | null>(null);
+const busy = ref(''); // 'bare', or the project whose board is started
+async function doing(what: string, f: () => Promise<unknown>) {
+  busy.value = what;
+  try {
+    await f();
+    error.value = '';
+  } catch (e) {
+    error.value = message(e);
+  }
+  busy.value = '';
+}
+async function look() {
+  await doing('look', lookForProjects);
+  bare.value = null;
+  await read();
+}
+const showBare = () => doing('bare', async () => (bare.value = (await getBare()).projects));
+const start = (project: string) =>
+  doing(project, async () => {
+    await startBoard(project);
+    location.assign(boardAt(project));
+  });
 
 async function read() {
   if (document.hidden || closed.value) return;
@@ -128,7 +164,7 @@ onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', read);
 });
 // the first time, the boards come one after the other
-watch(data, (d) => d?.reading && setTimeout(() => void read(), 3000));
+watch(data, (d) => (d?.reading || d?.looking) && setTimeout(() => void read(), 3000));
 watch(asked, (q) => {
   clearTimeout(wait);
   asking?.abort();
@@ -148,6 +184,7 @@ watch(asked, (q) => {
 
 <style scoped>
 .hosted-door { box-sizing: border-box; display: flex; flex-direction: column; align-items: flex-start; gap: 16px; min-height: 100vh; padding: 20vh max(20px, calc(50vw - 240px)); }
+.hosted-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 16px; }
 .hosted-me { padding: 8px; overflow-wrap: anywhere; }
 .hosted-count { text-align: end; white-space: nowrap; font-size: 14px; }
 </style>

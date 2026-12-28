@@ -1,9 +1,6 @@
 # A board at https://board.example.com, where people log in at the forge of the
 # repository and can do what they can there (docs/guide/deploy.md). make
 # helm-check renders it.
-image:
-  repository: registry.example.com/git-board
-  tag: "1"
 repository:
   url: https://gitlab.example.com/lab-a/maps.git
   existingSecret: board-repository

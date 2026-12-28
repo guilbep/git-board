@@ -343,6 +343,8 @@ async function set() {
     run(bin, ['me', '--new'], dir);
     run(bin, ['new', g.title, 'assignee=dev'], dir);
     run('git', ['push', '-q', bare, 'refs/board/*:refs/board/*'], dir);
+    run('git', ['tag', '-a', 'v1.0.0', '-m', 'The first'], dir);
+    run('git', ['push', '-q', bare, 'v1.0.0'], dir);
   }
   await new Promise((ok) => fakeLogin('0', `http://127.0.0.1:${port + 15}`, 'e2e-app', group).listen(port + 16, '127.0.0.1', ok));
   mkdirSync(join(work, 'library'));
