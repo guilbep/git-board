@@ -51,7 +51,11 @@ fmt: ## List the files gofmt would change
 fmt-check: ## Fail when gofmt would change a file
 	@out=$$($(GOFMT) -l .); test -z "$$out" || { echo "gofmt needs to be run on:"; echo "$$out"; exit 1; }
 
-lint: vet fmt ## vet, then fmt
+# What a compiler lets through: a value that is never read, as an error that is
+# set aside, and code that nothing uses. Its remarks on style are left out, and
+# SA4004, a loop that ends at its first match.
+lint: vet ## go vet, then staticcheck: mistakes, not style
+	go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 -checks 'SA*,U1000,-SA4004' ./...
 
 # Every module the build and its tests use, with its licence from the
 # module cache; fails on any GPL, LGPL or AGPL. Then the web app's runtime
@@ -84,10 +88,10 @@ ci-full: fmt-check ## Every check, the slow tests too: CI on main, and before a 
 	@$(MAKE) --no-print-directory proved
 
 ci-go: web-build
-	@$(MAKE) --no-print-directory build vet test-short
+	@$(MAKE) --no-print-directory build lint test-short
 
 ci-go-full: web-build
-	@$(MAKE) --no-print-directory build vet test-budget compat
+	@$(MAKE) --no-print-directory build lint test-budget compat
 
 # git-board-agents (contrib/board-agents): v1's agents and wtx, out of the
 # binary (ADR 0006). A module of its own, so ./... above never reaches it,

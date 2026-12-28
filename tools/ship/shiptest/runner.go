@@ -319,7 +319,7 @@ func Issue(t *testing.T, book ship.Book, n int, title string, labels ...string) 
 	data, _ := json.Marshal(map[string]string{"issue": is.ID, "forge_id": u, "number": fmt.Sprint(n), "url": u})
 	op := kernel.Op{Kind: "link", Author: me, Time: time.Now().Unix(), Data: data}
 	id := bsync.StateID("github.com/org/app")
-	if _, err := bsync.Kind.Get(ctx, b.Kernel, id); err == nil {
+	if _, none := bsync.Kind.Get(ctx, b.Kernel, id); none == nil {
 		_, err = bsync.Kind.Do(ctx, b.Kernel, id, func(kernel.Entity[bsync.State]) ([]kernel.Op, error) { return []kernel.Op{op}, nil })
 	} else {
 		_, err = bsync.Kind.Create(ctx, b.Kernel, id, op)

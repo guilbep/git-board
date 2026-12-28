@@ -11,13 +11,6 @@ import (
 	bsync "github.com/guilbep/git-board/sync"
 )
 
-// unlisted is a forge whose listing is empty, as when nothing changed there
-// since the last run. The fake alone lists what a run wrote in the same
-// second.
-type unlisted struct{ *fake.Forge }
-
-func (unlisted) Issues(context.Context, int64) ([]forge.Issue, error) { return nil, nil }
-
 // dated is a forge whose issues last changed at a time a test sets, and
 // whose listing leaves out those older than since.
 type dated struct {

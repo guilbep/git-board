@@ -83,8 +83,7 @@ func TestCopy(t *testing.T) {
 	t.Parallel()
 	src := mdStore(t)
 	one, two := storetest.ID(1), storetest.ID(2)
-	v, err := src.Add(ctx, "issue", one, op(1, "first"), "")
-	if err != nil {
+	if _, err := src.Add(ctx, "issue", one, op(1, "first"), ""); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(src.Dir(), md.Board, "issue", one+".jsonl")
@@ -93,7 +92,8 @@ func TestCopy(t *testing.T) {
 	if err := os.WriteFile(path, data, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if v, err = src.Add(ctx, "issue", two, op(1, "another"), ""); err != nil {
+	v, err := src.Add(ctx, "issue", two, op(1, "another"), "")
+	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := src.Add(ctx, "person", storetest.ID(3), op(1, "a person"), ""); err != nil {

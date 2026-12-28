@@ -28,7 +28,6 @@ type lab struct {
 	people    map[string]labPerson // by name; a code and a token are the name
 	down      bool
 	refreshed int
-	challenge string
 	verifier  string
 }
 

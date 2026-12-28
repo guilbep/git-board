@@ -44,6 +44,7 @@ make build   # go build ./...
 make test    # go test ./...
 make test-pg # the PostgreSQL datastore's tests, the view's and the golden board's on it (GIT_BOARD_TEST_POSTGRES)
 make vet     # go vet ./...
+make lint    # go vet, then staticcheck: an error that nothing reads, code that nothing uses
 make fmt     # gofmt -l . (lists files needing formatting; run gofmt -w to fix)
 make web-check # the web app's typecheck and tests
 make web-e2e # the short set of browser tests (web/e2e, Playwright), about 20 s, on this checkout's binary and throwaway boards; first run: cd web && npx playwright install chromium
@@ -53,7 +54,7 @@ make golden  # record those outputs again from git-board: a change of the contra
 make dogfood DIR=<repo> # a real board read by v1 (V1_REF) and by git-board, every issue compared
 make perf    # the timed budgets on 5,000 and 20,000 issues (testdata/perf/budgets.txt)
 make agents  # build and test contrib/board-agents, its own module
-make ci      # the short run, about 30 s: the web app's checks, and beside them its build, then build, vet, the short Go tests, gofmt. CI runs it on a pull request
+make ci      # the short run, about 30 s: the web app's checks, and beside them its build, then build, lint, the short Go tests, gofmt. CI runs it on a pull request
 make ci-full # every check, about 2 min: the slow Go tests and compat too. CI runs it on each push to main
 make race    # the Go tests with the race detector: CI runs it at night, not in make ci
 make holes   # known security holes in the Go modules and the web app's packages: CI runs it daily
