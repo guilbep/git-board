@@ -337,6 +337,7 @@ test('a notification opens its issue', async ({ page }) => {
     return { at: encodeURIComponent(`${n.repository}#${n.id}`), title: n.title as string };
   });
   await page.goto(`${open()}&to=${encodeURIComponent(`issue/${name.at}`)}`);
+  await expect(page.getByRole('heading', { name: name.title })).toBeVisible(); // it is in: a reload before that loses the code
   await page.reload(); // the address has no code any more, and still the issue
   await expect(page).toHaveURL(`${library}#/issue/${name.at}`);
   await expect(page.getByRole('heading', { name: name.title })).toBeVisible();
