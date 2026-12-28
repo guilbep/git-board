@@ -96,6 +96,10 @@ function settle(f: () => Promise<void>): Promise<void> {
 // catchUp takes the changes since, after any catch-up that runs
 export const catchUp = (): Promise<void> => settle(pull);
 
+// moment names the board as this page has it: the same after a catch-up,
+// nothing changed meanwhile
+export const moment = (): string => cursor;
+
 // current is the board as it stands once the catch-up running ends: a
 // list asked now shows the issues it names as they are
 export async function current(): Promise<void> {
