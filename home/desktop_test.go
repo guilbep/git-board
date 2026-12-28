@@ -129,18 +129,22 @@ func TestTeller(t *testing.T) {
 	n := News{Repository: "maps", ID: "2", Address: "maps#2", Title: "Print", What: "comment", Who: []string{"Ben"}, Events: []string{"a"}}
 	is := func(what string, r Rows, want ...string) {
 		t.Helper()
-		if got := tell.New(r); !slices.Equal(got, want) {
+		got := []string{}
+		for _, n := range tell.New(r) {
+			got = append(got, n.Line+" @ "+n.Issue)
+		}
+		if !slices.Equal(got, slices.Clip(append([]string{}, want...))) {
 			t.Errorf("%s: %q, want %q", what, got, want)
 		}
 	}
 	is("the first rows", Rows{Waits: []Waiting{w}, News: []News{n}})
 	is("the same", Rows{Waits: []Waiting{w}, News: []News{n}})
 	n.Events = []string{"a", "b"}
-	is("a second comment", Rows{Waits: []Waiting{w}, News: []News{n}}, "Print, maps#2: comment, by Ben")
+	is("a second comment", Rows{Waits: []Waiting{w}, News: []News{n}}, "Print, maps#2: comment, by Ben @ maps#2")
 	w.What = "to merge"
-	is("another step, with its news", Rows{Waits: []Waiting{w}, News: []News{{Repository: "maps", ID: "1", Events: []string{"c"}, Waits: true}}}, "Fold, maps#1: to merge")
+	is("another step, with its news", Rows{Waits: []Waiting{w}, News: []News{{Repository: "maps", ID: "1", Events: []string{"c"}, Waits: true}}}, "Fold, maps#1: to merge @ maps#1")
 	is("done", Rows{})
-	is("it waits again", Rows{Waits: []Waiting{w}}, "Fold, maps#1: to merge")
+	is("it waits again", Rows{Waits: []Waiting{w}}, "Fold, maps#1: to merge @ maps#1")
 	w.Yours, w.ID = false, "3"
 	is("anyone's", Rows{Waits: []Waiting{w}})
 }
@@ -148,11 +152,14 @@ func TestTeller(t *testing.T) {
 func TestSayArgs(t *testing.T) {
 	t.Parallel()
 	text := `-e "x" <b>`
-	if got := sayArgs("linux", "git-board", text); got[len(got)-1] != `-e "x" &lt;b&gt;` || got[len(got)-3] != "--" {
+	if got := sayArgs("linux", "git-board", text, []string{"x"}); got[len(got)-1] != `-e "x" &lt;b&gt;` || got[len(got)-3] != "--" {
 		t.Errorf("linux: %q", got)
 	}
-	if got := sayArgs("darwin", "git-board", text); got[len(got)-1] != text || slices.Index(got, text) != len(got)-1 {
+	if got := sayArgs("darwin", "git-board", text, nil); got[len(got)-1] != text || slices.Index(got, text) != len(got)-1 {
 		t.Errorf("macOS: %q", got)
+	}
+	if got := sayArgs("darwin", "git-board", "[x]", []string{"/a b/git-board", "it's"}); got[4] != `\[x]` || got[len(got)-1] != `'/a b/git-board' 'it'\''s'` {
+		t.Errorf("macOS, to click: %q", got)
 	}
 }
 

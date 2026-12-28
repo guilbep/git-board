@@ -71,17 +71,17 @@
         </span>
       </li>
     </ul>
-    <label v-if="rows.length" class="home-auto"><input v-model="auto" type="checkbox" /> Refresh every 15 minutes while this page is seen</label>
+    <label v-if="rows.length" class="home-auto"><input v-model="auto" type="checkbox" /> Refresh every 15 minutes while this page is seen, and by the app</label>
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
 import GbIcon from '@/components/GbIcon.vue';
-import { addOrganization, lookAtOrganization, refreshHome, removeOrganization, stopHome, type HomeJob, type HomeOrganization, type HomeRemoving } from '@/api/home';
+import { addOrganization, lookAtOrganization, refreshAlone, refreshHome, removeOrganization, stopHome, type HomeJob, type HomeOrganization, type HomeRemoving } from '@/api/home';
 import { ago } from '@/work';
 
-const props = defineProps<{ rows: HomeOrganization[]; job: HomeJob | undefined }>();
+const props = defineProps<{ rows: HomeOrganization[]; alone: boolean; job: HomeJob | undefined }>();
 const emit = defineEmits<{ changed: []; failed: [e: unknown] }>();
 
 const adding = ref(false); // the form
@@ -173,9 +173,7 @@ async function forget() {
 // the refresh by itself: only for a page that is seen, and never over a
 // question that waits
 const EACH = 15 * 60_000;
-const AUTO = 'gb.home.auto';
-const auto = ref(localStorage.getItem(AUTO) !== 'off');
-watch(auto, (on) => (on ? localStorage.removeItem(AUTO) : localStorage.setItem(AUTO, 'off')));
+const auto = computed({ get: () => props.alone, set: (on) => void refreshAlone(on).then(() => emit('changed'), (e: unknown) => emit('failed', e)) });
 let last = 0;
 watch(() => props.rows, (rows) => {
   const of = rows.filter((o) => o.repositories);

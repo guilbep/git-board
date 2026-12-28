@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -26,11 +27,11 @@ func (s *homeServer) tell(every time.Duration) {
 	for {
 		if r, err := s.look(s.ctx); err == nil {
 			if lines := t.New(r); len(lines) > 0 {
-				if err := s.o.Say(s.ctx, homeSays(lines)); err != nil {
+				if err := s.say(lines); err != nil {
 					s.o.Log.Error("no notification", "error", err)
 				}
 			}
-			if slices.ContainsFunc(r.Organizations, func(o home.OrganizationRow) bool { return time.Since(o.Refreshed) > refreshEvery }) {
+			if home.RefreshesAlone() && slices.ContainsFunc(r.Organizations, func(o home.OrganizationRow) bool { return time.Since(o.Refreshed) > refreshEvery }) {
 				_ = s.refreshed("") // one that goes on already is as good
 			}
 		}
@@ -57,17 +58,35 @@ func (s *homeServer) look(ctx context.Context) (home.Rows, error) {
 	}
 }
 
-// homeSays is one notification for all that came.
-func homeSays(lines []string) string {
+// say is one notification for all that came.
+func (s *homeServer) say(all []home.Told) error {
+	issue := ""
+	if len(all) == 1 {
+		issue = all[0].Issue
+	}
+	return s.o.Say(s.ctx, homeSays(all), issue)
+}
+
+func homeSays(all []home.Told) string {
 	const most = 3
 	var out []string
-	for _, l := range lines[:min(most, len(lines))] {
-		out = append(out, home.Short(l))
+	for _, t := range all[:min(most, len(all))] {
+		out = append(out, home.Short(t.Line))
 	}
-	if n := len(lines) - most; n > 0 {
+	if n := len(all) - most; n > 0 {
 		out = append(out, fmt.Sprintf("and %d more", n))
 	}
 	return strings.Join(out, "\n")
+}
+
+type refreshAloneReq struct {
+	Alone bool `json:"alone"`
+}
+
+// refreshAlone is PUT /api/home/refresh: the switch of the 15 minutes, for the
+// page and for the app.
+func refreshAlone(ctx context.Context, r refreshAloneReq) (struct{}, error) {
+	return struct{}{}, home.RefreshAlone(ctx, r.Alone)
 }
 
 // stopHome is POST /api/home/stop: home ends, and the boards that it opened.
@@ -102,6 +121,22 @@ func StopHome(ctx context.Context, h *home.Home) (bool, error) {
 		return false, fmt.Errorf("home at %s answered %s", inst.URL, res.Status)
 	}
 	return true, nil
+}
+
+// HomeApp says that the home that runs for the folder is the app's, and of which
+// build: one from a terminal is not the app's to stop.
+func HomeApp(h *home.Home) (build string, ok bool) {
+	inst, ok := homeInstance(h)
+	return inst.Build, ok && inst.Build != ""
+}
+
+// AtIssue is the address of HomeRunning, to open at an issue of the list, or at
+// what is new for "".
+func AtIssue(address, issue string) string {
+	if issue == "" {
+		return address + "&to=today"
+	}
+	return address + "&to=" + url.QueryEscape("issue/"+url.PathEscape(issue))
 }
 
 // homeInstance is what the server file says, of a home that runs.

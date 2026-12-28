@@ -1,18 +1,24 @@
-import { ref, watch } from 'vue';
-import { refreshHome, type HomeRows } from '@/api/home';
+import { computed, watch } from 'vue';
+import { refreshAlone, refreshHome, type HomeRows } from '@/api/home';
 
 // The organizations are refreshed by themselves: only for a page that is
-// seen, and never over a question that waits.
+// seen, and never over a question that waits. The switch is the computer's, as
+// the app does it too (surface/http/homeapp.go).
 const EACH = 15 * 60_000;
-const AUTO = 'gb.home.auto';
+const BEFORE = 'gb.home.auto'; // it was this browser's
 
-export function useRefreshing(rows: () => HomeRows | null, began: () => void) {
-  const auto = ref(localStorage.getItem(AUTO) !== 'off');
-  watch(auto, (on) => (on ? localStorage.removeItem(AUTO) : localStorage.setItem(AUTO, 'off')));
+export function useRefreshing(rows: () => HomeRows | null, began: () => void, failed: (e: unknown) => void) {
+  const set = (on: boolean) => refreshAlone(on).then(began, failed);
+  const auto = computed({ get: () => rows()?.alone ?? true, set: (on) => void set(on) });
   let last = 0;
   watch(rows, (now) => {
-    const of = now?.organizations.filter((o) => o.repositories) ?? [];
-    if (!auto.value || document.hidden || !of.length || now?.job?.running || now?.job?.adding || Date.now() - Math.max(last, ...of.map((o) => Date.parse(o.tried))) < EACH) return;
+    if (!now) return;
+    if (localStorage.getItem(BEFORE) === 'off') {
+      localStorage.removeItem(BEFORE);
+      if (now.alone) return void set(false);
+    }
+    const of = now.organizations.filter((o) => o.repositories);
+    if (!now.alone || document.hidden || !of.length || now.job?.running || now.job?.adding || Date.now() - Math.max(last, ...of.map((o) => Date.parse(o.tried))) < EACH) return;
     last = Date.now();
     refreshHome().then(began, () => {}); // one that is refused is tried the next time
   });

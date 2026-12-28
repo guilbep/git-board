@@ -175,6 +175,7 @@ func pageAt(at, code string) string { return at + homePage + "#/code=" + code }
 type homeFile struct {
 	Instance
 	Secret string `json:"secret"`
+	Build  string `json:"build,omitempty"` // of the app: HomeOptions.Build
 }
 
 // writeHome writes a file that its owner alone reads, whatever was there.
@@ -253,7 +254,7 @@ func HomeRunning(ctx context.Context, h *home.Home) (string, bool) {
 func (s *homeServer) keepHome(at string) (remove func()) {
 	_, file, err := s.o.Home.Server()
 	if err == nil {
-		err = writeHome(file, homeFile{Instance{URL: at, PID: os.Getpid()}, s.door.secret})
+		err = writeHome(file, homeFile{Instance{URL: at, PID: os.Getpid()}, s.door.secret, s.o.Build})
 	}
 	if err != nil {
 		s.o.Log.LogAttrs(s.ctx, slog.LevelWarn, "another git board home won't find this one", slog.String("error", err.Error()))

@@ -221,6 +221,7 @@ func homePlaces(open func() (*home.Home, error)) ([]string, cobra.ShellCompDirec
 
 func newHomeRefresh() *cobra.Command {
 	var js *jsonOut
+	var alone string
 	var open func() (*home.Home, error)
 	cmd := &cobra.Command{
 		Use:   "refresh [host/organization]",
@@ -236,7 +237,10 @@ What comes goes in the folders that home made. For a clone of yours it goes in
 your user cache folder: the clone does not change, and home shows both joined.
 
 A forge that does not answer, or asks to wait, stops no other: a line on stderr
-says why and how old the state is that you see. The exit code is then 0.`,
+says why and how old the state is that you see. The exit code is then 0.
+
+--alone, on or off, says whether the page and the app do it by themselves every 15
+minutes. The command then refreshes nothing.`,
 		Example: `  git board home refresh --folder ~/git
   git board home refresh --folder ~/git github.com/lab-a`,
 		Args: cobra.MaximumNArgs(1),
@@ -247,6 +251,16 @@ says why and how old the state is that you see. The exit code is then 0.`,
 			h, err := open()
 			if err != nil {
 				return err
+			}
+			if alone != "" {
+				if alone != "on" && alone != "off" {
+					return usageError{errors.New("--alone is on or off")}
+				}
+				if err := home.RefreshAlone(cmd.Context(), alone == "on"); err != nil {
+					return err
+				}
+				fmt.Fprintln(cmd.OutOrStdout(), map[string]string{"on": "The organizations are refreshed every 15 minutes, by a page that you look at and by the app.", "off": "The organizations are refreshed when you ask."}[alone])
+				return nil
 			}
 			ctx, tell, end := homeWork(cmd)
 			did, err := h.Refresh(ctx, strings.Join(args, ""), func(place string, done, total int) { tell(place+":", done, total) })
@@ -265,6 +279,7 @@ says why and how old the state is that you see. The exit code is then 0.`,
 		},
 	}
 	open = homeFolder(cmd)
+	cmd.Flags().StringVar(&alone, "alone", "", "on or off: whether the page and the app refresh by themselves, every 15 minutes")
 	js = addJSON(cmd, "print what it did as JSON", jsonFields(home.Refreshed{}), true)
 	return cmd
 }

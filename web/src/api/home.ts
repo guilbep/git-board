@@ -124,6 +124,7 @@ export interface HomeRows {
   left?: number; // not read yet
   cut?: string; // why the walk stopped before the end
   reading: boolean;
+  alone: boolean; // the organizations are refreshed every 15 minutes, by the page and by the app
 }
 
 // Home answers the browser that it opened (surface/http/homedoor.go). The
@@ -136,9 +137,9 @@ const headers = () => ({ 'X-Git-Board-Home': localStorage.getItem(KEY) ?? '' });
 // enter gives back the address's code, and takes it out of the address.
 // false: the address has none.
 export async function enter(): Promise<boolean> {
-  const code = /^#\/code=(\w+)$/.exec(location.hash)?.[1];
+  const [, code, to = ''] = /^#\/code=(\w+)(?:&to=([\w%.+-]*))?$/.exec(location.hash) ?? [];
   if (!code) return false;
-  history.replaceState(null, '', '#/');
+  history.replaceState(null, '', `#/${decodeURIComponent(to)}`);
   const { key } = await send<{ key: string }>('POST', '/api/home/enter', { body: { code }, background: true });
   localStorage.setItem(KEY, key);
   return true;
@@ -183,6 +184,7 @@ export interface HomeRemoving {
   stays?: string; // why the organization is still in the list
 }
 export const removeOrganization = (place: string, go = false) => send<HomeRemoving>('DELETE', '/api/home/organizations', { query: { place, go: go || undefined }, background: true, headers: headers() });
+export const refreshAlone = (alone: boolean) => send<object>('PUT', '/api/home/refresh', { body: { alone }, background: true, headers: headers() });
 export const refreshHome = (place = '') => send<object>('POST', '/api/home/refresh', { body: { place }, background: true, headers: headers() });
 export const stopHome = () => send<object>('DELETE', '/api/home/refresh', { background: true, headers: headers() });
 export const stopServer = () => send<object>('POST', '/api/home/stop', { background: true, headers: headers() });
