@@ -136,13 +136,20 @@ It says first what it will do, and asks: "294 repositories: 41 with a board,
   about how much, as the forge counts it (GitLab says a size only to who can
   report there). The archived ones stay out. Stop it when you like: what came
   stays, and the next time goes on. It takes one repository at a time.
-- **Refresh** brings what is new, or `git board home refresh`. The page does it
+- **Refresh** brings what is new and sends nothing, or `git board home refresh`. The page does it
   every 15 minutes while you look at it, and so does the app: the box below the
   organizations turns that off. When a forge does not answer, or asks to wait, you see what was
   read before, and why. A repository without a board is looked at once a day.
   One of these works at a time. While a long refresh runs, "Get the code" and
   "Remove" say so: wait for its end, or press Stop (Ctrl-C in a terminal). The
   next refresh goes on from there.
+- **Sync all**, or `git board home sync github.com/lab-a`, syncs each board of the
+  organization, as the board's own Sync does: a git pull, the forges whose sync is
+  on, a git push. It first looks at all of them and writes nothing. Then it says
+  how many boards there are, and which of them write on the issues of a forge,
+  with who can read them there, and asks once. Only what it showed goes there:
+  what you change after the look waits for the next sync. Archived repositories
+  stay out. It uses your own git login, as `git push` does.
 - **Remove**, or `git board home rm github.com/lab-a`, deletes the folders
   that home made. One that has anything else stays, and is named with the
   reason: code, a file, a changed setting, an issue that was not sent, a

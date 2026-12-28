@@ -6,6 +6,7 @@
     <main class="lib-main">
       <p v-if="error" class="gb-note" data-needs role="alert"><strong>{{ out ? 'What to do' : 'Something did not work' }}</strong>{{ error }}</p>
       <p v-if="data?.job && !data.job.running && data.job.adding && view !== 'organizations'" class="gb-note">{{ data.job.place }} can be added. <a href="#/organizations">See what it does</a></p>
+      <p v-if="data?.job && !data.job.running && data.job.syncing && view !== 'organizations'" class="gb-note">{{ data.job.place }} can be synced. <a href="#/organizations">See what that sends</a></p>
       <p v-if="data?.job && (data.job.running || data.job.error)" class="gb-note" :data-needs="data.job.error ? true : undefined" ><span role="status">{{ jobSaid(data.job) }}</span> <button type="button" class="gb-btn" data-size="small" @click="stop">{{ data.job.running ? 'Stop' : 'Close' }}</button></p>
 
       <header class="lib-top">
@@ -58,7 +59,7 @@
 
       <IssueView v-else-if="data && view === 'issue'" :key="named" :name="named" :data="data" :at="at" :opening="opening" :programs="programs" @loaded="loaded" @board="toBoard" @branch="branchFor" @repo="showRepo" @tree="openTree" />
 
-      <OrganizationsView v-else-if="data && view === 'organizations'" v-model:auto="auto" :rows="data.organizations" :job="data.job" @changed="changed()" @stop="stop" @show="showPlace" @all="askOf('all', $event)" @remove="askOf('leave', $event)" @refresh="refresh" />
+      <OrganizationsView v-else-if="data && view === 'organizations'" v-model:auto="auto" :rows="data.organizations" :job="data.job" @changed="changed()" @stop="stop" @show="showPlace" @all="askOf('all', $event)" @remove="askOf('leave', $event)" @refresh="refresh" @sync="syncAll" />
 
       <div v-else-if="data">
         <TreeLine v-for="t in data.work" :key="t.dir" :tree="t" :repo="t.repository" :opening="opening === t.dir" :programs="programs" @open="openTree(t, $event)" />
@@ -84,7 +85,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue';
-import { enter, getAllCode, getCode, getHome, getHomeLooks, getPrograms, keepHomeLook, markRead, openBoard, refreshHome, removeOrganization, setKind, startWith, stopHome, stopServer, type HomeCheckout, type HomeIssue, type HomeJob, type HomeNews, type HomePrograms, type HomeRepository, type HomeRows } from '@/api/home';
+import { enter, getAllCode, getCode, getHome, getHomeLooks, getPrograms, keepHomeLook, markRead, openBoard, refreshHome, removeOrganization, setKind, startWith, stopHome, stopServer, syncHome, type HomeCheckout, type HomeIssue, type HomeJob, type HomeNews, type HomePrograms, type HomeRepository, type HomeRows } from '@/api/home';
 import { ApiError } from '@/api/http';
 import type { IconName } from '@/design/icons';
 import LineIcon from '@/design/LineIcon.vue';
@@ -198,10 +199,11 @@ const lineOf = (r: HomeRepository) => {
 const opens = (r: HomeRepository) => !['broken', 'reading', 'listed'].includes(r.state);
 // home made its folder, or none: an archived one gets it with the code
 const gets = (r: HomeRepository) => !!r.address && (!!r.made || (r.state === 'listed' && !!r.archived && !r.reason));
-const doing = { look: 'Looking at', add: 'Adding', refresh: 'Refreshing', get: 'Getting the code of', clone: 'Getting the code of', fork: 'Forking' };
+const doing = { look: 'Looking at', add: 'Adding', refresh: 'Refreshing', get: 'Getting the code of', clone: 'Getting the code of', fork: 'Forking', check: 'Looking at a sync of', sync: 'Syncing' };
 const jobSaid = (j: HomeJob) => (j.error ? `${j.place || 'The refresh'}: ${j.error}` : `${doing[j.kind]} ${j.place || 'your organizations'}${j.total ? `, ${j.done} of ${j.total}` : ''}`);
 const auto = useRefreshing(() => data.value, () => void load(), failed);
 const refresh = (place: string) => tryIt(() => refreshHome(place), place);
+const syncAll = (place: string) => tryIt(() => syncHome(place), place);
 const stop = () => tryIt(stopHome);
 async function quit() {
   try {

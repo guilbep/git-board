@@ -125,7 +125,7 @@ ls, is written ./ls.`,
 	cmd.Flags().StringVar(&logs.me, "me", "", homeMe)
 	logs.add(cmd)
 	cmd.AddCommand(newHomeApp(), newHomeInstall(), newHomeStop(), newHomeLs(), newHomeRepos(), newHomeOpen(), newHomePrograms(), newHomeTheme(), newHomeNews(), newHomeRead(), newHomeSearch(), newHomeShow(),
-		newHomeAdd(), newHomeRm(), newHomeRefresh(), newHomeGet(),
+		newHomeAdd(), newHomeRm(), newHomeRefresh(), newHomeSync(), newHomeGet(),
 		newHomeClone(), newHomeDeclone(), newHomeSend(), newHomeKind(), newHomeFork(), newHomeWorktree(), newHomeTidy(), newHomeRun())
 	return cmd
 }
@@ -143,7 +143,7 @@ func homeOf(args []string, me string) (*home.Home, error) {
 	} else if !st.IsDir() {
 		return nil, usageError{fmt.Errorf("%s is not a folder", folder)}
 	}
-	return home.New(home.Options{Folder: folder, Me: resolveMe(me), Panes: home.TmuxPanes,
+	return home.New(home.Options{Folder: folder, Me: resolveMe(me), Panes: home.TmuxPanes, Program: program(),
 		Runs: httpapi.MayRun})
 }
 

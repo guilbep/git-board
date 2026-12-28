@@ -30,7 +30,7 @@ func (s *homeServer) clone(ctx context.Context, r homeCloneReq) (struct{}, error
 	if err != nil {
 		return struct{}{}, on("address", err)
 	}
-	return struct{}{}, s.work("clone", place, func(ctx context.Context, _ func(string, int, int)) (*home.Adding, error) {
+	return struct{}{}, s.work("clone", place, func(ctx context.Context, _ func(string, int, int)) (question, error) {
 		_, err := s.o.Home.Clone(ctx, r.Address)
 		return nil, err
 	})
@@ -111,7 +111,7 @@ func (s *homeServer) fork(ctx context.Context, r homeForkReq) (home.Fork, error)
 		f, err := s.o.Home.Fork(ctx, r.Repository, false)
 		return f, on("repository", err)
 	}
-	return home.Fork{}, s.work("fork", r.Repository, func(ctx context.Context, _ func(string, int, int)) (*home.Adding, error) {
+	return home.Fork{}, s.work("fork", r.Repository, func(ctx context.Context, _ func(string, int, int)) (question, error) {
 		_, err := s.o.Home.Fork(ctx, r.Repository, true)
 		return nil, err
 	})

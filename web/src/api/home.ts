@@ -100,7 +100,7 @@ export interface HomeOrganization {
 
 // what asks a forge: one at a time, beside the requests
 export interface HomeJob {
-  kind: 'look' | 'add' | 'refresh' | 'get' | 'clone' | 'fork';
+  kind: 'look' | 'add' | 'refresh' | 'get' | 'clone' | 'fork' | 'check' | 'sync';
   place: string;
   running: boolean;
   doing?: string;
@@ -108,6 +108,7 @@ export interface HomeJob {
   total: number;
   error?: string;
   adding?: { refused: string[] }; // a look's end: a person says yes to `says`
+  syncing?: { boards: number; sends: { repository: string; lines: string[]; details: string[] }[]; failed: string[] }; // a check's end: the same
   says?: string;
 }
 
@@ -188,6 +189,7 @@ export interface HomeRemoving {
 export const removeOrganization = (place: string, go = false) => send<HomeRemoving>('DELETE', '/api/home/organizations', { query: { place, go: go || undefined }, background: true, headers: headers() });
 export const refreshAlone = (alone: boolean) => send<object>('PUT', '/api/home/refresh', { body: { alone }, background: true, headers: headers() });
 export const refreshHome = (place = '') => send<object>('POST', '/api/home/refresh', { body: { place }, background: true, headers: headers() });
+export const syncHome = (place: string, go = false) => send<object>('POST', '/api/home/sync', { body: { place, go }, background: true, headers: headers() });
 export const stopHome = () => send<object>('DELETE', '/api/home/refresh', { background: true, headers: headers() });
 export const stopServer = () => send<object>('POST', '/api/home/stop', { background: true, headers: headers() });
 export const getCode = (address: string) => send<object>('POST', '/api/home/get', { body: { address }, background: true, headers: headers() });

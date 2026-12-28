@@ -16,7 +16,7 @@ import (
 func newSync() *cobra.Command {
 	var remote, migrate string
 	var only []string
-	var check, gitOnly, allowCreate, receive, yes bool
+	var check, gitOnly, allowCreate, receive, yes, look, asLooked bool
 	cmd := &cobra.Command{
 		Use:   "sync [path...]",
 		Short: "Sync the issues: git, the forges, then git again",
@@ -63,6 +63,9 @@ release is published with send. --check counts each part, and says the issues of
 Each path is a directory of a git repository (the current directory if
 none given), synced in turn: a failure on one doesn't stop the others.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if look || asLooked {
+				return syncForHome(cmd, asLooked)
+			}
 			paths := args
 			if len(paths) == 0 {
 				paths = []string{"."}
@@ -129,6 +132,9 @@ none given), synced in turn: a failure on one doesn't stop the others.`,
 	cmd.Flags().StringSliceVar(&only, "only", nil, "the parts the sync runs, the others left for the next: pull-changes, pull-new, create, send")
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, yesUsage)
 	cmd.Flags().BoolVar(&receive, "receive", false, "only receive: write nothing on a forge or the Project, push nothing")
+	cmd.Flags().BoolVar(&look, "look", false, "for git board home sync")
+	cmd.Flags().BoolVar(&asLooked, "as-looked", false, "for git board home sync")
+	_, _ = cmd.Flags().MarkHidden("look"), cmd.Flags().MarkHidden("as-looked")
 	return cmd
 }
 
@@ -221,21 +227,11 @@ func syncOne(cmd *cobra.Command, out io.Writer, path, remote string, run app.For
 // askWhole checks what the whole sync w would send and asks; w is then the
 // sync the person chose: this summary's, or one that only receives.
 func askWhole(b *app.Board, w *app.Whole, tables []forge.Table, run app.ForgeRun, prefix string, asker *sendAsker) error {
-	s := app.NewSending()
-	check := *w
-	check.DryRun, check.Sending, check.Step = true, s, nil
-	if w.Forges != nil {
-		check.Forges = func(ctx context.Context) error {
-			fs, err := b.OpenForges(ctx, tables)
-			if err != nil {
-				return err
-			}
-			run.Forges, run.DryRun, run.Sending = fs, true, s
-			_, err = b.SyncForges(ctx, app.WaySync, run)
-			return err
-		}
-	}
-	if err := asker.look(prefix, func(ctx context.Context) error { return b.SyncWhole(ctx, check) }); err != nil {
+	var s *app.Sending
+	if err := asker.look(prefix, func(ctx context.Context) (err error) {
+		s, err = lookWhole(ctx, b, *w, tables, run)
+		return err
+	}); err != nil {
 		return err
 	}
 	w.Sending = s
@@ -251,6 +247,25 @@ func askWhole(b *app.Board, w *app.Whole, tables []forge.Table, run app.ForgeRun
 		w.Receive, w.Only, w.Sending = true, pulls, nil
 	}
 	return nil
+}
+
+// lookWhole is what the whole sync check would send. It writes nothing.
+func lookWhole(ctx context.Context, b *app.Board, check app.Whole, tables []forge.Table, run app.ForgeRun) (*app.Sending, error) {
+	s := app.NewSending()
+	forges := check.Forges != nil
+	check.DryRun, check.Sending, check.Step = true, s, nil
+	if forges {
+		check.Forges = func(ctx context.Context) error {
+			fs, err := b.OpenForges(ctx, tables)
+			if err != nil {
+				return err
+			}
+			run.Forges, run.DryRun, run.Sending = fs, true, s
+			_, err = b.SyncForges(ctx, app.WaySync, run)
+			return err
+		}
+	}
+	return s, b.SyncWhole(ctx, check)
 }
 
 // leftOut adds the forge an event says the run left out.
