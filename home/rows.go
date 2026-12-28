@@ -70,7 +70,9 @@ type Home struct {
 		marks app.Seen
 	}
 	abouts map[string]keptAbout // by common git directory (about.go)
-	slots  chan struct{}        // one for each board at work
+	byOnce sync.Once
+	by     string        // savedBy's
+	slots  chan struct{} // one for each board at work
 }
 
 // reading is a read going on, or one that hangs.
@@ -85,6 +87,7 @@ type keptRows struct {
 	rows      rows
 	partly    bool              // it did not read, or a search read it, which needs no rows: a look reads it again
 	board     *resting          // nil without one
+	asleep    bool              // the rows are from a file, and the board is not open: a search opens it (saved.go)
 	addresses map[string]string // the issues' full ones, by id
 }
 
@@ -92,6 +95,10 @@ type keptRows struct {
 type resting struct {
 	mu sync.Mutex
 	r  *app.Reader // nil once a newer read took its place
+
+	up    bool // its files stay open for a while (awake.go)
+	asked time.Time
+	timer *time.Timer
 }
 
 func (b *resting) close() {
@@ -101,6 +108,7 @@ func (b *resting) close() {
 		if b.r != nil {
 			b.r.Close()
 			b.r = nil
+			b.slept()
 		}
 	}
 }
@@ -429,11 +437,24 @@ func (h *Home) rowsOf(ctx context.Context, r Repo, now time.Time, look bool) row
 	slow := "too slow: not read in " + h.patience.String()
 	marks := h.marks()
 	mine := reading{time.Now(), make(chan struct{})}
-	for {
+	var had keptRows
+	for looked := false; ; {
 		h.mu.Lock()
-		had, ok := h.kept[r.Common]
+		var ok bool
+		had, ok = h.kept[r.Common]
 		other, reads := h.reads[r.Common]
 		h.mu.Unlock()
+		if !ok && !reads && !looked {
+			looked = true
+			if k, found := h.loadRows(r); found {
+				h.mu.Lock()
+				if _, ok := h.kept[r.Common]; !ok {
+					h.kept[r.Common] = k
+				}
+				h.mu.Unlock()
+				continue
+			}
+		}
 		if reads { // a second read would wait beside the first
 			select {
 			case <-other.done:
@@ -444,7 +465,7 @@ func (h *Home) rowsOf(ctx context.Context, r Repo, now time.Time, look bool) row
 			out.repo.Reason = slow
 			return out
 		}
-		if ok && !(look && had.partly) && had.rows.repo.Path == r.Path && had.mark == day+markOf(r, had.more)+readOf(marks, had.rows) {
+		if ok && !(look && had.partly) && !(!look && had.asleep) && had.rows.repo.Path == r.Path && had.mark == day+markOf(r, had.more)+readOf(marks, had.rows) {
 			return had.rows
 		}
 		h.mu.Lock()
@@ -477,6 +498,9 @@ func (h *Home) rowsOf(ctx context.Context, r Repo, now time.Time, look bool) row
 			if a.mark != "" {
 				a.mark = day + a.mark + readOf(marks, a.rows)
 			}
+			if at := day + markOf(r, a.more) + readOf(marks, had.rows); a.err == nil && a.partly && had.asleep && had.mark == at {
+				a.rows, a.partly, a.mark = had.rows, false, at // it was opened for a search: the rows still hold
+			}
 			if a.err == nil {
 				a.err = ctx.Err() // too late: no one took its rows
 			}
@@ -490,6 +514,9 @@ func (h *Home) rowsOf(ctx context.Context, r Repo, now time.Time, look bool) row
 		delete(h.reads, r.Common)
 		h.mu.Unlock()
 		close(mine.done)
+		if a.err == nil && a.mark != "" && !a.partly && !had.asleep {
+			h.saveRows(r, a.keptRows)
+		}
 		done <- a
 		old.close()
 	}()

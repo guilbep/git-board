@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"modernc.org/sqlite" // database/sql's "sqlite", FTS5 included
 	sqlite3 "modernc.org/sqlite/lib"
@@ -47,6 +48,9 @@ type View struct {
 	db    *sql.DB // its writes take the lock at once (BEGIN IMMEDIATE)
 	ro    *sql.DB // reads in one snapshot
 	files *rowFiles
+
+	wordsMu sync.Mutex
+	words   string // "\n" before and after each; "" for not read (words.go)
 }
 
 var _ kernel.View = (*View)(nil)
@@ -211,6 +215,11 @@ func heads(ctx context.Context, q querier, kind string) ([]kernel.Head, error) {
 // write folded by another rev than the view's is a stale process's: it is
 // left out, and the next refresh catches up.
 func (v *View) Write(ctx context.Context, kind string, w kernel.Write) (err error) {
+	defer func() {
+		v.wordsMu.Lock()
+		v.words = ""
+		v.wordsMu.Unlock()
+	}()
 	tx, err := v.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -512,9 +521,24 @@ func (v *View) Rows(ctx context.Context, kind string, q kernel.Query) ([]kernel.
 	default:
 		return nil, fmt.Errorf("view: sort by created or updated, not %q", q.Sort)
 	}
+	if q.Still && q.Text != "" && v.lacks(q.Text) {
+		return nil, nil
+	}
 	keep, err := v.matching(ctx, kind, q)
 	if err != nil {
 		return nil, err
+	}
+	if q.Still && q.Text != "" {
+		if err := v.learn(ctx); err != nil {
+			return nil, err
+		}
+	}
+	if q.IDs && keep != nil {
+		out := make([]kernel.Row, 0, len(keep))
+		for id := range keep {
+			out = append(out, kernel.Row{ID: id})
+		}
+		return out, nil
 	}
 	m, err := mark(ctx, v.db, kind)
 	if err != nil {
@@ -537,9 +561,9 @@ func (v *View) Rows(ctx context.Context, kind string, q kernel.Query) ([]kernel.
 	return out, nil
 }
 
-// matching are the ids q's terms and text match; nil when q has none.
+// matching are the visible ids that q's terms and text match; nil when q has none.
 func (v *View) matching(ctx context.Context, kind string, q kernel.Query) (map[kernel.ID]bool, error) {
-	where, args := []string{"r.kind = ?"}, []any{kind}
+	where, args := []string{"r.kind = ? AND r.hidden = 0"}, []any{kind}
 	for _, t := range q.All {
 		where, args = append(where, "r.n IN (SELECT n FROM terms WHERE term = ?)"), append(args, t)
 	}

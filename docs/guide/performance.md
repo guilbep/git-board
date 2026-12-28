@@ -193,6 +193,26 @@ Where design.md's target isn't met yet (a first `ls`, a first free-text
 `ls`, all 20,000 issues at once, a thread), the budget is what holds
 now, and its line names the target.
 
+### A thousand repositories
+
+The Library over 1,000 repositories, 20 of 10,000 issues and 980 of 50
+(250,000 issues, of which 94,000 wait), on 4 cores:
+
+| | Before | After |
+|---|---|---|
+| Today opens | 14.6 s | 0.24 s |
+| a start, until all is read | 14 s | 0.8 s |
+| a search by a field | 0.4 s | 0.1 s |
+| a search of a word that few have | 0.7 s | 0.1 s |
+| a search of a word that most issues have | 1.3 s | 0.6 s |
+| memory | 3.0 GB | 0.5 GB at the start, 1.1 GB once all boards are open |
+
+- The page is sent the first 200 issues that wait, and the count of all.
+- The first start reads every issue: 14 s. The first search of a word builds
+  the index of the texts, once: 22 s.
+- Each board remembers its words, so a search opens the files of the boards
+  that have the word (`view/words.go`). They stay open for 30 s.
+
 ### The Work page
 
 `GET /api/cycle?who=team` took 71 s on the 20,000-issue board: each

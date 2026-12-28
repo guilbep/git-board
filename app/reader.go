@@ -184,9 +184,11 @@ func (r *Reader) Rest() {
 // Wake is Rest undone, for more than one read.
 func (r *Reader) Wake() { r.b.view.Wake() }
 
-// Search is the issues a filter matches, as ls answers it.
-func (r *Reader) Search(ctx context.Context, filter string, now time.Time) ([]issues.Issue, error) {
-	return r.b.Issues.List(ctx, issues.ListReq{Filter: filter, Me: r.me.Login, Today: now})
+// Search is the issues a filter matches, as ls answers it, of a board that
+// has not moved since Issues read it: nothing asks git again. They are
+// shared: to read, not to change.
+func (r *Reader) Search(ctx context.Context, filter string, now time.Time) ([]*issues.Issue, error) {
+	return r.b.Issues.Refs(r.b.Issues.Still(ctx), issues.ListReq{Filter: filter, Me: r.me.Login, Today: now})
 }
 
 // Show is an issue with its history, by any name that show takes.

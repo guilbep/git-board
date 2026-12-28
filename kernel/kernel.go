@@ -112,6 +112,12 @@ type Query struct {
 	Desc bool
 	// Limit is the most rows answered; 0 answers all.
 	Limit int
+	// IDs asks for the rows' ids alone, in no order: with a text or terms, a
+	// view need not read a row for it.
+	IDs bool
+	// Still says that nothing was written since the last read (Board.Still):
+	// a view may answer from what it has in memory.
+	Still bool
 }
 
 // Errors.
