@@ -176,8 +176,8 @@ test('a team is written with its people, and a role can name it', async ({ page,
     await expect.poll(boardFile).toContain('maps = ["alice", "bob"]');
     expect(boardFile()).toContain('tester = "maps"');
     await expect(page.getByLabel('Who is in the team').last()).toHaveValue('alice, bob');
-    const fields = (await (await request.get('/api/fields')).json()) as Record<string, { inherits?: string; team?: string[] }>;
-    expect(fields.tester).toMatchObject({ inherits: 'maps', team: ['alice', 'bob'] });
+    // the file is written before the server reads it again
+    await expect.poll(async () => ((await (await request.get('/api/fields')).json()) as Record<string, object>).tester).toMatchObject({ inherits: 'maps', team: ['alice', 'bob'] });
   } finally {
     const now = (await (await request.get('/api/config')).json()) as { version: string };
     await request.put('/api/config', { data: { text: before.text }, headers: { 'If-Match': `"${now.version}"` } });
