@@ -16,6 +16,8 @@ import (
 
 	"github.com/guilbep/git-board/domain/issues/mdfiles"
 	"github.com/guilbep/git-board/tools/uploads"
+
+	"github.com/guilbep/git-board/inside"
 )
 
 // git board export --md and import --md: the Markdown folder's files
@@ -58,7 +60,7 @@ func (b *Board) ExportMarkdownFiles(ctx context.Context, dir string, warn func(s
 				return m
 			}
 			rel := "attachments/" + key
-			isNew, err := download(ctx, client, url, filepath.Join(dir, filepath.FromSlash(rel)))
+			isNew, err := download(ctx, client, url, dir, filepath.FromSlash(rel))
 			if err != nil {
 				warn(fmt.Sprintf("warning: %s not copied, its link stays: %v", url, err))
 				return m
@@ -75,8 +77,8 @@ func (b *Board) ExportMarkdownFiles(ctx context.Context, dir string, warn func(s
 
 // download writes url's file to to, unless to is there: an upload's key
 // is never used again, so the file there is the one. isNew says it wrote.
-func download(ctx context.Context, client *http.Client, url, to string) (isNew bool, err error) {
-	if _, err := os.Stat(to); err == nil {
+func download(ctx context.Context, client *http.Client, url, dir, name string) (isNew bool, err error) {
+	if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
 		return false, nil
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
@@ -98,10 +100,7 @@ func download(ctx context.Context, client *http.Client, url, to string) (isNew b
 	if len(data) > uploads.MaxBytes {
 		return false, fmt.Errorf("larger than %d MiB", uploads.MaxBytes>>20)
 	}
-	if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
-		return false, err
-	}
-	return true, os.WriteFile(to, data, 0o644)
+	return true, inside.Write(dir, name, data)
 }
 
 // uploadsAt is where the board's uploads are served: no S3 keys are

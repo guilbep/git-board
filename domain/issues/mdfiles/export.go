@@ -15,6 +15,8 @@ import (
 
 	"github.com/guilbep/git-board/domain/issues"
 	"github.com/guilbep/git-board/kernel"
+
+	"github.com/guilbep/git-board/inside"
 )
 
 // git board export --md and import --md (v1's ExportMarkdown and
@@ -96,7 +98,7 @@ func ExportWith(ctx context.Context, svc *issues.Service, dir string, flat func(
 		if cur, err := os.ReadFile(p); err == nil && bytes.Equal(cur, data) {
 			continue
 		}
-		if err := os.WriteFile(p, data, 0o644); err != nil {
+		if err := inside.Write(dir, name, data); err != nil {
 			return nil, err
 		}
 		written = append(written, name)
@@ -236,7 +238,7 @@ func ImportWith(ctx context.Context, svc *issues.Service, dir string, flat func(
 		}
 		rep.Conflicts = append(rep.Conflicts, im.conflicts...)
 		if !here {
-			if err := os.WriteFile(p, rewrite, 0o644); err != nil {
+			if err := inside.Write(filepath.Dir(p), filepath.Base(p), rewrite); err != nil {
 				return rep, err
 			}
 			rep.Created = append(rep.Created, name)

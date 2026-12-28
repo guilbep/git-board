@@ -43,6 +43,11 @@ func (s *Store) SetCount(ctx context.Context, value []byte, prev string) (string
 		return "", err
 	}
 	path := s.numbers()
+	for _, p := range []string{path + ".new", filepath.Join(s.root(), ".gitattributes")} {
+		if err := s.stays(p); err != nil {
+			return "", err
+		}
+	}
 	unlock, err := lock(path + ".lock")
 	if err != nil {
 		return "", err

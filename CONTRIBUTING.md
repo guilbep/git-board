@@ -56,6 +56,7 @@ make agents  # build and test contrib/board-agents, its own module
 make ci      # the short run, about 30 s: the web app's checks, and beside them its build, then build, vet, the short Go tests, gofmt. CI runs it on a pull request
 make ci-full # every check, about 2 min: the slow Go tests and compat too. CI runs it on each push to main
 make race    # the Go tests with the race detector: CI runs it at night, not in make ci
+make holes   # known security holes in the Go modules and the web app's packages: CI runs it daily
 make install # the web app built, then go install the git-board binary
 make install-latest # the latest release's binary instead, web app inside
 make dist    # a release's archives, in dist/

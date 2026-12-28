@@ -1,0 +1,44 @@
+# Known security holes in what git-board uses (make holes): daily, as one
+# becomes known without a change here, and on a pull request that changes it.
+name: holes
+
+on:
+  schedule:
+    - cron: "23 5 * * *"
+  pull_request:
+    paths: [go.mod, go.sum, web/package-lock.json, .github/workflows/holes.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: holes-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  holes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write # the nightly's issue (.github/scripts/nightly-issue.sh)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+
+      - run: make holes
+
+      # a red one opens an issue, a green one closes it
+      - if: always() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATUS: ${{ job.status }}
+        run: .github/scripts/nightly-issue.sh holes "$STATUS"

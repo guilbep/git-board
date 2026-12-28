@@ -369,3 +369,33 @@ func TestVersionsKept(t *testing.T) {
 		}
 	}
 }
+
+// A link in a repository that someone else wrote leads no write out of it.
+func TestLinkOutOfTheFolder(t *testing.T) {
+	t.Parallel()
+	for _, at := range []string{"issue", "issue/" + storetest.ID(1) + ".jsonl", "numbers.new"} {
+		s, out := open(t), t.TempDir()
+		to := out
+		if at != "issue" {
+			to = filepath.Join(out, "profile") // nothing is there yet
+		}
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(s.root(), at)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(to, filepath.Join(s.root(), at)); err != nil {
+			t.Skip("no links here: ", err)
+		}
+		var err error
+		if at == "numbers.new" {
+			_, err = s.SetCount(ctx, []byte("{}"), "")
+		} else {
+			_, err = s.Add(ctx, "issue", storetest.ID(1), storetest.Pack(1), "")
+		}
+		if err == nil {
+			t.Errorf("%s: written", at)
+		}
+		if es, _ := os.ReadDir(out); len(es) != 0 {
+			t.Errorf("%s: outside there is now %v", at, es)
+		}
+	}
+}

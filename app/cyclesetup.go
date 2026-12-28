@@ -16,6 +16,8 @@ import (
 
 	"github.com/guilbep/git-board/conf"
 	"github.com/guilbep/git-board/domain/releases/proof"
+
+	"github.com/guilbep/git-board/inside"
 )
 
 // The cycle's set-up (experimental): the checks and test suites the
@@ -138,11 +140,7 @@ func (b *Board) signers(path string) ([]byte, error) {
 }
 
 func (b *Board) writeSigners(path string, data []byte) error {
-	p := filepath.Join(b.Dir, filepath.FromSlash(path))
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-		return err
-	}
-	return os.WriteFile(p, data, 0o644)
+	return inside.Write(b.Dir, filepath.FromSlash(path), data)
 }
 
 var notName = regexp.MustCompile(`[^A-Za-z0-9._-]+`)

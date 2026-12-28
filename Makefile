@@ -1,4 +1,4 @@
-.PHONY: help build test test-short test-budget ci-full ci-go ci-go-full web-e2e-full race flow test-pg perf perf-web obs-up obs-down web-e2e lint fmt fmt-check vet licences ci compat dogfood golden agents install install-latest web-dev web-check web-build dist image helm-check docs docs-serve clean
+.PHONY: help build test test-short test-budget ci-full ci-go ci-go-full web-e2e-full race flow test-pg perf perf-web obs-up obs-down web-e2e lint fmt fmt-check vet licences holes ci compat dogfood golden agents install install-latest web-dev web-check web-build dist image helm-check docs docs-serve clean
 
 # The Go of go.mod, as on CI: a newer one formats and words a few things
 # differently, so a check could pass here and fail there. An exported
@@ -59,6 +59,13 @@ lint: vet fmt ## vet, then fmt
 # permissive ones (go test runs both).
 licences: ## Check every licence, Go modules and the web app's packages
 	go test -count=1 -run TestLicences -v ./cmd/git-board/
+
+# What is known against the Go modules that the program calls, and against the
+# web app's packages. Asks the network, so it is not in make ci: CI runs it
+# daily, and when a pull request changes them.
+holes: ## Look for known security holes in what git-board uses
+	go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+	cd web && npm audit --audit-level=high
 
 # make ci is the run a person waits for, before a commit and on a pull
 # request: the web checks and build (the binary embeds web/dist), then
