@@ -241,10 +241,9 @@ send. The per-issue sync touches only that issue.
 - A change to what git-board prints on the golden boards is a change of
   the contract: `make golden`, its diff reviewed and explained in the
   commit ([compat.md](docs/rewrite/compat.md#running-it)).
-- Tag a release (`git tag vX.Y.Z && git push origin vX.Y.Z`) after every
-  meaningful batch of work lands on `main` — `go install ...@latest`
-  resolves to the newest semver *tag*, not the newest commit, so an
-  untagged `main` silently ships nothing new to installs.
+- A semver tag is a release, and the maintainer decides when: no one else
+  tags. `go install ...@latest` resolves to the newest tag, not the newest
+  commit, so what is on `main` reaches installs with the next release.
 - No new dependency for what an already-installed one, the stdlib, or a
   few lines already covers ([ADR 0006](docs/adr/0006-one-binary-in-layers.md),
   section 7).
