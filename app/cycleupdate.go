@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/guilbep/git-board/domain/cycle"
+
+	"github.com/guilbep/git-board/inside"
 )
 
 // The branch's own git writes from the cycle panel: Update the branch
@@ -154,7 +156,7 @@ func (b *Board) deliverPlan(ctx context.Context, cur CycleView) error {
 		return usagef("%s has no front matter to write status: delivered in", path)
 	}
 	commit := func(dir string) error {
-		if err := os.WriteFile(filepath.Join(dir, path), []byte(text), 0o644); err != nil {
+		if err := inside.Write(dir, filepath.FromSlash(path), []byte(text)); err != nil {
 			return err
 		}
 		_, err := gitRunIn(ctx, dir, "", "commit", "-q", "-m", "Mark the plan delivered", "--", path)

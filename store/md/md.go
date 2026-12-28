@@ -28,6 +28,8 @@ import (
 
 	"github.com/guilbep/git-board/kernel/pack"
 	"github.com/guilbep/git-board/store"
+
+	"github.com/guilbep/git-board/inside"
 )
 
 // Board is the folder, in dir, that holds the packs.
@@ -73,6 +75,9 @@ func Open(dir, folder string) (*Store, error) {
 	for name, text := range map[string]string{".gitattributes": gitattributes, ".gitignore": gitignore} {
 		path := filepath.Join(s.root(), name)
 		if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+			if err := s.stays(path); err != nil {
+				return nil, err
+			}
 			if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
 				return nil, fmt.Errorf("md: %w", err)
 			}
@@ -106,6 +111,19 @@ func (s *Store) Dir() string { return s.dir }
 func (s *Store) Close() error { return nil }
 
 func (s *Store) root() string { return filepath.Join(s.dir, Board) }
+
+// stays refuses to write a file that a link leads out of the folder: whoever
+// else writes the repository could have put it there.
+func (s *Store) stays(path string) error {
+	name, err := filepath.Rel(s.dir, path)
+	if err == nil {
+		err = inside.Check(s.dir, name)
+	}
+	if err != nil {
+		return fmt.Errorf("md: %w", err)
+	}
+	return nil
+}
 
 func (s *Store) path(kind, id string) string { return filepath.Join(s.root(), kind, id+".jsonl") }
 
@@ -192,6 +210,9 @@ func (s *Store) Add(_ context.Context, kind, id string, data []byte, prev string
 		return "", fmt.Errorf("md: %s %s: %w", kind, id, pack.ErrEmpty)
 	}
 	path := s.path(kind, id)
+	if err := s.stays(path); err != nil {
+		return "", err
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return "", fmt.Errorf("md: %w", err)
 	}
@@ -233,6 +254,9 @@ func (s *Store) Put(_ context.Context, kind, id string, packs [][]byte, prev str
 		return "", fmt.Errorf("md: bad name %s %s", kind, id)
 	}
 	path := s.path(kind, id)
+	if err := s.stays(path); err != nil {
+		return "", err
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return "", fmt.Errorf("md: %w", err)
 	}

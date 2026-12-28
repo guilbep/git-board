@@ -167,6 +167,15 @@ By default, a person's picture comes from their forge account. Gravatar is
 opt-in (`board.avatars`): it sends a hash of each email to a third party. The
 email never goes to the page.
 
+### 11. What a repository holds leads no write out of it
+
+A repository can hold a link to a file of the person who cloned it. Where a
+name comes from the repository or from an issue, the write goes through
+`inside`, which follows a link only when it stays in the folder: a board of
+Markdown files, `export --md`, the signers file and a plan. The settings file
+is the exception: a person may keep one for several repositories, and what is
+written there is theirs.
+
 ## What it costs
 
 - What a helper holds is opaque. One that hangs costs 10 seconds, and counts

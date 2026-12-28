@@ -19,6 +19,8 @@ import (
 
 	"github.com/guilbep/git-board/domain/issues"
 	"github.com/guilbep/git-board/kernel"
+
+	"github.com/guilbep/git-board/inside"
 )
 
 // Folder is a Markdown folder's files, on a board: read in before each
@@ -300,7 +302,7 @@ func (f *Folder) read(ctx context.Context, k *known) {
 			continue
 		}
 		if rewrite != nil {
-			if err := os.WriteFile(path, rewrite, 0o644); err != nil {
+			if err := inside.Write(f.dir, name, rewrite); err != nil {
 				failed = err
 				continue
 			}
@@ -393,7 +395,7 @@ func (f *Folder) render(ctx context.Context, k *known) error {
 				return err
 			}
 			if cur, err := os.ReadFile(path); err != nil || !bytes.Equal(cur, data) {
-				if err := os.WriteFile(path, data, 0o644); err != nil {
+				if err := inside.Write(f.dir, name, data); err != nil {
 					return err
 				}
 			}
