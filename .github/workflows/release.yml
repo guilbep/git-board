@@ -1,0 +1,87 @@
+# A release by a button: Actions, release, Run workflow, a version. It runs
+# git board release cut on main, whose checks must have passed: the tag, the
+# programs, the release with its notes, then the image and the chart (image.yml). Only who can write
+# to the repository can press it. "dry" shows what it would make, builds the
+# programs, and publishes nothing.
+name: release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "The version, as 0.20.0"
+        required: true
+      dry:
+        description: "Only try: build, and publish nothing"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write # the tag, the board's record of it, and the release
+      actions: write # starts image.yml: a tag that a workflow pushes starts none
+    env:
+      VERSION: ${{ inputs.version }}
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the notes are of what came since the last release
+
+      - name: The version is one, and main's checks passed
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::$VERSION is no version as 0.20.0"; exit 1; }
+          ok=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&status=success" --jq .total_count)
+          [ "$ok" -gt 0 ] || { echo "::error::main's checks have not passed at $GITHUB_SHA: wait for them, or fix main"; exit 1; }
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false # a release is built from its sources alone
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+
+      - name: Who presses it signs the tag's line
+        run: |
+          git config --global user.name "$GITHUB_ACTOR"
+          git config --global user.email "$GITHUB_ACTOR_ID+$GITHUB_ACTOR@users.noreply.github.com"
+
+      - run: go build -o "$RUNNER_TEMP/git-board" ./cmd/git-board
+
+      - name: What it would make
+        run: |
+          "$RUNNER_TEMP/git-board" release cut --dry-run --final | tee "$RUNNER_TEMP/dry"
+          { echo '```'; cat "$RUNNER_TEMP/dry"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      # before the tag: what does not build leaves none. The cut builds it again,
+      # at the tag, which is where the programs read their version
+      - run: make dist && cat dist/checksums.txt
+
+      # the notes are releases/vX.Y.Z.md when it is there, else drafted from the issues
+      - name: Cut it, or finish one that stopped after its tag
+        if: "!inputs.dry"
+        run: |
+          if git rev-parse -q --verify "refs/tags/v$VERSION" > /dev/null; then
+            "$RUNNER_TEMP/git-board" release cut "v$VERSION"
+          else
+            notes=()
+            if [ -f "releases/v$VERSION.md" ]; then notes=(--notes-file "releases/v$VERSION.md"); fi
+            "$RUNNER_TEMP/git-board" release cut --final --version "$VERSION" --no-deploy --commit "$GITHUB_SHA" "${notes[@]}"
+          fi
+
+      - name: The image and the chart
+        if: "!inputs.dry"
+        run: gh workflow run image.yml --ref "v$VERSION"

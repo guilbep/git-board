@@ -7,6 +7,7 @@ name: image
 on:
   push:
     tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+  workflow_dispatch: # release.yml starts it at the tag
   pull_request:
     paths:
       - Dockerfile
@@ -40,7 +41,7 @@ jobs:
       - name: What to build
         run: |
           version=v0.0.0-try
-          if [ "$GITHUB_EVENT_NAME" = push ]; then version=$GITHUB_REF_NAME; fi
+          if [ "$GITHUB_REF_TYPE" = tag ]; then version=$GITHUB_REF_NAME; fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
           echo "NAME=$IMAGE:${version#v}-${{ matrix.arch }}" >> "$GITHUB_ENV"
 
@@ -52,7 +53,7 @@ jobs:
           docker run --entrypoint git "$NAME" --version
 
       - name: Push it
-        if: github.event_name == 'push'
+        if: github.ref_type == 'tag'
         env:
           TOKEN: ${{ github.token }}
         run: |
@@ -76,13 +77,13 @@ jobs:
       - name: The chart names the image of its release
         run: |
           version=0.0.0-try
-          if [ "$GITHUB_EVENT_NAME" = push ]; then version=${GITHUB_REF_NAME#v}; fi
+          if [ "$GITHUB_REF_TYPE" = tag ]; then version=${GITHUB_REF_NAME#v}; fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
           helm package helm --version "$version" --app-version "$version" -d "$RUNNER_TEMP"
           helm template board "$RUNNER_TEMP/git-board-$version.tgz" -f helm/example-library.yaml | grep -F "image: \"ghcr.io/guilbep/git-board:$version\""
 
       - name: One image for both processors, then the chart
-        if: github.event_name == 'push'
+        if: github.ref_type == 'tag'
         env:
           TOKEN: ${{ github.token }}
         run: |
