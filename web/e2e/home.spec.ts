@@ -302,7 +302,16 @@ test('Ctrl K opens anything, the library has shelves, and a theme of one’s own
   await page.keyboard.press('Shift+Enter');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByRole('complementary').getByRole('heading', { name: 'maps' })).toBeVisible();
+  // asked for again in the moment that it closes: it opens
   await page.keyboard.press('Control+k');
+  await expect(box).toBeFocused();
+  await page.evaluate(async () => {
+    const press = (at: EventTarget, init: KeyboardEventInit) => at.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }));
+    press(document.activeElement!, { key: 'Enter', shiftKey: true });
+    await Promise.resolve();
+    press(document.body, { key: 'k', ctrlKey: true });
+  });
+  await expect(box).toBeFocused();
   await page.keyboard.type('scale');
   await page.getByRole('option', { name: /Search the issues for/ }).click();
   await expect(page).toHaveURL(`${library}#/issues/scale`);
