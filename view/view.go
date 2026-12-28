@@ -150,10 +150,12 @@ func unreadable(err error) bool {
 func (v *View) Close() error { return errors.Join(v.db.Close(), v.ro.Close()) }
 
 // Rest lets the file go: no handle stays open. The next read opens it
-// again, and Wake keeps it open for those after.
+// again, and Wake keeps it open for those after. What was read of the rows
+// files goes too: who listed them has them as it wants them.
 func (v *View) Rest() {
 	v.db.SetMaxIdleConns(-1)
 	v.ro.SetMaxIdleConns(-1)
+	v.files.forget()
 }
 
 // Wake undoes Rest, with database/sql's own number of idle connections.

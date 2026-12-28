@@ -205,7 +205,7 @@ The Library over 1,000 repositories, 20 of 10,000 issues and 980 of 50
 | a search by a field | 0.4 s | 0.1 s |
 | a search of a word that few have | 0.7 s | 0.1 s |
 | a search of a word that most issues have | 1.3 s | 0.35 s |
-| memory | 3.0 GB | 0.5 GB at the start, 1.1 GB once all boards are open |
+| memory | 3.0 GB | 0.5 GB at the start, 0.7 GB once all boards were opened (1.2 GB for a moment while they are) |
 
 - The page is sent the first 200 issues that wait, and the count of all.
 - The very first start reads every issue: 14 to 18 s. The first one of a day, or
@@ -215,6 +215,9 @@ The Library over 1,000 repositories, 20 of 10,000 issues and 980 of 50
   the first time, 1 s after a start, and now 0.25 s.
 - Each board remembers its words, so a search opens the files of the boards
   that have the word (`view/words.go`). They stay open for 30 s.
+- A board that nobody reads keeps its issues, and not the rows they were made
+  from (`Rest` in `view/view.go`): 170 MB of 1.3 GB. What opening them all left
+  behind goes back to the computer at once.
 
 ### A board of 10,000 issues
 
