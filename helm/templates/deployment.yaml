@@ -25,11 +25,15 @@ spec:
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets: {{- toYaml . | nindent 8 }}
       {{- end }}
+      {{- $many := .Values.library.organizations }}
       initContainers:
-        - name: clone
+        - name: {{ if $many }}folders{{ else }}clone{{ end }}
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           command: [sh, -euc]
+          {{- if $many }}
+          args: ['mkdir -p "$HOME" "$REPOSITORY"']
+          {{- else }}
           # beside its place, then moved there: one that was stopped is made again
           args:
             - |
@@ -42,9 +46,12 @@ spec:
               rm -rf /data/cloning
               git clone -- "$REPOSITORY_URL" /data/cloning
               mv /data/cloning "$REPOSITORY"
+          {{- end }}
           env:
             - { name: REPOSITORY, value: {{ include "git-board.clone" . | quote }} }
+            {{- if not $many }}
             - { name: REPOSITORY_URL, value: {{ .Values.repository.url | quote }} }
+            {{- end }}
             {{- include "git-board.env" . | nindent 12 }}
           securityContext: {{- include "git-board.sealed" . | nindent 12 }}
           resources: {{- toYaml .Values.resources | nindent 12 }}
@@ -59,14 +66,23 @@ spec:
           # the pod's own loopback: the login below, or a port-forward, reaches
           # it. With the login at the forge, git-board asks for it itself
           args:
-            - serve
+            - {{ if $many }}library{{ else }}serve{{ end }}
             - --addr={{ if $forge }}0.0.0.0{{ else }}127.0.0.1{{ end }}:8080
+            {{- if not $many }}
             - --any-user # of this pod: nobody else is on its loopback
+            {{- end }}
             - --log-format=json
             - --log-level={{ .Values.board.logLevel }}
             {{- if .Values.login.enabled }}
             - --public-url=https://{{ .Values.httpRoute.host }}
-            {{- if $forge }}
+            {{- if $many }}
+            {{- with .Values.library.kind }}
+            - --kind={{ . }}
+            {{- end }}
+            {{- range $many }}
+            - {{ . | quote }}
+            {{- end }}
+            {{- else if $forge }}
             - --login
             {{- else }}
             - --login-header=X-Forwarded-User # each login writes as its own person

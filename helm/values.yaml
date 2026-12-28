@@ -1,4 +1,5 @@
-# The board of one repository. docs/guide/deploy.md has the steps.
+# The board of one repository, or a Library: the boards of organizations.
+# docs/guide/deploy.md has the steps.
 
 image:
   # where you pushed the image of `make image`; required
@@ -9,10 +10,18 @@ imagePullSecrets: []
 
 # The repository whose board this is. It is cloned once, in the volume.
 repository:
-  url: "" # https://github.com/lab-a/maps.git; required
+  url: "" # https://github.com/lab-a/maps.git; required without organizations
   # A Secret with the key `token`: what git reads and pushes with, and what the
   # forge sync uses. Give it this repository alone. "" for a public repository.
+  # For a Library it reads the organizations, and pushes to their repositories.
   existingSecret: ""
+
+# A Library: the board of each repository of these organizations, or GitLab
+# groups, that has one. All are at one forge, and people log in there
+# (login.with: forge). Each sees the projects that the forge shows them.
+library:
+  organizations: [] # gitlab.example.com/lab-a
+  kind: "" # github or gitlab, where the host's name does not say it
 
 board:
   # The login that @me means.

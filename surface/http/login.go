@@ -47,6 +47,7 @@ const (
 
 type forgeDoor struct {
 	app      login.App
+	many     bool   // of a Library: app names no project
 	redirect string // the forge sends people back there
 	log      *slog.Logger
 	now      func() time.Time
@@ -61,13 +62,51 @@ type sess struct {
 	who  login.Account
 	used time.Time // under door.mu
 
-	mu      sync.Mutex // one question to the forge at a time
-	token   login.Token
+	mu    sync.Mutex
+	token login.Token
+	tried time.Time         // the last question without an answer
+	may   map[string]*grant // by project
+}
+
+// grant is what a person may do in one project, as last asked.
+type grant struct {
+	mu      sync.Mutex // one question of it at a time
 	rights  login.Rights
-	checked time.Time
-	tried   time.Time // the last question without an answer
+	checked time.Time // zero: never
 	person  kernel.ID
 }
+
+func (x *sess) grant(project string) *grant {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	if x.may[project] == nil {
+		x.may[project] = &grant{}
+	}
+	return x.may[project]
+}
+
+// current is the person's token, a new one when it ends.
+func (x *sess) current(ctx context.Context, d *forgeDoor) (login.Token, error) {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	if x.token.Until.IsZero() || d.now().Before(x.token.Until.Add(-time.Minute)) {
+		return x.token, nil
+	}
+	t, err := d.app.Refresh(ctx, x.token)
+	if err == nil {
+		x.token = t
+	}
+	return x.token, err
+}
+
+// failed says that the forge gave no answer a moment ago; fails notes it.
+func (x *sess) failed(now time.Time) bool {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	return now.Sub(x.tried) < askAgain
+}
+
+func (x *sess) fails(now time.Time) { x.mu.Lock(); defer x.mu.Unlock(); x.tried = now }
 
 func newForgeDoor(a login.App, public string, log *slog.Logger) *forgeDoor {
 	return &forgeDoor{app: a, redirect: strings.TrimSuffix(public, "/") + callbackPath, log: log, now: time.Now,
@@ -81,6 +120,9 @@ type access struct {
 	Fields bool // they push, or hold a role of the project
 	Who    login.Account
 	person kernel.ID
+
+	library  bool // the server is of many projects: this one is
+	of, path string
 }
 
 type accessKey struct{}
@@ -117,6 +159,8 @@ type loginRes struct {
 	Code   bool   `json:"code"`
 	Fields bool   `json:"fields"`
 	Push   bool   `json:"push"`
+	// Library: the server has more boards, at /
+	Library bool `json:"library,omitempty"`
 }
 
 // ForgeLogin is git-board's application at the forge of origin (serve --login).
@@ -207,6 +251,15 @@ var needs = map[string]need{
 	"POST /api/keys": elsewhere, "PATCH /api/keys": elsewhere, "DELETE /api/keys": elsewhere,
 }
 
+// ofOne are the routes that a Library does not have. What they ask of a forge
+// or of another server is named in the project's settings, and the login of a
+// Library's server is for every project.
+var ofOne = map[string]bool{
+	"GET /api/releases": true, "GET /api/releases/discover": true, "GET /api/releases/{tag}": true, "POST /api/releases/{tag}/comments": true, "GET /api/deployments": true,
+	"GET /api/github-project": true, "GET /api/sync": true, "POST /api/sync": true, "DELETE /api/sync": true, "POST /api/remotes/{name}/{action}": true,
+	"GET /api/forges/auth": true, "GET /api/forges/credentials": true, "POST /api/logins/check": true, "GET /api/datastore": true,
+}
+
 // may says why the person can't use the route, nil when they can.
 func (a *access) may(pattern string) error {
 	n, ok := needs[pattern]
@@ -214,7 +267,7 @@ func (a *access) may(pattern string) error {
 	switch {
 	case pattern == "/api/": // no such route: the API says so
 		return nil
-	case !ok || n == elsewhere:
+	case !ok || n == elsewhere || a.library && ofOne[pattern]:
 		why = "this is done in git-board on your own computer, and not on the server"
 	case n == needsCode && !a.Code:
 		why = "this shows the code, and at the forge you do not see it"
@@ -228,26 +281,33 @@ func (a *access) may(pattern string) error {
 	return forbidden(errors.New(why))
 }
 
+// serves answers the login's own addresses, and says whether this was one.
+func (d *forgeDoor) serves(w http.ResponseWriter, r *http.Request) bool {
+	switch {
+	case r.URL.Path == loginPath && r.Method == http.MethodGet:
+		d.start(w, r)
+	case r.URL.Path == callbackPath && r.Method == http.MethodGet:
+		d.back(w, r)
+	case r.URL.Path == outPath && r.Method == http.MethodGet:
+		doorPage(w, http.StatusOK, "You are logged out", "Your issues are where they were.", "Log in")
+	case r.URL.Path == outPath && r.Method == http.MethodPost:
+		d.end(r)
+		http.SetCookie(w, cookie(sessionCookie, "", -1))
+		w.WriteHeader(http.StatusNoContent)
+	default:
+		return false
+	}
+	return true
+}
+
 // in is the login in front of the API. route names the pattern a request goes
 // to.
 func (s *Server) in(d *forgeDoor, route func(*http.Request) string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case r.URL.Path == loginPath && r.Method == http.MethodGet:
-			d.start(w, r)
+		if d.serves(w, r) {
 			return
-		case r.URL.Path == callbackPath && r.Method == http.MethodGet:
-			d.back(w, r)
-			return
-		case r.URL.Path == outPath && r.Method == http.MethodGet:
-			doorPage(w, http.StatusOK, "You are logged out", "Your issues are where they were.", "Log in")
-			return
-		case r.URL.Path == outPath && r.Method == http.MethodPost:
-			d.end(r)
-			http.SetCookie(w, cookie(sessionCookie, "", -1))
-			w.WriteHeader(http.StatusNoContent)
-			return
-		case !strings.HasPrefix(r.URL.Path, "/api/") && (route(r) == "/" || route(r) == ""): // the page's files: the same for all
+		}
+		if !strings.HasPrefix(r.URL.Path, "/api/") && (route(r) == "/" || route(r) == "") { // the page's files: the same for all
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -290,7 +350,7 @@ func cookie(name, value string, age int) *http.Cookie {
 // start sends a person to the forge. to is the part of the page they wanted.
 func (d *forgeDoor) start(w http.ResponseWriter, r *http.Request) {
 	to := r.URL.Query().Get("to")
-	if !strings.HasPrefix(to, "#/") || len(to) > 1000 { // of this page alone
+	if len(to) > 1000 {
 		to = ""
 	}
 	state, verifier := login.Secret(), login.Secret()
@@ -335,32 +395,41 @@ func (d *forgeDoor) back(w http.ResponseWriter, r *http.Request) {
 		failed(err)
 		return
 	}
-	rights, err := d.app.Rights(r.Context(), tok)
-	if err != nil {
-		failed(err)
-		return
+	now := d.now()
+	x := &sess{at: now, used: now, who: who, token: tok, may: map[string]*grant{}}
+	if !d.many {
+		if err := d.ask(r.Context(), x, x.grant(d.app.Project), d.app.Project, now); err != nil {
+			failed(err)
+			return
+		}
 	}
-	if !rights.Issues {
+	if !d.many && !x.grant(d.app.Project).rights.Issues {
 		doorPage(w, http.StatusForbidden, "There is no project here for you", "You are "+who.Login+" at "+d.app.Host+", and it shows you no such project.", "Log in as someone else")
 		return
 	}
 	d.end(r) // a session from before is over
-	id, now := login.Secret(), d.now()
+	id := login.Secret()
 	d.mu.Lock()
-	for k, x := range d.sessions {
-		if d.over(x) {
+	for k, o := range d.sessions {
+		if d.over(o) {
 			delete(d.sessions, k)
 		}
 	}
-	d.sessions[sha256.Sum256([]byte(id))] = &sess{at: now, used: now, who: who, token: tok, rights: rights, checked: now}
+	d.sessions[sha256.Sum256([]byte(id))] = x
 	d.mu.Unlock()
 	d.log.LogAttrs(r.Context(), slog.LevelInfo, "logged in", slog.String("login", who.Login))
 	http.SetCookie(w, cookie(sessionCookie, id, int(sessionHold/time.Second)))
 	w.Header().Set("Cache-Control", "no-store")
-	if !strings.HasPrefix(to, "#/") {
-		to = ""
+	http.Redirect(w, r, inside(to), http.StatusFound)
+}
+
+// inside is an address of this server's own page, / for any other.
+func inside(to string) string {
+	u, err := url.Parse(to)
+	if err != nil || u.Scheme != "" || u.Host != "" || u.User != nil || !strings.HasPrefix(to, "/") || strings.HasPrefix(to, "//") || strings.Contains(to, "\\") {
+		return "/"
 	}
-	http.Redirect(w, r, "/"+to, http.StatusFound)
+	return to
 }
 
 func (d *forgeDoor) over(x *sess) bool {
@@ -391,20 +460,21 @@ func (d *forgeDoor) end(r *http.Request) {
 }
 
 // check asks the forge again once its answer is old. When it does not answer,
-// the last one holds a few minutes more, and then nobody sees anything.
-func (d *forgeDoor) check(ctx context.Context, x *sess) error {
+// the last one holds a few minutes more, and then nobody sees anything. g is
+// locked.
+func (d *forgeDoor) check(ctx context.Context, x *sess, g *grant, project string) error {
 	now := d.now()
-	if now.Sub(x.checked) < rightsHold {
+	if now.Sub(g.checked) < rightsHold {
 		return nil
 	}
 	err := errWait
-	if now.Sub(x.tried) >= askAgain {
-		err = d.ask(ctx, x, now)
+	if !x.failed(now) {
+		err = d.ask(ctx, x, g, project, now)
 	}
 	switch {
 	case err == nil || errors.Is(err, login.ErrEnded):
 		return err
-	case now.Sub(x.checked) < rightsHold+rightsGrace:
+	case now.Sub(g.checked) < rightsHold+rightsGrace:
 		return nil
 	}
 	return &coded{code: "forge-silent", status: http.StatusServiceUnavailable, err: fmt.Errorf("%s does not answer, so nobody can say what you may see here. Try again in a few minutes", d.app.Host)}
@@ -414,59 +484,62 @@ func (d *forgeDoor) check(ctx context.Context, x *sess) error {
 // request.
 var errWait = errors.New("asked a moment ago")
 
-func (d *forgeDoor) ask(ctx context.Context, x *sess, now time.Time) error {
-	err := func() error {
-		if !x.token.Until.IsZero() && now.After(x.token.Until.Add(-time.Minute)) {
-			t, err := d.app.Refresh(ctx, x.token)
-			if err != nil {
-				return err
-			}
-			x.token = t
+func (d *forgeDoor) ask(ctx context.Context, x *sess, g *grant, project string, now time.Time) error {
+	a := d.app
+	a.Project = project
+	t, err := x.current(ctx, d)
+	if err == nil {
+		var rights login.Rights
+		if rights, err = a.Rights(ctx, t); err == nil {
+			g.rights, g.checked, g.person = rights, now, ""
+			return nil
 		}
-		rights, err := d.app.Rights(ctx, x.token)
-		if err == nil {
-			x.rights, x.checked, x.person = rights, now, ""
-		}
-		return err
-	}()
-	if err != nil && !errors.Is(err, login.ErrEnded) {
-		x.tried = now
+	}
+	if !errors.Is(err, login.ErrEnded) {
+		x.fails(now)
 		d.log.LogAttrs(ctx, slog.LevelWarn, "the forge does not say what a person can see", slog.String("error", err.Error()))
 	}
 	return err
+}
+
+// noProject is the same answer for a project that is not there and one that is
+// not theirs.
+func (d *forgeDoor) noProject() error {
+	return &coded{code: "no-project", status: http.StatusForbidden, err: fmt.Errorf("%s shows you no such project", d.app.Host)}
 }
 
 // accessOf is what the person of a session may do now, and who they are on the
 // board: made there with their first write. pattern is the route they ask for;
 // an error says why they can't.
 func (s *Server) accessOf(ctx context.Context, d *forgeDoor, x *sess, pattern string) (*access, error) {
-	x.mu.Lock()
-	defer x.mu.Unlock()
+	g := x.grant(s.of)
+	g.mu.Lock()
+	defer g.mu.Unlock()
 	// a request that goes away does not cut the question for the others
 	ask, stop := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
 	defer stop()
-	if err := d.check(ask, x); err != nil {
+	if err := d.check(ask, x, g, s.of); err != nil {
 		return nil, err
 	}
-	if !x.rights.Issues {
-		return nil, &coded{code: "no-project", status: http.StatusForbidden, err: fmt.Errorf("%s shows you no such project", d.app.Host)}
+	if !g.rights.Issues {
+		return nil, d.noProject()
 	}
 	h := s.boards.get()
 	defer s.boards.release(h)
-	a := &access{Rights: x.rights, Who: x.who, Fields: x.rights.Push || h.b.HasRole(x.who.Login)}
+	a := &access{Rights: g.rights, Who: x.who, library: d.many, of: s.of, path: s.path, Fields: g.rights.Push || h.b.HasRole(x.who.Login)}
 	if err := a.may(pattern); err != nil {
 		return nil, err
 	}
-	if x.person == "" {
+	if g.person == "" {
 		d.making.Lock()
 		defer d.making.Unlock()
 		id, err := h.b.PersonAt(ask, people.Account{Server: x.who.Server, ID: x.who.ID, Login: x.who.Login, Avatar: x.who.Avatar}, x.who.Name, makes(pattern))
 		if err != nil {
 			return nil, err
 		}
-		x.person = id
+		g.person = id
 	}
-	a.person = x.person
+	a.person = g.person
 	return a, nil
 }
 

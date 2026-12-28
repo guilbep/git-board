@@ -1,7 +1,8 @@
 # A board on a domain, with Helm
 
 The chart in [`helm/`](https://github.com/guilbep/git-board/tree/main/helm) puts
-the board of one repository at an address such as `https://board.example.com`.
+the board of one repository, or the boards of whole organizations, at an address
+such as `https://board.example.com`.
 People log in first. There are two ways:
 
 | `login.with` | Who comes in | What they may do |
@@ -40,9 +41,11 @@ On the forge, what the board syncs is written with the one token of the server.
       `https://board.example.com/login/callback`;
     - on GitHub, a GitHub App that is installed on the repository, with the same
       address as callback URL, and read access to its contents, issues and metadata.
+    For a Library, the GitHub App is installed on the organization.
 - For `proxy`, a client at your OpenID Connect provider, with the redirect address
   `https://board.example.com/oauth2/callback`.
-- A token that reads and writes the repository, and that one alone.
+- A token that reads and writes the repository, and that one alone. For a Library it
+  lists the organizations' repositories, and reads and writes them.
 
 ## Install
 
@@ -81,6 +84,40 @@ opens for whoever can run `kubectl port-forward`:
 ```sh
 kubectl port-forward deploy/board-git-board 8080:8080
 ```
+
+## A Library: the boards of organizations
+
+With `library.organizations` in place of `repository.url`, one server has the board of
+each repository of these GitHub organizations or GitLab groups, with their subgroups.
+`helm/example-library.yaml` is a start:
+
+```yaml
+library:
+  organizations: [gitlab.example.com/lab-a]
+repository:
+  existingSecret: board-repository
+login:
+  enabled: true
+  with: forge
+  existingSecret: board-login
+```
+
+- People log in at the forge, so `login.with` is `forge`, and all organizations are at
+  one forge. Each person sees the projects that the forge shows them, and does in each
+  what they may do there. The page says nothing of the others.
+- A repository is there once it has a board: once someone ran `git board push` in a
+  clone. The server looks for new ones every 10 minutes.
+- What people write is at the forge a few seconds later, in `refs/board/*`. What is
+  new comes within a minute in a project that someone looks at, and within 10 minutes
+  in the others.
+- The server does not copy issues to the issues of GitLab or GitHub. Run `git board
+  sync` in a clone for that.
+- Releases, deployments and the sync's settings are not shown there.
+- It keeps a clone of each repository: give the volume the room (`persistence.size`).
+  60 boards of 200 issues took about 550 MB of memory.
+
+Without Kubernetes, [`git board library`](cli.md#library-the-boards-of-organizations-on-a-server)
+does the same behind any proxy that ends TLS.
 
 ## Good to know
 

@@ -17,7 +17,7 @@ const said = computed(() => {
   const m = closed.value?.message ?? '';
   return m.charAt(0).toUpperCase() + m.slice(1) + (m.endsWith('.') ? '' : '.');
 });
-const here = location.hash;
+const here = location.pathname + location.hash;
 const again = () => location.reload();
 </script>
 

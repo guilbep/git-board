@@ -15,6 +15,8 @@ export const people = ref<Person[]>([]);
 export const sees = computed(() => me.value?.login?.code ?? true); // the code
 export const sets = computed(() => me.value?.login?.fields ?? true); // the fields
 export const pushes = computed(() => me.value?.login?.push ?? true);
+// one of the boards of a Library: it has a page in front, and no releases
+export const ofLibrary = computed(() => !!me.value?.login?.library);
 // meLoaded: /api/me answered, or failed
 export const meLoaded = ref(false);
 // the board's state (GET /api/state), the header's: kept across pages,

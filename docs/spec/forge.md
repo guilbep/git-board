@@ -259,21 +259,40 @@ controls the server can show one thing and have another one signed.
 
 ## The hosted Library
 
-**Built today:** the chart serves the board of one repository. The Library, with
-all repositories, works for one person on their own computer.
+**Built** (`hosted/`, `surface/http/library.go`, `web/src/hosted/`): `git board
+library` serves the boards of organizations, or GitLab groups, to many people.
+The chart does it with `library.organizations`.
 
-**To build:** the Library on a server, for many people.
+- **Its projects.** The server asks the forge every 10 minutes which repositories
+  the organizations have, and clones those that have a board. A project that is
+  archived or gone is not shown any more; its clone stays on the disk.
+- **Who sees what.** One login at the forge is for all. The server asks what each
+  person may do in each project, with that person's own login, and holds the
+  answer for 5 minutes. A project that a person may not see and one that does not
+  exist give the same answer.
+- **The page in front** has the boards that a person may see, what waits for them,
+  what is new for them, and a search in all of these. Each board is at
+  `/r/<its path>/`.
+- **To and from the forge.** What a person writes is pushed after 2 seconds. What is
+  new comes within a minute in a project that someone looked at in the last
+  15 minutes, and within 10 minutes in the others. A project whose changes did not
+  get there says so, and the server tries again each minute.
+- **Settings stay inside their project.** The server's login is for all projects, so
+  a board there asks one forge only: its own project's. What `[forges]` says of
+  another one is ignored. A symbolic link in a repository is not followed.
+- **What it does not do.** It opens no program, runs no check, cuts no release and
+  merges nothing. It does not show releases, deployments, or the sync. Security
+  findings that are kept in a clone are not shown.
+- The server writes with its own account. Each change names the person who made it.
 
-- The chart names the organizations. The server makes its own clones of them, and
-  shows each person those that they can see.
-- One program serves all of them.
-- What a person writes is sent to the forge within seconds. What is new comes
-  within a minute, or at once with a webhook.
-- "Waits for you", what you have read, and your theme are yours, by your login.
-- It never opens a program, runs a check, or cuts a release. Those stay on a
-  person's computer. Security findings that are kept in a clone are not shown.
-- The server writes with its own account. Each change names the person who made
-  it.
+**Not built:** a webhook, so that what is new comes at once. The theme by login: it
+stays in the browser. The server moves the issues that are in git. It does not
+copy them to the issues of GitLab or GitHub, or back: that sync runs in a clone.
+
+**Measured** on 2026-12-28 with 60 boards of 200 issues, on 4 processors: 9 seconds
+from nothing to all boards, 0.15 seconds for the page in front, and 550 MB of memory
+for the server and its git processes. **Not tried:** a real GitLab or GitHub, and a
+real cluster.
 
 ## When things go wrong
 
@@ -332,8 +351,8 @@ fixes.
    `app/signing.go`, Settings › Keys, `git board keys`).
 3. Passkeys: a person without an SSH key signs in the browser. **Built.**
 4. The login at the forge gives the name, and the rights. **Built** for GitLab and
-   GitHub, for the board of one repository.
-5. The hosted Library.
+   GitHub.
+5. The hosted Library. **Built.**
 
 *Done when:*
 
@@ -343,7 +362,7 @@ fixes.
 - [x] Without a key, nobody is asked for one, and all works as today.
 - [x] An older git-board reads a board with signatures, and shows the same issues.
 - [x] An agent's decision never passes for its person's when it uses its own key.
-- [ ] A person without a clone logs in, sees the projects that the forge lets
+- [x] A person without a clone logs in, sees the projects that the forge lets
   them see and no other, and writes an issue and a comment.
 - [x] That person approves with a passkey, a clone checks the signature offline, and
   the server never had the key.

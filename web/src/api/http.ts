@@ -4,8 +4,9 @@
 // page goes through call: never fetch() from a component.
 
 // Same origin once embedded in the binary; the server's default port from
-// the dev server (README.md).
-export const API_BASE = import.meta.env.DEV ? 'http://localhost:8080' : '';
+// the dev server (README.md). A board of a Library is under /r/<project>/.
+const under = typeof location !== 'undefined' && location.pathname.startsWith('/r/') ? location.pathname.replace(/\/[^/]*$/, '') : '';
+export const API_BASE = import.meta.env.DEV ? 'http://localhost:8080' : under;
 
 // clientId names this page in its writes (X-Git-Board-Client): the change
 // events carry it as `by`, so the page can tell its own changes.
@@ -93,7 +94,7 @@ async function fetchRaw(method: string, path: string, c: Call): Promise<Raw> {
   if (c.publish) headers['X-Git-Board-Publish'] = '1';
   headers['traceparent'] = traceparent(); // the interaction's trace: the server's spans line up under it
   // home's cookie (home.ts): from the dev server's port too
-  const init: RequestInit = { method, headers, credentials: API_BASE ? 'include' : 'same-origin' };
+  const init: RequestInit = { method, headers, credentials: API_BASE.startsWith('http') ? 'include' : 'same-origin' };
   if (method !== 'GET' && method !== 'DELETE') init.body = JSON.stringify(c.body ?? {});
   if (c.signal) init.signal = c.signal;
   if (!c.background) started();
