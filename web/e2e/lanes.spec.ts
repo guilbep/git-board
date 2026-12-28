@@ -56,6 +56,51 @@ test('a table shows its first 100 rows, and the next page as its end comes near'
   expect(errs).toEqual([]);
 });
 
+test('a first visit shows its list before the whole board is here, and a change made then stays', async ({ page, request }) => {
+  const errs = errors(page);
+  await identity(request);
+  const label = fresh('e2efirst');
+  const made = [];
+  for (let i = 0; i < 105; i++) made.push(await issue(request, `E2E first ${i}`, [], [label]));
+  // the board as it is now comes late, after a newer one
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  let boards = 0;
+  await page.route('**/api/snapshot', async (r) => {
+    const now = await r.fetch();
+    if (++boards === 1) await held;
+    await r.fulfill({ response: now });
+  });
+  await page.goto(`/#/?filter=${encodeURIComponent(`is:open label:${label}`)}`);
+  const rows = page.locator('table.issue-table tbody tr:not(.row-spacer):not(.row-more)');
+  await expect(rows).toHaveCount(100);
+  await expect(page.locator('.group-count, .status').first()).toContainText('105');
+  expect(boards).toBeLessThanOrEqual(1);
+  // the rest waits for the board, and leaves no gap
+  await page.locator('.row-more').scrollIntoViewIfNeeded();
+  await expect(rows).toHaveCount(100);
+  await page.locator('.title-button').first().click();
+  const panel = page.locator('.gb-panel');
+  await panel.getByRole('button', { name: 'More' }).click();
+  await page.getByRole('menuitem', { name: 'Edit the title' }).click();
+  await page.locator('.gb-rename input').fill('E2E renamed early');
+  await panel.getByRole('button', { name: 'Save', exact: true }).click();
+  const renamed = page.locator('.title-button', { hasText: 'E2E renamed early' });
+  await expect(renamed).toHaveCount(1);
+  await expect.poll(() => boards).toBeGreaterThan(1); // the change asks for the board again
+  const heard = page.waitForResponse((r) => /\/api\/(changes|snapshot)$/.test(new URL(r.url()).pathname));
+  expect((await request.patch(`/api/issues/${made[104]!.id}`, { data: { status: 'closed' } })).ok()).toBeTruthy(); // elsewhere
+  await heard;
+  const old = page.waitForResponse('**/api/snapshot');
+  release();
+  await old;
+  await page.keyboard.press('Escape');
+  await expect(rows).toHaveCount(104);
+  await expect(page.getByText('E2E first 104', { exact: true })).toHaveCount(0);
+  await expect(renamed).toHaveCount(1);
+  expect(errs).toEqual([]);
+});
+
 test('a board that changes while the page checks its answer is no error', async ({ page, request }) => {
   const errs = errors(page);
   await identity(request);
@@ -67,6 +112,10 @@ test('a board that changes while the page checks its answer is no error', async 
   await page.route('**/api/events', (r) => r.abort());
   // one change before the server's answer, and one before the page has it
   let moved = false;
+  // the first list is the server's own: a later one is checked
+  await page.goto(`/#/?filter=${encodeURIComponent(`is:open label:${label}`)}`);
+  await expect(page.getByText('E2E moves 3', { exact: true }).first()).toBeVisible();
+  await expect(page.locator('main [aria-busy="false"]').first()).toBeVisible();
   await page.route('**/api/issues/ids*', async (r) => {
     if (moved || !r.request().url().includes(label)) return r.fallback();
     moved = true;
