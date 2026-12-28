@@ -10,14 +10,14 @@
 
     <div class="set-cols">
       <div class="set-forms">
-        <p v-if="modelError" class="epfl-alert epfl-alert-danger" role="alert">{{ modelError }}</p>
+        <p v-if="modelError" class="gb-alert gb-alert-danger" role="alert">{{ modelError }}</p>
         <p v-else-if="!draft.value.value" class="vs-muted">Loading…</p>
 
         <template v-else>
           <div class="vs-tools">
             <ConfigPreset label="+ Add a view" :presets="viewPresets" @pick="addPreset" />
             <span class="gb-hint">or start from a blank one</span>
-            <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" @click="addBlank">Blank view</button>
+            <button type="button" class="gb-btn gb-btn-sm" @click="addBlank">Blank view</button>
           </div>
 
           <div v-for="(v, i) in views" :key="v.key" class="vs-item">
@@ -179,21 +179,23 @@ onMounted(() => void draft.open());
 .set-forms { display: grid; gap: .75rem; min-width: 0; }
 @container (max-width: 52rem) { .set-cols { grid-template-columns: minmax(0, 1fr); } }
 h2, p { margin: 0; }
-.vs-lead { max-width: 42rem; color: var(--fg-muted); }
-.vs-muted { color: var(--fg-muted); }
+.vs-lead { max-width: 42rem; color: var(--dim); }
+.vs-muted { color: var(--dim); }
 .vs-tools { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
 .vs-item { display: flex; align-items: flex-start; gap: .5rem; }
 .vs-order { display: flex; flex-direction: column; gap: .25rem; padding-top: 1rem; }
-.vs-btn { flex: none; width: 1.75rem; height: 1.5rem; padding: 0; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font: inherit; font-size: .75rem; line-height: 1; cursor: pointer; }
-.vs-btn:hover:not(:disabled) { border-color: var(--fg); }
-.vs-btn:disabled { color: var(--fg-subtle); cursor: default; }
+.vs-btn { flex: none; width: 1.75rem; height: 1.5rem; padding: 0; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: .75rem; line-height: 1; cursor: pointer; }
+.vs-btn:hover:not(:disabled) { border-color: var(--ink); }
+.vs-btn:disabled { color: var(--dim); cursor: default; }
 .vs-card { flex: 1; min-width: 0; }
 .vs-form { display: flex; gap: .75rem; flex-wrap: wrap; }
 .vs-field { display: grid; gap: .25rem; font-size: .8125rem; }
-.vs-field > span { color: var(--fg-muted); }
+.vs-field > span { color: var(--dim); }
 .vs-grow { flex: 1; min-width: 12rem; }
-.vs-input { padding: .375rem .625rem; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font: inherit; }
+.vs-input { padding: .375rem .625rem; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; }
 .vs-small { max-width: 9rem; }
-.vs-input:disabled { color: var(--fg-muted); background: var(--bg-subtle); }
-.vs-input:focus { outline: 2px solid var(--fg); outline-offset: 2px; border-color: var(--fg); }
+.vs-input:disabled { color: var(--dim); background: var(--panel); }
+.vs-input:focus { outline: 2px solid var(--ink); outline-offset: 2px; border-color: var(--ink); }
+@container (max-width: 66rem) {
+ .set-cols { grid-template-columns: minmax(0, 1fr); } }
 </style>

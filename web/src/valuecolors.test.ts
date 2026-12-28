@@ -18,6 +18,6 @@ test('a date field has only the colors the file sets', () => {
 
 test('a #rrggbb color paints the dot alone, once per color', () => {
   const css = hexRules({ kind: { bug: '#d73a4a', feat: 'teal', docs: '#d73a4a' }, status: { ready: '#ffffff' } });
-  assert.equal(css, '.gb-c-xd73a4a{--c-bg:var(--bg-subtle);--c-fg:var(--fg);--c-dot:#d73a4a}\n.gb-c-xffffff{--c-bg:var(--bg-subtle);--c-fg:var(--fg);--c-dot:#ffffff}');
+  assert.equal(css, '.gb-c-xd73a4a{--c-bg:var(--panel);--c-fg:var(--ink);--c-dot:#d73a4a}\n.gb-c-xffffff{--c-bg:var(--panel);--c-fg:var(--ink);--c-dot:#ffffff}');
   assert.equal(hexRules({}), '');
 });

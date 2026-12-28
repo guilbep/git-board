@@ -8,7 +8,7 @@
       <form class="af-main" @submit.prevent="next">
         <header class="af-head">
           <div>
-            <div class="epfl-eyebrow">{{ added ? 'Added' : `Step ${step + 1} of ${forgeSteps.length}` }}</div>
+            <div class="gb-eyebrow">{{ added ? 'Added' : `Step ${step + 1} of ${forgeSteps.length}` }}</div>
             <h2 id="af-title" class="h5">Add a forge</h2>
           </div>
           <button type="button" class="gb-icon-btn" aria-label="Close" @click="open = false"><GbIcon name="close" /></button>
@@ -37,12 +37,12 @@
         <div v-else class="af-fields">
           <div>
             <label class="af-legend" for="af-url">The project's address on {{ forge.name }}</label>
-            <input id="af-url" v-model="draft.url" class="epfl-input" type="url" autocomplete="off" data-1p-ignore data-lpignore="true" data-form-type="other" :placeholder="forge.placeholder" :disabled="!!added" @input="guess" />
+            <input id="af-url" v-model="draft.url" class="gb-input" type="url" autocomplete="off" data-1p-ignore data-lpignore="true" data-form-type="other" :placeholder="forge.placeholder" :disabled="!!added" @input="guess" />
             <p class="gb-hint">The page of the repository, as in your browser's address bar.</p>
           </div>
           <div>
             <label class="af-legend" for="af-name">A short name for this forge <span class="gb-hint af-inline">optional</span></label>
-            <input id="af-name" v-model="draft.name" class="epfl-input af-name" autocomplete="off" data-1p-ignore :placeholder="forge.short" :disabled="!!added" />
+            <input id="af-name" v-model="draft.name" class="gb-input af-name" autocomplete="off" data-1p-ignore :placeholder="forge.short" :disabled="!!added" />
             <p class="gb-hint">Letters, digits, - and _. Empty: {{ forge.short }}, or the next one free.</p>
           </div>
           <label class="af-check">
@@ -60,18 +60,18 @@
           </div>
           <div>
             <label class="af-legend" for="af-token">A token <span class="gb-hint af-inline">optional</span></label>
-            <input id="af-token" v-model="draft.token" class="epfl-input" type="password" autocomplete="off" data-1p-ignore data-lpignore="true" data-form-type="other" :disabled="!!added" />
+            <input id="af-token" v-model="draft.token" class="gb-input" type="password" autocomplete="off" data-1p-ignore data-lpignore="true" data-form-type="other" :disabled="!!added" />
             <p class="gb-hint">{{ forge.name }} needs {{ forge.token }}. It goes to git's credential helper (the same store <code>git credential approve</code> fills), never to the file. Empty: the token already stored for this host is used, and the Tokens table can add one later.</p>
           </div>
-          <p v-if="added" class="epfl-alert epfl-alert-success" role="status"><b>{{ added }}</b> is added to <code>.git-board.toml</code>.</p>
-          <p v-else-if="error" class="epfl-alert epfl-alert-danger" role="alert">{{ error }}</p>
+          <p v-if="added" class="gb-alert" role="status"><b>{{ added }}</b> is added to <code>.git-board.toml</code>.</p>
+          <p v-else-if="error" class="gb-alert gb-alert-danger" role="alert">{{ error }}</p>
         </div>
 
         <footer class="af-foot">
-          <button v-if="step > 0 && !added" type="button" class="epfl-btn epfl-btn-secondary" :disabled="busy" @click="step--">Back</button>
+          <button v-if="step > 0 && !added" type="button" class="gb-btn" :disabled="busy" @click="step--">Back</button>
           <span class="gb-grow" />
-          <button v-if="added" type="button" class="epfl-btn epfl-btn-primary" @click="open = false">Done</button>
-          <button v-else type="submit" class="epfl-btn epfl-btn-primary" :disabled="busy || !canGoOn(step, draft)">{{ step === 0 ? 'Next' : 'Add the forge' }}</button>
+          <button v-if="added" type="button" class="gb-btn gb-btn-primary" @click="open = false">Done</button>
+          <button v-else type="submit" class="gb-btn gb-btn-primary" :disabled="busy || !canGoOn(step, draft)">{{ step === 0 ? 'Next' : 'Add the forge' }}</button>
         </footer>
       </form>
     </section>
@@ -146,10 +146,10 @@ async function next() {
 .af-inline { display: inline; margin: 0; font-weight: 400; }
 .af-name { max-width: 15rem; }
 .af-check { display: flex; align-items: flex-start; gap: .625rem; cursor: pointer; }
-.af-check input { margin-top: .3rem; accent-color: var(--primary-hover); }
+.af-check input { margin-top: .3rem; accent-color: var(--cool); }
 .af-foot { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-top: auto; padding-top: .5rem; }
 .gb-grow { flex: 1; }
-.gb-linkbtn { padding: 0; border: 0; background: none; color: var(--fg); text-decoration: underline; cursor: pointer; font: inherit; }
+.gb-linkbtn { cursor: pointer; font: inherit; display: inline-flex; align-items: center; gap: .375rem; min-height: 2rem; padding: 0 .625rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); color: var(--ink); font-size: .875rem; font-weight: 600; line-height: 1.2; text-align: start; text-decoration: none; }
 @media (max-width: 59.99rem) {
   .af { display: block; height: auto; max-height: calc(100vh - 2rem); overflow: auto; }
 }

@@ -89,18 +89,18 @@ function setName(r: Row, value: string, on: string) {
 </script>
 
 <style scoped>
-.fp { display: grid; gap: .375rem; padding-top: .75rem; border-top: var(--border-w) solid var(--border-subtle); }
+.fp { display: grid; gap: .375rem; padding-top: .75rem; border-top: var(--border-w) solid var(--line); }
 .fp-title { margin: 0; font-size: .9375rem; font-weight: var(--w-bold); }
-.fp-hint, .fp-muted { margin: 0; color: var(--fg-muted); font-size: .8125rem; }
-.fp-row { display: grid; grid-template-columns: 8.5rem minmax(10rem, 14rem) minmax(0, 1fr); align-items: center; gap: .375rem .875rem; padding: .5rem 0; border-bottom: var(--border-w) solid var(--border-subtle); }
+.fp-hint, .fp-muted { margin: 0; color: var(--dim); font-size: .8125rem; }
+.fp-row { display: grid; grid-template-columns: 8.5rem minmax(10rem, 14rem) minmax(0, 1fr); align-items: center; gap: .375rem .875rem; padding: .5rem 0; border-bottom: var(--border-w) solid var(--line); }
 .fp-forge { display: inline-flex; align-items: center; gap: .375rem; font-size: .875rem; }
-.fp-select { min-height: 2.125rem; padding: 0 .5rem; border: var(--border-w) solid var(--border-strong); background: var(--bg); color: var(--fg); font: inherit; font-size: .875rem; }
-.fp-select.fp-override { border-color: var(--info-fg); color: var(--info-fg); }
-.fp-detail { display: inline-flex; align-items: center; gap: .375rem; min-width: 0; color: var(--fg-muted); font-size: .8125rem; }
-.fp-input { min-width: 0; width: 100%; max-width: 12rem; box-sizing: border-box; height: 1.875rem; padding: 0 .5rem; border: var(--border-w) solid var(--border-strong); background: var(--bg); color: var(--fg); font: inherit; font-size: .8125rem; }
+.fp-select { min-height: 2.125rem; padding: 0 .5rem; border: var(--border-w) solid var(--edge); background: var(--bg); color: var(--ink); font: inherit; font-size: .875rem; }
+.fp-select.fp-override { border-color: var(--ink); color: var(--ink); }
+.fp-detail { display: inline-flex; align-items: center; gap: .375rem; min-width: 0; color: var(--dim); font-size: .8125rem; }
+.fp-input { min-width: 0; width: 100%; max-width: 12rem; box-sizing: border-box; height: 1.875rem; padding: 0 .5rem; border: var(--border-w) solid var(--edge); background: var(--bg); color: var(--ink); font: inherit; font-size: .8125rem; }
 .fp-names, .fp-move { grid-column: 1 / -1; }
 @container (max-width: 34rem) { .fp-row { grid-template-columns: minmax(0, 1fr); } }
 .fp-names summary { cursor: pointer; font-size: .8125rem; font-weight: var(--w-bold); }
 .fp-name-rows { display: grid; grid-template-columns: max-content minmax(0, 14rem); align-items: center; gap: .375rem .75rem; margin: .5rem 0 .25rem; }
-.fp-move { margin: 0; padding: .375rem .625rem; border-left: .1875rem solid var(--warning); background: var(--warning-bg); font-size: .8125rem; }
+.fp-move { margin: 0; padding: .375rem .625rem; border-left: .1875rem solid var(--warm); background: var(--warm-bg); font-size: .8125rem; }
 </style>

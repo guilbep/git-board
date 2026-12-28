@@ -14,9 +14,9 @@
       <p v-else class="gb-lt-text">{{ e.body }}</p>
     </article>
     <form v-if="say" class="gb-lt-form" @submit.prevent="reply">
-      <textarea v-model="text" class="epfl-input" rows="1" aria-label="Your reply" placeholder="Reply" :disabled="busy" />
-      <button type="submit" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy || !text.trim()">Reply</button>
-      <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy" @click="resolve">{{ thread.resolved ? 'Unresolve' : 'Resolve' }}</button>
+      <textarea v-model="text" class="gb-input" rows="1" aria-label="Your reply" placeholder="Reply" :disabled="busy" />
+      <button type="submit" class="gb-btn gb-btn-sm" :disabled="busy || !text.trim()">Reply</button>
+      <button type="button" class="gb-btn gb-btn-sm" :disabled="busy" @click="resolve">{{ thread.resolved ? 'Unresolve' : 'Resolve' }}</button>
     </form>
   </details>
 </template>
@@ -46,7 +46,7 @@ const resolve = () => send('resolve', { comment: props.thread.root.id, resolved:
 </script>
 
 <style scoped>
-.gb-lt { min-width: 0; padding: var(--space-1) var(--space-2); border: var(--border-w) solid var(--border-strong); border-radius: var(--radius); background: var(--bg); font-family: var(--font-sans, inherit); font-size: var(--fs-sm); white-space: normal; }
+.gb-lt { min-width: 0; padding: var(--space-1) var(--space-2); border: var(--border-w) solid var(--edge); border-radius: var(--radius); background: var(--bg); font-family: var(--font-sans, inherit); font-size: var(--fs-sm); white-space: normal; }
 .gb-lt summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); cursor: pointer; overflow-wrap: anywhere; }
 .gb-lt-say { margin-top: var(--space-1); overflow-wrap: anywhere; }
 .gb-lt-say p { margin: 0; }

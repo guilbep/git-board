@@ -50,7 +50,7 @@
     <form v-if="kind !== 'one' && entry" class="gb-fe-entry" @submit.prevent="submit">
       <input
         v-model="draft"
-        class="epfl-input gb-fe-input"
+        class="gb-input gb-fe-input"
         :type="inputType"
         :step="type === 'number' ? 'any' : undefined"
         :name="`gb-field-${name}`"
@@ -64,7 +64,7 @@
         data-form-type="other"
         :disabled="busy"
       />
-      <button type="submit" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy || !draft.trim()">{{ kind === 'value' ? 'Save' : 'Add' }}</button>
+      <button type="submit" class="gb-btn gb-btn-sm" :disabled="busy || !draft.trim()">{{ kind === 'value' ? 'Save' : 'Add' }}</button>
       <button v-if="kind === 'value' && values.length" type="button" class="gb-linkbtn" :disabled="busy" @click="remove(values[0]!)">Clear</button>
     </form>
 

@@ -96,20 +96,20 @@ watch(
 /* no container-type here: Safari lets a sticky element that is also a
    size container escape its grid area and paint over the forms; the
    container lives on .crp-doc, the tables' ancestor */
-.crp { position: sticky; top: calc(var(--header-h) + .75rem); display: grid; align-content: start; gap: .625rem; height: calc(100vh - var(--header-h) - 1.5rem); min-height: 0; padding: .75rem .875rem; border: 1px solid var(--border); background: var(--bg-subtle); overflow: auto; }
+.crp { position: sticky; top: calc(var(--header-h) + .75rem); display: grid; align-content: start; gap: .625rem; height: calc(100vh - var(--header-h) - 1.5rem); min-height: 0; padding: .75rem .875rem; border: 1px solid var(--line); background: var(--panel); overflow: auto; border-radius: 12px; border-color: transparent; }
 .crp-head { display: flex; align-items: baseline; gap: .5rem; }
-.crp-title { margin: 0; font-size: .8125rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--primary); }
-.crp-hint { color: var(--fg-muted); }
+.crp-title { margin: 0; font-size: .8125rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--cool); }
+.crp-hint { color: var(--dim); }
 .crp-nav { display: flex; flex-wrap: wrap; gap: .25rem; }
-.crp-tab { padding: .125rem .5rem; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font: inherit; font-size: .75rem; cursor: pointer; }
-.crp-tab:hover { border-color: var(--fg); }
-.crp-tab[aria-current] { border-color: var(--fg); background: var(--fg); color: var(--bg); font-weight: 700; }
+.crp-tab { padding: .125rem .5rem; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: .75rem; cursor: pointer; }
+.crp-tab:hover { border-color: var(--ink); }
+.crp-tab[aria-current] { border-color: var(--ink); background: var(--ink); color: var(--bg); font-weight: 700; }
 .crp-doc { container-type: inline-size; font-size: .875rem; }
 .crp-doc :deep(table) { width: 100%; border-collapse: collapse; font-size: .8125rem; }
-.crp-doc :deep(th), .crp-doc :deep(td) { padding: .25rem .375rem; border: 0; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
-.crp-doc :deep(th) { font-size: .75rem; color: var(--fg-muted); }
+.crp-doc :deep(th), .crp-doc :deep(td) { padding: .25rem .375rem; border: 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.crp-doc :deep(th) { font-size: .75rem; color: var(--dim); }
 .crp-doc :deep(td:first-child code) { white-space: nowrap; }
-.crp-doc :deep(pre) { padding: .5rem .625rem; background: var(--bg); border: 1px solid var(--border); white-space: pre-wrap; overflow-wrap: anywhere; font-size: .75rem; color: var(--fg); }
+.crp-doc :deep(pre) { padding: .5rem .625rem; background: var(--bg); border: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; font-size: .75rem; color: var(--ink); }
 .crp-doc :deep(pre code) { color: inherit; }
 /* one column: the reference flows under the forms, its own scroll capped */
 @container (max-width: 52rem) { .crp { position: static; height: auto; max-height: 32rem; } }
@@ -117,10 +117,14 @@ watch(
 @container (max-width: 36rem) {
   .crp-doc :deep(thead) { display: none; }
   .crp-doc :deep(table), .crp-doc :deep(tbody), .crp-doc :deep(tr), .crp-doc :deep(td) { display: block; }
-  .crp-doc :deep(tr) { padding: .625rem .75rem; margin-top: .5rem; border: 1px solid var(--border); background: var(--bg); }
+  .crp-doc :deep(tr) { padding: .625rem .75rem; margin-top: .5rem; border: 1px solid var(--line); background: var(--bg); }
   .crp-doc :deep(td) { padding: 0; border: 0; }
   .crp-doc :deep(td:first-child) { font-weight: 700; }
-  .crp-doc :deep(td + td:not(:last-child)) { display: inline-block; margin: .25rem .5rem 0 0; font-size: .8125rem; color: var(--fg-muted); }
+  .crp-doc :deep(td + td:not(:last-child)) { display: inline-block; margin: .25rem .5rem 0 0; font-size: .8125rem; color: var(--dim); }
   .crp-doc :deep(td + td:not(:last-child))::before { content: attr(data-label) ': '; }
 }
+.crp-tab[aria-selected="true"] { background: var(--cool); border-color: var(--cool); color: var(--on-cool); }
+.crp-tab[aria-pressed="true"] { background: var(--cool); border-color: var(--cool); color: var(--on-cool); }
+@container (max-width: 66rem) {
+ .crp { position: static; height: auto; max-height: 32rem; } }
 </style>

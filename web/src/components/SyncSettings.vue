@@ -28,10 +28,10 @@
         </p>
       </div>
       <div class="sy-actions">
-        <button type="button" class="epfl-btn epfl-btn-secondary" @click="adding = true">+ Add a forge</button>
+        <button type="button" class="gb-btn" @click="adding = true">+ Add a forge</button>
       </div>
     </div>
-    <p v-if="error" class="epfl-alert epfl-alert-danger" role="alert">{{ error }}</p>
+    <p v-if="error" class="gb-alert gb-alert-danger" role="alert">{{ error }}</p>
 
     <div v-if="st" class="gb-table-wrap">
       <table class="gb-table">
@@ -43,8 +43,8 @@
             <td v-else colspan="5" class="sy-wrap">
               <span>None: this clone has no {{ remote }} remote, so the git steps are skipped.</span>
               <form class="sy-addremote" @submit.prevent="addOrigin">
-                <input v-model="originUrl" class="epfl-input" type="url" placeholder="https://github.com/org/repo.git" required spellcheck="false" />
-                <button type="submit" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="addingRemote || !originUrl">{{ addingRemote ? 'Adding…' : `Add the ${remote} remote` }}</button>
+                <input v-model="originUrl" class="gb-input" type="url" placeholder="https://github.com/org/repo.git" required spellcheck="false" />
+                <button type="submit" class="gb-btn gb-btn-sm" :disabled="addingRemote || !originUrl">{{ addingRemote ? 'Adding…' : `Add the ${remote} remote` }}</button>
               </form>
             </td>
           </tr>
@@ -55,7 +55,7 @@
             <td v-if="kept" class="sy-off" aria-disabled="true" :title="noGit('comparing the board with a remote')">Not compared: {{ kept }}</td>
             <td v-else>{{ remoteLine[r] ?? (r === remote && waiting ? remoteWords(waiting) : 'Not checked from here yet') }}</td>
             <td class="sy-acts">
-              <button v-for="a in remoteActs" :key="a.action" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :title="noGit(a.needs) || a.hint" :disabled="!!rowBusy || running || !!noGit(a.needs)" @click="remoteDo(r, a.action)">
+              <button v-for="a in remoteActs" :key="a.action" type="button" class="gb-btn gb-btn-sm" :title="noGit(a.needs) || a.hint" :disabled="!!rowBusy || running || !!noGit(a.needs)" @click="remoteDo(r, a.action)">
                 {{ rowBusy === `${r} ${a.action}` ? `${a.label}…` : a.label }}
               </button>
             </td>
@@ -86,15 +86,15 @@
               </td>
               <td>{{ tokenWords(f) }}</td>
               <td class="sy-acts">
-                <button v-if="f.sync" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="starting || running" :title="`What a sync with ${f.name} alone would do: nothing is written`" @click="start({ scope: 'forges', dry_run: true, forges: [f.name], allow_create: allowCreate })">Check</button>
+                <button v-if="f.sync" type="button" class="gb-btn gb-btn-sm" :disabled="starting || running" :title="`What a sync with ${f.name} alone would do: nothing is written`" @click="start({ scope: 'forges', dry_run: true, forges: [f.name], allow_create: allowCreate })">Check</button>
               </td>
               <td><button v-if="!f.discovered" type="button" class="gb-linkbtn" :disabled="busy === f.name || running" @click="confirmingRemove = f.name">Remove</button></td>
             </tr>
             <tr v-if="confirmingRemove === f.name" class="sy-confirm-row">
               <td colspan="6">
                 <p role="alert"><b>Remove the forge {{ f.name }}?</b> Its settings go. The issues it brought stay, still linked to {{ kindName(f.kind) }}, and the stored token stays too.</p>
-                <button type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy === f.name" @click="remove(f.name)">Remove {{ f.name }}</button>
-                <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" @click="confirmingRemove = ''">Cancel</button>
+                <button type="button" class="gb-btn gb-btn-primary gb-btn-sm" :disabled="busy === f.name" @click="remove(f.name)">Remove {{ f.name }}</button>
+                <button type="button" class="gb-btn gb-btn-sm" @click="confirmingRemove = ''">Cancel</button>
               </td>
             </tr>
           </template>
@@ -111,18 +111,18 @@
     </div>
 
     <div class="sy-run">
-      <button type="button" class="epfl-btn epfl-btn-secondary" :disabled="!st || starting || running" @click="start({ scope: 'all', dry_run: true, remote, allow_create: allowCreate })">{{ running && run?.dry_run ? 'Checking…' : 'Check' }}</button>
-      <button type="button" class="epfl-btn epfl-btn-primary" :disabled="!st || starting || running || only?.length === 0" @click="runReal">{{ running && !run?.dry_run ? (run?.checking ? lookingWords : 'Syncing…') : 'Sync' }}</button>
-      <button v-if="running" type="button" class="epfl-btn epfl-btn-secondary" :disabled="stopping" @click="stop">{{ stopping ? 'Stopping…' : 'Stop' }}</button>
+      <button type="button" class="gb-btn" :disabled="!st || starting || running" @click="start({ scope: 'all', dry_run: true, remote, allow_create: allowCreate })">{{ running && run?.dry_run ? 'Checking…' : 'Check' }}</button>
+      <button type="button" class="gb-btn gb-btn-primary" :disabled="!st || starting || running || only?.length === 0" @click="runReal">{{ running && !run?.dry_run ? (run?.checking ? lookingWords : 'Syncing…') : 'Sync' }}</button>
+      <button v-if="running" type="button" class="gb-btn" :disabled="stopping" @click="stop">{{ stopping ? 'Stopping…' : 'Stop' }}</button>
       <span class="sy-note">Check says what Sync would do with the forges and the Project, part by part, and writes nothing. Sync pulls, syncs the forges and the Project, and pushes. Before it sends to a forge or the Project, it says what, and asks.</span>
     </div>
     <label class="sy-check"><input v-model="allowCreate" type="checkbox" /> Create issues on a forge never synced with, or 50 or more at once (a forge may email everyone watching it, once per issue)</label>
-    <p v-if="startError" class="epfl-alert epfl-alert-danger" role="alert"><b>Not started.</b> {{ startError }}</p>
+    <p v-if="startError" class="gb-alert gb-alert-danger" role="alert"><b>Not started.</b> {{ startError }}</p>
     <!-- a token the server knows bad (7226651): the run does not start;
          after the login, it starts by itself, once -->
-    <p v-if="blocked" class="epfl-alert epfl-alert-danger" role="alert" data-testid="login-block">
+    <p v-if="blocked" class="gb-alert gb-alert-danger" role="alert" data-testid="login-block">
       <b>{{ blockWords(blocked.login) }}.</b> The {{ blocked.req.dry_run ? 'check' : 'sync' }} did not start, as it stops on forge {{ blocked.login.forge }}. It starts by itself once you are logged in.
-      <LoginFix :login="blocked.login" class="epfl-btn epfl-btn-primary epfl-btn-sm" @done="loggedIn">{{ blocked.login.device ? `Log in with ${blocked.login.kind === 'github' ? 'GitHub' : blocked.login.kind}` : 'Add a token' }}</LoginFix>
+      <LoginFix :login="blocked.login" class="gb-btn gb-btn-primary gb-btn-sm" @done="loggedIn">{{ blocked.login.device ? `Log in with ${blocked.login.kind === 'github' ? 'GitHub' : blocked.login.kind}` : 'Add a token' }}</LoginFix>
     </p>
 
     <!-- the run in progress, or the last one: its steps as they came -->
@@ -132,10 +132,10 @@
         <span class="gb-hint">{{ run.dry_run ? 'A check: nothing was written.' : run.state === 'asks' ? 'Nothing was written. Sync looks again, and asks.' : running && run.checking ? 'Nothing is written yet. It asks before it sends.' : running ? 'Changes you make meanwhile are saved as you make them. It goes on if you leave this page.' : '' }}</span>
       </div>
       <SyncProgress v-if="running" :run="run" />
-      <p v-if="run.state === 'failed'" class="epfl-alert epfl-alert-danger" role="alert"><b>{{ run.dry_run ? 'The check' : 'The sync' }} stopped.</b> {{ forPage(run.error ?? '') }}</p>
+      <p v-if="run.state === 'failed'" class="gb-alert gb-alert-danger" role="alert"><b>{{ run.dry_run ? 'The check' : 'The sync' }} stopped.</b> {{ forPage(run.error ?? '') }}</p>
       <p v-else-if="run.state === 'stopped'" class="gb-hint" role="status">{{ run.dry_run || run.checking ? 'Stopped. Nothing was written.' : 'Stopped. What it wrote stays; the next sync goes on from there.' }}</p>
       <p v-else-if="run.report" class="gb-hint">{{ reportWords(run.report) }}</p>
-      <p v-for="l in run.unsent ?? []" :key="l" class="epfl-alert epfl-alert-warning" data-testid="unsent">{{ forPage(l) }}.</p>
+      <p v-for="l in run.unsent ?? []" :key="l" class="gb-alert gb-alert-warning" data-testid="unsent">{{ forPage(l) }}.</p>
       <SyncParts v-if="wholeCheck" v-model="parts" :run="run" :disabled="starting" />
       <div v-for="g in groups" :key="g.forge" class="sy-forge">
         <h4 class="h6">{{ g.forge || 'The run' }}</h4>
@@ -176,17 +176,17 @@
       </p>
       <div class="sy-startover-acts">
         <div v-for="a in startOverActs" :key="a.way" class="sy-startover-act">
-          <button type="button" class="epfl-btn epfl-btn-secondary" :disabled="!!startOverOff || running || !!startingOver" :title="startOverOff" @click="typedWord = ''; confirmStart = a.way">
+          <button type="button" class="gb-btn" :disabled="!!startOverOff || running || !!startingOver" :title="startOverOff" @click="typedWord = ''; confirmStart = a.way">
             {{ startingOver === a.way ? `${a.label}…` : a.label }}
           </button>
           <span class="gb-note">{{ a.when }}</span>
         </div>
       </div>
-      <p v-if="startOverError" class="epfl-alert epfl-alert-danger" role="alert"><b>Refused.</b> {{ startOverError }}</p>
+      <p v-if="startOverError" class="gb-alert gb-alert-danger" role="alert"><b>Refused.</b> {{ startOverError }}</p>
       <div v-if="startOverDone" class="sy-startover-report" role="status">
         <p>{{ startOverWords(startOverDone) }}</p>
         <p v-if="startOverDone.backup">The old board is kept in <code>{{ startOverDone.backup }}</code>.</p>
-        <p v-if="startOverDone.warn" class="epfl-alert epfl-alert-warning">{{ startOverDone.warn }}</p>
+        <p v-if="startOverDone.warn" class="gb-alert gb-alert-warning">{{ startOverDone.warn }}</p>
         <p v-if="startOverDone.me">You were a person of the old board, so this clone has no person for you now. Choose who you are again in <router-link to="/settings/you">Settings › You</router-link>.</p>
       </div>
     </details>
@@ -201,13 +201,13 @@
           <p>{{ startAct?.replaces }}</p>
           <p class="gb-hint">A bundle in the git directory keeps the old board first, and the report names it. No forge and no GitHub Project is touched.</p>
           <label v-if="startAct?.typed" class="sy-typed">Type <b>{{ startAct.typed }}</b> to confirm.
-            <input v-model="typedWord" class="epfl-input" autocomplete="off" spellcheck="false" />
+            <input v-model="typedWord" class="gb-input" autocomplete="off" spellcheck="false" />
           </label>
         </div>
         <footer class="gb-dialog-foot">
           <span class="gb-grow" />
-          <button type="button" class="epfl-btn epfl-btn-secondary" @click="confirmStart = null">Cancel</button>
-          <button type="button" class="epfl-btn epfl-btn-primary" :disabled="!!startAct?.typed && typedWord.trim() !== startAct.typed" @click="runStartOver">{{ startAct?.label }}</button>
+          <button type="button" class="gb-btn" @click="confirmStart = null">Cancel</button>
+          <button type="button" class="gb-btn gb-btn-primary" :disabled="!!startAct?.typed && typedWord.trim() !== startAct.typed" @click="runStartOver">{{ startAct?.label }}</button>
         </footer>
       </section>
     </GbDialog>
@@ -544,39 +544,39 @@ onMounted(reload);
 .sy h2, .sy h3, .sy p { margin: 0; }
 .sy-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 1rem; }
 .sy-head h2 { margin-bottom: .375rem; }
-.sy-lead { max-width: 44rem; color: var(--fg-muted); }
+.sy-lead { max-width: 44rem; color: var(--dim); }
 .sy-actions, .sy-run { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
 .sy-addremote { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .375rem; }
-.sy-addremote .epfl-input { max-width: 24rem; }
-.sy-note { font-size: .8125rem; color: var(--fg-muted); }
-.sy-off { color: var(--fg-muted); }
-.sy-kind { margin-left: .25rem; font-size: .8125rem; color: var(--fg-muted); }
+.sy-addremote .gb-input { max-width: 24rem; }
+.sy-note { font-size: .8125rem; color: var(--dim); }
+.sy-off { color: var(--dim); }
+.sy-kind { margin-left: .25rem; font-size: .8125rem; color: var(--dim); }
 .sy-wrap { overflow-wrap: anywhere; }
 .sy-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.gb-table-wrap { position: relative; }
+.gb-table-wrap { position: relative; border-radius: 12px; }
 .gb-table-wrap > .gb-table { min-width: 46rem; }
 .sy-switch { display: inline-flex; align-items: center; gap: .5rem; cursor: pointer; font-weight: 700; }
-.sy-switch input { width: 1.125rem; height: 1.125rem; accent-color: var(--primary-hover); }
-.sy-way { max-width: 11rem; padding: .125rem .25rem; font: inherit; font-size: .8125rem; color: var(--fg); }
-.sy-confirm-row td { background: var(--warning-bg); }
+.sy-switch input { width: 1.125rem; height: 1.125rem; accent-color: var(--cool); }
+.sy-way { max-width: 11rem; padding: .125rem .25rem; font: inherit; font-size: .8125rem; color: var(--ink); }
+.sy-confirm-row td { background: var(--warm-bg); }
 .sy-confirm-row p { margin: 0 0 .5rem; }
-.sy-confirm-row .epfl-btn + .epfl-btn { margin-left: .5rem; }
+.sy-confirm-row .gb-btn + .gb-btn { margin-left: .5rem; }
 .sy-report { display: grid; gap: 1rem; }
 .sy-report-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem 1.5rem; }
 .sy-steps { display: grid; gap: .25rem; margin: .5rem 0 0; padding: 0; list-style: none; font-size: .875rem; }
-.sy-step-failed { color: var(--danger-fg); font-weight: 700; }
-.sy-step-skipped { color: var(--fg-muted); }
+.sy-step-failed { color: var(--ink); font-weight: 700; }
+.sy-step-skipped { color: var(--dim); }
 .sy-lines summary, .sy-forge summary { cursor: pointer; }
 .sy-forge { display: grid; gap: .5rem; }
 .sy-forge h4 { margin: 0; }
 .sy-way-tallies { display: grid; grid-template-columns: 7rem 1fr; gap: .25rem 1rem; }
-.sy-way-name { color: var(--fg-muted); font-size: .875rem; }
+.sy-way-name { color: var(--dim); font-size: .875rem; }
 .sy-warnings ul { margin-top: .25rem; font-size: .875rem; overflow-wrap: anywhere; }
 .sy-check { display: flex; gap: .5rem; align-items: center; margin-top: .5rem; }
-.sy-check input { accent-color: var(--primary-hover); }
+.sy-check input { accent-color: var(--cool); }
 .sy-private { display: grid; gap: .25rem; }
 .sy-private .sy-check { margin-top: 0; }
-.gb-linkbtn { padding: 0; border: 0; background: none; color: var(--fg); text-decoration: underline; cursor: pointer; font: inherit; }
+.gb-linkbtn { cursor: pointer; font: inherit; display: inline-flex; align-items: center; gap: .375rem; min-height: 2rem; padding: 0 .625rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); color: var(--ink); font-size: .875rem; font-weight: 600; line-height: 1.2; text-align: start; text-decoration: none; }
 .sy-acts { white-space: nowrap; }
 .sy-startover { display: grid; gap: .75rem; }
 .sy-startover summary { cursor: pointer; }
@@ -586,6 +586,10 @@ onMounted(reload);
 .sy-startover-report { display: grid; gap: .375rem; }
 .sy-startover code { overflow-wrap: anywhere; }
 .sy-typed { display: grid; gap: .375rem; margin-top: .75rem; }
-.sy-typed .epfl-input { max-width: 16rem; }
-.sy-acts .epfl-btn + .epfl-btn { margin-left: .25rem; }
+.sy-typed .gb-input { max-width: 16rem; }
+.sy-acts .gb-btn + .gb-btn { margin-left: .25rem; }
+.gb-input { border-color: var(--edge); font-size: .9375rem; }
+.gb-input[aria-invalid="true"] { border-color: var(--warm); }
+.gb-linkbtn:hover { border-color: var(--cool); }
+.gb-linkbtn:disabled { background: var(--panel); color: var(--dim); }
 </style>

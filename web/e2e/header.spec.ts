@@ -157,18 +157,3 @@ test('in the palette, Tab completes, and is offered only when it can', async ({ 
   await expect(input).toHaveValue('is:closed');
   await expect(input).toBeFocused();
 });
-
-test('the design from before is one click away, and back', async ({ page }) => {
-  await ownLook(page);
-  await page.goto('/#/settings/you');
-  const root = page.locator('html');
-  await expect(root).toHaveAttribute('data-design', 'new');
-  await page.getByRole('button', { name: 'Use the design before' }).click();
-  await expect(root).toHaveAttribute('data-design', 'before');
-  await page.getByRole('radio', { name: 'Dark' }).check();
-  await expect(root).toHaveAttribute('data-theme', 'dark');
-  await page.reload();
-  await expect(root).toHaveAttribute('data-theme', 'dark');
-  await page.getByRole('button', { name: 'Use the new design' }).click();
-  await expect(root).toHaveAttribute('data-theme', 'lake');
-});

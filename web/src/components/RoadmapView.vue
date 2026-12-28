@@ -106,24 +106,24 @@ const groupLabel = (v: string) => (v === '(none)' ? `No ${displayName(props.grou
 
 <style scoped>
 .rm { --rm-title: 22rem; position: relative; }
-.rm-scale { position: sticky; top: 0; z-index: 2; display: flex; background: var(--bg); border-bottom: 1px solid var(--border); }
+.rm-scale { position: sticky; top: 0; z-index: 2; display: flex; background: var(--bg); border-bottom: 1px solid var(--line); }
 .rm-scale-pad { flex: none; width: var(--rm-title); }
 .rm-track { position: relative; flex: 1; min-width: 0; height: 2.25rem; }
 .rm-scale .rm-track { height: 3.25rem; }
-.rm-sprint { position: absolute; top: .25rem; height: 1.25rem; padding: 0 .375rem; overflow: hidden; border-left: 2px solid var(--border-strong); background: var(--bg-subtle); font-size: .75rem; font-weight: 700; line-height: 1.25rem; white-space: nowrap; text-overflow: ellipsis; }
-.rm-tick { position: absolute; bottom: .375rem; transform: translateX(-50%); font-size: .75rem; color: var(--fg-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rm-sprint { position: absolute; top: .25rem; height: 1.25rem; padding: 0 .375rem; overflow: hidden; border-left: 2px solid var(--edge); background: var(--panel); font-size: .75rem; font-weight: 700; line-height: 1.25rem; white-space: nowrap; text-overflow: ellipsis; }
+.rm-tick { position: absolute; bottom: .375rem; transform: translateX(-50%); font-size: .75rem; color: var(--dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .rm-group { margin-top: 1rem; }
 .rm-group-title { display: flex; align-items: center; gap: .5rem; margin: 0 0 .25rem; font-size: 1rem; font-weight: 700; }
-.rm-count { font-weight: 400; color: var(--fg-muted); }
-.rm-row { display: flex; align-items: center; border-bottom: 1px solid var(--border-subtle); cursor: pointer; }
-.rm-row:hover { background: var(--bg-subtle); }
-.rm-title { flex: none; width: var(--rm-title); padding: .375rem .75rem .375rem 0; overflow: hidden; border: 0; background: none; color: var(--fg); font: inherit; font-size: .875rem; text-align: left; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
-.rm-id { font-family: var(--font-mono); font-size: .75rem; color: var(--fg-muted); }
-.rm-grid { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--border-subtle); }
-.rm-today { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--primary); opacity: .55; }
-.rm-bar { position: absolute; top: 50%; height: .75rem; margin-top: -.375rem; border-radius: 4px; background: var(--c-dot, var(--fg-muted)); box-shadow: 0 0 0 2px var(--bg); }
-.rm-diamond { position: absolute; top: 50%; width: .75rem; height: .75rem; margin: -.375rem 0 0 -.375rem; transform: rotate(45deg); background: var(--c-fg, var(--fg)); box-shadow: 0 0 0 2px var(--bg); }
-.rm-late { background: var(--danger); }
+.rm-count { font-weight: 400; color: var(--dim); }
+.rm-row { display: flex; align-items: center; border-bottom: 1px solid var(--line); cursor: pointer; }
+.rm-row:hover { background: var(--panel); }
+.rm-title { flex: none; width: var(--rm-title); padding: .375rem .75rem .375rem 0; overflow: hidden; border: 0; background: none; color: var(--ink); font: inherit; font-size: .875rem; text-align: left; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
+.rm-id { font-family: var(--font-mono); font-size: .75rem; color: var(--dim); }
+.rm-grid { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--line); }
+.rm-today { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--cool); opacity: .55; }
+.rm-bar { position: absolute; top: 50%; height: .75rem; margin-top: -.375rem; border-radius: 4px; background: var(--c-dot, var(--dim)); box-shadow: 0 0 0 2px var(--bg); }
+.rm-diamond { position: absolute; top: 50%; width: .75rem; height: .75rem; margin: -.375rem 0 0 -.375rem; transform: rotate(45deg); background: var(--c-fg, var(--ink)); box-shadow: 0 0 0 2px var(--bg); }
+.rm-late { background: var(--warm); }
 .rm-unscheduled { margin-top: 2rem; }
 .rm-unscheduled ul { margin: .5rem 0 0; padding: 0; list-style: none; columns: 2 24rem; }
 .rm-unscheduled .rm-title { width: 100%; }

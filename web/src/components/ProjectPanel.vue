@@ -11,20 +11,20 @@
       The board is the truth; the Project mirrors the fields you give it, kept in step with the labels: a field changed on one
       side since both agreed takes that side; changed on both, it is a conflict, left alone until you keep one.
     </p>
-    <p v-if="error" class="epfl-alert epfl-alert-danger" role="alert"><b>Not done.</b> {{ error }}</p>
-    <p v-if="status?.problem" class="epfl-alert epfl-alert-danger" role="alert">[github-project]: {{ status.problem }}</p>
-    <p v-else-if="status && !status.project" class="epfl-alert epfl-alert-info" role="note">
+    <p v-if="error" class="gb-alert gb-alert-danger" role="alert"><b>Not done.</b> {{ error }}</p>
+    <p v-if="status?.problem" class="gb-alert gb-alert-danger" role="alert">[github-project]: {{ status.problem }}</p>
+    <p v-else-if="status && !status.project" class="gb-alert" role="note">
       <span class="pj-cfg-lead">No GitHub Project is configured. Give it the owner and the number (the one in the Project's URL), and the board writes it here.</span>
       <form class="pj-cfg" @submit.prevent="configure">
         <label class="pj-cfg-label">Owner
-          <input v-model="owner" class="epfl-input" type="text" placeholder="EPFL-ENAC" required />
+          <input v-model="owner" class="gb-input" type="text" placeholder="EPFL-ENAC" required />
         </label>
         <label class="pj-cfg-label">Number
-          <input v-model.number="number" class="epfl-input" type="number" min="1" placeholder="40" required />
+          <input v-model.number="number" class="gb-input" type="number" min="1" placeholder="40" required />
         </label>
-        <button type="submit" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="saving || !owner || !number">{{ saving ? 'Saving…' : 'Configure' }}</button>
+        <button type="submit" class="gb-btn gb-btn-primary gb-btn-sm" :disabled="saving || !owner || !number">{{ saving ? 'Saving…' : 'Configure' }}</button>
       </form>
-      <p v-if="cfgError" class="epfl-alert epfl-alert-danger" role="alert"><b>Not saved.</b> {{ cfgError }}</p>
+      <p v-if="cfgError" class="gb-alert gb-alert-danger" role="alert"><b>Not saved.</b> {{ cfgError }}</p>
     </p>
     <template v-else-if="status">
       <p class="pj-meta">
@@ -38,8 +38,8 @@
           <button type="button" class="gb-linkbtn" :disabled="saving" @click="writeFields">{{ saving ? 'Writing…' : 'Write it in the file' }}</button>
         </template>
       </p>
-      <p v-if="cfgError && status.project" class="epfl-alert epfl-alert-danger" role="alert"><b>Not saved.</b> {{ cfgError }}</p>
-      <p v-if="!status.write" class="epfl-alert epfl-alert-info" role="note">
+      <p v-if="cfgError && status.project" class="gb-alert gb-alert-danger" role="alert"><b>Not saved.</b> {{ cfgError }}</p>
+      <p v-if="!status.write" class="gb-alert" role="note">
         This board doesn't write to the Project: a pull only updates the labels here, and keeping git-board's value isn't available.
         <button type="button" class="gb-linkbtn" :disabled="saving" @click="setWrite(true)">{{ saving ? 'Saving…' : 'Let the board write to the Project' }}</button>
       </p>
@@ -69,8 +69,8 @@
               <div class="pj-muted"><dt>Last agreed</dt><dd>{{ c.has_base ? shown(c.base) : 'never' }}</dd></div>
             </dl>
             <div class="pj-actions">
-              <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="!!busy || !status.write" @click="resolve(c, 'git-board')">Keep git-board's ({{ shown(c.local) }})</button>
-              <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="!!busy" @click="resolve(c, 'project')">Keep the Project's ({{ shown(c.project) }})</button>
+              <button type="button" class="gb-btn gb-btn-sm" :disabled="!!busy || !status.write" @click="resolve(c, 'git-board')">Keep git-board's ({{ shown(c.local) }})</button>
+              <button type="button" class="gb-btn gb-btn-sm" :disabled="!!busy" @click="resolve(c, 'project')">Keep the Project's ({{ shown(c.project) }})</button>
             </div>
           </li>
         </ul>
@@ -184,21 +184,21 @@ onBeforeUnmount(off);
 .pj { display: grid; gap: .75rem; }
 .pj h3 { margin: 0; }
 .pj-lead, .pj-meta { margin: 0; }
-.pj-muted { color: var(--fg-muted); font-size: .875rem; }
+.pj-muted { color: var(--dim); font-size: .875rem; }
 .pj-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .pj-h { margin: .5rem 0 .25rem; font-size: .9375rem; font-weight: var(--w-bold); }
 .pj-list { display: grid; gap: .5rem; margin: 0; padding: 0; list-style: none; }
-.pj-conflict { display: grid; gap: .5rem; padding: .75rem; border: var(--border-w) solid var(--border-subtle); }
+.pj-conflict { display: grid; gap: .5rem; padding: .75rem; border: var(--border-w) solid var(--line); border-radius: 12px; }
 .pj-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem; }
 .pj-title { flex: 1; min-width: 0; font-weight: var(--w-bold); }
 .pj-sides { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin: 0; }
-.pj-sides dt { font-size: .75rem; color: var(--fg-muted); }
+.pj-sides dt { font-size: .75rem; color: var(--dim); }
 .pj-sides dd { margin: 0; }
 .pj-changes li { display: flex; flex-wrap: wrap; gap: .25rem .5rem; font-size: .875rem; }
-.pj-add { color: var(--success-fg, var(--fg)); }
-.pj-del { color: var(--danger-fg, var(--fg)); }
-.pj-write { color: var(--info-fg); }
-.pj-warn { color: var(--warning-fg, var(--fg-muted)); }
+.pj-add { color: var(--ink); }
+.pj-del { color: var(--ink); }
+.pj-write { color: var(--ink); }
+.pj-warn { color: var(--ink); }
 .pj-cfg-lead { display: block; margin-bottom: .5rem; }
 .pj-cfg { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; }
 .pj-cfg-label { display: grid; gap: .25rem; font-size: .875rem; }

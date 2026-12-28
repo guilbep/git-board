@@ -148,7 +148,7 @@ func TestLibrary(t *testing.T) { // serial: the server's login is in the environ
 	if err != nil {
 		t.Fatal(err)
 	}
-	pages := fstest.MapFS{"index.html": {Data: []byte("a board")}, "hosted.html": {Data: []byte("the library")}, "theme.js": {Data: []byte("theme")}}
+	pages := fstest.MapFS{"index.html": {Data: []byte("a board")}, "hosted.html": {Data: []byte("the library")}, "look.js": {Data: []byte("theme")}}
 	l := newLibrary(ctx, LibraryOptions{Disk: disk, Public: "https://board.example.com", Login: ForgeLogin{ID: "app", Secret: "s"}, Log: slog.New(slog.DiscardHandler), Static: pages})
 	exposed := []string{"board.example.com"}
 	found, err := disk.List(ctx, true, func(path string, err error) { t.Errorf("%s: %v", path, err) })
@@ -179,7 +179,7 @@ func TestLibrary(t *testing.T) { // serial: the server's login is in the environ
 	}
 
 	// the pages say the same of a project that is not theirs and of none
-	for path, says := range map[string]string{"/": "the library", "/r/lab/maps/": "a board", "/r/lab/secret/": "a board", "/r/lab/none/": "a board", "/r/lab/none/theme.js": "theme", "/r/lab/maps/theme.js": "theme"} {
+	for path, says := range map[string]string{"/": "the library", "/r/lab/maps/": "a board", "/r/lab/secret/": "a board", "/r/lab/none/": "a board", "/r/lab/none/look.js": "theme", "/r/lab/maps/look.js": "theme"} {
 		if w := x.send("GET", path, ""); w.Code != 200 || w.Body.String() != says {
 			t.Errorf("%s: %d %s", path, w.Code, w.Body)
 		}

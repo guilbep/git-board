@@ -14,10 +14,10 @@
       <span class="gb-grow" />
       <span class="cfg-state" :class="stateClass" role="status">{{ stateText }}</span>
       <button v-if="dirty" type="button" class="gb-linkbtn" @click="discard">Discard changes</button>
-      <button v-if="!reviewing" type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="!dirty || !check?.ok" @click="review">Save…</button>
+      <button v-if="!reviewing" type="button" class="gb-btn gb-btn-primary gb-btn-sm" :disabled="!dirty || !check?.ok" @click="review">Save…</button>
       <template v-else>
-        <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" @click="reviewing = false">Keep editing</button>
-        <button type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="!dirty || !check?.ok || saving" @click="save()">{{ saving ? 'Saving…' : 'Save and apply' }}</button>
+        <button type="button" class="gb-btn gb-btn-sm" @click="reviewing = false">Keep editing</button>
+        <button type="button" class="gb-btn gb-btn-primary gb-btn-sm" :disabled="!dirty || !check?.ok || saving" @click="save()">{{ saving ? 'Saving…' : 'Save and apply' }}</button>
       </template>
     </div>
 
@@ -33,7 +33,7 @@
       </div>
     </div>
 
-    <p v-if="saveError" class="epfl-alert epfl-alert-danger" role="alert">
+    <p v-if="saveError" class="gb-alert gb-alert-danger" role="alert">
       {{ saveError }}
       <template v-if="conflict">
         <button type="button" class="gb-linkbtn" @click="load()">Load the file as it is now (your edits are dropped)</button>
@@ -318,16 +318,16 @@ onMounted(() => {
 .cfg { container-type: inline-size; display: grid; gap: .5rem; }
 .cfg h2, .cfg p { margin: 0; }
 .cfg-head { display: flex; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
-.cfg-path { font-size: .8125rem; color: var(--fg-muted); overflow-wrap: anywhere; }
+.cfg-path { font-size: .8125rem; color: var(--dim); overflow-wrap: anywhere; }
 .cfg-tools { position: sticky; top: var(--header-h); z-index: 5; display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; padding: .5rem 0; background: var(--bg); }
 .cfg-tools .gb-linkbtn { font-size: .875rem; }
-.cfg-start { display: grid; gap: .5rem; padding: .75rem 1rem; border: 1px solid var(--border); border-left: 3px solid var(--info); background: var(--bg-subtle); }
+.cfg-start { display: grid; gap: .5rem; padding: .75rem 1rem; border: 1px solid var(--line); border-left: 3px solid var(--cool); background: var(--panel); }
 .cfg-start-do { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
 .gb-grow { flex: 1; }
-.cfg-state { font-size: .8125rem; font-weight: 700; padding: .25rem .625rem; border: 1px solid var(--border); color: var(--fg-muted); }
-.cfg-state-ok { color: var(--success-fg); border-color: var(--success-border); background: var(--success-bg); }
-.cfg-state-dirty { color: var(--warning-fg); border-color: var(--warning-border); background: var(--warning-bg); }
-.cfg-state-err { color: var(--danger-fg); border-color: var(--danger-border); background: var(--danger-bg); }
+.cfg-state { font-size: .8125rem; font-weight: 700; padding: .25rem .625rem; border: 1px solid var(--line); color: var(--dim); border-radius: 6px; }
+.cfg-state-ok { color: var(--ink); border-color: var(--cool-bg); background: var(--cool-bg); }
+.cfg-state-dirty { color: var(--ink); border-color: var(--warm-bg); background: var(--warm-bg); }
+.cfg-state-err { color: var(--ink); border-color: var(--warm); background: var(--warm-bg); }
 
 /* the editor: gutter + code; the textarea's text is transparent over the
    colored copy, both with the same font, line height and padding */
@@ -336,60 +336,68 @@ onMounted(() => {
 /* side by side while each half has room, else the reference under */
 @container (max-width: 52rem) { .cfg-body { grid-template-columns: minmax(0, 1fr); } }
 /* no container-type here either: see ConfigRefPanel — it stays off the sticky box */
-.cfg-doc { position: sticky; top: calc(var(--header-h) + .75rem); display: grid; align-content: start; gap: .5rem; height: calc(100vh - var(--header-h) - 1.5rem); min-height: 0; padding: .75rem .875rem; border: 1px solid var(--border); background: var(--bg-subtle); overflow: auto; }
+.cfg-doc { position: sticky; top: calc(var(--header-h) + .75rem); display: grid; align-content: start; gap: .5rem; height: calc(100vh - var(--header-h) - 1.5rem); min-height: 0; padding: .75rem .875rem; border: 1px solid var(--line); background: var(--panel); overflow: auto; border-radius: 12px; }
 @container (max-width: 52rem) { .cfg-doc { position: static; height: auto; max-height: 32rem; } }
 .cfg-doc-head { display: flex; align-items: baseline; gap: .5rem; }
-.cfg-doc-title { margin: 0; font-size: .8125rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--primary); }
+.cfg-doc-title { margin: 0; font-size: .8125rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--cool); }
 .cfg-doc-nav { display: flex; flex-wrap: wrap; gap: .25rem; }
-.cfg-doc-tab { padding: .125rem .5rem; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font: inherit; font-size: .75rem; cursor: pointer; }
-.cfg-doc-tab:hover { border-color: var(--fg); }
-.cfg-doc-tab[aria-current] { border-color: var(--fg); background: var(--fg); color: var(--bg); font-weight: 700; }
+.cfg-doc-tab { padding: .125rem .5rem; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: .75rem; cursor: pointer; border-radius: 12px; }
+.cfg-doc-tab:hover { border-color: var(--ink); }
+.cfg-doc-tab[aria-current] { border-color: var(--ink); background: var(--ink); color: var(--bg); font-weight: 700; }
 .cfg-doc-section { margin: .5rem 0 0; font-size: 1.0625rem; font-weight: 700; }
 .cfg-doc-body { container-type: inline-size; }
 .cfg-doc-body .gb-md { font-size: .9375rem; }
 .cfg-doc-body :deep(table) { width: 100%; border-collapse: collapse; font-size: .875rem; }
-.cfg-doc-body :deep(th), .cfg-doc-body :deep(td) { padding: .375rem .5rem; border: 0; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; overflow-wrap: normal; }
-.cfg-doc-body :deep(th) { background: none; font-size: .8125rem; color: var(--fg-muted); }
+.cfg-doc-body :deep(th), .cfg-doc-body :deep(td) { padding: .375rem .5rem; border: 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: normal; }
+.cfg-doc-body :deep(th) { background: none; font-size: .8125rem; color: var(--dim); }
 .cfg-doc-body :deep(td:first-child code) { white-space: nowrap; }
-.cfg-doc-body :deep(pre) { padding: .625rem .875rem; background: var(--bg); border: 1px solid var(--border); white-space: pre-wrap; overflow-wrap: anywhere; font-size: .8125rem; color: var(--fg); }
+.cfg-doc-body :deep(pre) { padding: .625rem .875rem; background: var(--bg); border: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; font-size: .8125rem; color: var(--ink); }
 .cfg-doc-body :deep(pre code) { color: inherit; }
 /* a narrow reference: each table row a card, its cells labelled */
 @container (max-width: 36rem) {
   .cfg-doc-body :deep(thead) { display: none; }
   .cfg-doc-body :deep(table), .cfg-doc-body :deep(tbody), .cfg-doc-body :deep(tr), .cfg-doc-body :deep(td) { display: block; }
-  .cfg-doc-body :deep(tr) { padding: .625rem .75rem; margin-top: .5rem; border: 1px solid var(--border); background: var(--bg); }
+  .cfg-doc-body :deep(tr) { padding: .625rem .75rem; margin-top: .5rem; border: 1px solid var(--line); background: var(--bg); }
   .cfg-doc-body :deep(td) { padding: 0; border: 0; }
   .cfg-doc-body :deep(td:first-child) { font-weight: 700; }
-  .cfg-doc-body :deep(td + td:not(:last-child)) { display: inline-block; margin: .25rem .5rem 0 0; font-size: .8125rem; color: var(--fg-muted); }
+  .cfg-doc-body :deep(td + td:not(:last-child)) { display: inline-block; margin: .25rem .5rem 0 0; font-size: .8125rem; color: var(--dim); }
   .cfg-doc-body :deep(td + td:not(:last-child)::before) { content: attr(data-label) ": "; }
   .cfg-doc-body :deep(td:last-child) { margin-top: .375rem; }
 }
 .cfg-swatches { display: flex; flex-wrap: wrap; gap: .25rem; }
-.cfg-editor { display: flex; height: max(24rem, calc(100vh - 13rem)); border: 1px solid var(--border-strong); background: var(--bg); overflow: hidden; }
-.cfg-editor:focus-within { border-color: var(--fg); }
-.cfg-editor-err { border-color: var(--danger-border); }
+.cfg-editor { display: flex; height: max(24rem, calc(100vh - 13rem)); border: 1px solid var(--edge); background: var(--bg); overflow: hidden; border-radius: 12px; }
+.cfg-editor:focus-within { border-color: var(--ink); }
+.cfg-editor-err { border-color: var(--warm); }
 .cfg-gutter, .cfg-hl, .cfg-area { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; line-height: 20px; tab-size: 2; }
-.cfg-gutter { flex: none; min-width: 3rem; padding: 12px 8px 12px 0; overflow: hidden; text-align: right; color: var(--fg-subtle); background: var(--bg-subtle); border-right: 1px solid var(--border); user-select: none; }
+.cfg-gutter { flex: none; min-width: 3rem; padding: 12px 8px 12px 0; overflow: hidden; text-align: right; color: var(--dim); background: var(--panel); border-right: 1px solid var(--line); user-select: none; }
 .cfg-code { position: relative; flex: 1; overflow: hidden; }
-.cfg-hl { position: absolute; top: 0; left: 0; min-width: 100%; padding: 12px; white-space: pre; pointer-events: none; color: var(--fg); }
+.cfg-hl { position: absolute; top: 0; left: 0; min-width: 100%; padding: 12px; white-space: pre; pointer-events: none; color: var(--ink); }
 .cfg-line { min-height: 20px; }
-.cfg-gutter .cfg-err { color: var(--danger-fg); font-weight: 700; }
-.cfg-hl .cfg-err { background: var(--danger-bg); box-shadow: inset 3px 0 0 var(--danger); margin: 0 -12px; padding: 0 12px; }
-.cfg-area { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 12px; border: 0; outline: none; resize: none; white-space: pre; overflow: auto; overflow-wrap: normal; color: transparent; background: transparent; caret-color: var(--fg); }
-.cfg-area::selection { background: color-mix(in srgb, var(--info) 30%, transparent); }
+.cfg-gutter .cfg-err { color: var(--ink); font-weight: 700; }
+.cfg-hl .cfg-err { background: var(--warm-bg); box-shadow: inset 3px 0 0 var(--warm); margin: 0 -12px; padding: 0 12px; }
+.cfg-area { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 12px; border: 0; outline: none; resize: none; white-space: pre; overflow: auto; overflow-wrap: normal; color: transparent; background: transparent; caret-color: var(--ink); }
+.cfg-area::selection { background: color-mix(in srgb, var(--cool) 30%, transparent); }
 
 .cfg-msg { font-size: .875rem; padding: .5rem .75rem; border-left: 3px solid; }
-.cfg-msg-err { color: var(--danger-fg); background: var(--danger-bg); border-color: var(--danger); }
-.cfg-msg-warn { margin: 0; padding-left: 1.75rem; color: var(--warning-fg); background: var(--warning-bg); border-color: var(--warning); }
-.cfg-msg-ok { color: var(--success-fg); background: var(--success-bg); border-color: var(--success); }
+.cfg-msg-err { color: var(--ink); background: var(--warm-bg); border-color: var(--warm); }
+.cfg-msg-warn { margin: 0; padding-left: 1.75rem; color: var(--ink); background: var(--warm-bg); border-color: var(--warm); }
+.cfg-msg-ok { color: var(--ink); background: var(--cool-bg); border-color: var(--cool); }
 .cfg-msg .gb-linkbtn { color: inherit; font-weight: 700; }
 
-.cfg-diff { max-height: 20rem; overflow: auto; padding: .5rem 0; border: 1px solid var(--border); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; line-height: 19px; white-space: pre; }
+.cfg-diff { max-height: 20rem; overflow: auto; padding: .5rem 0; border: 1px solid var(--line); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; line-height: 19px; white-space: pre; border-radius: 12px; }
 .cfg-d { padding: 0 .75rem; }
-.cfg-d-op { display: inline-block; width: 1.25rem; color: var(--fg-subtle); }
-.cfg-dadd { background: var(--success-bg); color: var(--success-fg); }
-.cfg-ddel { background: var(--danger-bg); color: var(--danger-fg); text-decoration: line-through; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); }
-.cfg-dskip { color: var(--fg-subtle); font-style: italic; }
+.cfg-d-op { display: inline-block; width: 1.25rem; color: var(--dim); }
+.cfg-dadd { background: var(--cool-bg); color: var(--ink); }
+.cfg-ddel { background: var(--warm-bg); color: var(--ink); text-decoration: line-through; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); }
+.cfg-dskip { color: var(--dim); font-style: italic; }
 
-.gb-linkbtn { padding: 0; border: 0; background: none; color: var(--fg); text-decoration: underline; cursor: pointer; font: inherit; }
+.gb-linkbtn { cursor: pointer; font: inherit; display: inline-flex; align-items: center; gap: .375rem; min-height: 2rem; padding: 0 .625rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); color: var(--ink); font-size: .875rem; font-weight: 600; line-height: 1.2; text-align: start; text-decoration: none; }
+
+.gb-linkbtn:hover { border-color: var(--cool); }
+
+.gb-linkbtn:disabled { background: var(--panel); color: var(--dim); }
+
+@container (max-width: 66rem) {
+ .cfg-body { grid-template-columns: minmax(0, 1fr); }
+ .cfg-doc { position: static; height: auto; max-height: 32rem; } }
 </style>

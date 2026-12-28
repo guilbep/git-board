@@ -41,7 +41,7 @@
         <input
           v-if="f.options.length > 8"
           v-model="find[f.key]"
-          class="epfl-input filters-find"
+          class="gb-input filters-find"
           type="search"
           :placeholder="`Find a ${facetLabel(f.key).toLowerCase()}…`"
           :aria-label="`Find in ${facetLabel(f.key)}`"
@@ -173,10 +173,10 @@ const active = computed(() => Object.values(props.sel).filter((v) => v.length).l
 </script>
 
 <style scoped>
-.filters-current { white-space: nowrap; margin-left: .375rem; padding: 0 .3rem; border: 1px solid var(--fg); font-size: .6875rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; vertical-align: 1px; }
+.filters-current { white-space: nowrap; margin-left: .375rem; padding: 0 .3rem; border: 1px solid var(--ink); font-size: .6875rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; vertical-align: 1px; }
 .filters {
   padding: var(--space-4) var(--space-4) var(--space-5) 0;
-  border-right: var(--border-w) solid var(--border-subtle);
+  border: 0;
 }
 .filters-toggle { display: none; }
 
@@ -188,22 +188,23 @@ const active = computed(() => Object.values(props.sel).filter((v) => v.length).l
   justify-content: space-between;
   margin-bottom: var(--space-2);
 }
-.filters-title { margin: 0; font-size: var(--fs-h6); font-weight: var(--w-bold); line-height: var(--lh-normal); }
+.filters-title { margin: 0; font-size: 1.125rem; font-weight: var(--w-bold); line-height: 1.35; }
 
 .filters-reset {
   padding: 0.375rem 0.625rem;
   font: inherit;
   font-size: 0.8125rem;
-  color: var(--danger-fg);
   background: var(--bg);
-  border: var(--border-w) solid var(--danger-border);
+  border: var(--border-w) solid var(--warm);
   border-radius: var(--radius);
   cursor: pointer;
+  border-color: var(--line);
+  color: var(--ink);
 }
 .filters-reset:disabled { cursor: default; opacity: 0.5; }
-.filters-reset:focus-visible { outline: var(--focus-w) solid var(--primary-hover); outline-offset: 0.125rem; }
+.filters-reset:focus-visible { outline: var(--focus-w) solid var(--cool); outline-offset: 0.125rem; }
 
-.filters-item { padding: 0.375rem 0 0.625rem; border-bottom: var(--border-w) solid var(--border-subtle); }
+.filters-item { padding: 0.375rem 0 0.625rem; border-bottom: var(--border-w) solid var(--line); border-color: transparent; padding-block: .125rem; }
 .filters-item summary {
   display: flex;
   align-items: center;
@@ -212,9 +213,11 @@ const active = computed(() => Object.values(props.sel).filter((v) => v.length).l
   font-size: 0.9375rem;
   list-style: none;
   cursor: pointer;
+  min-height: 2.25rem;
+  font-weight: 600;
 }
 .filters-item summary::-webkit-details-marker { display: none; }
-.filters-item summary:focus-visible { outline: var(--focus-w) solid var(--primary-hover); outline-offset: 0.125rem; }
+.filters-item summary:focus-visible { outline: var(--focus-w) solid var(--cool); outline-offset: 0.125rem; }
 
 /* A chevron that turns down when the group is open. */
 .filters-chev {
@@ -233,22 +236,22 @@ const active = computed(() => Object.values(props.sel).filter((v) => v.length).l
   padding: 0 0.375rem;
   font-size: 0.75rem;
   font-weight: var(--w-bold);
-  color: var(--on-primary);
-  background: var(--primary);
+  color: var(--on-cool);
+  background: var(--cool);
   border-radius: var(--radius);
 }
 
 .filters-head-r { display: inline-flex; align-items: center; gap: var(--space-2); }
-.filters-hide { display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; padding: 0; border: 1px solid var(--border); background: none; color: var(--fg); cursor: pointer; }
-.filters-hide:hover, .filters-hide:focus-visible { border-color: var(--fg); }
+.filters-hide { display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; padding: 0; border: 1px solid var(--line); background: none; color: var(--ink); cursor: pointer; }
+.filters-hide:hover, .filters-hide:focus-visible { border-color: var(--ink); }
 @media (max-width: 63.99rem) { .filters-hide { display: none; } }
 
 .filters-tools { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: 0.25rem 0 0 1.25rem; }
-.filters-sort { display: inline-flex; border: var(--border-w) solid var(--border); border-radius: var(--radius); overflow: hidden; }
-.filters-sort button { padding: 0.0625rem 0.4375rem; font: inherit; font-size: 0.75rem; color: var(--fg-muted); background: var(--bg); border: 0; cursor: pointer; }
-.filters-sort button + button { border-left: var(--border-w) solid var(--border); }
-.filters-sort button[aria-pressed='true'] { color: var(--fg); background: var(--bg-subtle); font-weight: var(--w-bold); }
-.filters-clear { padding: 0; font: inherit; font-size: 0.75rem; color: var(--fg); background: none; border: 0; text-decoration: underline; cursor: pointer; }
+.filters-sort { display: inline-flex; border: var(--border-w) solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.filters-sort button { padding: 0.0625rem 0.4375rem; font: inherit; font-size: 0.75rem; color: var(--dim); background: var(--bg); border: 0; cursor: pointer; }
+.filters-sort button + button { border-left: var(--border-w) solid var(--line); }
+.filters-sort button[aria-pressed='true'] { color: var(--ink); background: var(--panel); font-weight: var(--w-bold); }
+.filters-clear { font: inherit; font-size: 0.75rem; cursor: pointer; min-height: 2rem; padding: 0 .625rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); color: var(--ink); font-weight: 600; text-decoration: none; }
 .filters-find { margin: 0.5rem 0 0 1.25rem; width: calc(100% - 1.25rem); padding: 0.25rem 0.5rem; font-size: var(--fs-sm); }
 
 .filters-options { display: flex; flex-direction: column; gap: 0.125rem; padding: 0.375rem 0 0 1.25rem; }
@@ -256,14 +259,14 @@ const active = computed(() => Object.values(props.sel).filter((v) => v.length).l
    (from resslab-hub's filter rail) */
 .filters-option { position: relative; display: flex; align-items: center; gap: var(--space-2); padding: 0.1875rem 0.375rem; font-size: var(--fs-sm); cursor: pointer; user-select: none; border-radius: var(--radius); }
 .filters-option > * { position: relative; }
-.filters-option > .filters-bar { position: absolute; inset: 0 auto 0 0; background: var(--bg-subtle); border-radius: var(--radius); pointer-events: none; }
-.filters-option.on > .filters-bar { background: color-mix(in srgb, var(--primary) 12%, transparent); }
-.filters-option input { width: 1rem; height: 1rem; margin: 0; flex: none; accent-color: var(--primary); }
+.filters-option > .filters-bar { position: absolute; inset: 0 auto 0 0; background: var(--panel); border-radius: var(--radius); pointer-events: none; }
+.filters-option.on > .filters-bar { background: color-mix(in srgb, var(--cool) 12%, transparent); }
+.filters-option input { width: 1rem; height: 1rem; margin: 0; flex: none; accent-color: var(--cool); }
 .filters-option-label { flex: 1; overflow-wrap: anywhere; }
-.filters-only { visibility: hidden; padding: 0 0.25rem; font: inherit; font-size: 0.6875rem; color: var(--fg); background: var(--bg); border: var(--border-w) solid var(--border); border-radius: var(--radius); cursor: pointer; }
+.filters-only { visibility: hidden; padding: 0 0.25rem; font: inherit; font-size: 0.6875rem; color: var(--ink); background: var(--bg); border: var(--border-w) solid var(--line); border-radius: var(--radius); cursor: pointer; }
 .filters-option:hover .filters-only, .filters-option:focus-within .filters-only { visibility: visible; }
-.filters-count { min-width: 1.75rem; text-align: right; color: var(--fg-muted); font-variant-numeric: tabular-nums; }
-.filters-none { margin: 0.25rem 0 0; font-size: var(--fs-sm); color: var(--fg-muted); }
+.filters-count { min-width: 1.75rem; text-align: right; color: var(--dim); font-variant-numeric: tabular-nums; }
+.filters-none { margin: 0.25rem 0 0; font-size: var(--fs-sm); color: var(--dim); }
 
 @media (max-width: 63.99rem) {
   .filters { padding: var(--space-3) 0 0; border-right: 0; }
@@ -275,11 +278,15 @@ const active = computed(() => Object.values(props.sel).filter((v) => v.length).l
     font-weight: var(--w-bold);
     list-style: none;
     cursor: pointer;
-    border-bottom: var(--border-w) solid var(--border-subtle);
+    border-bottom: var(--border-w) solid var(--line);
   }
   .filters-toggle::-webkit-details-marker { display: none; }
   .filters-fold[open] > .filters-toggle .filters-chev { transform: rotate(45deg); }
   .filters-fold[open] > .filters-head { justify-content: flex-end; margin-top: var(--space-3); }
   .filters-title { display: none; } /* the toggle says it */
 }
+
+.filters-clear:hover { border-color: var(--cool); }
+
+.fl-row.on { border-color: var(--cool); box-shadow: inset 0 0 0 1px var(--cool); }
 </style>

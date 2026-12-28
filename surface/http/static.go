@@ -14,7 +14,7 @@ import (
 // static serves the web app's files, which are embedded and so never
 // change while the server runs: what nginx does in front of a deployed
 // app. /assets/ files are named by their content (Vite's hash), so a
-// browser keeps them for good; the rest (index.html, theme.js) it asks
+// browser keeps them for good; the rest (index.html, look.js) it asks
 // again each time. A text file goes as brotli to a browser that takes it,
 // from the .br the build wrote beside it (web/vite.config.ts); else
 // gzipped, compressed on its first request and kept. A .br itself is no

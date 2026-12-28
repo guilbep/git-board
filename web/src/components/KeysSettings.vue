@@ -7,18 +7,18 @@
   <div class="set-panel ks">
     <h2 class="h4">Keys</h2>
     <p class="ks-lead">A signature proves who wrote a change. Your comments, approvals and sign-offs are signed with the SSH key that signs your commits. Without a key all works, and nothing asks for one.</p>
-    <p v-if="error" class="epfl-alert epfl-alert-danger" role="alert">{{ error }}</p>
+    <p v-if="error" class="gb-alert gb-alert-danger" role="alert">{{ error }}</p>
     <p v-if="!keys && !error" class="gb-hint">Loading…</p>
 
     <template v-if="keys">
-      <p v-if="keys.base_error" class="epfl-alert epfl-alert-warning" role="alert">{{ keys.base }} does not read: {{ keys.base_error }}</p>
+      <p v-if="keys.base_error" class="gb-alert gb-alert-warning" role="alert">{{ keys.base }} does not read: {{ keys.base_error }}</p>
       <p v-else-if="keys.not_on_base" class="gb-note" data-testid="keys-not-on-base">Not on {{ keys.base }} yet. The keys and the setting count from there: commit {{ keys.file }} and .git-board.toml, and have a developer accept them.</p>
 
       <section class="ks-part" aria-labelledby="ks-you">
         <h3 id="ks-you" class="h5">Your key</h3>
         <template v-if="!keys.hosted && keys.yours">
           <p data-testid="your-key"><code>{{ keys.yours.fingerprint }}</code>, {{ yoursSays }}</p>
-          <button v-if="!listed(keys.yours)" type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm ks-fit" :disabled="busy" @click="write(() => addKey('', ''))">Add your key</button>
+          <button v-if="!listed(keys.yours)" type="button" class="gb-btn gb-btn-primary gb-btn-sm ks-fit" :disabled="busy" @click="write(() => addKey('', ''))">Add your key</button>
         </template>
         <template v-else>
           <p v-if="passkey" data-testid="your-passkey">Your passkey signs your decisions on this page, and the server never has it. {{ passkey.on_base ? '' : `It is not on ${keys.base} yet, and it counts from there.` }}</p>
@@ -26,12 +26,12 @@
           <p v-else>There is none: {{ keys.key_error }}. Git signs your commits with the same key: set it in git’s <code>user.signingkey</code>.{{ hasPasskeys() ? ' Or make a passkey, and sign your decisions on this page.' : '' }}</p>
           <template v-if="!passkey">
             <p v-if="!keys.name" class="gb-note">Choose who you write as first. <router-link to="/settings/you">You</router-link></p>
-            <button v-else-if="hasPasskeys()" type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm ks-fit" :disabled="busy" @click="make">{{ made ? 'Make another passkey' : 'Make a passkey' }}</button>
+            <button v-else-if="hasPasskeys()" type="button" class="gb-btn gb-btn-primary gb-btn-sm ks-fit" :disabled="busy" @click="make">{{ made ? 'Make another passkey' : 'Make a passkey' }}</button>
             <p v-else-if="keys.hosted" class="gb-note">This page can’t make one: it has to be on https. Decide in git-board on your computer.</p>
             <div v-if="made" class="ks-form" data-testid="passkey-line">
-              <label>Send this line to a developer of the project, who lists it in Settings, Keys <textarea class="epfl-input gb-mono" rows="3" readonly :value="made" @focus="($event.target as HTMLTextAreaElement).select()" /></label>
+              <label>Send this line to a developer of the project, who lists it in Settings, Keys <textarea class="gb-input gb-mono" rows="3" readonly :value="made" @focus="($event.target as HTMLTextAreaElement).select()" /></label>
               <div class="ks-actions">
-                <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" @click="copy">{{ copied ? 'Copied' : 'Copy the line' }}</button>
+                <button type="button" class="gb-btn gb-btn-sm" @click="copy">{{ copied ? 'Copied' : 'Copy the line' }}</button>
               </div>
               <p class="gb-hint">It is public. Hand it over in a way that shows it comes from you: who lists it says that it is yours.</p>
             </div>
@@ -58,23 +58,23 @@
               <code>{{ k.fingerprint }}</code>
               <div v-if="asking === k.key" class="ks-ask" role="group" :aria-label="`What happens to the key of ${k.name}`">
                 <p>End it when {{ k.agent ? 'the agent stops' : `${k.name} leaves` }}: what it signed before stays good. Remove it when someone else may have it: nothing that it signed counts then.</p>
-                <button type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy" @click="done(() => patchKeys({ key: k.key, until: tomorrow() }))">End it after today</button>
-                <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy" @click="done(() => removeKey(k.key))">Remove it</button>
-                <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy" @click="asking = ''">Keep it</button>
+                <button type="button" class="gb-btn gb-btn-primary gb-btn-sm" :disabled="busy" @click="done(() => patchKeys({ key: k.key, until: tomorrow() }))">End it after today</button>
+                <button type="button" class="gb-btn gb-btn-sm" :disabled="busy" @click="done(() => removeKey(k.key))">Remove it</button>
+                <button type="button" class="gb-btn gb-btn-sm" :disabled="busy" @click="asking = ''">Keep it</button>
               </div>
             </div>
-            <button v-if="!keys.hosted && asking !== k.key" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy" :aria-label="`End or remove the key of ${k.name}`" @click="asking = k.key">End or remove</button>
+            <button v-if="!keys.hosted && asking !== k.key" type="button" class="gb-btn gb-btn-sm" :disabled="busy" :aria-label="`End or remove the key of ${k.name}`" @click="asking = k.key">End or remove</button>
           </li>
         </ul>
         <p v-else>Nobody yet, so no change shows who signed it.</p>
         <p v-if="keys.hosted" class="gb-hint">A developer changes this list in git-board on their computer.</p>
-        <button v-else-if="!adding" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm ks-fit" @click="adding = true">Add someone’s key</button>
+        <button v-else-if="!adding" type="button" class="gb-btn gb-btn-sm ks-fit" @click="adding = true">Add someone’s key</button>
         <form v-else class="ks-form" aria-label="Add a key" @submit.prevent="add">
-          <label>Login <input v-model.trim="name" class="epfl-input" placeholder="alice, or coder@alice for her agent" spellcheck="false" autocomplete="off" required /></label>
-          <label>Public key, or the line of a passkey that they sent <textarea :value="key" @input="typed(($event.target as HTMLTextAreaElement).value)" class="epfl-input gb-mono" rows="2" placeholder="The line of their .pub file: ssh-ed25519 AAAA…" spellcheck="false" required /></label>
+          <label>Login <input v-model.trim="name" class="gb-input" placeholder="alice, or coder@alice for her agent" spellcheck="false" autocomplete="off" required /></label>
+          <label>Public key, or the line of a passkey that they sent <textarea :value="key" @input="typed(($event.target as HTMLTextAreaElement).value)" class="gb-input gb-mono" rows="2" placeholder="The line of their .pub file: ssh-ed25519 AAAA…" spellcheck="false" required /></label>
           <div class="ks-actions">
-            <button type="submit" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy || !name || !key">Add the key</button>
-            <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy" @click="adding = false">Cancel</button>
+            <button type="submit" class="gb-btn gb-btn-primary gb-btn-sm" :disabled="busy || !name || !key">Add the key</button>
+            <button type="button" class="gb-btn gb-btn-sm" :disabled="busy" @click="adding = false">Cancel</button>
           </div>
         </form>
       </section>

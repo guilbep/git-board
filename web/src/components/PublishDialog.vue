@@ -11,8 +11,8 @@
         <button type="button" class="gb-icon-btn" aria-label="Close" :disabled="busy" @click="emit('cancel')"><GbIcon name="close" /></button>
       </header>
       <div class="gb-dialog-body">
-        <p v-if="changed" class="epfl-alert epfl-alert-danger" role="alert"><b>Not published.</b> The findings changed. Read them again.</p>
-        <p v-for="(w, i) in publishing.warnings" :key="w" :class="{ 'epfl-alert epfl-alert-warning': !i && publishing.open }">{{ w }}</p>
+        <p v-if="changed" class="gb-alert gb-alert-danger" role="alert"><b>Not published.</b> The findings changed. Read them again.</p>
+        <p v-for="(w, i) in publishing.warnings" :key="w" :class="{ 'gb-alert gb-alert-warning': !i && publishing.open }">{{ w }}</p>
         <ul class="pd-entries" aria-label="What everyone will read">
           <li v-for="(e, i) in publishing.entries" :key="i">
             <span class="gb-hint">{{ e.by }}, {{ new Date(e.at).toLocaleString() }}</span>
@@ -20,11 +20,11 @@
             <span v-for="a in e.also ?? []" :key="a" class="gb-hint">{{ a }}</span>
           </li>
         </ul>
-        <p v-if="error" class="epfl-alert epfl-alert-danger" role="alert"><b>Not published.</b> {{ error }}</p>
+        <p v-if="error" class="gb-alert gb-alert-danger" role="alert"><b>Not published.</b> {{ error }}</p>
       </div>
       <footer class="gb-dialog-foot">
-        <button type="button" class="epfl-btn epfl-btn-secondary" :disabled="busy" @click="emit('cancel')">Cancel</button>
-        <button type="button" class="epfl-btn epfl-btn-primary" :disabled="busy || wait" @click="emit('publish')">Publish</button>
+        <button type="button" class="gb-btn" :disabled="busy" @click="emit('cancel')">Cancel</button>
+        <button type="button" class="gb-btn gb-btn-primary" :disabled="busy || wait" @click="emit('publish')">Publish</button>
       </footer>
     </section>
   </GbDialog>
@@ -53,12 +53,12 @@ watch(() => props.publishing?.shown, (_, was) => {
 .pd { width: min(42rem, calc(100vw - 2rem)); }
 .pd p { margin: 0; }
 .pd-entries { display: grid; gap: 1rem; margin: 0; padding: 0; list-style: none; }
-.pd-entries > li { display: grid; gap: .25rem; min-width: 0; padding-left: .75rem; border-left: 4px solid var(--border-strong); }
+.pd-entries > li { display: grid; gap: .25rem; min-width: 0; padding-left: .75rem; border-left: 4px solid var(--edge); }
 .pd-entries pre { margin: 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
 .pd .gb-dialog-foot { justify-content: flex-end; }
 @media (max-width: 30rem) {
   .pd .gb-dialog-body, .pd .gb-dialog-foot { padding-left: 1rem; padding-right: 1rem; }
   .pd .gb-dialog-head { padding-left: 1rem; }
-  .pd .gb-dialog-foot .epfl-btn { flex: 1 1 40%; }
+  .pd .gb-dialog-foot .gb-btn { flex: 1 1 40%; }
 }
 </style>

@@ -35,29 +35,29 @@
         <WaitingChanges v-if="showWaiting" :changes="waiting" :forges="forges ?? []" @reveal="(id) => emit('reveal', id)" />
       </template>
       <div class="gb-pop-run">
-        <button v-if="waiting.length" type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="!!busy" @click="go('push')">
+        <button v-if="waiting.length" type="button" class="gb-btn gb-btn-primary gb-btn-sm" :disabled="!!busy" @click="go('push')">
           <GbIcon name="sync" small /> {{ busy === 'push' ? (looking ? lookingWords : 'Sending…') : 'Send now' }}
         </button>
-        <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="!!busy" @click="go('pull')">
+        <button type="button" class="gb-btn gb-btn-sm" :disabled="!!busy" @click="go('pull')">
           <GbIcon name="sync" small /> {{ busy === 'pull' ? 'Refreshing…' : 'Refresh' }}
         </button>
-        <button v-if="looking && mine" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" @click="stop">Stop</button>
+        <button v-if="looking && mine" type="button" class="gb-btn gb-btn-sm" @click="stop">Stop</button>
       </div>
       <p v-if="result" class="gb-pop-result" :class="{ 'is-err': result.err }" role="status">{{ result.text }}</p>
-      <LoginFix v-if="badLogin" :login="badLogin" class="epfl-btn epfl-btn-secondary epfl-btn-sm" @done="loadSync">Log in again</LoginFix>
+      <LoginFix v-if="badLogin" :login="badLogin" class="gb-btn gb-btn-sm" @done="loadSync">Log in again</LoginFix>
       <p v-if="waiting.length" class="gb-pop-note">Waiting changes go out at the next <router-link to="/settings/sync">Sync</router-link>.</p>
       <p v-else class="gb-pop-note">Nothing waits to go out. What changed on the forges comes in at the next <router-link to="/settings/sync">Sync</router-link>.</p>
     </GbPopover>
     <GbPopover v-if="!forges?.length && unplaced" label="Not on the forges yet" title="On the forges" button-class="gb-icon-btn gb-forge-btn" align="right">
       <template #button><GbIcon name="upload" /></template>
       <div class="gb-pop-run">
-        <button type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="!!busy" @click="go('push')">
+        <button type="button" class="gb-btn gb-btn-primary gb-btn-sm" :disabled="!!busy" @click="go('push')">
           <GbIcon name="upload" small /> {{ busy ? (looking ? lookingWords : 'Putting it there…') : 'Put it on the forges' }}
         </button>
-        <button v-if="looking && mine" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" @click="stop">Stop</button>
+        <button v-if="looking && mine" type="button" class="gb-btn gb-btn-sm" @click="stop">Stop</button>
       </div>
       <p v-if="result" class="gb-pop-result" :class="{ 'is-err': result.err }" role="status">{{ result.text }}</p>
-      <LoginFix v-if="badLogin" :login="badLogin" class="epfl-btn epfl-btn-secondary epfl-btn-sm" @done="loadSync">Log in again</LoginFix>
+      <LoginFix v-if="badLogin" :login="badLogin" class="gb-btn gb-btn-sm" @done="loadSync">Log in again</LoginFix>
       <p class="gb-pop-note">Not on the forges yet. The next <router-link to="/settings/sync">Sync</router-link> puts it there too.</p>
     </GbPopover>
     <SendDialog :asks="asks" />
@@ -170,5 +170,6 @@ watch(
 }
 .gb-pop-run { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem; }
 .gb-pop-result { margin: .5rem 0 0; font-size: .875rem; }
-.gb-pop-result.is-err { color: var(--danger-fg); }
+.gb-pop-result.is-err { color: var(--ink); }
+.gb-fcount:not(.is-in) { background: var(--warm); color: var(--on-warm); }
 </style>

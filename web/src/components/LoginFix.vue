@@ -10,7 +10,7 @@
         <button type="button" class="gb-icon-btn" aria-label="Close" @click="open = false"><GbIcon name="close" /></button>
       </header>
       <div class="gb-dialog-body">
-        <p v-if="error" class="epfl-alert epfl-alert-danger" role="alert">{{ error }}</p>
+        <p v-if="error" class="gb-alert gb-alert-danger" role="alert">{{ error }}</p>
         <DeviceCode :dev="dev" :copied="copied" @copy="copyCode" />
       </div>
     </section>

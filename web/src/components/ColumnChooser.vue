@@ -3,7 +3,7 @@
      a new field getting its own. -->
 <template>
   <details ref="box" class="cols">
-    <summary class="epfl-btn epfl-btn-secondary epfl-btn-sm"><GbIcon name="title" small /> Columns</summary>
+    <summary class="gb-btn gb-btn-sm"><GbIcon name="title" small /> Columns</summary>
     <div class="cols-panel" role="group" aria-label="Table columns">
       <ol class="cols-list">
         <li v-for="(key, i) in list" :key="key" class="cols-row">
@@ -50,16 +50,16 @@ onBeforeUnmount(() => document.removeEventListener('click', fold));
 .cols { position: relative; }
 .cols summary { display: inline-flex; align-items: center; gap: .375rem; list-style: none; cursor: pointer; }
 .cols summary::-webkit-details-marker { display: none; }
-.cols-panel { position: absolute; right: 0; z-index: 15; /* above the sticky column titles */ width: 16rem; margin-top: .375rem; padding: .5rem; background: var(--bg); border: var(--border-w) solid var(--border-strong); box-shadow: var(--shadow); }
+.cols-panel { position: absolute; right: 0; z-index: 15; /* above the sticky column titles */ width: 16rem; margin-top: .375rem; padding: .5rem; background: var(--bg); border: var(--border-w) solid var(--edge); box-shadow: var(--shadow-float); border-radius: 12px; }
 .cols-list { margin: 0; padding: 0; list-style: none; max-height: calc(100vh - 16rem); overflow: auto;
   background: linear-gradient(var(--bg), var(--bg)) bottom / 100% 1.5rem no-repeat local, linear-gradient(to top, rgb(0 0 0 / .14), transparent) bottom / 100% .75rem no-repeat scroll; }
 .cols-row { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .25rem .25rem; }
-.cols-row + .cols-row { border-top: 1px solid var(--border-subtle); }
+.cols-row + .cols-row { border-top: 1px solid var(--line); }
 .cols-check { display: inline-flex; align-items: center; gap: .5rem; font-size: var(--fs-sm); cursor: pointer; }
-.cols-check input { accent-color: var(--primary-hover); }
+.cols-check input { accent-color: var(--cool); }
 .cols-move { display: inline-flex; gap: .125rem; }
-.cols-btn { width: 1.5rem; height: 1.5rem; padding: 0; border: 1px solid var(--border); background: none; color: var(--fg); cursor: pointer; }
+.cols-btn { width: 1.5rem; height: 1.5rem; padding: 0; border: 1px solid var(--line); background: none; color: var(--ink); cursor: pointer; }
 .cols-btn:disabled { opacity: .35; cursor: default; }
-.cols-reset { margin-top: .5rem; padding: 0; border: 0; background: none; color: var(--fg); font: inherit; font-size: var(--fs-sm); text-decoration: underline; cursor: pointer; }
-.cols-reset:disabled { color: var(--fg-disabled); text-decoration: none; cursor: default; }
+.cols-reset { margin-top: .5rem; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: var(--fs-sm); text-decoration: underline; cursor: pointer; }
+.cols-reset:disabled { color: var(--edge); text-decoration: none; cursor: default; }
 </style>

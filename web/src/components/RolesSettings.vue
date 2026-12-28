@@ -8,7 +8,7 @@
 
     <div class="set-cols">
       <div class="set-forms">
-        <p v-if="modelError" class="epfl-alert epfl-alert-danger" role="alert">{{ modelError }}</p>
+        <p v-if="modelError" class="gb-alert gb-alert-danger" role="alert">{{ modelError }}</p>
         <p v-else-if="!draft.value.value" class="rs-muted">Loading…</p>
 
         <template v-else>
@@ -145,11 +145,13 @@ onMounted(() => void draft.open());
 .set-forms { display: grid; gap: .75rem; min-width: 0; }
 @container (max-width: 52rem) { .set-cols { grid-template-columns: minmax(0, 1fr); } }
 h2, p { margin: 0; }
-.rs-lead { max-width: 42rem; color: var(--fg-muted); }
-.rs-muted { color: var(--fg-muted); }
+.rs-lead { max-width: 42rem; color: var(--dim); }
+.rs-muted { color: var(--dim); }
 .rs-row { display: flex; align-items: center; gap: .5rem; }
-.rs-input { flex: 1; min-width: 0; max-width: 14rem; padding: .375rem .625rem; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font: inherit; }
+.rs-input { flex: 1; min-width: 0; max-width: 14rem; padding: .375rem .625rem; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; }
 .rs-wide { flex: 2; max-width: 28rem; }
-.rs-input:focus { outline: 2px solid var(--fg); outline-offset: 2px; border-color: var(--fg); }
-.rs-arrow { color: var(--fg-muted); }
+.rs-input:focus { outline: 2px solid var(--ink); outline-offset: 2px; border-color: var(--ink); }
+.rs-arrow { color: var(--dim); }
+@container (max-width: 66rem) {
+ .set-cols { grid-template-columns: minmax(0, 1fr); } }
 </style>

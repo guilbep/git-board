@@ -14,7 +14,7 @@ test('D-44: a focused field is outlined in the text color, not the error red', a
   await page.goto('/#/');
   const [outline, text] = await page.evaluate(() => {
     const e = document.createElement('input');
-    e.className = 'epfl-input';
+    e.className = 'gb-input';
     document.body.append(e);
     e.focus();
     return [getComputedStyle(e).outlineColor, getComputedStyle(document.body).color];

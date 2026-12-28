@@ -1,4 +1,4 @@
-/* The tokens of the new design. A theme sets every colour (themes.css). */
+/* The tokens. A theme sets every colour (themes.css). */
 @import './themes.css';
 :root {
   --space-1: 4px;

@@ -6,9 +6,9 @@
      diff only on its click. -->
 <template>
   <div class="gb-ch" role="group" :aria-label="commit ? `The changes of ${short(commit)}` : 'The changes'">
-    <p v-if="!asked" class="gb-hint">The files the branch changed, and their diffs. <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" @click="asked = true">Show the changes</button></p>
+    <p v-if="!asked" class="gb-hint">The files the branch changed, and their diffs. <button type="button" class="gb-btn gb-btn-sm" @click="asked = true">Show the changes</button></p>
     <label v-if="asked && picks" class="gb-ch-pick">Show
-      <select v-model="range" class="epfl-input" aria-label="Which changes">
+      <select v-model="range" class="gb-input" aria-label="Which changes">
         <option value="">All the changes</option>
         <optgroup v-if="picks.since.length" label="Since a review">
           <option v-for="r in picks.since" :key="r.key" :value="r.key" :disabled="r.none">{{ r.label }}</option>
@@ -124,10 +124,10 @@ const shown = computed(() => changes.value?.files.find((f) => f.path === open.va
 .gb-ch-bar { margin: 0; overflow-wrap: anywhere; }
 .gb-ch-grid { display: grid; grid-template-columns: minmax(10rem, 16rem) minmax(0, 1fr); gap: var(--space-2); align-items: start; }
 .gb-ch-files { display: grid; gap: 1px; min-width: 0; }
-.gb-ch-group { margin: var(--space-1) 0 0; color: var(--fg-muted); font-size: .75rem; font-weight: var(--w-bold); text-transform: uppercase; }
-.gb-ch-file { display: flex; justify-content: space-between; gap: var(--space-1); padding: 2px var(--space-1); border: 0; border-radius: var(--radius); background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
-.gb-ch-file:hover { background: var(--bg-subtle); }
-.gb-ch-file[aria-current='true'] { background: var(--bg-subtle); box-shadow: inset 2px 0 0 var(--fg); }
+.gb-ch-group { margin: var(--space-1) 0 0; color: var(--dim); font-size: .75rem; font-weight: var(--w-bold); text-transform: uppercase; }
+.gb-ch-file { display: flex; justify-content: space-between; gap: var(--space-1); padding: 2px var(--space-1); border: 0; border-radius: var(--radius); background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.gb-ch-file:hover { background: var(--panel); }
+.gb-ch-file[aria-current='true'] { background: var(--panel); box-shadow: inset 2px 0 0 var(--ink); }
 .gb-ch-path { min-width: 0; overflow-wrap: anywhere; }
 .gb-ch-stat { white-space: nowrap; font-size: .75rem; }
 .gb-ch-pick { margin: 0; }

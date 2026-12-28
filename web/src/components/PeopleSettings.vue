@@ -11,8 +11,8 @@
     <p class="pp-lead">
       Everyone who wrote on this board, with their accounts on forges. A sync makes a person for each account it meets. When someone has two, on GitHub and on GitLab say, tell it here: every list then shows them as one, with one name and one picture.
     </p>
-    <p v-if="error" class="epfl-alert epfl-alert-danger" role="alert">{{ error }}</p>
-    <p v-if="!me?.me" class="epfl-alert epfl-alert-info" role="note">Choose who you write as first: a change here is written in your name. <router-link to="/settings/you">You</router-link></p>
+    <p v-if="error" class="gb-alert gb-alert-danger" role="alert">{{ error }}</p>
+    <p v-if="!me?.me" class="gb-alert" role="note">Choose who you write as first: a change here is written in your name. <router-link to="/settings/you">You</router-link></p>
 
     <div v-if="groups.length" class="gb-table-wrap">
       <table class="gb-table pp-table">
@@ -40,8 +40,8 @@
                 <span v-else class="pp-note">none</span>
               </td>
               <td class="pp-acts">
-                <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy || !me?.me" @click="open('account', p)">Add an account</button>
-                <button v-if="items.length > 1" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy || !me?.me" @click="open('same', p)">Same person as…</button>
+                <button type="button" class="gb-btn gb-btn-sm" :disabled="busy || !me?.me" @click="open('account', p)">Add an account</button>
+                <button v-if="items.length > 1" type="button" class="gb-btn gb-btn-sm" :disabled="busy || !me?.me" @click="open('same', p)">Same person as…</button>
               </td>
             </tr>
           </template>
@@ -60,36 +60,36 @@
           <div v-if="form.mode === 'account'" class="pp-fields">
             <div>
               <label class="pp-label" for="pp-server">The forge</label>
-              <select id="pp-server" v-model="draft.server" class="epfl-input">
+              <select id="pp-server" v-model="draft.server" class="gb-input">
                 <option v-for="s in servers" :key="s" :value="s">{{ s }}</option>
               </select>
             </div>
             <div>
               <label class="pp-label" for="pp-login">Their login there</label>
-              <input id="pp-login" v-model.trim="draft.login" class="epfl-input" type="text" autocomplete="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-form-type="other" placeholder="like ada" required />
+              <input id="pp-login" v-model.trim="draft.login" class="gb-input" type="text" autocomplete="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-form-type="other" placeholder="like ada" required />
               <p class="pp-note">git-board asks {{ draft.server }} once who this login is, and keeps the account's id: a renamed login is then followed. If another person has this account already, the two then show as one.</p>
             </div>
           </div>
           <div v-else class="pp-fields">
             <div>
               <label class="pp-label" for="pp-other">The other person</label>
-              <select id="pp-other" v-model="draft.other" class="epfl-input" required>
+              <select id="pp-other" v-model="draft.other" class="gb-input" required>
                 <option v-for="o in others" :key="o.id" :value="o.id">{{ o.name }}{{ o.login && o.login !== o.name ? ` (${o.login})` : '' }}{{ accountsOf(o) }}</option>
               </select>
             </div>
             <div v-if="names.length > 1">
               <label class="pp-label" for="pp-name">The name they show under</label>
-              <select id="pp-name" v-model="draft.name" class="epfl-input">
+              <select id="pp-name" v-model="draft.name" class="gb-input">
                 <option v-for="n in names" :key="n" :value="n">{{ n }}</option>
               </select>
             </div>
             <p class="pp-note">Each takes the accounts of the other. Every list then shows the two as one, and what each wrote stays theirs. To part them again, remove the shared accounts from one.</p>
           </div>
-          <p v-if="formError" class="epfl-alert epfl-alert-danger" role="alert">{{ formError }}</p>
+          <p v-if="formError" class="gb-alert gb-alert-danger" role="alert">{{ formError }}</p>
           <footer class="pp-foot">
             <span class="gb-grow" />
-            <button type="button" class="epfl-btn epfl-btn-secondary" :disabled="busy" @click="form = null">Cancel</button>
-            <button type="submit" class="epfl-btn epfl-btn-primary" :disabled="busy || (form.mode === 'account' ? !draft.login : !draft.other)">
+            <button type="button" class="gb-btn" :disabled="busy" @click="form = null">Cancel</button>
+            <button type="submit" class="gb-btn gb-btn-primary" :disabled="busy || (form.mode === 'account' ? !draft.login : !draft.other)">
               {{ busy ? 'Writing…' : form.mode === 'account' ? 'Add the account' : 'They are the same person' }}
             </button>
           </footer>
@@ -188,14 +188,14 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.pp-lead { max-width: 46rem; color: var(--fg-muted); }
+.pp-lead { max-width: 46rem; color: var(--dim); }
 .pp-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.pp-note { color: var(--fg-muted); font-size: 0.875rem; }
+.pp-note { color: var(--dim); font-size: 0.875rem; }
 .pp-who { display: flex; align-items: center; gap: 0.5rem; }
 .pp-other { padding-left: 2rem; }
 .pp-accounts { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; }
 .pp-acts { white-space: nowrap; text-align: right; }
-.pp-acts .epfl-btn + .epfl-btn { margin-left: 0.5rem; }
+.pp-acts .gb-btn + .gb-btn { margin-left: 0.5rem; }
 .pp-dialog { width: min(34rem, calc(100vw - 2rem)); background: var(--bg); padding: 1.5rem 2rem; }
 .pp-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
 .pp-head h2 { margin: 0; }

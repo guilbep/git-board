@@ -74,7 +74,7 @@ test('a release cut from the page, its page, its notes, a comment and a yank', a
     await page.getByRole('button', { name: 'Yank…' }).click();
     await page.getByLabel('Why, for the record (required)').fill('breaks the e2e');
     await page.getByRole('button', { name: `Yank ${tag}` }).click();
-    await expect(page.locator('.epfl-badge', { hasText: 'Yanked' })).toBeVisible();
+    await expect(page.locator('.gb-badge', { hasText: 'Yanked' })).toBeVisible();
 
     const list = (await (await request.get('/api/releases?local=1')).json()) as { releases: { tag: { name: string }; record: { yanked: string; notes: string } | null }[] };
     expect(list.releases[0]).toMatchObject({ tag: { name: tag }, record: { yanked: 'breaks the e2e', notes: 'The e2e release, **notes** edited.' } });
@@ -138,7 +138,7 @@ test('a -sync.8 tag made by hand is listed as a pre-release', async ({ page, req
     await page.goto('/#/releases');
     await page.locator('a.gb-rel-name', { hasText: tag }).click();
     await expect(page.locator('h1')).toHaveText(tag);
-    await expect(page.locator('.epfl-badge', { hasText: 'Pre-release' })).toBeVisible();
+    await expect(page.locator('.gb-badge', { hasText: 'Pre-release' })).toBeVisible();
   } finally {
     try { git('tag', '-d', tag); } catch { /* the tag was not made */ }
     const now = await config(request);

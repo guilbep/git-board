@@ -15,7 +15,7 @@
 
     <div class="set-cols">
       <div class="set-forms">
-        <p v-if="modelError" class="epfl-alert epfl-alert-danger" role="alert">{{ modelError }}</p>
+        <p v-if="modelError" class="gb-alert gb-alert-danger" role="alert">{{ modelError }}</p>
 
         <!-- no file yet: the default is written from here -->
         <div v-else-if="configModel && !configModel.exists" class="fs-start">
@@ -24,7 +24,7 @@
             <button type="button" class="gb-linkbtn" :disabled="starting" @click="start">{{ starting ? 'Writing…' : 'Write the default file' }}</button>
             — the statuses, priorities, kinds and estimates, the branch names and four views, each explained in a comment.
           </p>
-          <p v-if="startError" class="epfl-alert epfl-alert-danger" role="alert"><b>Not written.</b> {{ startError }}</p>
+          <p v-if="startError" class="gb-alert gb-alert-danger" role="alert"><b>Not written.</b> {{ startError }}</p>
         </div>
 
         <p v-else-if="!draft.value.value" class="fs-muted">Loading…</p>
@@ -32,9 +32,9 @@
         <template v-else>
           <!-- the file changed under the page (a pull, another tab): the
                draft's edits are against the old text -->
-          <div v-if="fileChanged" class="epfl-alert epfl-alert-warning fl-changed" role="alert">
+          <div v-if="fileChanged" class="gb-alert gb-alert-warning fl-changed" role="alert">
             <span>The file changed since the page read it. Reloading takes the draft's edits away.</span>
-            <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" @click="takeFile">Reload the file</button>
+            <button type="button" class="gb-btn gb-btn-sm" @click="takeFile">Reload the file</button>
             <button type="button" class="gb-linkbtn" @click="fileChanged = false">Keep editing</button>
           </div>
 
@@ -90,7 +90,7 @@
               </ol>
               <p class="fl-addrow">
                 <ConfigPreset label="+ Add a field" :presets="presetsShown" @pick="addPreset" />
-                <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" @click="addBlank">Blank field</button>
+                <button type="button" class="gb-btn gb-btn-sm" @click="addBlank">Blank field</button>
                 <span class="gb-grow" />
                 <router-link class="gb-linkbtn" to="/settings/advanced">Edit the file instead</router-link>
               </p>
@@ -303,7 +303,7 @@
                 <ul>
                   <li v-for="m in migrating" :key="m.field">
                     <code>{{ m.field }}</code>: <template v-if="m.plans">{{ m.plans.map((p) => `${p.forge}, ${p.issues} issue${p.issues === 1 ? '' : 's'}${p.labels ? ` (${p.labels} labels come off)` : ''}`).join(' · ') || 'nothing to move' }}</template><template v-else>counting…</template>
-                    <button type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="!!migrateBusy" @click="runMigration(m.field)">{{ migrateBusy === m.field ? 'Migrating…' : 'Run the migration' }}</button>
+                    <button type="button" class="gb-btn gb-btn-primary gb-btn-sm" :disabled="!!migrateBusy" @click="runMigration(m.field)">{{ migrateBusy === m.field ? 'Migrating…' : 'Run the migration' }}</button>
                   </li>
                 </ul>
                 <p class="fs-muted">Nothing on the forges changes until you run it. <button type="button" class="gb-linkbtn" @click="migrating = []">Not now</button></p>
@@ -1055,9 +1055,9 @@ onMounted(() => {
 .set-forms { display: grid; gap: .75rem; min-width: 0; }
 @container (max-width: 52rem) { .set-cols { grid-template-columns: minmax(0, 1fr); } }
 h2, p { margin: 0; }
-.fs-lead { max-width: 42rem; color: var(--fg-muted); }
-.fs-muted { color: var(--fg-muted); }
-.fs-start { display: grid; gap: .75rem; padding: 1.25rem; border: 1px solid var(--border); border-left: 3px solid var(--primary); background: var(--bg); }
+.fs-lead { max-width: 42rem; color: var(--dim); }
+.fs-muted { color: var(--dim); }
+.fs-start { display: grid; gap: .75rem; padding: 1.25rem; border: 1px solid var(--line); border-left: 3px solid var(--cool); background: var(--bg); border-radius: 12px; }
 /* the work area: the list a fixed column, the editor the rest */
 .fl-work { display: grid; grid-template-columns: 17rem minmax(0, 1fr); gap: .75rem; align-items: start; }
 /* a phone (under ~640px): the list and the editor are separate screens —
@@ -1071,90 +1071,95 @@ h2, p { margin: 0; }
 }
 /* the list: one row a field, in the file's order */
 .fl-list { display: grid; gap: .5rem; min-width: 0; }
-.fl-listhead { font-size: .8125rem; color: var(--fg-muted); }
+.fl-listhead { font-size: .8125rem; color: var(--dim); }
 .fl-listhead em { font-style: normal; }
 .fl-rows { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
-.fl-row { display: grid; gap: .125rem; min-height: 2.75rem; padding: .375rem .5rem; border: 1px solid var(--border); background: var(--bg); color: var(--fg); text-decoration: none; cursor: grab; }
+.fl-row { display: grid; gap: .125rem; min-height: 2.75rem; padding: .375rem .5rem; border: 1px solid var(--line); background: var(--bg); color: var(--ink); text-decoration: none; cursor: grab; border-radius: 12px; border-color: var(--line); border-left-width: 1px; }
 .fl-row:active { cursor: grabbing; }
-.fl-row:hover { border-color: var(--border-strong); }
-.fl-row-sel { border-color: var(--fg); border-left: 3px solid var(--primary); padding-left: calc(.5rem - 2px); }
+.fl-row:hover { border-color: var(--edge); }
+.fl-row-sel { border-color: var(--ink); border-left: 3px solid var(--cool); padding-left: calc(.5rem - 2px); }
 .fl-row-hold { opacity: .4; }
 .fl-line1 { display: flex; align-items: center; gap: .375rem; min-width: 0; }
-.fl-grip { color: var(--fg-muted); font-size: .75rem; }
+.fl-grip { color: var(--dim); font-size: .75rem; }
 .fl-nm { flex: none; max-width: 100%; overflow: hidden; font-family: var(--font-mono); font-weight: 700; font-size: .875rem; text-overflow: ellipsis; white-space: nowrap; }
-.fl-dot { width: .5rem; height: .5rem; flex: none; background: var(--danger); }
-.fl-sum { flex: 1 1 0; min-width: 0; overflow: hidden; font-size: .75rem; color: var(--fg-muted); text-overflow: ellipsis; white-space: nowrap; }
-.fl-values { overflow: hidden; font-family: var(--font-mono); font-size: .75rem; color: var(--fg-muted); text-overflow: ellipsis; white-space: nowrap; }
+.fl-dot { width: .5rem; height: .5rem; flex: none; background: var(--warm); }
+.fl-sum { flex: 1 1 0; min-width: 0; overflow: hidden; font-size: .75rem; color: var(--dim); text-overflow: ellipsis; white-space: nowrap; }
+.fl-values { overflow: hidden; font-family: var(--font-mono); font-size: .75rem; color: var(--dim); text-overflow: ellipsis; white-space: nowrap; }
 .fl-addrow { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
 .fl-filter { max-width: 15rem; }
-.fl-warn { flex: none; box-sizing: border-box; width: 1rem; height: 1rem; padding: 0; border-radius: 50%; background: var(--warning); color: var(--bg); font: 700 .6875rem/1rem var(--font-mono); text-align: center; cursor: help; }
+.fl-warn { flex: none; box-sizing: border-box; width: 1rem; height: 1rem; padding: 0; border-radius: 50%; background: var(--warm); color: var(--bg); font: 700 .6875rem/1rem var(--font-mono); text-align: center; cursor: help; }
 .fl-changed { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
 /* the editor: the selected field's card */
 .fl-ed { display: grid; gap: .75rem; min-width: 0; }
-.fs-card { border-left-color: var(--primary); }
+.fs-card { border-left-color: var(--cool); }
 /* the card's head: fields.<name>, what the field is, the unsaved mark */
-.fs-ns { font-size: .8125rem; color: var(--fg-muted); }
-.fs-name { width: 9rem; min-height: 2rem; padding: 0 .5rem; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font-family: var(--font-mono); font-size: 1rem; font-weight: 700; }
+.fs-ns { font-size: .8125rem; color: var(--dim); }
+.fs-name { width: 9rem; min-height: 2rem; padding: 0 .5rem; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font-family: var(--font-mono); font-size: 1rem; font-weight: 700; border-radius: 12px; }
 .fs-name:disabled { border-color: transparent; background: none; padding-left: 0; }
-.fs-name:focus { outline: 2px solid var(--fg); outline-offset: 2px; }
-.fs-sum { color: var(--fg-muted); font-size: .8125rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fs-dirty { font-size: .75rem; font-weight: 700; color: var(--danger); }
+.fs-name:focus { outline: 2px solid var(--ink); outline-offset: 2px; }
+.fs-sum { color: var(--dim); font-size: .8125rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fs-dirty { font-size: .75rem; font-weight: 700; color: var(--warm); }
 /* the editor's two renderings: the form and this field's TOML */
-.fs-mode { display: inline-flex; border: 1px solid var(--border); }
-.fs-modebtn { min-height: 1.625rem; padding: 0 .5rem; border: 0; background: none; color: var(--fg-muted); font: inherit; font-size: .75rem; cursor: pointer; }
-.fs-modebtn + .fs-modebtn { border-left: 1px solid var(--border); }
-.fs-modebtn:hover { color: var(--fg); }
-.fs-mode-on { background: var(--fg); color: var(--bg); font-weight: 700; }
+.fs-mode { display: inline-flex; border: 1px solid var(--line); border-radius: 12px; border-color: var(--line); overflow: hidden; }
+.fs-modebtn { min-height: 1.625rem; padding: 0 .5rem; border: 0; background: none; color: var(--dim); font: inherit; font-size: .75rem; cursor: pointer; }
+.fs-modebtn + .fs-modebtn { border-left: 1px solid var(--line); }
+.fs-modebtn:hover { color: var(--ink); }
+.fs-mode-on { background: var(--ink); color: var(--bg); font-weight: 700; }
 .fs-toml { display: grid; gap: .375rem; }
-.fs-tomledit { padding: .5rem .625rem; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font-family: var(--font-mono); font-size: .8125rem; line-height: 1.5; resize: vertical; white-space: pre; }
-.fs-tomledit:focus { outline: 2px solid var(--fg); outline-offset: 2px; }
-.fs-tomlerr { color: var(--danger); font-size: .8125rem; }
+.fs-tomledit { padding: .5rem .625rem; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font-family: var(--font-mono); font-size: .8125rem; line-height: 1.5; resize: vertical; white-space: pre; border-radius: 12px; }
+.fs-tomledit:focus { outline: 2px solid var(--ink); outline-offset: 2px; }
+.fs-tomlerr { color: var(--warm); font-size: .8125rem; }
 /* the body: values as chips, the cardinality, the details' table */
 .fs-body { display: grid; gap: .75rem; }
 .fs-block { display: grid; gap: .375rem; }
 .fs-label { font-weight: 700; font-size: .875rem; }
-.fs-label em { font-style: normal; font-weight: 400; color: var(--fg-muted); }
-.fs-chips { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; min-height: 2.25rem; padding: .375rem .5rem; border: 1px solid var(--border); background: var(--bg); }
-.fs-chips:focus-within { border-color: var(--fg); }
-.fs-chip { display: inline-flex; align-items: center; gap: .375rem; padding: 0 .125rem 0 .5rem; min-height: 1.625rem; border: 1px solid var(--border); background: var(--bg-subtle); font-family: var(--font-mono); font-size: .8125rem; cursor: grab; }
+.fs-label em { font-style: normal; font-weight: 400; color: var(--dim); }
+.fs-chips { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; min-height: 2.25rem; padding: .375rem .5rem; border: 1px solid var(--line); background: var(--bg); border-radius: 12px; border-color: var(--line); }
+.fs-chips:focus-within { border-color: var(--ink); }
+.fs-chip { display: inline-flex; align-items: center; gap: .375rem; padding: 0 .125rem 0 .5rem; min-height: 1.625rem; border: 1px solid var(--line); background: var(--panel); font-family: var(--font-mono); font-size: .8125rem; cursor: grab; border-radius: 6px; }
 .fs-chip:active { cursor: grabbing; }
 .fs-chip-fixed { cursor: default; }
 .fs-chip-hold { opacity: .4; }
-.fs-dot { width: .625rem; height: .625rem; background: var(--c-dot, var(--border-strong)); }
-.fs-chip-x { width: 1.25rem; border: 0; background: none; color: var(--fg-muted); font: inherit; cursor: pointer; }
-.fs-chip-x:hover { color: var(--danger); }
-.fs-add { flex: 1 1 9rem; min-height: 1.625rem; border: 0; background: none; color: var(--fg); font: inherit; font-size: .8125rem; }
+.fs-dot { width: .625rem; height: .625rem; background: var(--c-dot, var(--edge)); }
+.fs-chip-x { width: 1.25rem; border: 0; background: none; color: var(--dim); font: inherit; cursor: pointer; }
+.fs-chip-x:hover { color: var(--warm); }
+.fs-add { flex: 1 1 9rem; min-height: 1.625rem; border: 0; background: none; color: var(--ink); font: inherit; font-size: .8125rem; }
 .fs-form { display: flex; gap: .75rem; flex-wrap: wrap; align-items: end; }
 .fs-field { display: grid; gap: .25rem; font-size: .8125rem; }
-.fs-field > span { color: var(--fg-muted); }
-.fs-input { padding: .375rem .625rem; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font: inherit; }
-.fs-input:focus { outline: 2px solid var(--fg); outline-offset: 2px; border-color: var(--fg); }
+.fs-field > span { color: var(--dim); }
+.fs-input { padding: .375rem .625rem; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; }
+.fs-input:focus { outline: 2px solid var(--ink); outline-offset: 2px; border-color: var(--ink); }
 .fs-small { max-width: 14rem; }
 .fs-tiny { max-width: 4.5rem; }
 .fs-type { justify-self: start; }
-.fs-drop { color: var(--fg); }
+.fs-drop { color: var(--ink); }
 .fs-cardinality { display: flex; gap: .375rem; align-items: center; margin: 0; padding: 0; border: 0; }
-.fs-cardinality legend { padding: 0; margin-bottom: .25rem; font-size: .8125rem; font-weight: 700; color: var(--fg-muted); }
-.fs-radio { display: inline-flex; align-items: center; gap: .375rem; min-height: 2rem; padding: 0 .625rem; border: 1px solid var(--border); cursor: pointer; font-size: .8125rem; }
-.fs-radio:has(input:checked) { border-color: var(--fg); background: var(--fg); color: var(--bg); font-weight: 700; }
+.fs-cardinality legend { padding: 0; margin-bottom: .25rem; font-size: .8125rem; font-weight: 700; color: var(--dim); }
+.fs-radio { display: inline-flex; align-items: center; gap: .375rem; min-height: 2rem; padding: 0 .625rem; border: 1px solid var(--line); cursor: pointer; font-size: .8125rem; }
+.fs-radio:has(input:checked) { border-color: var(--ink); background: var(--ink); color: var(--bg); font-weight: 700; }
 .fs-more { display: grid; gap: .5rem; }
-.fs-more summary { cursor: pointer; font-size: .875rem; font-weight: 700; color: var(--fg-muted); }
-.fs-more summary:hover { color: var(--fg); }
+.fs-more summary { cursor: pointer; font-size: .875rem; font-weight: 700; color: var(--dim); }
+.fs-more summary:hover { color: var(--ink); }
 .fs-more[open] summary { margin-bottom: .25rem; }
-.fs-morehint { font-weight: 400; color: var(--fg-muted); }
-.fs-tablewrap { overflow-x: auto; border: 1px solid var(--border); }
+.fs-morehint { font-weight: 400; color: var(--dim); }
+.fs-tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
 .fs-table { width: 100%; min-width: 30rem; border-collapse: collapse; font-size: .8125rem; }
-.fs-table th { padding: .375rem .5rem; border-bottom: 1px solid var(--border); background: var(--bg-subtle); text-align: left; font-size: .75rem; color: var(--fg-muted); }
-.fs-table td { padding: .25rem .5rem; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.fs-table th { padding: .375rem .5rem; border-bottom: 1px solid var(--line); background: var(--panel); text-align: left; font-size: .75rem; color: var(--dim); }
+.fs-table td { padding: .25rem .5rem; border-bottom: 1px solid var(--line); vertical-align: middle; }
 .fs-tvalue { font-family: var(--font-mono); font-weight: 700; }
-.fs-cell { width: 100%; box-sizing: border-box; min-height: 1.75rem; padding: .25rem .5rem; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font: inherit; font-size: .8125rem; }
-.fs-cell:focus { outline: 2px solid var(--fg); outline-offset: 2px; }
-.fl-place-missing { border-color: var(--warning); color: var(--warning-fg, var(--fg)); }
+.fs-cell { width: 100%; box-sizing: border-box; min-height: 1.75rem; padding: .25rem .5rem; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: .8125rem; border-radius: 6px; }
+.fs-cell:focus { outline: 2px solid var(--ink); outline-offset: 2px; }
+.fl-place-missing { border-color: var(--warm); color: var(--ink); }
 .fl-places { display: flex; flex-wrap: wrap; gap: .25rem; margin-top: .25rem; }
-.fl-place { display: inline-flex; align-items: center; gap: .25rem; padding: 0 .375rem; border: var(--border-w) solid var(--border-subtle); color: var(--fg-muted); font-size: .75rem; }
-.fl-place-own { border-color: var(--fg); color: var(--fg); }
-.fs-migrate { display: grid; gap: .5rem; padding: .75rem 1rem; border: var(--border-w) solid var(--border); border-left: .1875rem solid var(--warning); background: var(--warning-bg); }
+.fl-place { display: inline-flex; align-items: center; gap: .25rem; padding: 0 .375rem; border: var(--border-w) solid var(--line); color: var(--dim); font-size: .75rem; border-radius: 6px; }
+.fl-place-own { border-color: var(--ink); color: var(--ink); }
+.fs-migrate { display: grid; gap: .5rem; padding: .75rem 1rem; border: var(--border-w) solid var(--line); border-left: .1875rem solid var(--warm); background: var(--warm-bg); border-radius: 12px; }
 .fs-migrate ul { display: grid; gap: .5rem; margin: 0; padding-left: 1.125rem; }
 .fs-migrate li { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
-.fs-places-toml { margin: 0; padding: .5rem .75rem; background: var(--bg-subtle); font-size: .75rem; white-space: pre-wrap; }
+.fs-places-toml { margin: 0; padding: .5rem .75rem; background: var(--panel); font-size: .75rem; white-space: pre-wrap; }
+.fl-row[aria-current="true"] { border-color: var(--cool); box-shadow: inset 0 0 0 1px var(--cool); }
+.fl-row.on { border-color: var(--cool); box-shadow: inset 0 0 0 1px var(--cool); }
+@container (max-width: 66rem) {
+ .set-cols { grid-template-columns: minmax(0, 1fr); } }
+.fs-radio:has(:checked) { background: var(--cool-bg); border-color: var(--cool); color: var(--ink); }
 </style>

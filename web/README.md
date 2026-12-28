@@ -11,39 +11,14 @@ Settings. What changed from v1's web app, and why:
 write from the version read (`If-Match`), one error shape. No component
 calls `fetch()`.
 
-## EPFL design system
+## The look
 
-The look is the ENAC IT4R EPFL design system
-([EPFL-ENAC/epfl-design-skill](https://github.com/EPFL-ENAC/epfl-design-skill)),
-vendored by copy in `epfl-design/` from commit
-`55fc0a8b7fcff0bf5533923a88ed66ab41023c8d` (2026-10-09, merge of PR #5):
-its `tokens/`, `css/` and `kits/quasar/epfl-quasar-brand.css` (no longer
-loaded: the app has no Quasar since ADR 0023), unmodified,
-in the same layout. `public/epfl-logo.svg` is its `assets/svg/epfl-logo.svg`.
-`src/css/app.css` loads `css/epfl.css`;
-
-A copy, not the submodule its INSTALL.md suggests: `go install` and module
-downloads never see submodule content. To update, copy those paths again from a newer commit and change the
-commit above.
-
-Rules worth knowing before touching a style: tokens only (`var(--…)`, no
-raw hex, no `px`, use `rem`), the font through `--font-sans` only (the
-system's by default; Suisse Int'l when a person chooses EPFL in Settings ›
-You › Appearance, kept in their browser: it loads from
-`enac-it-fonts.epfl.ch`, for `*.epfl.ch` and, on the EPFL network or VPN,
-`localhost`, and elsewhere text falls back to Arial; `css/app.css` sets
-both, `web/epfl-design` stays as vendored; never add font files and never
-preconnect to that host: by default the page asks nothing of it,
-`e2e/fonts.spec.ts`), sentence case, no emoji, no gradients or card shadows,
-2px radii, hover changes color or border only, 2px focus outline with an
-offset. The skill's adherence linter checks the CSS:
-
-```bash
-# from the repo root, with the skill cloned next to this repo
-npx --package=stylelint@16 --package=postcss-html -- \
-  stylelint "web/src/**/*.{css,vue}" \
-  --config ../epfl-design-skill/adherence/.stylelintrc.json
-```
+`src/css/app.css` is all of it: the themes' colours (`src/design/themes.css`),
+the fonts, which git-board has with it (`src/design/fonts.css`), what an element
+looks like by itself and the shared parts (`base.css`), then the board's own
+(`gitboard.css`, `head.css`). A style that one component has is in that component.
+The rules, the words and how to check a page are in the
+[git-board-design skill](../.claude/skills/git-board-design/SKILL.md).
 
 ## Development
 

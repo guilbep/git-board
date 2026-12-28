@@ -11,13 +11,13 @@
         <button type="button" class="gb-tab" role="tab" :aria-selected="tab === 'preview'" @click="tab = 'preview'">Preview</button>
         <button type="button" class="gb-tab" role="tab" :aria-selected="tab === 'markdown'" @click="tab = 'markdown'">Markdown</button>
       </div>
-      <p v-if="error" class="epfl-alert epfl-alert-danger" role="alert">{{ error }}</p>
+      <p v-if="error" class="gb-alert gb-alert-danger" role="alert">{{ error }}</p>
       <p v-else-if="!report" class="gb-hint" role="status">Writing the report…</p>
       <div v-else-if="tab === 'preview'" class="srep-body gb-md" v-html="html" />
       <textarea v-else ref="raw" class="srep-body srep-raw" readonly :value="report.markdown" aria-label="The report in Markdown" />
       <footer v-if="report" class="srep-actions">
-        <button type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" @click="copy">{{ copied ? 'Copied' : 'Copy Markdown' }}</button>
-        <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" @click="download">Download .md</button>
+        <button type="button" class="gb-btn gb-btn-primary gb-btn-sm" @click="copy">{{ copied ? 'Copied' : 'Copy Markdown' }}</button>
+        <button type="button" class="gb-btn gb-btn-sm" @click="download">Download .md</button>
         <span class="gb-hint">Paste it in Slack, an email or an issue.</span>
       </footer>
     </section>
@@ -78,7 +78,7 @@ function download() {
 .srep { display: grid; gap: .75rem; width: min(52rem, calc(100vw - 2rem)); max-height: calc(100vh - 4rem); padding: 1.25rem 1.5rem 1.5rem; background: var(--bg); overflow: hidden; grid-template-rows: auto auto minmax(0, 1fr) auto; }
 .srep-head { display: flex; align-items: center; justify-content: space-between; }
 .srep-head h2 { margin: 0; }
-.srep-body { min-height: 16rem; max-height: 60vh; overflow: auto; padding: .75rem 1rem; border: 1px solid var(--border); }
-.srep-raw { width: 100%; font-family: var(--font-mono); font-size: .8125rem; line-height: 1.55; resize: none; background: var(--bg-subtle); color: var(--fg); }
+.srep-body { min-height: 16rem; max-height: 60vh; overflow: auto; padding: .75rem 1rem; border: 1px solid var(--line); border-radius: 12px; }
+.srep-raw { width: 100%; font-family: var(--font-mono); font-size: .8125rem; line-height: 1.55; resize: none; background: var(--panel); color: var(--ink); }
 .srep-actions { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
 </style>

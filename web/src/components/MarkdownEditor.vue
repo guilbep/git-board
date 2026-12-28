@@ -152,6 +152,6 @@ defineExpose({ focus: () => area.value?.focus() });
 <style scoped>
 .gb-preview { min-height: 8rem; padding: .75rem 1rem; }
 .gb-attach { margin-left: .25rem; text-decoration: underline; text-underline-offset: 2px; }
-.gb-attach-state { margin: 0; padding: .375rem 1rem; font-size: .8125rem; color: var(--fg-muted); border-top: 1px solid var(--border-subtle); }
-.gb-attach-error { color: var(--danger-fg); background: var(--danger-bg); }
+.gb-attach-state { margin: 0; padding: .375rem 1rem; font-size: .8125rem; color: var(--dim); border-top: 1px solid var(--line); }
+.gb-attach-error { color: var(--ink); background: var(--warm-bg); }
 </style>

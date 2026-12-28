@@ -61,12 +61,12 @@ const labelled = (i: number) => {
 </script>
 
 <style scoped>
-.cc { display: block; width: 100%; height: auto; }
-.cc-grid line { stroke: var(--border-subtle); stroke-width: 1; }
-.cc-grid text, .cc-x { fill: var(--fg-muted); font-size: 10.5px; font-variant-numeric: tabular-nums; }
-.cc-col path { fill: var(--gb-blue-dot, var(--fg-muted)); }
-.cc-col path.cc-now { fill: var(--primary); }
+.cc { display: block; width: 100%; height: auto; border-radius: 12px; border-color: var(--line); border-left-width: 1px; }
+.cc-grid line { stroke: var(--line); stroke-width: 1; }
+.cc-grid text, .cc-x { fill: var(--dim); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+.cc-col path { fill: var(--gb-blue-dot, var(--dim)); }
+.cc-col path.cc-now { fill: var(--cool); }
 .cc-hit { fill: transparent; }
 .cc-col:hover path { opacity: .8; }
-.cc-val { fill: var(--fg); font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.cc-val { fill: var(--ink); font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
 </style>

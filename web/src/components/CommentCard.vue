@@ -40,7 +40,7 @@
         </template>
       </template>
       <slot name="head" />
-      <button v-if="!editing && v && (mine || sets)" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :aria-label="`Edit ${mine ? 'your' : event.author.name + '’s'} description: publishes v${v + 1}`" @click="startEdit">Edit · publishes v{{ v + 1 }}</button>
+      <button v-if="!editing && v && (mine || sets)" type="button" class="gb-btn gb-btn-sm" :aria-label="`Edit ${mine ? 'your' : event.author.name + '’s'} description: publishes v${v + 1}`" @click="startEdit">Edit · publishes v{{ v + 1 }}</button>
       <button v-else-if="!editing && !v && editable(event) && (mine || sets)" type="button" class="gb-icon-btn" :aria-label="`Edit ${mine ? 'your' : event.author.name + '’s'} ${event.kind === 'created' ? 'description' : 'comment'}`" @click="startEdit">
         <GbIcon name="edit" />
       </button>
@@ -49,16 +49,16 @@
     <div v-if="editing">
       <MarkdownEditor v-model="draft" v-model:uploading="uploading" :forges="forges" label="Edit the text" :disabled="busy" @submit="saveEdit" />
       <p v-if="hint" class="gb-hint" data-testid="criteria-hint">{{ hint }}</p>
-      <div v-if="changed" class="epfl-alert epfl-alert-warning gb-alert-row" role="alert">
+      <div v-if="changed" class="gb-alert gb-alert-warning gb-alert-row" role="alert">
         <GbIcon name="warn" small />
         <span><b>Someone changed this text meanwhile.</b> Saving yours replaces it; theirs stays in the edit history.</span>
       </div>
       <p v-else-if="error" class="gb-save-error" role="alert"><GbIcon name="error" small /> <b>Not saved.</b> {{ error }}</p>
       <div class="gb-composer-foot">
         <span class="gb-hint">{{ busy ? 'Saving…' : 'Saved in git-board, on the forges at the next sync.' }}</span>
-        <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy" @click="editing = false">Cancel</button>
-        <button v-if="changed" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy || uploading" @click="saveEdit(true)">Save mine anyway</button>
-        <button v-else type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy || uploading || draft === event.body" @click="saveEdit()">Save</button>
+        <button type="button" class="gb-btn gb-btn-sm" :disabled="busy" @click="editing = false">Cancel</button>
+        <button v-if="changed" type="button" class="gb-btn gb-btn-sm" :disabled="busy || uploading" @click="saveEdit(true)">Save mine anyway</button>
+        <button v-else type="button" class="gb-btn gb-btn-primary gb-btn-sm" :disabled="busy || uploading || draft === event.body" @click="saveEdit()">Save</button>
       </div>
     </div>
     <template v-else>
@@ -162,10 +162,10 @@ async function saveEdit(anyway = false) {
 </script>
 
 <style scoped>
-.gb-save-error { display: flex; gap: .375rem; align-items: center; margin: 0; padding: .5rem 1rem; color: var(--danger-fg); background: var(--danger-bg); font-size: .875rem; }
-.gb-ver { color: var(--fg); }
+.gb-save-error { display: flex; gap: .375rem; align-items: center; margin: 0; padding: .5rem 1rem; background: var(--warm-bg); font-size: .875rem; color: var(--warm); font-weight: 600; }
+.gb-ver { color: var(--ink); }
 .gb-alert-row { margin: 0; border-radius: 0; }
 .gb-comment-anchor { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; padding: .5rem 1rem 0; }
-.gb-comment-line { padding: 0; border: 0; background: none; color: var(--primary); font-weight: 700; text-decoration: underline; cursor: pointer; }
-.gb-comment-quote { flex-basis: 100%; margin: 0; padding: .25rem .5rem; background: var(--bg-subtle); white-space: pre-wrap; overflow-wrap: anywhere; }
+.gb-comment-line { padding: 0; border: 0; background: none; color: var(--cool); font-weight: 700; text-decoration: underline; cursor: pointer; }
+.gb-comment-quote { flex-basis: 100%; margin: 0; padding: .25rem .5rem; background: var(--panel); white-space: pre-wrap; overflow-wrap: anywhere; }
 </style>

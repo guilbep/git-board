@@ -36,8 +36,8 @@ watch(lastLive, () => {
 </script>
 
 <style scoped>
-.gb-live { position: fixed; left: 1rem; bottom: 1rem; z-index: 3000; display: inline-flex; align-items: center; gap: .375rem; margin: 0; padding: .375rem .75rem; border: 1px solid var(--border-strong); background: var(--bg); color: var(--fg-muted); font-size: .8125rem; box-shadow: var(--shadow); }
-.gb-live-error { bottom: 3.5rem; max-width: min(40rem, calc(100vw - 2rem)); color: var(--danger-fg); background: var(--danger-bg); border-color: var(--danger-border); }
+.gb-live { position: fixed; left: 1rem; bottom: 1rem; z-index: 3000; display: inline-flex; align-items: center; gap: .375rem; margin: 0; padding: .375rem .75rem; border: 1px solid var(--edge); background: var(--bg); color: var(--dim); font-size: .8125rem; box-shadow: var(--shadow-float); border-radius: 12px; }
+.gb-live-error { bottom: 3.5rem; max-width: min(40rem, calc(100vw - 2rem)); color: var(--ink); background: var(--warm-bg); border-color: var(--warm); }
 .gb-live-enter-active, .gb-live-leave-active { transition: opacity .2s; }
 .gb-live-enter-from, .gb-live-leave-to { opacity: 0; }
 </style>

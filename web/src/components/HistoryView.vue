@@ -19,7 +19,7 @@
     <article class="hv-asof" :aria-label="`The issue as of ${when(step.at, true)}`">
       <span class="gb-eyebrow">As of {{ when(step.at, true) }} · what the change touched is outlined</span>
       <div class="hv-asof-head">
-        <span :class="['epfl-badge', state.status === 'open' ? 'epfl-badge-tertiary' : 'epfl-badge-dark']">
+        <span :class="['gb-badge', state.status !== 'open' && 'gb-badge-dark']">
           <GbIcon :name="state.status === 'open' ? 'open' : 'closed'" small />{{ state.status === 'open' ? 'Open' : 'Closed' }}
         </span>
         <h3 class="hv-asof-title" :class="{ 'hv-hit': step.kind === 'title' }">{{ state.title }}</h3>
@@ -291,61 +291,61 @@ function folded(s: Step): { kind: 'same' | 'add' | 'del' | 'skip'; text: string;
 
 <style scoped>
 .hv { display: grid; gap: 1rem; }
-.hv-scrub { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .625rem .75rem; background: var(--bg); border: 1px solid var(--border); box-shadow: 0 2px 6px rgba(0, 0, 0, .04); }
-.hv-range { flex: 1 1 12rem; accent-color: var(--primary); }
+.hv-scrub { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .625rem .75rem; background: var(--bg); border: 1px solid var(--line); box-shadow: 0 2px 6px rgba(0, 0, 0, .04); border-radius: 12px; }
+.hv-range { flex: 1 1 12rem; accent-color: var(--cool); }
 .hv-fwd :deep(svg) { transform: scaleX(-1); }
 .hv-asof-line { flex-basis: 100%; margin: 0; font-size: .875rem; }
 .hv-intro { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px 16px; margin: 0; font-size: .9375rem; }
 .hv-intro .hv-muted { font-size: .8125rem; }
-.hv-latest { margin-left: .5rem; padding: 0; border: 0; background: none; color: var(--fg); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.hv-latest { margin-left: .5rem; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
 
-.hv-asof { display: grid; gap: .625rem; padding: 1rem 1.25rem; border: 1px dashed var(--border-strong); background: var(--bg-subtle); }
+.hv-asof { display: grid; gap: .625rem; padding: 1rem 1.25rem; border: 1px dashed var(--edge); background: var(--panel); border-radius: 12px; }
 .hv-asof-head { display: flex; flex-wrap: wrap; align-items: center; gap: .625rem; }
 .hv-asof-title { margin: 0; font-size: 1.125rem; font-weight: 700; }
 .hv-labels { display: flex; flex-wrap: wrap; gap: .375rem; margin: 0; padding: 0; list-style: none; }
 .hv-boxes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: .75rem; font-size: .875rem; }
-.hv-box { display: flex; flex-direction: column; gap: 4px; padding: .75rem .875rem; background: var(--bg); border: 1px solid var(--border-subtle); }
+.hv-box { display: flex; flex-direction: column; gap: 4px; padding: .75rem .875rem; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; }
 .hv-box .hv-muted { font-size: .8125rem; }
-.hv-comment { padding: .5rem .75rem; background: var(--bg); border: 1px solid var(--border-subtle); }
+.hv-comment { padding: .5rem .75rem; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; }
 .hv-comment-head { margin: 0 0 .25rem; font-size: .8125rem; }
 .hv-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .875rem; line-height: 1.55; max-height: 14rem; overflow: auto; }
-.hv-hit { outline: 2px solid var(--primary); outline-offset: 2px; }
-.hv-muted { color: var(--fg-muted); font-weight: 400; }
+.hv-hit { outline: 2px solid var(--cool); outline-offset: 2px; }
+.hv-muted { color: var(--dim); font-weight: 400; }
 .hv-all summary { cursor: pointer; font-size: .875rem; font-weight: 700; }
 .hv-all[open] { display: grid; gap: .5rem; }
-.hv-hit-label { outline: 2px solid var(--primary); outline-offset: 1px; }
+.hv-hit-label { outline: 2px solid var(--cool); outline-offset: 1px; }
 
 .hv-log { display: grid; gap: .625rem; min-width: 0; }
 .hv-log-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .625rem 1rem; }
 .hv-log-bar .gb-seg { flex-wrap: wrap; }
-.hv-table { overflow-x: auto; border-top: 1px solid var(--border); }
+.hv-table { overflow-x: auto; border-top: 1px solid var(--line); }
 .hv-table table { width: 100%; border-collapse: collapse; font-size: .875rem; }
-.hv-table th { padding: .5rem .625rem; text-align: left; font-size: .75rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--fg-muted); white-space: nowrap; }
-.hv-table td { padding: .5rem .625rem; border-top: 1px solid var(--border-subtle); vertical-align: top; }
+.hv-table th { padding: .5rem .625rem; text-align: left; font-size: .75rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); white-space: nowrap; }
+.hv-table td { padding: .5rem .625rem; border-top: 1px solid var(--line); vertical-align: top; }
 .hv-day td { padding-top: .875rem; font-weight: 700; border-top: 0; }
-.hv-fold td { color: var(--fg-muted); text-align: center; background: var(--bg-subtle); }
+.hv-fold td { color: var(--dim); text-align: center; background: var(--panel); }
 .hv-t, .hv-op, .hv-mono { font-family: var(--font-mono); font-size: .8125rem; white-space: nowrap; }
-.hv-n { min-width: 1.75rem; padding: 0 .25rem; border: 1px solid var(--border); background: var(--bg); font: inherit; font-family: var(--font-mono); cursor: pointer; }
-.hv-n:hover { border-color: var(--fg); }
+.hv-n { min-width: 1.75rem; padding: 0 .25rem; border: 1px solid var(--line); background: var(--bg); font: inherit; font-family: var(--font-mono); cursor: pointer; }
+.hv-n:hover { border-color: var(--ink); }
 .hv-at td { background: var(--gb-teal-bg); }
 .hv-at td:first-child { box-shadow: inset 3px 0 0 var(--gb-red-dot); }
 .hv-at-detail td { border-top: 0; background: var(--gb-teal-bg); box-shadow: inset 3px 0 0 var(--gb-red-dot); }
 .hv-dim { opacity: .5; }
-.hv-link { padding: 0; border: 0; background: none; color: var(--fg); font: inherit; text-decoration: underline; cursor: pointer; }
+.hv-link { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-decoration: underline; cursor: pointer; }
 .hv-words { margin: 0; font-size: .9375rem; }
-.hv-ins { background: var(--success-bg); color: var(--success-fg); text-decoration: none; }
-.hv-del { background: var(--danger-bg); color: var(--danger-fg); text-decoration: line-through; }
+.hv-ins { background: var(--cool-bg); color: var(--ink); text-decoration: none; }
+.hv-del { background: var(--warm-bg); color: var(--ink); text-decoration: line-through; }
 .hv-changes { display: grid; gap: .25rem; margin: 0; padding: 0; list-style: none; font-size: .875rem; }
 .hv-changes li { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; }
 .hv-out { opacity: .6; text-decoration: line-through; }
-.hv-arrow { color: var(--fg-muted); }
-.hv-excerpt { max-height: 6.5rem; color: var(--fg-muted); }
-.hv-diff { padding: .375rem 0; border: 1px solid var(--border); background: var(--bg); font-family: var(--font-mono); font-size: .8125rem; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 22rem; overflow: auto; }
+.hv-arrow { color: var(--dim); }
+.hv-excerpt { max-height: 6.5rem; color: var(--dim); }
+.hv-diff { padding: .375rem 0; border: 1px solid var(--line); background: var(--bg); font-family: var(--font-mono); font-size: .8125rem; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 22rem; overflow: auto; border-radius: 12px; }
 .hv-d { display: flex; gap: .25rem; padding: 0 .625rem; }
-.hv-d-op { flex: none; width: 1rem; color: var(--fg-subtle); }
-.hv-d-add { background: var(--success-bg); color: var(--success-fg); }
-.hv-d-del { background: var(--danger-bg); color: var(--danger-fg); }
-.hv-d-skip { color: var(--fg-subtle); font-style: italic; }
-.hv-d-add .hv-wchg { background: color-mix(in srgb, var(--success) 28%, transparent); font-weight: 700; }
-.hv-d-del .hv-wchg { background: color-mix(in srgb, var(--danger) 22%, transparent); text-decoration: line-through; }
+.hv-d-op { flex: none; width: 1rem; color: var(--dim); }
+.hv-d-add { background: var(--cool-bg); color: var(--ink); }
+.hv-d-del { background: var(--warm-bg); color: var(--ink); }
+.hv-d-skip { color: var(--dim); font-style: italic; }
+.hv-d-add .hv-wchg { background: color-mix(in srgb, var(--cool) 28%, transparent); font-weight: 700; }
+.hv-d-del .hv-wchg { background: color-mix(in srgb, var(--warm) 22%, transparent); text-decoration: line-through; }
 </style>

@@ -264,8 +264,8 @@ export const repoName = (url: string): string => url.replace(/(\.git)?\/*$/, '')
 export function releaseBadge(r: ReleaseRow): { text: string; cls: string } {
   if (r.record?.yanked) return { text: 'Yanked', cls: 'gb-rel-badge-yanked' };
   const where = r.runsIn.length ? ` · in ${list.format(r.runsIn)}` : '';
-  if (r.tag.version.pre) return { text: `Pre-release${where}`, cls: 'epfl-badge-tertiary' };
-  return r.tag.version.rc ? { text: `Candidate${where}`, cls: 'epfl-badge-tertiary' } : { text: `Release${where}`, cls: 'epfl-badge-dark' };
+  if (r.tag.version.pre) return { text: `Pre-release${where}`, cls: '' };
+  return r.tag.version.rc ? { text: `Candidate${where}`, cls: '' } : { text: `Release${where}`, cls: 'gb-badge-dark' };
 }
 
 // the release pages' small words

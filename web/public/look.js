@@ -1,4 +1,5 @@
-// Sets the look of the Library before its first paint (src/design/looks.ts).
+// Sets the look before the first paint, so that a dark page never flashes
+// white (src/design/looks.ts).
 (function () {
   var look = '', made = null;
   try {
@@ -12,5 +13,5 @@
   }
   if (!/^(lake|lake-night|brick|embers|fir|chalk)$/.test(look)) look = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'lake-night' : 'lake';
   root.dataset.theme = look;
-  root.dataset.design = 'new';
+  if (/^(lake-night|embers|fir)$/.test(look)) root.dataset.dark = '';
 })();

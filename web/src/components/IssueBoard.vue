@@ -8,7 +8,7 @@
   <p v-if="picked.length" class="board-picked" role="status">
     <b>{{ picked.length }} card{{ picked.length === 1 ? '' : 's' }} picked</b>
     <span class="board-picked-hint">drag one of them to a lane to move them all, or</span>
-    <select class="epfl-select board-picked-move" aria-label="Move the picked cards to" @change="movePicked($event)">
+    <select class="gb-select board-picked-move" aria-label="Move the picked cards to" @change="movePicked($event)">
       <option value="" selected disabled>Move to…</option>
       <option v-for="b in buckets" :key="b.group" :value="b.group">{{ groupLabel(b.group) }}</option>
     </select>
@@ -262,10 +262,10 @@ onBeforeUnmount(unhover);
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(16rem, 1fr);
-  gap: var(--space-3);
   align-items: start;
   overflow-x: auto;
   padding-bottom: var(--space-3);
+  gap: .875rem;
 }
 
 /* a phone: one lane a screen, the next one peeking, a swipe snaps to it */
@@ -281,9 +281,10 @@ onBeforeUnmount(unhover);
   .board-column .cards { min-height: 2.5rem; overflow-y: auto; }
 }
 .board-column {
-  background: var(--bg-subtle);
-  border: var(--border-w) solid var(--border-subtle);
-  padding: var(--space-3);
+  padding: .75rem;
+  border: 0;
+  border-radius: 14px;
+  background: var(--panel);
 }
 
 .column-title {
@@ -292,30 +293,32 @@ onBeforeUnmount(unhover);
   justify-content: flex-start;
   gap: var(--space-2);
   margin: 0 0 var(--space-3);
-  font-size: var(--fs-sm);
-  font-weight: var(--w-bold);
-  line-height: var(--lh-normal);
-  text-transform: uppercase;
-  letter-spacing: .04em;
+  line-height: 1.35;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: .9375rem;
+  margin-bottom: .625rem;
+  padding: .125rem .25rem;
+  font-weight: 700;
 }
-.column-count { margin-left: auto; color: var(--fg-muted); font-weight: var(--w-normal); font-variant-numeric: tabular-nums; }
-.column-count.is-at { padding: 0 .375rem; color: var(--warning-fg); background: var(--warning-bg); font-weight: var(--w-bold); }
-.column-count.is-over { padding: 0 .375rem; color: var(--danger-fg); background: var(--danger-bg); font-weight: var(--w-bold); }
-.column-move { width: 1.75rem; height: 1.5rem; padding: 0; border: 1px solid transparent; background: none; color: var(--fg-muted); font: inherit; font-weight: var(--w-bold); text-align: center; cursor: pointer; appearance: none; -webkit-appearance: none; }
-.column-move:hover, .column-move:focus-visible { border-color: var(--border-strong); color: var(--fg); }
+.column-count { margin-left: auto; color: var(--dim); font-weight: var(--w-normal); font-variant-numeric: tabular-nums; }
+.column-count.is-at { padding: 0 .375rem; color: var(--ink); background: var(--warm-bg); font-weight: var(--w-bold); }
+.column-count.is-over { padding: 0 .375rem; color: var(--ink); background: var(--warm-bg); font-weight: var(--w-bold); }
+.column-move { width: 1.75rem; height: 1.5rem; padding: 0; border: 1px solid transparent; background: none; color: var(--dim); font: inherit; font-weight: var(--w-bold); text-align: center; cursor: pointer; appearance: none; -webkit-appearance: none; }
+.column-move:hover, .column-move:focus-visible { border-color: var(--edge); color: var(--ink); }
 .cards li { position: relative; }
-.card-pick { position: absolute; top: .5rem; right: 1rem; /* clear of the lane's scrollbar */ z-index: 1; width: 1rem; height: 1rem; margin: 0; opacity: 0; accent-color: var(--primary-hover); cursor: pointer; }
+.card-pick { position: absolute; top: .5rem; right: 1rem; /* clear of the lane's scrollbar */ z-index: 1; width: 1rem; height: 1rem; margin: 0; opacity: 0; accent-color: var(--cool); cursor: pointer; }
 .cards li:hover .card-pick, .card-pick:focus-visible, .card-pick.is-on, .card-pick:checked { opacity: 1; }
-.issue-card.is-picked { outline: 2px solid var(--primary-hover); outline-offset: -2px; }
+.issue-card.is-picked { outline: 2px solid var(--cool); outline-offset: -2px; }
 /* room to scroll a lane's last cards above the bar */
 .board.has-picked .cards { padding-bottom: 5rem; }
 /* over the board's foot, as the table's bulk bar: picking moves nothing */
-.board-picked { position: fixed; bottom: var(--space-3); left: 50%; z-index: 20; transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; width: max-content; max-width: calc(100vw - 2rem); margin: 0; padding: var(--space-3) var(--space-4); border: var(--border-w) solid var(--fg); background: var(--bg); box-shadow: var(--shadow); }
-.board-picked-hint { color: var(--fg-muted); font-size: var(--fs-sm); }
+.board-picked { position: fixed; bottom: var(--space-3); left: 50%; z-index: 20; transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; width: max-content; max-width: calc(100vw - 2rem); margin: 0; padding: var(--space-3) var(--space-4); background: var(--bg); box-shadow: var(--shadow-float); border: 1px solid var(--line); border-radius: 14px; }
+.board-picked-hint { color: var(--dim); font-size: var(--fs-sm); }
 .board-picked-move { width: auto; min-width: 10rem; }
-.board-picked-clear { padding: 0; border: 0; background: none; color: var(--fg); font: inherit; text-decoration: underline; cursor: pointer; }
+.board-picked-clear { font: inherit; cursor: pointer; min-height: 2rem; padding: 0 .625rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); color: var(--ink); font-weight: 600; text-decoration: none; }
 .column-name { display: inline-flex; align-items: center; gap: var(--space-2); }
-.board-column[class*="gb-c-"] { border-top: 3px solid var(--c-dot); }
+.board-column[class*="gb-c-"] { border-top: 0; }
 /* values wrap inside the card: three assignees must not widen it */
 .meta-item { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); min-width: 0; }
 
@@ -329,35 +332,41 @@ onBeforeUnmount(unhover);
 
 .issue-card {
   display: grid;
-  gap: var(--space-1);
   width: 100%;
-  padding: var(--space-2) var(--space-3) var(--space-3);
   text-align: left;
   font: inherit;
-  color: var(--fg);
+  color: var(--ink);
   background: var(--bg);
-  border: var(--border-w) solid var(--border);
-  border-radius: var(--radius);
+  border: var(--border-w) solid var(--line);
   cursor: pointer;
   transition: border-color var(--t-fast);
+  gap: .4375rem;
+  padding: .8125rem .875rem;
+  border-color: var(--line);
+  border-radius: 11px;
 }
-.issue-card:hover { border-color: var(--fg); }
+.issue-card:hover { border-color: var(--cool); }
 .issue-card[draggable="true"] { cursor: grab; }
 .issue-card.is-dragging { opacity: .4; }
-.cards li.drop-before::before, .cards li.drop-after::after { content: ''; position: absolute; left: 0; right: 0; height: 3px; background: var(--fg); pointer-events: none; }
+.cards li.drop-before::before, .cards li.drop-after::after { content: ''; position: absolute; left: 0; right: 0; height: 3px; background: var(--ink); pointer-events: none; }
 .cards li.drop-before::before { top: calc(-1 * var(--space-2) / 2 - 1.5px); }
 .cards li.drop-after::after { bottom: calc(-1 * var(--space-2) / 2 - 1.5px); }
-.board-column.is-over { background: var(--bg); outline: 2px dashed var(--fg); outline-offset: -2px; }
-.cards { min-height: 3rem; }
-.issue-card:focus-visible { outline: var(--focus-w) solid var(--primary-hover); outline-offset: 0.125rem; }
+.board-column.is-over { outline: 2px dashed var(--ink); outline-offset: -2px; background: var(--cool-bg); outline-color: var(--cool); }
+.cards { min-height: 3rem; gap: .625rem; }
+.issue-card:focus-visible { outline: var(--focus-w) solid var(--cool); outline-offset: 0.125rem; }
 
-.card-id { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--fg-muted); }
-.card-title { font-size: 0.9375rem; font-weight: var(--w-bold); line-height: var(--lh-normal); overflow-wrap: anywhere; }
+.card-id { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--dim); }
+.card-title { font-size: 0.9375rem; font-weight: var(--w-bold); line-height: 1.35; overflow-wrap: anywhere; }
 .card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); min-width: 0; font-size: var(--fs-sm); }
-.meta-name { color: var(--fg-muted); }
-.card-work { display: flex; flex-wrap: wrap; align-items: center; gap: .125rem .375rem; min-width: 0; font-size: var(--fs-xs); color: var(--fg-muted); }
+.meta-name { color: var(--dim); }
+.card-work { display: flex; flex-wrap: wrap; align-items: center; gap: .125rem .375rem; min-width: 0; font-size: var(--fs-xs); color: var(--dim); }
 .card-branch { font-family: var(--font-mono); overflow-wrap: anywhere; }
-.card-agent { display: inline-flex; align-items: center; gap: .25rem; margin-left: auto; color: var(--fg); font-weight: var(--w-bold); }
-.card-other { font-size: var(--fs-xs); color: var(--fg-muted); }
+.card-agent { display: inline-flex; align-items: center; gap: .25rem; margin-left: auto; color: var(--ink); font-weight: var(--w-bold); }
+.card-other { font-size: var(--fs-xs); color: var(--dim); }
 .cards-more { padding: .5rem; text-align: center; }
+.issue-card .card-title { order: -1; padding-right: 1.25rem; line-height: 1.3; }
+.issue-card .card-id { font-size: .8125rem; }
+.issue-card .meta-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.issue-card .card-work { font-size: .8125rem; }
+.board-picked-clear:hover { border-color: var(--cool); }
 </style>

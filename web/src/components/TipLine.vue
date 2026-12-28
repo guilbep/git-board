@@ -64,19 +64,20 @@ onBeforeUnmount(pause);
 </script>
 
 <style scoped>
-.gb-tip { display: flex; align-items: center; gap: .5rem; min-width: 0; margin: 0; color: var(--fg-muted); font-size: .8125rem; transition: opacity .2s; }
+.gb-tip { display: flex; align-items: center; gap: .5rem; min-width: 0; margin: 0; color: var(--dim); font-size: .8125rem; transition: opacity .2s; }
 .gb-tip.is-fading { opacity: 0; }
 .gb-tip-go { display: inline-flex; align-items: center; gap: .5rem; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-align: left; }
-.gb-tip-go:hover .gb-tip-text { color: var(--fg); text-decoration: underline; }
-.gb-tip-go:focus-visible, .gb-tip-x:focus-visible { outline: var(--focus-w) solid var(--primary-hover); outline-offset: .125rem; }
+.gb-tip-go:hover .gb-tip-text { color: var(--ink); text-decoration: underline; }
+.gb-tip-go:focus-visible, .gb-tip-x:focus-visible { outline: var(--focus-w) solid var(--cool); outline-offset: .125rem; }
 .gb-tip-word { font-weight: var(--w-bold); }
 .gb-tip-keys { display: inline-flex; gap: .1875rem; flex: none; }
 .gb-tip-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-kbd { min-width: .75rem; padding: 0 .3125rem; border: var(--border-w) solid var(--border-strong); border-bottom-width: .125rem; border-radius: var(--radius); background: var(--bg); color: var(--fg); font-family: var(--font-sans); font-size: .75rem; line-height: 1.35; text-align: center; }
+kbd { min-width: .75rem; padding: 0 .3125rem; border: var(--border-w) solid var(--edge); border-bottom-width: .125rem; border-radius: var(--radius); background: var(--bg); color: var(--ink); font-family: var(--font-sans); font-size: .75rem; line-height: 1.35; text-align: center; }
 .gb-tip-dots { display: inline-flex; gap: .1875rem; flex: none; }
-.gb-tip-dots > span { width: .3125rem; height: .3125rem; border-radius: 50%; background: var(--border-strong); }
-.gb-tip-dots > span.on { background: var(--fg); }
-.gb-tip-x { display: inline-flex; flex: none; padding: .125rem; border: 0; background: none; color: var(--fg-muted); cursor: pointer; }
-.gb-tip-x:hover { color: var(--fg); }
+.gb-tip-dots > span { width: .3125rem; height: .3125rem; border-radius: 50%; background: var(--edge); }
+.gb-tip-dots > span.on { background: var(--ink); }
+.gb-tip-x { display: inline-flex; flex: none; padding: .125rem; border: 0; background: none; color: var(--dim); cursor: pointer; }
+.gb-tip-x:hover { color: var(--ink); }
 @media (prefers-reduced-motion: reduce) { .gb-tip { transition: none; } }
+.fl-row.on { border-color: var(--cool); box-shadow: inset 0 0 0 1px var(--cool); }
 </style>

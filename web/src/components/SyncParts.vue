@@ -35,12 +35,12 @@ const held = computed(() => props.run.steps.filter((s) => s.what === 'held').map
 </script>
 
 <style scoped>
-.sp { display: grid; gap: .5rem; margin: 0; padding: .75rem; border: var(--border-w) solid var(--border-subtle); }
+.sp { display: grid; gap: .5rem; margin: 0; padding: .75rem; border: var(--border-w) solid var(--line); border-radius: 12px; }
 .sp legend { padding: 0 .25rem; }
 .sp p { margin: 0; }
 .sp-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1rem; }
 .sp-pick { display: flex; align-items: center; gap: .5rem; cursor: pointer; }
-.sp-pick input { accent-color: var(--primary-hover); }
+.sp-pick input { accent-color: var(--cool); }
 .sp-row summary { cursor: pointer; font-size: .875rem; }
 .sp-list { margin: .25rem 0 0; padding-left: 1.25rem; font-size: .875rem; overflow-wrap: anywhere; }
 </style>

@@ -7,19 +7,19 @@
       <LineIcon name="branch" :size="16" /><span class="wl-name">{{ t.branch }}</span>
       <span v-if="t.agent || t.terminal" class="wl-who"><LineIcon name="agent" :size="16" />{{ t.agent || 'At work' }}</span>
       <span class="wl-acts">
-        <button v-for="w in waysOf(t)" :key="w.with" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :aria-label="`Open ${t.branch} in ${w.name}`" :disabled="busy" @click="open(t.dir, w.with)"><LineIcon :name="w.icon" :size="16" />{{ w.name }}</button>
+        <button v-for="w in waysOf(t)" :key="w.with" type="button" class="gb-btn gb-btn-sm" :aria-label="`Open ${t.branch} in ${w.name}`" :disabled="busy" @click="open(t.dir, w.with)"><LineIcon :name="w.icon" :size="16" />{{ w.name }}</button>
       </span>
     </p>
     <form v-if="asked" class="wl-new" @submit.prevent="make">
       <label :for="`wl-${id}`">Branch</label>
-      <input :id="`wl-${id}`" v-model="branch" class="epfl-input" autocomplete="off" spellcheck="false" required @input="command = ''" />
+      <input :id="`wl-${id}`" v-model="branch" class="gb-input" autocomplete="off" spellcheck="false" required @input="command = ''" />
       <code v-if="command" class="wl-command">{{ command }}</code>
       <span class="wl-acts">
-        <button type="submit" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy">{{ command ? 'Make it' : 'Show the command' }}</button>
-        <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" @click="asked = false">Cancel</button>
+        <button type="submit" class="gb-btn gb-btn-primary gb-btn-sm" :disabled="busy">{{ command ? 'Make it' : 'Show the command' }}</button>
+        <button type="button" class="gb-btn gb-btn-sm" @click="asked = false">Cancel</button>
       </span>
     </form>
-    <button v-else-if="!trees.length && !closed" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy" @click="ask"><LineIcon name="branch" :size="16" />New worktree</button>
+    <button v-else-if="!trees.length && !closed" type="button" class="gb-btn gb-btn-sm" :disabled="busy" @click="ask"><LineIcon name="branch" :size="16" />New worktree</button>
     <p v-if="said" class="gb-hint" role="status">{{ said }}</p>
     <p v-if="error" class="gb-save-error" role="alert">{{ error }}</p>
   </div>
@@ -92,6 +92,7 @@ const make = () =>
 .wl-command { flex: 1 0 100%; }
 .wl-who { display: inline-flex; align-items: center; gap: .25rem; font-weight: var(--w-bold); }
 .wl-acts { display: flex; flex-wrap: wrap; gap: .375rem; }
-.wl-acts .epfl-btn, .wl > .epfl-btn { display: inline-flex; align-items: center; gap: .375rem; }
-.wl-new .epfl-input { flex: 1 1 14rem; }
+.wl-new .gb-input { flex: 1 1 14rem; }
+.gb-input { border-color: var(--edge); font-size: .9375rem; }
+.gb-input[aria-invalid="true"] { border-color: var(--warm); }
 </style>

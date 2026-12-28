@@ -37,9 +37,9 @@
                 <div class="gb-df-box">
                   <LineThread v-for="t in under.get(lineKey(l)) ?? []" :key="t.thread.root.id" :thread="t.thread" :where="t.where" :say="say" />
                   <form v-if="writing === lineKey(l)" class="gb-df-form" aria-label="Comment on the line" @submit.prevent="comment(l)">
-                    <textarea ref="box" v-model="text" class="epfl-input" rows="2" :aria-label="`Your comment on ${file.path}:${l.op === '-' ? l.old : l.new}`" :disabled="busy" @keydown.esc="writing = ''" />
-                    <button type="submit" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy || !text.trim()">Comment</button>
-                    <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy" @click="writing = ''">Cancel</button>
+                    <textarea ref="box" v-model="text" class="gb-input" rows="2" :aria-label="`Your comment on ${file.path}:${l.op === '-' ? l.old : l.new}`" :disabled="busy" @keydown.esc="writing = ''" />
+                    <button type="submit" class="gb-btn gb-btn-primary gb-btn-sm" :disabled="busy || !text.trim()">Comment</button>
+                    <button type="button" class="gb-btn gb-btn-sm" :disabled="busy" @click="writing = ''">Cancel</button>
                   </form>
                 </div>
               </td>
@@ -123,31 +123,31 @@ watch(() => props.file.path, () => (writing.value = text.value = ''));
 </script>
 
 <style scoped>
-.gb-df { min-width: 0; border: var(--border-w) solid var(--border-subtle); border-radius: var(--radius); }
-.gb-df-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); padding: var(--space-1) var(--space-2); background: var(--bg-subtle); }
+.gb-df { min-width: 0; border: var(--border-w) solid var(--line); border-radius: var(--radius); }
+.gb-df-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); padding: var(--space-1) var(--space-2); background: var(--panel); }
 .gb-df-path { overflow-wrap: anywhere; font-weight: var(--w-bold); }
 .gb-df-stat { white-space: nowrap; }
 .gb-df-add { color: var(--gb-green-fg); }
 .gb-df-del { color: var(--gb-red-fg); }
 .gb-df-body { max-width: 100%; max-height: 40rem; overflow: auto; }
 .gb-df-note { display: grid; gap: var(--space-1); margin: 0; padding: var(--space-2); }
-.gb-df-cmd { margin: 0; padding: var(--space-1) var(--space-2); overflow-x: auto; background: var(--bg-subtle); font-family: var(--font-mono); font-size: .75rem; }
+.gb-df-cmd { margin: 0; padding: var(--space-1) var(--space-2); overflow-x: auto; background: var(--panel); font-family: var(--font-mono); font-size: .75rem; }
 .gb-df-rows { min-width: 100%; border-collapse: collapse; font-family: var(--font-mono); font-size: .75rem; line-height: 1.25rem; }
 .gb-df-rows td { padding: 0; border: 0; vertical-align: top; }
-.gb-df-num { width: 1%; padding: 0 var(--space-1) !important; color: var(--fg-muted); text-align: right; white-space: nowrap; user-select: none; }
+.gb-df-num { width: 1%; padding: 0 var(--space-1) !important; color: var(--dim); text-align: right; white-space: nowrap; user-select: none; }
 .gb-df-num button { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
-.gb-df-num button:hover { color: var(--fg); text-decoration: underline; }
-.gb-df-above { display: grid; gap: var(--space-1); padding: var(--space-2); border-bottom: var(--border-w) solid var(--border-subtle); }
+.gb-df-num button:hover { color: var(--ink); text-decoration: underline; }
+.gb-df-above { display: grid; gap: var(--space-1); padding: var(--space-2); border-bottom: var(--border-w) solid var(--line); }
 /* the box keeps to the view while long lines scroll under it */
 .gb-df-body { container-type: inline-size; }
-.gb-df-box { position: sticky; left: 0; display: grid; gap: var(--space-1); box-sizing: border-box; width: 100cqw; padding: var(--space-1) var(--space-2); background: var(--bg-subtle); white-space: normal; }
+.gb-df-box { position: sticky; left: 0; display: grid; gap: var(--space-1); box-sizing: border-box; width: 100cqw; padding: var(--space-1) var(--space-2); background: var(--panel); white-space: normal; }
 .gb-df-form { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .gb-df-form textarea { flex: 1 1 100%; }
 .gb-df-text { padding-right: var(--space-2) !important; white-space: pre; }
-.gb-df-op { display: inline-block; width: 1.25rem; padding-left: .25rem; color: var(--fg-muted); user-select: none; }
+.gb-df-op { display: inline-block; width: 1.25rem; padding-left: .25rem; color: var(--dim); user-select: none; }
 .gb-df-radd { background: var(--gb-green-bg); color: var(--gb-green-fg); }
 .gb-df-rdel { background: var(--gb-red-bg); color: var(--gb-red-fg); }
-.gb-df-rows .is-focus { outline: 2px solid var(--fg); outline-offset: -2px; }
-.gb-df-hunk td { padding: 0 var(--space-2) !important; background: var(--bg-subtle); color: var(--fg-muted); white-space: pre; }
+.gb-df-rows .is-focus { outline: 2px solid var(--ink); outline-offset: -2px; }
+.gb-df-hunk td { padding: 0 var(--space-2) !important; background: var(--panel); color: var(--dim); white-space: pre; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 </style>

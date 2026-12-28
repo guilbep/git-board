@@ -16,7 +16,7 @@
       <select
         v-for="f in bulkFields"
         :key="f"
-        class="epfl-select bulk-control"
+        class="gb-select bulk-control"
         :aria-label="`Set ${displayName(f)} on the selected issues`"
         :disabled="bulkBusy"
         @change="bulkSet(f, $event)"
@@ -28,7 +28,7 @@
       <form v-for="f in personFields" :key="f" class="bulk-form" @submit.prevent="bulkAssign(f)">
         <input
           v-model="assign[f]"
-          class="epfl-input bulk-control"
+          class="gb-input bulk-control"
           autocomplete="off" data-1p-ignore data-lpignore="true" data-form-type="other"
           :aria-label="`Add to ${displayName(f)} on the selected issues`"
           :placeholder="`${displayName(f)}: add, or @me`"
@@ -37,7 +37,7 @@
         />
         <datalist v-if="fields[f]?.people?.length" :id="`bulk-people-${f}`"><option v-for="p in fields[f]!.people" :key="p" :value="p" /></datalist>
       </form>
-      <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="bulkBusy" @click="bulkClose">Close</button>
+      <button type="button" class="gb-btn gb-btn-sm" :disabled="bulkBusy" @click="bulkClose">Close</button>
       <button type="button" class="bulk-clear" :disabled="bulkBusy" @click="selected = new Set()">Clear</button>
       <span v-if="bulkStatus" class="bulk-status" role="status">{{ bulkStatus }}</span>
       <p v-if="bulkError" class="bulk-error" role="alert">{{ bulkError }}</p>
@@ -312,30 +312,30 @@ onBeforeUnmount(unhover);
   align-items: baseline;
   gap: var(--space-2);
   margin: 0 0 var(--space-3);
-  font-size: var(--fs-h5);
+  font-size: 1.25rem;
   font-weight: var(--w-bold);
-  line-height: var(--lh-normal);
+  line-height: 1.35;
 }
-.group-count { font-size: var(--fs-sm); font-weight: var(--w-normal); color: var(--fg-muted); }
+.group-count { font-size: var(--fs-sm); font-weight: var(--w-normal); color: var(--dim); }
 
-.table-scroll { overflow-x: auto; border: var(--border-w) solid var(--border); }
+.table-scroll { overflow-x: auto; border: var(--border-w) solid var(--line); border-radius: 12px; }
 
 .issue-table {
   width: 100%;
   border-collapse: collapse;
   font-size: var(--fs-sm);
-  line-height: var(--lh-normal);
+  line-height: 1.35;
 }
 .issue-table th,
 .issue-table :deep(td) {
   padding: var(--space-2) var(--space-3);
   text-align: left;
   vertical-align: top;
-  border-bottom: var(--border-w) solid var(--border-subtle);
+  border-bottom: var(--border-w) solid var(--line);
 }
 .issue-table th {
-  background: var(--bg-subtle);
-  border-bottom-color: var(--border-strong);
+  background: var(--panel);
+  border-bottom-color: var(--edge);
   font-weight: var(--w-bold);
   white-space: nowrap;
 }
@@ -344,46 +344,46 @@ onBeforeUnmount(unhover);
   width: 100%;
   padding: var(--space-2) var(--space-3);
   font: inherit;
-  color: var(--fg);
+  color: var(--ink);
   text-align: inherit;
   background: none;
   border: 0;
   cursor: pointer;
 }
-.th-sort:hover { color: var(--primary-hover); }
-.th-sort:focus-visible { outline: var(--focus-w) solid var(--primary-hover); outline-offset: -0.125rem; }
+.th-sort:hover { color: var(--cool); }
+.th-sort:focus-visible { outline: var(--focus-w) solid var(--cool); outline-offset: -0.125rem; }
 .th-arrow { display: inline-block; min-width: 1em; padding-left: var(--space-1); }
 
 .cell-pick { width: 2.5rem; min-width: 2.5rem; box-sizing: border-box; padding-right: 0 !important; cursor: default; }
-.cell-pick input { width: 1rem; height: 1rem; margin: .125rem 0 0; accent-color: var(--primary-hover); cursor: pointer; }
+.cell-pick input { width: 1rem; height: 1rem; margin: .125rem 0 0; accent-color: var(--cool); cursor: pointer; }
 
 /* the box, ID and Title stay put when the table scrolls sideways, while
    ID and Title lead (not on phones: they'd be wider than the screen) */
 @media (min-width: 48rem) {
   .cell-pick { position: sticky; left: 0; z-index: 1; background: var(--bg); }
-  th.cell-pick { background: var(--bg-subtle); }
+  th.cell-pick { background: var(--panel); }
   .lead-sticky .cell-id,
   .lead-sticky .cell-title { position: sticky; z-index: 1; background: var(--bg); }
   .lead-sticky .cell-id { left: 2.5rem; width: 6.5rem; min-width: 6.5rem; box-sizing: border-box; }
-  .lead-sticky .cell-title { left: 9rem; border-right: var(--border-w) solid var(--border-subtle); }
+  .lead-sticky .cell-title { left: 9rem; border-right: var(--border-w) solid var(--line); }
   .lead-sticky th.cell-id,
-  .lead-sticky th.cell-title { background: var(--bg-subtle); }
+  .lead-sticky th.cell-title { background: var(--panel); }
 }
-.issue-table tbody tr:hover :deep(td) { background: var(--bg-subtle); }
-.issue-table tbody tr.is-picked :deep(td) { background: color-mix(in srgb, var(--info) 8%, var(--bg)); }
+.issue-table tbody tr:hover :deep(td) { background: var(--panel); }
+.issue-table tbody tr.is-picked :deep(td) { background: color-mix(in srgb, var(--cool) 8%, var(--bg)); }
 .issue-table tbody tr:last-child :deep(td) { border-bottom: 0; }
 .issue-table tbody tr { cursor: pointer; transition: background var(--t-fast); }
 
-.cell-id { font-family: var(--font-mono); color: var(--fg-muted); white-space: nowrap; }
+.cell-id { font-family: var(--font-mono); color: var(--dim); white-space: nowrap; }
 .cell-title { min-width: 18rem; max-width: 40rem; }
 /* one line a row, whatever it holds: every row one height, what the
    windowing counts in (windowrows.ts); the whole title shows on hover
    and in the issue */
 .issue-table tbody :deep(td) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .issue-table tbody :deep(.cell-tags) { flex-wrap: nowrap; }
-.cell-other { color: var(--fg-muted); }
+.cell-other { color: var(--dim); }
 .cell-links { white-space: nowrap; cursor: default; }
-.forge-link { display: inline-flex; align-items: center; gap: .25rem; color: var(--fg-muted); font-family: var(--font-mono); font-size: var(--fs-sm); text-decoration: none; }
+.forge-link { display: inline-flex; align-items: center; gap: .25rem; color: var(--dim); font-family: var(--font-mono); font-size: var(--fs-sm); text-decoration: none; }
 .forge-link:hover { text-decoration: underline; }
 .forge-link + .forge-link { margin-left: var(--space-2); }
 
@@ -396,14 +396,14 @@ onBeforeUnmount(unhover);
   padding: 0;
   font: inherit;
   text-align: left;
-  color: var(--fg);
+  color: var(--ink);
   background: none;
   border: 0;
   cursor: pointer;
   transition: color var(--t-fast);
 }
-.issue-table tbody tr:hover .title-button { color: var(--primary-hover); }
-.title-button:focus-visible { outline: var(--focus-w) solid var(--primary-hover); outline-offset: 0.125rem; }
+.issue-table tbody tr:hover .title-button { color: var(--cool); }
+.title-button:focus-visible { outline: var(--focus-w) solid var(--cool); outline-offset: 0.125rem; }
 
 /* the bulk bar, while rows are picked: on top, stuck under the page's
    toolbar, above the tables' sticky column titles (z-index 10) */
@@ -418,15 +418,16 @@ onBeforeUnmount(unhover);
   margin-bottom: var(--space-3);
   padding: var(--space-2) var(--space-3);
   background: var(--bg);
-  border: var(--border-w) solid var(--fg);
-  border-left: 4px solid var(--primary-hover);
-  box-shadow: var(--shadow);
+  border: var(--border-w) solid var(--ink);
+  border-left: 4px solid var(--cool);
+  box-shadow: var(--shadow-float);
+  border-radius: 12px;
 }
 .bulk-count { margin-right: var(--space-2); }
 .bulk-control { width: auto; min-width: 10rem; min-height: 2rem; padding-top: .125rem; padding-bottom: .125rem; font-size: var(--fs-sm); }
 .bulk-form { display: contents; }
-.bulk-clear { padding: 0; border: 0; background: none; color: var(--fg); font: inherit; font-size: var(--fs-sm); text-decoration: underline; cursor: pointer; }
-.bulk-status { font-size: var(--fs-sm); color: var(--fg-muted); }
-.bulk-error { flex-basis: 100%; margin: 0; font-size: var(--fs-sm); color: var(--danger-fg); }
+.bulk-clear { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: var(--fs-sm); text-decoration: underline; cursor: pointer; }
+.bulk-status { font-size: var(--fs-sm); color: var(--dim); }
+.bulk-error { flex-basis: 100%; margin: 0; font-size: var(--fs-sm); color: var(--ink); }
 .row-more td { text-align: center; }
 </style>

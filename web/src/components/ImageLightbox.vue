@@ -60,7 +60,7 @@ function onKey(e: KeyboardEvent) {
 .lb { display: flex; flex-direction: column; width: 100vw; height: 100vh; background: rgba(10, 10, 10, .94); color: #F2F2F2; }
 .lb-bar { display: flex; align-items: center; gap: .75rem; padding: .625rem 1rem; }
 .lb-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
-.lb-count { flex: none; color: #B5B5B5; font-size: .875rem; }
+.lb-count { flex: none; color: #B5B5B5; font-size: .875rem; border-radius: 6px; }
 .lb-grow { flex: 1; }
 .lb-btn { display: inline-flex; align-items: center; gap: .375rem; min-height: 2.25rem; padding: 0 .75rem; border: 1px solid rgba(255, 255, 255, .3); background: none; color: inherit; font: inherit; font-size: .875rem; text-decoration: none; cursor: pointer; }
 .lb-btn:hover, .lb-btn:focus-visible { border-color: #FFF; outline: none; }

@@ -34,7 +34,7 @@
     </div>
 
     <main class="set-main">
-      <p v-if="error" class="epfl-alert epfl-alert-danger" role="alert">{{ error }}</p>
+      <p v-if="error" class="gb-alert gb-alert-danger" role="alert">{{ error }}</p>
 
       <div v-if="tab === 'you'" class="set-wrap">
         <h2 class="h4">You</h2>
@@ -43,7 +43,7 @@
           <template v-if="me?.login && me.me">
             <p>You are <b>{{ me.me.name }}</b>, logged in as {{ me.login.login }} at {{ me.login.host }}. What you write here is in your name.</p>
             <p>{{ mayDo }}</p>
-            <p><button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" @click="logout">Log out</button></p>
+            <p><button type="button" class="gb-btn gb-btn-sm" @click="logout">Log out</button></p>
           </template>
           <p v-else-if="me?.me && !choosing">
             You write as <b>{{ me.me.name }}</b><span v-if="me.me.login && !me.me.name.includes(me.me.login)" class="set-login"> ({{ me.me.login }})</span>.
@@ -58,14 +58,8 @@
 
         <section aria-labelledby="set-look">
           <h3 id="set-look" class="h5">Appearance</h3>
-          <LookPicker v-if="design === 'new'" by="set-look" />
-          <div v-else class="gb-opts" role="radiogroup" aria-labelledby="set-look">
-            <label v-for="o in themeOptions" :key="o.value" class="gb-opt" :class="{ on: themePref === o.value }">
-              <input v-model="themePref" type="radio" name="theme" :value="o.value" />
-              <span><b>{{ o.label }}</b><br /><span class="gb-hint">{{ o.hint }}</span></span>
-            </label>
-          </div>
-          <p class="gb-hint">{{ design === 'new' ? (theirs?.here ? 'Kept at this computer, for home and all its boards.' : 'Kept in this browser.') + ' You can go back to the design from before: everything works there too.' : 'This is the design from before.' }} <button type="button" class="gb-linkbtn" @click="setDesign(design === 'new' ? 'before' : 'new')">{{ design === 'new' ? 'Use the design before' : 'Use the new design' }}</button></p>
+          <LookPicker by="set-look" />
+          <p class="gb-hint">{{ theirs?.here ? 'Kept at this computer, for home and all its boards.' : 'Kept in this browser.' }}</p>
           <p id="set-panel" class="set-sub">The issue panel</p>
           <div class="gb-opts" role="radiogroup" aria-labelledby="set-panel">
             <label v-for="o in panelSizes" :key="o.value" class="gb-opt" :class="{ on: panelSize === o.value }">
@@ -74,13 +68,6 @@
             </label>
           </div>
           <p class="gb-hint">Kept in this browser. Its edge also drags to any width, and <kbd>f</kbd> switches to expanded and back.</p>
-          <p id="set-fonts" class="set-sub">Fonts</p>
-          <div class="gb-opts" role="radiogroup" aria-labelledby="set-fonts">
-            <label v-for="o in fontOptions" :key="o.value" class="gb-opt" :class="{ on: fontsPref === o.value }">
-              <input v-model="fontsPref" type="radio" name="fonts" :value="o.value" />
-              <span><b>{{ o.label }}</b><br /><span class="gb-hint">{{ o.hint }}</span></span>
-            </label>
-          </div>
         </section>
 
         <section aria-labelledby="set-tips">
@@ -138,8 +125,7 @@
 </template>
 
 <script setup lang="ts">
-import { design, setDesign, theirs } from '@/design/looks';
-import { fontsPref, themePref } from '@/theme';
+import { theirs } from '@/design/looks';
 import LookPicker from '@/components/LookPicker.vue';
 import { panelMode, panelSizes, panelWidth, setPanelSize, sizeOf } from '@/panelsize';
 import { onLive } from '@/live';
@@ -208,15 +194,6 @@ const menuState = computed<Record<string, string>>(() => {
   };
 });
 const panelSize = computed(() => sizeOf(panelMode.value, panelWidth.value));
-const themeOptions = [
-  { value: 'system', label: 'System', hint: 'as the computer is set' },
-  { value: 'light', label: 'Light', hint: 'always' },
-  { value: 'dark', label: 'Dark', hint: 'always' },
-] as const;
-const fontOptions = [
-  design.value === 'new' ? { value: 'system', label: 'git-board', hint: 'Hanken Grotesk, which git-board has with it: it works offline' } : { value: 'system', label: 'System', hint: 'the computer’s: nothing to load' },
-  { value: 'epfl', label: 'EPFL', hint: 'Suisse Int’l, on the EPFL network only (elsewhere, Arial)' },
-] as const;
 // where pictures come from (ADR 0010, section 10): each says what the browser asks, and whom
 const avatarOptions = [
   { value: 'forge', label: 'Forge accounts', hint: 'GitHub pictures, by account: GitHub learns which of its users this page shows' },
@@ -293,16 +270,16 @@ onBeforeUnmount(offLive);
 <style scoped>
 .set-sub { margin: var(--space-3) 0 var(--space-1); font-weight: 600; }
 .set-check { display: flex; align-items: flex-start; gap: .625rem; line-height: 1.45; }
-.set { display: flex; align-items: flex-start; gap: 3rem; }
-.set-nav { flex: none; width: 15rem; display: flex; flex-direction: column; gap: .125rem; }
+.set { display: flex; align-items: flex-start; gap: 2rem; }
+.set-nav { flex: none; display: flex; flex-direction: column; gap: .125rem; width: 13.5rem; }
 .set-title { margin: 0 0 1rem; }
-.set-tab { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .625rem; padding: .625rem .875rem; color: var(--fg); text-decoration: none; }
-.set-tab:hover { background: var(--bg-subtle); color: var(--fg); }
-.set-tab[aria-current='page'] { font-weight: 700; background: var(--bg-subtle); box-shadow: inset 3px 0 0 var(--primary); }
-.set-group { margin: 1.25rem 0 .375rem; padding: 0 .875rem; font-size: .75rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--fg-muted); }
-.set-state { flex-basis: 100%; min-width: 0; overflow: hidden; font-size: .75rem; font-weight: 400; color: var(--fg-muted); text-overflow: ellipsis; white-space: nowrap; }
-.set-via { margin-left: auto; font-size: .8125rem; font-weight: 400; color: var(--fg-muted); }
-.set-dot { flex: none; width: .5rem; height: .5rem; margin-left: auto; border-radius: 50%; background: var(--warning); }
+.set-tab { display: flex; flex-wrap: wrap; gap: 0 .625rem; color: var(--ink); text-decoration: none; min-height: 2.5rem; align-items: center; padding: .375rem .75rem; border-radius: var(--radius); font-size: .9375rem; font-weight: 600; }
+.set-tab:hover { background: var(--panel); color: var(--ink); }
+.set-tab[aria-current='page'] { font-weight: 700; background: var(--panel); box-shadow: inset 3px 0 0 var(--cool); }
+.set-group { margin: 1.25rem 0 .375rem; color: var(--dim); padding: 0 .75rem; font-size: .875rem; font-weight: 400; letter-spacing: 0; text-transform: none; }
+.set-state { flex-basis: 100%; min-width: 0; overflow: hidden; font-size: .75rem; font-weight: 400; color: var(--dim); text-overflow: ellipsis; white-space: nowrap; }
+.set-via { margin-left: auto; font-size: .8125rem; font-weight: 400; color: var(--dim); }
+.set-dot { flex: none; width: .5rem; height: .5rem; margin-left: auto; border-radius: 50%; background: var(--warm); }
 .set-tab:has(.set-via) .set-dot { margin-left: .5rem; }
 /* the content column, capped and centered: two 50/50 columns stretch
    absurdly past ~1400px, the forms go limp and the reference's lines run */
@@ -311,8 +288,8 @@ onBeforeUnmount(offLive);
 .set-wrap-wide { max-width: none; }
 .set-wrap h2, .set-wrap h3, .set-wrap p { margin: 0; }
 .set-wrap section { display: grid; gap: .5rem; }
-.gb-linkbtn { justify-self: start; padding: 0; border: 0; background: none; color: var(--fg); text-decoration: underline; cursor: pointer; font: inherit; }
-.set-login { color: var(--fg-muted); }
+.gb-linkbtn { justify-self: start; cursor: pointer; font: inherit; display: inline-flex; align-items: center; gap: .375rem; min-height: 2rem; padding: 0 .625rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); color: var(--ink); font-size: .875rem; font-weight: 600; line-height: 1.2; text-align: start; text-decoration: none; }
+.set-login { color: var(--dim); }
 /* the dropdown, under 60rem (960px): the sidebar's rows don't fit, a
    select above the page does — the options carry the unsaved marks */
 .set-menudrop { display: none; }
@@ -320,8 +297,13 @@ onBeforeUnmount(offLive);
   .set { flex-direction: column; align-items: stretch; gap: 1.5rem; padding: 1.25rem 1rem 2rem; }
   .set-nav { display: none; }
   .set-menudrop { display: grid; gap: .25rem; max-width: 24rem; }
-  .set-menulabel { font-size: .75rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--fg-muted); }
-  .set-menuselect { min-height: 2.5rem; padding: 0 .625rem; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font: inherit; }
+  .set-menulabel { font-size: .75rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
+  .set-menuselect { min-height: 2.5rem; padding: 0 .625rem; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; }
   .set-main { align-self: center; width: 100%; }
 }
+.gb-linkbtn:hover { border-color: var(--cool); }
+.gb-linkbtn:disabled { background: var(--panel); color: var(--dim); }
+.set-tab[aria-current="page"] { background: var(--cool-bg); box-shadow: none; }
+.set-tab .set-via { display: none; }
+.set-menulabel { font-size: .875rem; font-weight: 400; letter-spacing: 0; text-transform: none; padding: 0; }
 </style>

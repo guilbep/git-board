@@ -6,7 +6,7 @@
 <template>
   <AppHeader :views="viewNames" />
   <main class="gb-page gb-inbox">
-    <div class="epfl-eyebrow">Inbox</div>
+    <div class="gb-eyebrow">Inbox</div>
     <h1 class="h3">What happened that concerns you</h1>
     <p class="gb-lead">On the issues you follow, since you last opened them.</p>
 
@@ -17,15 +17,15 @@
           <template v-else>
             Checked <strong>{{ check.name }}</strong>: {{ check.line }}
             <template v-if="check.incoming">
-              · <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm gb-inbox-pull" :disabled="busy" @click="pull(check.name)">Pull</button>
+              · <button type="button" class="gb-btn gb-btn-sm gb-inbox-pull" :disabled="busy" @click="pull(check.name)">Pull</button>
             </template>
           </template>
         </span>
         <span v-else>{{ remote ? `${remote}: not checked from here yet` : 'No remote to check' }}</span>
       </div>
       <div class="gb-inbox-actions">
-        <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy" @click="refresh()">Refresh</button>
-        <button v-if="unread.length" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" @click="markAll">Mark all read</button>
+        <button type="button" class="gb-btn gb-btn-sm" :disabled="busy" @click="refresh()">Refresh</button>
+        <button v-if="unread.length" type="button" class="gb-btn gb-btn-sm" @click="markAll">Mark all read</button>
       </div>
     </div>
 
@@ -269,26 +269,26 @@ onBeforeUnmount(() => stopLive());
 <style scoped>
 .gb-inbox { max-width: 60rem; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.gb-inbox-bar { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-2) 0; border-top: var(--border-w) solid var(--border); border-bottom: var(--border-w) solid var(--border); }
-.gb-inbox-status { display: flex; flex-direction: column; gap: var(--space-1); flex: 1 1 20rem; font-size: .875rem; color: var(--fg-muted); }
-.gb-inbox-status strong { color: var(--fg); }
-.gb-inbox-fail { color: var(--danger-fg); }
+.gb-inbox-bar { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-2) 0; border: 0; }
+.gb-inbox-status { display: flex; flex-direction: column; gap: var(--space-1); flex: 1 1 20rem; font-size: .875rem; color: var(--dim); }
+.gb-inbox-status strong { color: var(--ink); }
+.gb-inbox-fail { color: var(--ink); }
 .gb-inbox-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.gb-inbox-menu { position: absolute; right: 0; top: 100%; z-index: 5; width: min(20rem, calc(100vw - 2rem)); margin-top: var(--space-2); padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-3); background: var(--bg); border: var(--border-w) solid var(--border-strong); box-shadow: var(--shadow); }
+.gb-inbox-menu { position: absolute; right: 0; top: 100%; z-index: 5; width: min(20rem, calc(100vw - 2rem)); margin-top: var(--space-2); padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-3); background: var(--bg); border: var(--border-w) solid var(--edge); box-shadow: var(--shadow-float); }
 .gb-inbox-views { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; border: 0; }
 .gb-inbox-check { display: flex; gap: var(--space-2); align-items: flex-start; font-size: .875rem; }
-.gb-inbox-x { width: 1.75rem; height: 1.75rem; border: var(--border-w) solid var(--border); background: var(--bg); color: var(--fg); cursor: pointer; }
+.gb-inbox-x { width: 1.75rem; height: 1.75rem; border: var(--border-w) solid var(--line); background: var(--bg); color: var(--ink); cursor: pointer; }
 .gb-inbox-need { margin: var(--space-4) 0; }
 .gb-inbox-rows { list-style: none; margin: 0; padding: 0; }
-.gb-inbox-rows li { border-bottom: var(--border-w) solid var(--border-subtle); }
-.gb-inbox-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-2) var(--space-3); width: 100%; padding: var(--space-3) var(--space-2); border: 0; background: transparent; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
-.gb-inbox-row:hover { background: var(--bg-subtle); }
-.gb-inbox-dot { width: .5rem; height: .5rem; margin-top: .4rem; border-radius: 50%; background: var(--primary); }
+.gb-inbox-rows li { border-bottom: var(--border-w) solid var(--line); }
+.gb-inbox-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-2) var(--space-3); width: 100%; border: 0; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; padding: .75rem .875rem; border-radius: 12px; }
+.gb-inbox-row:hover { background: var(--panel); }
+.gb-inbox-dot { width: .5rem; height: .5rem; margin-top: .4rem; border-radius: 50%; background: var(--cool); }
 .gb-inbox-main { display: flex; flex-direction: column; gap: var(--space-1); flex: 999 1 24rem; min-width: 0; }
 .gb-inbox-title { font-weight: var(--w-bold); }
-.gb-inbox-num { font-family: var(--font-mono); font-weight: normal; color: var(--fg-muted); }
+.gb-inbox-num { font-family: var(--font-mono); font-weight: normal; color: var(--dim); }
 .gb-inbox-news { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); font-size: .875rem; }
-.gb-inbox-chip { padding: 0 .375rem; border: var(--border-w) solid var(--border); border-radius: var(--radius); font-size: .75rem; color: var(--fg-muted); }
+.gb-inbox-chip { padding: 0 .375rem; border: var(--border-w) solid var(--line); border-radius: var(--radius); font-size: .75rem; color: var(--dim); }
 .gb-inbox-who { display: flex; gap: 2px; }
 .gb-inbox-when { min-width: 5rem; text-align: right; }
 .gb-inbox-read { opacity: .55; }

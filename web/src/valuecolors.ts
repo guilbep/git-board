@@ -66,5 +66,5 @@ export function valueColors(fields: Record<string, Colorable>, values: Record<st
 // unreadable as text. colorClass names them gb-c-x<hex>.
 export function hexRules(colors: Record<string, Record<string, string>>): string {
   const hex = new Set(Object.values(colors).flatMap((values) => Object.values(values).filter((c) => /^#[0-9a-f]{6}$/.test(c))));
-  return [...hex].map((c) => `.gb-c-x${c.slice(1)}{--c-bg:var(--bg-subtle);--c-fg:var(--fg);--c-dot:${c}}`).join('\n');
+  return [...hex].map((c) => `.gb-c-x${c.slice(1)}{--c-bg:var(--panel);--c-fg:var(--ink);--c-dot:${c}}`).join('\n');
 }

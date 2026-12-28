@@ -2,13 +2,13 @@
      while no check is configured, a short preview of what the project's
      own files suggest, one Save; then whose signed results count. -->
 <template>
-  <p v-if="error" class="epfl-alert epfl-alert-danger" role="alert">{{ error }}</p>
+  <p v-if="error" class="gb-alert gb-alert-danger" role="alert">{{ error }}</p>
   <template v-if="setup">
     <section v-if="!setup.checks.length || saved" class="cu" aria-label="Set up the cycle">
       <p v-if="saved" role="status"><b>The cycle is set up.</b> {{ setup.checks.length }} check{{ setup.checks.length === 1 ? '' : 's' }}, {{ setup.tests.length }} test suite{{ setup.tests.length === 1 ? '' : 's' }}.</p>
       <template v-else-if="!open">
         <p>This project has no check yet, so nothing can be proven.</p>
-        <button type="button" class="epfl-btn epfl-btn-primary cu-fit" @click="open = true">Set up the cycle for this project</button>
+        <button type="button" class="gb-btn gb-btn-primary cu-fit" @click="open = true">Set up the cycle for this project</button>
       </template>
       <form v-else class="cu" aria-label="What the set-up writes" @submit.prevent="save">
         <template v-if="rows.length">
@@ -25,12 +25,12 @@
         </details>
         <label v-if="setup.you" class="cu-name">
           <span>Your signing key is added too: a result counts only when a listed key signed it. It signs as</span>
-          <input v-model="name" class="epfl-input" aria-label="The name your key signs as" spellcheck="false" />
+          <input v-model="name" class="gb-input" aria-label="The name your key signs as" spellcheck="false" />
         </label>
         <p v-else-if="setup.key_error" class="gb-hint">Your key is not added: {{ setup.key_error }}. Without a signer, no result counts.</p>
         <div class="cu-actions">
-          <button type="submit" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy || !(picked.length || setup.you)">Save the set-up</button>
-          <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy" @click="open = false">Cancel</button>
+          <button type="submit" class="gb-btn gb-btn-primary gb-btn-sm" :disabled="busy || !(picked.length || setup.you)">Save the set-up</button>
+          <button type="button" class="gb-btn gb-btn-sm" :disabled="busy" @click="open = false">Cancel</button>
         </div>
       </form>
     </section>
@@ -49,13 +49,13 @@
         </li>
       </ul>
       <p v-else>Nobody yet: no result can count.</p>
-      <button v-if="!adding" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm cu-fit" @click="adding = true">Add a signer</button>
+      <button v-if="!adding" type="button" class="gb-btn gb-btn-sm cu-fit" @click="adding = true">Add a signer</button>
       <form v-else class="cu" aria-label="Add a signer" @submit.prevent="add">
-        <input v-model="who" class="epfl-input" aria-label="The signer's name" placeholder="Name: one word" spellcheck="false" />
-        <textarea v-model="key" class="epfl-input gb-mono" rows="2" aria-label="Their public key" :placeholder="setup.you ? 'The line of their .pub file. Empty: your own key' : 'The line of their .pub file: ssh-ed25519 AAAA…'" spellcheck="false" />
+        <input v-model="who" class="gb-input" aria-label="The signer's name" placeholder="Name: one word" spellcheck="false" />
+        <textarea v-model="key" class="gb-input gb-mono" rows="2" aria-label="Their public key" :placeholder="setup.you ? 'The line of their .pub file. Empty: your own key' : 'The line of their .pub file: ssh-ed25519 AAAA…'" spellcheck="false" />
         <div class="cu-actions">
-          <button type="submit" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy || !who.trim() || !(key.trim() || setup.you)">Add</button>
-          <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy" @click="adding = false">Cancel</button>
+          <button type="submit" class="gb-btn gb-btn-primary gb-btn-sm" :disabled="busy || !who.trim() || !(key.trim() || setup.you)">Add</button>
+          <button type="button" class="gb-btn gb-btn-sm" :disabled="busy" @click="adding = false">Cancel</button>
         </div>
       </form>
     </section>

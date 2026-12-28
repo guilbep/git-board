@@ -20,5 +20,5 @@ const last = computed(() => props.run.current ?? props.run.steps.at(-1));
 
 <style scoped>
 .gb-progress { display: grid; gap: .25rem; }
-.gb-progress progress { width: 100%; height: .5rem; accent-color: var(--primary); }
+.gb-progress progress { width: 100%; height: .5rem; accent-color: var(--cool); }
 </style>

@@ -6,27 +6,27 @@
 <template>
   <AppHeader :views="viewNames" />
   <main class="gb-page ins">
-    <div class="epfl-eyebrow">Insights</div>
+    <div class="gb-eyebrow">Insights</div>
     <h1 class="h3">How the work flows</h1>
     <p class="gb-lead">Replayed from every change git-board keeps, day by day: nothing to set up, nothing to export.</p>
 
     <div class="ins-controls" role="group" aria-label="What to look at">
       <label class="ins-control">
-        <span class="epfl-label">Issues</span>
-        <select v-model="view" class="epfl-select">
+        <span class="gb-label">Issues</span>
+        <select v-model="view" class="gb-select">
           <option value="">All issues</option>
           <option v-for="v in viewNames" :key="v" :value="v">View: {{ v }}</option>
         </select>
       </label>
       <label class="ins-control">
-        <span class="epfl-label">Field</span>
-        <select v-model="field" class="epfl-select">
+        <span class="gb-label">Field</span>
+        <select v-model="field" class="gb-select">
           <option v-for="f in fieldChoices" :key="f" :value="f">{{ displayName(f) }}</option>
         </select>
       </label>
       <label class="ins-control">
-        <span class="epfl-label">Period</span>
-        <select v-model.number="days" class="epfl-select">
+        <span class="gb-label">Period</span>
+        <select v-model.number="days" class="gb-select">
           <option :value="30">Last 30 days</option>
           <option :value="90">Last 90 days</option>
           <option :value="180">Last 6 months</option>
@@ -34,11 +34,11 @@
         </select>
       </label>
       <span v-if="loading" class="gb-hint" role="status">Replaying the history…</span>
-      <button v-if="r?.burnup" type="button" class="epfl-btn epfl-btn-secondary ins-report" @click="reportOpen = true">Sprint report</button>
+      <button v-if="r?.burnup" type="button" class="gb-btn ins-report" @click="reportOpen = true">Sprint report</button>
     </div>
     <SprintReportDialog v-model="reportOpen" />
 
-    <p v-if="error" class="epfl-alert epfl-alert-danger" role="alert">{{ error }}</p>
+    <p v-if="error" class="gb-alert gb-alert-danger" role="alert">{{ error }}</p>
 
     <template v-if="r">
       <div class="ins-tiles">
@@ -274,24 +274,24 @@ const days1 = (d: number) => (d < 1 ? `${Math.round(d * 24)} h` : `${Math.round(
 .ins-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .75rem 1rem; margin: 1.5rem 0; }
 .ins-control { display: grid; gap: .25rem; min-width: 12rem; }
 .ins-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
-.ins-tile { display: grid; gap: .125rem; padding: 1rem 1.25rem; border: 1px solid var(--border); border-top: 3px solid var(--primary); background: var(--bg); }
-.ins-tile-label { font-size: .8125rem; font-weight: 700; color: var(--fg-muted); }
-.ins-tile-value { font-size: 2.25rem; font-weight: 700; line-height: 1.1; }
-.ins-tile-delta { font-size: .8125rem; color: var(--fg-muted); }
-.ins-card { padding: 1.25rem 1.5rem; border: 1px solid var(--border); background: var(--bg); }
+.ins-tile { display: grid; gap: .125rem; padding: 1rem 1.25rem; border: 1px solid var(--line); background: var(--bg); border-radius: 12px; border-color: var(--line); border-top: 1px solid var(--line); }
+.ins-tile-label { font-size: .8125rem; font-weight: 700; color: var(--dim); }
+.ins-tile-value { font-size: 2.25rem; line-height: 1.1; font-weight: 800; letter-spacing: -.02em; }
+.ins-tile-delta { font-size: .8125rem; color: var(--dim); }
+.ins-card { padding: 1.25rem 1.5rem; border: 1px solid var(--line); background: var(--bg); border-radius: 12px; border-color: var(--line); }
 .ins-wide { margin-bottom: 1rem; }
 .ins-span { grid-column: 1 / -1; }
 .ins-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr)); gap: 1rem; }
 .ins-headline { margin: 0; font-size: 1.0625rem; font-weight: 700; line-height: 1.35; }
-.ins-sub { margin: .25rem 0 .75rem; font-size: .8125rem; color: var(--fg-muted); }
-.ins-slider { width: 100%; accent-color: var(--primary); }
+.ins-sub { margin: .25rem 0 .75rem; font-size: .8125rem; color: var(--dim); }
+.ins-slider { width: 100%; accent-color: var(--cool); }
 .ins-bars { display: grid; gap: .375rem; margin: .75rem 0 0; padding: 0; list-style: none; }
 .ins-bars li { display: grid; grid-template-columns: 9rem 1fr 2.5rem; align-items: center; gap: .5rem; font-size: .8125rem; }
 .ins-bar-name { display: flex; align-items: center; gap: .375rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .ins-bar-name i { display: inline-block; flex: none; width: .625rem; height: .625rem; border-radius: 2px; background: var(--c-dot); }
-.ins-bar-track { position: relative; height: .875rem; background: var(--bg-subtle); }
+.ins-bar-track { position: relative; height: .875rem; background: var(--panel); }
 .ins-bar { position: absolute; inset: 0 auto 0 0; border-radius: 0 4px 4px 0; background: var(--c-dot); transition: width .15s; }
-.ins-bar-now { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--fg); }
+.ins-bar-now { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--ink); }
 .ins-bar-n { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
 .ins-data { margin-top: 1.5rem; }
 .ins-data summary { cursor: pointer; font-weight: 700; }

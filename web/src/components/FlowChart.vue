@@ -91,16 +91,16 @@ const dayLabel = (iso: string, full = false) => (full ? long : short).format(new
 <style scoped>
 .fc { position: relative; }
 .fc-svg { display: block; width: 100%; height: auto; }
-.fc-grid line { stroke: var(--border-subtle); stroke-width: 1; }
-.fc-grid text { fill: var(--fg-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.fc-grid line { stroke: var(--line); stroke-width: 1; }
+.fc-grid text { fill: var(--dim); font-size: 11px; font-variant-numeric: tabular-nums; }
 .fc-band { fill: var(--c-dot); fill-opacity: .82; stroke: var(--bg); stroke-width: 1.5; stroke-linejoin: round; }
-.fc-cross { stroke: var(--fg); stroke-width: 1; }
-.fc-tip { position: absolute; top: .5rem; transform: translateX(-50%); display: grid; gap: .125rem; min-width: 11rem; padding: .5rem .625rem; background: var(--bg); border: 1px solid var(--border-strong); box-shadow: var(--shadow); font-size: .8125rem; pointer-events: none; }
+.fc-cross { stroke: var(--ink); stroke-width: 1; }
+.fc-tip { position: absolute; top: .5rem; transform: translateX(-50%); display: grid; gap: .125rem; min-width: 11rem; padding: .5rem .625rem; background: var(--bg); border: 1px solid var(--edge); box-shadow: var(--shadow-float); font-size: .8125rem; pointer-events: none; border-radius: 12px; }
 .fc-tip-row { display: flex; align-items: center; gap: .375rem; }
 .fc-tip-row b { margin-left: auto; font-variant-numeric: tabular-nums; }
 .fc-none { --c-dot: #cfcfcf; }
 .fc-tip i, .fc-legend i { display: inline-block; width: .625rem; height: .625rem; border-radius: 2px; background: var(--c-dot); flex: none; }
 .fc-legend { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin: .5rem 0 0; padding: 0; list-style: none; font-size: .8125rem; }
 .fc-legend li { display: inline-flex; align-items: center; gap: .375rem; }
-.fc-legend span { color: var(--fg-muted); font-variant-numeric: tabular-nums; }
+.fc-legend span { color: var(--dim); font-variant-numeric: tabular-nums; }
 </style>

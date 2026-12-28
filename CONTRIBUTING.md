@@ -48,7 +48,6 @@ make fmt     # gofmt -l . (lists files needing formatting; run gofmt -w to fix)
 make web-check # the web app's typecheck and tests
 make web-e2e # the short set of browser tests (web/e2e, Playwright), about 20 s, on this checkout's binary and throwaway boards; first run: cd web && npx playwright install chromium
 make web-e2e-full # every browser test, about 1 min: CI runs it on each push to main
-make web-lint  # the EPFL adherence linter on web/src, reporting only (EPFL_SKILL=../epfl-design-skill)
 make compat  # git-board over the golden boards, against the recorded outputs (docs/rewrite/compat.md)
 make golden  # record those outputs again from git-board: a change of the contract, its diff reviewed
 make dogfood DIR=<repo> # a real board read by v1 (V1_REF) and by git-board, every issue compared

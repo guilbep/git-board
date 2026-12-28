@@ -25,7 +25,7 @@
     <select
       v-else-if="kind === 'select'"
       ref="control"
-      class="cell-control epfl-select"
+      class="cell-control gb-select"
       :aria-label="displayName(name)"
       :value="values[0] ?? ''"
       @change="setSingle(($event.target as HTMLSelectElement).value)"
@@ -39,7 +39,7 @@
     <input
       v-else-if="kind !== 'multi'"
       ref="control"
-      class="cell-control epfl-input"
+      class="cell-control gb-input"
       autocomplete="off" data-1p-ignore data-lpignore="true" data-form-type="other"
       :type="kind === 'number' ? 'number' : kind === 'date' ? 'date' : 'text'"
       :step="kind === 'number' ? 'any' : undefined"
@@ -60,7 +60,7 @@
       <input
         ref="control"
         v-model="draft"
-        class="cell-control epfl-input"
+        class="cell-control gb-input"
         autocomplete="off" data-1p-ignore data-lpignore="true" data-form-type="other"
         :aria-label="`Add to ${displayName(name)}`"
         :placeholder="typeOf(name, fields) === 'person' ? 'Add, or @me' : 'Add'"
@@ -185,16 +185,16 @@ function onFocusOut(e: FocusEvent) {
 .cell-people { display: inline-flex; gap: .25rem; align-items: center; }
 .cell-person { display: inline-flex; }
 .cell-field { cursor: pointer; }
-.cell-field:hover:not(.is-editing) { box-shadow: inset 0 0 0 1px var(--border-strong); }
-.cell-field:focus-visible { outline: var(--focus-w) solid var(--primary-hover); outline-offset: -0.125rem; }
+.cell-field:hover:not(.is-editing) { box-shadow: inset 0 0 0 1px var(--edge); }
+.cell-field:focus-visible { outline: var(--focus-w) solid var(--cool); outline-offset: -0.125rem; }
 .cell-tags { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); min-height: 1.25rem; }
-.cell-empty { color: var(--fg-subtle); opacity: 0; transition: opacity var(--t-fast); }
-.cell-inherited { color: var(--fg-muted); font-style: italic; }
+.cell-empty { color: var(--dim); opacity: 0; transition: opacity var(--t-fast); }
+.cell-inherited { color: var(--dim); font-style: italic; }
 .cell-field:hover .cell-empty, .cell-field:focus-visible .cell-empty { opacity: 1; }
 .cell-control { min-height: 2rem; padding: .125rem .5rem; font-size: var(--fs-sm); min-width: 8rem; }
 select.cell-control { padding-right: 2rem; }
 .cell-multi { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); min-width: 12rem; }
 .cell-multi .cell-control { flex: 1; min-width: 7rem; }
 .cell-x { padding: 0 0 0 .125rem; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
-.cell-error { margin: .25rem 0 0; font-size: .75rem; color: var(--danger-fg); }
+.cell-error { margin: .25rem 0 0; font-size: .75rem; color: var(--ink); }
 </style>

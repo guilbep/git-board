@@ -40,5 +40,5 @@ onMounted(async () => {
 
 <style scoped>
 .gb-issuepage { padding: 0 0 3rem; }
-.gb-opennote { margin: 0; padding: .625rem var(--gutter); border-bottom: var(--border-w) solid var(--border); background: var(--bg-muted); overflow-wrap: anywhere; }
+.gb-opennote { margin: 0; padding: .625rem var(--gutter); border-bottom: var(--border-w) solid var(--line); background: var(--cool-bg); overflow-wrap: anywhere; }
 </style>

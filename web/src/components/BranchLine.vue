@@ -24,10 +24,10 @@
       <template #button>Create a branch</template>
       <template #default="{ close }">
         <form class="gb-bl-pop" @submit.prevent="create(close)">
-          <input v-model="name" class="epfl-input gb-mono" aria-label="The branch's name" spellcheck="false" autocomplete="off" />
+          <input v-model="name" class="gb-input gb-mono" aria-label="The branch's name" spellcheck="false" autocomplete="off" />
           <p class="gb-hint">From {{ list.next.start }}, pushed to origin. What is checked out here stays as it is.</p>
           <p v-if="error" class="gb-save-error" role="alert">{{ error }}</p>
-          <button type="submit" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy || !name.trim()">{{ busy ? 'Creating…' : 'Create' }}</button>
+          <button type="submit" class="gb-btn gb-btn-primary gb-btn-sm" :disabled="busy || !name.trim()">{{ busy ? 'Creating…' : 'Create' }}</button>
         </form>
       </template>
     </GbPopover>
@@ -108,11 +108,11 @@ async function create(close: () => void) {
 
 <style scoped>
 .gb-bl { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-2); font-size: var(--fs-sm); }
-.gb-bl :deep(.gb-bl-chip) { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: .375rem; padding: .125rem .5rem; border: var(--border-w) solid var(--border-strong); border-radius: var(--radius); background: var(--bg); color: var(--fg); font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
-.gb-bl :deep(.is-red) { background: var(--danger-bg); border-color: var(--danger-border); color: var(--danger-fg); }
-.gb-bl :deep(.is-yellow) { background: var(--warning-bg); border-color: var(--warning-border); color: var(--warning-fg); }
-.gb-bl :deep(.is-blue) { background: var(--info-bg); border-color: var(--info-border); color: var(--info-fg); }
-.gb-bl :deep(.is-green) { background: var(--success-bg); border-color: var(--success-border); color: var(--success-fg); }
+.gb-bl :deep(.gb-bl-chip) { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: .375rem; padding: .125rem .5rem; border: var(--border-w) solid var(--edge); border-radius: var(--radius); background: var(--bg); color: var(--ink); font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.gb-bl :deep(.is-red) { background: var(--warm-bg); border-color: var(--warm); color: var(--ink); }
+.gb-bl :deep(.is-yellow) { background: var(--warm-bg); border-color: var(--warm-bg); color: var(--ink); }
+.gb-bl :deep(.is-blue) { background: var(--cool-bg); border-color: var(--cool-bg); color: var(--ink); }
+.gb-bl :deep(.is-green) { background: var(--cool-bg); border-color: var(--cool-bg); color: var(--ink); }
 .gb-bl-pop { display: grid; gap: var(--space-2); justify-items: start; overflow-wrap: anywhere; }
 .gb-bl-pop p { margin: 0; }
 .gb-bl-pop input { width: 100%; }

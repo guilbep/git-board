@@ -38,5 +38,5 @@ const cls = computed(() => colorClass(props.field, props.value));
 </script>
 
 <style scoped>
-.gb-vmark { flex: none; width: 1rem; height: 1rem; color: var(--c-dot, var(--fg-muted)); vertical-align: -0.15em; }
+.gb-vmark { flex: none; width: 1rem; height: 1rem; color: var(--c-dot, var(--dim)); vertical-align: -0.15em; }
 </style>
