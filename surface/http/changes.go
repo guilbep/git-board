@@ -86,14 +86,16 @@ func (c *changeRing) since(cursor string) (ids []string, now string, ok bool) {
 
 // stamp is the board's version for a reply: its issues', people's,
 // records' and counter's (issues.Service.Version), and which open of the
-// board it is (a config changed opens it again); "" when it can't be told.
+// board it is (a config changed opens it again), and for whom: a login has
+// the board as its own (app.Board.As), made anew for each request. "" when
+// it can't be told.
 func stamp(ctx context.Context) string {
 	b := board(ctx)
 	v := b.Issues.Version(ctx)
 	if v == "" {
 		return ""
 	}
-	h := sha256.Sum256(fmt.Appendf(nil, "%p\n%s", b, v))
+	h := sha256.Sum256(fmt.Appendf(nil, "%p %s\n%s", b.Kernel, b.Issues.Me, v))
 	return hex.EncodeToString(h[:12])
 }
 
