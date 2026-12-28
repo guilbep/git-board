@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -31,9 +32,9 @@ func TestForgeLists(t *testing.T) {
 	items := []map[string]any{item(1, "PullRequest", "lab/a", 0), item(2, "Issue", "lab/a", time.Minute), item(3, "Issue", "lab/a", 2*time.Minute), item(4, "Issue", "lab/a", 3*time.Minute),
 		item(5, "PullRequest", "elsewhere/a", 0), item(6, "PullRequest", "labs/a", 0), item(7, "PullRequest", "lab/../up", 0)}
 	code, asked, since, poll := 200, 0, "", "3600"
-	silent := "" // the requests that get no answer
+	var silent atomic.Pointer[string] // the requests that get no answer
 	f.answer(func(w http.ResponseWriter, r *http.Request) bool {
-		if silent != "" && strings.HasPrefix(r.URL.Path, silent) && r.URL.Path != "/api/v3/notifications" {
+		if s := silent.Load(); s != nil && strings.HasPrefix(r.URL.Path, *s) && r.URL.Path != "/api/v3/notifications" {
 			<-r.Context().Done()
 			return true
 		}
@@ -142,13 +143,14 @@ func TestForgeLists(t *testing.T) {
 	refresh()
 	was := asked
 	h.listing = 100 * time.Millisecond
-	for _, silent = range []string{"/", "/api/v3/orgs/"} { // from the login on, or for the repositories
+	for _, s := range []string{"/", "/api/v3/orgs/"} { // from the login on, or for the repositories
+		silent.Store(&s)
 		due(true)
 		if got, err := h.Refresh(ctx, "", nil); err != nil || !strings.Contains(got[0].Problem, "no answer in 100ms") || asked != was {
-			t.Errorf("silent for %s: %+v, %v, asked %d times more", silent, got, err, asked-was)
+			t.Errorf("silent for %s: %+v, %v, asked %d times more", s, got, err, asked-was)
 		}
 	}
-	silent = ""
+	silent.Store(nil)
 	f.noLogin(root, h.o.Cache)
 	if _, err := h.Remove(ctx, org.Place, true, nil); err != nil {
 		t.Fatal(err)
