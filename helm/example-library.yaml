@@ -1,0 +1,21 @@
+# The boards of a GitLab group at https://board.example.com: people log in at the
+# GitLab, see the projects that it shows them, and can do there what they can at
+# the GitLab (docs/guide/deploy.md). make helm-check renders it.
+image:
+  repository: registry.example.com/git-board
+  tag: "1"
+library:
+  organizations: [gitlab.example.com/lab-a]
+repository:
+  existingSecret: board-repository
+login:
+  enabled: true
+  with: forge
+  existingSecret: board-login
+httpRoute:
+  enabled: true
+  host: board.example.com
+  parentRefs:
+    - name: public
+      namespace: gateways
+      sectionName: https

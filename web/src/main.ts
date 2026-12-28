@@ -17,7 +17,7 @@ else {
 
 // the service worker (public/sw.js): the page and the last board without a
 // network. A built page only, not under Vite's dev server. It registers
-// once the page has loaded, so it takes nothing from the first draw.
-if (!home && import.meta.env.PROD && 'serviceWorker' in navigator) {
+// once the page has loaded (a Library's boards keep nothing), so it takes nothing from the first draw.
+if (!home && !location.pathname.startsWith('/r/') && import.meta.env.PROD && 'serviceWorker' in navigator) {
   addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 }

@@ -3,7 +3,7 @@
 // A reload within GAP is the same visit (the dots stay); after a break,
 // what you saw then becomes the comparison point.
 // ponytail: localStorage is per origin, so two repositories served on the
-// same address share it; key by repository when the hosted service lands.
+// same port one after the other share it. Those of a Library do not.
 export const GAP = 30 * 60 * 1000;
 
 export type Visit = { prev: number | null; current: number };
@@ -21,7 +21,8 @@ export function changedSince(issues: { id: string; updated_at?: string }[], sinc
   return res;
 }
 
-const keyOf = (view: string) => `gb-visit:${view || '*'}`;
+const under = typeof location !== 'undefined' && location.pathname.startsWith('/r/') ? `${location.pathname} ` : '';
+const keyOf = (view: string) => `gb-visit:${under}${view || '*'}`;
 
 export function loadVisit(view: string): Visit | null {
   try {

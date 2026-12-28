@@ -59,6 +59,9 @@ type Server struct {
 	firstMu sync.Mutex
 	first   *app.FirstPull // what the first open of a fresh clone pulled (firstpull.go)
 
+	path    string     // in a Library: lab/maps
+	of      string     // the door's name for this board's project
+	wrote   func()     // told of each request that may have written; nil for nobody
 	door    *forgeDoor // the login at the forge (login.go); nil for none
 	persons *persons   // who each login writes as; nil: all as the clone's person
 	logins  logins     // the tokens known bad (logins.go)
@@ -73,6 +76,7 @@ type Options struct {
 	Exposed     []string
 	LoginHeader string      // where it names who logged in (person.go); "" for one person for all
 	Login       *ForgeLogin // people log in at the forge of origin (login.go); nil for none
+	in          *shelved    // a Library's board (library.go)
 	Proxied     bool        // a proxy hands the requests over: none is this machine's
 	Static      fs.FS       // the web app's files; nil serves none
 	// Open opens the board; nil is app.Open with who writes.
@@ -126,6 +130,10 @@ func New(ctx context.Context, o Options) (*Server, error) {
 			return nil, fmt.Errorf("--login: %w", err)
 		}
 		s.door = newForgeDoor(o.Login.at(t), o.Login.Public, s.log)
+		s.of = s.door.app.Project
+	}
+	if o.in != nil {
+		s.door, s.of, s.path, s.wrote = o.in.door, o.in.project, o.in.path, o.in.wrote
 	}
 	if o.LoginHeader != "" {
 		if s.persons, err = readPersons(o.LoginHeader, s.gitDir); err != nil {
@@ -191,6 +199,9 @@ func (s *Server) withBoard(next http.Handler) http.Handler {
 		defer s.boards.release(h)
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			defer s.seen.writes()()
+			if s.wrote != nil {
+				defer s.wrote()
+			}
 		}
 		// what the request did: its Server-Timing, a slow request's log; a
 		// test's own counts when it brings them
