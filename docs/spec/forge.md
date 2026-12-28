@@ -42,7 +42,7 @@ So either one works without the other, and there is no new way to sync.
 
 The hosted page is for people who do not use git. They read issues, write them
 and comment. In a project that asks for signatures they do not approve, until
-they have [a key](#people-without-a-key).
+they have [a passkey](#people-without-a-key).
 
 ## Three questions, three places
 
@@ -52,7 +52,7 @@ Rights are three questions. Each has one place that answers it, and no copy.
 |---|---|---|
 | Who are you? | your SSH key on your computer, the forge's login on a server | in part |
 | What can you read and write? | the forge | on your computer, yes |
-| What can you decide? | the repository, in `.git-board.toml` | for one person a role |
+| What can you decide? | the repository, in `.git-board.toml` | yes |
 
 ### Who are you
 
@@ -100,7 +100,8 @@ A role says who approves a plan, reviews, or signs off. It is in the repository,
 so it works offline and has a history. The rule comes from the main branch, never
 from the branch that it judges.
 
-Today a role is one login. It becomes a login or a team:
+A role is a login or a team. This is built
+([Configuration](../guide/configuration.md)):
 
 ```toml
 [teams]
@@ -114,7 +115,8 @@ reviewer = "maps"     # any one of the team
 - One person of the team is enough.
 - An older git-board reads `maps` as a login that nobody has. It then waits, and
   lets nobody through.
-- A team with the name of a person is refused when the file is saved.
+- When a person has the login `maps`, the name is the team's, and the role is not
+  theirs.
 - Teams are lists in the file. They are not read from the forge or Keycloak,
   which do not answer offline. A command can fill a list from a group of the
   forge, and you see the change before you keep it.
@@ -199,10 +201,21 @@ sign for. So, to be secure first, a person without a key reads, writes and
 comments, and does not decide in a project that asks for signatures. In a project
 that does not ask, their login is enough.
 
-**Later, a passkey.** A browser can sign with the fingerprint or the PIN of the
+**Next, a passkey.** A browser can sign with the fingerprint or the PIN of the
 person's own computer or phone. The key never reaches the server. This is the way
-to give a project manager a real signature. It needs a trial first: OpenSSH has a
-format for such signatures, and we have not checked one with it.
+to give a project manager a real signature, and it is part of stage 2.
+
+It was tried on 2026-12-28, with the passkey that Chrome can simulate:
+
+- The browser signs the same bytes as `ssh-keygen -Y sign` does. The result is an
+  ordinary SSH signature, of the kind `sk-ecdsa-sha2-nistp256@openssh.com`.
+- `ssh-keygen -Y verify` of OpenSSH 9.6 accepts it, with no network and with the
+  signers file as it is. It refuses a changed text, and another person's name.
+
+So a passkey is one more line in the signers file, and every clone can check it.
+What is open: a real phone, a real Mac and Windows; the `ssh-keygen` that a Mac
+has; and who adds a person's first passkey to the signers file, as the server must
+not be the one to say whose it is.
 
 ## The hosted Library
 
@@ -274,14 +287,15 @@ fixes.
 
 **Stage 2. Your lab,** with the forge that it has.
 
-1. Teams: a role can be several people.
+1. Teams: a role can be several people. **Built.**
 2. Signed changes, and a key for each agent.
-3. The login at the forge gives the name, and the rights.
-4. The hosted Library.
+3. Passkeys: a person without an SSH key signs in the browser.
+4. The login at the forge gives the name, and the rights.
+5. The hosted Library.
 
 *Done when:*
 
-- [ ] A role that names a team takes the decision of any one of its people.
+- [x] A role that names a team takes the decision of any one of its people.
 - [ ] With `required = true`, an approval that another person wrote in Alice's name
   does not count, and the page says why.
 - [ ] Without a key, nobody is asked for one, and all works as today.
@@ -289,6 +303,8 @@ fixes.
 - [ ] An agent's decision never passes for its person's when it uses its own key.
 - [ ] A person without a clone logs in, sees the projects that the forge lets
   them see and no other, and writes an issue and a comment.
+- [ ] That person approves with a passkey, a clone checks the signature offline, and
+  the server never had the key.
 - [ ] A person whom the forge removes sees nothing some minutes later.
 - [ ] A developer with no network does all that they do today.
 
@@ -307,6 +323,8 @@ fixes.
 
 ## To test before we rely on it
 
+- **Passkeys on real devices.** The trial used a simulated one. A passkey also
+  belongs to one web address: what happens when the server moves is to be decided.
 - **The time of a signature.** One for each change has to stay unseen when a
   person writes, and when a sync writes thousands. To be measured.
 - **The board on Forgejo.** It should take a push of `refs/board/*`, as any git
@@ -331,6 +349,6 @@ Taken on 2026-12-28.
 | 2 | Where are teams written? | In the repository |
 | 3 | What is signed? | Every change, like signed commits. A setting limits it to decisions |
 | 4 | Must a project use signatures? | No. It asks for them with one line |
-| 5 | Does the server sign for people without a key? | No. Secure first. A passkey is the way to try |
+| 5 | Does the server sign for people without a key? | No. Secure first. They sign with a passkey |
 | 6 | Can a person who sees no code read the board? | Yes, the issues without the changes |
 | 7 | Which git server does the chart offer? | Forgejo, at stage 3. A non-profit runs it. The connector should serve Gitea too |

@@ -86,6 +86,7 @@ export interface ConfigModel {
   field_order: string[]; // the file's order likewise: the fields page's list
   sprints: { length_days: number; start_weekday: string; list: ConfigSprint[] };
   roles: Record<string, string>;
+  teams: Record<string, string[]>; // a team's logins, by its name
   branches: { base?: string | undefined; name?: string | undefined; kinds?: Record<string, string> | undefined };
   cycle: {
     on: boolean; // the file has a [cycle] table
@@ -240,6 +241,7 @@ export function modelOf(i: ModelInputs): ConfigModel {
       }),
     },
     roles: record(raw.roles) ?? {},
+    teams: Object.fromEntries(Object.entries(table(raw.teams)).map(([name, who]) => [name, strings(who)])),
     branches: { base: str(branches.base), name: str(branches.name), kinds: record(branches.kinds) },
     cycle: { ...(cycle as ConfigModel['cycle']), on: raw.cycle !== undefined },
     repos: { list: strings(repos.list), assignees: str(repos.assignees) ?? '' },

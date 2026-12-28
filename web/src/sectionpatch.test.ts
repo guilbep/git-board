@@ -26,7 +26,8 @@ test('a section sends its keys alone: one emptied is removed, one the form doesn
 });
 
 test('roles: the draft is the table', () => {
-  assert.deepEqual(sectionPatch('roles', { pm: 'c' }, { raw }), { 'roles.pm': 'c', 'roles.lead': null });
+  assert.deepEqual(sectionPatch('roles', { roles: { pm: 'c' }, teams: {} }, { raw }), { 'roles.pm': 'c', 'roles.lead': null });
+  assert.deepEqual(sectionPatch('roles', { roles: raw.roles, teams: { maps: ['a', 'b'], old: [] } }, { raw: { ...raw, teams: { gone: ['x'] } } }), { 'roles.pm': 'a', 'roles.lead': 'b', 'teams.maps': ['a', 'b'], 'teams.gone': null });
 });
 
 test('the cycle: off removes the table, on writes its keys', () => {

@@ -308,7 +308,7 @@ func printCycle(out io.Writer, v app.CycleView) {
 		line("%s  %s", shortID(v.ID), at)
 		who := "anyone"
 		if v.Waits.Login != "" {
-			who = v.Waits.Login
+			who = app.WaitsWho(v.Waits)
 			if v.Mine {
 				who += " (you)"
 			}

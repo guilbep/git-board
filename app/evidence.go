@@ -114,6 +114,8 @@ func (b *Board) EvidenceIn(ctx context.Context, anc *branches.Ancestry, th issue
 	v := issues.InboxMe{ID: string(b.Issues.Me), Login: me}
 	src := cycle.Sources{
 		Stages: b.stages(),
+		Roles:  cfg.Schema.Roles,
+		Teams:  cfg.Schema.Teams,
 		Kind:   branches.Kind(cfg.Branches, th.AllLabels()),
 		Me:     v,
 		Base:   start,

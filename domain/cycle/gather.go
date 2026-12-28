@@ -29,6 +29,10 @@ type Sources struct {
 	// Here are the security step's entries kept in this clone, not in the
 	// board, as the comments they may become. The step alone reads them.
 	Here []issues.Event
+	// Roles are the project's people by role, and Teams the people of the
+	// teams that a role can name (issues.Schema)
+	Roles map[string]string
+	Teams map[string][]string
 	// Render is the plan's Markdown as HTML (Plan.HTML); nil leaves it "".
 	Render func(markdown string) string
 }
@@ -83,6 +87,7 @@ func Gather(th issues.Thread, src Sources) (Input, error) {
 		Kind:   src.Kind,
 		Me:     me,
 		People: map[string]string{},
+		Teams:  src.Teams,
 	}
 	for _, l := range th.AllLabels() {
 		if a, ok := strings.CutPrefix(l, "assignee:"); ok {
@@ -100,10 +105,14 @@ func Gather(th issues.Thread, src Sources) (Input, error) {
 		in.Criteria, in.CriteriaProblems = Criteria(th.Events[0].Body, stages.Criteria)
 		in.Criteria, in.Marks = Unmark(in.Criteria)
 	}
-	// each gate's person: the issue's value of the field its role names
+	// each gate's person: the issue's value of the field its role names, else
+	// the project's; a team by its name, not by its people
 	holder := func(role string) string {
 		if role == "" {
 			return ""
+		}
+		if _, team := src.Teams[src.Roles[role]]; team && !slices.ContainsFunc(th.Labels, func(l string) bool { return strings.HasPrefix(l, role+":") }) {
+			return src.Roles[role]
 		}
 		return field(th.Issue, role)
 	}
@@ -124,8 +133,8 @@ func Gather(th issues.Thread, src Sources) (Input, error) {
 		if in.Security == nil {
 			in.Security = &SecurityWork{}
 		}
-		p, by := in.People[Security], login(e.Author)
-		byRole := p == "" || strings.EqualFold(p, by)
+		by := login(e.Author)
+		byRole := in.May(Security, by)
 		person := byRole && (AgentOf(e.Meta) == nil || slices.Contains(stages.AgentSignoff, in.Risk))
 		in.Security.security(e, by, byRole, person, here)
 	}
@@ -137,11 +146,11 @@ func Gather(th issues.Thread, src Sources) (Input, error) {
 		switch {
 		case e.Kind != "comment" || m == nil:
 		case m["plan:approve"] != "":
-			if p := in.People["plan"]; p == "" || strings.EqualFold(p, by) {
+			if in.May("plan", by) {
 				in.PlanApproval = &Approval{By: by, Agent: AgentOf(m), Commit: m["plan:commit"], At: at, Solo: m["plan:solo"] != ""}
 			}
 		case m["plan:return"] != "":
-			if p := in.People["plan"]; p == "" || strings.EqualFold(p, by) {
+			if in.May("plan", by) {
 				in.PlanReturn = &Return{By: by, Agent: AgentOf(m), Commit: m["plan:commit"], At: at, Body: e.Body}
 			}
 		case m["signoff:status"] != "":
@@ -149,7 +158,7 @@ func Gather(th issues.Thread, src Sources) (Input, error) {
 		case m["verify:return"] != "":
 			// sent back: what was checked, run and signed off before counts
 			// no more, the work that comes is looked at again
-			if p := in.People["signoff:"+m["verify:return"]]; p == "" || strings.EqualFold(p, by) {
+			if in.May("signoff:"+m["verify:return"], by) {
 				in.Signoffs, in.Runs, in.Checks = nil, nil, nil
 			}
 		case stages.Lists(Security) && (m["security:look"] != "" || m["security:severity"] != "" || m["security:of"] != ""):

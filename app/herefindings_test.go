@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -354,11 +355,11 @@ func TestABrokenFileIsOneWorkRow(t *testing.T) {
 		if r := now[id]; !strings.Contains(r.Problem, path) || strings.Contains(r.Problem, "sEcReT") || r.Waits.What != "repair the security findings of this clone" || len(r.Actions) != 0 {
 			t.Errorf("the row: %+v", r)
 		}
-		if r := now[other.ID]; r.Problem != "" || r.Waits != was[other.ID].Waits {
+		if r := now[other.ID]; r.Problem != "" || !reflect.DeepEqual(r.Waits, was[other.ID].Waits) {
 			t.Errorf("the other row: %+v", r)
 		}
 	}
-	if r := rows(far)[id]; r.Problem != "" || r.Waits != was[id].Waits {
+	if r := rows(far)[id]; r.Problem != "" || !reflect.DeepEqual(r.Waits, was[id].Waits) {
 		t.Errorf("another machine's row: %+v", r)
 	}
 	if err := os.WriteFile(path, whole, 0o600); err != nil {

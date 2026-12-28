@@ -80,7 +80,7 @@ func Group(rows []Row, me string, team bool) Groups {
 	for _, r := range rows {
 		switch {
 		case r.Done:
-		case r.Question != nil || (me != "" && !r.Waits.Anyone && strings.EqualFold(r.Waits.Login, me)) || (team && r.Waits.Anyone):
+		case r.Question != nil || (!r.Waits.Anyone && r.Waits.For(me)) || (team && r.Waits.Anyone):
 			g.Needs = append(g.Needs, r)
 		case team || r.Involved:
 			g.Waiting = append(g.Waiting, r)

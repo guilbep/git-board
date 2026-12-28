@@ -1,9 +1,10 @@
-<!-- Settings › Roles: the project's people by role ([roles]), one login
-     each; the tab's draft saves whole, the file's other lines untouched. -->
+<!-- Settings › Roles: the project's teams ([teams]) and its people by role
+     ([roles]), a login or a team each; the tab's draft saves whole, the
+     file's other lines untouched. -->
 <template>
   <div class="set-panel">
     <h2 class="h4">Roles</h2>
-    <p class="rs-lead">Who holds each role for the whole project; an issue can still name its own.</p>
+    <p class="rs-lead">Who holds each role for the whole project; one person, or a team: any one of its people then decides. An issue can still name its own.</p>
 
     <div class="set-cols">
       <div class="set-forms">
@@ -16,14 +17,27 @@
               <div class="rs-row">
                 <input v-model="row.role" class="rs-input" placeholder="e.g. lead-dev" aria-label="Role" spellcheck="false" />
                 <span class="rs-arrow">→</span>
-                <input v-model="row.login" class="rs-input" placeholder="a login" aria-label="Who holds the role" spellcheck="false" />
+                <input v-model="row.login" class="rs-input" placeholder="a login or a team" aria-label="Who holds the role" list="rs-who" spellcheck="false" />
               </div>
             </template>
           </ConfigRows>
+          <datalist id="rs-who"><option v-for="t in teamRows.filter((t) => t.name.trim())" :key="t.name" :value="t.name.trim()">a team</option><option v-for="w in logins" :key="w" :value="w" /></datalist>
           <p class="gb-hint">
-            The name is a field's: lower-case letters, digits and <code>-</code>. One login each; a role declared here is a
+            The name is a field's: lower-case letters, digits and <code>-</code>. One login or one team each; a role declared here is a
             <code>person</code> field, so <code>lead-dev:@me</code> finds the issues that take you as lead dev while the project names you.
           </p>
+
+          <h3 class="h5">Teams</h3>
+          <ConfigRows :rows="teamRows" add-label="Add a team" @update="teamRows = $event" @add="teamRows = [...teamRows, { name: '', who: '' }]">
+            <template #row="{ row }">
+              <div class="rs-row">
+                <input v-model="row.name" class="rs-input" placeholder="e.g. maps" aria-label="Team" spellcheck="false" />
+                <span class="rs-arrow">→</span>
+                <input v-model="row.who" class="rs-input rs-wide" placeholder="logins: alice, bob" aria-label="Who is in the team" spellcheck="false" />
+              </div>
+            </template>
+          </ConfigRows>
+          <p class="gb-hint">A team is written in this repository, so it works offline and has a history. Its people are logins, and never another team.</p>
 
           <ConfigSaveBar
             section="roles"
@@ -52,52 +66,72 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { SectionDraft, configModel, configModelError } from '@/configmodel';
+import { people } from '@/me';
 import ConfigRefPanel from '@/components/configforms/ConfigRefPanel.vue';
 import ConfigRows from '@/components/configforms/ConfigRows.vue';
 import ConfigSaveBar from '@/components/configforms/ConfigSaveBar.vue';
 
 type RoleRow = { role: string; login: string };
-type Roles = Record<string, string>;
+type TeamRow = { name: string; who: string };
+type Draft = { roles: Record<string, string>; teams: Record<string, string[]> };
 
 const modelError = configModelError;
+const logins = computed(() => [...new Set(people.value.map((p) => p.login).filter(Boolean))].sort());
 
-const draft = new SectionDraft<Roles>(
+const draft = new SectionDraft<Draft>(
   'roles',
-  (m) => m.roles,
+  (m) => ({ roles: m.roles, teams: m.teams }),
   (a, b) => JSON.stringify(a) !== JSON.stringify(b),
   (value) => value,
 );
 
-// the rows, and back: the draft is the roles map, the rows are its pairs
+// the rows, and back: the draft is the two tables, the rows are their pairs
 const rows = ref<RoleRow[]>([]);
+const teamRows = ref<TeamRow[]>([]);
+const rowsOf = (v: Draft) => ({
+  roles: Object.entries(v.roles).map(([role, login]) => ({ role, login })),
+  teams: Object.entries(v.teams).map(([name, who]) => ({ name, who: who.join(', ') })),
+});
 watch(
   () => draft.value.value,
   (v) => {
-    if (v) rows.value = Object.entries(v).map(([role, login]) => ({ role, login }));
+    if (!v) return;
+    const of = rowsOf(v);
+    rows.value = of.roles;
+    teamRows.value = of.teams;
   },
   { immediate: true },
 );
 
-const valid = computed(() => rows.value.every((r) => /^[a-z0-9-]*$/.test(r.role)));
-const state = computed(() => `${rows.value.filter((r) => r.role).length} role${rows.value.length === 1 ? '' : 's'}`);
+const name = /^[a-z0-9-]*$/;
+const valid = computed(() => rows.value.every((r) => name.test(r.role.trim())) && teamRows.value.every((t) => name.test(t.name.trim())));
+const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
+const state = computed(() => {
+  const t = teamRows.value.filter((x) => x.name).length;
+  return count(rows.value.filter((r) => r.role).length, 'role') + (t ? `, ${count(t, 'team')}` : '');
+});
 
 function reset() {
   if (configModel.value) draft.reset(configModel.value);
 }
 
-// the rows as the roles map: a row without a role or a login is none
-function rolesOf(rs: RoleRow[]): Roles {
-  const roles: Roles = {};
-  for (const r of rs) if (r.role.trim() && r.login.trim()) roles[r.role.trim()] = r.login.trim();
-  return roles;
+// the rows as the tables: a row without its name, or with nobody, is none
+function typed(): Draft {
+  const out: Draft = { roles: {}, teams: {} };
+  for (const r of rows.value) if (r.role.trim() && r.login.trim()) out.roles[r.role.trim()] = r.login.trim();
+  for (const t of teamRows.value) {
+    const who = [...new Set(t.who.split(/[\s,]+/).map((w) => w.replace(/^@/, '')).filter(Boolean))];
+    if (t.name.trim() && who.length) out.teams[t.name.trim()] = who;
+  }
+  return out;
 }
 // the rows are the draft until saved: dirty as soon as they differ
-const dirty = computed(() => draft.dirty.value || (!!draft.value.value && JSON.stringify(rolesOf(rows.value)) !== JSON.stringify(draft.value.value)));
+const dirty = computed(() => draft.dirty.value || (!!draft.value.value && JSON.stringify(typed()) !== JSON.stringify(draft.value.value)));
 // a row half filled is typed too
-draft.typing = () => JSON.stringify(rows.value.map((r) => [r.role, r.login])) !== JSON.stringify(Object.entries(draft.value.value ?? {}));
+draft.typing = () => JSON.stringify({ roles: rows.value, teams: teamRows.value }) !== JSON.stringify(rowsOf(draft.value.value ?? { roles: {}, teams: {} }));
 
 async function save(overwrite = false) {
-  draft.value.value = rolesOf(rows.value);
+  draft.value.value = typed();
   await draft.save(overwrite);
 }
 
@@ -115,6 +149,7 @@ h2, p { margin: 0; }
 .rs-muted { color: var(--fg-muted); }
 .rs-row { display: flex; align-items: center; gap: .5rem; }
 .rs-input { flex: 1; min-width: 0; max-width: 14rem; padding: .375rem .625rem; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font: inherit; }
+.rs-wide { flex: 2; max-width: 28rem; }
 .rs-input:focus { outline: 2px solid var(--fg); outline-offset: 2px; border-color: var(--fg); }
 .rs-arrow { color: var(--fg-muted); }
 </style>

@@ -56,7 +56,7 @@ func (b *Board) securityAct(ctx context.Context, cur CycleView, a CycleAct) (kep
 		meta["security:commit"] = sha
 	}
 	role := func() error {
-		return waitsFor(cmp.Or(ev.Stages.Roles[cycle.Security], cycle.Security), ev.People[cycle.Security], ev.Me)
+		return waitsFor(cmp.Or(ev.Stages.Roles[cycle.Security], cycle.Security), ev, cycle.Security, ev.Me)
 	}
 	body := ""
 	var here []string // why it is kept in this clone; none for the board

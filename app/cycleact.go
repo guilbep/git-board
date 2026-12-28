@@ -85,9 +85,17 @@ func (a CycleAct) named(meta map[string]string) {
 	}
 }
 
+// WaitsWho is who a step waits for, a team with its people.
+func WaitsWho(w cycle.Waits) string {
+	if len(w.Team) > 0 {
+		return w.Login + " (" + strings.Join(w.Team, ", ") + ")"
+	}
+	return w.Login
+}
+
 // ErrNotYours is an action whose step waits for someone else.
 func errNotYours(c cycle.Cycle) error {
-	return &Error{Class: Forbidden, Err: fmt.Errorf("not yours: step %d waits for %s to %s", c.Step, cmp.Or(c.Waits.Login, "anyone"), c.Waits.What)}
+	return &Error{Class: Forbidden, Err: fmt.Errorf("not yours: step %d waits for %s to %s", c.Step, cmp.Or(WaitsWho(c.Waits), "anyone"), c.Waits.What)}
 }
 
 // errUnproven is a gate the signed check results (ADR 0001) don't open.
@@ -180,11 +188,12 @@ func personOnly(a CycleAct, ev cycle.Input, does string) error {
 }
 
 // waitsFor refuses when a gate has a person and it isn't the viewer.
-func waitsFor(role, login, me string) error {
-	if login == "" || strings.EqualFold(login, me) {
+func waitsFor(role string, ev cycle.Input, gate, me string) error {
+	if ev.May(gate, me) {
 		return nil
 	}
-	return &Error{Class: Forbidden, Err: fmt.Errorf("waits for the %s role: %s", role, login)}
+	who := WaitsWho(cycle.Waits{Login: ev.People[gate], Team: ev.Teams[ev.People[gate]]})
+	return &Error{Class: Forbidden, Err: fmt.Errorf("waits for the %s role: %s", role, who)}
 }
 
 // gateAct writes a gate's comment, then moves the status when the gate
@@ -217,11 +226,14 @@ func (b *Board) gateAct(ctx context.Context, cur CycleView, a CycleAct) error {
 		if a.On != fmt.Sprintf("body@v%d", v) {
 			return &Error{Class: Changed, Code: "changed", Err: fmt.Errorf("v%d is published: give the verdict on it", v)}
 		}
-		if login := ev.People["spec"]; login != "" {
-			if err := waitsFor(cmp.Or(stages.Roles["spec"], "spec"), login, me); err != nil {
+		if ev.People["spec"] != "" {
+			if err := waitsFor(cmp.Or(stages.Roles["spec"], "spec"), ev, "spec", me); err != nil {
 				return err
 			}
-		} else if ev.Author != "" && strings.EqualFold(ev.Author, me) {
+		}
+		// of a team, another one than the author; one person who has the role
+		// was chosen by the project
+		if who := ev.People["spec"]; (who == "" || len(ev.Teams[who]) > 1) && ev.Author != "" && strings.EqualFold(ev.Author, me) {
 			return &Error{Class: Forbidden, Err: errors.New("the description's author does not approve it")}
 		}
 		text := strings.TrimSpace(a.Body)
@@ -244,7 +256,7 @@ func (b *Board) gateAct(ctx context.Context, cur CycleView, a CycleAct) error {
 		if !slices.Contains(cycle.Risks, a.Risk) {
 			return usagef("risk %q: low, normal or structural", a.Risk)
 		}
-		if err := waitsFor("risk", ev.People["risk"], me); err != nil {
+		if err := waitsFor("risk", ev, "risk", me); err != nil {
 			return err
 		}
 		_, err := b.Issues.Set(ctx, issues.SetReq{Name: id, Assign: []string{"risk=" + a.Risk}, Force: true})
@@ -258,7 +270,7 @@ func (b *Board) gateAct(ctx context.Context, cur CycleView, a CycleAct) error {
 			return usagef("no status to move to: [cycle] names none")
 		}
 	case "approve-plan":
-		if err := waitsFor("plan", ev.People["plan"], me); err != nil {
+		if err := waitsFor("plan", ev, "plan", me); err != nil {
 			return err
 		}
 		if cur.Step != 3 || cur.Done {
@@ -291,7 +303,7 @@ func (b *Board) gateAct(ctx context.Context, cur CycleView, a CycleAct) error {
 	case "return-plan":
 		// the plan sent back with a comment: who may approve it may send it
 		// back, and the status and the step stay where they are
-		if err := waitsFor("plan", ev.People["plan"], me); err != nil {
+		if err := waitsFor("plan", ev, "plan", me); err != nil {
 			return err
 		}
 		if ev.Plan == nil {
@@ -346,7 +358,7 @@ func (b *Board) gateAct(ctx context.Context, cur CycleView, a CycleAct) error {
 		}
 		body, meta["verify:criterion"] = "Checked: "+ev.Criteria[*a.Index], strconv.Itoa(*a.Index)
 	case "signoff":
-		if err := waitsFor("signoff", ev.People["signoff:"+ev.Status], me); err != nil {
+		if err := waitsFor("signoff", ev, "signoff:"+ev.Status, me); err != nil {
 			return err
 		}
 		if !atVerify {
@@ -383,7 +395,7 @@ func (b *Board) gateAct(ctx context.Context, cur CycleView, a CycleAct) error {
 	case "send-back":
 		// the way out of a failed sign-off: who may sign off sends the issue
 		// back, with what is missing, and the work starts again
-		if err := waitsFor("signoff", ev.People["signoff:"+ev.Status], me); err != nil {
+		if err := waitsFor("signoff", ev, "signoff:"+ev.Status, me); err != nil {
 			return err
 		}
 		if !atVerify {

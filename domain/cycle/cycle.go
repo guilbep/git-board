@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/guilbep/git-board/domain/issues"
 	"github.com/guilbep/git-board/forge"
 )
 
@@ -105,9 +106,11 @@ type Input struct {
 	Author     string   `json:"author,omitempty"`
 	Assignees  []string `json:"assignees,omitempty"`
 	// People is the login holding each gate for this issue, "" for
-	// nobody: "risk", "plan", "review", and "signoff:<status>".
-	People map[string]string `json:"people,omitempty"`
-	Me     string            `json:"-"` // the viewer's login, "" unknown
+	// nobody: "risk", "plan", "review", and "signoff:<status>". A team by
+	// its name, with its people in Teams.
+	People map[string]string   `json:"people,omitempty"`
+	Teams  map[string][]string `json:"teams,omitempty"`
+	Me     string              `json:"-"` // the viewer's login, "" unknown
 
 	Branch       string    `json:"branch,omitempty"` // the evidence branch: the least advanced open lane (PickLane)
 	Head         string    `json:"head,omitempty"`
@@ -314,10 +317,26 @@ func structuralNote(in Input) string {
 
 // Waits is whose turn it is, and to do what.
 type Waits struct {
-	Role   string `json:"role,omitempty"`  // risk, plan, review, security, assignee, author, signoff
-	Login  string `json:"login,omitempty"` // "" with Anyone
-	What   string `json:"what"`
-	Anyone bool   `json:"anyone"`
+	Role   string   `json:"role,omitempty"`  // risk, plan, review, security, assignee, author, signoff
+	Login  string   `json:"login,omitempty"` // "" with Anyone; a team's name, with Team
+	Team   []string `json:"team,omitempty"`  // the people of it: any one of them
+	What   string   `json:"what"`
+	Anyone bool     `json:"anyone"`
+}
+
+// For says that the step waits for login, by name or as one of the team.
+func (w Waits) For(login string) bool {
+	if len(w.Team) > 0 {
+		return issues.Holds(map[string][]string{w.Login: w.Team}, w.Login, login)
+	}
+	return issues.Holds(nil, w.Login, login)
+}
+
+// May says that login can decide at gate, a key of People: nobody holds
+// it, or login does, or the team that has it has login.
+func (in Input) May(gate, login string) bool {
+	who := in.People[gate]
+	return who == "" || issues.Holds(in.Teams, who, login)
 }
 
 // Cycle is an issue's step.
@@ -601,18 +620,21 @@ func Compute(in Input) Cycle {
 		c.Name = NotStarted
 	}
 	w.Anyone = w.Login == ""
+	if w.Role != "author" && w.Role != "assignee" { // those are people
+		w.Team = in.Teams[w.Login]
+	}
 	c.Waits = w
-	c.Mine = w.Anyone || (in.Me != "" && strings.EqualFold(w.Login, in.Me))
+	c.Mine = w.Anyone || w.For(in.Me)
 	// accepting an issue as it is: its author's, the spec role's, or, with
 	// no spec role, anyone's (an issue from before has an author who may
 	// never open git-board)
 	spec := in.People["spec"]
-	open := act == "no-criteria" && (spec == "" || (in.Me != "" && strings.EqualFold(spec, in.Me)))
+	open := act == "no-criteria" && (spec == "" || issues.Holds(in.Teams, spec, in.Me))
 	switch {
 	case act == Security:
 		// anyone adds a finding, or a scan of them, or says one is fixed; the role looks
 		c.Actions = []string{"security-finding", "settle-finding", "import-findings"}
-		if p := in.People[Security]; p == "" || in.Me != "" && strings.EqualFold(p, in.Me) {
+		if in.May(Security, in.Me) {
 			c.Actions = append(c.Actions, "security-look")
 		}
 	case act == "" || !c.Mine && !open:

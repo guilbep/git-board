@@ -96,7 +96,7 @@ const control = ref<HTMLInputElement | HTMLSelectElement | null>(null);
 
 const values = computed(() => fieldValues(props.issue.labels, props.name));
 // a role the issue takes from the project, shown greyed while it sets none
-const inherited = computed(() => fieldValues(props.issue.inherited ?? [], props.name)[0]);
+const inherited = computed(() => (props.fields[props.name]?.team ? props.fields[props.name]?.inherits : fieldValues(props.issue.inherited ?? [], props.name)[0]));
 // one value, as the server decides (fields.Single): configured, else not
 // a person and not already several
 const single = computed(() => props.fields[props.name]?.single ?? (typeOf(props.name, props.fields) !== 'person' && values.value.length < 2));
