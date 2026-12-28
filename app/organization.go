@@ -4,16 +4,17 @@ import (
 	"bytes"
 	"cmp"
 	"context"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/guilbep/git-board/conf"
@@ -31,6 +32,8 @@ type Organization struct {
 	Place issues.Place
 	Login string // who the token is
 	o     owner
+	asks  *http.Client // for Refs
+	deaf  atomic.Bool  // it got no answer: git is asked
 }
 
 type owner interface {
@@ -65,7 +68,7 @@ func OrganizationKind(host, named string) (string, error) {
 // wait is a ForgeWait.
 func OpenOrganization(ctx context.Context, p issues.Place, kind string) (*Organization, error) {
 	t := forge.Table{Name: p.Host, Kind: kind, Host: p.Host, Project: p.Path}
-	out := &Organization{Place: p}
+	out := &Organization{Place: p, asks: newAsks()}
 	var err error
 	switch kind {
 	case "github":
@@ -173,7 +176,7 @@ func (o *Organization) Settings(ctx context.Context, r forge.Repository) ([]byte
 // host alone, in the environment of one git: never in a file, an argument
 // or an address.
 func (o *Organization) Git(path string) (url string, config [][2]string) {
-	return CloneURL(o.Place.Host, path), [][2]string{{"http." + baseURL(forge.Table{Host: o.Place.Host}) + "/.extraHeader", "Authorization: Basic " + base64.StdEncoding.EncodeToString([]byte("oauth2:"+o.o.Token()))}}
+	return CloneURL(o.Place.Host, path), [][2]string{{"http." + baseURL(forge.Table{Host: o.Place.Host}) + "/.extraHeader", "Authorization: " + o.basic()}}
 }
 
 // ForgeWait is a forge that asks to wait, or doesn't answer: it is asked

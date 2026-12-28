@@ -240,6 +240,7 @@ func (h *Home) refreshBoards(ctx context.Context, org *app.Organization, l *list
 		asked    bool   // for its settings
 		settings []byte // nil for none
 		note     string // why they were not read
+		has      string // the state of its board on the forge; "" when it was not told
 	}
 	var todo []*job
 	for _, r := range l.Repos {
@@ -258,17 +259,34 @@ func (h *Home) refreshBoards(ctx context.Context, org *app.Organization, l *list
 		h.mu.Unlock()
 	}
 	all := len(todo)
+	// most have nothing new: one request each says so, where git makes a
+	// connection for each
+	_ = eachAt(ctx, app.AsksAtOnce, all, nil, func(i int) error {
+		if has, _, err := org.Refs(ctx, todo[i].r.Path, boardPrefixes()...); err == nil {
+			todo[i].has = has
+		}
+		return nil
+	})
+	todo = slices.DeleteFunc(todo, func(j *job) bool {
+		r := j.r
+		if ctx.Err() != nil || r.Problem != "" || r.Board && (r.Settings != r.Pushed || r.Pushed == "") || !allTaken(j.into, j.has) {
+			return false
+		}
+		r.Looked = now
+		return true
+	})
+	same := all - len(todo)
 	reading := func(done, _ int) {
-		if tell != nil && done < all { // the last is told when all of it is in its board
-			tell(done, all)
+		if tell != nil && same+done < all { // the last is told when all of it is in its board
+			tell(same+done, all)
 		}
 	}
-	ended := h.eachOf(ctx, all, reading, func(i int) error {
+	ended := h.eachOf(ctx, len(todo), reading, func(i int) error {
 		j := todo[i]
 		var got []fetched
 		var errs []error
 		for _, c := range j.into {
-			f, err := h.fetch(ctx, org, j.r, c)
+			f, err := h.fetch(ctx, org, j.r, c, j.has)
 			got, errs = append(got, f), append(errs, err)
 		}
 		if err := errors.Join(errs...); err != nil {
@@ -287,6 +305,9 @@ func (h *Home) refreshBoards(ctx context.Context, org *app.Organization, l *list
 	if len(todo) == 0 {
 		if ended == nil {
 			l.Refreshed = now
+			if tell != nil {
+				tell(all, all)
+			}
 		}
 		return ended
 	}
@@ -329,6 +350,10 @@ func (h *Home) refreshBoards(ctx context.Context, org *app.Organization, l *list
 				failed(j.r, err)
 				return nil
 			}
+			if err := keepTaken(f, j.has); err != nil {
+				failed(j.r, err)
+				return nil
+			}
 			has = has || board
 			if moved {
 				h.mu.Lock()
@@ -367,13 +392,18 @@ func (h *Home) refreshBoards(ctx context.Context, org *app.Organization, l *list
 // ends before when many fail in a row: a forge that doesn't answer is not
 // waited for 294 times.
 func (h *Home) eachOf(ctx context.Context, n int, tell func(done, total int), f func(i int) error) error {
+	return eachAt(ctx, atOnce, n, tell, f)
+}
+
+// eachAt is eachOf, so many at a time.
+func eachAt(ctx context.Context, most, n int, tell func(done, total int), f func(i int) error) error {
 	ctx, stop := context.WithCancelCause(ctx)
 	defer stop(nil)
 	next := make(chan int)
 	var mu sync.Mutex
 	done, row := 0, 0
 	var wg sync.WaitGroup
-	for range min(atOnce, n) {
+	for range min(most, n) {
 		wg.Go(func() {
 			for i := range next {
 				if ctx.Err() != nil {
@@ -405,7 +435,7 @@ func (h *Home) eachOf(ctx context.Context, n int, tell func(done, total int), f 
 
 // lookForBoards asks which repositories have a board, and fetches none.
 func (h *Home) lookForBoards(ctx context.Context, org *app.Organization, repos []*listedRepo, tell func(done, total int)) {
-	_ = h.eachOf(ctx, len(repos), tell, func(i int) error {
+	_ = eachAt(ctx, app.AsksAtOnce, len(repos), tell, func(i int) error {
 		r := repos[i]
 		if r.Refused != "" {
 			return nil
@@ -415,6 +445,10 @@ func (h *Home) lookForBoards(ctx context.Context, org *app.Organization, repos [
 }
 
 func (h *Home) lookForBoard(ctx context.Context, org *app.Organization, r *listedRepo) error {
+	if _, n, err := org.Refs(ctx, r.Path, "refs/board/issue/", "refs/board/person/"); err == nil {
+		r.Board, r.Problem = n > 0, ""
+		return nil
+	}
 	url, login := org.Git(r.Path)
 	out, err := h.git(ctx, fromForge, login, "ls-remote", "--refs", url, "refs/board/issue/*", "refs/board/person/*")
 	if err != nil {
@@ -450,8 +484,9 @@ const uncheckedFile = "unchecked"
 
 // fetch brings the board of a repository from its forge: into the folder
 // that home made for it, or beside a person's clone, into home's copy. It
-// is kept as the origin's, and take joins it.
-func (h *Home) fetch(ctx context.Context, org *app.Organization, r *listedRepo, c Repo) (out fetched, err error) {
+// is kept as the origin's, and take joins it. A copy that has this state of it
+// already asks for nothing.
+func (h *Home) fetch(ctx context.Context, org *app.Organization, r *listedRepo, c Repo, state string) (out fetched, err error) {
 	out = fetched{c: c, into: c.Common, sent: true}
 	if !c.made {
 		if err := h.readsFor(c, org.Place.Host+" "+r.ID); err != nil {
@@ -479,9 +514,64 @@ func (h *Home) fetch(ctx context.Context, org *app.Organization, r *listedRepo, 
 		}
 		out.sent = n == 0
 	}
+	if had, _, _ := taken(out); !c.made && state != "" && had == state {
+		return out, nil
+	}
+	if err := os.Remove(takenAt(c, out.into)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return out, err
+	}
 	url, login := org.Git(r.Path)
 	_, err = h.git(ctx, fromForge, login, append([]string{"--git-dir=" + out.into}, fetchArgs(url, "origin")...)...)
 	return out, err
+}
+
+// takenAt is the file with the state of the forge's board (app.Refs) that is
+// in this git directory's, written when it is, and for a folder of home's also
+// with the state of the board there (boardMark).
+func takenAt(c Repo, into string) string {
+	if c.made {
+		return filepath.Join(into, "board", "home-taken")
+	}
+	return filepath.Join(into, "taken")
+}
+
+func taken(f fetched) (forge, here string, err error) {
+	data, err := os.ReadFile(takenAt(f.c, f.into))
+	forge, here, _ = strings.Cut(string(data), " ")
+	return forge, here, err
+}
+
+func keepTaken(f fetched, state string) error {
+	if state == "" {
+		return nil
+	}
+	if f.c.made {
+		state += " " + boardMark(f.into)
+	}
+	at := takenAt(f.c, f.into)
+	if err := os.MkdirAll(filepath.Dir(at), 0o755); err != nil {
+		return err
+	}
+	return replace(at, []byte(state))
+}
+
+// allTaken says that nothing is to be done for these folders: home made them,
+// what the forge has is in their boards, and nothing moved there since. A
+// person's clone is always looked at.
+func allTaken(into []Repo, state string) bool {
+	return state != "" && !slices.ContainsFunc(into, func(c Repo) bool {
+		has, here, err := taken(fetched{c: c, into: c.Common})
+		return !c.made || err != nil || has != state || here != boardMark(c.Common)
+	})
+}
+
+// boardPrefixes are the refs that fetchArgs fetches.
+func boardPrefixes() []string {
+	out := []string{startedOver[:len(startedOver)-1]}
+	for _, k := range app.Kinds {
+		out = append(out, "refs/board/"+k+"/")
+	}
+	return out
 }
 
 // cameWith says that a board came from the origin of a git directory.

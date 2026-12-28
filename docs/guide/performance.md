@@ -262,6 +262,24 @@ forge's own answers come on top.
   process on (`store/git/refs.go`). Each write started one.
 - The issues are read together on all cores, not one after the other.
 
+### The refresh of an organization
+
+Measured with 200 repositories that have a board, and a forge that answers after
+100 ms:
+
+| | Before | After |
+|---|---|---|
+| nothing new | 7.0 s | 1.9 s |
+| nothing new, a forge that answers at once | 2.4 s | 0.5 s |
+
+- Each repository is first asked for the state of its board: one request, 16 at
+  a time, on connections that stay open (`app/organizationrefs.go`). It was a git
+  with its own connection and two requests, 8 at a time.
+- When that state is in the board here already, and nothing moved here since,
+  nothing more is done for it (`allTaken` in `home/refresh.go`).
+- A forge or a network that this question doesn't work with is asked by git, as
+  before.
+
 ### The Work page
 
 `GET /api/cycle?who=team` took 71 s on the 20,000-issue board: each
