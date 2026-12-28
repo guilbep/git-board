@@ -72,8 +72,9 @@ func TestPaletteHexMatchesCSS(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	light, _, _ := strings.Cut(string(css), ":root[data-dark]")
 	dots := map[string]string{}
-	for _, m := range regexp.MustCompile(`--gb-([a-z]+)-dot:\s*#([0-9A-Fa-f]{6})`).FindAllStringSubmatch(string(css), -1) {
+	for _, m := range regexp.MustCompile(`--gb-([a-z]+)-dot:\s*#([0-9A-Fa-f]{6})`).FindAllStringSubmatch(light, -1) {
 		dots[m[1]] = strings.ToLower(m[2])
 	}
 	for _, c := range Palette {
