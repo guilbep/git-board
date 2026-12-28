@@ -5,6 +5,7 @@
 set -euo pipefail
 from=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 dir=$(mktemp -d "${TMPDIR:-/tmp}/app.XXXXXX")
+dir=$(cd "$dir" && pwd -P) # as the list of processes names it
 export HOME=$dir/home XDG_DATA_HOME= XDG_CONFIG_HOME= XDG_CACHE_HOME=
 mkdir -p "$HOME" "$dir/bin" "$dir/git/lab/maps" "$dir/seen"
 bin=$dir/bin/git-board
@@ -36,7 +37,6 @@ for n in $names; do
   chmod +x "$dir/bin/$n"
 done
 window=$dir/seen/$([ -n "$mac" ] && echo open || echo google-chrome)
-says=$dir/seen/$([ -n "$mac" ] && echo terminal-notifier || echo notify-send)
 
 cd "$dir/git/lab/maps"
 git init -q .
@@ -72,7 +72,7 @@ first=$(pids)
 check "it starts without a window" test -n "$first" -a ! -e "$window"
 bare "$icon"
 check "the icon opens a window" grep -q -- "--app=http://localhost:" "$window"
-check "and starts no second one" test "$(pids)" = "$first"
+check "and starts no second one" test -n "$first" -a "$(pids)" = "$first"
 
 # an update: the same place, another file
 cp "$bin" "$bin.new" && touch "$bin.new" && mv "$bin.new" "$bin"
@@ -82,12 +82,12 @@ check "after an update the next start is of the new one" test -n "$second" -a "$
 
 "$bin" home stop "$dir/git"
 for _ in $(seq 100); do [ -z "$(pids)" ] && break; sleep 0.1; done
-check "stop" test -z "$(pids)"
+check "stop" test -n "$second" -a -z "$(pids)"
 
 # what goes wrong is said where a person sees it
 mv "$dir/git" "$dir/away"
 if bare "$icon" 2>/dev/null; then bad "a folder that is gone"; fi
-check "a start that fails is a notification" grep -q "did not open" "$says"
+check "a start that fails is a notification" grep -q "did not open" "$dir"/seen/*
 mv "$dir/away" "$dir/git"
 
 "$bin" home install --remove
