@@ -313,28 +313,36 @@ func decides(ops []kernel.Op) (what string, takes bool) {
 }
 
 // sign is the signature of what the person here writes (kernel.Signer).
-func (b *Board) sign(ctx context.Context, ops []kernel.Op, payload []byte) (string, error) {
+func (b *Board) sign(ctx context.Context, ops []kernel.Op, payload []byte) (string, []byte, error) {
 	me := string(b.Issues.Me)
 	for _, op := range ops {
 		if op.Author != me || op.Origin != nil {
-			return "", nil // someone else's words, brought in
+			return "", nil, nil // someone else's words, brought in
 		}
 	}
 	what, takes := decides(ops)
 	required := what != "" && b.signedOnly(ctx)
-	refuse := func(why string) (string, error) {
-		return "", &Error{Class: Forbidden, Err: fmt.Errorf("this project counts signed decisions only, and this %s can't be signed: %s", what, why)}
+	refuse := func(why string) (string, []byte, error) {
+		return "", nil, &Error{Class: Forbidden, Err: fmt.Errorf("this project counts signed decisions only, and this %s can't be signed: %s", what, why)}
+	}
+	mode, key, chosen := "all", "", false
+	if b.signs {
+		mode, key, chosen = b.signWith(ctx)
+	}
+	if key == "" && what != "" && mode != "none" {
+		if sig, signed, ok, err := b.signInBrowser(ctx, what, payload); ok || err != nil {
+			return sig, signed, err
+		}
 	}
 	if !b.signs {
 		if required {
-			return refuse("the server signs for nobody. Decide in git-board on your computer, with your own key")
+			return refuse("the server signs for nobody. Make a passkey in Settings, Keys, and a developer lists it; or decide in git-board on your computer, with your own key")
 		}
-		return "", nil
+		return "", nil, nil
 	}
-	mode, key, chosen := b.signWith(ctx)
 	if mode == "none" || mode == "decisions" && what == "" && !takes || key == "" {
 		if !required {
-			return "", nil
+			return "", nil, nil
 		}
 		if key == "" {
 			return refuse("git's user.signingkey names no SSH key here")
@@ -343,10 +351,10 @@ func (b *Board) sign(ctx context.Context, ops []kernel.Op, payload []byte) (stri
 	}
 	if what == "" {
 		if _, at := b.silent.get(); time.Since(at) < time.Minute {
-			return "", nil
+			return "", nil, nil
 		}
 		if !takes && !(chosen && mode == "all") && touches(ctx, key) {
-			return "", nil // a security key asks for a touch: for a decision alone
+			return "", nil, nil // a security key asks for a touch: for a decision alone
 		}
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, 5*time.Second)
@@ -358,7 +366,7 @@ func (b *Board) sign(ctx context.Context, ops []kernel.Op, payload []byte) (stri
 		if required {
 			return refuse("your key did not answer: " + err.Error())
 		}
-		return "", nil
+		return "", nil, nil
 	}
 	b.silent.set("")
 	b.silent.mu.Lock()
@@ -367,7 +375,7 @@ func (b *Board) sign(ctx context.Context, ops []kernel.Op, payload []byte) (stri
 	if required {
 		who, _, err := b.People.WhoAmI(ctx)
 		if err != nil {
-			return "", err
+			return "", nil, err
 		}
 		s := b.signersAtBase(ctx)
 		if seal := s.seal("", payload, sig, time.Unix(ops[0].Time, 0), who); seal.State != issues.SealGood {
@@ -376,7 +384,7 @@ func (b *Board) sign(ctx context.Context, ops []kernel.Op, payload []byte) (stri
 			return refuse("it is signed by the agent " + seal.Agent + ", and a person sets it")
 		}
 	}
-	return sig, nil
+	return sig, nil, nil
 }
 
 // touches says a key is a security key's.
@@ -399,6 +407,8 @@ type Keys struct {
 	BaseError string `json:"base_error,omitempty"`
 	Keys      []Key  `json:"keys"`
 
+	// Name is what your key is listed as, "" while you chose nobody.
+	Name  string `json:"name,omitempty"`
 	Signs string `json:"signs"` // SignModes
 	// Yours is this computer's key; none, and KeyError says why. Silent is
 	// why it did not sign the last time.
@@ -422,6 +432,8 @@ type Key struct {
 	For    []string `json:"for"`
 	Before string   `json:"before,omitempty"` // it counts until this day, 2026-12-31
 	Yours  bool     `json:"yours,omitempty"`
+	// Host is the web address that a passkey belongs to, "" for another key.
+	Host string `json:"host,omitempty"`
 	// OnBase says that its line counts already, as it is here.
 	OnBase bool `json:"on_base"`
 }
@@ -430,7 +442,7 @@ type Key struct {
 var keyUses = []struct{ ns, word string }{{sign.Namespace, "changes"}, {proof.Namespace, "checks"}, {proof.ReleaseNamespace, "releases"}}
 
 func keyOf(l sign.Line) Key {
-	k := Key{Name: strings.Join(l.Names, ", "), Type: l.Key.Type(), Fingerprint: ssh.FingerprintSHA256(l.Key), For: []string{}}
+	k := Key{Name: strings.Join(l.Names, ", "), Type: l.Key.Type(), Fingerprint: ssh.FingerprintSHA256(l.Key), Host: sign.PasskeyHost(l.Key), For: []string{}}
 	_, k.Key, _ = strings.Cut(strings.TrimSpace(string(ssh.MarshalAuthorizedKey(l.Key))), " ")
 	if len(l.Names) == 1 {
 		k.Agent, k.Of = agentOf(l.Names[0])
@@ -460,6 +472,13 @@ func (b *Board) Keys(ctx context.Context) (Keys, error) {
 		return out, err
 	}
 	out.NotOnBase = string(file) != string(at.file) || out.Required != out.RequiredHere
+	me, known, err := b.People.WhoAmI(ctx)
+	if err != nil {
+		known = false // a person who is gone from the board
+	}
+	if known {
+		out.Name = b.signerName(ctx)
+	}
 	mine := ""
 	if b.signs {
 		mode, key, _ := b.signWith(ctx)
@@ -477,12 +496,12 @@ func (b *Board) Keys(ctx context.Context) (Keys, error) {
 	}
 	for _, l := range sign.Read(file) {
 		k := keyOf(l)
-		k.Yours = k.Key == mine && mine != ""
+		k.Yours = k.Key == mine && mine != "" || k.Host != "" && known && isWho(k.Name, me)
 		k.OnBase = slices.ContainsFunc(at.lines, func(o sign.Line) bool {
 			x := keyOf(o)
 			return x.Key == k.Key && x.Name == k.Name && x.Before == k.Before && slices.Equal(x.For, k.For)
 		})
-		if k.Yours && slices.Contains(k.For, "changes") {
+		if k.Yours && k.Key == mine && slices.Contains(k.For, "changes") {
 			out.Yours.For, out.Yours.Name, out.Yours.OnBase = k.For, k.Name, k.OnBase
 		}
 		out.Keys = append(out.Keys, k)

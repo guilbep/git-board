@@ -234,6 +234,7 @@ const (
 	webAuthn = "webauthn-sk-ecdsa-sha2-nistp256@openssh.com"
 
 	touched    = 0x01
+	verified   = 0x04 // the finger, the face or the PIN of its person
 	extensions = 0x80
 )
 
@@ -267,6 +268,9 @@ func passkey(key ssh.PublicKey, blob []byte, s ssh.Signature) error {
 	}
 	if flags&touched == 0 {
 		return errors.New("nobody touched the passkey")
+	}
+	if flags&verified == 0 {
+		return errors.New("the passkey did not check who used it")
 	}
 	if (flags&extensions != 0) != (len(w.Extensions) > 0) {
 		return errors.New("it is cut")

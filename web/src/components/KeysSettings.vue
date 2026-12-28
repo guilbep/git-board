@@ -16,12 +16,27 @@
 
       <section class="ks-part" aria-labelledby="ks-you">
         <h3 id="ks-you" class="h5">Your key</h3>
-        <p v-if="keys.hosted">This board is on a server, and the server signs for nobody. Add the public key of your computer below, and sign with git-board there.</p>
-        <template v-else-if="keys.yours">
+        <template v-if="!keys.hosted && keys.yours">
           <p data-testid="your-key"><code>{{ keys.yours.fingerprint }}</code>, {{ yoursSays }}</p>
           <button v-if="!listed(keys.yours)" type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm ks-fit" :disabled="busy" @click="write(() => addKey('', ''))">Add your key</button>
         </template>
-        <p v-else>There is none: {{ keys.key_error }}. Git signs your commits with the same key: set it in git’s <code>user.signingkey</code>.</p>
+        <template v-else>
+          <p v-if="passkey" data-testid="your-passkey">Your passkey signs your decisions on this page, and the server never has it. {{ passkey.on_base ? '' : `It is not on ${keys.base} yet, and it counts from there.` }}</p>
+          <p v-else-if="keys.hosted">This board is on a server, and the server signs for nobody. With a passkey you sign here, with your finger, your face or the PIN of your device.</p>
+          <p v-else>There is none: {{ keys.key_error }}. Git signs your commits with the same key: set it in git’s <code>user.signingkey</code>.{{ hasPasskeys() ? ' Or make a passkey, and sign your decisions on this page.' : '' }}</p>
+          <template v-if="!passkey">
+            <p v-if="!keys.name" class="gb-note">Choose who you write as first. <router-link to="/settings/you">You</router-link></p>
+            <button v-else-if="hasPasskeys()" type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm ks-fit" :disabled="busy" @click="make">{{ made ? 'Make another passkey' : 'Make a passkey' }}</button>
+            <p v-else-if="keys.hosted" class="gb-note">This page can’t make one: it has to be on https. Decide in git-board on your computer.</p>
+            <div v-if="made" class="ks-form" data-testid="passkey-line">
+              <label>Send this line to a developer of the project, who lists it in Settings, Keys <textarea class="epfl-input gb-mono" rows="3" readonly :value="made" @focus="($event.target as HTMLTextAreaElement).select()" /></label>
+              <div class="ks-actions">
+                <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" @click="copy">{{ copied ? 'Copied' : 'Copy the line' }}</button>
+              </div>
+              <p class="gb-hint">It is public. Hand it over in a way that shows it comes from you: who lists it says that it is yours.</p>
+            </div>
+          </template>
+        </template>
         <p v-if="keys.silent" class="gb-note" role="status">The last change was not signed: {{ keys.silent }}</p>
 
         <div v-if="keys.yours" class="gb-opts" role="radiogroup" aria-label="What this computer signs">
@@ -39,7 +54,7 @@
             <GbIcon name="key" small />
             <div class="ks-what">
               <b>{{ k.agent ? `The agent ${k.agent} of ${k.of}` : k.name }}</b><span v-if="k.yours" class="gb-hint"> (you)</span>
-              <span class="gb-hint ks-uses">{{ uses(k) }}<template v-if="k.before">, until {{ k.before }}</template><template v-if="!k.on_base">. Not on {{ keys.base }} yet</template></span>
+              <span class="gb-hint ks-uses">{{ k.host ? `Passkey at ${k.host}. ` : '' }}{{ uses(k) }}<template v-if="k.before">, until {{ k.before }}</template><template v-if="!k.on_base">. Not on {{ keys.base }} yet</template></span>
               <code>{{ k.fingerprint }}</code>
               <div v-if="asking === k.key" class="ks-ask" role="group" :aria-label="`What happens to the key of ${k.name}`">
                 <p>End it when {{ k.agent ? 'the agent stops' : `${k.name} leaves` }}: what it signed before stays good. Remove it when someone else may have it: nothing that it signed counts then.</p>
@@ -48,14 +63,15 @@
                 <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy" @click="asking = ''">Keep it</button>
               </div>
             </div>
-            <button v-if="asking !== k.key" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy" :aria-label="`End or remove the key of ${k.name}`" @click="asking = k.key">End or remove</button>
+            <button v-if="!keys.hosted && asking !== k.key" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy" :aria-label="`End or remove the key of ${k.name}`" @click="asking = k.key">End or remove</button>
           </li>
         </ul>
         <p v-else>Nobody yet, so no change shows who signed it.</p>
-        <button v-if="!adding" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm ks-fit" @click="adding = true">Add someone’s key</button>
+        <p v-if="keys.hosted" class="gb-hint">A developer changes this list in git-board on their computer.</p>
+        <button v-else-if="!adding" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm ks-fit" @click="adding = true">Add someone’s key</button>
         <form v-else class="ks-form" aria-label="Add a key" @submit.prevent="add">
           <label>Login <input v-model.trim="name" class="epfl-input" placeholder="alice, or coder@alice for her agent" spellcheck="false" autocomplete="off" required /></label>
-          <label>Public key <textarea v-model.trim="key" class="epfl-input gb-mono" rows="2" placeholder="The line of their .pub file: ssh-ed25519 AAAA…" spellcheck="false" required /></label>
+          <label>Public key, or the line of a passkey that they sent <textarea :value="key" @input="typed(($event.target as HTMLTextAreaElement).value)" class="epfl-input gb-mono" rows="2" placeholder="The line of their .pub file: ssh-ed25519 AAAA…" spellcheck="false" required /></label>
           <div class="ks-actions">
             <button type="submit" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy || !name || !key">Add the key</button>
             <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy" @click="adding = false">Cancel</button>
@@ -65,7 +81,7 @@
 
       <section class="ks-part" aria-labelledby="ks-asks">
         <h3 id="ks-asks" class="h5">What this project asks</h3>
-        <label class="set-check"><input type="checkbox" :checked="keys.required_here" :disabled="busy" @change="write(() => patchKeys({ required: !keys!.required_here }))" /> Count signed decisions only</label>
+        <label class="set-check"><input type="checkbox" :checked="keys.required_here" :disabled="busy || keys.hosted" @change="write(() => patchKeys({ required: !keys!.required_here }))" /> Count signed decisions only</label>
         <p class="gb-hint">An approval, a sign-off or a risk then counts only with the signature of its author. A comment needs none. People without a key can write, and not decide.</p>
       </section>
     </template>
@@ -75,6 +91,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { addKey, getKeys, message, patchKeys, removeKey, type Keys, type SignKey } from '@/api';
+import { hasPasskeys, keyLine, makePasskey } from '@/passkey';
 import GbIcon from '@/components/GbIcon.vue';
 
 const keys = ref<Keys | null>(null);
@@ -107,6 +124,7 @@ async function write(f: () => Promise<Keys>): Promise<boolean> {
   error.value = '';
   try {
     keys.value = await f();
+    if (passkey.value) localStorage.removeItem(lineKey);
     return true;
   } catch (e) {
     error.value = message(e);
@@ -117,6 +135,43 @@ async function write(f: () => Promise<Keys>): Promise<boolean> {
 }
 async function done(f: () => Promise<Keys>) {
   if (await write(f)) asking.value = '';
+}
+// the passkey of this address that the project lists for you
+const passkey = computed(() => keys.value?.keys.find((k) => k.yours && k.host === location.hostname));
+// the line of the passkey just made, kept until the project lists it
+const lineKey = 'gb-passkey-line';
+const made = ref(localStorage.getItem(lineKey) ?? '');
+const copied = ref(false);
+async function make() {
+  const as = keys.value!.name!;
+  error.value = '';
+  let line: string;
+  try {
+    line = await makePasskey(as);
+  } catch {
+    error.value = 'No passkey was made. Try again, and confirm with your finger, your face or your PIN.';
+    return;
+  }
+  if (!keys.value!.hosted) {
+    await write(() => addKey(as, line));
+    return;
+  }
+  copied.value = false;
+  made.value = `${as} namespaces="git-board-change" ${line}`;
+  localStorage.setItem(lineKey, made.value);
+}
+async function copy() {
+  await navigator.clipboard.writeText(made.value);
+  copied.value = true;
+}
+function typed(text: string) {
+  const l = keyLine(text);
+  if (!l.login) {
+    key.value = text;
+    return;
+  }
+  name.value = l.login;
+  key.value = l.key;
 }
 async function add() {
   if (await write(() => addKey(name.value, key.value))) {

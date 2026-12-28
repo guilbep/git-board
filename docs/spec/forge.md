@@ -208,7 +208,7 @@ sign for. So, to be secure first, a person without a key reads, writes and
 comments, and does not decide in a project that asks for signatures. In a project
 that does not ask, their login is enough.
 
-**Next, a passkey.** A browser can sign with the fingerprint or the PIN of the
+**A passkey (built).** A browser can sign with the fingerprint or the PIN of the
 person's own computer or phone. The key never reaches the server. This is the way
 to give a project manager a real signature, and it is part of stage 2.
 
@@ -220,9 +220,23 @@ It was tried on 2026-12-28, with the passkey that Chrome can simulate:
   signers file as it is. It refuses a changed text, and another person's name.
 
 So a passkey is one more line in the signers file, and every clone can check it.
-What is open: a real phone, a real Mac and Windows; the `ssh-keygen` that a Mac
-has; and who adds a person's first passkey to the signers file, as the server must
-not be the one to say whose it is.
+
+What is built (`app/passkey.go`, `web/src/passkey.ts`):
+
+- **To make one,** a person presses "Make a passkey" in Settings › Keys. The page
+  gives a line, that is public, and the person sends it to a developer. The
+  developer lists it with "Add someone's key", as a change to the repository. The
+  server is never the one who says whose a passkey is.
+- **To decide,** the person does as before. The server prepares the write, writes
+  nothing, and answers what is to be signed. The browser asks its person, and
+  sends the request again with the signature. The server checks it, and writes
+  exactly what was signed. A comment does not ask.
+- **A passkey belongs to one web address.** When the server moves, each person makes
+  a new one. What the old one signed stays good.
+
+What is open: a real phone, a real Mac and Windows, and the `ssh-keygen` that a Mac
+has. And a limit: the person sees the decision on a page that the server gives. Who
+controls the server can show one thing and have another one signed.
 
 ## The hosted Library
 
@@ -297,7 +311,7 @@ fixes.
 1. Teams: a role can be several people. **Built.**
 2. Signed changes, and a key for each agent. **Built** (`domain/sign`,
    `app/signing.go`, Settings › Keys, `git board keys`).
-3. Passkeys: a person without an SSH key signs in the browser.
+3. Passkeys: a person without an SSH key signs in the browser. **Built.**
 4. The login at the forge gives the name, and the rights.
 5. The hosted Library.
 
@@ -311,7 +325,7 @@ fixes.
 - [x] An agent's decision never passes for its person's when it uses its own key.
 - [ ] A person without a clone logs in, sees the projects that the forge lets
   them see and no other, and writes an issue and a comment.
-- [ ] That person approves with a passkey, a clone checks the signature offline, and
+- [x] That person approves with a passkey, a clone checks the signature offline, and
   the server never had the key.
 - [ ] A person whom the forge removes sees nothing some minutes later.
 - [ ] A developer with no network does all that they do today.
@@ -332,7 +346,7 @@ fixes.
 ## To test before we rely on it
 
 - **Passkeys on real devices.** The trial used a simulated one. A passkey also
-  belongs to one web address: what happens when the server moves is to be decided.
+  belongs to one web address: when the server moves, people make a new one.
 - **The time of a signature.** Measured on 2026-12-28, on Linux with a key in a
   file: a comment takes about 8 ms more, and `git board show` 6 ms more, with a
   signature or without. A sync signs nothing. A key in an agent, on a Mac or on a

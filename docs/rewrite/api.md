@@ -90,6 +90,7 @@ that gives the CLI its exit code.
 | `no-identity` | 409 | NoMe | 4 | no one chosen to write as |
 | `changed` | 409 | Changed | 5 | a comment's text changed since the edit started (its `base`); the security findings changed since they were shown (`publish-findings`) |
 | `stale` | 412 | Stale | 5 | `If-Match` names a version the entity has moved from |
+| `passkey` | 428 | | | a decision waits for the passkey of its person: `passkey` says what to sign, and nothing was written |
 | `busy` | 409 | Busy | 1 | a sync, a copy or a release runs; try again |
 | `ask` | 409 | | | a sync's `confirm` names a summary that no longer holds: nothing was sent, ask for a new one (31) |
 | `missing` | 409 | Missing | 1 | the datastore can't do it (ADR 0002 §3): numbers on a folder |
@@ -760,10 +761,18 @@ change ([Signed changes](../spec/forge.md#signed-changes)).
 
 | Route | Answers |
 |---|---|
-| `GET /api/keys` | `{base, file, required, required_here, not_on_base, base_error, keys: [{name, agent, of, type, key, fingerprint, for, before, yours, on_base}], signs, yours, key_error, silent, hosted}`. `for` is what a key signs: `changes`, `checks`, `releases`. `hosted` says that this server is not the person's computer: it signs nothing |
+| `GET /api/keys` | `{base, file, required, required_here, not_on_base, base_error, keys: [{name, agent, of, type, key, fingerprint, for, before, yours, host, on_base}], name, signs, yours, key_error, silent, hosted}`. `for` is what a key signs: `changes`, `checks`, `releases`. `hosted` says that this server is not the person's computer: it signs nothing |
 | `POST /api/keys` | `{name, key}`: lets a public key sign changes (`""`: this computer's own, and you) |
 | `PATCH /api/keys` | `{key, until}`: the key counts until that day. `{signs}`: `all`, `decisions` or `none`. `{required}`: `[signing] required` |
 | `DELETE /api/keys?key=` | removes the lines of this key, in base64 |
+
+**A passkey.** A page that can ask its person for one sends `X-Git-Board-Passkey`,
+its host name, with each write. A decision that needs one then answers `428
+passkey`, with `passkey: {id, challenge, what}`, and writes nothing. The page has
+the challenge signed (`navigator.credentials.get`), and sends the same request with
+`X-Git-Board-Signature`: `{id, auth, client, sig}` as JSON, each but `id` in base64,
+the whole in base64. When the issue moved meanwhile, or after five minutes, the
+answer is `428` again.
 
 Each write answers the keys after it, and passes the code gate. An event of a
 thread has a `seal`, `{state, by, agent, why}`, in a project where somebody can

@@ -187,6 +187,7 @@ func (s *Server) withBoard(next http.Handler) http.Handler {
 			rec.counts = counts
 		}
 		ctx = context.WithValue(ctx, boardKey{}, s.as(ctx, h.b))
+		ctx = passkeyOf(ctx, r)
 		ctx = forge.WithRefused(ctx, func(host, login string) { s.tokenRefused(ctx, host, login) })
 		ctx = h.b.Kernel.Snapshot(ctx)
 		next.ServeHTTP(w, r.WithContext(ctx))

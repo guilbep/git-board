@@ -67,6 +67,7 @@ type keeps struct {
 	links  linkRefs                     // the issues a link's value names (links.go)
 	seals  kept[*seals]                 // the base's signers file (signing.go)
 	silent keySilent                    // a key that did not answer (signing.go)
+	asked  asked                        // what waits for a passkey (passkey.go)
 }
 
 // Options say how to open a board.

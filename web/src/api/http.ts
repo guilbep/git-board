@@ -12,6 +12,7 @@ export const API_BASE = import.meta.env.DEV ? 'http://localhost:8080' : '';
 export const clientId = Math.random().toString(36).slice(2) + Date.now().toString(36);
 
 import { ApiError, errorOf } from './error.ts';
+import { passkeyHeaders, signPasskey } from '../passkey.ts';
 import { active, begin, finished, onSlow, routeName, started, traceparent } from '../interaction.ts';
 
 export { ApiError, errorOf, forPage, isNotFound, isStale, message, publishLabel, type ErrorCode } from './error.ts';
@@ -71,6 +72,7 @@ async function fetchRaw(method: string, path: string, c: Call): Promise<Raw> {
   if (method !== 'GET') {
     headers['Content-Type'] = 'application/json';
     headers['X-Git-Board-Client'] = clientId;
+    Object.assign(headers, passkeyHeaders());
   }
   if (c.ifMatch) headers['If-Match'] = `"${c.ifMatch}"`;
   if (c.ifNoneMatch) headers['If-None-Match'] = `"${c.ifNoneMatch}"`;
@@ -162,6 +164,16 @@ export async function call<T>(method: string, path: string, c: Call = {}): Promi
   const known = tag ? tagged.get(tag) : undefined;
   const ask = known ? { ...c, ifNoneMatch: known.version } : c;
   let r = held && performance.now() - held.at < c.keep! ? held.raw : await (method === 'GET' && !c.signal ? sharedGet(path, ask) : fetchRaw(method, path, ask));
+  // a decision that waits for its person's passkey: asked, then sent again.
+  // Twice at most: the issue may have moved while they looked for their phone
+  for (let i = 0; r.status === 428 && i < 2; i++) {
+    const wait = errorOf(r.text).passkey;
+    if (!wait) break;
+    const signed = await signPasskey(wait).catch(() => {
+      throw new ApiError(`Not signed, so nothing was written. This ${wait.what} needs your passkey: try again.`, 428, 'passkey');
+    });
+    r = await fetchRaw(method, path, { ...ask, headers: { ...ask.headers, ...signed } });
+  }
   if (known && r.status === 304) r = known; // as it was
   else if (tag && r.ok && r.version) remember(tag, r);
   if (key && r !== held?.raw && r.ok) kept.set(key, { at: performance.now(), raw: r });
