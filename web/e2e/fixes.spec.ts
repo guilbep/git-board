@@ -77,12 +77,14 @@ test('j/k go on after the open issue is closed out of the view', async ({ page, 
 test('an issue closed while the page catches up with another change leaves the list', async ({ page, request }) => {
   const errs = errors(page);
   await identity(request);
-  const a = await issue(request, 'E2E catch one', [], ['e2ecatch']);
-  const b = await issue(request, 'E2E catch two', [], ['e2ecatch']);
+  const label = `e2ecatch${Date.now().toString(36)}`; // --repeat-each and a retry have their own
+  const a = await issue(request, 'E2E catch one', [], [label]);
+  const b = await issue(request, 'E2E catch two', [], [label]);
   const listening = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/events');
-  await page.goto(`/#/?filter=${encodeURIComponent('is:open label:e2ecatch')}`);
+  await page.goto(`/#/?filter=${encodeURIComponent(`is:open label:${label}`)}`);
   const board = page.locator('main');
   await expect(board.getByText('E2E catch two', { exact: true })).toBeVisible();
+  await expect(board.locator('[aria-busy="false"]').first()).toBeVisible(); // the whole board is here: the list came before it
   await listening;
   // the first answer is read from the server, then held until the second change is told
   let held = () => {};
