@@ -25,6 +25,7 @@
 20k/http/Facets           60ms    GET /api/labels, the filters panel's counts
 20k/http/Snapshot         150ms   every issue at once for a page to keep (ADR 0023): ListAll's work, the kept build shared
 20k/http/Thread           40ms    one issue's thread (design.md's target 10 ms: not met)
+20k/http/Insights         200ms   the Insights page's report (at 10,000: 900 ms before each issue was replayed once)
 20k/http/EventsFanOut     70ms    a comment told to 50 pages
 20k/http/WorkTeam         300ms   the Work page, every open issue (12,000), unpaged: 71 s before its rows were kept
 20k/http/WorkTeamPage     300ms   the Work page's first page (limit=100): the task's budget
@@ -47,6 +48,7 @@
 5k/http/Facets            20ms    the filters panel's counts
 5k/http/Snapshot          40ms    every issue at once for a page to keep
 5k/http/Thread            15ms    one issue's thread
+5k/http/Insights          60ms    the Insights page's report
 5k/http/EventsFanOut      45ms    a comment told to 50 pages
 5k/http/WorkTeam          60ms    the Work page, unpaged
 5k/http/WorkTeamPage      60ms    the Work page's first page

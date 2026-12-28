@@ -108,6 +108,9 @@ func BenchmarkWorkTeamFirst(b *testing.B) {
 // list.
 func BenchmarkFacets(b *testing.B) { benchGet(b, "/api/labels") }
 
+// The Insights page's report of 90 days, on a server that answered it once.
+func BenchmarkInsights(b *testing.B) { benchGet(b, "/api/insights") }
+
 // fanOut is how many pages listen to the change events in
 // BenchmarkEventsFanOut.
 const fanOut = 50

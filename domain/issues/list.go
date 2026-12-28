@@ -95,6 +95,8 @@ type KeptList struct {
 	version string
 	dir     people.Directory
 	list    []Issue
+
+	history map[kernel.ID]keptHistory // History's
 }
 
 // built is the people and the list kept at version; ok false when none is.

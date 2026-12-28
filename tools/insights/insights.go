@@ -101,29 +101,47 @@ type state struct {
 	open   bool
 }
 
-func (is Issue) at(t time.Time) (state, bool) {
-	if is.Created.After(t) {
-		return state{}, false
-	}
+// spans replays an issue once over moments in order, and tells each run of
+// them, from i to j-1, over which its state stays.
+func (is Issue) spans(at []time.Time, each func(i, j int, s state)) {
+	i := first(at, is.Created)
 	s := state{labels: map[string]bool{}, open: true}
-	for _, c := range is.Changes {
-		if c.At.After(t) {
-			break
+	for next := 0; i < len(at); {
+		for ; next < len(is.Changes) && !is.Changes[next].At.After(at[i]); next++ {
+			c := is.Changes[next]
+			for _, l := range c.Removed {
+				delete(s.labels, l)
+			}
+			for _, l := range c.Added {
+				s.labels[l] = true
+			}
+			switch c.Status {
+			case "open":
+				s.open = true
+			case "closed":
+				s.open = false
+			}
 		}
-		for _, l := range c.Removed {
-			delete(s.labels, l)
+		j := len(at)
+		if next < len(is.Changes) {
+			j = first(at, is.Changes[next].At)
 		}
-		for _, l := range c.Added {
-			s.labels[l] = true
-		}
-		switch c.Status {
-		case "open":
-			s.open = true
-		case "closed":
-			s.open = false
-		}
+		each(i, j, s)
+		i = j
 	}
-	return s, true
+}
+
+// first is the index of the first of the moments that is not before t.
+func first(at []time.Time, t time.Time) int {
+	return sort.Search(len(at), func(i int) bool { return !at[i].Before(t) })
+}
+
+// sums turns what starts and ends at each index into how many are there.
+func sums(n []int) []int {
+	for i := 1; i < len(n); i++ {
+		n[i] += n[i-1]
+	}
+	return n[:len(n)-1]
 }
 
 // value is the field's value in a state: the first in sorted order when
@@ -154,22 +172,22 @@ func Compute(issues []Issue, o Options) Report {
 		ends = append(ends, d.AddDate(0, 0, 1).Add(-time.Nanosecond))
 	}
 	seen := map[string]bool{}
-	for i, end := range ends {
-		for _, is := range issues {
-			s, ok := is.at(end)
-			if !ok {
-				continue
-			}
+	for _, is := range issues {
+		is.spans(ends, func(i, j int, s state) {
 			v := s.value(o.Field)
-			if r.All[v] == nil {
-				r.All[v], r.Open[v] = make([]int, len(ends)), make([]int, len(ends))
+			if !seen[v] {
+				seen[v], r.All[v], r.Open[v] = true, make([]int, len(ends)+1), make([]int, len(ends)+1)
 			}
-			seen[v] = true
 			r.All[v][i]++
+			r.All[v][j]--
 			if s.open {
 				r.Open[v][i]++
+				r.Open[v][j]--
 			}
-		}
+		})
+	}
+	for v := range seen {
+		r.All[v], r.Open[v] = sums(r.All[v]), sums(r.Open[v])
 	}
 	r.Values = order(seen, o.Workflow)
 	r.Weeks = weeks(issues, from, o.To)
@@ -328,23 +346,31 @@ func burnup(issues []Issue, sp Sprint, field string, to time.Time) *Burnup {
 		last = to
 	}
 	label := sp.Field + ":" + sp.Slug
+	var ends []time.Time
 	for d := truncDay(sp.Start); !d.After(last); d = d.AddDate(0, 0, 1) {
-		end := d.AddDate(0, 0, 1).Add(-time.Nanosecond)
-		scope, done := 0, 0
-		for _, is := range issues {
-			if s, ok := is.at(end); ok && s.labels[label] {
-				scope++
-				if !s.open {
-					done++
-				}
-			}
-		}
-		b.Days, b.Scope, b.Done = append(b.Days, d.Format(dayFmt)), append(b.Scope, scope), append(b.Done, done)
+		b.Days, ends = append(b.Days, d.Format(dayFmt)), append(ends, d.AddDate(0, 0, 1).Add(-time.Nanosecond))
 	}
+	scope, done := make([]int, len(ends)+1), make([]int, len(ends)+1)
 	for _, is := range issues {
-		if s, ok := is.at(last); ok && s.labels[label] {
-			b.Status[s.value(field)]++
-		}
+		is.spans(ends, func(i, j int, s state) {
+			if !s.labels[label] {
+				return
+			}
+			scope[i]++
+			scope[j]--
+			if !s.open {
+				done[i]++
+				done[j]--
+			}
+		})
+		is.spans([]time.Time{last}, func(_, _ int, s state) {
+			if s.labels[label] {
+				b.Status[s.value(field)]++
+			}
+		})
+	}
+	if len(ends) > 0 {
+		b.Scope, b.Done = sums(scope), sums(done)
 	}
 	return b
 }

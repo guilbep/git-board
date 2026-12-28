@@ -344,6 +344,8 @@ onBeforeUnmount(unhover);
   padding: .8125rem .875rem;
   border-color: var(--line);
   border-radius: 11px;
+  content-visibility: auto; /* one out of sight is not laid out */
+  contain-intrinsic-size: auto 6.5rem;
 }
 .issue-card:hover { border-color: var(--cool); }
 .issue-card[draggable="true"] { cursor: grab; }

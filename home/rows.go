@@ -70,6 +70,8 @@ type Home struct {
 		marks app.Seen
 	}
 	abouts map[string]keptAbout // by common git directory (about.go)
+	sorted []Waiting            // all that waits in order, as Now last put it, of
+	of     [][]Waiting          // these, a repository each
 	byOnce sync.Once
 	by     string        // savedBy's
 	slots  chan struct{} // one for each board at work
@@ -330,7 +332,6 @@ func (h *Home) Now() Rows {
 	}
 	out.Folder, out.Cut = l.found.Root, l.found.Cut
 	for _, r := range all {
-		out.Waits = append(out.Waits, r.waits...)
 		out.News = append(out.News, r.news...)
 		out.Work = append(out.Work, r.work...)
 		out.Repositories = append(out.Repositories, r.repo)
@@ -338,15 +339,7 @@ func (h *Home) Now() Rows {
 			out.Left++
 		}
 	}
-	slices.SortStableFunc(out.Waits, func(a, b Waiting) int {
-		if a.Yours != b.Yours {
-			if a.Yours {
-				return -1
-			}
-			return 1
-		}
-		return cmp.Or(a.Since.Compare(b.Since), cmp.Compare(a.Repository, b.Repository), cmp.Compare(a.ID, b.ID))
-	})
+	out.Waits = h.waiting(all)
 	slices.SortStableFunc(out.News, func(a, b News) int { return b.At.Compare(a.At) })
 	seen := map[string]bool{} // two clones, or two boards of one mirror: once
 	out.News = slices.DeleteFunc(out.News, func(n News) bool {
@@ -369,6 +362,32 @@ func (h *Home) Now() Rows {
 	return out
 }
 
+// waiting is what waits in all, yours first, each the oldest first: a page
+// asks again and again, and most times nothing moved.
+func (h *Home) waiting(all []rows) []Waiting {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	same := slices.EqualFunc(h.of, all, func(a []Waiting, b rows) bool {
+		return len(a) == len(b.waits) && (len(a) == 0 || &a[0] == &b.waits[0])
+	})
+	if !same {
+		h.of, h.sorted = make([][]Waiting, len(all)), nil
+		for i, r := range all {
+			h.of[i], h.sorted = r.waits, append(h.sorted, r.waits...)
+		}
+		slices.SortStableFunc(h.sorted, func(a, b Waiting) int {
+			if a.Yours != b.Yours {
+				if a.Yours {
+					return -1
+				}
+				return 1
+			}
+			return cmp.Or(a.Since.Compare(b.Since), cmp.Compare(a.Repository, b.Repository), cmp.Compare(a.ID, b.ID))
+		})
+	}
+	return append([]Waiting{}, h.sorted...)
+}
+
 // joinNews gives each issue that waits for you what is new on it.
 func joinNews(waits []Waiting, news []News) {
 	at := map[string]*News{}
@@ -381,8 +400,10 @@ func joinNews(waits []Waiting, news []News) {
 	}
 	for i := range waits {
 		w := &waits[i]
-		n := cmp.Or(at[w.ID], at[strings.ToLower(w.Address)])
-		if w.Yours && n != nil {
+		if !w.Yours {
+			break // yours are first
+		}
+		if n := cmp.Or(at[w.ID], at[strings.ToLower(w.Address)]); n != nil {
 			n.Waits = true
 			w.New = n
 		}

@@ -42,6 +42,7 @@
                 <tr v-for="r in shownRows(g)" :key="r.issue.id">
                   <td>
                     <router-link :to="`/issues/${r.issue.id}`"><span v-if="numberOf(r.issue)" class="gb-work-num">{{ numberOf(r.issue) }}</span> {{ r.issue.shown_title }}</router-link>
+                    <p v-if="r.question" class="gb-hint gb-work-question">“{{ cut(r.question.body.trim(), 160) }}”</p>
                     <p v-if="r.problem" class="gb-error gb-work-problem" data-testid="row-problem">{{ r.problem }}</p>
                   </td>
                   <td class="gb-work-since">{{ ago(r.since) }}</td>
@@ -54,7 +55,7 @@
                   </td>
                 </tr>
                 <tr v-if="g.rows.length > shownRows(g).length">
-                  <td colspan="3"><button type="button" class="gb-linkbtn" @click="opened.push(g.key)">Show {{ g.rows.length - shownRows(g).length }} more</button></td>
+                  <td colspan="3"><button type="button" class="gb-linkbtn" @click="opened[g.key] = shownRows(g).length + most">Show {{ Math.min(most, g.rows.length - shownRows(g).length) }} more</button></td>
                 </tr>
               </tbody>
             </table>
@@ -71,7 +72,7 @@
             <table class="gb-table gb-work-table">
               <thead><tr><th>Issue</th><th>Step</th><th>Waits for</th><th>Since</th></tr></thead>
               <tbody>
-                <tr v-for="r in data.waiting" :key="r.issue.id">
+                <tr v-for="r in data.waiting.slice(0, waiting)" :key="r.issue.id">
                   <td>
                     <router-link :to="`/issues/${r.issue.id}`"><span v-if="numberOf(r.issue)" class="gb-work-num">{{ numberOf(r.issue) }}</span> {{ r.issue.shown_title }}</router-link>
                     <p v-if="r.problem" class="gb-error gb-work-problem" data-testid="row-problem">{{ r.problem }}</p>
@@ -79,6 +80,9 @@
                   <td class="gb-work-step">{{ stepLabel(r.step, r.name) }}</td>
                   <td>{{ waitsFor(r) }}</td>
                   <td class="gb-work-since">{{ ago(r.since) }}</td>
+                </tr>
+                <tr v-if="data.waiting.length > waiting">
+                  <td colspan="4"><button type="button" class="gb-linkbtn" @click="waiting += most">Show {{ Math.min(most, data.waiting.length - waiting) }} more</button></td>
                 </tr>
               </tbody>
             </table>
@@ -130,7 +134,7 @@ import { debounced, onLive } from '@/live';
 import { latestOnly } from '@/latest';
 import { me } from '@/me';
 import { panelMode } from '@/panelsize';
-import { actionFor, ago, stepLabel, waitsFor } from '@/work';
+import { actionFor, ago, cut, stepLabel, waitsFor } from '@/work';
 
 const route = useRoute();
 const router = useRouter();
@@ -187,19 +191,22 @@ async function setRisk(r: WorkRow, risk: string) {
 }
 
 // Needs you, grouped by step and what it waits for, in the server's order;
-// a group shows five rows until it is opened
+// a group shows five rows until more are asked for
 const needGroups = computed(() => {
   const out: { key: string; step: string; waits: string; rows: WorkRow[] }[] = [];
   for (const r of data.value?.needs ?? []) {
-    const key = `${r.step}|${waitsFor(r)}`;
+    const waits = r.question ? 'Your answer' : waitsFor(r); // the question itself is in its row
+    const key = `${r.step}|${waits}`;
     let g = out.find((x) => x.key === key);
-    if (!g) out.push((g = { key, step: stepLabel(r.step, r.name), waits: waitsFor(r), rows: [] }));
+    if (!g) out.push((g = { key, step: stepLabel(r.step, r.name), waits, rows: [] }));
     g.rows.push(r);
   }
   return out;
 });
-const opened = ref<string[]>([]);
-const shownRows = (g: { key: string; rows: WorkRow[] }) => (opened.value.includes(g.key) ? g.rows : g.rows.slice(0, 5));
+const most = 50; // rows at a time: a board of 10,000 issues has thousands
+const opened = ref<Record<string, number>>({}); // rows shown, by group
+const waiting = ref(most);
+const shownRows = (g: { key: string; rows: WorkRow[] }) => g.rows.slice(0, opened.value[g.key] ?? 5);
 
 // Answer: the panel, scrolled to the question
 const detailOpen = ref(false);
@@ -230,15 +237,11 @@ watch(
   },
 );
 let stopLive = () => {};
-onMounted(async () => {
+onMounted(() => {
   stopLive = onLive((e) => (e.kind === 'issue' || e.kind === 'cycle' || e.kind === 'config' || e.kind === 'me' || e.kind === 'resync') && reloadSoon());
   void loadConfigModel();
-  try {
-    fields.value = await getFields();
-  } catch {
-    // no config: fields shown as labels
-  }
-  await reload();
+  getFields().then((f) => (fields.value = f)).catch(() => {}); // no config: fields shown as labels
+  void reload();
 });
 onBeforeUnmount(() => stopLive());
 </script>
@@ -262,5 +265,6 @@ onBeforeUnmount(() => stopLive());
 .gb-work-empty { padding: var(--space-4) 0; }
 .gb-work-empty p { margin: 0; }
 .gb-work-table td { vertical-align: top; }
+.gb-work-question { margin: .125rem 0 0; }
 .gb-work-grouprow th { padding-top: .75rem; background: var(--panel); font-weight: 700; text-align: left; }
 </style>
