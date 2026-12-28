@@ -69,8 +69,8 @@ make docs-serve # the docs site on localhost, rebuilt on save
 Run `make ci` and `make web-e2e` once a change is done, before it's pushed:
 a pull request runs the same two on GitHub. They leave out the slow tests.
 A push to main runs `make ci-full` and `make web-e2e-full`, and a release
-waits for a green run of both. Main also keeps what it compiled: a pull request
-on GitHub starts from it, and Go repeats the tests that the change can touch. If main is red, fix it before any other work.
+waits for a green run of both. Main also keeps what it compiled, and a pull
+request on GitHub starts from it: it compiles what it changes. The tests all run. If main is red, fix it before any other work.
 `make ci` installs the web app's dependencies
 (`npm ci`) only when `web/package-lock.json` is newer than `web/node_modules`.
 While working, the package's own tests are enough

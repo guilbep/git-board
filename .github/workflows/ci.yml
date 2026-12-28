@@ -97,8 +97,8 @@ jobs:
         run: make ${{ github.event_name == 'push' && 'ci-full' || 'ci' }}
 
       # What main compiled, for the next runs: a pull request compiles what it
-      # changes, and Go repeats only the tests that this can touch. What a day
-      # did not use goes, so it stays small.
+      # changes. Its tests all run: main's are the full ones, which Go keeps
+      # apart from the short. What a day did not use goes, so it stays small.
       - if: github.event_name == 'push'
         run: find ~/.cache/go-build -type f -mmin +1440 -delete
       - if: github.event_name == 'push'
