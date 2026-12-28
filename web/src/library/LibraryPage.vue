@@ -83,7 +83,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue';
 import { enter, getAllCode, getCode, getHome, getHomeLooks, getPrograms, keepHomeLook, markRead, openBoard, refreshHome, removeOrganization, setKind, startWith, stopHome, stopServer, type HomeCheckout, type HomeIssue, type HomeJob, type HomeNews, type HomePrograms, type HomeRepository, type HomeRows } from '@/api/home';
 import { ApiError } from '@/api/http';
 import type { IconName } from '@/design/icons';
@@ -117,7 +117,7 @@ import { lastOf, used, waysOf, type Way } from './opening';
 import { useRefreshing } from './refreshing';
 import { plural } from './words';
 
-const data = ref<HomeRows | null>(null);
+const data = shallowRef<HomeRows | null>(null);
 const error = ref('');
 const out = ref(false); // home does not answer this browser
 const opening = ref(''); // the row pressed, until its board is there

@@ -2,7 +2,11 @@ package view
 
 import (
 	"context"
+	"database/sql"
+	"strconv"
 	"strings"
+
+	"github.com/guilbep/git-board/kernel"
 )
 
 // words are every word of the texts, each once: a search for one that no
@@ -66,6 +70,59 @@ func (v *View) learn(ctx context.Context) error {
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	v.words = b.String()
+	ids := map[string]map[int64]kernel.ID{}
+	all, err := c.QueryContext(ctx, "SELECT kind, n, id FROM rows WHERE hidden = 0")
+	if err != nil {
+		return err
+	}
+	defer all.Close()
+	for all.Next() {
+		var kind string
+		var n int64
+		var id kernel.ID
+		if err := all.Scan(&kind, &n, &id); err != nil {
+			return err
+		}
+		if ids[kind] == nil {
+			ids[kind] = map[int64]kernel.ID{}
+		}
+		ids[kind][n] = id
+	}
+	if err := all.Err(); err != nil {
+		return err
+	}
+	v.words, v.ids = b.String(), ids
 	return nil
+}
+
+// known answers a query of a text alone by the ids it remembers: the rows'
+// numbers come in one value, twelve times faster than an id for each. false:
+// it is not such a query.
+func (v *View) known(ctx context.Context, kind string, q kernel.Query) ([]kernel.Row, bool, error) {
+	if !q.IDs || len(q.All)+len(q.Any)+len(q.Not) > 0 {
+		return nil, false, nil
+	}
+	v.wordsMu.Lock()
+	ids := v.ids
+	v.wordsMu.Unlock()
+	if ids == nil { // a write came in between
+		return nil, false, nil
+	}
+	m, ok, err := v.match(ctx, kind, q.Text, q.In)
+	if err != nil || !ok || m == "" {
+		return nil, false, err
+	}
+	var found sql.NullString
+	if err := v.db.QueryRowContext(ctx, "SELECT group_concat(rowid) FROM texts WHERE texts MATCH ?", m).Scan(&found); err != nil {
+		return nil, false, err
+	}
+	var out []kernel.Row
+	for s := range strings.SplitSeq(found.String, ",") {
+		if n, err := strconv.ParseInt(s, 10, 64); err == nil {
+			if id, ok := ids[kind][n]; ok {
+				out = append(out, kernel.Row{ID: id})
+			}
+		}
+	}
+	return out, true, nil
 }
