@@ -41,7 +41,7 @@ function devCSP(): Plugin {
 export default defineConfig({
   plugins: [vue(), brotli(), devCSP()],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
-  // three pages: the Library, and the one of a server (src/hosted), have the new design alone
+  // three pages: a board, the Library of a computer, and the one of a server (src/hosted)
   build: { rolldownOptions: { input: ['index.html', 'library.html', 'hosted.html'] }, outDir: out, emptyOutDir: true, target: 'baseline-widely-available', reportCompressedSize: false },
   // the guides the Settings page shows (src/api/texts.ts) are the repo's
   server: { port: 9000, fs: { allow: ['..'] } },

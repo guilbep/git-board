@@ -74,12 +74,9 @@ an update of the app: the next time you open it, the old one stops and the new o
 - **At work**: each worktree, and each checkout on an issue's branch, with
   its last commit and the agent named in it. "Terminal open" says that a tmux
   pane is in that folder. It does not say that an agent works.
-- **Repositories**, by folder, a line each: where something waits first. Those
-  with nothing open, or without a board, are behind one line. One that can't
-  be read says why.
-
-A folder is the same page with fewer rows, and has its own address:
-`/home/#/gitlab.epfl.ch/lab-a`. The links above its title go back up.
+- **Library**: each repository, by what it is and how much of it is here. The box
+  at the top filters them. For one folder, write its path, as
+  `gitlab.epfl.ch/lab-a/`. The address keeps the filter, so you can bookmark it.
 
 The page reads again every 10 seconds while you look at it. "Read again"
 does it now.
@@ -256,8 +253,7 @@ It is kept for each person: on a board, an agent that writes as its own person
 (`git board me`) reads nothing for you. When one issue is on two boards, both
 are read together if the login is the same: give the agent a login of its own.
 When home can't tell that two events are the same, for example on two boards of
-one forge, it shows both. The page of a folder can leave out an issue that is
-also on a board of another folder: the page of all repositories has it.
+one forge, it shows both.
 
 ## Opening a board
 
