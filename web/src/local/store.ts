@@ -15,6 +15,15 @@ export const issues = shallowRef(new Map<string, Issue>());
 let stamp = '';
 let cursor = '';
 let booted: Promise<void> | null = null;
+// a first visit: nothing is kept here, and the whole board (a megabyte for
+// 10,000 issues) is asked once the first list is on the page (showFirst)
+let known: (lacks: boolean) => void = () => {};
+const lacks = new Promise<boolean>((r) => (known = r));
+let before: Promise<unknown>[] = [];
+const firstWaits = 3000; // ms, at most
+// what this page wrote before the board came: the one on its way may be
+// from before the write
+const ahead = new Map<string, Partial<Issue>>();
 
 // ready is the board kept, once: from IndexedDB, then the server's
 export function ready(): Promise<void> {
@@ -36,6 +45,12 @@ async function boot(): Promise<void> {
     stamp = kept.stamp;
     cursor = kept.cursor;
   }
+  known(!kept);
+  if (kept) before = [];
+  if (!kept) {
+    await new Promise((r) => setTimeout(r)); // who waits for known says what it shows
+    await Promise.race([Promise.all(before), new Promise((r) => setTimeout(r, firstWaits))]);
+  }
   try {
     await (cursor ? pull() : refresh());
   } catch (e) {
@@ -43,11 +58,32 @@ async function boot(): Promise<void> {
   }
 }
 
+// boardAfter: on a first visit the board is asked once p has come, too
+export const boardAfter = (p: Promise<unknown>): void => void before.push(p);
+
+// showFirst has ask's issues here before the board comes, on a first visit
+// alone: true when they are. A page of a list is shown so at once
+export async function showFirst(ask: () => Promise<Issue[]>): Promise<boolean> {
+  ready().catch(() => {}); // it tells who asks for the board
+  if (!(await lacks) || cursor) return false;
+  const asked = ask();
+  boardAfter(asked.catch(() => {}));
+  const got = await asked;
+  if (cursor) return false; // the board came before
+  for (const i of got) issues.value.set(i.id, { ...i, ...ahead.get(i.id) });
+  return true;
+}
+
 // refresh takes the snapshot again, unless the board is the one kept
+let asked = 0;
+let landed = 0;
 export async function refresh(): Promise<void> {
+  const n = ++asked;
   const s = await getSnapshot(stamp);
-  if (!s) return;
-  issues.value = new Map(s.issues.map((i) => [i.id, i]));
+  if (!s || n < landed) return; // one asked later is here already
+  landed = n;
+  issues.value = new Map(s.issues.map((i) => [i.id, ahead.has(i.id) ? { ...i, ...ahead.get(i.id) } : i]));
+  ahead.clear();
   stamp = s.stamp;
   cursor = s.cursor;
   persist();
@@ -115,8 +151,10 @@ export function apply(id: string, patch: Partial<Issue>): () => void {
   const before = issues.value.get(id);
   if (!before) return () => {};
   issues.value.set(id, { ...before, ...patch });
+  if (!cursor) ahead.set(id, { ...ahead.get(id), ...patch });
   triggerRef(issues);
   return () => {
+    ahead.delete(id);
     issues.value.set(id, before);
     triggerRef(issues);
   };

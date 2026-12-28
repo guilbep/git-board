@@ -262,6 +262,27 @@ forge's own answers come on top.
   process on (`store/git/refs.go`). Each write started one.
 - The issues are read together on all cores, not one after the other.
 
+### The first visit of a board on a slow phone
+
+Measured with 10,000 issues, a 4 times slower CPU, 1.6 Mbit/s and 150 ms to the
+server, in a browser that has nothing kept (medians of 3):
+
+| | Before | After |
+|---|---|---|
+| first paint | 2.0 s | 1.7 s |
+| the first issue can be read | 9.0 s | 2.5 s |
+| an issue pressed at once is open | 9.9 s | 4.2 s |
+
+Lighthouse did not show it: its largest paint is the page's title.
+
+- The page keeps the whole board, a megabyte here, and showed no list before it
+  was there. On a first visit it now asks for the first page of its list, then for
+  the code of what a press opens, then for the board (`web/src/local/store.ts`,
+  `showFirst` and `boardAfter`).
+- The code of the issue panel and of the new issue dialog comes after the list
+  (`web/src/late.ts`): a browser loads six files at a time, and they held up those
+  that the first paint needs.
+
 ### The refresh of an organization
 
 Measured with 200 repositories that have a board, and a forge that answers after

@@ -9,7 +9,7 @@
 // the older one's requests.
 import { ref, shallowRef, watch, type Ref } from 'vue';
 import { ApiError, batchIssues, getLabels, issueIDs, type Issue, type LabelCount } from '@/api';
-import { catchUp, current, get, issues as kept, moment } from '@/local/store';
+import { catchUp, current, get, issues as kept, moment, showFirst } from '@/local/store';
 import { localIDs } from '@/local/query';
 import type { Bucket } from '@/bucket';
 import { configModel } from '@/configmodel';
@@ -70,6 +70,7 @@ export function useBoardLists(fields: Ref<Fields>) {
     let listed = () => {};
     let serverOnly = false; // a list the board kept here can't answer
     try {
+      firstPage(p, signal).catch(() => {}); // the load below says what is wrong
       await current(); // the board kept here, caught up with the events heard
       // the filters panel's counts and labels go beside the list, not after
       // it: they wait for its total only to compare with it
@@ -126,6 +127,29 @@ export function useBoardLists(fields: Ref<Fields>) {
       buckets.value = null;
       loading.value = false;
     }
+  }
+
+  // firstPage shows the first page of p's lists on a first visit, while the
+  // whole board is on its way; load then lists the same from the board
+  async function firstPage(p: ListParams, signal: AbortSignal): Promise<void> {
+    let show = (): void => {};
+    const have = await showFirst(async () => {
+      let values = [''];
+      if (p.group) {
+        const labels = await getLabels(p.filter, signal, true);
+        const options = optionsOf(p.group);
+        if (!options.length) return []; // its lanes would change places once they are known
+        values = [...options, NONE];
+        values.push(...[...new Set(labels.filter((l) => l.field === p.group && !values.includes(l.value)).map((l) => l.value))].sort());
+      }
+      const r = await batchIssues({ pages: values.map((v) => (p.group ? laneFilter(p.filter, p.group, v) : p.filter)), counts: [p.filter], sort: p.sort || undefined, limit: pageSize() }, signal);
+      show = () => {
+        buckets.value = values.map((v, i) => bucketOf(v, r.pages[i]?.items.map((x) => x.id) ?? [], r.pages[i]?.total ?? 0));
+        total.value = r.totals[0] ?? 0;
+      };
+      return r.pages.flatMap((x) => x.items);
+    });
+    if (have && loading.value && !signal.aborted) show();
   }
 
   // answeredHere is every list of p from the board kept here (local/query),
@@ -246,6 +270,7 @@ export function useBoardLists(fields: Ref<Fields>) {
       const b = at(buckets.value);
       if (!b?.next) return;
       b.loading = true;
+      await current(); // on a first visit the next page's issues are not here yet
       const from = Number(b.next);
       const r = await issueIDs({ f: [filterOf(b)], sort: params.sort || undefined, limit: pageSize(), offset: from });
       const now = at(buckets.value);

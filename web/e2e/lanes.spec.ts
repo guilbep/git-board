@@ -56,6 +56,46 @@ test('a table shows its first 100 rows, and the next page as its end comes near'
   expect(errs).toEqual([]);
 });
 
+test('a first visit shows its list before the whole board is here, and a change made then stays', async ({ page, request }) => {
+  const errs = errors(page);
+  await identity(request);
+  const label = fresh('e2efirst');
+  for (let i = 0; i < 105; i++) await issue(request, `E2E first ${i}`, [], [label]);
+  // the board as it is now comes late, after a newer one
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  let boards = 0;
+  await page.route('**/api/snapshot', async (r) => {
+    const now = await r.fetch();
+    if (++boards === 1) await held;
+    await r.fulfill({ response: now });
+  });
+  await page.goto(`/#/?filter=${encodeURIComponent(`label:${label}`)}`);
+  const rows = page.locator('table.issue-table tbody tr:not(.row-spacer):not(.row-more)');
+  await expect(rows).toHaveCount(100);
+  await expect(page.locator('.group-count, .status').first()).toContainText('105');
+  expect(boards).toBeLessThanOrEqual(1);
+  // the rest waits for the board, and leaves no gap
+  await page.locator('.row-more').scrollIntoViewIfNeeded();
+  await expect(rows).toHaveCount(100);
+  await page.locator('.title-button').first().click();
+  const panel = page.locator('.gb-panel');
+  await panel.getByRole('button', { name: 'More' }).click();
+  await page.getByRole('menuitem', { name: 'Edit the title' }).click();
+  await page.locator('.gb-rename input').fill('E2E renamed early');
+  await panel.getByRole('button', { name: 'Save', exact: true }).click();
+  const renamed = page.locator('.title-button', { hasText: 'E2E renamed early' });
+  await expect(renamed).toHaveCount(1);
+  await expect.poll(() => boards).toBeGreaterThan(1); // the change asks for the board again
+  const old = page.waitForResponse('**/api/snapshot');
+  release();
+  await old;
+  await page.keyboard.press('Escape');
+  await expect(rows).toHaveCount(105);
+  await expect(renamed).toHaveCount(1);
+  expect(errs).toEqual([]);
+});
+
 test('a board that changes while the page checks its answer is no error', async ({ page, request }) => {
   const errs = errors(page);
   await identity(request);

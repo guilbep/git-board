@@ -186,8 +186,9 @@
     no-focus
     @hide="closePanel"
   >
-    <IssuePanel
-      v-if="detailId"
+    <component
+      :is="IssuePanel"
+      v-if="IssuePanel && detailId"
       :id="detailId"
       :key="detailId"
       :names="names"
@@ -204,10 +205,11 @@
       @changed="load()"
       @open="openId"
     />
+    <h2 v-else-if="detailId" class="h5 gb-dialog-body">{{ detailTitle }}</h2>
   </GbDialog>
 
   <GbDialog v-model="newOpen">
-    <NewIssueDialog :names="names" :fields="fields" :view="activeView" :prefill="prefill" @close="newOpen = false" @created="onCreated" />
+    <component :is="NewIssueDialog" v-if="NewIssueDialog" :names="names" :fields="fields" :view="activeView" :prefill="prefill" @close="newOpen = false" @created="onCreated" />
   </GbDialog>
 </template>
 
@@ -247,8 +249,8 @@ import { boardLanes, noneFirst } from '@/lanes';
 import IssueTable from '@/components/IssueTable.vue';
 import RoadmapView from '@/components/RoadmapView.vue';
 import GbIcon from '@/components/GbIcon.vue';
-import IssuePanel from '@/components/IssuePanel.vue';
-import NewIssueDialog from '@/components/NewIssueDialog.vue';
+import { late } from '@/late';
+import { boardAfter } from '@/local/store';
 
 const route = useRoute();
 const router = useRouter();
@@ -689,6 +691,12 @@ watch(
 );
 
 // #n in a text: the local issue on the same forge as the open one
+// what a press opens comes right after the list, and before the rest of the
+// board on a first visit
+const { part: IssuePanel, here: panelHere } = late(() => import('@/components/IssuePanel.vue'), () => !!buckets.value || detailOpen.value);
+const { part: NewIssueDialog } = late(() => import('@/components/NewIssueDialog.vue'), () => !!IssuePanel.value || newOpen.value);
+boardAfter(panelHere);
+
 function findRef(n: string): string | undefined {
   const base = all.value.find((i) => i.id === detailId.value)?.forges?.[0]?.url.replace(/\d+$/, '');
   if (!base) return undefined;
