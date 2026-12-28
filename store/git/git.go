@@ -34,7 +34,8 @@ type Store struct {
 	gitDir    string // this worktree's
 	commonDir string // every worktree's: refs, objects, the board's folder
 	warm      sync.Once
-	warmed    chan warmed  // a cat-file Warm started, for the next load
+	warmed    chan warmed // a cat-file Warm started, for the next load
+	refWriter refWriter
 	idle      chan *walker // cat-files a load is done with, for the next: one process a command, not one a read
 }
 
@@ -179,6 +180,7 @@ func (s *Store) Folder() string { return filepath.Join(s.commonDir, "board") }
 
 // Close ends a walker Warm started and no load took.
 func (s *Store) Close() error {
+	s.refWriter.close()
 	var errs []error
 	select {
 	case w := <-s.warmed:
@@ -464,7 +466,7 @@ func (s *Store) writeCommit(tree string, parents []string) (string, error) {
 // updateRef moves name to next if it is still at prev (zero: absent).
 // git's refusal, a moved ref, an existing one, a lock held, is ErrMoved.
 func (s *Store) updateRef(ctx context.Context, name, next, prev string) error {
-	_, err := s.git(ctx, nil, "update-ref", name, next, prev)
+	err := s.moveRef(ctx, name, next, prev)
 	if err == nil {
 		return nil
 	}

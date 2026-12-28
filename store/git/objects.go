@@ -9,7 +9,10 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync"
 )
+
+var zlibs = sync.Pool{New: func() any { return zlib.NewWriter(nil) }}
 
 // writeObject stores an object as git does a loose one, and answers its
 // id: zlib("<type> <size>\x00<data>") at objects/<2>/<38>, written aside
@@ -32,7 +35,9 @@ func (s *Store) writeObject(typ string, data []byte) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	z := zlib.NewWriter(f)
+	z := zlibs.Get().(*zlib.Writer) // a new one is 800 KB
+	defer zlibs.Put(z)
+	z.Reset(f)
 	_, err = z.Write(head)
 	if err == nil {
 		_, err = z.Write(data)

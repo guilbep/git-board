@@ -246,15 +246,21 @@ forge's own answers come on top.
 
 | Issues, with two comments each | Before | After |
 |---|---|---|
-| 250 | 9 s | 1.1 s |
+| 250 | 9 s | under 1 s |
 | 500 | 29 s | |
-| 1,000 | | 4.5 s |
-| 5,000 | | 31 s |
+| 2,000 | | 3.7 s |
+| 5,000 | | 9 s |
+| 10,000 | | 13 s |
+| a sync with nothing new, 5,000 issues | 1.6 s | 0.4 s |
 
-The records of a sync are one entity. They were written after each issue, and
-the whole entity was read again each time, so twice the issues took over three
-times as long. They are now written for 100 issues at once. A sync that is
-killed finds the issues without a record by their origin.
+- The records of a sync are one entity. They were written after each issue, and
+  the whole entity was read again each time, so twice the issues took over three
+  times as long. They are now written for many issues at once: at least 100, and
+  so many that it takes a tenth of the time at most. A sync that is killed finds the issues without
+  a record by their origin.
+- One `git update-ref` stays open and moves the refs, from the third write of a
+  process on (`store/git/refs.go`). Each write started one.
+- The issues are read together on all cores, not one after the other.
 
 ### The Work page
 
