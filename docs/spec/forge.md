@@ -203,9 +203,19 @@ that does not ask, their login is enough.
 
 **Next, a passkey.** A browser can sign with the fingerprint or the PIN of the
 person's own computer or phone. The key never reaches the server. This is the way
-to give a project manager a real signature, and it is part of stage 2. It needs a
-trial first: OpenSSH has a format for such signatures, and we have not checked one
-with it.
+to give a project manager a real signature, and it is part of stage 2.
+
+It was tried on 2026-12-28, with the passkey that Chrome can simulate:
+
+- The browser signs the same bytes as `ssh-keygen -Y sign` does. The result is an
+  ordinary SSH signature, of the kind `sk-ecdsa-sha2-nistp256@openssh.com`.
+- `ssh-keygen -Y verify` of OpenSSH 9.6 accepts it, with no network and with the
+  signers file as it is. It refuses a changed text, and another person's name.
+
+So a passkey is one more line in the signers file, and every clone can check it.
+What is open: a real phone, a real Mac and Windows; the `ssh-keygen` that a Mac
+has; and who adds a person's first passkey to the signers file, as the server must
+not be the one to say whose it is.
 
 ## The hosted Library
 
@@ -313,9 +323,8 @@ fixes.
 
 ## To test before we rely on it
 
-- **Passkeys.** That a signature made in a browser is checked by `ssh-keygen`, or by
-  git-board itself, with no network. A passkey also belongs to one web address: what
-  happens when the server moves.
+- **Passkeys on real devices.** The trial used a simulated one. A passkey also
+  belongs to one web address: what happens when the server moves is to be decided.
 - **The time of a signature.** One for each change has to stay unseen when a
   person writes, and when a sync writes thousands. To be measured.
 - **The board on Forgejo.** It should take a push of `refs/board/*`, as any git
