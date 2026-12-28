@@ -332,8 +332,11 @@ test('a notification opens its issue', async ({ page }) => {
   await page.goto(`${open()}&to=today`);
   await expect(page).toHaveURL(`${library}#/today`);
   const name = await page.evaluate(async () => {
-    const rows = await (await fetch('/api/home', { headers: { 'X-Git-Board-Home': localStorage.getItem('gb.home.key') ?? '' } })).json();
-    const n = [...rows.news, ...rows.waits].find((x: { title: string }) => x.title);
+    let n;
+    while (!n) { // home still reads its repositories
+      const rows = await (await fetch('/api/home', { headers: { 'X-Git-Board-Home': localStorage.getItem('gb.home.key') ?? '' } })).json();
+      n = [...rows.news, ...rows.waits].find((x: { title: string }) => x.title);
+    }
     return { at: encodeURIComponent(`${n.repository}#${n.id}`), title: n.title as string };
   });
   await page.goto(`${open()}&to=${encodeURIComponent(`issue/${name.at}`)}`);
