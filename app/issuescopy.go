@@ -121,7 +121,7 @@ func (c *IssuesCopy) Has() (map[string]bool, error) { return issuesync.Numbers(c
 func (c *IssuesCopy) Take(ctx context.Context, list []forge.Issue) error {
 	from := c.from
 	from.List = list
-	_, err := issuesync.Pull(ctx, c.b, issuesync.Options{Readers: 1, ForgeOnly: true, Batch: true}, from)
+	_, err := issuesync.Pull(ctx, c.b, issuesync.Options{Readers: 1, ForgeOnly: true}, from)
 	return err
 }
 

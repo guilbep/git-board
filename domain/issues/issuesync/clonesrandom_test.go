@@ -168,7 +168,9 @@ func atRandom(t *testing.T, seed uint64) {
 				c.opt.Issue = ""
 			} else {
 				say("%s: a sync that is cut", name)
-				_, _ = Sync(t.Context(), s, c.opt, &cutAt{clock{c.f}, rnd.IntN(3)})
+				opt := c.opt
+				opt.killed = rnd.IntN(2) == 0
+				_, _ = Sync(t.Context(), s, opt, &cutAt{clock{c.f}, rnd.IntN(3)})
 			}
 		case 11:
 			say("%s: fetch", name)

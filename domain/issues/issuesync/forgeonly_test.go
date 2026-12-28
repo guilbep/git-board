@@ -86,7 +86,7 @@ func TestForgeOnlyPullsMarkedTextAsNew(t *testing.T) {
 			stop()
 		}
 	})
-	batch := Options{ForgeOnly: true, Batch: true, Readers: 1}
+	batch := Options{ForgeOnly: true, Readers: 1, killed: true}
 	pull := func(after int, more map[string][]forge.Comment, list ...forge.Issue) error {
 		ctx, end := context.WithCancel(t.Context())
 		defer end()

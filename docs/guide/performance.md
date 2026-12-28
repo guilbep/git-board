@@ -208,9 +208,11 @@ The Library over 1,000 repositories, 20 of 10,000 issues and 980 of 50
 | memory | 3.0 GB | 0.5 GB at the start, 1.1 GB once all boards are open |
 
 - The page is sent the first 200 issues that wait, and the count of all.
-- The first start, and the first one of a new version, reads every issue: 14 to
-  18 s. The first search of a word builds
-  the index of the texts, once: 22 s.
+- The very first start reads every issue: 14 to 18 s. The first one of a day, or
+  of a new version, did too. It now shows what the last one saved in 0.7 s, and
+  reads each repository again behind the page, for about half a minute.
+- The index of the texts is made there too. A search of a word waited for it: 22 s
+  the first time, 1 s after a start, and now 0.25 s.
 - Each board remembers its words, so a search opens the files of the boards
   that have the word (`view/words.go`). They stay open for 30 s.
 
@@ -236,6 +238,23 @@ What a person waits for, from the click to the paint, on 4 cores. The aim is
 - An import first compares each file with what an export would write now, and
   reads only those that differ.
 - Work has the questions of a step in one group, and draws 50 rows at a time.
+
+### The first sync from a forge
+
+What git-board itself takes, with a forge that answers at once, on 4 cores. The
+forge's own answers come on top.
+
+| Issues, with two comments each | Before | After |
+|---|---|---|
+| 250 | 9 s | 1.1 s |
+| 500 | 29 s | |
+| 1,000 | | 4.5 s |
+| 5,000 | | 31 s |
+
+The records of a sync are one entity. They were written after each issue, and
+the whole entity was read again each time, so twice the issues took over three
+times as long. They are now written for 100 issues at once. A sync that is
+killed finds the issues without a record by their origin.
 
 ### The Work page
 

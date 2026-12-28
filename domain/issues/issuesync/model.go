@@ -328,7 +328,7 @@ type state struct {
 	unsaid  bool           // the next write has to mark that (refresh saw it first)
 	told    func(version string)
 
-	hold   bool        // records wait, to be written for many issues at once (Options.Batch)
+	hold   bool        // records wait, to be written for many issues at once (pullFrom)
 	held   []kernel.Op // those that wait: the state has them already
 	heldOf int         // how many writes they are of
 	after  []func()    // what waits for them
