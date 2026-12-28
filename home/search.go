@@ -64,7 +64,8 @@ func (h *Home) Search(ctx context.Context, req SearchReq) (Results, error) {
 	}
 	out := Results{Issues: []Hit{}, Missing: []Repository{}}
 	type answer struct {
-		hits   []Hit
+		found  []*issues.Issue
+		kept   keptRows
 		issues bool // of a forge
 		err    error
 	}
@@ -72,11 +73,8 @@ func (h *Home) Search(ctx context.Context, req SearchReq) (Results, error) {
 	h.each(len(repos), func(i int) {
 		if r := repos[i]; in(r.Path) && (req.Wait || !reading[i]) && ctx.Err() == nil {
 			all[i].err = h.with(ctx, r, now, func(ctx context.Context, b *app.Reader, k keptRows) error {
-				list, err := b.Search(ctx, filter, now)
-				all[i].issues = k.rows.repo.Issues
-				for _, is := range list {
-					all[i].hits = append(all[i].hits, Hit{r.Path, is.ID, k.name(r, is), is.Shown, is.Status, is.UpdatedAt})
-				}
+				found, err := b.Search(ctx, filter, now)
+				all[i] = answer{found: found, kept: k, issues: k.rows.repo.Issues}
 				return err
 			})
 		}
@@ -84,6 +82,15 @@ func (h *Home) Search(ctx context.Context, req SearchReq) (Results, error) {
 	if err := ctx.Err(); err != nil {
 		return Results{}, err
 	}
+	type hit struct { // its row is made when it is shown: a word has 100,000 of them
+		*issues.Issue
+		in int
+	}
+	n := 0
+	for _, a := range all {
+		n += len(a.found)
+	}
+	hits := make([]hit, 0, n)
 	for i, a := range all {
 		if !in(repos[i].Path) {
 			continue
@@ -107,24 +114,32 @@ func (h *Home) Search(ctx context.Context, req SearchReq) (Results, error) {
 			}
 			continue
 		}
-		out.Issues = append(out.Issues, a.hits...)
+		for _, is := range a.found {
+			hits = append(hits, hit{is, i})
+		}
 	}
-	slices.SortStableFunc(out.Issues, func(a, b Hit) int {
-		return cmp.Or(b.Updated.Compare(a.Updated), cmp.Compare(a.Repository, b.Repository), cmp.Compare(a.ID, b.ID))
+	slices.SortFunc(hits, func(a, b hit) int {
+		if c := b.UpdatedAt.Compare(a.UpdatedAt); c != 0 {
+			return c
+		}
+		return cmp.Or(cmp.Compare(repos[a.in].Path, repos[b.in].Path), cmp.Compare(a.ID, b.ID))
 	})
-	seen := map[string]bool{} // two clones of one board: once
-	out.Issues = slices.DeleteFunc(out.Issues, func(x Hit) bool {
+	seen := make(map[string]bool, n) // two clones of one board: once
+	hits = slices.DeleteFunc(hits, func(x hit) bool {
 		again := seen[x.ID]
 		seen[x.ID] = true
 		return again
 	})
-	out.Total = len(out.Issues)
+	out.Total = len(hits)
 	from := min(max(req.Offset, 0), out.Total)
 	to := out.Total
 	if req.Limit > 0 { // a sum of two could be too large a number
 		to = from + min(req.Limit, out.Total-from)
 	}
-	out.Issues = out.Issues[from:to]
+	for _, x := range hits[from:to] {
+		r := repos[x.in]
+		out.Issues = append(out.Issues, Hit{r.Path, x.ID, all[x.in].kept.name(r, *x.Issue), x.Shown, x.Status, x.UpdatedAt})
+	}
 	return out, nil
 }
 
@@ -162,8 +177,8 @@ func inFolder(filter string, now time.Time) (rest string, in func(path string) b
 func (h *Home) repos(ctx context.Context) (repos []Repo, reading []bool, err error) {
 	h.mu.Lock()
 	if l := h.last; l != nil {
-		for _, r := range l.all {
-			reading = append(reading, r.repo.State == Reading)
+		for i, r := range l.all {
+			reading = append(reading, r.repo.State == Reading || h.kept[l.found.Repos[i].Common].asleep)
 		}
 		h.mu.Unlock()
 		return l.found.Repos, reading, nil
@@ -222,7 +237,7 @@ func (b *resting) ask(ctx context.Context, patience time.Duration, f func(contex
 	ctx, cancel := context.WithTimeout(ctx, patience)
 	defer cancel()
 	b.r.Wake()
-	defer b.r.Rest()
+	defer b.restLater()
 	defer func() { // as a look's
 		if p := recover(); p != nil {
 			done, err = true, fmt.Errorf("git-board broke on it: %v", p)

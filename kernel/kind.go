@@ -113,6 +113,7 @@ func (k *K[S, R]) List(ctx context.Context, b *Board, q Query) ([]Listed[R], err
 // Match answers the ids of the visible rows matching q, fresh, without
 // decoding their rows: a free text's hits.
 func (k *K[S, R]) Match(ctx context.Context, b *Board, q Query) ([]ID, error) {
+	q.IDs = q.Sort == "" && q.Limit == 0
 	rows, err := k.rows(ctx, b, q)
 	if err != nil {
 		return nil, err
@@ -137,6 +138,8 @@ func (k *K[S, R]) rows(ctx context.Context, b *Board, q Query) ([]Row, error) {
 			return nil, err
 		}
 	}
+	s, _ := ctx.Value(snapshotKey{b}).(*snapshot)
+	q.Still = s != nil && s.still
 	return b.view.Rows(ctx, k.s.Name, q)
 }
 

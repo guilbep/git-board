@@ -269,6 +269,7 @@ func (s *homeServer) rows(ctx context.Context, r homeReq) (homeRes, error) {
 			s.looking, s.ended, s.err = false, time.Now(), err
 			s.mu.Unlock()
 			told()
+			s.o.Home.Rouse(s.ctx) // a search finds the boards open
 		}()
 	}
 	listed := s.listed

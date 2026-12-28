@@ -27,6 +27,7 @@ type Board struct {
 	// waits for the one running rather than doing its work twice (a
 	// first build, a server's background index)
 	freshening, indexing sync.Mutex
+	indexed              map[string]bool // kinds whose rows all were in the search index: a Still read asks no more. indexing is held
 }
 
 // Open opens a board on ds, its view v, with its kinds.
@@ -75,6 +76,7 @@ type snapshotKey struct{ b *Board }
 type snapshot struct {
 	mu    sync.Mutex
 	fresh map[string]bool
+	still bool // Still's
 }
 
 // Snapshot is ctx for one request or command: every read made with it
@@ -87,6 +89,17 @@ func (b *Board) Snapshot(ctx context.Context) context.Context {
 		return ctx
 	}
 	return context.WithValue(ctx, snapshotKey{b}, &snapshot{fresh: map[string]bool{}})
+}
+
+// Still is a Snapshot of a board that the caller knows not to have moved
+// since its last read of these kinds: they are answered from the view, and
+// the datastore is not listed.
+func (b *Board) Still(ctx context.Context, kinds ...Kind) context.Context {
+	fresh := map[string]bool{}
+	for _, k := range kinds {
+		fresh[k.Name()] = true
+	}
+	return context.WithValue(ctx, snapshotKey{b}, &snapshot{fresh: fresh, still: true})
 }
 
 // Version is the kinds' version, as they stand once fresh: their view
@@ -353,9 +366,19 @@ func (b *Board) put(k kindSpec, id ID, base, v Version, packs [][]byte, err erro
 func (b *Board) searchable(ctx context.Context, k kindSpec) error {
 	b.indexing.Lock()
 	defer b.indexing.Unlock()
+	if s, _ := ctx.Value(snapshotKey{b}).(*snapshot); s != nil && s.still && b.indexed[k.name] {
+		return nil
+	}
 	heads, err := b.view.Unsearchable(ctx, k.name)
-	if err != nil || len(heads) == 0 {
+	if err != nil {
 		return err
+	}
+	if len(heads) == 0 {
+		if b.indexed == nil {
+			b.indexed = map[string]bool{}
+		}
+		b.indexed[k.name] = true
+		return nil
 	}
 	refs := make([]store.Ref, len(heads))
 	bases := make(map[ID]Version, len(heads))

@@ -200,6 +200,37 @@ func (s *Service) List(ctx context.Context, r ListReq) ([]Issue, error) {
 	return list, err
 }
 
+// Refs is List without a copy: the issues are those that Kept shares, to
+// read and not to change.
+func (s *Service) Refs(ctx context.Context, r ListReq) ([]*Issue, error) {
+	a, err := s.ask(ctx, r, false)
+	if err != nil {
+		return nil, err
+	}
+	var out []*Issue
+	for i := range a.all {
+		if Matches(a.all[i], a.conds, s.Schema, a.me, a.today) {
+			out = append(out, &a.all[i])
+		}
+	}
+	return out, nil
+}
+
+// Still marks ctx as reads of a board that the caller knows not to have
+// moved since the list that Kept has was built: it is not asked again.
+func (s *Service) Still(ctx context.Context) context.Context {
+	if s.Kept == nil {
+		return ctx
+	}
+	s.Kept.mu.Lock()
+	version := s.Kept.version
+	s.Kept.mu.Unlock()
+	if version == "" {
+		return ctx
+	}
+	return context.WithValue(s.Board.Still(ctx, Kind, people.Kind), readOnceKey{}, &readOnce{kept: map[bool]reading{}, version: &version})
+}
+
 // ListLate is List for a caller that sorts, cuts and prints: when the
 // filter reads no forge (free text, number:), the issues come without
 // what their forges give (Forges, GithubURL, Shown, a Number from a
@@ -216,6 +247,30 @@ func forgesRead(conds []Condition) bool {
 }
 
 func (s *Service) list(ctx context.Context, r ListReq, late bool) ([]Issue, func([]Issue), error) {
+	a, err := s.ask(ctx, r, late)
+	if err != nil {
+		return nil, nil, err
+	}
+	out := []Issue{}
+	for i := range a.all {
+		if Matches(a.all[i], a.conds, s.Schema, a.me, a.today) {
+			out = append(out, a.all[i])
+		}
+	}
+	return out, a.forge, nil
+}
+
+// asked is a filter made ready, and the issues to hold against it: they are
+// shared (KeptList).
+type asked struct {
+	all   []Issue
+	conds []Condition
+	me    string
+	today time.Time
+	forge func([]Issue) // ListLate's
+}
+
+func (s *Service) ask(ctx context.Context, r ListReq, late bool) (asked, error) {
 	forge := func([]Issue) {}
 	ctx = s.Board.Snapshot(ctx)
 	if r.Today.IsZero() {
@@ -226,13 +281,13 @@ func (s *Service) list(ctx context.Context, r ListReq, late bool) ([]Issue, func
 	if !kept {
 		var err error
 		if dir, err = people.Read(ctx, s.Board, s.Avatars); err != nil {
-			return nil, nil, err
+			return asked{}, err
 		}
 	}
 	// the free text's hits first: a first build then indexes as it reads
 	conds, me, err := s.prepare(ctx, dir, r, true)
 	if err != nil {
-		return nil, nil, err
+		return asked{}, err
 	}
 	switch {
 	case kept:
@@ -241,7 +296,7 @@ func (s *Service) list(ctx context.Context, r ListReq, late bool) ([]Issue, func
 		bare := rd
 		bare.bare = true
 		if list, err = s.build(ctx, dir, bare); err != nil {
-			return nil, nil, err
+			return asked{}, err
 		}
 		// ponytail: every link in one read, for -L 10 too; read by issue
 		// when a short list shows slow
@@ -255,15 +310,14 @@ func (s *Service) list(ctx context.Context, r ListReq, late bool) ([]Issue, func
 		}
 	default:
 		if list, err = s.build(ctx, dir, s.reading(ctx, s.notice, true)); err != nil {
-			return nil, nil, err
+			return asked{}, err
 		}
 		s.Kept.keep(version, dir, list)
 	}
-	list = slices.Clone(list) // the caller's: keep filters it in place
 	if slices.ContainsFunc(conds, func(c Condition) bool { return c.Kind == QFollows }) {
-		f, err := s.following(ctx, dir, me, list, r.Today)
+		f, err := s.following(ctx, dir, me, slices.Clone(list), r.Today)
 		if err != nil {
-			return nil, nil, err
+			return asked{}, err
 		}
 		for i := range conds {
 			if conds[i].Kind == QFollows {
@@ -271,7 +325,7 @@ func (s *Service) list(ctx context.Context, r ListReq, late bool) ([]Issue, func
 			}
 		}
 	}
-	return s.keep(list, conds, me, r.Today), forge, nil
+	return asked{list, conds, me, r.Today, forge}, nil
 }
 
 // build is every issue, as a list shows it, oldest first, from the
