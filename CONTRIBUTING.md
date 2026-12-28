@@ -254,6 +254,9 @@ send. The per-issue sync touches only that issue.
 - A semver tag is a release, and the maintainer decides when: no one else
   tags. `go install ...@latest` resolves to the newest tag, not the newest
   commit, so what is on `main` reaches installs with the next release.
+  Actions, release, Run workflow makes one from `main`. It does not wait:
+  `main`'s checks must have passed. Its notes are `releases/vX.Y.Z.md`, else
+  a draft from the issues. "Only try" builds it and publishes nothing.
 - No new dependency for what an already-installed one, the stdlib, or a
   few lines already covers ([ADR 0006](docs/adr/0006-one-binary-in-layers.md),
   section 7).
