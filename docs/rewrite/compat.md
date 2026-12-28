@@ -1,17 +1,22 @@
+---
+type: Architecture
+title: The golden boards and make compat
+description: The recorded boards and outputs that git-board must still read and print, how to run the comparison, and how to record again.
+tags: [architecture, tests]
+---
+
 # The golden boards and `make compat`
 
-The design's milestone M0 ([v2: the design of a rewrite](design.md),
-section 5): the contracts git-board is held to, as files. v1 made them,
-and was deleted at the switch (v0.12, M7, [ADR
-0021](../adr/0021-git-board-v2-same-data-new-code.md)); git-board must
-read the same boards and print the same outputs, byte for byte, but for
-the differences [allowed](#allowed-differences).
+git-board is held to recorded files. v0.11 ("v1") made them, and v0.12 ("v2")
+replaced it ([ADR 0006](../adr/0006-one-binary-in-layers.md), section 4).
+git-board must read the same boards and print the same outputs, byte for byte,
+but for the differences [allowed](#allowed-differences).
 
 | What | Where | Made by |
 |---|---|---|
-| The golden boards | `testdata/golden/boards/<board>/` | v1's code (`golden/v1gen`, deleted at M7): files since |
-| v1's outputs on them | `testdata/golden/cli/<board>/` | v1's binary, before M7 |
-| The cross tests' transcripts | `testdata/golden/cross/<test>/` | v1's binary, before M7 ([below](#the-cross-tests)) |
+| The golden boards | `testdata/golden/boards/<board>/` | v1's code: files since |
+| v1's outputs on them | `testdata/golden/cli/<board>/` | v1's binary |
+| The cross tests' transcripts | `testdata/golden/cross/<test>/` | v1's binary ([below](#the-cross-tests)) |
 | The differences allowed | `testdata/compat/allowed.txt` | by hand, each with its reason |
 
 The formats the boards are written in are the spec's: [Data
@@ -26,7 +31,7 @@ make compat BIN=$(go env GOPATH)/bin/git-board
 make golden                                   # record the outputs again, from git-board built now
 ```
 
-`make compat` is part of `make ci`: about 3 seconds, the binary's build
+`make compat` is part of `make ci-full`: about 3 seconds, the binary's build
 aside. It runs `golden`'s `TestCompat` with `GIT_BOARD_COMPAT_BIN`
 set to the binary, and `TestGoldensComplete`, which fails when a board's
 cases and the recorded ones differ. `go test ./...` runs
@@ -55,7 +60,7 @@ line each.
 
 | Board | What it holds |
 |---|---|
-| `basic` | Five persons: the first made with no author; a renamed one (`set-name`, a login renamed by `add-account`); one whose email was cleared and account removed (and a remove of one it never had); one in Unicode; one made by a pull; a second person holding the first's GitHub account. Nine issues: every issue operation on one (comments, edits of the body and of a comment, twice, a title, labels and fields, close then reopen, `set-meta` on a comment and on the issue); a closed one whose title ends with its own forge number; a deleted one (ADR 0019); a deleted comment edited and deleted again after; Unicode, combining marks, ZWJ, RTL, tabs, CRLF, HTML; one pulled from GitHub (origins), a forge comment pulled twice (one comment, two ids) and edited through its second id; lenient packs (pretty JSON, unknown fields at every level, keys in capitals, a key twice, `clock` last); one from GitLab with nothing but a title; label churn. Project numbers (`refs/board/seq`, a line a later version may write, a GitHub number below `start`). Two forges' sync entities: links, a link to a `javascript:` URL, a second link of one issue, a link to an issue not there, `seen` (one of a field that isn't one), `posted`, `refused`, `run`. Two releases on tagged commits of `main`, notes, a comment, a yank. `refs/board/issue/notes`, a ref that isn't an id. Flat kinds (`[branches] kinds`), a role every issue inherits, sprints, a view |
+| `basic` | Five persons: the first made with no author; a renamed one (`set-name`, a login renamed by `add-account`); one whose email was cleared and account removed (and a remove of one it never had); one in Unicode; one made by a pull; a second person holding the first's GitHub account. Nine issues: every issue operation on one (comments, edits of the body and of a comment, twice, a title, labels and fields, close then reopen, `set-meta` on a comment and on the issue); a closed one whose title ends with its own forge number; a deleted one (ADR 0002); a deleted comment edited and deleted again after; Unicode, combining marks, ZWJ, RTL, tabs, CRLF, HTML; one pulled from GitHub (origins), a forge comment pulled twice (one comment, two ids) and edited through its second id; lenient packs (pretty JSON, unknown fields at every level, keys in capitals, a key twice, `clock` last); one from GitLab with nothing but a title; label churn. Project numbers (`refs/board/seq`, a line a later version may write, a GitHub number below `start`). Two forges' sync entities: links, a link to a `javascript:` URL, a second link of one issue, a link to an issue not there, `seen` (one of a field that isn't one), `posted`, `refused`, `run`. Two releases on tagged commits of `main`, notes, a comment, a yank. `refs/board/issue/notes`, a ref that isn't an id. Flat kinds (`[branches] kinds`), a role every issue inherits, sprints, a view |
 | `merge` | Two clones that wrote one issue offline (each its comment, body, title and labels), merged by v1's merge both at once, then one merging the other's merge (storage.md, *Known point*); a sync entity made on both clones, so two first commits; an issue appended on one clone alone (a fast-forward) and one created on it alone |
 | `broken` | One good issue, and issues no reader folds: an edit of an operation that isn't there, an unknown operation, a pack that isn't JSON, a wrong clock, a log that doesn't start with `create`, an operation with no author, a status that isn't one |
 | `generated` | `boardgen`'s board (15 issues, 5 persons, seed 7), as v1 writes a board of its own, and an issue with a long history: 160 packs of comments, edits, label changes, titles, closes and deletes |
@@ -137,7 +142,7 @@ rendered one write at a time is the folder rendered from none.
 
 ## Dogfooding
 
-`make dogfood DIR=<repository>` (design.md, section 5) holds two binaries
+`make dogfood DIR=<repository>` holds two binaries
 to each other on a real board rather than to recorded outputs: v1
 (`OLD`, or built from `OLD_REF`, by default `V1_REF`: v1's last commit,
 `7a546cc`, the merge base of the switch with main) and git-board (`NEW`,
@@ -154,11 +159,3 @@ go to `DOGFOOD_OUT`.
 `.github/workflows/dogfood.yml` runs it daily on this repository's
 board. No v0.11 release is its baseline: none has `show`, nor `ls
 --json`'s `closed_at` and `comments`.
-
-## The layers
-
-`layers_test.go`, at the module's root: each package imports only the
-packages its row of the table names, the table has no cycle, and nothing
-imports `contrib/` (modules of their own, which speak to git-board
-through its CLI and HTTP API). Until the switch a guard kept v2 (in
-`next/`) and v1 apart, so deleting v1 was one `git rm`; it went with v1.
