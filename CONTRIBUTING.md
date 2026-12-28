@@ -181,10 +181,10 @@ pre-push hook: wtx's push guard is `.git/hooks/pre-push`.
 
 ## Live tests
 
-The Forgejo connector has a live test, for a Forgejo or a Gitea that you start on
-your computer and throw away. `forge/forgejo/live_test.go` and
-`forge/login/live_test.go` say what they need. It makes a repository there, and
-deletes it.
+The Forgejo connector has live tests, for a Forgejo or a Gitea that you start on
+your computer and throw away: `forge/forgejo/live_test.go`,
+`forge/forgejo/prepare_test.go` and `forge/login/live_test.go`. Each says what it
+needs, and what it leaves there.
 
 For GitHub and GitLab:
 

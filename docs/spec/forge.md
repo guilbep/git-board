@@ -314,7 +314,10 @@ chart, for labs that share no forge. It is off by default: a lab with GitLab or
 GitHub keeps it.
 
 - Forgejo stores the code, the accounts and the rights. Its own issues are off,
-  so an issue has one place.
+  so an issue has one place. There, a person who sees no code sees no issues either.
+- git-board sets it up by itself, at each start: it makes the organizations, and an
+  account of its own in a team of each. That account is no administrator. Its token is
+  new each time, and in memory alone.
 - The third connector, beside GitHub and GitLab, is **built** (`forge/forgejo`). It
   serves Gitea too. It was tried on 2026-12-28 with a real Forgejo 15 and a real
   Gitea 28: the issues, comments, labels, assignees, pull requests, releases, the
@@ -375,15 +378,17 @@ fixes.
 **Stage 3. Several labs.**
 
 1. The Forgejo connector. **Built.**
-2. Forgejo as an option of the chart.
+2. Forgejo as an option of the chart. **Built** (`forgejo.enabled`,
+   `helm/templates/forgejo.yaml`, `git board library prepare`).
 3. The desktop app.
 
 *Done when:*
 
-- [ ] One Helm install gives a login, a repository and its board to two labs that
-  share no forge.
+- [x] One Helm install gives a login, a repository and its board to two labs that
+  share no forge. Tried on 2026-12-28 on a small cluster (k3s), with a real Forgejo
+  and a real browser.
 - [ ] The same clone moves from GitLab to Forgejo with its issues, and loses
-  none.
+  none. Tried with a plain git server in the place of GitLab.
 
 ## To test before we rely on it
 
@@ -397,7 +402,8 @@ fixes.
   program that acts as a browser. Not yet tried with a real GitLab, a real GitHub, or Keycloak behind them.
 - **The people who can see issues and no code.** [GitLab's Guest
   role](https://docs.gitlab.com/user/permissions) is that, in a private project.
-  GitHub has no such role. On Forgejo a team can have it. That was not tried.
+  GitHub has no such role. A team on Forgejo can have it, where the Forgejo's own issues are on. That was not
+  tried.
 - **Many boards in one server.** Measured with 60. Some hundreds were not tried.
 
 ## Decisions

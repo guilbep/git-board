@@ -23,6 +23,37 @@ library:
   organizations: [] # gitlab.example.com/lab-a
   kind: "" # github, gitlab or forgejo, where the host's name does not say it
 
+# A Forgejo of your own, for people who share no forge: one install gives the
+# git server, its login, and the board of each repository that has one.
+# library.organizations, repository and login.existingSecret stay empty.
+forgejo:
+  enabled: false
+  host: "" # git.example.com, beside httpRoute.host
+  organizations: [] # lab-a, lab-b: made when they are not there
+  # A Secret with the keys username, password and secret-key: the administrator
+  # who sets the server up. Without one the chart makes it, once.
+  existingSecret: ""
+  image:
+    repository: data.forgejo.org/forgejo/forgejo
+    tag: 15.0.15-rootless
+  # More of Forgejo's settings, as {name: FORGEJO__mailer__ENABLED, value: "true"}
+  # or with valueFrom, for a password: a database, a mail server.
+  extraEnv: []
+  parentRefs: [] # those of httpRoute, when empty
+  persistence:
+    size: 20Gi
+    storageClass: ""
+    existingClaim: ""
+  resources:
+    requests: { cpu: 50m, memory: 256Mi }
+    limits: { memory: 1Gi }
+
+# For a forge whose certificate your own authority signed: a ConfigMap with the
+# key ca.crt.
+caConfigMap: ""
+# For a domain that the cluster does not find by itself, as in /etc/hosts.
+hostAliases: [] # {ip: 10.0.0.7, hostnames: [git.example.com]}
+
 board:
   # The login that @me means.
   me: ""

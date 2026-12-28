@@ -1,0 +1,171 @@
+{{- if .Values.forgejo.enabled }}
+{{- $name := include "git-board.forgejo" . }}
+{{- $secret := include "git-board.forgejo.secret" . }}
+{{- if not .Values.forgejo.existingSecret }}
+{{- $was := (lookup "v1" "Secret" .Release.Namespace $name).data | default dict }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $name }}
+  labels: {{- include "git-board.forgejo.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep # beside the volume, that it opens
+data:
+  username: {{ $was.username | default ("forge-admin" | b64enc) }}
+  password: {{ $was.password | default (randAlphaNum 40 | b64enc) }}
+  secret-key: {{ index $was "secret-key" | default (randAlphaNum 64 | b64enc) }}
+---
+{{- end }}
+{{- if not .Values.forgejo.persistence.existingClaim }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $name }}
+  labels: {{- include "git-board.forgejo.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep # the repositories, and their boards
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with .Values.forgejo.persistence.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.forgejo.persistence.size }}
+---
+{{- end }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels: {{- include "git-board.forgejo.labels" . | nindent 4 }}
+spec:
+  selector: {{- include "git-board.forgejo.selector" . | nindent 4 }}
+  ports:
+    - { name: http, port: 3000, targetPort: http }
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ $name }}
+  labels: {{- include "git-board.forgejo.labels" . | nindent 4 }}
+  {{- with .Values.httpRoute.annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  parentRefs: {{- toYaml (.Values.forgejo.parentRefs | default .Values.httpRoute.parentRefs) | nindent 4 }}
+  hostnames:
+    - {{ .Values.forgejo.host | quote }}
+  rules:
+    - matches:
+        - path: { type: PathPrefix, value: / }
+      backendRefs:
+        - name: {{ $name }}
+          port: 3000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels: {{- include "git-board.forgejo.labels" . | nindent 4 }}
+spec:
+  replicas: 1 # its database is a file in the volume
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: {{- include "git-board.forgejo.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "git-board.forgejo.selector" . | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile: { type: RuntimeDefault }
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- range $account := list true false }}
+      {{ if $account }}initContainers{{ else }}containers{{ end }}:
+        {{- with $ }}
+        - name: {{ if $account }}account{{ else }}forgejo{{ end }}
+          image: "{{ .Values.forgejo.image.repository }}:{{ .Values.forgejo.image.tag }}"
+          {{- if $account }}
+          # the administrator of the Secret, with the password that it has now
+          args:
+            - sh
+            - -euc
+            - |
+              forge() { gitea -c "$GITEA_APP_INI" "$@"; }
+              forge migrate
+              if forge admin user list --admin | awk '{ print $2 }' | grep -qxF "$ADMIN"; then
+                forge admin user change-password --username "$ADMIN" --password "$PASSWORD" --must-change-password=false
+              else
+                forge admin user create --admin --username "$ADMIN" --password "$PASSWORD" --email "$ADMIN@noreply.localhost" --must-change-password=false
+              fi
+          {{- end }}
+          env:
+            - { name: FORGEJO__server__ROOT_URL, value: "https://{{ .Values.forgejo.host }}/" }
+            - { name: FORGEJO__server__DOMAIN, value: {{ .Values.forgejo.host | quote }} }
+            - { name: FORGEJO__server__HTTP_PORT, value: "3000" }
+            - { name: FORGEJO__server__DISABLE_SSH, value: "true" } # the Gateway has https alone
+            - { name: FORGEJO__security__INSTALL_LOCK, value: "true" }
+            - { name: FORGEJO__service__DISABLE_REGISTRATION, value: "true" }
+            - { name: FORGEJO__service__DEFAULT_USER_VISIBILITY, value: limited }
+            - { name: FORGEJO__service__DEFAULT_ORG_VISIBILITY, value: private }
+            - { name: FORGEJO__openid__ENABLE_OPENID_SIGNIN, value: "false" }
+            - { name: FORGEJO__repository__DEFAULT_PRIVATE, value: private }
+            # an issue has one place: the board
+            - { name: FORGEJO__repository__DEFAULT_REPO_UNITS, value: "repo.code,repo.pulls,repo.releases" }
+            - { name: FORGEJO__actions__ENABLED, value: "false" }
+            - name: FORGEJO__security__SECRET_KEY
+              valueFrom: { secretKeyRef: { name: {{ $secret | quote }}, key: secret-key } }
+            {{- with .Values.forgejo.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+            {{- if $account }}
+            - name: ADMIN
+              valueFrom: { secretKeyRef: { name: {{ $secret | quote }}, key: username } }
+            - name: PASSWORD
+              valueFrom: { secretKeyRef: { name: {{ $secret | quote }}, key: password } }
+            {{- else }}
+          ports:
+            - { name: http, containerPort: 3000 }
+          startupProbe:
+            httpGet: { path: /api/healthz, port: http }
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: { path: /api/healthz, port: http }
+          livenessProbe:
+            httpGet: { path: /api/healthz, port: http }
+            periodSeconds: 20
+            timeoutSeconds: 5
+            {{- end }}
+          securityContext: {{- include "git-board.sealed" . | nindent 12 }}
+          resources: {{- toYaml .Values.forgejo.resources | nindent 12 }}
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/gitea }
+            - { name: tmp, mountPath: /tmp }
+        {{- end }}
+      {{- end }}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ .Values.forgejo.persistence.existingClaim | default $name }}
+        - name: tmp
+          emptyDir: {}
+      {{- with .Values.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity: {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

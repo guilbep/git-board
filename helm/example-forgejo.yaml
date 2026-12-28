@@ -1,0 +1,19 @@
+# A git server of your own for two labs, and the boards of their repositories
+# (docs/guide/deploy.md). No Secret is made by hand. make helm-check renders it.
+image:
+  repository: registry.example.com/git-board
+  tag: "1"
+forgejo:
+  enabled: true
+  host: git.example.com
+  organizations: [lab-a, lab-b]
+login:
+  enabled: true
+  with: forge
+httpRoute:
+  enabled: true
+  host: board.example.com
+  parentRefs:
+    - name: public
+      namespace: gateways
+      sectionName: https

@@ -119,6 +119,64 @@ login:
 - It keeps a clone of each repository: give the volume the room (`persistence.size`).
   60 boards of 200 issues took about 550 MB of memory.
 
+## A git server too, for labs that share no forge
+
+With `forgejo.enabled`, the chart starts a [Forgejo](https://forgejo.org/) beside the
+board: one install gives the git server, its login, and the board of each repository.
+You make no Secret and no application by hand. `helm/example-forgejo.yaml` is a start:
+
+```yaml
+forgejo:
+  enabled: true
+  host: git.example.com
+  organizations: [lab-a, lab-b]
+login:
+  enabled: true
+  with: forge
+httpRoute:
+  enabled: true
+  host: board.example.com
+  parentRefs: [{ name: public, namespace: gateways, sectionName: https }]
+```
+
+Both domains go through your Gateway, and its certificate covers both.
+
+1. **Install it.** The chart makes the organizations, private ones, and the application
+   that people log in to. In each organization it makes a team `git-board`, with an account of
+   that name: the board's server reads and writes the repositories with it, and it is
+   no administrator.
+2. **Log in to the Forgejo as its administrator**, `forge-admin`:
+
+    ```sh
+    kubectl get secret board-git-board-forgejo -o jsonpath='{.data.password}' | base64 -d
+    ```
+
+    Nobody can make an account alone. Make them under Site administration, or add your
+    OpenID Connect provider there, under Authentication sources. Then put each person in a
+    team of their lab.
+3. **People make a repository** there, clone it, and run `git board push` once. Its board
+   is on the board's domain 10 minutes later at most.
+
+Good to know:
+
+- **Leave `forge-admin` to the chart.** At each start it gets the password of the Secret
+  again, and git-board uses it to set the server up. With a second factor on it, that
+  stops working. Make another administrator for yourself.
+- **An issue has one place, the board.** The Forgejo's own issues are off in a new
+  repository. So someone who may not see the code does not see the board either.
+- **Clones go over https.** ssh is off, as the route takes https alone.
+- **The data** is in the volume `board-git-board-forgejo`: repositories, accounts, and a
+  SQLite database. Back it up with its Secret: the key in it opens what the Forgejo
+  encrypted. `helm uninstall` keeps both.
+- **More settings**, as a mail server or PostgreSQL, go in `forgejo.extraEnv`, with
+  [Forgejo's names](https://forgejo.org/docs/latest/admin/config-cheat-sheet/).
+- **With Argo CD, or `helm template`**, make the Secret yourself and name it in
+  `forgejo.existingSecret`: there the chart can't see the one it made, and would make
+  another each time.
+- **An authority of your own** signed the certificate? Put it in a ConfigMap, under
+  `ca.crt`, and name it in `caConfigMap`. When pods don't find the domain of the
+  Forgejo, `hostAliases` gives its address.
+
 Without Kubernetes, [`git board library`](cli.md#library-the-boards-of-organizations-on-a-server)
 does the same behind any proxy that ends TLS.
 

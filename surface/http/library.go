@@ -100,7 +100,7 @@ func ServeLibrary(ctx context.Context, o LibraryOptions) error {
 	if err != nil {
 		return err
 	}
-	ls, exposed, err := listen(o.Log, o.Addr)
+	ls, exposed, err := listen(o.Log, o.Addr, true)
 	if err != nil {
 		return err
 	}

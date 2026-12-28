@@ -25,7 +25,7 @@ spec:
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets: {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- $many := .Values.library.organizations }}
+      {{- $many := include "git-board.many" . }}
       initContainers:
         - name: {{ if $many }}folders{{ else }}clone{{ end }}
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
@@ -55,14 +55,42 @@ spec:
             {{- include "git-board.env" . | nindent 12 }}
           securityContext: {{- include "git-board.sealed" . | nindent 12 }}
           resources: {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts: {{- include "git-board.mounts" . | nindent 12 }}
+        {{- if .Values.forgejo.enabled }}
+        # waits for the Forgejo beside it, and makes there what is missing: the
+        # token and the login's secret are new at each start, and in memory
+        - name: prepare
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            - library
+            - prepare
+            - --at=http://{{ include "git-board.forgejo" . }}:3000
+            - --public-url=https://{{ .Values.httpRoute.host }}
+            - --into=/run/forge/env
+            {{- range .Values.forgejo.organizations }}
+            - {{ . | quote }}
+            {{- end }}
+          env:
+            - { name: HOME, value: /tmp }
+            - name: FORGEJO_ADMIN
+              valueFrom: { secretKeyRef: { name: {{ include "git-board.forgejo.secret" . | quote }}, key: username } }
+            - name: FORGEJO_ADMIN_PASSWORD
+              valueFrom: { secretKeyRef: { name: {{ include "git-board.forgejo.secret" . | quote }}, key: password } }
+          securityContext: {{- include "git-board.sealed" . | nindent 12 }}
+          resources: {{- toYaml .Values.resources | nindent 12 }}
           volumeMounts:
-            - { name: data, mountPath: /data }
+            - { name: forge, mountPath: /run/forge }
             - { name: tmp, mountPath: /tmp }
+        {{- end }}
       containers:
         - name: board
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           {{- $forge := and .Values.login.enabled (eq .Values.login.with "forge") }}
+          {{- if .Values.forgejo.enabled }}
+          command: [sh, -euc, 'set -a; . /run/forge/env; set +a; exec git-board "$@"', board]
+          {{- end }}
           # the pod's own loopback: the login below, or a port-forward, reaches
           # it. With the login at the forge, git-board asks for it itself
           args:
@@ -79,8 +107,14 @@ spec:
             {{- with .Values.library.kind }}
             - --kind={{ . }}
             {{- end }}
-            {{- range $many }}
+            {{- range .Values.library.organizations }}
             - {{ . | quote }}
+            {{- end }}
+            {{- if .Values.forgejo.enabled }}
+            - --kind=forgejo
+            {{- range .Values.forgejo.organizations }}
+            - {{ printf "%s/%s" $.Values.forgejo.host . | quote }}
+            {{- end }}
             {{- end }}
             {{- else if $forge }}
             - --login
@@ -91,7 +125,7 @@ spec:
           workingDir: {{ include "git-board.clone" . | quote }}
           env:
             {{- include "git-board.env" . | nindent 12 }}
-            {{- if $forge }}
+            {{- if and $forge (not .Values.forgejo.enabled) }}
             - name: GIT_BOARD_LOGIN_ID
               valueFrom: { secretKeyRef: { name: {{ .Values.login.existingSecret | quote }}, key: client-id } }
             - name: GIT_BOARD_LOGIN_SECRET
@@ -110,9 +144,10 @@ spec:
           {{- end }}
           securityContext: {{- include "git-board.sealed" . | nindent 12 }}
           resources: {{- toYaml .Values.resources | nindent 12 }}
-          volumeMounts:
-            - { name: data, mountPath: /data }
-            - { name: tmp, mountPath: /tmp }
+          volumeMounts: {{- include "git-board.mounts" . | nindent 12 }}
+            {{- if .Values.forgejo.enabled }}
+            - { name: forge, mountPath: /run/forge, readOnly: true }
+            {{- end }}
         {{- if and .Values.login.enabled (not $forge) }}
         - name: login
           image: "{{ .Values.login.image.repository }}:{{ .Values.login.image.tag }}"
@@ -160,6 +195,17 @@ spec:
             claimName: {{ .Values.persistence.existingClaim | default (include "git-board.name" .) }}
         - name: tmp
           emptyDir: {}
+        {{- if .Values.forgejo.enabled }}
+        - name: forge
+          emptyDir: { medium: Memory, sizeLimit: 1Mi }
+        {{- end }}
+        {{- with .Values.caConfigMap }}
+        - name: ca
+          configMap: { name: {{ . | quote }} }
+        {{- end }}
+      {{- with .Values.hostAliases }}
+      hostAliases: {{- toYaml . | nindent 8 }}
+      {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector: {{- toYaml . | nindent 8 }}
       {{- end }}
