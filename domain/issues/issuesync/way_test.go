@@ -9,7 +9,7 @@ import (
 	bsync "github.com/guilbep/git-board/sync"
 )
 
-// A forge's way ([forges.<name>] way, ADR 0022): the run pulls from
+// A forge's way ([forges.<name>] way, ADR 0008): the run pulls from
 // those that pull, and pushes to those that push. Options.Ways states it,
 // by the forge's key.
 

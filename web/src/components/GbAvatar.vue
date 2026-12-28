@@ -1,4 +1,4 @@
-<!-- A person's square (docs/prd/avatars.md): their picture when the server
+<!-- A person's square (ADR 0010, section 10): their picture when the server
      gave one, else, or when it fails to load (offline, a private GitHub
      avatar, Gravatar's 404), their initials, same size, same place. The
      picture is decoration: the name is said beside it, or by the control

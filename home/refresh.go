@@ -18,7 +18,7 @@ import (
 	gitstore "github.com/guilbep/git-board/store/git"
 )
 
-// The refresh of the organizations (docs/plans/257-home.md, 14): their
+// The refresh of the organizations (ADR 0026): their
 // lists, and the boards of their repositories, fetched. Only reads go to a
 // forge, and home writes in the folders that it made and in its copies.
 

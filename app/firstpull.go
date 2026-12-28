@@ -15,7 +15,7 @@ import (
 	"github.com/guilbep/git-board/store/git"
 )
 
-// A fresh clone's board (docs/prd/clone-shows-board.md), as v1's
+// A fresh clone's board (ADR 0023, section 7), as v1's
 // store.PullIfEmpty: git clone fetches branches and tags, never
 // refs/board/*, so a clone opens on an empty board. Its first open pulls
 // origin's, once.

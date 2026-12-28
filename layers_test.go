@@ -15,7 +15,7 @@ import (
 const module = "github.com/guilbep/git-board/"
 
 // mayImport is each package of the module and the packages of the module
-// it may import (docs/rewrite/design.md, Packages; ADR 0021): the layers,
+// it may import (docs/rewrite/design.md, Packages; ADR 0006): the layers,
 // drawn before the code grows on them. A package missing here fails the
 // test: a new one takes its place in the table first. The table has no
 // cycle (TestLayersHaveNoCycle), so no package imports one above it.
@@ -83,7 +83,7 @@ var mayImport = map[string][]string{
 // conformance suite.
 var testsMayImport = []string{"tools/boardgen", "store", "store/git", "store/mem", "store/md", "store/pg", "store/pg/pgtest", "store/storetest", "view", "view/viewtest", "kernel", "kernel/pack", "sync", "hermetic", "forge/fake", "forge/forgetest", "tools/ship/shiptest", "tools/ghproject/projectfake"}
 
-// contrib holds modules of their own (contrib/board-agents, ADR 0021):
+// contrib holds modules of their own (contrib/board-agents, ADR 0006):
 // git-board imports nothing of them, and they nothing of git-board but
 // through its CLI and HTTP API.
 var contrib = []string{module + "contrib/", "github.com/guilbep/board-agents"}

@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-// TestDogfood is the dogfooding job (design.md, section 5): a real board,
+// TestDogfood is the dogfooding job (compat.md, Dogfooding): a real board,
 // read by two binaries, v1 as it was last (make dogfood's V1_REF) and
 // this build, must print the same ls --json, and show --json of every
 // issue, deleted ones too. It

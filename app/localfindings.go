@@ -22,7 +22,7 @@ import (
 )
 
 // The security findings kept beside the board, not in it
-// (docs/plans/121-say-what-a-send-writes.md, decision 5): no push, no
+// (ADR 0001, section 12): no push, no
 // sync and no export reads them. Their text never goes into an error, a
 // log or a trace.
 

@@ -1,5 +1,5 @@
 // Package code is a repository's code, beside its board: branches and
-// commits, read with the git binary (ADR 0021: reads through git, not
+// commits, read with the git binary (ADR 0006: reads through git, not
 // go-git). The tools read it: branch names, the release runner, the
 // cycle's evidence.
 package code

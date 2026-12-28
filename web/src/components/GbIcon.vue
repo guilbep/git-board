@@ -11,7 +11,7 @@
 export type IconName =
   | 'close' | 'up' | 'down' | 'link' | 'expand' | 'edit' | 'check' | 'clock' | 'local' | 'tag'
   | 'user' | 'title' | 'open' | 'closed' | 'sync' | 'plus' | 'warn' | 'external' | 'error' | 'back' | 'settings' | 'filter' | 'collapse' | 'search' | 'chart' | 'inbox' | 'undo' | 'info' | 'forward' | 'lock' | 'key'
-  // Feather 4.29.0's, for the issue head (docs/design/issue-head)
+  // Feather 4.29.0's, for the issue head (ADR 0023, section 5)
   | 'github' | 'gitlab' | 'bell' | 'bell-off' | 'branch' | 'pull' | 'merge' | 'cloud-off' | 'eye' | 'slash' | 'arrow-up' | 'arrow-down' | 'more' | 'copy' | 'upload' | 'align-justify' | 'maximize' | 'sun' | 'moon' | 'monitor';
 
 defineProps<{ name: IconName; small?: boolean }>();

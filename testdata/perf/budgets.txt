@@ -53,8 +53,8 @@
 5k/http/WorkTeamFirst     1s      the Work page's first request
 
 # git board home: 200 repositories of 100 issues in one folder
-# (docs/plans/257-home.md, Speed: the list under 0.3 s, every row under
-# 10 s cold, a look again under 1 s).
+# (ADR 0026). The aim: the list under 0.3 s, every row under 10 s cold, a
+# look again under 1 s.
 200r/home/Find            50ms    the list of repositories (8 ms on 4 CPUs, 2026-12-26)
 200r/home/LookFirst       10s     every row, no view yet: the plan's target (4.5 s on 4 CPUs)
 200r/home/Look            6s      every row in a new process, the views there (2.5 s on 4 CPUs)

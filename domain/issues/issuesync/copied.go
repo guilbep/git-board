@@ -13,7 +13,7 @@ import (
 )
 
 // A copy of a project's issues, filled a page at a time by one who only
-// reads there (docs/plans/257-home.md, 15): a Pull of what a list has, and
+// reads there (ADR 0026): a Pull of what a list has, and
 // its comments after that.
 
 // errReads is what a Source answers to a write.

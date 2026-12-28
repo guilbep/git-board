@@ -1,5 +1,5 @@
 // Where each field lives on each forge, as the field editor drafts it
-// (docs/prd/fields-one-editor.md): the places per forge, a choice of
+// (ADR 0023, section 5): the places per forge, a choice of
 // target, a value's name there, and what the Fields save sends for them.
 // The rules of what a place is are fieldtargets.ts's. Pure: node --test
 // imports it.

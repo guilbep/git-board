@@ -1,4 +1,4 @@
-// The header and the keys (docs/prd/header-help.md, docs/prd/avatars.md):
+// The header and the keys (ADR 0023):
 // Settings as a cog, the account card, pictures, the search's two keys,
 // the key line, the tips. The e2e board has no identity: the tests that
 // need one answer /api/me themselves.

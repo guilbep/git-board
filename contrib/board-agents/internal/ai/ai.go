@@ -1,5 +1,5 @@
 // Package ai is the smallest client of an OpenAI-compatible chat API
-// (git-board's docs/prd/dev-cycle.md, AI): one request, one answer. AI is
+// (the README, AI): one request, one answer. AI is
 // off when no address is set. What it writes is a comment, never a
 // decision. Ported from git-board v1's internal/ai.
 package ai

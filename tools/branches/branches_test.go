@@ -12,7 +12,7 @@ import (
 
 const id = "abc1234def5678abc1234def5678abc1234def5678abc1234def5678abcd1234"
 
-// folders is co2's with the issue's folder (docs/design/issue-head, decision 3)
+// folders is co2's with the issue's folder (docs/guide/configuration.md, Branches)
 var folders = issues.Branches{Name: "{kind}/{number}/{n}-{slug}", Kinds: co2.Kinds}
 
 var co2 = issues.Branches{

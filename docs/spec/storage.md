@@ -1,3 +1,10 @@
+---
+type: Specification
+title: Storage
+description: How an entity lives in git - refs, commits, packs, the clock, the order, merges, fetch and push.
+tags: [spec, storage]
+---
+
 # Storage
 
 This page is the git datastore's format. A board may be kept elsewhere
@@ -15,9 +22,8 @@ The model comes from [git-bug](https://github.com/git-bug/git-bug):
 entities as logs of operations, in packs that a Lamport clock orders.
 This page is in git-board's own words, and git-bug cannot read these refs.
 
-The core works only in SHA-1 repositories, as go-git v5, which it reads git
-with, has no other object format. Every hash here is 40 lowercase hex
-digits.
+git-board works only in SHA-1 repositories. Every hash here is 40 lowercase
+hex digits.
 
 ## Refs
 
@@ -42,6 +48,13 @@ refs/board/sync/56f7a8e819f90e968812bac54ae4b06142d8e735
 - `refs/board/seq` is git-board's own counter of project numbers
   ([The counter](datastores.md#the-counter)). It isn't an entity, and the
   core leaves it as it is.
+- Two refs are marks, and no entities. `refs/board/reset` says that a board
+  started over: a commit of a nonce, at the time of the reset. A fetch keeps
+  the remote's in `refs/board-remotes/<remote>/reset`. A fetch, a pull or a push
+  between two boards whose marks differ is refused. A clone with no issue, no
+  person and no mark takes the remote's when it pulls. `refs/board/switched` says
+  that git-board v0.11 moved the board from git-bug. A repository with `refs/bugs`
+  and no such mark is refused.
 
 ## Commits
 
@@ -311,7 +324,7 @@ deleted on the remote keeps its ref here; only its fetched head in
 `refs/board-remotes/` goes, as `--prune` deletes the copies the refspecs
 name and the remote no longer has. A copy kept would be merged at the next
 fetch, and bring back what the remote deleted: git-board's `push --prune`
-deletes a board on the remote when it starts over (`docs/prd/sync-sides.md`).
+deletes a board on the remote when it starts over ([ADR 0008](../adr/0008-sync-and-mirrors.md), section 11).
 Push deletes nothing on the remote.
 
 The fetched heads stay out of `refs/remotes/`, so they don't show as remote

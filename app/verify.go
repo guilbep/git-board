@@ -13,7 +13,7 @@ import (
 // featureTitles are the experimental features as people name them.
 var featureTitles = map[string]string{cycle.Feature: "Development cycle", "agents": "Coding agents", "worktrees": "Worktrees"}
 
-// Experimental refuses a feature that is off (ADR 0018), saying how to
+// Experimental refuses a feature that is off (ADR 0001), saying how to
 // turn it on: class Off, the API's "experimental".
 func (c *Config) Experimental(feature string) error {
 	if c.On(feature) {

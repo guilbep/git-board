@@ -243,7 +243,7 @@
           <template v-if="left.length">Not yet. Left to do: <b>{{ left.join(', then ') }}.</b></template>
           <template v-else><GbIcon name="check" small /> Yes. You can sign off.</template>
         </p>
-        <!-- the plan's status is a warning, never a block (docs/prd/dev-cycle.md) -->
+        <!-- the plan's status is a warning, never a block (ADR 0001, section 11) -->
         <p v-if="ev.plan && ev.plan.status !== 'delivered'" class="gb-hint" data-testid="verify-plan">
           The plan is not marked delivered. The sign-off does not wait for it. To mark it, set <code>status: delivered</code> in <code>{{ ev.plan.path }}</code> through a pull request to {{ (ev.base ?? '').replace(/^origin\//, '') }}.
         </p>

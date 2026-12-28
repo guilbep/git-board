@@ -1,4 +1,4 @@
-// An issue's full address (docs/plans/256-full-issue-addresses.md): copied
+// An issue's full address (ADR 0002, section 12): copied
 // from the issue, a link in a text, pasted in the palette, and one of
 // another repository, which is no error.
 import { expect, test } from '@playwright/test';

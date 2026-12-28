@@ -12,8 +12,8 @@ import (
 	"github.com/guilbep/git-board/kernel"
 )
 
-// The one reader of an issue's name (docs/plans/256-full-issue-addresses.md,
-// decision 1): an id, a project number, a forge's number, bare digits, an
+// The one reader of an issue's name (ADR 0002, section 12):
+// an id, a project number, a forge's number, bare digits, an
 // address. It never picks one of two issues: it names them (AmbiguousError).
 
 // Site is a project this repository answers to: origin, or one of its

@@ -9,7 +9,7 @@ import (
 	"github.com/guilbep/git-board/tools/uploads"
 )
 
-// Attachments (ADR 0015): the files of issue text go to an S3 bucket a
+// Attachments (ADR 0002): the files of issue text go to an S3 bucket a
 // CDN serves (tools/uploads), keys from the server's environment,
 // addresses from [uploads].
 

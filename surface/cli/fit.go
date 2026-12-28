@@ -11,7 +11,7 @@ import (
 	"github.com/guilbep/git-board/tools/ghproject"
 )
 
-// git board project fit (docs/prd/config-fit.md): what .git-board.toml
+// git board project fit (docs/guide/cli.md, project): what .git-board.toml
 // lacks for the Project the team already has, as a diff, and the
 // questions only a person answers.
 

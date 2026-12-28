@@ -16,7 +16,7 @@ type GithubProject struct {
 	Number int    `toml:"number"`
 	Write  bool   `toml:"write"` // bridge sync writes to the Project
 	// Fields are the board's fields the Project holds as its columns:
-	// their home on GitHub is the Project, not a label (ADR 0022). project
+	// their home on GitHub is the Project, not a label (ADR 0008). project
 	// configure writes them; a table without the key holds
 	// DefaultProjectFields, and the Project page says so.
 	Fields []string `toml:"fields"`

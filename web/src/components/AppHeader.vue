@@ -181,7 +181,7 @@ const reloadState = debounced(() => void getState().then((s) => (state.value = s
 
 const menu = ref<HTMLDetailsElement | null>(null);
 
-// where the tip goes (docs/prd/header-help.md, 4): the header from 80rem
+// where the tip goes (ADR 0023): the header from 80rem
 // when its free space takes a tip, a strip under it from 48rem, else none
 const tipSlot = ref<HTMLElement | null>(null);
 const slotWidth = ref(0);

@@ -293,7 +293,7 @@ func lastLine(s string) string {
 }
 
 // HomeSettings is where home keeps the .git-board.toml of a repository
-// whose code is not here (docs/plans/257-home.md, 13).
+// whose code is not here (ADR 0026).
 func HomeSettings(gitDir string) string { return filepath.Join(gitDir, "board", "home-settings.toml") }
 
 // settingsPath is the settings' file of a repository: path, or

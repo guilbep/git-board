@@ -26,7 +26,7 @@ type Table struct {
 	Host    string `toml:"host"`    // default github.com, gitlab.com
 	Login   string `toml:"login"`   // the posting account
 	Sync    bool   `toml:"sync"`
-	// Way is the mirror's direction, as ADR 0022 states it: push (a
+	// Way is the mirror's direction, as ADR 0008 states it: push (a
 	// backup: writes go there, nothing is pulled), pull (read-only: the
 	// run reads its issues, and writes nothing there), or both (the
 	// default, ""). Empty is stated, not implied: the key's default.
@@ -162,7 +162,7 @@ func (t Tables) parse(tables map[string]toml.Primitive) (Forges, error) {
 	return res, nil
 }
 
-// The ways of a mirror ([forges.<name>] way, ADR 0022): what a run does
+// The ways of a mirror ([forges.<name>] way, ADR 0008): what a run does
 // with a forge. Empty is both, the key's stated default.
 const (
 	WayPush = "push" // writes go there; nothing is pulled from it

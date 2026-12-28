@@ -70,7 +70,7 @@ ci: fmt-check web-check web-build build vet test-short proved ## The short run, 
 ci-full: fmt-check web-check web-build build vet test-budget compat proved ## Every check, the slow tests too: CI on main, and before a release
 
 # git-board-agents (contrib/board-agents): v1's agents and wtx, out of the
-# binary (ADR 0021). A module of its own, so ./... above never reaches it,
+# binary (ADR 0006). A module of its own, so ./... above never reaches it,
 # and not in ci: it builds and tests on its own, until it has its own repository.
 agents: ## Build, vet and test contrib/board-agents, its own module (not in make ci)
 	cd contrib/board-agents && go build ./... && go vet ./... && go test ./...
@@ -85,7 +85,7 @@ compat: ## Run git-board over the golden boards and compare with v1's outputs (B
 	@set -e; bin="$(BIN)"; if [ -z "$$bin" ]; then d=$$(mktemp -d); trap 'rm -rf "$$d"' EXIT; bin=$$d/git-board; go build -o $$bin ./cmd/git-board; fi; \
 	GIT_BOARD_COMPAT_BIN=$$(cd $$(dirname $$bin) && pwd)/$$(basename $$bin) go test -count=1 -run 'TestCompat|TestGoldensComplete' ./golden/
 
-# The dogfooding job (design.md, section 5; .github/workflows/dogfood.yml
+# The dogfooding job (docs/rewrite/compat.md, Dogfooding; .github/workflows/dogfood.yml
 # runs it daily on this repository's board): a real board read by two
 # binaries, ls --json and show --json of every issue compared with
 # make compat's normalisations (golden TestDogfood), less the one known
@@ -97,7 +97,7 @@ compat: ## Run git-board over the golden boards and compare with v1's outputs (B
 # their diff in DOGFOOD_OUT/dogfood.diff.
 #
 # V1_REF is v1 as it was last, the merge base of the switch (v0.12, ADR
-# 0021) with main: no v0.11 release has show nor ls --json's closed_at and
+# 0006) with main: no v0.11 release has show nor ls --json's closed_at and
 # comments, so none can be the baseline. Keep it in step with
 # .github/workflows/dogfood.yml's.
 V1_REF := 7a546ccef5bc8003d51f5655e8f2a5f6211ce6f7
@@ -205,7 +205,7 @@ web-check: web/node_modules ## Typecheck and test the web app
 # The EPFL design system's adherence linter (web/README.md), from the skill
 # cloned next to this repo. web/src/css/tokens holds the raw values, as the
 # skill's own tokens folder does, so it is skipped. It reports and never fails: not part of ci until
-# the count is 0 (docs/prd/issue-head-m2-plan.md, H-3).
+# the count is 0 (ADR 0023, section 5).
 EPFL_SKILL ?= ../epfl-design-skill
 web-lint: ## Report the EPFL adherence linter's problems in web/src (needs EPFL_SKILL)
 	@test -f $(EPFL_SKILL)/adherence/.stylelintrc.json || (echo "web-lint: no $(EPFL_SKILL)/adherence/.stylelintrc.json; clone EPFL-ENAC/epfl-design-skill there or set EPFL_SKILL"; exit 1)

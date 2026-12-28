@@ -13,7 +13,7 @@ func gh(repo, n string) bsync.Record {
 }
 
 // Below start, an issue keeps its number on the project's one GitHub
-// repository (ADR 0016; datastores.md, The counter): the counter's
+// repository (ADR 0002; datastores.md, The counter): the counter's
 // `github` line, else the board's GitHub forge, else the one repository
 // the links are on. Two repositories and none named: no GitHub number
 // counts, rather than two issues on one number.

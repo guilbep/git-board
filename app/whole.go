@@ -21,7 +21,7 @@ import (
 // [github-project] names one (ghproject).
 // The check (sync --check) is a fetch and compare, the forges' dry run on
 // a copy of the refs, and the Project's check: one report of what the
-// sync does, part by part (docs/prd/config-fit.md, Part 2). A failed
+// sync does, part by part (docs/guide/cli.md, sync). A failed
 // fetch is told, and the check goes on: it writes nothing.
 
 // The steps.

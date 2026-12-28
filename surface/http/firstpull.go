@@ -7,7 +7,7 @@ import (
 )
 
 // FirstPull brings a fresh clone origin's board, once, as the server
-// starts (app.PullIfEmpty, docs/prd/clone-shows-board.md). What came, or
+// starts (app.PullIfEmpty, ADR 0023, section 7). What came, or
 // why nothing did, is kept for /api/board's first_pull: the page that
 // opens next says it, and a page already open hears it now (a "me"
 // event reloads the board; each issue pulled is an issue event).

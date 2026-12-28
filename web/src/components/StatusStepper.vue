@@ -1,5 +1,5 @@
-<!-- The status and its next step, one control (docs/design/issue-head/
-     README.md, 19d): the box opens the workflow's values; the arrow moves
+<!-- The status and its next step, one control (ADR 0023, section 5):
+     the box opens the workflow's values; the arrow moves
      to the next one, named in its tooltip. The step onto the last value
      closes the issue, as the cycle's sign-off does (signedOff); a closed
      issue's arrow reopens it. A move fades the words out and in; nothing

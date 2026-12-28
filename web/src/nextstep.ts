@@ -1,5 +1,5 @@
 // The status's next step, as the head's arrow says it
-// (docs/design/issue-head/README.md, 19d). No status moves to the first
+// (ADR 0023, section 5). No status moves to the first
 // option; the step onto the last option closes the issue there, as the
 // cycle's sign-off does (v1's internal/server/cycle.go, signedOff; app/cycleact.go now); an open
 // issue already at the last option only closes; a closed issue reopens.

@@ -1,6 +1,6 @@
 // Package issues is the issue domain: the issue kind (its operations and
 // state, docs/spec/data-model.md › Issues), its fields as labels (ADR
-// 0007), its filter grammar, and an issue as every surface shows it: in a
+// 0002), its filter grammar, and an issue as every surface shows it: in a
 // list (Issue), with its history (Thread), change by change (Log). The
 // JSON tags are a stable format (docs/guide/cli.md, JSON output).
 package issues
@@ -58,7 +58,7 @@ type State struct {
 	// Changes is, for each field, the operation that last changed it:
 	// title, body, status, label:<label>, comment:<id>, deleted.
 	Changes map[string]Change
-	Deleted bool      // a delete hid it (ADR 0019)
+	Deleted bool      // a delete hid it (ADR 0002)
 	Removed []Comment // the comments a delete hid, without text or meta
 
 	made     bool                  // create was applied

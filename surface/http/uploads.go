@@ -14,7 +14,7 @@ import (
 	"github.com/guilbep/git-board/app"
 )
 
-// Attachments (docs/rewrite/api.md, routes 40 and 41; ADR 0015): whether
+// Attachments (docs/rewrite/api.md, routes 40 and 41; ADR 0002): whether
 // files can be attached, and one file put on the CDN. The upload is the
 // one request that isn't JSON: multipart/form-data, its file in "file",
 // with the page's X-Git-Board-Upload: 1 (guard.go).

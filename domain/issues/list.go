@@ -460,5 +460,5 @@ var numberName = regexp.MustCompile(`^(#[0-9]+|[A-Za-z][A-Za-z0-9]*-[0-9]+)$`)
 // ErrNotFound is no such issue.
 var ErrNotFound = kernel.ErrNotFound
 
-// ErrDeleted is an issue a delete hid (ADR 0019): a not found.
+// ErrDeleted is an issue a delete hid (ADR 0002): a not found.
 var ErrDeleted = fmt.Errorf("%w: deleted", kernel.ErrNotFound)

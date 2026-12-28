@@ -1,5 +1,5 @@
 <!-- Where a field lives on each forge, in its editor
-     (docs/prd/fields-one-editor.md): a row per forge, the target (the
+     (ADR 0023, section 5): a row per forge, the target (the
      type's default marked; an override in blue), the Project column when
      the target is the Project, and the values' names there. It edits the
      Fields draft's places; the Fields save writes them with the field. -->

@@ -26,7 +26,7 @@ func newExposedAPI(t testing.TB, dir string) *api {
 	return &api{t: t, srv: srv, s: s, log: sw, dir: dir}
 }
 
-// The code gate (ADR 0013, Amendment 2026-11-05): a config write that
+// The code gate (ADR 0010, section 3): a config write that
 // sets a command is refused on a server exposed beyond loopback, even
 // from its own page, and asks the board's own page on localhost; one
 // that sets none goes through, and a dry run is only a check.

@@ -13,7 +13,7 @@ import (
 	"github.com/guilbep/git-board/domain/issues"
 )
 
-// One search over all the boards (docs/plans/257-home.md, 18): each board
+// One search over all the boards (ADR 0026): each board
 // answers from its own view with its own fields, and the answers are
 // joined. There is no common index.
 

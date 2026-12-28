@@ -1,5 +1,5 @@
-<!-- The Start page: a new board's first run (docs/design/first-run/
-     proposal.md). It reads the board's state (GET /api/state) and walks
+<!-- The Start page: a new board's first run (ADR 0003, section 7).
+     It reads the board's state (GET /api/state) and walks
      five steps: who you are, what you want, log in, check the first run,
      run it. Each step writes one decision, through the routes the Settings
      pages use, and the page never shows a terminal command. The board

@@ -4,7 +4,7 @@ import (
 	"testing"
 )
 
-// A table's way states the mirror's direction (ADR 0022): push, pull, or
+// A table's way states the mirror's direction (ADR 0008): push, pull, or
 // both; both is the empty key's value, and anything else is refused.
 func TestCheckForgeWay(t *testing.T) {
 	t.Parallel()

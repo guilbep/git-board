@@ -18,7 +18,7 @@ import (
 	httpapi "github.com/guilbep/git-board/surface/http"
 )
 
-// newHome is home: many repositories at once (docs/plans/257-home.md).
+// newHome is home: many repositories at once (ADR 0026).
 func newHome() *cobra.Command {
 	var addr string
 	var noOpen bool

@@ -13,7 +13,7 @@ import (
 	"github.com/guilbep/git-board/tools/ghproject"
 )
 
-// What a send writes, said before it writes (docs/plans/121): the summary a
+// What a send writes, said before it writes (ADR 0008, section 8): the summary a
 // person says yes to, and the promise that goes with it, a run sends only
 // what its summary showed.
 

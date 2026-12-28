@@ -13,7 +13,7 @@ import (
 )
 
 // The forge-mapping migration, v1's internal/migrate
-// (docs/prd/forge-field-mappings.md): when a field's home on a forge
+// (docs/spec/places.md): when a field's home on a forge
 // changes (a [forges.<name>.fields.<field>] mapping), a sync run writes
 // the new home by itself; the migration adds the old labels' removal
 // from the forge's issues, and the values' first write when the new

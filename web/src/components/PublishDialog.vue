@@ -1,4 +1,4 @@
-<!-- Publishing the security findings kept in this clone (docs/plans/121): a
+<!-- Publishing the security findings kept in this clone (ADR 0001, section 12): a
      person reads the whole text, then presses Publish. The words are the
      server's, the terminal's too. When the findings change meanwhile, the
      server refuses; the dialog then shows them as they are now, and says so. Cancel, Esc

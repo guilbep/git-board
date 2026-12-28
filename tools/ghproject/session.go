@@ -346,7 +346,7 @@ type Report struct {
 	// Columns are the Project's fields, by name, with their type: where
 	// a field lives can say the Project has its column.
 	Columns map[string]string `json:"columns"`
-	// Fit is what the file lacks for the Project (docs/prd/config-fit.md);
+	// Fit is what the file lacks for the Project (docs/guide/cli.md, project);
 	// First says no matched issue has a base yet: the first check, before
 	// any sync. ConfigVersion is the file's version the check read, which
 	// writing the fit expects (the app's to fill).

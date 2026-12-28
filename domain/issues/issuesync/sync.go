@@ -102,7 +102,7 @@ type Options struct {
 	// them again.
 	Only []Part
 	// Ways is each forge's own way, by its key ([forges.<name>] way, ADR
-	// 0022): a pull-only forge is written to never, and a push-only one, a
+	// 0008): a pull-only forge is written to never, and a push-only one, a
 	// backup, is read from only to put the board's values back there. A
 	// forge it names not is both.
 	Ways map[string]bsync.Way
@@ -141,7 +141,7 @@ type Options struct {
 }
 
 // Part is one part of what a run writes, which a person can leave for the
-// next run (docs/prd/config-fit.md, Part 2).
+// next run (docs/guide/cli.md, sync).
 type Part string
 
 // The parts: the forge issues that changed, pulled into their issues; the

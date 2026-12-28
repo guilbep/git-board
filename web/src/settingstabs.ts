@@ -33,7 +33,7 @@ export type SettingsTab = (typeof settingsTabs)[number]['id'];
 // old tabs' links: General held who you write as; Remotes, Forges and the
 // GitHub Project are one Sync, v1's Conflicts page with them; the Project
 // file is a tab per section, the fields first
-// Forge fields: where a field lives is edited on the field (docs/prd/fields-one-editor.md)
+// Forge fields: where a field lives is edited on the field (ADR 0023, section 5)
 const moved: Record<string, SettingsTab> = { overview: 'sync', general: 'you', remotes: 'sync', forges: 'sync', project: 'sync', 'github-project': 'sync', conflicts: 'sync', 'project-file': 'fields', 'forge-fields': 'fields' };
 
 // a tab of an experimental feature (experimental.ts) shows while it is on:
