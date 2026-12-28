@@ -204,11 +204,12 @@ The Library over 1,000 repositories, 20 of 10,000 issues and 980 of 50
 | a start, until all is read | 14 s | 0.8 s |
 | a search by a field | 0.4 s | 0.1 s |
 | a search of a word that few have | 0.7 s | 0.1 s |
-| a search of a word that most issues have | 1.3 s | 0.6 s |
+| a search of a word that most issues have | 1.3 s | 0.35 s |
 | memory | 3.0 GB | 0.5 GB at the start, 1.1 GB once all boards are open |
 
 - The page is sent the first 200 issues that wait, and the count of all.
-- The first start reads every issue: 14 s. The first search of a word builds
+- The first start, and the first one of a new version, reads every issue: 14 to
+  18 s. The first search of a word builds
   the index of the texts, once: 22 s.
 - Each board remembers its words, so a search opens the files of the boards
   that have the word (`view/words.go`). They stay open for 30 s.
@@ -224,7 +225,7 @@ What a person waits for, from the click to the paint, on 4 cores. The aim is
 | to Work | 510 ms | 90 ms |
 | from the table to the board | 224 ms | 175 ms |
 | to the inbox, Releases, the settings | | 30 to 85 ms |
-| open an issue, filter, rename, comment | | 25 to 65 ms |
+| open an issue, filter, rename, comment | | 25 to 75 ms |
 
 - Insights keeps each issue's history while the issue stays, and replays it once
   for all the days, not once a day.

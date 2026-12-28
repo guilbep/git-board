@@ -50,7 +50,8 @@ type View struct {
 	files *rowFiles
 
 	wordsMu sync.Mutex
-	words   string // "\n" before and after each; "" for not read (words.go)
+	words   string                         // "\n" before and after each; "" for not read (words.go)
+	ids     map[string]map[int64]kernel.ID // the visible ones by kind and n: read with the words
 }
 
 var _ kernel.View = (*View)(nil)
@@ -217,7 +218,7 @@ func heads(ctx context.Context, q querier, kind string) ([]kernel.Head, error) {
 func (v *View) Write(ctx context.Context, kind string, w kernel.Write) (err error) {
 	defer func() {
 		v.wordsMu.Lock()
-		v.words = ""
+		v.words, v.ids = "", nil
 		v.wordsMu.Unlock()
 	}()
 	tx, err := v.db.BeginTx(ctx, nil)
@@ -521,17 +522,20 @@ func (v *View) Rows(ctx context.Context, kind string, q kernel.Query) ([]kernel.
 	default:
 		return nil, fmt.Errorf("view: sort by created or updated, not %q", q.Sort)
 	}
-	if q.Still && q.Text != "" && v.lacks(q.Text) {
-		return nil, nil
+	if q.Still && q.Text != "" {
+		if v.lacks(q.Text) {
+			return nil, nil
+		}
+		if err := v.learn(ctx); err != nil {
+			return nil, err
+		}
+		if rows, ok, err := v.known(ctx, kind, q); ok || err != nil {
+			return rows, err
+		}
 	}
 	keep, err := v.matching(ctx, kind, q)
 	if err != nil {
 		return nil, err
-	}
-	if q.Still && q.Text != "" {
-		if err := v.learn(ctx); err != nil {
-			return nil, err
-		}
 	}
 	if q.IDs && keep != nil {
 		out := make([]kernel.Row, 0, len(keep))
