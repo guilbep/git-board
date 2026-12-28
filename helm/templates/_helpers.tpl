@@ -18,13 +18,16 @@ helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
 {{- $_ := required "image.tag: the tag that you pushed" .Values.image.tag }}
 {{- $url := required "repository.url: the https address of the repository to clone" .Values.repository.url }}
 {{- if not (regexMatch "^https://[^@/]+/[^@]+$" $url) }}{{ fail "repository.url is an https address without a login in it: the token goes in repository.existingSecret" }}{{ end }}
-{{- if and .Values.httpRoute.enabled (not .Values.login.enabled) }}{{ fail "httpRoute.enabled needs login.enabled: git-board has no login of its own, and whoever reaches it writes the board and your forge" }}{{ end }}
+{{- if and .Values.httpRoute.enabled (not .Values.login.enabled) }}{{ fail "httpRoute.enabled needs login.enabled: without a login, whoever reaches it writes the board and your forge" }}{{ end }}
 {{- if .Values.httpRoute.enabled }}{{ $_ := required "httpRoute.parentRefs: the Gateway that serves the domain" .Values.httpRoute.parentRefs }}{{ end }}
 {{- if .Values.login.enabled }}
-{{- $_ := required "login.existingSecret: a Secret with client-id, client-secret and cookie-secret" .Values.login.existingSecret }}
+{{- if not (has .Values.login.with (list "forge" "proxy")) }}{{ fail "login.with is forge or proxy" }}{{ end }}
+{{- $_ := required "login.existingSecret: a Secret with client-id and client-secret, and cookie-secret for a proxy" .Values.login.existingSecret }}
 {{- $_ := required "httpRoute.host: the domain, which the login goes back to" .Values.httpRoute.host }}
+{{- if eq .Values.login.with "proxy" }}
 {{- if eq .Values.login.provider "oidc" }}{{ $_ := required "login.issuerUrl: who logs people in" .Values.login.issuerUrl }}{{ end }}
 {{- if not (or .Values.login.emailDomains .Values.login.groups) }}{{ fail "login.emailDomains or login.groups: say who comes in" }}{{ end }}
+{{- end }}
 {{- end }}
 {{- end }}
 

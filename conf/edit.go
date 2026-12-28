@@ -235,3 +235,56 @@ func isHeader(line, table string) bool {
 	}
 	return strings.Join(parts, ".") == table
 }
+
+// Part is text's tables of these names alone, in the file's order, for who may
+// read how the board looks and not what the project runs. Comments go too.
+func Part(text string, tables ...string) (string, error) {
+	var m map[string]any
+	md, err := toml.Decode(text, &m)
+	if err != nil {
+		return "", err
+	}
+	var heads []string
+	lines := map[string][]string{}
+	head := func(k toml.Key) string {
+		h := k.String()
+		if _, ok := lines[h]; !ok {
+			heads, lines[h] = append(heads, h), nil
+		}
+		return h
+	}
+	for _, k := range md.Keys() {
+		if !slices.Contains(tables, k[0]) {
+			continue
+		}
+		at, ok := m, true
+		for _, p := range k[:len(k)-1] {
+			if at, ok = at[p].(map[string]any); !ok {
+				break // in an array of tables: its own key has the whole of it
+			}
+		}
+		if !ok {
+			continue
+		}
+		v := at[k[len(k)-1]]
+		if _, table := v.(map[string]any); table {
+			head(k)
+			continue
+		}
+		line := k[len(k)-1:].String() + " = " + Literal(v)
+		h := ""
+		if len(k) > 1 {
+			h = head(k[:len(k)-1])
+		} else {
+			return "", fmt.Errorf("%s: not a table", k)
+		}
+		if !slices.Contains(lines[h], line) { // an array of tables is told once for each
+			lines[h] = append(lines[h], line)
+		}
+	}
+	var b strings.Builder
+	for _, h := range heads {
+		fmt.Fprintf(&b, "[%s]\n%s\n", h, strings.Join(append(lines[h], ""), "\n"))
+	}
+	return b.String(), nil
+}

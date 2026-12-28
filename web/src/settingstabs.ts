@@ -42,24 +42,29 @@ type FeatureOn = (feature: string) => boolean;
 const allOn: FeatureOn = () => true;
 const shown = (t: (typeof settingsTabs)[number], on: FeatureOn) => !('feature' in t) || on(t.feature);
 
+// on a server where people log in, what is theirs: the project's settings are
+// changed in a clone
+const theirs = ['keys', 'you'];
+
 // the tabs the menu shows
-export function visibleTabs(on: FeatureOn = allOn) {
-  return settingsTabs.filter((t) => shown(t, on));
+export function visibleTabs(on: FeatureOn = allOn, atForge = false) {
+  return settingsTabs.filter((t) => shown(t, on) && (!atForge || theirs.includes(t.id)));
 }
 
 // settingsTab is the tab of the route's :tab param; a feature's tab while
 // it is off is the Sync
-export function settingsTab(param: unknown, on: FeatureOn = allOn): SettingsTab {
+export function settingsTab(param: unknown, on: FeatureOn = allOn, atForge = false): SettingsTab {
+  if (atForge) return param === 'keys' ? 'keys' : 'you';
   if (typeof param === 'string' && moved[param]) return moved[param];
   return visibleTabs(on).find((t) => t.id === param)?.id ?? 'sync';
 }
 
 // the groups, in order, as the sidebar shows them: a run of tabs under one
 // heading, the ungrouped ones run together where they sit
-export function settingsGroups(on: FeatureOn = allOn): { group: string; tabs: { id: SettingsTab; label: string; via?: string }[] }[] {
+export function settingsGroups(on: FeatureOn = allOn, atForge = false): { group: string; tabs: { id: SettingsTab; label: string; via?: string }[] }[] {
   const out: { group: string; tabs: { id: SettingsTab; label: string; via?: string }[] }[] = [{ group: '', tabs: [] }];
-  for (const t of visibleTabs(on)) {
-    const group = 'group' in t && t.group ? t.group : '';
+  for (const t of visibleTabs(on, atForge)) {
+    const group = !atForge && 'group' in t && t.group ? t.group : '';
     let g = out[out.length - 1];
     if (!g || g.group !== group) out.push((g = { group, tabs: [] }));
     g.tabs.push(t);

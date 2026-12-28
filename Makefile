@@ -262,6 +262,7 @@ image: ## Build the container image for the Helm chart
 helm-check: ## Lint the Helm chart, and render it with its domain and login
 	helm lint helm -f helm/example.yaml
 	helm template board helm -f helm/example.yaml > /dev/null
+	helm template board helm -f helm/example-forge.yaml > /dev/null
 
 flow: ## Draw docs/spec/data-flow.html again, from the code and docs/spec/flows.json (go test fails while it is stale)
 	go run ./tools/flowgen

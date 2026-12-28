@@ -15,6 +15,8 @@
 // merges its pull requests as a merge commit of their own. On E2E_PORT +
 // 11, home (home.spec.ts), over a folder of two repositories; on E2E_PORT
 // + 12 a forge with an organization, lab, for it to add (fakelab.mjs).
+// On E2E_PORT + 13 the hosted board: people log in at its forge, on + 14
+// (fakelogin.mjs).
 // Playwright's webServer runs this; it lives until killed. It starts
 // E2E_WORKERS sets of these boards, the next set 20 ports up.
 import { execFileSync, spawn } from 'node:child_process';
@@ -24,6 +26,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fakeLab } from './fakelab.mjs';
+import { fakeLogin } from './fakelogin.mjs';
 
 const root = resolve(import.meta.dirname, '../..');
 const port = Number(process.env.E2E_PORT ?? '18421');
@@ -281,8 +284,8 @@ async function set() {
   const boards = [];
   process.on('exit', () => boards.forEach((b) => b.kill()));
   for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(0));
-  async function serve(dir, p, more = {}, command = 'serve', path = '/api/board') {
-    const b = spawn(bin, [command, '--addr', `127.0.0.1:${p}`, '--log-level', 'warn', ...(command === 'home' ? ['--no-open'] : [])], { cwd: dir, env: { ...env, ...more }, stdio: 'inherit' });
+  async function serve(dir, p, more = {}, command = 'serve', path = '/api/board', args = []) {
+    const b = spawn(bin, [command, '--addr', `127.0.0.1:${p}`, '--log-level', 'warn', ...(command === 'home' ? ['--no-open'] : []), ...args], { cwd: dir, env: { ...env, ...more }, stdio: 'inherit' });
     boards.push(b);
     b.on('exit', (code) => process.exit(code ?? 1));
     await answers(p, path);
@@ -316,6 +319,12 @@ async function set() {
     run('git', ['push', '-q', join(lab, `lab/${name}.git`), 'refs/board/*:refs/board/*'], dir);
   }
   await new Promise((ok) => fakeLab(lab, [{ path: 'lab/atlas' }, { path: 'lab/paper', issue: 'Order the paper' }, { path: 'lab/old', archived: true }], 'e2e-lab').listen(port + 12, '127.0.0.1', ok));
+  // the hosted board (forgelogin.spec.ts): people log in at its forge
+  const hosted = join(work, 'hosted');
+  repo(hosted, `http://127.0.0.1:${port + 14}/lab/atlas.git`, `[fields.status]\nsingle = true\noptions = ["todo", "doing", "done"]\n[roles]\nproject-manager = "lead"\n[forges.lab]\nkind = "gitlab"\nproject = "7"\nhost = "127.0.0.1:${port + 14}"\nsync = true\n[experimental]\nfeatures = ["cycle"]\n`, { 'user.name': 'E2E', 'user.email': 'e2e@example.com' });
+  run(bin, ['me', '--new'], hosted);
+  run(bin, ['new', 'Fold the map', '-b', 'Along the river.', 'status=todo'], hosted);
+  await new Promise((ok) => fakeLogin('7', `http://127.0.0.1:${port + 13}`, 'e2e-app').listen(port + 14, '127.0.0.1', ok));
   writeFileSync(join(work, 'lab.gitconfig'), '[credential]\n\thelper = "!f() { echo username=ana; echo password=e2e-lab; }; f"\n');
   // the new board (start.spec.ts): a repository with no file, no origin,
   // no identity and no issue, as on a first run
@@ -340,6 +349,7 @@ async function set() {
     serve(join(work, 'repo'), port),
     serve(verify, port + 10, { GITHUB_TOKEN: tokenOf(port + 10) }),
     serve(clones, port + 11, { GIT_CONFIG_GLOBAL: join(work, 'lab.gitconfig'), GIT_ALLOW_PROTOCOL: 'http:file' }, 'home', '/home/'),
+    serve(hosted, port + 13, { GIT_BOARD_LOGIN_ID: 'app', GIT_BOARD_LOGIN_SECRET: 'e2e-app' }, 'serve', '/', ['--public-url', 'https://board.example.com', '--login']),
   ]);
   console.log(`e2e board: ${join(work, 'repo')} on :${port}; clone board on :${port + 3}; Markdown board on :${port + 5}; new board on :${port + 6}; long board on :${port + 7}; verify board on :${port + 10}; home on :${port + 11}`);
 }

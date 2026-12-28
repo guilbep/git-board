@@ -18,7 +18,13 @@ type cycleReq struct {
 	ID string `path:"id"`
 }
 
-func cycleReply(v app.CycleView) Reply {
+func cycleReply(ctx context.Context, v app.CycleView) Reply {
+	if !seesCode(ctx) {
+		v = v.WithoutCode()
+	}
+	if !setsFields(ctx) {
+		v.Actions, v.Mine = nil, false
+	}
 	return Reply{ETag: v.Version, Body: v}
 }
 
@@ -29,9 +35,18 @@ func withPlanRender(ctx context.Context) context.Context {
 	return app.WithRender(ctx, func(src string) string { return render(src, media) })
 }
 
+// viewer names who reads: their login at the forge while they are nobody on
+// the board, "" for the person who writes.
+func viewer(ctx context.Context) string {
+	if nobodyYet(ctx) {
+		return accessOf(ctx).Who.Login
+	}
+	return ""
+}
+
 func issueCycle(ctx context.Context, r cycleReq) (Reply, error) {
-	v, err := board(ctx).Cycle(withPlanRender(ctx), r.ID, "")
-	return cycleReply(v), err
+	v, err := board(ctx).Cycle(withPlanRender(ctx), r.ID, viewer(ctx))
+	return cycleReply(ctx, v), err
 }
 
 // actReq is one action; each reads the fields its action names (api.md).
@@ -92,7 +107,7 @@ func cycleAct(ctx context.Context, r actReq) (Reply, error) {
 	if err != nil {
 		return Reply{}, err
 	}
-	return cycleReply(v), nil
+	return cycleReply(ctx, v), nil
 }
 
 type workReq struct {
@@ -133,7 +148,14 @@ func workRows(ctx context.Context, r workReq) (workPage, error) {
 	if r.Limit != nil && (*r.Limit < 1 || *r.Limit > maxLimit) {
 		return workPage{}, invalid("limit", fmt.Errorf("limit %d: from 1 to %d", *r.Limit, maxLimit))
 	}
-	g, err := board(ctx).Work(ctx, "", r.Who == "team")
+	g, err := board(ctx).Work(ctx, viewer(ctx), r.Who == "team")
+	if !seesCode(ctx) {
+		for _, rows := range [][]app.WorkRow{g.Needs, g.Waiting} {
+			for i := range rows {
+				rows[i].Branch, rows[i].Problem = "", ""
+			}
+		}
+	}
 	if err != nil || r.Limit == nil {
 		return workPage{WorkGroups: g}, err
 	}

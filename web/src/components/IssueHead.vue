@@ -11,7 +11,7 @@
     <slot v-if="renaming" name="rename" />
     <h2 v-else :id="titleId" class="gb-head-title">{{ thread.shown_title }}</h2>
 
-    <div class="gb-hline" role="group" aria-label="Fields">
+    <fieldset class="gb-hline" aria-label="Fields" :disabled="!sets">
       <StatusStepper :id="thread.id" :current="status" :closed="thread.status === 'closed'" :fields="fields" :busy="saving" :flag="statusFlag" :set-status="setStatus" @changed="emit('changed')" />
       <template v-for="b in line.blockedBy" :key="b">
         <button v-if="blocker(b)?.id" type="button" class="gb-hby" :title="blocker(b)?.title" @click="openBlocker(b)">by {{ b }}</button>
@@ -34,20 +34,20 @@
           <FieldPanel :id="thread.id" :names="[f.name]" :fields="fields" :labels="thread.labels" :refs="refs.out" :refs-known="refsKnown" @changed="emit('changed')" @done="close()" @open="(id) => (close(), emit('open', id))" />
         </template>
       </GbPopover>
-      <GbPopover v-if="allFields.length" :label="line.more.length ? `${line.more.length} more field${line.more.length === 1 ? '' : 's'} set: ${line.more.map(displayName).join(', ')}. Every field` : 'Every field, to read or set'" title="Fields" button-class="gb-hv is-quiet">
+      <GbPopover v-if="allFields.length && (sets || line.more.length)" :label="line.more.length ? `${line.more.length} more field${line.more.length === 1 ? '' : 's'} set: ${line.more.map(displayName).join(', ')}. Every field` : 'Every field, to read or set'" title="Fields" button-class="gb-hv is-quiet">
         <template #button>{{ line.more.length ? `+${line.more.length} more` : 'More fields' }}</template>
         <template #default="{ close }">
           <FieldPanel :id="thread.id" :names="allFields" :fields="fields" :labels="thread.labels" :refs="refs.out" :refs-known="refsKnown" @changed="emit('changed')" @done="close()" @open="(id) => (close(), emit('open', id))" />
         </template>
       </GbPopover>
-      <GbPopover v-if="shownLabels.length || listed" :label="shownLabels.length ? `Labels: ${shownLabels.join(', ')}${outside ? ', some outside the project’s list' : ''}` : 'Add a label'" title="Labels" :button-class="shownLabels.length ? 'gb-hv' : 'gb-hv is-quiet'">
+      <GbPopover v-if="shownLabels.length || (listed && sets)" :label="shownLabels.length ? `Labels: ${shownLabels.join(', ')}${outside ? ', some outside the project’s list' : ''}` : 'Add a label'" title="Labels" :button-class="shownLabels.length ? 'gb-hv' : 'gb-hv is-quiet'">
         <template #button>
           <template v-if="shownLabels.length"><GbIcon :name="outside ? 'warn' : 'tag'" small :class="{ 'gb-hv-warn': outside }" /> {{ shownLabels[0] }}<template v-if="shownLabels.length > 1"> +{{ shownLabels.length - 1 }}</template></template>
           <template v-else>Label…</template>
         </template>
         <LabelPicker :labels="thread.labels" :busy="saving" @labels="(a, r) => emit('labels', a, r)" />
       </GbPopover>
-    </div>
+    </fieldset>
 
   </div>
 </template>
@@ -60,7 +60,7 @@ import type { Thread } from '@/api';
 import { displayName, fieldValues, formatValue, typeOf, type Fields } from '@/fields';
 import { fieldLine, labelLine } from '@/headfields';
 import { labelList, loadLabelList } from '@/labellist';
-import { me, people } from '@/me';
+import { me, people, sets } from '@/me';
 import FieldPanel from '@/components/FieldPanel.vue';
 import LabelPicker from '@/components/LabelPicker.vue';
 import GbIcon from '@/components/GbIcon.vue';

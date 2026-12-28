@@ -21,7 +21,7 @@
       <router-link v-if="cycleOn" to="/work" active-class="active"><LineIcon name="agent" /><span class="nav-word">Work</span></router-link>
       <router-link to="/insights" active-class="active"><LineIcon name="chart" /><span class="nav-word">Insights</span></router-link>
       <!-- a release's page (/releases/:tag) is under Releases too -->
-      <router-link to="/releases" active-class="active" :class="{ active: releasesHere }" :aria-current="releasesHere ? 'page' : undefined"><LineIcon name="release" /><span class="nav-word">Releases</span></router-link>
+      <router-link v-if="sees" to="/releases" active-class="active" :class="{ active: releasesHere }" :aria-current="releasesHere ? 'page' : undefined"><LineIcon name="release" /><span class="nav-word">Releases</span></router-link>
       <!-- Settings, as a cog: every /settings page is under it -->
       <router-link to="/settings" class="nav-cog" :class="{ active: settingsHere }" :aria-current="settingsHere ? 'page' : undefined" aria-label="Settings" title="Settings"><GbIcon name="settings" /><span class="nav-word nav-cogword" aria-hidden="true">Settings</span></router-link>
     </nav>
@@ -29,14 +29,14 @@
     <div ref="tipSlot" class="app-tip"><TipLine v-if="tipWhere === 'header'" /></div>
     <div class="app-right">
       <!-- a new board: the steps left (GET /api/state), to the Start page -->
-      <router-link v-if="setupLeft && route.path !== '/start'" to="/start" class="app-setup" data-testid="setup-chip" :title="setupTitle" :aria-label="`Set up: ${setupLeft} ${setupLeft === 1 ? 'step' : 'steps'} left`">
+      <router-link v-if="setupLeft && !me?.login && route.path !== '/start'" to="/start" class="app-setup" data-testid="setup-chip" :title="setupTitle" :aria-label="`Set up: ${setupLeft} ${setupLeft === 1 ? 'step' : 'steps'} left`">
         <span class="app-setup-lead">Set up · </span>{{ setupLeft }}<span class="app-setup-more">{{ setupLeft === 1 ? ' step' : ' steps' }} left</span>
       </router-link>
       <!-- Sync, drawn as an issue's forge button (ForgeIcons): a badge
            while a run goes on, a red one when the last one failed, else
            what waits on origin (the fetch on open, GB-42): its counts to
            receive and to send -->
-      <router-link to="/settings/sync" class="gb-iconbtn gb-sync" active-class="active" :aria-label="`Sync: ${syncWords}`" :title="`Sync: ${syncWords}`">
+      <router-link v-if="pushes" to="/settings/sync" class="gb-iconbtn gb-sync" active-class="active" :aria-label="`Sync: ${syncWords}`" :title="`Sync: ${syncWords}`">
         <GbIcon name="sync" />
         <span v-if="run?.state === 'running'" class="gb-fbadge is-syncing" aria-hidden="true"><GbIcon name="sync" small /></span>
         <span v-else-if="run?.state === 'failed'" class="gb-fbadge is-conflict" aria-hidden="true"><GbIcon name="warn" small /></span>
@@ -47,7 +47,7 @@
       </router-link>
       <!-- a token the server knows bad (7226651): one click logs in again;
            a good or unknown login shows nothing -->
-      <LoginFix v-if="badLogin" :login="badLogin" class="app-login" data-testid="login-pill" @done="reloadSync"><span class="app-login-kind">{{ pill.kind }}: </span>{{ pill.rest }}</LoginFix>
+      <LoginFix v-if="badLogin && !me?.login" :login="badLogin" class="app-login" data-testid="login-pill" @done="reloadSync"><span class="app-login-kind">{{ pill.kind }}: </span>{{ pill.rest }}</LoginFix>
       <!-- the palette, as a search field (Zensical's), and the shortcut
            list's key beside ⌘K: two buttons in one field -->
       <div class="gb-search" role="group" aria-label="Search and shortcuts">
@@ -63,7 +63,7 @@
         <summary class="gb-iconbtn" :aria-label="`${me.me.name}: your account`" :title="me.me.name">
           <GbAvatar :name="me.me.name" :src="me.me.avatar_url" dark />
         </summary>
-        <AccountCard :me="me.me" class="gb-menu-panel" @close="close(menu)" />
+        <AccountCard :me="me.me" :login="me.login" class="gb-menu-panel" @close="close(menu)" />
       </details>
       <router-link v-else to="/settings/you" class="gb-iconbtn" aria-label="Choose who you write as" title="Choose who you write as">
         <GbIcon name="user" />
@@ -101,7 +101,7 @@ import TipLine from '@/components/TipLine.vue';
 import { noteUse } from '@/keys';
 import CommandPalette from '@/components/CommandPalette.vue';
 import { openShortcuts, paletteOpen } from '@/commands';
-import { board, boardState, cycleOn, loadMe, me } from '@/me';
+import { board, boardState, cycleOn, loadMe, me, pushes, sees } from '@/me';
 import { fetchOnOpen, loadSync, onStep, syncStatus, waiting } from '@/sync';
 import { runWords, waitTotal, waitWords } from '@/ways';
 import { setFavicon } from '@/favicon';

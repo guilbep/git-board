@@ -257,7 +257,7 @@ func withConditional(next http.Handler) http.Handler {
 			return
 		}
 		b := board(r.Context())
-		h := sha256.Sum256(fmt.Appendf(nil, "%s\n%s\n%s\n%s\n%s\n%s\n%s", st, more, r.URL.Path, r.URL.RawQuery, b.Issues.MeName, b.Issues.Me, time.Now().Format(time.DateOnly)))
+		h := sha256.Sum256(fmt.Appendf(nil, "%s\n%s\n%s\n%s\n%s\n%s\n%s\n%t", st, more, r.URL.Path, r.URL.RawQuery, b.Issues.MeName, b.Issues.Me, time.Now().Format(time.DateOnly), seesCode(r.Context())))
 		etag := hex.EncodeToString(h[:12])
 		w.Header().Set("ETag", strconv.Quote(etag))
 		if version(r.Header.Get("If-None-Match")) == etag {

@@ -15,7 +15,7 @@
           Saved in git-board now, on {{ forgeNames }} at the next sync.<template v-if="carries?.length"> Carries<template v-for="c in carries" :key="c"> <span class="gb-carries">{{ c }}</span></template></template>
         </p>
         <button v-if="cancel" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" @click="cancel">Cancel</button>
-        <button v-else type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy || uploading" @click="post(status === 'open' ? 'closed' : 'open')">
+        <button v-else-if="sets" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy || uploading" @click="post(status === 'open' ? 'closed' : 'open')">
           <GbIcon :name="status === 'open' ? 'closed' : 'open'" small />
           {{ status === 'open' ? (text.trim() ? 'Close with comment' : 'Close issue') : (text.trim() ? 'Reopen with comment' : 'Reopen issue') }}
         </button>
@@ -29,7 +29,7 @@
 import GbAvatar from '@/components/GbAvatar.vue';
 import { computed, ref } from 'vue';
 import type { Forge } from '@/api';
-import { me } from '@/me';
+import { me, sets } from '@/me';
 import GbIcon from '@/components/GbIcon.vue';
 import IdentityChooser from '@/components/IdentityChooser.vue';
 import MarkdownEditor from '@/components/MarkdownEditor.vue';

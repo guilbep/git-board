@@ -206,6 +206,9 @@ func thread(ctx context.Context, id string, status int) (Reply, error) {
 
 func threadReply(ctx context.Context, th issues.Thread, status int) Reply {
 	media := board(ctx).MediaURL(ctx)
+	if !seesCode(ctx) {
+		hideLines(&th)
+	}
 	for i, e := range th.Events {
 		if e.Body != "" {
 			th.Events[i].HTML = render(e.Body, media)
@@ -261,6 +264,9 @@ func createIssue(ctx context.Context, r createReq) (Reply, error) {
 	if strings.TrimSpace(r.Title) == "" {
 		return Reply{}, invalid("title", errors.New("an issue needs a title"))
 	}
+	if len(r.Labels)+len(r.Set) > 0 && !setsFields(ctx) {
+		return Reply{}, on("set", errFields)
+	}
 	is, err := board(ctx).Issues.New(ctx, issues.NewReq{Title: r.Title, Body: r.Body, Labels: r.Labels, Assign: r.Set, Force: r.Force})
 	if err != nil {
 		return Reply{}, on("set", err)
@@ -308,6 +314,14 @@ func patchIssue(ctx context.Context, r patchReq) (Reply, error) {
 	ctx, id, err := expect(ctx, r.ID, r.IfMatch)
 	if err != nil {
 		return Reply{}, err
+	}
+	if !setsFields(ctx) {
+		if r.Labels != nil || len(r.Set) > 0 || r.Status != "" {
+			return Reply{}, errFields
+		}
+		if err := ownText(ctx, id, ""); err != nil {
+			return Reply{}, err
+		}
 	}
 	is := board(ctx).Issues
 	switch {
@@ -431,6 +445,9 @@ func editComment(ctx context.Context, r editCommentReq) (Reply, error) {
 	if err != nil {
 		return Reply{}, err
 	}
+	if err := ownText(ctx, id, r.Comment); err != nil {
+		return Reply{}, err
+	}
 	is := board(ctx).Issues
 	base := ""
 	if r.Base != nil {
@@ -463,6 +480,9 @@ func deleteComment(ctx context.Context, r deleteCommentReq) (Reply, error) {
 	if err != nil {
 		return Reply{}, err
 	}
+	if err := ownText(ctx, id, r.Comment); err != nil {
+		return Reply{}, err
+	}
 	if err := board(ctx).Issues.DeleteComment(ctx, id, kernel.OpID(r.Comment)); err != nil {
 		return Reply{}, err
 	}
@@ -484,6 +504,9 @@ type followReq struct {
 }
 
 func following(ctx context.Context, r followReq) (issues.FollowState, error) {
+	if nobodyYet(ctx) {
+		return issues.FollowState{Reasons: []string{}}, nil
+	}
 	return board(ctx).Issues.Following(ctx, r.ID, "")
 }
 

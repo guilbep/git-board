@@ -10,7 +10,8 @@
     </div>
     <div class="ac-links">
       <router-link to="/settings/you" class="epfl-btn epfl-btn-secondary epfl-btn-sm" @click="emit('close')">Your profile</router-link>
-      <router-link :to="{ path: '/settings/you', hash: '#set-me' }" class="epfl-btn epfl-btn-secondary epfl-btn-sm" @click="emit('close')">Switch identity</router-link>
+      <button v-if="login" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" @click="logout">Log out</button>
+      <router-link v-else :to="{ path: '/settings/you', hash: '#set-me' }" class="epfl-btn epfl-btn-secondary epfl-btn-sm" @click="emit('close')">Switch identity</router-link>
     </div>
     <div class="ac-look">
       <p id="ac-look" class="ac-label">Appearance</p>
@@ -25,7 +26,7 @@
 </template>
 
 <script setup lang="ts">
-import type { Person } from '@/api';
+import { logout, type ForgeLogin, type Person } from '@/api';
 import { design } from '@/design/looks';
 import { themePref, type ThemePref } from '@/theme';
 import LookPicker from '@/components/LookPicker.vue';
@@ -33,7 +34,7 @@ import GbAvatar from '@/components/GbAvatar.vue';
 import GbIcon from '@/components/GbIcon.vue';
 import type { IconName } from '@/components/GbIcon.vue';
 
-defineProps<{ me: Person }>();
+defineProps<{ me: Person; login?: ForgeLogin | undefined }>();
 const emit = defineEmits<{ close: [] }>();
 
 // as Settings › You names them
@@ -51,7 +52,7 @@ const looks: { value: ThemePref; label: string; icon: IconName }[] = [
 .ac-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ac-name code { color: var(--fg-muted); font-size: .75rem; }
 .ac-links { display: flex; gap: .5rem; padding: 0 1rem .875rem; }
-.ac-links > a { flex: 1; justify-content: center; text-align: center; }
+.ac-links > * { flex: 1; justify-content: center; text-align: center; }
 .ac-look { padding: .75rem 1rem 1rem; border-top: var(--border-w) solid var(--border-subtle); }
 .ac-label { margin: 0 0 .5rem; color: var(--fg-muted); font-size: .75rem; font-weight: var(--w-bold); letter-spacing: .06em; text-transform: uppercase; }
 .ac-seg { display: flex; border: var(--border-w) solid var(--border); }

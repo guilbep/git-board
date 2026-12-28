@@ -7,7 +7,7 @@
 // ponytail: the whole board in memory: fine to ~50,000 issues (~50 MB);
 // the snapshot paged past that.
 import { shallowRef, triggerRef } from 'vue';
-import { ApiError, getChanges, getSnapshot, type Issue } from '@/api';
+import { ApiError, getChanges, getSnapshot, keepsNothing, type Issue } from '@/api';
 import { load, save } from './idb';
 import { onLive } from '@/live';
 
@@ -125,5 +125,6 @@ export function apply(id: string, patch: Partial<Issue>): () => void {
 let saving: ReturnType<typeof setTimeout> | undefined;
 function persist() {
   clearTimeout(saving);
+  if (keepsNothing) return;
   saving = setTimeout(() => void save({ stamp, cursor, issues: [...issues.value.values()] }), 500);
 }

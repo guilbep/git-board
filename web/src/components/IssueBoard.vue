@@ -46,7 +46,7 @@
           :class="{ 'drop-before': place?.group === bucket.group && place.at === i, 'drop-after': place?.group === bucket.group && place.at === bucket.issues.length && i === bucket.issues.length - 1 }"
         >
           <input
-            v-if="group"
+            v-if="group && sets"
             type="checkbox"
             class="card-pick"
             :class="{ 'is-on': picked.length }"
@@ -58,7 +58,7 @@
             type="button"
             class="issue-card"
             :class="{ 'is-dragging': dragging === issue.id || (dragging && picked.includes(dragging) && picked.includes(issue.id)), 'is-picked': picked.includes(issue.id) }"
-            :draggable="!!group || ranked"
+            :draggable="sets && (!!group || ranked)"
             @dragstart="onStart(issue, bucket.group, $event)"
             @dragend="onEnd"
             @click="onCard(issue, bucket, $event)"
@@ -93,6 +93,7 @@
 </template>
 
 <script setup lang="ts">
+import { sets } from '@/me';
 import { bottomBarShown } from '@/keys';
 import { prefetchThread } from '@/issue';
 import ValueMark from '@/components/ValueMark.vue';

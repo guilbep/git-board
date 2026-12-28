@@ -40,8 +40,8 @@
         </template>
       </template>
       <slot name="head" />
-      <button v-if="!editing && v" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :aria-label="`Edit ${mine ? 'your' : event.author.name + '’s'} description: publishes v${v + 1}`" @click="startEdit">Edit · publishes v{{ v + 1 }}</button>
-      <button v-else-if="!editing && editable(event)" type="button" class="gb-icon-btn" :aria-label="`Edit ${mine ? 'your' : event.author.name + '’s'} ${event.kind === 'created' ? 'description' : 'comment'}`" @click="startEdit">
+      <button v-if="!editing && v && (mine || sets)" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :aria-label="`Edit ${mine ? 'your' : event.author.name + '’s'} description: publishes v${v + 1}`" @click="startEdit">Edit · publishes v{{ v + 1 }}</button>
+      <button v-else-if="!editing && !v && editable(event) && (mine || sets)" type="button" class="gb-icon-btn" :aria-label="`Edit ${mine ? 'your' : event.author.name + '’s'} ${event.kind === 'created' ? 'description' : 'comment'}`" @click="startEdit">
         <GbIcon name="edit" />
       </button>
     </header>
@@ -76,6 +76,7 @@
 </template>
 
 <script setup lang="ts">
+import { sets } from '@/me';
 import { safeHref } from '@/links';
 import GbAvatar from '@/components/GbAvatar.vue';
 import { computed, ref, useId } from 'vue';

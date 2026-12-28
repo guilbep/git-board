@@ -1188,6 +1188,10 @@ offers nothing when it can't read them.
   every user, and warns once at the start.
 - **With `--addr`** on an address that other machines reach, everyone who
   reaches it can.
+- **On a server, with `--public-url` and `--login`,** people log in at the forge of
+  the repository, GitLab or GitHub, and can do what they can there. The
+  application that they log in to is in `GIT_BOARD_LOGIN_ID` and
+  `GIT_BOARD_LOGIN_SECRET` ([A board on a domain](deploy.md)).
 
 | You see | What to do |
 |---|---|

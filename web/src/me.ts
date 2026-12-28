@@ -10,6 +10,11 @@ export const me = ref<MeResponse | null>(null);
 export const board = ref<BoardInfo | null>(null);
 // the board's people (GET /api/people): whom a person field names
 export const people = ref<Person[]>([]);
+// what the person may do on a server where they log in at the forge; all, on
+// their own computer. The server checks each request: here it is what to show
+export const sees = computed(() => me.value?.login?.code ?? true); // the code
+export const sets = computed(() => me.value?.login?.fields ?? true); // the fields
+export const pushes = computed(() => me.value?.login?.push ?? true);
 // meLoaded: /api/me answered, or failed
 export const meLoaded = ref(false);
 // the board's state (GET /api/state), the header's: kept across pages,

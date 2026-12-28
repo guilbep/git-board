@@ -72,7 +72,9 @@
 .gb-head-title { margin: 0; font-size: var(--fs-h4); font-weight: var(--w-normal); line-height: var(--lh-normal); overflow-wrap: anywhere; }
 
 /* the fields line: the status box and its arrow, then the values */
-.gb-hline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); font-size: var(--fs-sm); }
+.gb-hline { min-width: 0; margin: 0; padding: 0; border: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); font-size: var(--fs-sm); }
+/* a person who sets no field reads them: no button looks like one */
+.gb-hline:disabled button { color: inherit; opacity: 1; cursor: default; }
 .gb-stepper { display: inline-flex; flex-wrap: wrap; align-items: stretch; gap: 0 var(--space-2); }
 .gb-stepper > .gb-pop { display: flex; }
 .gb-stepper-box {

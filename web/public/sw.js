@@ -10,8 +10,9 @@ const KEPT = ['/api/board', '/api/config', '/api/fields', '/api/me', '/api/peopl
 self.addEventListener('install', () => self.skipWaiting());
 
 // put keeps a good answer under key. A 304 or an error never replaces one.
+// A server that people log in to says no-store: nothing of its board is kept.
 const put = (key, res) => {
-  if (res.ok) {
+  if (res.ok && !(res.headers.get('Cache-Control') || '').includes('no-store')) {
     const copy = res.clone();
     caches.open(CACHE).then((c) => c.put(key, copy));
   }

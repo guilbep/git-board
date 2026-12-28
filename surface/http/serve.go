@@ -49,16 +49,26 @@ type ServeOptions struct {
 	// writes as its own person (logins of --public-url, person.go). "": all
 	// write as the clone's
 	LoginHeader string
-	Log         *slog.Logger
-	Version     string
-	Me          string // what @me means: --me, GIT_BOARD_ME; "" for who writes
-	AnyUser     bool   // on localhost, answer each user of this computer (--any-user)
+	// Login is git-board's application at origin's forge, where people then
+	// log in (login.go); it needs Public. nil for none
+	Login   *ForgeLogin
+	Log     *slog.Logger
+	Version string
+	Me      string // what @me means: --me, GIT_BOARD_ME; "" for who writes
+	AnyUser bool   // on localhost, answer each user of this computer (--any-user)
 	// Ready is told the board's URL once it listens.
 	Ready func(url string)
 	// Watch is how often the changes made outside the API are looked
 	// for; 0 is a second.
 	Watch time.Duration
 }
+
+// The application at the forge that people log in with (--login). They are read
+// once, and no program that git-board starts gets them.
+const (
+	LoginIDEnv     = "GIT_BOARD_LOGIN_ID"
+	LoginSecretEnv = "GIT_BOARD_LOGIN_SECRET"
+)
 
 // Serve serves the board of the repository at o.Dir until ctx ends.
 func Serve(ctx context.Context, o ServeOptions) error {
@@ -86,6 +96,12 @@ func Serve(ctx context.Context, o ServeOptions) error {
 		}
 		return errors.New("--login-header needs --public-url: without a proxy that asks people to log in, anyone can write that header")
 	}
+	if o.Login != nil && (o.Public == "" || o.LoginHeader != "" || o.Login.ID == "" || o.Login.Secret == "") {
+		for _, l := range ls {
+			l.Close()
+		}
+		return fmt.Errorf("--login needs --public-url, no --login-header, and the application's id and secret in %s and %s", LoginIDEnv, LoginSecretEnv)
+	}
 	if o.Public != "" {
 		name, perr := publicHost(o.Public)
 		if perr != nil {
@@ -95,7 +111,11 @@ func Serve(ctx context.Context, o ServeOptions) error {
 			return perr
 		}
 		exposed = append(exposed, name)
-		log.Warn("behind a proxy: who it lets through reads and writes the board, and the forges as you", "url", o.Public)
+		if o.Login == nil {
+			log.Warn("behind a proxy: who it lets through reads and writes the board, and the forges as you", "url", o.Public)
+		} else {
+			o.Login.Public = o.Public
+		}
 	}
 	defer func() {
 		for _, l := range ls {
@@ -111,7 +131,7 @@ func Serve(ctx context.Context, o ServeOptions) error {
 			log.Warn("started with sudo, this board answers root alone, and not " + by + ": start it without sudo")
 		}
 	}
-	s, err := New(ctx, Options{Dir: o.Dir, Me: o.Me, Log: log, Version: o.Version, Exposed: exposed, Proxied: o.Public != "", LoginHeader: o.LoginHeader, Static: WebApp(), own: own})
+	s, err := New(ctx, Options{Dir: o.Dir, Me: o.Me, Log: log, Version: o.Version, Exposed: exposed, Proxied: o.Public != "", LoginHeader: o.LoginHeader, Login: o.Login, Static: WebApp(), own: own})
 	if err != nil {
 		return err
 	}
