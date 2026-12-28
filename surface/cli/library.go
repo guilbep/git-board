@@ -1,14 +1,17 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 
 	"github.com/spf13/cobra"
 
+	"github.com/guilbep/git-board/app"
 	"github.com/guilbep/git-board/hosted"
 	httpapi "github.com/guilbep/git-board/surface/http"
 )
@@ -68,5 +71,55 @@ On your own computer, "git board home" is the page for all your repositories.`,
 	cmd.Flags().StringVar(&public, "public-url", "", "the https address that people open, as https://board.example.com (required)")
 	cmd.Flags().StringVar(&kind, "kind", "", "github, gitlab or forgejo, where the host's name does not say it")
 	logs.add(cmd)
+	cmd.AddCommand(newLibraryPrepare())
+	return cmd
+}
+
+// newLibraryPrepare is library prepare: what the chart runs before the server,
+// at the Forgejo that it started.
+func newLibraryPrepare() *cobra.Command {
+	var at, public, into string
+	cmd := &cobra.Command{
+		Use:   "prepare <organization>...",
+		Short: "Make what a Library needs at a Forgejo of your own",
+		Long: `Sets up a Forgejo or a Gitea for "git board library". The Helm chart runs it at the
+Forgejo that it starts (docs/guide/deploy.md). It makes what is not there yet:
+
+- the organizations;
+- an account named git-board, that is no administrator, and a team named git-board
+  in each organization, through which it reads and writes the repositories;
+- the application that people log in to.
+
+Then it writes the token, and the application's id and secret, to the file --into,
+as lines for a shell. Each run makes new ones, and the ones before stop working.
+The administrator is in FORGEJO_ADMIN and FORGEJO_ADMIN_PASSWORD. The server itself
+does not need that account.`,
+		Example: `  git board library prepare lab-a lab-b --at http://forge:3000 --public-url https://board.example.com --into /run/forge.env`,
+		Args:    cobra.MinimumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			admin, password := os.Getenv("FORGEJO_ADMIN"), os.Getenv("FORGEJO_ADMIN_PASSWORD")
+			switch {
+			case admin == "" || password == "":
+				return usageError{errors.New("no administrator: set FORGEJO_ADMIN and FORGEJO_ADMIN_PASSWORD")}
+			case !strings.HasPrefix(public, "https://"):
+				return usageError{errors.New("--public-url: the https address that people open, as https://board.example.com")}
+			case into == "" || at == "":
+				return usageError{errors.New("--at and --into are needed")}
+			}
+			got, err := app.PrepareForgejo(cmd.Context(), at, admin, password, public, args)
+			if err != nil {
+				return err
+			}
+			text := fmt.Sprintf("REPOSITORY_TOKEN='%s'\n%s='%s'\n%s='%s'\n", got.Token, httpapi.LoginIDEnv, got.ClientID, httpapi.LoginSecretEnv, got.ClientSecret)
+			if err := os.WriteFile(into, []byte(text), 0o600); err != nil {
+				return err
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "%s is ready for %s\n", at, strings.Join(args, ", "))
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&at, "at", "", "where the Forgejo answers, as http://forge:3000 (required)")
+	cmd.Flags().StringVar(&public, "public-url", "", "the https address of the board, that the login goes back to (required)")
+	cmd.Flags().StringVar(&into, "into", "", "the file for the token and the login's secret (required)")
 	return cmd
 }

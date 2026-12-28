@@ -47,7 +47,7 @@ In a cell, **missing** is work to do. **None** is a choice, with its reason.
 | Fetch what is new in the organizations, with the issues of repositories without a board, and stop it | `POST /api/home/refresh`, `DELETE /api/home/refresh` | `home refresh` | |
 | Get the code of a repository of an organization, or of all of them | `POST /api/home/get` | `home get` | |
 | Get the code of any repository | `POST /api/home/clones` | `home clone` | |
-| Serve the boards of organizations to people who log in at the forge | `GET /api/library` (a server of its own) | `library` | |
+| Serve the boards of organizations to people who log in at the forge | `GET /api/library` (a server of its own) | `library`, `library prepare` (sets up a Forgejo for it) | |
 | Search the boards of that server | `GET /api/library/search` | missing: `home search` does it in your own clones | |
 | Remove a clone's code, when all of it is on its origin | `DELETE /api/home/clones` | `home declone` | |
 | Send the branches and tags that are only here | `POST /api/home/sends` | `home send` | |

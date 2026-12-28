@@ -812,6 +812,23 @@ own repositories on your own computer, use [`git board home`](home.md).
 | `--kind` | `github`, `gitlab` or `forgejo`, where the host's name does not say it |
 | `--log-format`, `--log-level` | as [`serve`](#logs) |
 
+At a Forgejo of your own, `git board library prepare` makes what the server needs: the
+organizations, an account and a team for the server, its token, and the application that
+people log in to. The Helm chart runs it, and
+[you hardly need it yourself](deploy.md#a-git-server-too-for-labs-that-share-no-forge).
+
+```sh
+export FORGEJO_ADMIN=… FORGEJO_ADMIN_PASSWORD=…
+git board library prepare lab-a lab-b --at http://forge:3000 \
+  --public-url https://board.example.com --into /run/forge.env
+```
+
+| Option | What it says |
+|---|---|
+| `--at` | where the Forgejo answers; required |
+| `--public-url` | the https address of the board, that the login goes back to; required |
+| `--into` | the file for the token and the login's secret; required |
+
 ## The board as it was
 
 ```bash

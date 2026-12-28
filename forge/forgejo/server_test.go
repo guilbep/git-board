@@ -423,3 +423,23 @@ func TestTokenLacksARight(t *testing.T) {
 		t.Errorf("a label: %v", err)
 	}
 }
+
+// A repository whose own issues are off says so, and is no failure of a sync.
+func TestIssuesOff(t *testing.T) {
+	t.Parallel()
+	s, a := serve(t, fake.New("p"))
+	s.before = func(w http.ResponseWriter, r *http.Request) bool {
+		switch r.URL.Path {
+		case "/api/v1/repos/o/p/issues":
+			reply(w, 404, map[string]string{"message": "The target couldn't be found."})
+		case "/api/v1/repos/o/p":
+			reply(w, 200, map[string]any{"id": 1, "full_name": "o/p", "has_issues": false})
+		default:
+			return false
+		}
+		return true
+	}
+	if _, err := a.Issues(t.Context(), 0); !errors.Is(err, forge.ErrNotFound) || !strings.Contains(err.Error(), "issues are off") {
+		t.Errorf("issues that are off: %v", err)
+	}
+}

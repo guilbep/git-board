@@ -38,6 +38,8 @@ test('a GitHub or Gravatar picture loads as it is; another forge\u2019s goes thr
   assert.equal(avatarSrc('https://gravatar.com/avatar/abc?d=404', media), 'https://gravatar.com/avatar/abc?d=404');
   const pic = 'https://gitlab.epfl.ch/uploads/-/system/user/avatar/7/avatar.png';
   assert.equal(avatarSrc(pic, media), media(pic));
+  const face = `https://git.lab.ch/avatars/${'0a'.repeat(16)}`; // a Forgejo shows it to all
+  assert.equal(avatarSrc(face, media), face);
   // a host that only looks like GitHub's is no exception
   assert.equal(avatarSrc('https://avatars.githubusercontent.com.evil.example/u/1', media), media('https://avatars.githubusercontent.com.evil.example/u/1'));
 });

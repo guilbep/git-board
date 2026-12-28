@@ -85,7 +85,7 @@ func Serve(ctx context.Context, o ServeOptions) error {
 			return fmt.Errorf("no free port from %d: %w", FirstPort, err)
 		}
 	} else {
-		if ls, exposed, err = listen(log, o.Addr); err != nil {
+		if ls, exposed, err = listen(log, o.Addr, o.Login != nil || o.LoginHeader != ""); err != nil {
 			return fmt.Errorf("%w (another server on this port? pass --addr localhost:8090)", err)
 		}
 		host, _, _ = net.SplitHostPort(o.Addr)
@@ -231,8 +231,9 @@ func boardURL(host string, l net.Listener) string {
 
 // listen opens addr. localhost is both loopback addresses, either
 // enough. exposed are the names served beyond the loopback ones: "*" for
-// every interface, else addr's host.
-func listen(log *slog.Logger, addr string) ([]net.Listener, []string, error) {
+// every interface, else addr's host. asks: people log in, so whoever reaches it
+// is let do nothing.
+func listen(log *slog.Logger, addr string, asks bool) ([]net.Listener, []string, error) {
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
 		return nil, nil, err
@@ -246,10 +247,12 @@ func listen(log *slog.Logger, addr string) ([]net.Listener, []string, error) {
 		case "127.0.0.1", "::1":
 			return []net.Listener{l}, nil, nil
 		case "", "0.0.0.0", "::":
-			log.Warn("listening on every interface: "+anyone, "addr", addr)
+			if !asks {
+				log.Warn("listening on every interface: "+anyone, "addr", addr)
+			}
 			return []net.Listener{l}, []string{"*"}, nil
 		}
-		if loopbackOf([]net.Listener{l}) == nil {
+		if !asks && loopbackOf([]net.Listener{l}) == nil {
 			log.Warn("listening beyond this computer: "+anyone, "addr", addr)
 		}
 		return []net.Listener{l}, []string{host}, nil

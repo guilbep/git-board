@@ -330,6 +330,12 @@ func (f *Forge) Issues(ctx context.Context, since int64) ([]forge.Issue, error) 
 		q.Set("since", stamp(since-margin))
 	}
 	xs, err := pages[issue](ctx, f, f.p.api+"/issues", q, 0)
+	if errors.Is(err, forge.ErrNotFound) {
+		var r repo
+		if f.call(ctx, http.MethodGet, f.p.api, nil, nil, &r) == nil && r.HasIssues != nil && !*r.HasIssues {
+			return nil, fmt.Errorf("the repository's own issues are off there: the board is their one place (%w)", forge.ErrNotFound)
+		}
+	}
 	if err != nil {
 		return nil, err
 	}

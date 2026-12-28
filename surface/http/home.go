@@ -94,7 +94,7 @@ func ServeHome(ctx context.Context, o HomeOptions) error {
 	case !LoopbackAddr(o.Addr):
 		return fmt.Errorf("home shows what is on this computer, and answers it alone: --addr localhost:<port>, not %s", o.Addr)
 	default:
-		ls, _, err = listen(o.Log, o.Addr)
+		ls, _, err = listen(o.Log, o.Addr, false)
 		host, _, _ = net.SplitHostPort(o.Addr)
 	}
 	if err != nil {

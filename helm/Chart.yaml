@@ -1,8 +1,8 @@
 apiVersion: v2
 name: git-board
-description: The board of one repository, on a domain, behind a login
+description: The boards of your repositories, on a domain, behind a login, with a git server when you have none
 type: application
-version: 0.1.0
+version: 0.2.0
 home: https://github.com/guilbep/git-board
 sources:
   - https://github.com/guilbep/git-board

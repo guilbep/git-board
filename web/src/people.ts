@@ -30,12 +30,12 @@ export function personByLogin(identities: Person[] | null | undefined, login: st
 }
 
 // avatarSrc is where the page loads a person's picture from. GitHub's and
-// Gravatar's are public, and load as they are. Another forge's (GitLab's
+// Gravatar's are public, and load as they are, and so are a Forgejo's. Another forge's (GitLab's
 // uploads) often needs its session, which the page hasn't: the server
 // fetches it with the forge's token (/api/media).
 export function avatarSrc(src: string | undefined, mediaURL: (url: string) => string): string | undefined {
   if (!src) return undefined;
-  return /^https:\/\/(avatars\.githubusercontent\.com|gravatar\.com)\//.test(src) ? src : mediaURL(src);
+  return /^https:\/\/((avatars\.githubusercontent\.com|gravatar\.com)\/|[^/]+\/avatars\/[0-9a-f]{32,64}(\?|$))/.test(src) ? src : mediaURL(src);
 }
 
 // the groups of Settings › People: each person that shows as themselves,
