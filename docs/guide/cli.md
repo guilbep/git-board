@@ -758,13 +758,16 @@ git board home show --folder ~/git github.com/lab-a/project#12
 `home add <host/organization>` adds a GitHub organization, a GitLab group or
 your own account: it says what it will do, and asks (`--yes` does not).
 `home refresh` fetches what is new there, and exits 0 when a forge does not answer: a
-line on stderr says how old the state is. `home get <host/path>` fetches the
+line on stderr says how old the state is. `home sync <host/organization>`
+syncs all its boards both ways, after one question that lists what goes to which
+forge (`--check` only looks). `home get <host/path>` fetches the
 code of one repository and prints its folder; with an organization's name, it
 says how much all of its code is, and gets it when you say yes. `home rm` takes an organization out:
 
 ```
 git board home add --folder ~/git github.com/lab-a
 git board home refresh --folder ~/git
+git board home sync --folder ~/git github.com/lab-a
 git board home get --folder ~/git github.com/lab-a/project
 git board home rm --folder ~/git github.com/lab-a
 ```

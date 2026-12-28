@@ -16,7 +16,7 @@ import (
 )
 
 // The commands of home that ask a forge (ADR 0026).
-// They read there, and never write.
+// They read there, and never write: home sync (synclook.go) does, after a yes.
 
 // homeWork is the context of a command that Ctrl-C stops between two
 // writes, and what it says on the way: on a terminal, one line.

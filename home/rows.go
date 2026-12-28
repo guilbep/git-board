@@ -44,6 +44,8 @@ type Options struct {
 	// Runs says that the board of a git directory is served now; nil: the
 	// server's file alone says it, one that a killed server left too.
 	Runs func(gitDir string) bool
+	// Program is git-board itself, which syncs a board (syncall.go).
+	Program string
 }
 
 // Home reads the repositories under a folder. It keeps their rows, and

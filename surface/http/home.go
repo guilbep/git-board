@@ -175,6 +175,7 @@ func (s *homeServer) handler() http.Handler {
 	Route(api, "PUT /api/home/refresh", refreshAlone)
 	Route(api, "DELETE /api/home/refresh", s.stopWork)
 	Route(api, "POST /api/home/stop", s.stopHome)
+	Route(api, "POST /api/home/sync", s.syncAll)
 	Route(api, "POST /api/home/get", s.getCode)
 	Route(api, "POST /api/home/clones", s.clone)
 	Route(api, "DELETE /api/home/clones", s.declone)

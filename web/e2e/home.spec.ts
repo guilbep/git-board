@@ -263,6 +263,17 @@ test('the library adds an organization after a yes, gets the code of one and of 
   await dialog.getByRole('button', { name: 'Get all the code' }).press('Enter');
   await expect(dialog).toHaveCount(0);
   expect(asked).toEqual([false, true].map((go) => ({ address: place, go })));
+  // all its boards at once: what that sends, a yes, and then git board sync in each
+  await page.getByRole('button', { name: `Sync all the boards of ${place}` }).press('Enter');
+  const sends = page.getByRole('group', { name: `Sync ${place}?` });
+  await expect(sends).toBeFocused();
+  await expect(sends).toContainText('This syncs 1 board of ');
+  await expect(sends).toContainText('None of them writes on the issues of its forge.');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await sends.getByRole('button', { name: 'Sync 1 board' }).press('Enter');
+  await expect(sends).toHaveCount(0);
+  await expect(page.getByRole('button', { name: `Sync all the boards of ${place}` })).toBeEnabled();
+  await expect(page.getByText(`${place}: `)).toHaveCount(0); // nothing went wrong
   // one without a board has its forge's issues, read here
   await page.goto(`${library}#/issues/${encodeURIComponent('friday in:comments')}`);
   await page.getByRole('link', { name: /Order the paper/ }).press('Enter');

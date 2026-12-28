@@ -1072,6 +1072,7 @@ request that a proxy forwards.
 | `POST /api/home/stop` | | `{}`: home stops, and the boards that it opened |
 | `PUT /api/home/refresh` | `{alone}` | `{}`: whether the page and the app refresh the organizations by themselves, every 15 minutes. `alone` is in the answer of `GET /api/home` too |
 | `DELETE /api/home/refresh` | | `{}`: the job is stopped, or forgotten when it has ended |
+| `POST /api/home/sync` | `{place}`: an organization. Then `{place, go: true}`: yes to what it said | `{}`: a job, `check`, whose end has `says` and `syncing`: `{boards, sends: [{repository, lines, details}], failed, left}`; then a job `sync`, which sends what was listed and nothing newer. `go` without a look before is 400 |
 | `POST /api/home/get` | `{address}`: a repository's in the list | `{}`: a job |
 | | `{address, go}`: an organization's | without `go`: `says`, `repositories`, `size` in bytes, `unsaid`, `archived`; with it, a job that gets them all |
 | `POST /api/home/clones` | `{address}`: `host/path`, a clone's address or a page's | `{}`: a job, `clone`. The person's own git clones it in `host/path` of the folder |
