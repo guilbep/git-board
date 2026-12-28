@@ -11,14 +11,14 @@
     </header>
 
     <div v-if="!draft" class="gb-dialog-body">
-      <p v-if="error" class="epfl-alert epfl-alert-danger" role="alert">{{ error }}</p>
+      <p v-if="error" class="gb-alert gb-alert-danger" role="alert">{{ error }}</p>
       <p v-else class="gb-hint" role="status">Drafting the release: the issues merged since the last final, and the checks…</p>
     </div>
 
     <form v-else class="gb-dialog-body" @submit.prevent="cut">
       <fieldset class="gb-cut-from">
         <legend class="gb-section-title gb-cut-legend">From</legend>
-        <label class="epfl-check gb-cut-opt">
+        <label class="gb-check gb-cut-opt">
           <input type="radio" name="cut-from" checked />
           <span v-if="fromEnv">
             <b>What runs in {{ fromEnv.name }}:</b> <span class="gb-mono">{{ sha7(draft.from) }}</span> · {{ draft.fromVersion }}<template v-if="since"> · deployed {{ when(since.date, true) }}</template><br />
@@ -29,7 +29,7 @@
             <span class="gb-note">{{ followed ? `${followed.name}'s overlays don't say one commit they run` : 'No environment follows the trunk' }}, so a release is made from its head.</span>
           </span>
         </label>
-        <label v-if="fromEnv && draft.undeployed.length" class="epfl-check gb-cut-opt gb-cut-off">
+        <label v-if="fromEnv && draft.undeployed.length" class="gb-check gb-cut-opt gb-cut-off">
           <input type="radio" name="cut-from" disabled />
           <span>
             The {{ trunkName }} branch's head: {{ merges(draft.undeployed) }} not deployed yet<br />
@@ -40,11 +40,11 @@
 
       <div class="gb-cut-version">
         <div class="gb-field">
-          <label class="epfl-label" for="cut-version">Version</label>
-          <input id="cut-version" ref="versionInput" v-model="version" class="epfl-input" autocomplete="off" data-1p-ignore :aria-invalid="!tag || finalTaken" aria-describedby="cut-hint" />
+          <label class="gb-label" for="cut-version">Version</label>
+          <input id="cut-version" ref="versionInput" v-model="version" class="gb-input" autocomplete="off" data-1p-ignore :aria-invalid="!tag || finalTaken" aria-describedby="cut-hint" />
         </div>
         <div v-if="candidateEnv || lastEnv" class="gb-field">
-          <span id="cut-kind" class="epfl-label">Goes to</span>
+          <span id="cut-kind" class="gb-label">Goes to</span>
           <div class="gb-seg" role="group" aria-labelledby="cut-kind">
             <button v-if="candidateEnv" type="button" :aria-pressed="!final" @click="final = false">A candidate for {{ candidateEnv.name }}</button>
             <button v-if="lastEnv" type="button" :aria-pressed="final" @click="final = true">A final release for {{ lastEnv.name }}</button>
@@ -64,7 +64,7 @@
             <span>{{ c.text }}<small v-if="c.detail">{{ c.detail }}</small></span>
           </li>
         </ul>
-        <p v-if="error" class="epfl-alert epfl-alert-danger gb-cut-gap" role="alert">{{ error }}</p>
+        <p v-if="error" class="gb-alert gb-alert-danger gb-cut-gap" role="alert">{{ error }}</p>
       </section>
 
       <section aria-labelledby="cut-notes-h">
@@ -101,13 +101,13 @@
         </ol>
         <p v-if="!deploy && toEnv" class="gb-note gb-cut-gap">{{ toEnv.name }}'s overlays don't say which commit they run yet, so this cuts without deploying. Adopt them on the Releases page to deploy there.</p>
       </section>
-      <p v-if="sendError" class="epfl-alert epfl-alert-danger" role="alert"><b>Not cut.</b> {{ sendError }}</p>
+      <p v-if="sendError" class="gb-alert gb-alert-danger" role="alert"><b>Not cut.</b> {{ sendError }}</p>
     </form>
 
     <footer class="gb-dialog-foot">
       <span class="gb-note gb-grow">If the cut stops after its tag, the Releases page shows what the release lacks and offers Finish.</span>
-      <button type="button" class="epfl-btn epfl-btn-secondary" :disabled="sending" @click="emit('close')">Cancel</button>
-      <button type="button" class="epfl-btn epfl-btn-primary" :disabled="!ready" @click="cut">{{ draft && tag ? cutLabel({ ...draft, tag }, deploy, toEnv?.name ?? '') : 'Cut' }}</button>
+      <button type="button" class="gb-btn" :disabled="sending" @click="emit('close')">Cancel</button>
+      <button type="button" class="gb-btn gb-btn-primary" :disabled="!ready" @click="cut">{{ draft && tag ? cutLabel({ ...draft, tag }, deploy, toEnv?.name ?? '') : 'Cut' }}</button>
     </footer>
   </section>
 </template>
@@ -220,7 +220,7 @@ async function cut() {
 .gb-cut-legend { margin-bottom: .5rem; padding: 0; }
 .gb-cut-opt { align-items: flex-start; }
 .gb-cut-opt input { margin-top: .2rem; }
-.gb-cut-off { color: var(--fg-muted); }
+.gb-cut-off { color: var(--dim); }
 .gb-cut-version { display: grid; grid-template-columns: 12rem minmax(0, 1fr); gap: 1rem 1.25rem; align-items: end; }
 .gb-cut-hint { display: block; margin-top: -.75rem; }
 .gb-cut-head { margin-bottom: .75rem; }

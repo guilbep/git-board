@@ -15,12 +15,12 @@
         <p class="gb-hint">
           Saved in git-board now, on {{ forgeNames }} at the next sync.<template v-if="carries?.length"> Carries<template v-for="c in carries" :key="c"> <span class="gb-carries">{{ c }}</span></template></template>
         </p>
-        <button v-if="cancel" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" @click="cancel">Cancel</button>
-        <button v-else-if="sets" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy || uploading" @click="post(status === 'open' ? 'closed' : 'open')">
+        <button v-if="cancel" type="button" class="gb-btn gb-btn-sm" @click="cancel">Cancel</button>
+        <button v-else-if="sets" type="button" class="gb-btn gb-btn-sm" :disabled="busy || uploading" @click="post(status === 'open' ? 'closed' : 'open')">
           <GbIcon :name="status === 'open' ? 'closed' : 'open'" small />
           {{ status === 'open' ? (text.trim() ? 'Close with comment' : 'Close issue') : (text.trim() ? 'Reopen with comment' : 'Reopen issue') }}
         </button>
-        <button type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy || uploading || !text.trim()" @click="post()">Comment</button>
+        <button type="button" class="gb-btn gb-btn-primary gb-btn-sm" :disabled="busy || uploading || !text.trim()" @click="post()">Comment</button>
       </div>
     </div>
   </template>
@@ -63,6 +63,6 @@ async function post(status?: 'open' | 'closed') {
 </script>
 
 <style scoped>
-.gb-carries { padding: 1px 6px; border: 1px solid var(--gb-done); color: var(--gb-done); font-family: var(--font-mono); font-size: .75rem; white-space: nowrap; }
-.gb-wait { display: flex; gap: .375rem; align-items: center; margin: 0; padding: .5rem 1rem; font-size: .875rem; color: var(--fg); background: var(--bg-subtle); }
+.gb-carries { padding: 1px 6px; border: 1px solid var(--gb-done); color: var(--gb-done); font-family: var(--font-mono); font-size: .75rem; white-space: nowrap; border-radius: 12px; }
+.gb-wait { display: flex; gap: .375rem; align-items: center; margin: 0; padding: .5rem 1rem; font-size: .875rem; color: var(--ink); background: var(--panel); }
 </style>

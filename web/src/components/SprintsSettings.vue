@@ -9,7 +9,7 @@
 
     <div class="set-cols">
       <div class="set-forms">
-        <p v-if="modelError" class="epfl-alert epfl-alert-danger" role="alert">{{ modelError }}</p>
+        <p v-if="modelError" class="gb-alert gb-alert-danger" role="alert">{{ modelError }}</p>
         <p v-else-if="!draft.value.value" class="ss-muted">Loading…</p>
 
         <template v-else>
@@ -151,14 +151,16 @@ onMounted(() => void draft.open());
 .set-forms { display: grid; gap: .75rem; min-width: 0; }
 @container (max-width: 52rem) { .set-cols { grid-template-columns: minmax(0, 1fr); } }
 h2, p { margin: 0; }
-.ss-lead { max-width: 42rem; color: var(--fg-muted); }
-.ss-muted { color: var(--fg-muted); }
+.ss-lead { max-width: 42rem; color: var(--dim); }
+.ss-muted { color: var(--dim); }
 .ss-keys { display: flex; gap: 1.5rem; flex-wrap: wrap; }
 .ss-key { display: grid; gap: .25rem; font-size: .875rem; }
-.ss-num { max-width: 8rem; padding: .375rem .625rem; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font: inherit; }
-.ss-num:focus, .ss-input:focus { outline: 2px solid var(--fg); outline-offset: 2px; border-color: var(--fg); }
+.ss-num { max-width: 8rem; padding: .375rem .625rem; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; }
+.ss-num:focus, .ss-input:focus { outline: 2px solid var(--ink); outline-offset: 2px; border-color: var(--ink); }
 .ss-row { display: flex; gap: .5rem; }
-.ss-input { flex: 1; padding: .375rem .625rem; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font: inherit; }
+.ss-input { flex: 1; padding: .375rem .625rem; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; }
 .ss-slug { flex: none; width: 6rem; }
 .ss-date { flex: none; width: 10rem; }
+@container (max-width: 66rem) {
+ .set-cols { grid-template-columns: minmax(0, 1fr); } }
 </style>

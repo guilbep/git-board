@@ -1,10 +1,10 @@
 <template>
   <AppHeader :views="[]" />
   <main class="not-found">
-    <div class="epfl-eyebrow">Error 404</div>
+    <div class="gb-eyebrow">Error 404</div>
     <h1 class="h3">Page not found</h1>
     <p>This address doesn't match anything in git-board.</p>
-    <router-link to="/" class="epfl-btn epfl-btn-primary">Back to the board</router-link>
+    <router-link to="/" class="gb-btn gb-btn-primary">Back to the board</router-link>
   </main>
 </template>
 

@@ -36,11 +36,11 @@
     />
 
     <main class="main">
-      <div v-if="configError" class="epfl-alert epfl-alert-danger notice" role="alert">
+      <div v-if="configError" class="gb-alert gb-alert-danger notice" role="alert">
         <b>Could not load the board configuration.</b> {{ configError }}
-        <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" @click="loadConfig">Try again</button>
+        <button type="button" class="gb-btn gb-btn-sm" @click="loadConfig">Try again</button>
       </div>
-      <div v-if="unknownView" class="epfl-alert epfl-alert-warning notice" role="alert">
+      <div v-if="unknownView" class="gb-alert gb-alert-warning notice" role="alert">
         There is no saved view named “{{ unknownView }}”. Showing {{ activeView ? viewLabel(activeView) : 'all open issues' }} instead.
       </div>
 
@@ -48,7 +48,7 @@
            switch on any of them -->
       <div class="page-top">
         <h1 class="page-h1">Issues{{ activeView ? `: ${viewLabel(activeView)}` : '' }}</h1>
-        <button v-if="design === 'new'" type="button" class="epfl-btn epfl-btn-primary" :disabled="!writes" :title="writes ? 'New issue (keyboard: c)' : 'The project’s own people write here'" aria-keyshortcuts="c" @click="newOpen = true"><GbIcon name="plus" small /> New issue</button>
+        <button type="button" class="gb-btn gb-btn-primary" :disabled="!writes" :title="writes ? 'New issue (keyboard: c)' : 'The project’s own people write here'" aria-keyshortcuts="c" @click="newOpen = true"><GbIcon name="plus" small /> New issue</button>
       </div>
       <div class="view-head">
         <nav class="view-tabs" aria-label="Views">
@@ -74,32 +74,29 @@
       <div ref="tools" class="tools">
       <div class="toolbar">
         <div class="toolbar-field toolbar-search">
-          <label class="epfl-label" for="filter">Filter</label>
+          <label class="gb-label" for="filter">Filter</label>
           <!-- a combobox (FilterBox): examples from this board when empty,
                completions with their counts as you type -->
           <FilterBox ref="filterBox" :model-value="filter" :fields="fields" :values="values" :facets="facetList" @update:model-value="setFilter" />
         </div>
         <div class="toolbar-field">
-          <label class="epfl-label" for="group">Group by</label>
-          <select id="group" v-model="groupField" class="epfl-select" @change="regroupBy">
+          <label class="gb-label" for="group">Group by</label>
+          <select id="group" v-model="groupField" class="gb-select" @change="regroupBy">
             <option value="">No grouping</option>
             <option v-for="name in groupChoices" :key="name" :value="name">{{ displayName(name) }}</option>
           </select>
         </div>
         <div v-if="layout === 'board' && groupField" class="toolbar-field toolbar-lanes" title="Which columns this board shows">
-          <span class="epfl-label">Lanes</span>
+          <span class="gb-label">Lanes</span>
           <LaneChooser v-model:lanes="lanes" v-model:limits="limits" :values="laneValues" :field="groupField" />
         </div>
         <!-- A table sorts from its column headers; a board has none. -->
         <div v-if="layout === 'board'" class="toolbar-field">
-          <label class="epfl-label" for="sort">Sort cards by</label>
-          <select id="sort" class="epfl-select" :value="sortValue" @change="onSortSelect">
+          <label class="gb-label" for="sort">Sort cards by</label>
+          <select id="sort" class="gb-select" :value="sortValue" @change="onSortSelect">
             <option value="">Default order</option>
             <option v-for="o in sortChoices" :key="o.value" :value="o.value">{{ o.label }}</option>
           </select>
-        </div>
-        <div v-if="design === 'before'" class="toolbar-new">
-          <button type="button" class="epfl-btn epfl-btn-primary" :disabled="!writes" :title="writes ? 'New issue (keyboard: c)' : 'The project’s own people write here'" aria-keyshortcuts="c" @click="newOpen = true"><GbIcon name="plus" small /> New issue</button>
         </div>
       </div>
 
@@ -119,19 +116,19 @@
       </div>
 
       <div :aria-busy="loading">
-        <div v-if="listError" class="epfl-alert epfl-alert-danger" role="alert">
+        <div v-if="listError" class="gb-alert gb-alert-danger" role="alert">
           <b>Could not load issues.</b> {{ listError }}
         </div>
         <p v-else-if="!buckets" class="state">Loading issues…</p>
         <div v-else-if="total === 0" class="state state-empty">
           <p v-if="isNew" class="state-title">This board is new.</p>
-          <p v-if="isNew"><router-link to="/start" class="epfl-btn epfl-btn-primary epfl-btn-sm">Set up this board</router-link></p>
+          <p v-if="isNew"><router-link to="/start" class="gb-btn gb-btn-primary gb-btn-sm">Set up this board</router-link></p>
           <p v-else class="state-title">No issues match this filter.</p>
-          <p v-if="modified"><button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" @click="resetAll">Back to {{ activeView || 'the open issues' }}</button></p>
+          <p v-if="modified"><button type="button" class="gb-btn gb-btn-sm" @click="resetAll">Back to {{ activeView || 'the open issues' }}</button></p>
           <p v-else-if="broader">Try a broader one: <button type="button" class="gb-linkbtn" @click="setFilter(broader)"><code>{{ broader }}</code></button></p>
         </div>
         <div v-else-if="layout === 'board'">
-          <p v-if="moveError" class="epfl-alert epfl-alert-danger notice" role="alert"><b>Not moved.</b> {{ moveError }}</p>
+          <p v-if="moveError" class="gb-alert gb-alert-danger notice" role="alert"><b>Not moved.</b> {{ moveError }}</p>
           <p v-if="laneView.hidden || (showAllLanes && lanes)" class="lanes-note">
             <template v-if="showAllLanes">Every {{ groupField }} shown, beyond this board's lanes.
               <button type="button" class="lanes-note-btn" @click="showAllLanes = false">Back to its lanes</button></template>
@@ -216,7 +213,6 @@
 
 <script setup lang="ts">
 import { begin } from '@/interaction';
-import { design } from '@/design/looks';
 import { prefetchThread } from '@/issue';
 import GbDialog from '@/components/GbDialog.vue';
 import FilterBox from '@/components/FilterBox.vue';
@@ -758,52 +754,51 @@ onBeforeUnmount(offLive);
 <style scoped>
 /* the tools stick under the header on wider screens */
 @media (min-width: 48rem) {
-  .tools { position: sticky; top: var(--header-h); z-index: 20; margin: 0 calc(-1 * var(--space-2)); padding: var(--space-2) var(--space-2) 0; background: var(--bg); box-shadow: 0 1px 0 var(--border-subtle); }
+  .tools { position: sticky; top: var(--header-h); z-index: 20; margin: 0 calc(-1 * var(--space-2)); padding: var(--space-2) var(--space-2) 0; background: var(--bg); box-shadow: 0 1px 0 var(--line); }
 }
 @media (min-width: 64rem) {
   .page > .filters { position: sticky; top: var(--header-h); align-self: start; max-height: calc(100vh - var(--header-h)); overflow-y: auto; }
 }
-.changed-toggle { display: inline-flex; align-items: center; gap: .375rem; padding: .125rem .5rem; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
-.changed-toggle[aria-pressed="true"] { border-color: var(--fg); background: var(--fg); color: var(--bg); }
-.changed-seen { padding: 0; border: 0; background: none; color: var(--fg-muted); font: inherit; font-size: var(--fs-sm); text-decoration: underline; cursor: pointer; }
-.lanes-note { margin: 0 0 var(--space-3); color: var(--fg-muted); font-size: var(--fs-sm); }
-.lanes-note-btn { padding: 0; border: 0; background: none; color: var(--fg); font: inherit; text-decoration: underline; cursor: pointer; }
+.changed-toggle { display: inline-flex; align-items: center; gap: .375rem; font: inherit; font-size: var(--fs-sm); cursor: pointer; min-height: 2rem; padding: 0 .625rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); color: var(--ink); font-weight: 600; text-decoration: none; }
+.changed-toggle[aria-pressed="true"] { background: var(--cool); border-color: var(--cool); color: var(--on-cool); }
+.changed-seen { font: inherit; font-size: var(--fs-sm); cursor: pointer; min-height: 2rem; padding: 0 .625rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); color: var(--ink); font-weight: 600; text-decoration: none; }
+.lanes-note { margin: 0 0 var(--space-3); color: var(--dim); font-size: var(--fs-sm); }
+.lanes-note-btn { font: inherit; cursor: pointer; min-height: 2rem; padding: 0 .625rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); color: var(--ink); font-weight: 600; text-decoration: none; }
 /* The masonry-walls database layout: a 17rem filter sidebar, a fluid main
    column; the sidebar goes on top on narrower screens. */
 .page {
   display: grid;
   grid-template-columns: 17rem minmax(0, 1fr);
-  gap: var(--space-4);
   padding: 0 var(--gutter);
+  gap: var(--gutter);
 }
-.main { min-width: 0; padding: var(--space-4) 0 var(--space-5); }
+.main { min-width: 0; padding: var(--space-4) 0 var(--space-5); padding-top: 1rem; }
 .page-filters-hidden { grid-template-columns: 2.75rem minmax(0, 1fr); }
 /* the folded filters: the rail shows them, its ? the shortcuts */
-.filters-rail { position: sticky; top: var(--header-h); align-self: start; display: flex; flex-direction: column; align-items: center; gap: var(--space-2); width: 2.75rem; margin-top: var(--space-4); padding-bottom: var(--space-3); border: var(--border-w) solid var(--border); background: var(--bg-subtle); }
-.filters-rail:has(.filters-rail-show:hover) { border-color: var(--fg); }
-.filters-rail-show { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); width: 100%; min-height: 12rem; padding: var(--space-3) 0; border: 0; background: none; color: var(--fg); cursor: pointer; font: inherit; }
-.filters-rail-show:focus-visible { outline: var(--focus-w) solid var(--primary-hover); outline-offset: -0.125rem; }
+.filters-rail { position: sticky; top: var(--header-h); align-self: start; display: flex; flex-direction: column; align-items: center; gap: var(--space-2); width: 2.75rem; margin-top: var(--space-4); padding-bottom: var(--space-3); background: var(--panel); border: 0; border-radius: 12px; }
+.filters-rail:has(.filters-rail-show:hover) { border-color: var(--ink); }
+.filters-rail-show { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); width: 100%; min-height: 12rem; padding: var(--space-3) 0; border: 0; background: none; color: var(--ink); cursor: pointer; font: inherit; }
+.filters-rail-show:focus-visible { outline: var(--focus-w) solid var(--cool); outline-offset: -0.125rem; }
 .filters-rail-label { writing-mode: vertical-rl; transform: rotate(180deg); font-weight: var(--w-bold); font-size: var(--fs-sm); letter-spacing: .04em; }
-.filters-rail-badge { min-width: 1.25rem; padding: 0 .25rem; background: var(--primary); color: var(--on-primary); font-size: .75rem; font-weight: var(--w-bold); text-align: center; border-radius: var(--radius); }
+.filters-rail-badge { min-width: 1.25rem; padding: 0 .25rem; background: var(--cool); color: var(--on-cool); font-size: .75rem; font-weight: var(--w-bold); text-align: center; border-radius: var(--radius); }
 
 .notice { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); }
 
 /* the header's Issues says it: the h1 is for screen readers */
-.page-h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.page-h1 { overflow: hidden; white-space: nowrap; position: static; width: auto; height: auto; clip-path: none; margin: 0; font-size: 2rem; font-weight: 800; line-height: 1.1; letter-spacing: -.02em; }
 /* the tabs (gitboard.css's .gb-tab), scrolling sideways when they're many,
    on a line their bar covers; then what the view is doing, and the layout */
 .view-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-3); }
-.view-tabs { display: flex; flex: 1 1 auto; min-width: 0; overflow-x: auto; box-shadow: inset 0 -1px 0 var(--border); }
+.view-tabs { display: flex; flex: 1 1 auto; min-width: 0; overflow-x: auto; gap: .375rem; box-shadow: none; }
 .view-tabs .gb-tab { display: inline-flex; flex: none; align-items: center; white-space: nowrap; text-decoration: none; }
 .view-tabs .gb-tab::after { bottom: 0; }
-.view-meta { display: flex; gap: var(--space-2); margin: 0; font-size: var(--fs-sm); color: var(--fg-muted); }
-.page-report { padding: 0; border: 0; background: none; color: var(--fg); font: inherit; text-decoration: underline; cursor: pointer; }
-.layout-switch { display: inline-flex; border: 1px solid var(--border-strong); }
-.layout-switch button { padding: .375rem .75rem; border: 0; background: var(--bg); color: var(--fg-muted); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
-.layout-switch button + button { border-left: 1px solid var(--border-strong); }
-.layout-switch button:hover { color: var(--fg); }
-.layout-switch button[aria-pressed="true"] { background: var(--fg); color: var(--bg); font-weight: var(--w-bold); }
-.layout-switch button:focus-visible { outline: var(--focus-w) solid var(--primary-hover); outline-offset: 0.125rem; }
+.view-meta { display: flex; gap: var(--space-2); margin: 0; font-size: var(--fs-sm); color: var(--dim); }
+.page-report { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-decoration: underline; cursor: pointer; }
+.layout-switch { display: inline-flex; gap: .25rem; padding: .25rem; border: 1px solid var(--line); border-radius: 12px; }
+.layout-switch button { padding: .375rem .75rem; background: var(--bg); color: var(--dim); font: inherit; font-size: var(--fs-sm); cursor: pointer; min-height: 2.25rem; border: 0; border-radius: var(--radius); font-weight: 600; }
+.layout-switch button:hover { color: var(--ink); }
+.layout-switch button[aria-pressed="true"] { font-weight: var(--w-bold); background: var(--cool); color: var(--on-cool); }
+.layout-switch button:focus-visible { outline: var(--focus-w) solid var(--cool); outline-offset: 0.125rem; }
 
 .toolbar {
   display: flex;
@@ -815,9 +810,7 @@ onBeforeUnmount(offLive);
 .toolbar-field { flex: 0 1 13rem; min-width: 0; }
 .toolbar-search { flex: 1 1 20rem; max-width: 32rem; }
 .toolbar-lanes { flex: 0 0 auto; }
-.toolbar-new { display: flex; align-items: center; gap: .5rem; margin-left: auto; }
 /* as high as the fields beside it */
-.toolbar-new .epfl-btn { display: inline-flex; align-items: center; gap: .375rem; min-height: var(--control-h); padding-block: 0; }
 
 .status {
   display: flex;
@@ -827,13 +820,13 @@ onBeforeUnmount(offLive);
   margin-bottom: var(--space-3);
   padding-bottom: var(--space-2);
   font-size: var(--fs-sm);
-  border-bottom: var(--border-w) solid var(--border-subtle);
+  border: 0;
 }
-.status-sep { color: var(--fg-disabled); }
-.state { margin: 0; padding: var(--space-5) var(--space-3); text-align: center; color: var(--fg-muted); }
-.state-empty { border: var(--border-w) solid var(--border); }
+.status-sep { color: var(--edge); }
+.state { margin: 0; padding: var(--space-5) var(--space-3); text-align: center; color: var(--dim); }
+.state-empty { border: var(--border-w) solid var(--line); border-radius: 12px; }
 .state-empty p { margin: 0; }
-.state-title { color: var(--fg); font-weight: var(--w-bold); margin-bottom: var(--space-1); }
+.state-title { color: var(--ink); font-weight: var(--w-bold); margin-bottom: var(--space-1); }
 
 @media (max-width: 63.99rem) {
   .page, .page-filters-hidden { grid-template-columns: minmax(0, 1fr); gap: 0; }
@@ -846,4 +839,13 @@ onBeforeUnmount(offLive);
   .toolbar-field,
   .toolbar-search { flex-basis: 100%; max-width: none; }
 }
+.tools { box-shadow: none; }
+@media (max-width: 47.99rem) {
+  .toolbar { gap: .75rem; }
+  .toolbar-field:not(.toolbar-search) { flex: 1 1 8rem; }
+  .view-meta:empty { display: none; }
+}
+.changed-toggle:hover { border-color: var(--cool); }
+.lanes-note-btn:hover { border-color: var(--cool); }
+.changed-seen:hover { border-color: var(--cool); }
 </style>

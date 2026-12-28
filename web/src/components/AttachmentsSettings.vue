@@ -15,7 +15,7 @@
 
     <div class="set-cols">
       <div class="set-forms">
-        <p v-if="modelError" class="epfl-alert epfl-alert-danger" role="alert">{{ modelError }}</p>
+        <p v-if="modelError" class="gb-alert gb-alert-danger" role="alert">{{ modelError }}</p>
         <p v-else-if="!draft.value.value" class="as-muted">Loading…</p>
 
         <template v-else>
@@ -117,15 +117,17 @@ onMounted(() => {
 .set-forms { display: grid; gap: .75rem; min-width: 0; }
 @container (max-width: 52rem) { .set-cols { grid-template-columns: minmax(0, 1fr); } }
 h2, p { margin: 0; }
-.as-lead { max-width: 42rem; color: var(--fg-muted); }
-.as-muted { color: var(--fg-muted); }
+.as-lead { max-width: 42rem; color: var(--dim); }
+.as-muted { color: var(--dim); }
 .as-grid { display: flex; gap: .75rem; flex-wrap: wrap; }
 .as-field { display: grid; gap: .25rem; font-size: .8125rem; }
-.as-field > span { color: var(--fg-muted); }
-.as-input { min-width: 16rem; padding: .375rem .625rem; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font: inherit; }
-.as-input:focus { outline: 2px solid var(--fg); outline-offset: 2px; border-color: var(--fg); }
-.as-status { margin: 0; padding: .5rem .75rem; border-left: 3px solid var(--border-strong); background: var(--bg-subtle); }
-.as-on { border-left-color: var(--success); }
-.as-off { border-left-color: var(--warning); }
+.as-field > span { color: var(--dim); }
+.as-input { min-width: 16rem; padding: .375rem .625rem; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; }
+.as-input:focus { outline: 2px solid var(--ink); outline-offset: 2px; border-color: var(--ink); }
+.as-status { margin: 0; padding: .5rem .75rem; border-left: 3px solid var(--edge); background: var(--panel); }
+.as-on { border-left-color: var(--cool); }
+.as-off { border-left-color: var(--warm); }
 .as-h { margin: .25rem 0 0; font-size: 1rem; }
+@container (max-width: 66rem) {
+ .set-cols { grid-template-columns: minmax(0, 1fr); } }
 </style>

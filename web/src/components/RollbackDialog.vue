@@ -13,8 +13,8 @@
       <p v-if="!targets.length" class="gb-hint">No final is older than what {{ env }} runs: there is nothing to roll back to.</p>
       <template v-else>
         <div class="gb-field">
-          <label class="epfl-label" for="rb-tag">Back to</label>
-          <select id="rb-tag" v-model="chosen" class="epfl-select">
+          <label class="gb-label" for="rb-tag">Back to</label>
+          <select id="rb-tag" v-model="chosen" class="gb-select">
             <option v-for="r in targets" :key="r.tag.name" :value="r.tag.name">{{ r.tag.name }} · cut {{ when(r.tag.date) }}</option>
           </select>
         </div>
@@ -29,14 +29,14 @@
             <span>No tag moves<small v-if="tagPattern.test(now)">{{ now }} stays a release. It's just not running.</small></span>
           </li>
         </ul>
-        <label class="gb-field"><span class="epfl-label">Why, for the record (required)</span><input ref="reasonInput" v-model="reason" class="epfl-input" autocomplete="off" data-1p-ignore required /></label>
+        <label class="gb-field"><span class="gb-label">Why, for the record (required)</span><input ref="reasonInput" v-model="reason" class="gb-input" autocomplete="off" data-1p-ignore required /></label>
       </template>
-      <p v-if="error" class="epfl-alert epfl-alert-danger" role="alert"><b>Not started.</b> {{ error }}</p>
+      <p v-if="error" class="gb-alert gb-alert-danger" role="alert"><b>Not started.</b> {{ error }}</p>
     </form>
 
     <footer class="gb-dialog-foot">
-      <button type="button" class="epfl-btn epfl-btn-secondary" :disabled="sending" @click="emit('close')">Cancel</button>
-      <button type="button" class="epfl-btn epfl-btn-primary" :disabled="!ready" @click="rollback"><GbIcon name="undo" small />Roll {{ env }} back{{ chosen ? ` to ${chosen}` : '' }}</button>
+      <button type="button" class="gb-btn" :disabled="sending" @click="emit('close')">Cancel</button>
+      <button type="button" class="gb-btn gb-btn-primary" :disabled="!ready" @click="rollback"><GbIcon name="undo" small />Roll {{ env }} back{{ chosen ? ` to ${chosen}` : '' }}</button>
     </footer>
   </section>
 </template>

@@ -14,10 +14,10 @@
 
     <IdentityChooser v-if="me && !me.me" class="gb-dialog-body" />
     <form v-else class="gb-dialog-body" @submit.prevent="create(false)">
-      <label class="epfl-label" for="new-title">Title (required)</label>
-      <input autocomplete="off" data-1p-ignore data-lpignore="true" data-form-type="other" id="new-title" ref="titleInput" v-model="title" class="epfl-input" required @keydown.enter.ctrl.prevent="create(false)" />
+      <label class="gb-label" for="new-title">Title (required)</label>
+      <input autocomplete="off" data-1p-ignore data-lpignore="true" data-form-type="other" id="new-title" ref="titleInput" v-model="title" class="gb-input" required @keydown.enter.ctrl.prevent="create(false)" />
 
-      <span class="epfl-label gb-gap">Description</span>
+      <span class="gb-label gb-gap">Description</span>
       <div class="gb-composer">
         <MarkdownEditor v-model="body" v-model:uploading="uploading" label="Description" @submit="create(false)" />
       </div>
@@ -27,19 +27,19 @@
       <p v-if="view" class="gb-hint">Prefilled from the view <b>{{ view }}</b>. Change any of them now or later in the panel.</p>
       <div class="gb-fieldgrid">
         <div v-for="name in names" :key="name" class="gb-field">
-          <label class="epfl-label" :for="`new-${name}`">{{ displayName(name) }}</label>
-          <select v-if="fields[name]?.options?.length && fields[name]?.single" :id="`new-${name}`" v-model="values[name]" class="epfl-select">
+          <label class="gb-label" :for="`new-${name}`">{{ displayName(name) }}</label>
+          <select v-if="fields[name]?.options?.length && fields[name]?.single" :id="`new-${name}`" v-model="values[name]" class="gb-select">
             <option value="">Not set</option>
             <option v-if="values[name] && !fields[name]?.options?.includes(values[name]!)" :value="values[name]">{{ values[name] }}</option>
             <option v-for="o in fields[name]?.options ?? []" :key="o" :value="o">{{ formatValue(name, o, fields) }}</option>
           </select>
-          <input autocomplete="off" data-1p-ignore data-lpignore="true" data-form-type="other" v-else :id="`new-${name}`" v-model="values[name]" class="epfl-input" :type="inputType(name)" :placeholder="hint(name)" :list="fields[name]?.people?.length ? `new-people-${name}` : undefined" />
+          <input autocomplete="off" data-1p-ignore data-lpignore="true" data-form-type="other" v-else :id="`new-${name}`" v-model="values[name]" class="gb-input" :type="inputType(name)" :placeholder="hint(name)" :list="fields[name]?.people?.length ? `new-people-${name}` : undefined" />
           <datalist v-if="fields[name]?.people?.length" :id="`new-people-${name}`"><option v-for="p in fields[name]!.people" :key="p" :value="p" /></datalist>
           <small v-if="from[name]" class="gb-from-view">from the view: {{ name }}:{{ from[name] }}</small>
         </div>
         <div class="gb-field">
-          <label class="epfl-label" for="new-labels">Labels</label>
-          <input autocomplete="off" data-1p-ignore data-lpignore="true" data-form-type="other" id="new-labels" v-model="plain" class="epfl-input" placeholder="comma-separated" />
+          <label class="gb-label" for="new-labels">Labels</label>
+          <input autocomplete="off" data-1p-ignore data-lpignore="true" data-form-type="other" id="new-labels" v-model="plain" class="gb-input" placeholder="comma-separated" />
         </div>
       </div>
       </template>
@@ -49,8 +49,8 @@
 
     <footer v-if="!(me && !me.me)" class="gb-dialog-foot">
       <p class="gb-hint gb-grow">Created as <b>{{ me?.me?.name }}</b>, saved in git-board at once. The forges get it at the next sync. <kbd>Ctrl</kbd> <kbd>Enter</kbd> creates.</p>
-      <button type="button" class="epfl-btn epfl-btn-secondary" :disabled="busy || uploading || !title.trim()" @click="create(true)">Create and open another</button>
-      <button type="button" class="epfl-btn epfl-btn-primary" :disabled="busy || uploading || !title.trim()" @click="create(false)">{{ busy ? 'Creating…' : 'Create' }}</button>
+      <button type="button" class="gb-btn" :disabled="busy || uploading || !title.trim()" @click="create(true)">Create and open another</button>
+      <button type="button" class="gb-btn gb-btn-primary" :disabled="busy || uploading || !title.trim()" @click="create(false)">{{ busy ? 'Creating…' : 'Create' }}</button>
     </footer>
   </section>
 </template>
@@ -128,9 +128,9 @@ onMounted(() => titleInput.value?.focus());
 </script>
 
 <style scoped>
-.gb-dialog { max-height: calc(100vh - 2rem); overflow-y: auto; }
+.gb-dialog { max-height: calc(100vh - 2rem); overflow-y: auto; border-radius: 12px; }
 .gb-dialog-body { display: grid; gap: .375rem; }
 .gb-gap { margin-top: 1rem; }
-.gb-save-error { display: flex; gap: .375rem; align-items: center; margin: .75rem 0 0; padding: .5rem .75rem; color: var(--danger-fg); background: var(--danger-bg); font-size: .875rem; }
+.gb-save-error { display: flex; gap: .375rem; align-items: center; margin: .75rem 0 0; padding: .5rem .75rem; background: var(--warm-bg); font-size: .875rem; color: var(--warm); font-weight: 600; }
 @media (max-width: 47.99rem) { .gb-fieldgrid { grid-template-columns: minmax(0, 1fr); } }
 </style>

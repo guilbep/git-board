@@ -44,10 +44,10 @@ const groups = titles.map((title) => ({
 .kh-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: .75rem; }
 .kh-head h2 { margin: 0; }
 .kh-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 1.25rem 2rem; }
-.kh-group-title { margin: 0 0 .5rem; font-size: .8125rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--primary); }
+.kh-group-title { margin: 0 0 .5rem; font-size: .8125rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--cool); }
 .kh dl { display: grid; grid-template-columns: auto 1fr; gap: .5rem .75rem; margin: 0; align-items: baseline; }
 .kh dt { display: flex; gap: .25rem; white-space: nowrap; }
 .kh dd { margin: 0; font-size: .875rem; }
-.kh kbd { padding: .05rem .375rem; border: 1px solid var(--border-strong); border-bottom-width: 2px; background: var(--bg-subtle); font-family: var(--font-mono); font-size: .75rem; }
-.kh-foot { margin: 1.25rem 0 0; padding-top: .75rem; border-top: 1px solid var(--border-subtle); color: var(--fg-muted); font-size: .8125rem; }
+.kh kbd { padding: .05rem .375rem; border: 1px solid var(--edge); border-bottom-width: 2px; background: var(--panel); font-family: var(--font-mono); font-size: .75rem; border-radius: 6px; }
+.kh-foot { margin: 1.25rem 0 0; padding-top: .75rem; border-top: 1px solid var(--line); color: var(--dim); font-size: .8125rem; }
 </style>

@@ -9,7 +9,7 @@
 
     <div class="set-cols">
       <div class="set-forms">
-        <p v-if="modelError" class="epfl-alert epfl-alert-danger" role="alert">{{ modelError }}</p>
+        <p v-if="modelError" class="gb-alert gb-alert-danger" role="alert">{{ modelError }}</p>
 
         <!-- the [labels] table, as the forms hold it -->
         <section v-if="labelsDraft.value.value" class="lb-own" aria-labelledby="lb-own">
@@ -107,15 +107,15 @@ onMounted(() => void labelsDraft.open());
 
 <style scoped>
 .lb h2, .lb h3, .lb h4, .lb p, .lb ul { margin: 0; }
-.lb-lead { max-width: 48rem; color: var(--fg-muted); }
-.lb-own { display: grid; gap: .75rem; padding: .75rem 1rem; border: 1px solid var(--border); border-left: 3px solid var(--primary); background: var(--bg); }
-.lb-tag { padding: .375rem .625rem; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font: inherit; }
-.lb-tag:focus, .lb-desc:focus { outline: 2px solid var(--fg); outline-offset: 2px; border-color: var(--fg); }
+.lb-lead { max-width: 48rem; color: var(--dim); }
+.lb-own { display: grid; gap: .75rem; padding: .75rem 1rem; border: 1px solid var(--line); border-left: 3px solid var(--cool); background: var(--bg); }
+.lb-tag { padding: .375rem .625rem; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; border-radius: 6px; }
+.lb-tag:focus, .lb-desc:focus { outline: 2px solid var(--ink); outline-offset: 2px; border-color: var(--ink); }
 .lb-tiny { max-width: 6rem; }
-.lb-desc { flex: 1; min-width: 12rem; padding: .375rem .625rem; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font: inherit; }
+.lb-desc { flex: 1; min-width: 12rem; padding: .375rem .625rem; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; }
 .lb-pair { display: flex; gap: .5rem; }
-.lb-more summary { cursor: pointer; font-size: .875rem; font-weight: 700; color: var(--fg-muted); }
-.lb-more summary:hover { color: var(--fg); }
+.lb-more summary { cursor: pointer; font-size: .875rem; font-weight: 700; color: var(--dim); }
+.lb-more summary:hover { color: var(--ink); }
 .lb-more { display: grid; gap: .5rem; }
-.lb-count { display: inline-block; margin-left: .375rem; padding: 0 .375rem; border: 1px solid var(--border); font-weight: 400; font-size: .75rem; color: var(--fg-muted); }
+.lb-count { display: inline-block; margin-left: .375rem; padding: 0 .375rem; border: 1px solid var(--line); font-weight: 400; font-size: .75rem; color: var(--dim); border-radius: 6px; }
 </style>

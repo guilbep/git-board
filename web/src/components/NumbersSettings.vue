@@ -7,30 +7,30 @@
   <div class="set-panel nb">
     <h2 class="h4">Numbers</h2>
     <p class="nb-lead">One number per issue, the same on every forge: <b>{{ prefixErr ? 'ABC' : prefix }}-{{ start || 123 }}</b>. The counter is kept on origin in git, or beside the board in PostgreSQL, where every writer reads it.</p>
-    <p v-if="datastore && !datastore.counter" class="epfl-alert epfl-alert-info" role="note">The board is kept in {{ datastore.name }}, which hands out no project numbers: the issues go by the forges' numbers. <router-link to="/settings/datastore">Datastore</router-link></p>
-    <p v-if="error" class="epfl-alert epfl-alert-danger" role="alert">{{ error }}</p>
-    <p v-if="result" class="epfl-alert epfl-alert-success" role="status">{{ result }}</p>
+    <p v-if="datastore && !datastore.counter" class="gb-alert" role="note">The board is kept in {{ datastore.name }}, which hands out no project numbers: the issues go by the forges' numbers. <router-link to="/settings/datastore">Datastore</router-link></p>
+    <p v-if="error" class="gb-alert gb-alert-danger" role="alert">{{ error }}</p>
+    <p v-if="result" class="gb-alert" role="status">{{ result }}</p>
 
     <div class="nb-setup">
       <form class="nb-form" @submit.prevent="confirming = true">
         <div>
           <label class="nb-label" for="nb-prefix">Prefix</label>
-          <input id="nb-prefix" v-model.trim="prefix" class="epfl-input nb-prefix" autocomplete="off" :aria-invalid="!!prefixErr" />
+          <input id="nb-prefix" v-model.trim="prefix" class="gb-input nb-prefix" autocomplete="off" :aria-invalid="!!prefixErr" />
           <p class="gb-hint" :class="{ 'nb-bad': prefixErr }">{{ prefixErr || 'From the repository’s name: its initials.' }}</p>
         </div>
         <div>
           <label class="nb-label" for="nb-start">Start</label>
-          <input id="nb-start" v-model.number="start" class="epfl-input nb-start" type="number" min="1" />
+          <input id="nb-start" v-model.number="start" class="gb-input nb-start" type="number" min="1" />
           <p class="gb-hint">Above every number an issue has on a forge: below it, an issue keeps its forge number (#41 is {{ prefixErr ? 'ABC' : prefix }}-41).</p>
         </div>
         <div v-if="confirming" class="nb-confirm" role="alert">
           <p><b>This starts the counter at {{ prefix }}-{{ start }}</b>, on origin (a push of refs/board/seq) or in PostgreSQL. Nothing else goes anywhere.</p>
           <div class="nb-actions">
-            <button type="button" class="epfl-btn epfl-btn-primary" :disabled="busy" @click="begin">{{ busy ? 'Starting…' : 'Start numbering' }}</button>
-            <button type="button" class="epfl-btn epfl-btn-secondary" :disabled="busy" @click="confirming = false">Cancel</button>
+            <button type="button" class="gb-btn gb-btn-primary" :disabled="busy" @click="begin">{{ busy ? 'Starting…' : 'Start numbering' }}</button>
+            <button type="button" class="gb-btn" :disabled="busy" @click="confirming = false">Cancel</button>
           </div>
         </div>
-        <button v-else type="submit" class="epfl-btn epfl-btn-primary nb-start-btn" :disabled="!!prefixErr || !start || datastore?.counter === false">Start numbering…</button>
+        <button v-else type="submit" class="gb-btn gb-btn-primary nb-start-btn" :disabled="!!prefixErr || !start || datastore?.counter === false">Start numbering…</button>
       </form>
       <aside class="nb-help">
         <h3 class="nb-help-title">Once started</h3>
@@ -89,8 +89,8 @@ onMounted(() => {
 <style scoped>
 .set-panel { display: flex; flex-direction: column; gap: 1.25rem; max-width: 64rem; }
 .nb h2, .nb h3, .nb p { margin: 0; }
-.nb-lead { max-width: 40rem; color: var(--fg-muted); }
-.nb-muted { color: var(--fg-muted); }
+.nb-lead { max-width: 40rem; color: var(--dim); }
+.nb-muted { color: var(--dim); }
 .nb-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .75rem; max-width: 45rem; }
 .nb-wait { display: grid; gap: .75rem; justify-items: start; }
 .nb-setup { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem); gap: 2rem; align-items: start; }
@@ -98,12 +98,12 @@ onMounted(() => {
 .nb-label { display: block; margin-bottom: .375rem; font-weight: 700; }
 .nb-prefix { max-width: 10rem; }
 .nb-start { max-width: 10rem; }
-.nb-bad { color: var(--danger-fg); }
-.nb-preview { padding: .75rem 1rem; background: var(--bg-subtle); border-left: 3px solid var(--border-strong); }
-.nb-confirm { display: grid; gap: .75rem; padding: .875rem 1rem; background: var(--warning-bg); }
+.nb-bad { color: var(--ink); }
+.nb-preview { padding: .75rem 1rem; background: var(--panel); border-left: 3px solid var(--edge); }
+.nb-confirm { display: grid; gap: .75rem; padding: .875rem 1rem; background: var(--warm-bg); }
 .nb-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 .nb-start-btn { align-self: flex-start; }
-.nb-help { display: flex; flex-direction: column; gap: .75rem; padding: 1.25rem 1.5rem; background: var(--bg-subtle); font-size: .875rem; }
+.nb-help { display: flex; flex-direction: column; gap: .75rem; padding: 1.25rem 1.5rem; background: var(--panel); font-size: .875rem; }
 .nb-help-title { font-size: 1.0625rem; font-weight: 700; }
 .nb-help ul { display: grid; gap: .625rem; margin: 0; padding-left: 1.125rem; }
 .nb-help code, .nb code { font-size: .8125rem; overflow-wrap: anywhere; }

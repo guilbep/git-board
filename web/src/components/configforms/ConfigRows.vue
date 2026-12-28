@@ -12,7 +12,7 @@
       <button type="button" class="cr-btn cr-del" :aria-label="`Remove`" @click="remove(i)">✕</button>
     </div>
     <div class="cr-add">
-      <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" @click="$emit('add')">{{ addLabel }}</button>
+      <button type="button" class="gb-btn gb-btn-sm" @click="$emit('add')">{{ addLabel }}</button>
       <slot name="extra" />
     </div>
   </div>
@@ -58,11 +58,11 @@ function remove(i: number) {
 .cr { display: grid; gap: .375rem; }
 .cr-row { display: flex; align-items: center; gap: .5rem; min-width: 0; }
 .cr-order { display: flex; flex-direction: column; gap: .125rem; }
-.cr-btn { flex: none; width: 1.5rem; height: 1.25rem; padding: 0; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font: inherit; font-size: .6875rem; line-height: 1; cursor: pointer; }
-.cr-btn:hover:not(:disabled) { border-color: var(--fg); }
-.cr-btn:disabled { color: var(--fg-subtle); cursor: default; }
+.cr-btn { flex: none; width: 1.5rem; height: 1.25rem; padding: 0; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: .6875rem; line-height: 1; cursor: pointer; }
+.cr-btn:hover:not(:disabled) { border-color: var(--ink); }
+.cr-btn:disabled { color: var(--dim); cursor: default; }
 .cr-del { width: 1.75rem; height: 1.75rem; font-size: .8125rem; }
-.cr-del:hover { border-color: var(--danger); color: var(--danger-fg); }
+.cr-del:hover { border-color: var(--warm); color: var(--ink); }
 .cr-main { flex: 1; min-width: 0; }
 .cr-add { display: flex; align-items: center; gap: .5rem; margin-top: .25rem; }
 </style>

@@ -8,7 +8,7 @@
   <AppHeader :views="viewNames" />
   <main class="gb-page gb-work">
     <div class="gb-work-main">
-      <div class="epfl-eyebrow">Work</div>
+      <div class="gb-eyebrow">Work</div>
       <h1 class="h3">What needs a person</h1>
       <p class="gb-lead">Human time is the bottleneck. What waits for a person shows here.</p>
 
@@ -47,10 +47,10 @@
                   <td class="gb-work-since">{{ ago(r.since) }}</td>
                   <td class="gb-work-action">
                     <template v-if="actionFor(r).kind === 'risk'">
-                      <button v-for="k in ['low', 'normal', 'structural']" :key="k" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy" @click="setRisk(r, k)">{{ cap(k) }}</button>
+                      <button v-for="k in ['low', 'normal', 'structural']" :key="k" type="button" class="gb-btn gb-btn-sm" :disabled="busy" @click="setRisk(r, k)">{{ cap(k) }}</button>
                     </template>
-                    <button v-else-if="actionFor(r).kind === 'answer'" type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" @click="answer(r)">Answer</button>
-                    <router-link v-else-if="label(r) !== 'Open'" :to="`/issues/${r.issue.id}`" class="epfl-btn epfl-btn-secondary epfl-btn-sm">{{ label(r) }}</router-link>
+                    <button v-else-if="actionFor(r).kind === 'answer'" type="button" class="gb-btn gb-btn-primary gb-btn-sm" @click="answer(r)">Answer</button>
+                    <router-link v-else-if="label(r) !== 'Open'" :to="`/issues/${r.issue.id}`" class="gb-btn gb-btn-sm">{{ label(r) }}</router-link>
                   </td>
                 </tr>
                 <tr v-if="g.rows.length > shownRows(g).length">
@@ -252,16 +252,15 @@ onBeforeUnmount(() => stopLive());
 .gb-work-need { margin: var(--space-4) 0; }
 .gb-work-group { margin-top: var(--space-5); }
 .gb-work-group h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .5rem; margin-bottom: var(--space-3); }
-.gb-work-n { font-size: 1rem; font-weight: normal; color: var(--fg-muted); }
-.gb-work-num { font-family: var(--font-mono); font-weight: normal; color: var(--fg-muted); }
+.gb-work-n { font-size: 1rem; font-weight: normal; color: var(--dim); }
+.gb-work-num { font-family: var(--font-mono); font-weight: normal; color: var(--dim); }
 .gb-work-step { font-family: var(--font-mono); white-space: nowrap; }
-.gb-work-since { white-space: nowrap; font-size: .875rem; color: var(--fg-muted); }
+.gb-work-since { white-space: nowrap; font-size: .875rem; color: var(--dim); }
 .gb-work-action { white-space: nowrap; text-align: right; }
 .gb-work-action > * + * { margin-left: var(--space-1); }
 .gb-work-table td a { font-weight: var(--w-bold); }
-.gb-work-table td .epfl-btn { font-weight: normal; }
 .gb-work-empty { padding: var(--space-4) 0; }
 .gb-work-empty p { margin: 0; }
 .gb-work-table td { vertical-align: top; }
-.gb-work-grouprow th { padding-top: .75rem; background: var(--bg-subtle); font-weight: 700; text-align: left; }
+.gb-work-grouprow th { padding-top: .75rem; background: var(--panel); font-weight: 700; text-align: left; }
 </style>

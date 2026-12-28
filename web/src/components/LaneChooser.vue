@@ -3,7 +3,7 @@
      choice is the view's (saved with Save view): a board per role. -->
 <template>
   <details ref="box" class="lanes">
-    <summary class="epfl-btn epfl-btn-secondary epfl-btn-sm">Lanes<span v-if="lanes" class="lanes-n">{{ lanes.length }}</span></summary>
+    <summary class="gb-btn gb-btn-sm">Lanes<span v-if="lanes" class="lanes-n">{{ lanes.length }}</span></summary>
     <div class="lanes-panel" role="group" aria-label="Board lanes">
       <ol class="lanes-list">
         <li v-for="v in list" :key="v" class="lanes-row">
@@ -64,17 +64,17 @@ onBeforeUnmount(() => document.removeEventListener('click', fold));
 .lanes { position: relative; }
 .lanes summary { box-sizing: border-box; display: inline-flex; align-items: center; gap: .375rem; min-height: var(--control-h, 2.5rem); list-style: none; cursor: pointer; }
 .lanes summary::-webkit-details-marker { display: none; }
-.lanes-n { padding: 0 .375rem; border-radius: 10rem; background: var(--bg-dark); color: var(--fg-inverse); font-size: .75rem; }
-.lanes-panel { position: absolute; left: 0; z-index: 30; width: 20rem; margin-top: .375rem; padding: .5rem; background: var(--bg); border: var(--border-w) solid var(--border-strong); box-shadow: var(--shadow); }
+.lanes-n { padding: 0 .375rem; border-radius: 10rem; background: var(--ink); color: var(--bg); font-size: .75rem; }
+.lanes-panel { position: absolute; left: 0; z-index: 30; width: 20rem; margin-top: .375rem; padding: .5rem; background: var(--bg); border: var(--border-w) solid var(--edge); box-shadow: var(--shadow-float); border-radius: 12px; }
 .lanes-list { margin: 0; padding: 0; list-style: none; max-height: 24rem; overflow: auto; }
 .lanes-row { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .25rem; }
-.lanes-row + .lanes-row { border-top: 1px solid var(--border-subtle); }
+.lanes-row + .lanes-row { border-top: 1px solid var(--line); }
 .lanes-check { display: inline-flex; align-items: center; gap: .5rem; min-width: 0; font-size: var(--fs-sm); cursor: pointer; }
-.lanes-check input { accent-color: var(--primary-hover); }
+.lanes-check input { accent-color: var(--cool); }
 .lanes-tools { display: inline-flex; align-items: center; gap: .125rem; flex: none; }
-.lanes-limit { width: 3.5rem; height: 1.5rem; padding: 0 .25rem; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font: inherit; font-size: .8125rem; }
-.lanes-btn { width: 1.5rem; height: 1.5rem; padding: 0; border: 1px solid var(--border); background: none; color: var(--fg); cursor: pointer; }
+.lanes-limit { width: 3.5rem; height: 1.5rem; padding: 0 .25rem; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: .8125rem; }
+.lanes-btn { width: 1.5rem; height: 1.5rem; padding: 0; border: 1px solid var(--line); background: none; color: var(--ink); cursor: pointer; }
 .lanes-btn:disabled { opacity: .35; cursor: default; }
-.lanes-reset { margin-top: .5rem; padding: 0; border: 0; background: none; color: var(--fg); font: inherit; font-size: var(--fs-sm); text-decoration: underline; cursor: pointer; }
-.lanes-reset:disabled { color: var(--fg-disabled); text-decoration: none; cursor: default; }
+.lanes-reset { margin-top: .5rem; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: var(--fs-sm); text-decoration: underline; cursor: pointer; }
+.lanes-reset:disabled { color: var(--edge); text-decoration: none; cursor: default; }
 </style>

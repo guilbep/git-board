@@ -17,15 +17,15 @@
             <td>{{ r.target }}</td>
             <td class="gb-mono">{{ r.p.runs }}</td>
             <td v-if="r.known" class="gb-mono">{{ sha7(r.p.commit) }}</td>
-            <td v-else><input v-model="r.p.commit" class="epfl-input gb-adopt-input" :aria-label="`Commit ${r.p.env} runs on ${r.target}`" placeholder="No label: type the commit" autocomplete="off" data-1p-ignore /></td>
+            <td v-else><input v-model="r.p.commit" class="gb-input gb-adopt-input" :aria-label="`Commit ${r.p.env} runs on ${r.target}`" placeholder="No label: type the commit" autocomplete="off" data-1p-ignore /></td>
             <td>{{ from[r.p.from] }}</td>
           </tr>
         </tbody>
       </table>
     </div>
-    <p v-if="error" class="epfl-alert epfl-alert-danger" role="alert">{{ error }}</p>
+    <p v-if="error" class="gb-alert gb-alert-danger" role="alert">{{ error }}</p>
     <div v-if="rows?.length" class="gb-actions">
-      <button type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy || !rows.every((r) => r.p.commit.trim())" @click="adopt">Adopt these</button>
+      <button type="button" class="gb-btn gb-btn-primary gb-btn-sm" :disabled="busy || !rows.every((r) => r.p.commit.trim())" @click="adopt">Adopt these</button>
       <span class="gb-note">Until then, git-board won't deploy there: it couldn't tell newer from older.</span>
     </div>
   </section>

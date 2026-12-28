@@ -2,8 +2,8 @@
   <main v-if="closed" class="gb-page door">
     <h1 class="h3">{{ closed.code === 'login' ? 'Log in to see this board' : closed.code === 'no-project' ? 'This project is not shown to you' : 'This page is closed for now' }}</h1>
     <p role="status">{{ said }}</p>
-    <button v-if="closed.code === 'forge-silent'" type="button" class="epfl-btn epfl-btn-primary" @click="again">Try again</button>
-    <a v-else class="epfl-btn epfl-btn-primary" :href="`/login?to=${encodeURIComponent(here)}`">{{ closed.code === 'login' ? 'Log in' : 'Log in as someone else' }}</a>
+    <button v-if="closed.code === 'forge-silent'" type="button" class="gb-btn gb-btn-primary" @click="again">Try again</button>
+    <a v-else class="gb-btn gb-btn-primary" :href="`/login?to=${encodeURIComponent(here)}`">{{ closed.code === 'login' ? 'Log in' : 'Log in as someone else' }}</a>
   </main>
   <router-view v-else />
 </template>

@@ -1,4 +1,4 @@
-/* The fonts of the new design, served by git-board itself: it works offline.
+/* The fonts of the pages, served by git-board itself: it works offline.
    Both are under the SIL Open Font License (fonts/*-OFL.txt). */
 @font-face { font-family: "Hanken Grotesk"; src: url(./fonts/hanken-grotesk-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; font-display: swap; unicode-range: U+0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 @font-face { font-family: "Hanken Grotesk"; src: url(./fonts/hanken-grotesk-latin-ext-wght-normal.woff2) format("woff2"); font-weight: 100 900; font-display: swap; unicode-range: U+100-130, U+132-151, U+154-2BA, U+1E00-1EFF, U+20A0-20AB, U+20AD-20C0, U+2C60-2C7F, U+A720-A7FF; }

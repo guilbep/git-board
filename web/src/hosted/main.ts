@@ -1,5 +1,5 @@
 // The page in front of a server's boards (docs/spec/forge.md, The hosted
-// Library). It has the new design alone, as the Library of a computer.
+// Library). It looks as the Library of a computer does.
 import { createApp } from 'vue';
 import '@/design/fonts.css';
 import '@/design/tokens.css';

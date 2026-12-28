@@ -1,19 +1,15 @@
-<!-- EPFL header (css/organisms/header.css classes, used directly: the Vue
-     kit's EpflHeader hardcodes a "Search EPFL" box, an EN/FR/DE switch and
-     href="#" links, none of which fit this app). git-board's logo, then the
-     repository's name; the main navigation, Issues first (the saved views
-     are its tabs, IndexPage).
-     The right side: Sync, badged as an issue's forges are, the search field, one menu for you
-     (the canvas's H1 artboard).
-     The logo is drawn as a mask over var(--primary): git-board.svg is drawn
-     black, the logo is red. Same file, same shape, only the color. -->
+<!-- What every page of a board has beside it: the logo and the repository's
+     name, the pages, Issues first (the saved views are its tabs, IndexPage),
+     then Sync, badged as an issue's forges are, the search field and one menu
+     for you. A rail at the left from 48rem, a bar on top below that.
+     The logo is a mask, so it takes the rail's colour. -->
 <template>
-  <header class="epfl-header app-header" role="banner">
-    <router-link class="epfl-logo" to="/">
+  <header class="app-header" role="banner">
+    <router-link class="gb-logo" to="/">
       <span class="logo-mark" role="img" aria-label="git-board" />
     </router-link>
     <span class="app-name">{{ title }}</span>
-    <nav class="epfl-nav" aria-label="Main">
+    <nav class="gb-nav" aria-label="Main">
       <a v-if="ofLibrary" href="/"><LineIcon name="library" /><span class="nav-word">All boards</span></a>
       <!-- an issue's page (/issues/:id) is under Issues too -->
       <router-link to="/" :class="{ active: issuesHere }" :aria-current="issuesHere ? 'page' : undefined"><LineIcon name="board" /><span class="nav-word">Issues</span></router-link>
@@ -73,12 +69,12 @@
   </header>
   <div v-if="tipWhere === 'strip'" class="app-tipstrip"><TipLine /></div>
   <!-- the server restarted on another build: this tab still runs the old page code -->
-  <p v-if="newBuild" class="epfl-alert epfl-alert-warning app-newbuild" role="status" data-testid="new-build">
+  <p v-if="newBuild" class="gb-alert gb-alert-warning app-newbuild" role="status" data-testid="new-build">
     A new version of git-board is installed, and this tab still shows the old one.
-    <button type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" @click="reloadPage">Reload</button>
+    <button type="button" class="gb-btn gb-btn-primary gb-btn-sm" @click="reloadPage">Reload</button>
   </p>
   <!-- a fresh clone's first open: what the server pulled from origin, or why it couldn't -->
-  <p v-if="firstPull && !firstPullHidden" class="epfl-alert app-firstpull" :class="firstPull.error ? 'epfl-alert-warning' : 'epfl-alert-success'" role="status">
+  <p v-if="firstPull && !firstPullHidden" class="gb-alert app-firstpull" :class="firstPull.error ? 'gb-alert-warning' : ''" role="status">
     <template v-if="firstPull.refused"><b>This clone has no board yet.</b> {{ forPage(firstPull.error ?? '') }}.</template>
     <template v-else-if="firstPull.error"><b>This clone has no board yet.</b> {{ firstPull.error }}. Pull it from Sync once {{ firstPull.remote }} answers.</template>
     <template v-else><b>This clone had no board:</b> {{ firstPull.issues }} issue{{ firstPull.issues === 1 ? '' : 's' }} pulled from {{ firstPull.remote }}.</template>
@@ -95,7 +91,6 @@ import LiveNotice from '@/components/LiveNotice.vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { helpOpen } from '@/shortcuts';
-import '@/theme'; // keeps <html data-theme> in step with the choice
 import KeyboardHelp from '@/components/KeyboardHelp.vue';
 import KeyLine from '@/components/KeyLine.vue';
 import TipLine from '@/components/TipLine.vue';
@@ -268,63 +263,68 @@ onMounted(() => {
 </script>
 
 <style scoped>
+/* the bar on a narrow window; from 48rem it is the rail at the left */
+.app-header { display: flex; align-items: center; height: var(--header-h); padding: 0 var(--gutter); }
+.app-header .gb-nav { display: flex; margin-left: 3.5rem; }
+.app-header .gb-nav > a { position: relative; text-decoration: none; }
+.app-header .gb-nav > a:focus-visible { outline: 2px solid var(--rail-ink); outline-offset: .125rem; }
 .logo-mark {
   display: block;
   height: 2rem;
   aspect-ratio: 1;
-  background: var(--primary);
   mask: url('/git-board.svg') center / contain no-repeat;
+  background: var(--rail-ink);
 }
 
-.app-setup { padding: .25rem .625rem; border: 1px solid var(--primary); color: var(--primary); font-size: .8125rem; font-weight: 700; text-decoration: none; white-space: nowrap; }
-.app-setup:hover { background: var(--primary); color: var(--bg); }
+.app-setup { padding: .25rem .625rem; border: 1px solid var(--cool); color: var(--cool); font-size: .8125rem; font-weight: 700; text-decoration: none; white-space: nowrap; }
+.app-setup:hover { background: var(--cool); color: var(--bg); }
 
 /* the header stays on top while the page scrolls */
-.app-header { position: sticky; top: 0; z-index: 30; }
+.app-header { position: sticky; top: 0; z-index: 30; border: 0; background: var(--rail); color: var(--rail-ink); }
 .app-unswitched, .app-firstpull { margin: 0; border-radius: 0; }
 /* the nav takes what's left, on one line */
-.app-header .epfl-nav { flex: 0 1 auto; min-width: 0; align-items: center; }
-.app-header .epfl-nav > a { flex: none; white-space: nowrap; }
+.app-header .gb-nav { flex: 0 1 auto; min-width: 0; align-items: center; }
+.app-header .gb-nav > a { flex: none; white-space: nowrap; display: flex; align-items: center; gap: .6875rem; min-height: 2.75rem; padding: 0 .75rem; border-radius: var(--radius); color: var(--rail-dim); font-size: .9375rem; font-weight: 600; }
 
 /* the menu's panel, as the column chooser's */
-.gb-menu-panel { position: absolute; z-index: 15; width: 18.75rem; background: var(--bg); border: var(--border-w) solid var(--border-strong); box-shadow: var(--shadow); }
+.gb-menu-panel { position: absolute; z-index: 15; width: 18.75rem; background: var(--bg); border: var(--border-w) solid var(--edge); box-shadow: var(--shadow-float); }
 
 .app-right { display: flex; align-items: center; gap: .75rem; }
 /* the space between the nav and the right side: the tip's, when it fits */
 .app-tip { flex: 1; display: flex; justify-content: flex-end; min-width: 0; padding: 0 1rem; }
 .app-newbuild { display: flex; align-items: center; gap: .75rem; margin: 0; padding: .5rem var(--gutter, 1.75rem); }
-.app-tipstrip { display: flex; justify-content: flex-end; align-items: center; min-height: 1.875rem; padding: 0 var(--gutter, 1.75rem); border-bottom: var(--border-w) solid var(--border-subtle); background: var(--bg-subtle); }
-.gb-iconbtn { font: inherit; background: none; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; width: 2.75rem; height: 2.75rem; padding: 0; border: 1px solid var(--border-strong); color: var(--fg); }
-.gb-iconbtn:hover, .gb-iconbtn.active, .gb-menu[open] .gb-iconbtn { border-color: var(--fg); }
-.gb-iconbtn:focus-visible { outline: var(--focus-w) solid var(--primary-hover); outline-offset: 0.125rem; }
+.app-tipstrip { display: flex; justify-content: flex-end; align-items: center; min-height: 1.875rem; padding: 0 var(--gutter, 1.75rem); border: 0; background: none; }
+.gb-iconbtn { font: inherit; background: none; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; width: 2.75rem; height: 2.75rem; padding: 0; border: 1px solid var(--edge); color: var(--ink); }
+.gb-iconbtn:hover, .gb-iconbtn.active { border-color: var(--ink); }
+.gb-iconbtn:focus-visible { outline: var(--focus-w) solid var(--cool); outline-offset: 0.125rem; }
 
 /* Sync: the issue's forge button, its badges from head.css */
 .gb-sync { position: relative; text-decoration: none; }
-.gb-sync:hover { color: var(--primary); }
+.gb-sync:hover { color: var(--cool); }
 .gb-sync .gb-fcount, .gb-sync .gb-fbadge { top: -0.375rem; right: -0.375rem; }
 .gb-sync .gb-fcount.is-under { top: auto; bottom: -0.375rem; }
 
 /* the login pill (7226651), beside Sync: the set-up chip's look, red.
    :deep, as LoginFix has two roots and so takes no scope of this file (ea8f70e) */
-.app-header :deep(.app-login) { padding: .25rem .625rem; border: 1px solid var(--danger, var(--primary)); background: none; color: var(--danger, var(--primary)); font: inherit; font-size: .8125rem; font-weight: 700; white-space: nowrap; cursor: pointer; }
-.app-header :deep(.app-login:hover) { background: var(--danger, var(--primary)); color: var(--bg); }
-.app-header :deep(.app-login:focus-visible) { outline: var(--focus-w) solid var(--primary-hover); outline-offset: 0.125rem; }
+.app-header :deep(.app-login) { padding: .25rem .625rem; border: 1px solid var(--warm); background: none; color: var(--warm); font: inherit; font-size: .8125rem; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.app-header :deep(.app-login:hover) { background: var(--warm); color: var(--bg); }
+.app-header :deep(.app-login:focus-visible) { outline: var(--focus-w) solid var(--cool); outline-offset: 0.125rem; }
 
 /* the palette, drawn as a search field: grey, its keys at the end; the
    ? keycap is a button of its own */
-.gb-search { display: inline-flex; align-items: center; width: 15rem; height: 2.75rem; border: var(--border-w) solid transparent; border-radius: var(--radius); background: var(--bg-subtle); }
-.gb-search:hover { border-color: var(--border-strong); }
-.gb-search-go { flex: 1; display: inline-flex; align-items: center; gap: .5rem; height: 100%; min-width: 0; padding: 0 .375rem 0 .75rem; border: 0; background: none; color: var(--fg-muted); font: inherit; font-size: var(--fs-sm); cursor: pointer; text-align: left; }
-.gb-search-go .gb-icon { flex: none; width: 1.125rem; height: 1.125rem; color: var(--fg); }
-.gb-search-go:hover { color: var(--fg); }
+.gb-search { display: inline-flex; align-items: center; width: 15rem; height: 2.75rem; border: var(--border-w) solid transparent; border-radius: var(--radius); background: var(--panel); }
+.gb-search:hover { border-color: var(--edge); }
+.gb-search-go { flex: 1; display: inline-flex; align-items: center; gap: .5rem; height: 100%; min-width: 0; padding: 0 .375rem 0 .75rem; border: 0; background: none; color: var(--dim); font: inherit; font-size: var(--fs-sm); cursor: pointer; text-align: left; }
+.gb-search-go .gb-icon { flex: none; width: 1.125rem; height: 1.125rem; color: var(--ink); }
+.gb-search-go:hover { color: var(--ink); }
 .gb-search-label { flex: 1; }
-.gb-search-key { padding: .0625rem .375rem; border: var(--border-w) solid var(--border); border-bottom-width: .125rem; border-radius: var(--radius); background: var(--bg); color: var(--fg-muted); font-family: var(--font-sans); font-size: .75rem; line-height: 1.3; }
+.gb-search-key { padding: .0625rem .375rem; border: var(--border-w) solid var(--line); border-bottom-width: .125rem; border-radius: var(--radius); background: var(--bg); color: var(--dim); font-family: var(--font-sans); font-size: .75rem; line-height: 1.3; }
 .gb-search-help { margin-right: .5rem; min-width: 1.5rem; cursor: pointer; font-weight: var(--w-bold); }
-.gb-search-help:hover { border-color: var(--fg); color: var(--fg); }
-.gb-search-go:focus-visible, .gb-search-help:focus-visible { outline: var(--focus-w) solid var(--primary-hover); outline-offset: 0.125rem; }
+.gb-search-help:hover { border-color: var(--ink); color: var(--ink); }
+.gb-search-go:focus-visible, .gb-search-help:focus-visible { outline: var(--focus-w) solid var(--cool); outline-offset: 0.125rem; }
 
 /* Settings, the nav's last entry: a cog, the red dot under it when there */
-.app-header .epfl-nav > a.nav-cog { display: inline-flex; align-items: center; }
+.app-header .gb-nav > a.nav-cog { display: inline-flex; align-items: center; }
 .nav-cog .gb-icon { width: 1.25rem; height: 1.25rem; }
 
 .gb-menu { position: relative; }
@@ -333,23 +333,24 @@ onMounted(() => {
 .gb-menu-panel { right: 0; margin-top: .375rem; font-size: var(--fs-sm); }
 
 .nav-count {
-  margin-left: var(--space-1);
-  padding: 0 0.375rem;
   font-size: 0.75rem;
   font-weight: var(--w-bold);
-  color: var(--on-primary);
-  background: var(--primary);
-  border-radius: var(--radius);
+  margin-left: auto;
+  padding: 0 .5rem;
+  border-radius: 999px;
+  background: var(--warm);
+  color: var(--on-warm);
 }
 
 .app-name {
   margin-left: var(--space-3);
   padding-left: var(--space-3);
-  border-left: var(--border-w) solid var(--border);
-  font-weight: var(--w-bold);
-  font-size: var(--fs-h5);
-  line-height: var(--lh-tight);
+  line-height: 1.1;
   white-space: nowrap;
+  border: 0;
+  color: var(--rail-ink);
+  font-size: 1.1875rem;
+  font-weight: 800;
 }
 
 /* Between a phone and a wide window the row has no room for the search
@@ -385,7 +386,7 @@ onMounted(() => {
 @media (max-width: 53.99rem) {
   .gb-search-help { display: none; }
   .app-right { gap: .375rem; }
-  .app-header .epfl-nav { margin-left: 1.5rem; }
+  .app-header .gb-nav { margin-left: 1.5rem; }
 }
 
 @media (max-width: 47.99rem) {
@@ -394,18 +395,103 @@ onMounted(() => {
     flex-wrap: wrap;
     height: auto;
     padding: var(--space-3) var(--space-3) 0;
+    position: static;
+    padding-bottom: .5rem;
   }
-  .app-header .epfl-nav {
+  .app-header .gb-nav {
     flex-basis: 100%;
     margin-left: calc(-1 * var(--space-3));
     margin-right: calc(-1 * var(--space-3));
-    padding: 0 var(--space-2);
     overflow-x: auto;
+    order: 3;
+    margin-top: .5rem;
+    gap: 0;
+    padding: 0;
   }
   .app-right { order: 2; }
   .app-tip { display: none; }
   .gb-search { width: 2.75rem; }
   .gb-search-go { justify-content: center; padding: 0; }
   .gb-search-label, .gb-search-key { display: none; }
+}
+
+.app-header .gb-nav > a:is(:hover, .active) { background: var(--rail-on); color: var(--rail-ink); }
+
+.app-header .gb-iconbtn { border-color: transparent; border-radius: var(--radius); background: var(--rail-on); color: var(--rail-ink); }
+
+.app-header .gb-search { border-color: transparent; border-radius: var(--radius); background: var(--rail-on); color: var(--rail-ink); }
+
+.app-header .app-setup { border-color: transparent; border-radius: var(--radius); background: var(--rail-on); color: var(--rail-ink); }
+
+.app-header .app-login { border-color: transparent; border-radius: var(--radius); background: var(--warm); color: var(--on-warm); }
+
+.app-header .gb-iconbtn:hover { border-color: var(--rail-dim); }
+
+.app-header .gb-search:hover { border-color: var(--rail-dim); }
+
+.app-header .app-setup:hover { border-color: var(--rail-dim); }
+
+.app-header .gb-search :is(.gb-search-go, .gb-search-key, .gb-icon) { color: var(--rail-ink); }
+
+.app-header .gb-search-key { border-color: var(--rail-dim); background: none; }
+
+.app-header .gb-menu-panel { border-color: var(--line); border-radius: 12px; color: var(--ink); }
+
+@media (min-width: 48rem) {
+  :global(body:has(.app-header)) { padding-left: var(--rail-w); }
+  .app-header { position: fixed; inset: 0 auto 0 0; display: flex; flex-flow: row wrap; align-content: flex-start; gap: .25rem; box-sizing: border-box; width: var(--rail-w); height: 100dvh; padding: 1.125rem .75rem; overflow-y: auto; scrollbar-width: none; }
+
+  .app-header .app-name { display: block; flex: 1; min-width: 0; margin: 0; padding: 0 0 0 .25rem; overflow: hidden; text-overflow: ellipsis; align-self: center; }
+  .app-header .gb-nav { flex: 1 0 100%; flex-direction: column; align-items: stretch; gap: .25rem; margin: 1rem 0 0; }
+
+  .app-header .app-tip { display: none; }
+  .app-header .app-right { position: sticky; top: 100%; flex: 1 0 100%; flex-wrap: wrap; gap: .5rem; padding: 0 .25rem; }
+
+  .app-header .gb-search { order: -1; flex: 1 0 100%; width: auto; }
+  .app-header .gb-menu-panel { position: fixed; right: auto; bottom: 1rem; left: calc(var(--rail-w) + .5rem); width: 21rem; }
+}
+
+@media (min-width: 48rem) and (max-width: 74.99rem) {
+  .app-header .app-name { display: none; }
+  .app-header .gb-search-label { display: none; }
+
+  .app-header .gb-search-go .gb-search-key { display: none; }
+  .app-header .app-right { min-width: 0; justify-content: center; padding: 0; }
+
+  .app-header .app-setup-lead { display: none; }
+  .app-header .app-setup-more { display: none; }
+
+  .app-header .app-login-kind { display: none; }
+  .app-header .nav-count { position: absolute; top: 0; right: 0; margin: 0; padding: 0 .3125rem; }
+
+  .app-header .gb-search { flex: none; flex-direction: column; width: 2.75rem; height: auto; padding-bottom: .375rem; }
+  .app-header .gb-search-go { flex: none; justify-content: center; width: 100%; height: 2.75rem; padding: 0; }
+
+  .app-header .gb-search-help { display: inline-block; margin: 0; }
+}
+
+@media (max-width: 47.99rem) {
+  .app-header .app-name { display: block; margin-left: .25rem; overflow: hidden; text-overflow: ellipsis; }
+  .app-header .app-right { margin-left: auto; }
+}
+
+.gb-fcount:not(.is-in) { background: var(--warm); color: var(--on-warm); }
+.app-header :focus-visible { outline-color: var(--rail-ink); }
+.app-header .gb-nav > a::after { content: none; }
+@media (min-width: 48rem) {
+  .app-header .gb-logo { padding-left: .5rem; }
+}
+@media (min-width: 48rem) and (max-width: 74.99rem) {
+  .app-header .nav-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .app-header .gb-logo { padding: 0 0 0 .375rem; }
+  .app-header .gb-nav > a { position: relative; justify-content: center; padding: 0; }
+}
+@media (max-width: 47.99rem) {
+  .app-header .gb-nav > a { min-height: 2.5rem; padding: 0 .625rem; }
+  .app-header .gb-nav > a > .gb-i { display: none; }
+}
+.app-header > * { box-sizing: border-box; }
+@media (max-width: 47.99rem) {
+  .app-header .gb-nav > a { padding: 0 .5rem; font-size: .875rem; }
 }
 </style>

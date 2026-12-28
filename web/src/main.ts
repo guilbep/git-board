@@ -1,5 +1,4 @@
-// The web app: Vue, its router, the app's CSS (the EPFL design system's
-// tokens and the app's own: src/css/app.css).
+// The web app: Vue, its router, the app's CSS (src/css/app.css).
 import { createApp } from 'vue';
 import '@/css/app.css';
 import { getLooks, keepLook } from '@/api/looks';

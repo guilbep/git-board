@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { entryOf, isNewBuild } from './newbuild.ts';
 
-const html = (src: string) => `<!doctype html><html><head><script src="theme.js"></script><script type="module" crossorigin src="${src}"></script></head></html>`;
+const html = (src: string) => `<!doctype html><html><head><script src="look.js"></script><script type="module" crossorigin src="${src}"></script></head></html>`;
 
 test('entryOf reads the module script, not the plain one', () => {
   assert.equal(entryOf(html('/assets/index-abc.js')), '/assets/index-abc.js');
-  assert.equal(entryOf('<html><script src="theme.js"></script></html>'), '');
+  assert.equal(entryOf('<html><script src="look.js"></script></html>'), '');
 });
 
 test('isNewBuild: another entry script, and never on a page with none', () => {

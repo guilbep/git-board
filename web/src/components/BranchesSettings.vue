@@ -9,7 +9,7 @@
 
     <div class="set-cols">
       <div class="set-forms">
-        <p v-if="modelError" class="epfl-alert epfl-alert-danger" role="alert">{{ modelError }}</p>
+        <p v-if="modelError" class="gb-alert gb-alert-danger" role="alert">{{ modelError }}</p>
         <p v-else-if="!draft.value.value" class="bs-muted">Loading…</p>
 
         <template v-else>
@@ -140,16 +140,18 @@ onMounted(() => void draft.open());
 .set-forms { display: grid; gap: .75rem; min-width: 0; }
 @container (max-width: 52rem) { .set-cols { grid-template-columns: minmax(0, 1fr); } }
 h2, h3, p { margin: 0; }
-.bs-lead { max-width: 42rem; color: var(--fg-muted); }
-.bs-muted { color: var(--fg-muted); }
+.bs-lead { max-width: 42rem; color: var(--dim); }
+.bs-muted { color: var(--dim); }
 .bs-form { display: flex; gap: .75rem; flex-wrap: wrap; }
 .bs-field { display: grid; gap: .25rem; font-size: .8125rem; }
-.bs-field > span { color: var(--fg-muted); }
+.bs-field > span { color: var(--dim); }
 .bs-grow { flex: 1; min-width: 14rem; }
-.bs-input { padding: .375rem .625rem; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font: inherit; }
-.bs-input:focus { outline: 2px solid var(--fg); outline-offset: 2px; border-color: var(--fg); }
+.bs-input { padding: .375rem .625rem; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; }
+.bs-input:focus { outline: 2px solid var(--ink); outline-offset: 2px; border-color: var(--ink); }
 .bs-opt { width: 10rem; }
 .bs-pair { display: flex; align-items: center; gap: .5rem; }
-.bs-bad { font-size: .75rem; font-weight: 700; color: var(--danger-fg); white-space: nowrap; }
-.bs-bad-line { color: var(--danger-fg); }
+.bs-bad { font-size: .75rem; font-weight: 700; color: var(--ink); white-space: nowrap; }
+.bs-bad-line { color: var(--ink); }
+@container (max-width: 66rem) {
+ .set-cols { grid-template-columns: minmax(0, 1fr); } }
 </style>

@@ -60,17 +60,17 @@ function firstLines(body: string) {
 
 <style scoped>
 .gb-waiting { list-style: none; margin: .5rem 0 0; padding: 0; display: grid; gap: .5rem; }
-.gb-waiting-row { display: grid; gap: .375rem; font-size: .875rem; padding: .625rem .75rem; border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; }
-.gb-waiting-row:hover { border-color: var(--fg); }
+.gb-waiting-row { display: grid; gap: .375rem; font-size: .875rem; padding: .625rem .75rem; border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; }
+.gb-waiting-row:hover { border-color: var(--ink); }
 .gb-waiting-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .5rem; }
-.gb-waiting-what { padding: 0; border: 0; background: none; font: inherit; font-size: .9375rem; line-height: 1.4; font-weight: 700; color: var(--fg); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.gb-waiting-what { padding: 0; border: 0; background: none; font: inherit; font-size: .9375rem; line-height: 1.4; font-weight: 700; color: var(--ink); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .gb-waiting-forges { display: flex; flex-wrap: wrap; gap: .25rem .75rem; font-size: .8125rem; }
 .gb-waiting-detail { margin: 0; font-size: .875rem; overflow-wrap: anywhere; }
-.gb-waiting-body { white-space: pre-line; color: var(--fg-muted); }
-.gb-diff { margin: 0; padding: .375rem 0; max-height: 16rem; overflow: auto; font-family: var(--font-mono); font-size: .75rem; line-height: 1.5; background: var(--bg-subtle); border-radius: var(--radius); white-space: pre-wrap; overflow-wrap: anywhere; }
+.gb-waiting-body { white-space: pre-line; color: var(--dim); }
+.gb-diff { margin: 0; padding: .375rem 0; max-height: 16rem; overflow: auto; font-family: var(--font-mono); font-size: .75rem; line-height: 1.5; background: var(--panel); border-radius: var(--radius); white-space: pre-wrap; overflow-wrap: anywhere; }
 .gb-diff span { display: block; padding: 0 .5rem; }
 .gb-diff-add { background: var(--gb-green-bg); color: var(--gb-green-fg); }
 .gb-diff-del { background: var(--gb-red-bg); color: var(--gb-red-fg); text-decoration: line-through; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); }
-.gb-diff-gap { color: var(--fg-muted); }
+.gb-diff-gap { color: var(--dim); }
 .gb-diff-chip { display: inline-block; margin: 0 .25rem .25rem 0; padding: 0 .375rem; border-radius: var(--radius); font-weight: 700; font-size: .8125rem; }
 </style>

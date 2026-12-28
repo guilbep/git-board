@@ -7,13 +7,13 @@
 <template>
   <AppHeader :views="viewNames" />
   <main class="gb-page gb-start">
-    <div class="epfl-eyebrow">Start</div>
+    <div class="gb-eyebrow">Start</div>
     <h1 class="h3">Set up this board</h1>
     <p class="gb-lead">Five steps, each one optional. You can change every choice later in Settings.</p>
-    <p v-if="error" class="epfl-alert epfl-alert-danger" role="alert">{{ error }}</p>
+    <p v-if="error" class="gb-alert gb-alert-danger" role="alert">{{ error }}</p>
 
     <!-- what goes with this clone's folder: before a new clone, or a start over -->
-    <div v-if="st?.findings_here" class="epfl-alert epfl-alert-warning gb-start-here" data-testid="findings-here">
+    <div v-if="st?.findings_here" class="gb-alert gb-alert-warning gb-start-here" data-testid="findings-here">
       <p v-if="here + notes">{{ onlyHere(here, notes) }}. If the clone goes, they go:
         <template v-for="(f, i) in st.findings_here.filter((f) => f.findings || f.notes)" :key="f.issue"><template v-if="i">, </template><template v-if="f.gone">{{ f.issue.slice(0, 8) }}, an issue the board no longer has</template><router-link v-else :to="`/issues/${f.issue}`">{{ f.number || f.issue.slice(0, 8) }}</router-link></template>.
       </p>
@@ -42,12 +42,12 @@
           <template v-if="goal === 'see' || goal === 'both' || goal === 'backup'">
             <p v-for="f in st.forges" :key="f.name" class="gb-start-row" data-testid="goal-forge">
               <span><b>{{ f.name }}</b> · {{ f.project }}: {{ wayWords(f.way) }}<template v-if="f.discovered">, found in your git remotes</template></span>
-              <button v-if="goal !== 'backup' && f.way !== wantWay" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy" @click="setWay(f.name, wantWay)">
+              <button v-if="goal !== 'backup' && f.way !== wantWay" type="button" class="gb-btn gb-btn-sm" :disabled="busy" @click="setWay(f.name, wantWay)">
                 Make it {{ wayWords(wantWay) }}
               </button>
             </p>
             <p v-if="goalDone" class="gb-hint" data-testid="goal-done">Done: {{ goalDoneWords }}</p>
-            <button v-else type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" @click="adding = true">
+            <button v-else type="button" class="gb-btn gb-btn-primary gb-btn-sm" @click="adding = true">
               {{ goal === 'backup' ? 'Add the backup forge' : 'Add the forge' }}
             </button>
             <AddForgeDialog v-model="adding" :found="foundAsSync" :way="wantWay" @added="reload" />
@@ -68,11 +68,11 @@
         </p>
         <div v-if="st.file.state === 'none'" class="gb-start-row" data-testid="template">
           <label class="gb-hint" for="start-template">Start from</label>
-          <select id="start-template" v-model="template" class="epfl-input gb-start-input" :disabled="busy">
+          <select id="start-template" v-model="template" class="gb-input gb-start-input" :disabled="busy">
             <option v-for="t in templates" :key="t.id" :value="t.id">{{ t.name }}</option>
           </select>
-          <input v-if="template === 'other'" v-model="templateAt" class="epfl-input gb-start-input" placeholder="https://… or a file path" aria-label="The template's URL or path" spellcheck="false" :disabled="busy" />
-          <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy || (template === 'other' && !templateAt.trim())" @click="writeFile">
+          <input v-if="template === 'other'" v-model="templateAt" class="gb-input gb-start-input" placeholder="https://… or a file path" aria-label="The template's URL or path" spellcheck="false" :disabled="busy" />
+          <button type="button" class="gb-btn gb-btn-sm" :disabled="busy || (template === 'other' && !templateAt.trim())" @click="writeFile">
             {{ template === '' ? 'Write the default file now' : 'Write the file now' }}
           </button>
           <p class="gb-hint gb-start-wide" data-testid="template-hint">{{ templates.find((t) => t.id === template)?.hint }}</p>
@@ -93,7 +93,7 @@
         <p v-if="!syncable.length" class="gb-hint">Nothing to run yet: a forge with a token comes first.</p>
         <template v-else>
           <p class="gb-hint">A check reads the forges and writes nothing: it says what the run will do.</p>
-          <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="running" data-testid="check" @click="go(true)">{{ running && run?.dry_run ? 'Checking…' : 'Check' }}</button>
+          <button type="button" class="gb-btn gb-btn-sm" :disabled="running" data-testid="check" @click="go(true)">{{ running && run?.dry_run ? 'Checking…' : 'Check' }}</button>
           <p v-if="checked" class="gb-start-report" role="status" data-testid="check-report">The check: {{ reportWords(checked.report) || 'nothing to change' }}.</p>
         </template>
       </li>
@@ -104,8 +104,8 @@
             <input v-model="allowCreate" type="checkbox" />
             <span>Create the board's issues on the forges that do not have them yet</span>
           </label>
-          <button type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="running" data-testid="run" @click="go(false)">{{ running && !run?.dry_run ? (run?.checking ? lookingWords : 'Running…') : 'Run it' }}</button>
-          <button v-if="running && run?.checking" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" @click="stop">Stop</button>
+          <button type="button" class="gb-btn gb-btn-primary gb-btn-sm" :disabled="running" data-testid="run" @click="go(false)">{{ running && !run?.dry_run ? (run?.checking ? lookingWords : 'Running…') : 'Run it' }}</button>
+          <button v-if="running && run?.checking" type="button" class="gb-btn gb-btn-sm" @click="stop">Stop</button>
           <p v-if="run && !run.dry_run && run.state !== 'running'" class="gb-start-report" role="status">
             {{ endWords }}
           </p>
@@ -116,7 +116,7 @@
     </ol>
 
     <div class="gb-start-end">
-      <button type="button" class="epfl-btn epfl-btn-primary" data-testid="open-board" @click="finish">Open the board</button>
+      <button type="button" class="gb-btn gb-btn-primary" data-testid="open-board" @click="finish">Open the board</button>
     </div>
   </main>
 </template>
@@ -285,18 +285,18 @@ onBeforeUnmount(() => {
 .gb-start-here p { margin: 0; overflow-wrap: anywhere; }
 .gb-start { max-width: 52rem; }
 .gb-start-steps { display: grid; gap: var(--space-4); margin: var(--space-4) 0; padding: 0; list-style: none; }
-.gb-start-step { display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-4); border: var(--border-w) solid var(--border); border-left: 4px solid var(--border-strong); }
-.gb-start-step.done { border-left-color: var(--success, #2e7d32); }
+.gb-start-step { display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-4); border: var(--border-w) solid var(--line); border-left: 4px solid var(--edge); border-radius: 12px; border-left-width: 1px; border-color: var(--line); }
+.gb-start-step.done { border-left-color: var(--cool); }
 .gb-start-step h2 { margin: 0; }
 .gb-start-goals { display: grid; gap: var(--space-2); }
 .gb-start-goal { display: grid; gap: var(--space-2); padding-top: var(--space-2); }
-.gb-start-goal .epfl-btn, .gb-start-step > .epfl-btn, .gb-start-step .epfl-btn-sm { justify-self: start; }
+.gb-start-goal .gb-btn, .gb-start-step > .gb-btn, .gb-start-step .gb-btn-sm { justify-self: start; }
 .gb-start-row { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin: 0; }
 .gb-start-file { margin-top: var(--space-2); }
 .gb-start-input { width: auto; min-width: 12rem; }
 .gb-start-wide { flex-basis: 100%; margin: 0; }
 .gb-start-report { margin: 0; }
 .gb-start-end { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; }
-.gb-linkbtn { padding: 0; border: 0; background: none; color: var(--fg); text-decoration: underline; cursor: pointer; font: inherit; }
+.gb-linkbtn { cursor: pointer; font: inherit; display: inline-flex; align-items: center; gap: .375rem; min-height: 2rem; padding: 0 .625rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); color: var(--ink); font-size: .875rem; font-weight: 600; line-height: 1.2; text-align: start; text-decoration: none; }
 .af-check { display: flex; gap: var(--space-2); align-items: flex-start; }
 </style>

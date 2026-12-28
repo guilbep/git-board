@@ -9,7 +9,7 @@
     <input
       id="filter"
       ref="filterInput"
-      class="epfl-input"
+      class="gb-input"
       type="search"
       role="combobox"
       aria-autocomplete="list"
@@ -157,17 +157,20 @@ defineExpose({ focus: () => filterInput.value?.focus() });
 
 <style scoped>
 .fbox { position: relative; }
-.fbox > .epfl-input { width: 100%; padding-right: 2.5rem; }
+.fbox > .gb-input { width: 100%; padding-right: 2.5rem; }
 .fbox > :deep(.fbox-help) { position: absolute; top: 50%; right: .625rem; transform: translateY(-50%); }
-.fbox-pop { position: absolute; z-index: 25; top: calc(100% + .25rem); left: 0; width: max(100%, 30rem); border: var(--border-w) solid var(--border-strong); background: var(--bg); box-shadow: var(--shadow); font-size: .875rem; }
-.fbox-head { margin: 0; padding: .625rem 1rem .25rem; color: var(--fg-muted); font-size: .75rem; font-weight: var(--w-bold); letter-spacing: .06em; text-transform: uppercase; }
+.fbox-pop { position: absolute; z-index: 25; top: calc(100% + .25rem); left: 0; width: max(100%, 30rem); border: var(--border-w) solid var(--edge); background: var(--bg); box-shadow: var(--shadow-float); font-size: .875rem; border-radius: 12px; }
+.fbox-head { margin: 0; padding: .625rem 1rem .25rem; color: var(--dim); font-size: .75rem; font-weight: var(--w-bold); letter-spacing: .06em; text-transform: uppercase; }
 .fbox-pop ul { margin: 0; padding: .25rem 0; list-style: none; }
 .fbox-pop li { display: flex; align-items: center; gap: .75rem; padding: .4375rem 1rem; cursor: pointer; }
-.fbox-pop li.on { background: var(--bg-muted); box-shadow: inset 3px 0 0 var(--primary); }
-.fbox-pop li > span { margin-left: auto; color: var(--fg-muted); font-size: .8125rem; text-align: right; }
-.fbox-pop code { padding: .0625rem .3125rem; border: var(--border-w) solid var(--border-subtle); background: var(--bg-subtle); font-size: .8125rem; }
-.fbox-foot { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem 1rem; margin: 0; padding: .5rem 1rem; border-top: var(--border-w) solid var(--border-subtle); color: var(--fg-muted); font-size: .78125rem; }
+.fbox-pop li.on { background: var(--cool-bg); box-shadow: inset 3px 0 0 var(--cool); }
+.fbox-pop li > span { margin-left: auto; color: var(--dim); font-size: .8125rem; text-align: right; }
+.fbox-pop code { padding: .0625rem .3125rem; border: var(--border-w) solid var(--line); background: var(--panel); font-size: .8125rem; }
+.fbox-foot { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem 1rem; margin: 0; padding: .5rem 1rem; border-top: var(--border-w) solid var(--line); color: var(--dim); font-size: .78125rem; }
 .fbox-foot > span { display: inline-flex; align-items: center; gap: .1875rem; }
 .fbox-how { margin-left: auto; }
-.fbox-pop kbd { min-width: .75rem; padding: 0 .3125rem; border: var(--border-w) solid var(--border-strong); border-bottom-width: .125rem; border-radius: var(--radius); background: var(--bg); color: var(--fg); font-family: var(--font-sans); font-size: .71875rem; line-height: 1.35; text-align: center; }
+.fbox-pop kbd { min-width: .75rem; padding: 0 .3125rem; border: var(--border-w) solid var(--edge); border-bottom-width: .125rem; border-radius: var(--radius); background: var(--bg); color: var(--ink); font-family: var(--font-sans); font-size: .71875rem; line-height: 1.35; text-align: center; }
+.gb-input { border-color: var(--edge); font-size: .9375rem; }
+.gb-input[aria-invalid="true"] { border-color: var(--warm); }
+.fl-row.on { border-color: var(--cool); box-shadow: inset 0 0 0 1px var(--cool); }
 </style>

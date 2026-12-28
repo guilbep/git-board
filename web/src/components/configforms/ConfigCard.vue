@@ -11,8 +11,8 @@
     <div v-if="asking" class="cc-confirm" role="alert">
       <p>{{ confirm }}</p>
       <div class="cc-do">
-        <button type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" @click="$emit('remove'); asking = false">Remove</button>
-        <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" @click="asking = false">Keep</button>
+        <button type="button" class="gb-btn gb-btn-primary gb-btn-sm" @click="$emit('remove'); asking = false">Remove</button>
+        <button type="button" class="gb-btn gb-btn-sm" @click="asking = false">Keep</button>
       </div>
     </div>
     <slot v-else />
@@ -41,12 +41,12 @@ const asking = ref(false);
 </script>
 
 <style scoped>
-.cc { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: .625rem; padding: .75rem 1rem; border: 1px solid var(--border); border-left: 3px solid var(--border-strong); background: var(--bg); }
+.cc { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: .625rem; padding: .75rem 1rem; border: 1px solid var(--line); border-left: 3px solid var(--edge); background: var(--bg); border-radius: 12px; border-color: var(--line); border-left-width: 1px; }
 .cc-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .375rem .75rem; min-width: 0; }
 .cc-title { margin: 0; font-size: 1rem; }
 .gb-grow { flex: 1; }
 .cc-remove { font-size: .8125rem; }
-.cc-confirm { display: grid; gap: .5rem; padding: .625rem .75rem; background: var(--warning-bg); border-left: 3px solid var(--warning); }
+.cc-confirm { display: grid; gap: .5rem; padding: .625rem .75rem; background: var(--warm-bg); border-left: 3px solid var(--warm); }
 .cc-confirm p { margin: 0; font-size: .9375rem; }
 .cc-do { display: flex; gap: .5rem; }
 </style>

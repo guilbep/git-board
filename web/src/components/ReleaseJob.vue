@@ -17,11 +17,11 @@
       <!-- the page's own words and actions, when it knows more (a taken cut) -->
       <slot>
         <!-- older, taken: someone else got there first, nothing is wrong (States w2, w3) -->
-        <div v-if="job.code === 'older' || job.code === 'taken'" class="epfl-alert epfl-alert-info gb-alert-row" role="status">
+        <div v-if="job.code === 'older' || job.code === 'taken'" class="gb-alert gb-alert-row" role="status">
           <GbIcon :name="job.code === 'taken' ? 'tag' : 'info'" />
           <span><b>{{ job.error }}</b></span>
         </div>
-        <div v-else class="epfl-alert epfl-alert-danger gb-alert-row" role="alert">
+        <div v-else class="gb-alert gb-alert-danger gb-alert-row" role="alert">
           <GbIcon name="error" />
           <span class="gb-job-why">
             <b>{{ failure.reason }}</b>
@@ -64,6 +64,6 @@ const codeNote: Record<string, string> = {
 <style scoped>
 .gb-job { display: flex; flex-direction: column; gap: .75rem; margin-bottom: 1.5rem; }
 .gb-job-why { display: grid; gap: .25rem; overflow-wrap: anywhere; }
-.gb-job-log summary { cursor: pointer; font-size: .875rem; color: var(--fg-muted); }
-.gb-job-log pre { margin: .5rem 0 0; padding: .75rem; max-height: 24rem; overflow: auto; border: 1px solid var(--border); font-size: .75rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.gb-job-log summary { cursor: pointer; font-size: .875rem; color: var(--dim); }
+.gb-job-log pre { margin: .5rem 0 0; padding: .75rem; max-height: 24rem; overflow: auto; border: 1px solid var(--line); font-size: .75rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 </style>

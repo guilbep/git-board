@@ -20,26 +20,26 @@
         <p v-if="f.waits" class="gb-hint" data-testid="waits">{{ f.waits }}</p>
         <div v-if="acting || publishable(cycle, f.id)" class="gb-sec-actions">
           <template v-if="acting && unsure(f)">
-            <button v-if="may || !f.still" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy" @click="act('settle-finding', { comment: f.id, state: 'fixed' })">{{ f.still ? 'I confirm that it is fixed' : 'It is fixed' }}</button>
-            <button v-if="may" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :aria-expanded="accepting === f.id" :disabled="busy" @click="accepting = accepting === f.id ? '' : f.id">Accept with a reason</button>
+            <button v-if="may || !f.still" type="button" class="gb-btn gb-btn-sm" :disabled="busy" @click="act('settle-finding', { comment: f.id, state: 'fixed' })">{{ f.still ? 'I confirm that it is fixed' : 'It is fixed' }}</button>
+            <button v-if="may" type="button" class="gb-btn gb-btn-sm" :aria-expanded="accepting === f.id" :disabled="busy" @click="accepting = accepting === f.id ? '' : f.id">Accept with a reason</button>
           </template>
-          <button v-if="acting && f.state !== 'open'" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy" @click="act('settle-finding', { comment: f.id, state: 'open' })">Open again</button>
+          <button v-if="acting && f.state !== 'open'" type="button" class="gb-btn gb-btn-sm" :disabled="busy" @click="act('settle-finding', { comment: f.id, state: 'open' })">Open again</button>
           <!-- last: it is for a problem that is dealt with -->
-          <button v-if="publishable(cycle, f.id)" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy" @click="ask(f.id)">Publish…</button>
+          <button v-if="publishable(cycle, f.id)" type="button" class="gb-btn gb-btn-sm" :disabled="busy" @click="ask(f.id)">Publish…</button>
         </div>
         <form v-if="acting && accepting === f.id && unsure(f)" class="gb-sec-form" aria-label="Accept the finding" @submit.prevent="accept(f.id)">
-          <input v-model="why" class="epfl-input" aria-label="Why it is accepted" placeholder="Why is it fine to leave it?" />
-          <button type="submit" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy || !why.trim()">Accept</button>
+          <input v-model="why" class="gb-input" aria-label="Why it is accepted" placeholder="Why is it fine to leave it?" />
+          <button type="submit" class="gb-btn gb-btn-primary gb-btn-sm" :disabled="busy || !why.trim()">Accept</button>
         </form>
       </li>
     </ul>
     <button v-if="findings.length > shown.length || unfolded" type="button" class="gb-linkbtn gb-sec-all" :aria-expanded="unfolded" @click="unfolded = !unfolded">{{ unfolded ? 'Hide the settled ones' : findings.length - shown.length === 1 ? 'Show the settled one' : `Show the ${findings.length - shown.length} settled ones` }}</button>
     <p v-if="here && cycle.evidence.pr?.state !== 'OPEN'" class="gb-hint">Others can merge without seeing this.</p>
-    <button v-if="publishable(cycle, '')" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm gb-sec-all" :disabled="busy" @click="ask('')">Publish all…</button>
-    <div v-if="done" class="epfl-alert epfl-alert-info gb-sec-kept" role="status" data-testid="imported">
+    <button v-if="publishable(cycle, '')" type="button" class="gb-btn gb-btn-sm gb-sec-all" :disabled="busy" @click="ask('')">Publish all…</button>
+    <div v-if="done" class="gb-alert gb-sec-kept" role="status" data-testid="imported">
       <p v-for="(l, i) in done.says" :key="i">{{ forPage(l) }}</p>
     </div>
-    <div v-if="kept" class="epfl-alert epfl-alert-warning gb-sec-kept" role="status" data-testid="kept-here">
+    <div v-if="kept" class="gb-alert gb-alert-warning gb-sec-kept" role="status" data-testid="kept-here">
       <p>{{ kept.says }}</p>
       <p class="gb-sec-path-line">{{ kept.path }}</p>
     </div>
@@ -48,19 +48,19 @@
     <template v-if="acting">
       <form class="gb-sec-form" aria-label="A security finding" @submit.prevent="find">
         <b>Add a finding</b>
-        <textarea v-model="text" class="epfl-input" rows="2" aria-label="What is wrong" placeholder="What is wrong, and what does it allow?" />
+        <textarea v-model="text" class="gb-input" rows="2" aria-label="What is wrong" placeholder="What is wrong, and what does it allow?" />
         <div class="gb-sec-actions">
-          <select v-model="severity" class="epfl-input gb-sec-small" aria-label="How bad it is">
+          <select v-model="severity" class="gb-input gb-sec-small" aria-label="How bad it is">
             <option value="high">High: it holds the step</option>
             <option value="medium">Medium</option>
             <option value="low">Low</option>
           </select>
-          <input v-model="path" class="epfl-input gb-sec-path" aria-label="The file, if there is one" placeholder="File (optional)" spellcheck="false" />
-          <input v-model.number="line" class="epfl-input gb-sec-line" type="number" min="1" aria-label="The line in the file" placeholder="Line" :disabled="!path.trim()" />
-          <button type="submit" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy || !text.trim()">Add the finding</button>
+          <input v-model="path" class="gb-input gb-sec-path" aria-label="The file, if there is one" placeholder="File (optional)" spellcheck="false" />
+          <input v-model.number="line" class="gb-input gb-sec-line" type="number" min="1" aria-label="The line in the file" placeholder="Line" :disabled="!path.trim()" />
+          <button type="submit" class="gb-btn gb-btn-sm" :disabled="busy || !text.trim()">Add the finding</button>
         </div>
         <div class="gb-sec-actions">
-          <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy" @click="file?.click()">Import a scan…</button>
+          <button type="button" class="gb-btn gb-btn-sm" :disabled="busy" @click="file?.click()">Import a scan…</button>
           <input ref="file" type="file" hidden accept=".sarif,.json,application/sarif+json,application/json" aria-label="The scan's file" @change="bring" />
           <label class="gb-sec-check"><input v-model="all" type="checkbox" /> {{ allLabel }}</label>
         </div>
@@ -70,8 +70,8 @@
       <form v-if="may" class="gb-sec-form" aria-label="A security look" @submit.prevent="look">
         <b>Say that you looked</b>
         <span class="gb-hint">It counts for the commit{{ cycle.evidence.head ? ` ${short(cycle.evidence.head)}` : ' the branch is at' }}. A new commit asks for a new look.</span>
-        <input v-model="looked" class="epfl-input" aria-label="What you looked at" placeholder="What did you look at?" />
-        <button type="submit" class="epfl-btn epfl-btn-sm" :class="cycle.security_left ? 'epfl-btn-primary' : 'epfl-btn-secondary'" :disabled="busy || !looked.trim()">I looked for security problems</button>
+        <input v-model="looked" class="gb-input" aria-label="What you looked at" placeholder="What did you look at?" />
+        <button type="submit" class="gb-btn gb-btn-sm" :class="cycle.security_left ? 'gb-btn-primary' : ''" :disabled="busy || !looked.trim()">I looked for security problems</button>
       </form>
     </template>
   </div>

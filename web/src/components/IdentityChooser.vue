@@ -12,16 +12,16 @@
       </label>
       <button v-if="people.length > 5 && !all" type="button" class="gb-linkbtn" @click="all = true">Show all {{ people.length }} identities</button>
     </fieldset>
-    <button v-if="people.length" type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="!picked || busy" @click="adopt">This is me</button>
+    <button v-if="people.length" type="button" class="gb-btn gb-btn-primary gb-btn-sm" :disabled="!picked || busy" @click="adopt">This is me</button>
 
     <div class="gb-me-new">
       <p><b>{{ people.length ? 'Not in the list? Create yours' : 'Create yours' }}</b></p>
       <form class="gb-me-form" @submit.prevent="create">
-        <label class="epfl-label" for="me-name">Name</label>
-        <input id="me-name" v-model="name" class="epfl-input" autocomplete="name" required />
-        <label class="epfl-label" for="me-email">Email</label>
-        <input id="me-email" v-model="email" class="epfl-input" type="email" autocomplete="email" />
-        <button type="submit" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="!name.trim() || busy">Create and use</button>
+        <label class="gb-label" for="me-name">Name</label>
+        <input id="me-name" v-model="name" class="gb-input" autocomplete="name" required />
+        <label class="gb-label" for="me-email">Email</label>
+        <input id="me-email" v-model="email" class="gb-input" type="email" autocomplete="email" />
+        <button type="submit" class="gb-btn gb-btn-sm" :disabled="!name.trim() || busy">Create and use</button>
       </form>
     </div>
     <p v-if="error" class="gb-hint" role="alert"><b>Not saved.</b> {{ error }}</p>
@@ -62,14 +62,18 @@ const create = () => run(() => setMe({ name: name.value, email: email.value }));
 </script>
 
 <style scoped>
-.gb-me-choose { display: grid; gap: .75rem; padding: 1.25rem; border: 1px solid var(--border-strong); }
+.gb-me-choose { display: grid; gap: .75rem; padding: 1.25rem; border: 1px solid var(--edge); border-radius: 12px; }
 .gb-me-choose h3 { margin: 0; }
 .gb-me-choose p { margin: 0; }
-.gb-me-choose > .epfl-btn { justify-self: start; }
+.gb-me-choose > .gb-btn { justify-self: start; }
 .gb-pick { display: grid; gap: .5rem; margin: 0; padding: 0; border: 0; }
 .gb-pick-row { display: flex; gap: .5rem; align-items: flex-start; cursor: pointer; }
-.gb-pick-row input { margin-top: .3rem; accent-color: var(--primary-hover); }
-.gb-linkbtn { justify-self: start; padding: 0; border: 0; background: none; color: var(--fg); text-decoration: underline; cursor: pointer; font: inherit; }
+.gb-pick-row input { margin-top: .3rem; accent-color: var(--cool); }
+.gb-linkbtn { justify-self: start; cursor: pointer; font: inherit; display: inline-flex; align-items: center; gap: .375rem; min-height: 2rem; padding: 0 .625rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); color: var(--ink); font-size: .875rem; font-weight: 600; line-height: 1.2; text-align: start; text-decoration: none; }
 .gb-me-form { display: grid; gap: .375rem; margin-top: .5rem; max-width: 24rem; }
-.gb-me-form .epfl-btn { justify-self: start; margin-top: .5rem; }
+.gb-me-form .gb-btn { justify-self: start; margin-top: .5rem; }
+.gb-linkbtn:hover { border-color: var(--cool); }
+.gb-linkbtn:disabled { background: var(--panel); color: var(--dim); }
+.gb-dialog .gb-me-choose { border: 0; }
+.gb-start-step .gb-me-choose { border: 0; }
 </style>

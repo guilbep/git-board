@@ -1,7 +1,6 @@
 // The look of the page: six themes, one from a file (the person's own, or
 // Omarchy's), or the computer's light and dark.
-// public/look.js and theme.js set it before the first paint; this keeps it
-// after. The board's pages can also have the design from before.
+// public/look.js sets it before the first paint; this keeps it after.
 import { computed, ref, watch } from 'vue';
 import { made, type Five, type Made } from './own.ts';
 
@@ -22,21 +21,8 @@ export const looks: Look[] = [
   { id: 'chalk', name: 'Chalk', ground: '#ffffff', deep: '#141414', warm: '#b3261e' },
 ];
 
-// the design of the board's pages: a page of the Library has the new one alone
-export type Design = 'new' | 'before';
-const WHICH = 'gb-design';
-export const design = ref<Design>(document.documentElement.dataset.design === 'before' ? 'before' : 'new');
-export function setDesign(d: Design) {
-  try {
-    localStorage.setItem(WHICH, d);
-  } catch {
-    // a private window: there is the new one alone
-  }
-  location.reload();
-}
-
 const KEY = 'gb-look'; // no entry: as the computer
-const MADE = 'gb-look-made'; // the colours of a theme from a file, for look.js and theme.js
+const MADE = 'gb-look-made'; // the colours of a theme from a file, for look.js
 const kept = (key: string) => {
   try {
     return localStorage.getItem(key) ?? '';
@@ -95,7 +81,6 @@ function madeOf(id: 'own' | 'omarchy'): Made | null {
 
 let set: string[] = [];
 function apply() {
-  if (design.value === 'before') return void (shown.value = look.value); // src/theme.ts sets that one's
   const file = fileOf(look.value);
   const m = file ? madeOf(file) : null;
   shown.value = (!file || m ? look.value : '') || (night.matches ? 'lake-night' : 'lake');
@@ -106,7 +91,6 @@ function apply() {
   keep(MADE, m ? JSON.stringify(m) : '');
   const dark = m ? m.dark : !!looks.find((l) => l.id === shown.value)?.dark;
   dataset.theme = m ? (dark ? 'lake-night' : 'lake') : shown.value; // the colours of the kinds are its
-  dataset.design = 'new';
   if (dark) dataset.dark = '';
   else delete dataset.dark;
 }

@@ -34,7 +34,7 @@
       <li v-for="l in lanes" :key="l.branch"><code>{{ l.branch }}</code> at {{ stepName(l.step) }}<template v-if="l.done">, merged</template><template v-else-if="l.closed">, closed</template></li>
     </ul>
     <p v-if="envs.length" class="gb-cyc-envs" aria-label="Environments">
-      <span v-for="e in envs" :key="e.name" class="epfl-badge" :class="e.in ? 'epfl-badge-success' : 'epfl-badge-tertiary'">{{ e.name }}{{ e.version ? ` ${e.version}` : '' }}{{ e.in ? ': has it' : '' }}</span>
+      <span v-for="e in envs" :key="e.name" class="gb-badge">{{ e.name }}{{ e.version ? ` ${e.version}` : '' }}{{ e.in ? ': has it' : '' }}</span>
     </p>
 
     <!-- the step shown: what the view holds for it, read only off the issue's step -->
@@ -115,7 +115,7 @@
         <li v-for="k in proof" :key="k.name" :class="k.verdict === 'FAILED' ? 'is-failure' : ''">{{ k.name }}: {{ k.verdict ?? 'not run' }}<template v-if="k.signer">, signed by {{ k.signer }}</template></li>
       </ul>
       <div v-if="acting && (unprovenNames.length || running)" class="gb-cyc-actions">
-        <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="running" data-testid="run-checks" @click="runChecks()">{{ running ? 'Running…' : 'Run the checks' }}</button>
+        <button type="button" class="gb-btn gb-btn-sm" :disabled="running" data-testid="run-checks" @click="runChecks()">{{ running ? 'Running…' : 'Run the checks' }}</button>
         <span v-if="!running" class="gb-hint">{{ unprovenNames.join(', ') }} at {{ short(ev.head ?? '') }}, on this machine</span>
       </div>
       <!-- the suites ([cycle.tests.*]): they never gate, each run on its own -->
@@ -141,20 +141,20 @@
     <div v-if="acting && updatable" class="gb-cyc-update" role="group" aria-label="Update the branch">
       <p data-testid="cycle-update">{{ ev.base }} moved since {{ ev.branch }} started from it. Update the branch merges {{ ev.base }} into it on this machine, then pushes it. The checks at the new head then wait for a run.</p>
       <div class="gb-cyc-actions">
-        <button type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy" @click="act('update-branch')">{{ busy ? 'Updating…' : 'Update the branch' }}</button>
+        <button type="button" class="gb-btn gb-btn-primary gb-btn-sm" :disabled="busy" @click="act('update-branch')">{{ busy ? 'Updating…' : 'Update the branch' }}</button>
       </div>
     </div>
     <!-- the plan not marked delivered: one commit on the issue's branch, so it goes in the work's pull request -->
     <div v-if="acting && planToDeliver(cycle)" class="gb-cyc-update" role="group" aria-label="Mark the plan delivered">
       <p data-testid="cycle-plan-deliver">The plan is not marked delivered. Mark the plan delivered writes <code>status: delivered</code> in <code>{{ ev.plan?.path }}</code> on <code>{{ ev.branch }}</code>, as one commit on this machine. Push the branch then sends it with the pull request, and the checks at the new head wait for a run.</p>
       <div class="gb-cyc-actions">
-        <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy" @click="act('deliver-plan')">Mark the plan delivered</button>
+        <button type="button" class="gb-btn gb-btn-sm" :disabled="busy" @click="act('deliver-plan')">Mark the plan delivered</button>
       </div>
     </div>
     <!-- commits here that origin lacks: a plain push, never forced -->
     <div v-if="acting && (cycle.ahead ?? 0) > 0" class="gb-cyc-actions" role="group" aria-label="Push the branch">
       <span data-testid="cycle-ahead">{{ cycle.ahead }} commit{{ cycle.ahead === 1 ? '' : 's' }} here {{ cycle.ahead === 1 ? 'is' : 'are' }} not on origin yet.</span>
-      <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy" @click="act('push-branch')">Push the branch</button>
+      <button type="button" class="gb-btn gb-btn-sm" :disabled="busy" @click="act('push-branch')">Push the branch</button>
     </div>
     <div v-if="conflicts.length" class="gb-note" role="group" aria-label="The files in conflict">
       <ul class="gb-cyc-criteria">
@@ -172,32 +172,32 @@
       <!-- a failed check, in words above Merge: its run, and the run again -->
       <div v-for="ch in acting ? redChecks : []" :key="'red' + ch.name" class="gb-cyc-actions" role="group" :aria-label="`The check ${ch.name} failed`">
         <span data-testid="cycle-red">The check {{ ch.name }} failed on {{ forgeName(pr.url) }}.<template v-if="pr.can_merge"> The forge allows the merge all the same.</template></span>
-        <a v-if="ch.url" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :href="safeHref(ch.url)" target="_blank" rel="noopener noreferrer">Open the run</a>
-        <button v-if="ch.url && !atForge" type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy" @click="act('rerun-check', { number: pr.number, check: ch.name })">Run it again</button>
+        <a v-if="ch.url" class="gb-btn gb-btn-sm" :href="safeHref(ch.url)" target="_blank" rel="noopener noreferrer">Open the run</a>
+        <button v-if="ch.url && !atForge" type="button" class="gb-btn gb-btn-primary gb-btn-sm" :disabled="busy" @click="act('rerun-check', { number: pr.number, check: ch.name })">Run it again</button>
       </div>
       <div v-if="acting" class="gb-cyc-actions">
-        <a v-if="pr.state === 'OPEN' && atForge" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :href="safeHref(pr.url)" target="_blank" rel="noopener noreferrer">Merge #{{ pr.number }} on {{ forgeName(pr.url) }}</a>
-        <button v-if="pr.state === 'OPEN' && !atForge" type="button" class="epfl-btn epfl-btn-sm" :class="mergeMain ? 'epfl-btn-primary' : 'epfl-btn-secondary'" :disabled="busy || !pr.can_merge || !!cycle.security_left" @click="act('merge', { number: pr.number, sha: pr.head })">Merge #{{ pr.number }}</button>
-        <button v-if="pr.state === 'OPEN' && !atForge" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :aria-expanded="editing" :disabled="busy" @click="startEdit">Edit</button>
+        <a v-if="pr.state === 'OPEN' && atForge" class="gb-btn gb-btn-sm" :href="safeHref(pr.url)" target="_blank" rel="noopener noreferrer">Merge #{{ pr.number }} on {{ forgeName(pr.url) }}</a>
+        <button v-if="pr.state === 'OPEN' && !atForge" type="button" class="gb-btn gb-btn-sm" :class="mergeMain ? 'gb-btn-primary' : ''" :disabled="busy || !pr.can_merge || !!cycle.security_left" @click="act('merge', { number: pr.number, sha: pr.head })">Merge #{{ pr.number }}</button>
+        <button v-if="pr.state === 'OPEN' && !atForge" type="button" class="gb-btn gb-btn-sm" :aria-expanded="editing" :disabled="busy" @click="startEdit">Edit</button>
         <button type="button" class="gb-linkbtn" :disabled="busy" @click="act('refresh')">Check again</button>
         <span v-if="pr.state === 'OPEN' && cycle.security_left" class="gb-hint" data-testid="merge-security">The merge waits for the security step: {{ cycle.security_left }}.</span>
         <span v-if="pr.state === 'OPEN' && hereOnly" class="gb-hint" data-testid="merge-here">Others can merge without seeing this.</span>
         <span v-if="cycle.pr_checked_at" class="gb-hint">read {{ new Date(cycle.pr_checked_at).toLocaleTimeString() }}</span>
       </div>
       <form v-if="acting && editing" class="gb-cyc-form" @submit.prevent="act('edit-pull', { number: pr.number, title: prTitle, body: prBody }).then((ok) => ok && (editing = false))">
-        <input v-model="prTitle" class="epfl-input" aria-label="The pull request's title" />
-        <textarea v-model="prBody" class="epfl-input" rows="3" aria-label="The pull request's description" />
-        <button type="submit" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy || !prTitle.trim()">Save</button>
+        <input v-model="prTitle" class="gb-input" aria-label="The pull request's title" />
+        <textarea v-model="prBody" class="gb-input" rows="3" aria-label="The pull request's description" />
+        <button type="submit" class="gb-btn gb-btn-primary gb-btn-sm" :disabled="busy || !prTitle.trim()">Save</button>
       </form>
     </div>
     <div v-else-if="acting && !atForge && ev.branch && cycle.step >= 4" class="gb-cyc-actions">
-      <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy || cycle.pushed === false" @click="act('open-pull', { branch: ev.branch })">Open a pull request from {{ ev.branch }}</button>
+      <button type="button" class="gb-btn gb-btn-sm" :disabled="busy || cycle.pushed === false" @click="act('open-pull', { branch: ev.branch })">Open a pull request from {{ ev.branch }}</button>
       <span v-if="cycle.pushed === false" class="gb-hint" data-testid="cycle-unpushed">The branch is not on origin yet: push it to open a pull request.</span>
     </div>
 
     <template v-for="c in acting ? shownControls : []" :key="c.kind === 'press' ? c.action : c.kind">
       <div v-if="c.kind === 'press'" class="gb-cyc-actions">
-        <button type="button" class="epfl-btn epfl-btn-sm" :class="c.action === 'no-criteria' || updatable ? 'epfl-btn-secondary' : 'epfl-btn-primary'" :disabled="busy" @click="act(c.action)">{{ c.label }}</button>
+        <button type="button" class="gb-btn gb-btn-sm" :class="c.action === 'no-criteria' || updatable ? '' : 'gb-btn-primary'" :disabled="busy" @click="act(c.action)">{{ c.label }}</button>
       </div>
       <!-- each class says what it changes; the one picked shows before it is set -->
       <form v-else-if="c.kind === 'risk'" class="gb-cyc-form" @submit.prevent="act('set-risk', { risk: picked })">
@@ -208,33 +208,33 @@
             <span><b>{{ cap(k) }}</b><span :id="`gb-risk-${id}-${k}`" class="gb-hint gb-cyc-how">{{ riskLine(cycle, k) }}</span></span>
           </label>
         </fieldset>
-        <button type="submit" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy || !picked">{{ picked ? `Set the risk: ${picked}` : 'Set the risk' }}</button>
+        <button type="submit" class="gb-btn gb-btn-primary gb-btn-sm" :disabled="busy || !picked">{{ picked ? `Set the risk: ${picked}` : 'Set the risk' }}</button>
       </form>
       <div v-else-if="c.kind === 'return'" class="gb-cyc-form">
-        <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :aria-expanded="returning" :disabled="busy" @click="returning = !returning">Send back with a comment</button>
+        <button type="button" class="gb-btn gb-btn-sm" :aria-expanded="returning" :disabled="busy" @click="returning = !returning">Send back with a comment</button>
         <form v-if="returning" class="gb-cyc-form" aria-label="Send the plan back" @submit.prevent="act('return-plan', { body: text.trim() }).then((ok) => ok && (returning = false))">
-          <textarea v-model="text" class="epfl-input" rows="2" aria-label="What to change in the plan" required />
-          <button type="submit" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy || !text.trim()">Send back</button>
+          <textarea v-model="text" class="gb-input" rows="2" aria-label="What to change in the plan" required />
+          <button type="submit" class="gb-btn gb-btn-primary gb-btn-sm" :disabled="busy || !text.trim()">Send back</button>
         </form>
       </div>
       <form v-else-if="c.kind === 'verdict'" class="gb-cyc-form" @submit.prevent>
-        <textarea v-model="text" class="epfl-input" rows="2" aria-label="Your comment on the description" placeholder="Which changes? (optional to approve)" />
+        <textarea v-model="text" class="gb-input" rows="2" aria-label="Your comment on the description" placeholder="Which changes? (optional to approve)" />
         <div class="gb-cyc-actions">
-          <button type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy" @click="verdict('approve')">Approve v{{ cycle.body_version ?? 1 }}</button>
-          <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy || !text.trim()" @click="verdict('request-changes')">Request changes</button>
+          <button type="button" class="gb-btn gb-btn-primary gb-btn-sm" :disabled="busy" @click="verdict('approve')">Approve v{{ cycle.body_version ?? 1 }}</button>
+          <button type="button" class="gb-btn gb-btn-sm" :disabled="busy || !text.trim()" @click="verdict('request-changes')">Request changes</button>
         </div>
       </form>
       <form v-else-if="c.kind === 'review'" class="gb-cyc-form" aria-label="Review" @submit.prevent="review">
         <p v-if="lastRev">Review again: your verdict replaces the last one.</p>
         <p class="gb-hint" data-testid="review-records">An approval records your name, your line and the commit it reads{{ ev.head ? ` (${short(ev.head)})` : '' }}, as a comment on this issue. The sync takes it to the pull request.</p>
-        <textarea v-model="text" class="epfl-input" rows="2" aria-label="Your review" placeholder="Explain the change in one line to approve it, or say what to change" />
+        <textarea v-model="text" class="gb-input" rows="2" aria-label="Your review" placeholder="Explain the change in one line to approve it, or say what to change" />
         <div class="gb-cyc-actions">
-          <select v-model="reviewState" class="epfl-input gb-cyc-select" aria-label="Your verdict">
+          <select v-model="reviewState" class="gb-input gb-cyc-select" aria-label="Your verdict">
             <option value="APPROVE">Approve</option>
             <option value="REQUEST_CHANGES">Request changes</option>
             <option value="COMMENT">Comment</option>
           </select>
-          <button type="submit" class="epfl-btn epfl-btn-sm" :class="approvedNext ? 'epfl-btn-secondary' : 'epfl-btn-primary'" :disabled="busy || !text.trim()">{{ lastRev ? 'Submit a new review' : 'Submit the review' }}</button>
+          <button type="submit" class="gb-btn gb-btn-sm" :class="approvedNext ? '' : 'gb-btn-primary'" :disabled="busy || !text.trim()">{{ lastRev ? 'Submit a new review' : 'Submit the review' }}</button>
         </div>
       </form>
       <!-- Verify, one screen: the question, what is left, the checks, the criteria, one sign-off -->
@@ -260,7 +260,7 @@
             <template v-else>
               <p data-testid="verify-unproven">No signed result at the merged commit <code>{{ short(mergedAt) }}</code><template v-if="proofWhy">: {{ proofWhy }}</template>. A run on the branch does not count, because the merge made a new commit.</p>
               <div class="gb-cyc-actions">
-                <button type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="running" data-testid="run-checks" @click="runChecks()">{{ running ? 'Running…' : 'Run the checks now' }}</button>
+                <button type="button" class="gb-btn gb-btn-primary gb-btn-sm" :disabled="running" data-testid="run-checks" @click="runChecks()">{{ running ? 'Running…' : 'Run the checks now' }}</button>
                 <span class="gb-hint">On this machine, at <code>{{ short(mergedAt) }}</code>. Each result is signed and sent to origin.</span>
               </div>
             </template>
@@ -270,8 +270,8 @@
           <template v-else>
             <p v-if="ran"><GbIcon name="check" small /> A run is recorded{{ ev.head ? ` at ${short(ev.head)}` : '' }}.</p>
             <form class="gb-cyc-form" @submit.prevent="run">
-              <textarea v-model="output" class="epfl-input gb-mono" rows="3" aria-label="A run's output" :placeholder="`Paste a run's output${ev.head ? ` at ${short(ev.head)}` : ''}`" />
-              <button type="submit" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy || !output.trim()">Record the run</button>
+              <textarea v-model="output" class="gb-input gb-mono" rows="3" aria-label="A run's output" :placeholder="`Paste a run's output${ev.head ? ` at ${short(ev.head)}` : ''}`" />
+              <button type="submit" class="gb-btn gb-btn-sm" :disabled="busy || !output.trim()">Record the run</button>
             </form>
           </template>
         </div>
@@ -305,18 +305,18 @@
 
         <form class="gb-cyc-form gb-cyc-signoff" @submit.prevent="act('signoff', left.length && why.trim() ? { why: why.trim() } : {})">
           <!-- the server asks for the proofs and every criterion checked, or a reason -->
-          <input v-if="left.length && anyway" v-model="why" class="epfl-input" aria-label="Why sign off all the same" placeholder="The reason is kept on the issue" />
+          <input v-if="left.length && anyway" v-model="why" class="gb-input" aria-label="Why sign off all the same" placeholder="The reason is kept on the issue" />
           <p v-if="left.length && anyway && cycle.security_left" class="gb-hint">The reason goes to the board: do not describe the finding.</p>
           <div class="gb-cyc-actions">
-            <button type="submit" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy || (left.length > 0 && !why.trim())">Sign off {{ ev.status }}</button>
+            <button type="submit" class="gb-btn gb-btn-primary gb-btn-sm" :disabled="busy || (left.length > 0 && !why.trim())">Sign off {{ ev.status }}</button>
             <button v-if="left.length && !anyway" type="button" class="gb-linkbtn" @click="anyway = true">Sign off anyway, and say why</button>
-            <button v-if="cycle.stages.in_progress[0]" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :aria-expanded="backing" :disabled="busy" @click="backing = !backing">Send back to {{ cycle.stages.in_progress[0] }}</button>
+            <button v-if="cycle.stages.in_progress[0]" type="button" class="gb-btn gb-btn-sm" :aria-expanded="backing" :disabled="busy" @click="backing = !backing">Send back to {{ cycle.stages.in_progress[0] }}</button>
           </div>
         </form>
         <!-- not done: the way back, with what is missing kept on the issue -->
         <form v-if="backing" class="gb-cyc-form" aria-label="Send the issue back" @submit.prevent="act('send-back', { body: missing.trim() })">
-          <textarea v-model="missing" class="epfl-input" rows="2" aria-label="What is missing" placeholder="The comment is kept on the issue" required />
-          <button type="submit" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy || !missing.trim()">Send back</button>
+          <textarea v-model="missing" class="gb-input" rows="2" aria-label="What is missing" placeholder="The comment is kept on the issue" required />
+          <button type="submit" class="gb-btn gb-btn-primary gb-btn-sm" :disabled="busy || !missing.trim()">Send back</button>
         </form>
       </div>
     </template>
@@ -540,32 +540,32 @@ function startEdit() {
 </script>
 
 <style scoped>
-.gb-cyc { display: grid; gap: var(--space-2); margin: 0 0 var(--space-4); padding: var(--space-3); border: var(--border-w) solid var(--border-subtle); border-radius: var(--radius); font-size: var(--fs-sm); }
+.gb-cyc { display: grid; margin: 0 0 var(--space-4); border-radius: var(--radius); gap: .875rem; margin-top: 1rem; padding: 0; border: 0; font-size: .9375rem; }
 .gb-cyc p { margin: 0; }
-.gb-cyc-now { display: grid; gap: var(--space-2); }
-.gb-cyc-cells { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
-.gb-cyc-cell { padding: 0 var(--space-2); border: var(--border-w) solid var(--border-subtle); border-radius: var(--radius); background: none; color: var(--fg-subtle); font: inherit; text-decoration: none; cursor: pointer; }
-.gb-cyc-cells .is-done .gb-cyc-cell { color: var(--fg-muted); background: var(--bg-subtle); }
-.gb-cyc-cells .is-current .gb-cyc-cell { color: var(--fg); font-weight: var(--w-bold); border-color: var(--fg); }
+.gb-cyc-now { display: grid; gap: .25rem; padding: 1rem 1.125rem; border-radius: 14px; background: var(--panel); }
+.gb-cyc-cells { display: flex; flex-wrap: wrap; margin: 0; padding: 0; list-style: none; gap: .25rem; }
+.gb-cyc-cell { font: inherit; text-decoration: none; cursor: pointer; display: grid; align-content: center; min-height: 3.25rem; padding: .375rem .75rem; border: 0; border-radius: 0; background: var(--panel); color: var(--dim); font-size: .9375rem; font-weight: 700; line-height: 1.25; }
+.gb-cyc-cells .is-done .gb-cyc-cell { background: var(--cool-bg); color: var(--ink); }
+.gb-cyc-cells .is-current .gb-cyc-cell { font-weight: var(--w-bold); border-color: var(--ink); background: var(--cool); color: var(--on-cool); }
 .gb-cyc-cells .is-skipped .gb-cyc-cell { text-decoration: line-through; }
-.gb-cyc-cells .is-shown .gb-cyc-cell { box-shadow: inset 0 -2px 0 var(--fg); }
+.gb-cyc-cells .is-shown .gb-cyc-cell { box-shadow: inset 0 -.1875rem 0 var(--ink); }
 .gb-cyc-why { margin-left: var(--space-1); }
-.gb-cyc-record { display: grid; gap: var(--space-2); padding-top: var(--space-2); border-top: var(--border-w) solid var(--border-subtle); }
-.gb-cyc-plan-title { margin: 0; font-size: var(--fs-lg); }
+.gb-cyc-record { display: grid; gap: .75rem; padding-top: 0; border: 0; }
+.gb-cyc-plan-title { margin: 0; font-size: inherit; }
 .gb-cyc-risks { display: grid; gap: var(--space-2); min-width: 0; margin: 0; padding: 0; border: 0; }
 .gb-cyc-risks legend { padding: 0; }
 .gb-cyc-risks label { display: flex; align-items: flex-start; gap: var(--space-2); cursor: pointer; }
-.gb-cyc-form .gb-cyc-risks input { flex: none; width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--primary); }
+.gb-cyc-form .gb-cyc-risks input { flex: none; width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--cool); }
 .gb-cyc-plan-box summary { cursor: pointer; }
-.gb-cyc-quote { margin: 0; padding-left: var(--space-2); border-left: var(--border-w) solid var(--border-subtle); white-space: pre-wrap; }
+.gb-cyc-quote { margin: 0; padding-left: var(--space-2); border-left: var(--border-w) solid var(--line); white-space: pre-wrap; }
 .gb-cyc-n { font-variant-numeric: tabular-nums; }
-.gb-cyc-gate { color: var(--fg-muted); }
+.gb-cyc-gate { color: var(--dim); }
 .gb-cyc-lanes, .gb-cyc-checks, .gb-cyc-criteria { margin: 0; padding-left: 1.25rem; }
 .gb-cyc-commits { margin: 0; padding-left: 1.25rem; }
 .gb-cyc-diff { margin-top: var(--space-2); }
-.gb-cyc-lines { margin-left: .25rem; color: var(--fg-muted); font-variant-numeric: tabular-nums; }
+.gb-cyc-lines { margin-left: .25rem; color: var(--dim); font-variant-numeric: tabular-nums; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.gb-cyc-checks .is-failure { color: var(--danger, #b51f1f); }
+.gb-cyc-checks .is-failure { color: var(--warm); }
 .gb-cyc-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .gb-cyc-form { display: grid; gap: var(--space-2); justify-items: start; }
 .gb-cyc-form textarea, .gb-cyc-form input { width: 100%; }
@@ -574,14 +574,22 @@ function startEdit() {
 .gb-cyc-envs { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .gb-cyc-verify, .gb-cyc-proof, .gb-cyc-update { display: grid; gap: var(--space-2); }
 .gb-cyc-verify { gap: var(--space-3); }
-.gb-cyc-q { margin: 0; font-size: var(--fs-lg); }
-.gb-cyc-yes { color: var(--success-fg); font-weight: var(--w-bold); }
-.gb-cyc-box { display: grid; gap: var(--space-2); padding: var(--space-3); border: var(--border-w) solid var(--border-subtle); border-radius: var(--radius); }
+.gb-cyc-q { margin: 0; font-size: inherit; }
+.gb-cyc-yes { color: var(--ink); font-weight: var(--w-bold); }
+.gb-cyc-box { display: grid; gap: var(--space-2); padding: var(--space-3); border: var(--border-w) solid var(--line); border-color: var(--line); border-radius: 12px; }
 .gb-cyc-ticks { display: grid; margin: 0; padding: 0; list-style: none; }
 .gb-cyc-ticks label { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-2) 0; cursor: pointer; }
-.gb-cyc-ticks li + li { border-top: var(--border-w) solid var(--border-subtle); }
+.gb-cyc-ticks li + li { border-top: var(--border-w) solid var(--line); }
 .gb-cyc-how { display: block; overflow-wrap: anywhere; }
-.gb-cyc-proved { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-2) 0; color: var(--success-fg); }
-.gb-cyc-proved > span { color: var(--fg); }
-.gb-cyc-ticks input { flex: none; width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--primary); }
+.gb-cyc-proved { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-2) 0; color: var(--ink); }
+.gb-cyc-proved > span { color: var(--ink); }
+.gb-cyc-ticks input { flex: none; width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--cool); }
+.gb-cyc-cell .gb-cyc-n { font-size: .8125rem; font-weight: 400; }
+.gb-cyc-cells li:first-child .gb-cyc-cell { border-radius: 9px 0 0 9px; }
+.gb-cyc-cells li:last-child .gb-cyc-cell { border-radius: 0 9px 9px 0; }
+.gb-cyc.is-yours .gb-cyc-cells .is-current .gb-cyc-cell { background: var(--warm); color: var(--on-warm); }
+.gb-cyc.is-yours .gb-cyc-now { background: var(--warm-bg); }
+.gb-cyc-now :is(.gb-note, .gb-cyc-gate) { color: var(--ink); }
+@media (max-width: 47.99rem) {
+ .gb-cyc-cells { flex-wrap: nowrap; overflow-x: auto; } }
 </style>

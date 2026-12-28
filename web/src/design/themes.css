@@ -1,4 +1,4 @@
-/* The colours of the new design: a theme sets each one. */
+/* The colours: a theme sets each one. */
 :root[data-theme="lake"] {
   --bg: #ffffff;
   --panel: #eff6f6;

@@ -32,5 +32,5 @@ self.addEventListener('fetch', (e) => {
   // named by their content: never stale.
   // ponytail: an old build's files stay kept. Delete the ones the page no longer names if the cache grows.
   if (url.pathname.startsWith('/assets/')) return e.respondWith(caches.match(req).then((hit) => hit || fetch(req).then((res) => put(req, res))));
-  if (KEPT.includes(url.pathname) || url.pathname === '/theme.js' || url.pathname.startsWith('/icons/')) e.respondWith(fresh(req, req));
+  if (KEPT.includes(url.pathname) || url.pathname === '/look.js' || url.pathname.startsWith('/icons/')) e.respondWith(fresh(req, req));
 });

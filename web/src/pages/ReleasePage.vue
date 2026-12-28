@@ -14,18 +14,18 @@
 
     <div class="gb-titlerow gb-rel-title">
       <h1 class="gb-h1">{{ tag }}</h1>
-      <span v-if="badge" :class="['epfl-badge', badge.cls]">{{ badge.text }}</span>
+      <span v-if="badge" :class="['gb-badge', badge.cls]">{{ badge.text }}</span>
       <div v-if="row && !ofLibrary" class="gb-titlerow-actions">
-        <button v-if="record && !record.yanked" type="button" class="epfl-btn epfl-btn-secondary" :disabled="busy" @click="openYank">Yank…</button>
-        <button v-if="row?.missing?.length && !record?.yanked" type="button" class="epfl-btn epfl-btn-secondary" :disabled="busy" @click="startFinish"><GbIcon name="check" />Finish</button>
-        <button v-if="promote" type="button" class="epfl-btn epfl-btn-primary" :disabled="busy" @click="startPromote"><GbIcon name="forward" />Promote to {{ promote.to }} as {{ promote.final }}</button>
+        <button v-if="record && !record.yanked" type="button" class="gb-btn" :disabled="busy" @click="openYank">Yank…</button>
+        <button v-if="row?.missing?.length && !record?.yanked" type="button" class="gb-btn" :disabled="busy" @click="startFinish"><GbIcon name="check" />Finish</button>
+        <button v-if="promote" type="button" class="gb-btn gb-btn-primary" :disabled="busy" @click="startPromote"><GbIcon name="forward" />Promote to {{ promote.to }} as {{ promote.final }}</button>
       </div>
     </div>
 
     <p v-if="!detail && !detailError" class="gb-hint" role="status">Fetching the release and the overlays' history…</p>
-    <p v-if="detailError" class="epfl-alert epfl-alert-danger" role="alert">{{ detailError }}</p>
-    <p v-if="listError" class="epfl-alert epfl-alert-danger" role="alert">{{ listError }}</p>
-    <p v-if="errors.top" class="epfl-alert epfl-alert-danger" role="alert"><b>Not started.</b> {{ errors.top }}</p>
+    <p v-if="detailError" class="gb-alert gb-alert-danger" role="alert">{{ detailError }}</p>
+    <p v-if="listError" class="gb-alert gb-alert-danger" role="alert">{{ listError }}</p>
+    <p v-if="errors.top" class="gb-alert gb-alert-danger" role="alert"><b>Not started.</b> {{ errors.top }}</p>
 
     <template v-if="detail && row">
       <p class="gb-env-sub gb-rel-meta">
@@ -40,7 +40,7 @@
         <span v-if="promote">Promoting adds the tag <span class="gb-mono gb-fg">{{ promote.final }}</span> to this same commit: no new build.</span>
       </p>
 
-      <p v-if="source.warn" class="epfl-alert epfl-alert-warning" role="note">{{ source.warn }}</p>
+      <p v-if="source.warn" class="gb-alert gb-alert-warning" role="note">{{ source.warn }}</p>
 
       <ReleaseJob v-if="data?.job && (data.job.state === 'running' || watched)" :job="data.job" :names="repoNames(envs)" class="gb-rel-job" />
 
@@ -60,7 +60,7 @@
           <section aria-labelledby="notes">
             <div class="gb-side-head">
               <h2 id="notes" class="gb-h2">Notes</h2>
-              <button v-if="record && !editing && !ofLibrary" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy" @click="editNotes"><GbIcon name="edit" small />Edit notes</button>
+              <button v-if="record && !editing && !ofLibrary" type="button" class="gb-btn gb-btn-sm" :disabled="busy" @click="editNotes"><GbIcon name="edit" small />Edit notes</button>
             </div>
             <template v-if="editing">
               <div class="gb-composer">
@@ -68,8 +68,8 @@
               </div>
               <p v-if="errors.notes" class="gb-save-error gb-rel-after" role="alert"><GbIcon name="error" small /> <b>Not saved.</b> {{ errors.notes }} Your text is still here.</p>
               <div class="gb-actions gb-rel-edit">
-                <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" @click="editing = false">Cancel</button>
-                <button type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy || notesUploading" @click="saveNotes">Save notes</button>
+                <button type="button" class="gb-btn gb-btn-sm" @click="editing = false">Cancel</button>
+                <button type="button" class="gb-btn gb-btn-primary gb-btn-sm" :disabled="busy || notesUploading" @click="saveNotes">Save notes</button>
               </div>
             </template>
             <article v-else-if="record?.notes" class="gb-comment">
@@ -138,7 +138,7 @@
               <p v-if="errors.comment" class="gb-save-error" role="alert"><GbIcon name="error" small /> <b>Your comment was not posted.</b> {{ errors.comment }} Your text is still here.</p>
               <div class="gb-composer-foot">
                 <p class="gb-hint">Kept on the release's record in git, and pushed at once.</p>
-                <button type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy || commentUploading || !commentText.trim()" @click="sendComment">Comment</button>
+                <button type="button" class="gb-btn gb-btn-primary gb-btn-sm" :disabled="busy || commentUploading || !commentText.trim()" @click="sendComment">Comment</button>
               </div>
             </div>
           </section>
@@ -236,12 +236,12 @@
       </header>
       <form class="gb-dialog-body" @submit.prevent="yank">
         <p class="gb-rel-yank-lead">Its tag stays, and so does this page, marked yanked. git-board won't cut or promote its commit again.</p>
-        <label class="gb-field"><span class="epfl-label">Why, for the record (required)</span><input v-model="yankReason" class="epfl-input" autocomplete="off" autofocus required /></label>
-        <p v-if="errors.yank" class="epfl-alert epfl-alert-danger" role="alert"><b>Not yanked.</b> {{ errors.yank }}</p>
+        <label class="gb-field"><span class="gb-label">Why, for the record (required)</span><input v-model="yankReason" class="gb-input" autocomplete="off" autofocus required /></label>
+        <p v-if="errors.yank" class="gb-alert gb-alert-danger" role="alert"><b>Not yanked.</b> {{ errors.yank }}</p>
       </form>
       <footer class="gb-dialog-foot">
-        <button type="button" class="epfl-btn epfl-btn-secondary" :disabled="pending" @click="yanking = false">Cancel</button>
-        <button type="button" class="epfl-btn epfl-btn-primary" :disabled="busy || !yankReason.trim()" @click="yank">Yank {{ tag }}</button>
+        <button type="button" class="gb-btn" :disabled="pending" @click="yanking = false">Cancel</button>
+        <button type="button" class="gb-btn gb-btn-primary" :disabled="busy || !yankReason.trim()" @click="yank">Yank {{ tag }}</button>
       </footer>
     </section>
   </GbDialog>
@@ -526,11 +526,11 @@ onMounted(() => {
 .gb-rel-back { display: inline-flex; align-items: center; gap: .375rem; }
 .gb-rel-title { margin-top: 1.25rem; }
 /* the danger palette: the badge colours but dark's and canard's fall under 4.5:1 in dark mode */
-.gb-rel-badge-yanked { background: var(--danger-bg); color: var(--danger-fg); box-shadow: inset 0 0 0 1px var(--danger-border); }
+.gb-rel-badge-yanked { background: var(--warm-bg); color: var(--ink); box-shadow: inset 0 0 0 1px var(--warm); }
 .gb-rel-meta { margin-top: -.75rem; }
 .gb-rel-job { margin: 1.5rem 0 0; }
 /* the release board's columns: no panel padding, a rule above */
-.gb-rel-cols { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; gap: 3rem; margin-top: 2rem; padding: 2rem 0 0; border-top: 1px solid var(--border-subtle); }
+.gb-rel-cols { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; gap: 3rem; margin-top: 2rem; padding: 2rem 0 0; border-top: 1px solid var(--line); }
 .gb-rel-cols .gb-maincol { gap: 2rem; }
 .gb-rel-after { margin-top: .5rem; }
 .gb-rel-edit { justify-content: flex-end; margin-top: .75rem; }

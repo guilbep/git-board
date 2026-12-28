@@ -14,7 +14,7 @@
         <button type="button" class="gb-icon-btn" aria-label="Close" :disabled="asks.busy" @click="asks.cancel()"><GbIcon name="close" /></button>
       </header>
       <div class="gb-dialog-body">
-        <p v-if="asks.again" class="epfl-alert epfl-alert-warning" role="status">The summary before this one no longer held, and nothing was sent. This is what the sync sends now.</p>
+        <p v-if="asks.again" class="gb-alert gb-alert-warning" role="status">The summary before this one no longer held, and nothing was sent. This is what the sync sends now.</p>
         <p v-if="shown.unknown">{{ shown.unknown }}</p>
         <ul v-if="shown.places.length" class="sd-places">
           <li v-for="p in shown.places" :key="p.where">
@@ -29,17 +29,17 @@
             </template>
           </li>
         </ul>
-        <p v-for="l in shown.left" :key="l" class="epfl-alert epfl-alert-warning">{{ l }}</p>
+        <p v-for="l in shown.left" :key="l" class="gb-alert gb-alert-warning">{{ l }}</p>
         <p v-if="shown.only" class="gb-note">{{ shown.only }}</p>
         <p v-if="!shown.unknown" class="gb-note">{{ shown.since }}</p>
         <!-- a further question about some of the writes goes here -->
-        <p v-if="asks.error" class="epfl-alert epfl-alert-danger" role="alert"><b>Not started.</b> {{ asks.error }}</p>
+        <p v-if="asks.error" class="gb-alert gb-alert-danger" role="alert"><b>Not started.</b> {{ asks.error }}</p>
       </div>
       <footer class="gb-dialog-foot">
-        <button v-if="shown.details" type="button" class="epfl-btn epfl-btn-secondary sd-more" :aria-expanded="open" @click="open = !open">{{ open ? 'Hide the details' : 'See the details' }}</button>
-        <button type="button" class="epfl-btn epfl-btn-secondary" :disabled="asks.busy" @click="asks.cancel()">Cancel</button>
-        <button v-if="asks.receive" type="button" class="epfl-btn epfl-btn-secondary" :disabled="asks.busy" @click="asks.answer('receive')">Only receive</button>
-        <button type="button" class="epfl-btn epfl-btn-primary" :disabled="asks.busy" @click="asks.answer('send')">Send</button>
+        <button v-if="shown.details" type="button" class="gb-btn sd-more" :aria-expanded="open" @click="open = !open">{{ open ? 'Hide the details' : 'See the details' }}</button>
+        <button type="button" class="gb-btn" :disabled="asks.busy" @click="asks.cancel()">Cancel</button>
+        <button v-if="asks.receive" type="button" class="gb-btn" :disabled="asks.busy" @click="asks.answer('receive')">Only receive</button>
+        <button type="button" class="gb-btn gb-btn-primary" :disabled="asks.busy" @click="asks.answer('send')">Send</button>
       </footer>
     </section>
   </GbDialog>
@@ -64,16 +64,15 @@ watch(() => props.asks.run, () => (open.value = false));
 .sd p { margin: 0; }
 .sd-places, .sd-writes { display: grid; margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
 .sd-places { gap: 1rem; }
-.sd-places > li { display: grid; gap: .25rem; padding-left: .75rem; border-left: 4px solid var(--border-strong); }
+.sd-places > li { display: grid; gap: .25rem; padding-left: .75rem; border-left: 4px solid var(--edge); }
 .sd-says { font-size: .875rem; }
 .sd-writes { gap: .375rem; margin-top: .25rem; font-size: .8125rem; line-height: 1.45; }
 .sd .gb-dialog-foot { justify-content: flex-end; }
-.sd .gb-dialog-foot .epfl-btn { padding-left: 1rem; padding-right: 1rem; } /* the four in one row, in a dialog 560px wide */
 .sd-more { margin-right: auto; }
 @media (max-width: 30rem) {
   .sd .gb-dialog-body, .sd .gb-dialog-foot { padding-left: 1rem; padding-right: 1rem; }
   .sd .gb-dialog-head { padding-left: 1rem; }
   .sd-more { margin-right: 0; }
-  .sd .gb-dialog-foot .epfl-btn { flex: 1 1 40%; padding-left: .5rem; padding-right: .5rem; }
+  .sd .gb-dialog-foot .gb-btn { flex: 1 1 40%; padding-left: .5rem; padding-right: .5rem; }
 }
 </style>

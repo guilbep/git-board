@@ -16,13 +16,13 @@
         </p>
       </div>
       <div class="ft-actions">
-        <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="checking || busy" @click="check">
+        <button type="button" class="gb-btn gb-btn-sm" :disabled="checking || busy" @click="check">
           {{ checking ? 'Checking…' : 'Check' }}
         </button>
-        <button type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy" @click="adding = true">+ Add a token</button>
+        <button type="button" class="gb-btn gb-btn-primary gb-btn-sm" :disabled="busy" @click="adding = true">+ Add a token</button>
       </div>
     </div>
-    <p v-if="error" class="epfl-alert epfl-alert-danger" role="alert">{{ error }}</p>
+    <p v-if="error" class="gb-alert gb-alert-danger" role="alert">{{ error }}</p>
 
     <DeviceCode :dev="dev" :copied="copied" @copy="copyCode" />
 
@@ -40,17 +40,17 @@
               <td>
                 {{ line(t) }}
                 <!-- a good login shows nothing loud (ea8f70e): its two logins are quiet links -->
-                <button v-if="i === 0 && f.device" type="button" :class="good(t) ? 'gb-linkbtn ft-login' : 'epfl-btn epfl-btn-primary epfl-btn-sm ft-login'" :disabled="busy || dev?.state === 'waiting'" @click="loginInBrowser(f.name)">
+                <button v-if="i === 0 && f.device" type="button" :class="good(t) ? 'gb-linkbtn ft-login' : 'gb-btn gb-btn-primary gb-btn-sm ft-login'" :disabled="busy || dev?.state === 'waiting'" @click="loginInBrowser(f.name)">
                   {{ good(t) ? 'Log in again' : 'Log in with GitHub' }}
                 </button>
                 <!-- the helper holds a token GitHub refuses, gh's login works:
                      gh becomes the helper, so the stale entry stops mattering -->
                 <template v-if="t.source?.startsWith(ghOverHelper)">
-                  <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm ft-login" :disabled="busy" data-testid="use-gh" @click="useGh(f.name)">Let git use gh's login</button>
+                  <button type="button" class="gb-btn gb-btn-sm ft-login" :disabled="busy" data-testid="use-gh" @click="useGh(f.name)">Let git use gh's login</button>
                   <div class="ft-note">It runs <code>gh auth setup-git</code>, which changes <code>~/.gitconfig</code> for {{ f.host }}: git then asks gh for the token.</div>
                 </template>
                 <!-- the same login, its token also able to write packages: docker is logged in to ghcr.io with it -->
-                <button v-if="i === 0 && f.device" type="button" :class="good(t) ? 'gb-linkbtn ft-login' : 'epfl-btn epfl-btn-secondary epfl-btn-sm ft-login'" :disabled="busy || dev?.state === 'waiting'" title="For a release that pushes images to ghcr.io. It asks GitHub for the right to write packages, and replaces the login Docker has for ghcr.io." @click="loginInBrowser(f.name, true)">
+                <button v-if="i === 0 && f.device" type="button" :class="good(t) ? 'gb-linkbtn ft-login' : 'gb-btn gb-btn-sm ft-login'" :disabled="busy || dev?.state === 'waiting'" title="For a release that pushes images to ghcr.io. It asks GitHub for the right to write packages, and replaces the login Docker has for ghcr.io." @click="loginInBrowser(f.name, true)">
                   {{ good(t) ? 'Log Docker in to ghcr.io' : 'Log in, and log Docker in to ghcr.io' }}
                 </button>
               </td>
@@ -71,26 +71,26 @@
           <div class="ft-fields">
             <div>
               <label class="ft-label" for="ft-forge">The forge</label>
-              <select id="ft-forge" v-model="draft.forge" class="epfl-input">
+              <select id="ft-forge" v-model="draft.forge" class="gb-input">
                 <option v-for="f in items" :key="f.name" :value="f.name">{{ f.name }} — {{ f.host }}/{{ f.project }}</option>
               </select>
             </div>
             <div>
               <label class="ft-label" for="ft-login">The account it is for <span class="ft-note">optional</span></label>
-              <input id="ft-login" v-model="draft.login" class="epfl-input" type="text" autocomplete="off" data-1p-ignore data-lpignore="true" data-form-type="other" placeholder="yours on the host" />
+              <input id="ft-login" v-model="draft.login" class="gb-input" type="text" autocomplete="off" data-1p-ignore data-lpignore="true" data-form-type="other" placeholder="yours on the host" />
               <p class="ft-note">Empty: your own account on the host, else the forge's posting account.</p>
             </div>
             <div>
               <label class="ft-label" for="ft-token">The token</label>
-              <input id="ft-token" v-model="draft.token" class="epfl-input" type="password" autocomplete="off" data-1p-ignore data-lpignore="true" data-form-type="other" required />
+              <input id="ft-token" v-model="draft.token" class="gb-input" type="password" autocomplete="off" data-1p-ignore data-lpignore="true" data-form-type="other" required />
               <p class="ft-note">It goes to git's credential helper (the same store <code>git credential approve</code> fills), never to <code>.git-board.toml</code>, and is never shown again. Every repository of yours on this machine reads it.</p>
             </div>
-            <p v-if="error" class="epfl-alert epfl-alert-danger" role="alert">{{ error }}</p>
+            <p v-if="error" class="gb-alert gb-alert-danger" role="alert">{{ error }}</p>
           </div>
           <footer class="ft-foot">
             <span class="gb-grow" />
-            <button type="button" class="epfl-btn epfl-btn-secondary" :disabled="busy" @click="adding = false">Cancel</button>
-            <button type="submit" class="epfl-btn epfl-btn-primary" :disabled="busy || !draft.token || !draft.forge">{{ busy ? 'Storing…' : 'Store the token' }}</button>
+            <button type="button" class="gb-btn" :disabled="busy" @click="adding = false">Cancel</button>
+            <button type="submit" class="gb-btn gb-btn-primary" :disabled="busy || !draft.token || !draft.forge">{{ busy ? 'Storing…' : 'Store the token' }}</button>
           </footer>
         </form>
       </section>
@@ -213,9 +213,9 @@ watch(() => props.forges, (now, was) => {
 .ft { display: flex; flex-direction: column; gap: 1rem; }
 .ft h3, .ft p { margin: 0; }
 .ft-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 1rem; }
-.ft-lead { max-width: 44rem; color: var(--fg-muted); }
+.ft-lead { max-width: 44rem; color: var(--dim); }
 .ft-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
-.ft-kind, .ft-note { font-size: .8125rem; color: var(--fg-muted); }
+.ft-kind, .ft-note { font-size: .8125rem; color: var(--dim); }
 .ft-dialog { display: grid; grid-template-columns: minmax(0, 1fr); width: min(36rem, calc(100vw - 2rem)); background: var(--bg); }
 .ft-dialog form { display: flex; flex-direction: column; gap: 1.25rem; padding: 1.5rem 2rem; overflow: auto; }
 .ft-fields { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
@@ -223,8 +223,10 @@ watch(() => props.forges, (now, was) => {
 .ft-foot { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-top: auto; padding-top: .5rem; }
 .gb-grow { flex: 1; }
 .ft-login { margin-left: .5rem; }
-.gb-linkbtn { padding: 0; border: 0; background: none; color: var(--fg); text-decoration: underline; cursor: pointer; font: inherit; }
+.gb-linkbtn { cursor: pointer; font: inherit; display: inline-flex; align-items: center; gap: .375rem; min-height: 2rem; padding: 0 .625rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); color: var(--ink); font-size: .875rem; font-weight: 600; line-height: 1.2; text-align: start; text-decoration: none; }
 @media (max-width: 47.99rem) {
   .ft-dialog form { padding: 1.25rem 1rem; }
 }
+.gb-linkbtn:hover { border-color: var(--cool); }
+.gb-linkbtn:disabled { background: var(--panel); color: var(--dim); }
 </style>

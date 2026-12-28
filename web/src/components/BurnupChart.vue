@@ -57,15 +57,15 @@ const short = (iso: string) => fmt.format(new Date(`${iso}T12:00:00`));
 
 <style scoped>
 .bu { display: block; width: 100%; height: auto; }
-.bu-grid line { stroke: var(--border-subtle); stroke-width: 1; }
-.bu-grid text { fill: var(--fg-muted); font-size: 10.5px; font-variant-numeric: tabular-nums; }
-.bu-pace { stroke: var(--border-strong); stroke-width: 1; }
-.bu-scope { fill: none; stroke: var(--fg); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.bu-grid line { stroke: var(--line); stroke-width: 1; }
+.bu-grid text { fill: var(--dim); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+.bu-pace { stroke: var(--edge); stroke-width: 1; }
+.bu-scope { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .bu-done { fill: none; stroke: var(--gb-green-dot); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .bu-done-area { fill: var(--gb-green-dot); fill-opacity: .1; }
-.bu-today { stroke: var(--primary); stroke-width: 1.5; opacity: .6; }
+.bu-today { stroke: var(--cool); stroke-width: 1.5; opacity: .6; }
 .bu-dot { stroke: var(--bg); stroke-width: 2; }
-.bu-dot-scope { fill: var(--fg); }
+.bu-dot-scope { fill: var(--ink); }
 .bu-dot-done { fill: var(--gb-green-dot); }
-.bu-lab { fill: var(--fg); font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.bu-lab { fill: var(--ink); font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
 </style>

@@ -36,7 +36,7 @@
         <template v-if="thread">
           <span class="gb-ptop-sep" aria-hidden="true">›</span>
           <span class="gb-ptop-num">{{ barNumber }}</span>
-          <span v-if="thread.status === 'closed'" class="epfl-badge epfl-badge-tertiary gb-ptop-state">Closed</span>
+          <span v-if="thread.status === 'closed'" class="gb-badge gb-ptop-state">Closed</span>
         </template>
       </p>
       <template v-if="thread && layout">
@@ -83,9 +83,9 @@
     </div>
 
     <div v-if="error && !thread" class="gb-ihead">
-      <div class="epfl-alert epfl-alert-danger" role="alert">
+      <div class="gb-alert gb-alert-danger" role="alert">
         <b>Couldn’t load this issue.</b> {{ error }}
-        <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" @click="load">Try again</button>
+        <button type="button" class="gb-btn gb-btn-sm" @click="load">Try again</button>
       </div>
     </div>
     <div v-else-if="!thread || !layout" class="gb-ihead" role="status" aria-label="Loading the issue">
@@ -111,9 +111,9 @@
         >
           <template #rename>
             <form class="gb-rename" @submit.prevent="saveTitle">
-              <input autocomplete="off" data-1p-ignore data-lpignore="true" data-form-type="other" ref="titleInput" v-model="newTitle" class="epfl-input" aria-label="Title" :disabled="saving" @keydown.esc.stop="renaming = false" />
-              <button type="submit" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="saving || !newTitle.trim()">Save</button>
-              <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" @click="renaming = false">Cancel</button>
+              <input autocomplete="off" data-1p-ignore data-lpignore="true" data-form-type="other" ref="titleInput" v-model="newTitle" class="gb-input" aria-label="Title" :disabled="saving" @keydown.esc.stop="renaming = false" />
+              <button type="submit" class="gb-btn gb-btn-primary gb-btn-sm" :disabled="saving || !newTitle.trim()">Save</button>
+              <button type="button" class="gb-btn gb-btn-sm" @click="renaming = false">Cancel</button>
             </form>
           </template>
         </IssueHead>
@@ -181,11 +181,11 @@
             </ul>
           </template>
           <p v-else>It is on no forge, so no forge changes.</p>
-          <p v-if="deleteError" class="epfl-alert epfl-alert-danger" role="alert"><b>Not deleted.</b> {{ deleteError }}</p>
+          <p v-if="deleteError" class="gb-alert gb-alert-danger" role="alert"><b>Not deleted.</b> {{ deleteError }}</p>
         </div>
         <footer class="gb-dialog-foot">
-          <button type="button" class="epfl-btn epfl-btn-secondary" :disabled="deleteBusy" @click="deleting = false">Cancel</button>
-          <button type="button" class="epfl-btn epfl-btn-primary" :disabled="deleteBusy" @click="removeIssue">Delete</button>
+          <button type="button" class="gb-btn" :disabled="deleteBusy" @click="deleting = false">Cancel</button>
+          <button type="button" class="gb-btn gb-btn-primary" :disabled="deleteBusy" @click="removeIssue">Delete</button>
         </footer>
       </section>
     </GbDialog>
@@ -535,16 +535,19 @@ async function reloadStale() {
 
 <style scoped>
 .gb-since { display: flex; gap: .375rem; align-items: center; font-size: .8125rem; }
-.gb-stale { display: flex; align-items: center; gap: .5rem; margin: 0; padding: .5rem 1rem; background: var(--info-bg); color: var(--info-fg); border-bottom: var(--border-w) solid var(--info-border); font-size: .875rem; }
+.gb-stale { display: flex; align-items: center; gap: .5rem; margin: 0; padding: .5rem 1rem; background: var(--cool-bg); color: var(--ink); border-bottom: var(--border-w) solid var(--cool-bg); font-size: .875rem; }
 .gb-stale-btn { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
-.gb-modes-count { margin-left: .25rem; padding: 0 .375rem; border-radius: var(--radius); background: var(--bg-subtle); color: var(--fg-muted); font-size: .75rem; font-weight: 700; }
+.gb-modes-count { margin-left: .25rem; padding: 0 .375rem; border-radius: var(--radius); background: var(--panel); color: var(--dim); font-size: .75rem; font-weight: 700; }
 .gb-rename { flex: 1; display: flex; gap: .5rem; }
-.gb-rename .epfl-input { flex: 1; font-size: 1.25rem; font-weight: 700; }
+.gb-rename .gb-input { flex: 1; font-size: 1.25rem; font-weight: 700; }
 .gb-save-error, .gb-wait { display: flex; gap: .375rem; align-items: center; margin: .75rem 0 0; padding: .5rem .75rem; font-size: .875rem; }
-.gb-save-error { color: var(--danger-fg); background: var(--danger-bg); }
-.gb-wait { background: var(--bg-subtle); }
+.gb-save-error { background: var(--warm-bg); color: var(--warm); font-weight: 600; }
+.gb-wait { background: var(--panel); }
 .gb-skel-title { margin: 0 0 1rem; font-size: 1.5rem; }
-.gb-skel { height: 1rem; margin-top: .5rem; background: var(--bg-muted); }
+.gb-skel { height: 1rem; margin-top: .5rem; background: var(--cool-bg); }
 .gb-skel-short { width: 40%; }
-.gb-ptop-crumb a { display: inline-flex; align-items: center; gap: .25rem; color: var(--fg); }
+.gb-ptop-crumb a { display: inline-flex; align-items: center; gap: .25rem; color: var(--ink); }
+.gb-input { border-color: var(--edge); font-size: .9375rem; }
+.gb-input[aria-invalid="true"] { border-color: var(--warm); }
+.gb-tab .gb-modes-count { background: none; color: inherit; opacity: .8; }
 </style>

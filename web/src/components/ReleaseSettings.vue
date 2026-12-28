@@ -10,12 +10,12 @@
 
     <div class="set-cols">
       <div class="set-forms">
-        <p v-if="modelError" class="epfl-alert epfl-alert-danger" role="alert">{{ modelError }}</p>
+        <p v-if="modelError" class="gb-alert gb-alert-danger" role="alert">{{ modelError }}</p>
         <p v-else-if="!draft.value.value" class="rls-muted">Loading…</p>
 
         <template v-else>
           <div class="rls-discover">
-            <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="discovering" @click="discover">Discover from the repository</button>
+            <button type="button" class="gb-btn gb-btn-sm" :disabled="discovering" @click="discover">Discover from the repository</button>
             <span class="gb-hint">Fills this form from the Dockerfiles, the chart, the Makefile and the deploy workflow. Nothing is saved until you save.</span>
           </div>
           <div v-if="found" class="rls-found" role="status">
@@ -30,7 +30,7 @@
               </ul>
             </template>
           </div>
-          <p v-if="discoverError" class="epfl-alert epfl-alert-danger" role="alert">{{ discoverError }}</p>
+          <p v-if="discoverError" class="gb-alert gb-alert-danger" role="alert">{{ discoverError }}</p>
 
           <ConfigRows :rows="draft.value.value.environments" add-label="Add an environment" @update="draft.value.value.environments = $event" @add="draft.value.value.environments = [...draft.value.value.environments, '']">
             <template #extra>
@@ -315,22 +315,24 @@ onMounted(() => void draft.open());
 .set-forms { display: grid; gap: .75rem; min-width: 0; }
 @container (max-width: 52rem) { .set-cols { grid-template-columns: minmax(0, 1fr); } }
 h2, h3, p { margin: 0; }
-.rls-lead { max-width: 42rem; color: var(--fg-muted); }
-.rls-muted { color: var(--fg-muted); }
+.rls-lead { max-width: 42rem; color: var(--dim); }
+.rls-muted { color: var(--dim); }
 .rls-grid { display: flex; gap: .75rem; flex-wrap: wrap; }
 .rls-field { display: grid; gap: .25rem; font-size: .8125rem; }
-.rls-field > span { color: var(--fg-muted); }
-.rls-input { padding: .375rem .625rem; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font: inherit; }
-.rls-input:focus { outline: 2px solid var(--fg); outline-offset: 2px; border-color: var(--fg); }
+.rls-field > span { color: var(--dim); }
+.rls-input { padding: .375rem .625rem; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; }
+.rls-input:focus { outline: 2px solid var(--ink); outline-offset: 2px; border-color: var(--ink); }
 .rls-discover { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
-.rls-found { padding: .5rem .75rem; border: 1px solid var(--border); font-size: .875rem; display: grid; gap: .25rem; }
+.rls-found { padding: .5rem .75rem; border: 1px solid var(--line); font-size: .875rem; display: grid; gap: .25rem; border-radius: 6px; }
 .rls-found ul { margin: 0; padding-left: 1.25rem; }
 .rls-env { display: flex; align-items: center; gap: .5rem; }
-.rls-tag { font-size: .75rem; color: var(--fg-muted); }
+.rls-tag { font-size: .75rem; color: var(--dim); }
 .rls-pair { display: flex; gap: .5rem; flex-wrap: wrap; }
 .rls-pair .rls-input { width: 14rem; }
 .rls-more { display: grid; gap: .5rem; }
-.rls-more summary { cursor: pointer; font-size: .875rem; font-weight: 700; color: var(--fg-muted); }
-.rls-more summary:hover { color: var(--fg); }
-.rls-count { display: inline-block; margin-left: .375rem; padding: 0 .375rem; border: 1px solid var(--border); font-weight: 400; font-size: .75rem; color: var(--fg-muted); }
+.rls-more summary { cursor: pointer; font-size: .875rem; font-weight: 700; color: var(--dim); }
+.rls-more summary:hover { color: var(--ink); }
+.rls-count { display: inline-block; margin-left: .375rem; padding: 0 .375rem; border: 1px solid var(--line); font-weight: 400; font-size: .75rem; color: var(--dim); border-radius: 6px; }
+@container (max-width: 66rem) {
+ .set-cols { grid-template-columns: minmax(0, 1fr); } }
 </style>

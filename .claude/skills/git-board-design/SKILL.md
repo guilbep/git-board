@@ -7,15 +7,14 @@ description: The look and the words of git-board's new page. Read it before you 
 
 The Library (`web/src/library`) is built with this design, on a page of its own,
 `web/library.html`. The board's pages (`web/src/pages`, `web/src/components`)
-have it too, another way: they keep their own markup and the class names from
-before, and `web/src/css/new.css` gives those the tokens and the shapes of this
-design, under `<html data-design="new">`. The design from before is still there,
-with `data-design="before"`: a person picks it in Settings, You.
+have the same colours and shapes with markup and class names of their own
+(`web/src/css`).
 
 - In the Library use the classes of `components.css`.
-- On a board's page use the parts that are there (`epfl-btn`, `gb-tab`, `gb-tag`)
-  and put what only the new design has in `new.css`. Never import
-  `components.css` there: the two share names.
+- On a board's page use the parts that are there (`gb-btn`, `gb-tab`, `gb-tag`):
+  what every page shares is in `base.css`, the board's parts in `gitboard.css`,
+  what one component has in that component. Never import `components.css` there:
+  the two share names.
 
 Files here:
 
@@ -23,7 +22,7 @@ Files here:
 - [own.ts](../../../web/src/design/own.ts): the same colours, made of five, for a person's own
   theme and Omarchy's. A new colour token goes in both files.
 - [tokens.css](../../../web/src/design/tokens.css): those, and space, radius, shadow, fonts.
-- [new.css](../../../web/src/css/new.css): this design on the board's pages.
+- [base.css](../../../web/src/css/base.css): the shared parts of the board's pages.
 - [components.css](../../../web/src/design/components.css): the classes, all named `gb-`.
 - [components.md](components.md): for each component, when to use it, its rules and its HTML.
 

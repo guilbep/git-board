@@ -33,13 +33,13 @@ const cls = (v: string) => (v === '(none)' ? 'dn-none' : colorClass(props.field,
 <style scoped>
 .dn { display: flex; flex-wrap: wrap; align-items: center; gap: 1.25rem; }
 .dn-svg { width: 11rem; height: 11rem; flex: none; }
-.dn-slice { fill: var(--c-dot, var(--fg-subtle)); stroke: var(--bg); stroke-width: 1; }
-.dn-none { --c-dot: var(--border); }
-.dn-total { font-size: 22px; font-weight: 700; fill: var(--fg); }
-.dn-caption { font-size: 7.5px; fill: var(--fg-muted); text-transform: uppercase; letter-spacing: .06em; }
+.dn-slice { fill: var(--c-dot, var(--dim)); stroke: var(--bg); stroke-width: 1; }
+.dn-none { --c-dot: var(--line); }
+.dn-total { font-size: 22px; font-weight: 700; fill: var(--ink); }
+.dn-caption { font-size: 7.5px; fill: var(--dim); text-transform: uppercase; letter-spacing: .06em; }
 .dn-legend { flex: 1 1 10rem; margin: 0; padding: 0; list-style: none; display: grid; gap: .25rem; font-size: .875rem; }
 .dn-legend li { display: grid; grid-template-columns: auto 1fr auto 3rem; align-items: center; gap: .5rem; }
-.dn-key { width: .75rem; height: .75rem; background: var(--c-dot, var(--fg-subtle)); border-radius: 2px; }
+.dn-key { width: .75rem; height: .75rem; background: var(--c-dot, var(--dim)); border-radius: 2px; }
 .dn-n { font-variant-numeric: tabular-nums; font-weight: 700; }
-.dn-pct { font-variant-numeric: tabular-nums; color: var(--fg-muted); text-align: right; }
+.dn-pct { font-variant-numeric: tabular-nums; color: var(--dim); text-align: right; }
 </style>

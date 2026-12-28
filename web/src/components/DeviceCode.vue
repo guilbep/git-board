@@ -8,12 +8,12 @@
       <p class="ft-note">This page waits for GitHub's answer<template v-if="dev.expires_at">, until {{ new Date(dev.expires_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }}</template>.</p>
     </template>
     <template v-else-if="dev.state === 'done'">
-      <p class="epfl-alert epfl-alert-success">
+      <p class="gb-alert">
         Logged in: a token for {{ dev.login }} is stored in git's credential helper.<template v-if="dev.docker"> Docker is logged in to {{ dev.docker }} as {{ dev.login }}: a release can push its images there.</template>
       </p>
-      <p v-if="dev.docker_error" class="epfl-alert epfl-alert-danger">Docker was not logged in: {{ dev.docker_error }}</p>
+      <p v-if="dev.docker_error" class="gb-alert gb-alert-danger">Docker was not logged in: {{ dev.docker_error }}</p>
     </template>
-    <p v-else class="epfl-alert epfl-alert-danger">The login did not finish: {{ dev.error }}</p>
+    <p v-else class="gb-alert gb-alert-danger">The login did not finish: {{ dev.error }}</p>
   </div>
 </template>
 
@@ -25,9 +25,11 @@ const emit = defineEmits<{ copy: [] }>();
 </script>
 
 <style scoped>
-.ft-device { display: grid; gap: .5rem; padding: .75rem 1rem; border: 1px solid var(--border-strong); }
+.ft-device { display: grid; gap: .5rem; padding: .75rem 1rem; border: 1px solid var(--edge); border-radius: 12px; }
 .ft-device p { margin: 0; }
 .ft-code code { font-size: 1.5rem; letter-spacing: .1em; }
-.ft-note { font-size: .8125rem; color: var(--fg-muted); }
-.gb-linkbtn { padding: 0; border: 0; background: none; color: var(--fg); text-decoration: underline; cursor: pointer; font: inherit; }
+.ft-note { font-size: .8125rem; color: var(--dim); }
+.gb-linkbtn { cursor: pointer; font: inherit; display: inline-flex; align-items: center; gap: .375rem; min-height: 2rem; padding: 0 .625rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); color: var(--ink); font-size: .875rem; font-weight: 600; line-height: 1.2; text-align: start; text-decoration: none; }
+.gb-linkbtn:hover { border-color: var(--cool); }
+.gb-linkbtn:disabled { background: var(--panel); color: var(--dim); }
 </style>

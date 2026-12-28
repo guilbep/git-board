@@ -6,21 +6,21 @@
 <template>
   <AppHeader :views="viewNames" />
   <main class="gb-page">
-    <span class="epfl-eyebrow">Releases<template v-if="data?.repo"> · {{ data.repo }}</template></span>
+    <span class="gb-eyebrow">Releases<template v-if="data?.repo"> · {{ data.repo }}</template></span>
     <div class="gb-titlerow">
       <h1 class="gb-h1">What was released, and where it runs</h1>
       <span v-if="meta" class="gb-meta">{{ meta }}</span>
       <div v-if="canCut" class="gb-titlerow-actions">
-        <button type="button" class="epfl-btn epfl-btn-primary" :disabled="busy" @click="openDialog({ kind: 'cut' })"><GbIcon name="tag" />Cut a release</button>
+        <button type="button" class="gb-btn gb-btn-primary" :disabled="busy" @click="openDialog({ kind: 'cut' })"><GbIcon name="tag" />Cut a release</button>
       </div>
     </div>
 
     <p v-if="!data && !error" class="gb-hint" role="status">Reading the releases…</p>
     <p v-else-if="fetching" class="gb-hint" role="status">Checking origin and the overlays for newer releases…</p>
-    <p v-if="error" class="epfl-alert epfl-alert-danger" role="alert">{{ error }}</p>
-    <p v-if="actionError" class="epfl-alert epfl-alert-danger" role="alert"><b>Not started.</b> {{ actionError }}</p>
+    <p v-if="error" class="gb-alert gb-alert-danger" role="alert">{{ error }}</p>
+    <p v-if="actionError" class="gb-alert gb-alert-danger" role="alert"><b>Not started.</b> {{ actionError }}</p>
     <!-- CI builds on a tag here too: git-board doesn't compete, it says so (ADR 0024) -->
-    <p v-if="data?.enabled && data.tagBuilds?.length" class="epfl-alert epfl-alert-info" role="note">
+    <p v-if="data?.enabled && data.tagBuilds?.length" class="gb-alert" role="note">
       CI builds on a tag here: {{ data.tagBuilds.join(', ') }}. A cut pushes a tag, so CI builds it too. The first to build publishes, and the other finds the work done and records it.
     </p>
 
@@ -35,14 +35,14 @@
       <ReleaseJob v-if="data.job && (data.job.state !== 'done' || watched)" :job="data.job" :names="repoNames(envs)">
         <!-- a cut found its tag taken: who took it, and the next candidate (States w3) -->
         <template v-if="taken" #default>
-          <div class="epfl-alert epfl-alert-info gb-alert-row" role="status">
+          <div class="gb-alert gb-alert-row" role="status">
             <GbIcon name="tag" />
             <span v-if="taken.row"><b>{{ (!taken.row.beforeGitBoard && taken.row.record?.author) || 'Someone' }} cut {{ taken.tag }} {{ on(taken.row.tag.date, true) }}</b>, on <span class="gb-mono">{{ sha7(taken.row.tag.commit) }}</span>{{ taken.row.tag.commit === lastCut?.commit ? ', the same commit' : '' }}.</span>
             <span v-else><b>Someone cut {{ taken.tag }} first.</b></span>
           </div>
           <div class="gb-actions">
-            <router-link class="epfl-btn epfl-btn-primary epfl-btn-sm" :to="releasePath(taken.tag)">Open {{ taken.tag }}</router-link>
-            <button v-if="taken.next" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy" @click="recut">Cut as {{ taken.next }}</button>
+            <router-link class="gb-btn gb-btn-primary gb-btn-sm" :to="releasePath(taken.tag)">Open {{ taken.tag }}</router-link>
+            <button v-if="taken.next" type="button" class="gb-btn gb-btn-sm" :disabled="busy" @click="recut">Cut as {{ taken.next }}</button>
           </div>
         </template>
       </ReleaseJob>
@@ -82,10 +82,10 @@
               <span><b>{{ behindText(v.env, data.trunk || v.env.name) }}:</b> {{ merges(v.env.behind) }} {{ v.env.behind.length === 1 ? "isn't" : "aren't" }} deployed yet.</span>
             </div>
             <div class="gb-env-foot">
-              <button v-if="v.env.role === 'follow'" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy" @click="start(() => deployEnvironment(v.env.name))">Deploy {{ v.env.name }}</button>
-              <button v-else-if="v.finish" type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy" @click="start(() => deployEnvironment(v.env.name, v.finish))">Finish deploying {{ v.env.name }}</button>
-              <button v-else-if="v.promotion" type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy" @click="start(() => promoteRelease(v.promotion!.tag))">Promote to {{ v.promotion.to }} as {{ v.promotion.final }}</button>
-              <button v-else-if="v.env.role === 'last' && v.env.version" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy" @click="openDialog({ kind: 'rollback', env: v.env.name })"><GbIcon name="undo" small />Roll back…</button>
+              <button v-if="v.env.role === 'follow'" type="button" class="gb-btn gb-btn-sm" :disabled="busy" @click="start(() => deployEnvironment(v.env.name))">Deploy {{ v.env.name }}</button>
+              <button v-else-if="v.finish" type="button" class="gb-btn gb-btn-primary gb-btn-sm" :disabled="busy" @click="start(() => deployEnvironment(v.env.name, v.finish))">Finish deploying {{ v.env.name }}</button>
+              <button v-else-if="v.promotion" type="button" class="gb-btn gb-btn-primary gb-btn-sm" :disabled="busy" @click="start(() => promoteRelease(v.promotion!.tag))">Promote to {{ v.promotion.to }} as {{ v.promotion.final }}</button>
+              <button v-else-if="v.env.role === 'last' && v.env.version" type="button" class="gb-btn gb-btn-sm" :disabled="busy" @click="openDialog({ kind: 'rollback', env: v.env.name })"><GbIcon name="undo" small />Roll back…</button>
             </div>
           </div>
         </div>
@@ -128,7 +128,7 @@
           </table>
         </div>
         <div v-if="groups.length > shownGroups.length || legacy" class="gb-actions gb-rel-more">
-          <button v-if="groups.length > shownGroups.length" type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" @click="showAll = true">Show older releases</button>
+          <button v-if="groups.length > shownGroups.length" type="button" class="gb-btn gb-btn-sm" @click="showAll = true">Show older releases</button>
           <span v-if="legacy" class="gb-note">Releases cut before git-board get their record from their tag: commit and images by digest.</span>
         </div>
         <p v-if="ofLibrary" class="gb-note">These are the repository's release tags. Where each one runs shows in git-board on your own computer.</p>

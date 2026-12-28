@@ -98,7 +98,7 @@ test('a failed check of the pull request: said in words, its run, Run it again, 
   await expect(red.getByRole('button', { name: 'Run it again' })).toBeEnabled();
   const merge = pr.getByRole('button', { name: 'Merge #41' });
   await expect(merge).toBeEnabled();
-  await expect(merge).toHaveClass(/epfl-btn-secondary/);
+  await expect(merge).not.toHaveClass(/gb-btn-primary/);
   expect(errs).toEqual([]);
   await page.unrouteAll({ behavior: 'ignoreErrors' }); // a read still in flight ends with the test
 });

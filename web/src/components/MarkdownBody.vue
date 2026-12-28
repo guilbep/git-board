@@ -148,7 +148,7 @@ watch(() => props.html, () => void nextTick(apply));
 
 <style scoped>
 .gb-md :deep(.gb-imgframe) { position: relative; display: inline-block; max-width: 100%; line-height: 0; cursor: zoom-in; }
-.gb-md :deep(.gb-imgexpand) { position: absolute; top: .375rem; right: .375rem; display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; padding: 0; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--bg); color: var(--fg); opacity: 0; cursor: pointer; transition: opacity var(--t-fast, .15s); }
+.gb-md :deep(.gb-imgexpand) { position: absolute; top: .375rem; right: .375rem; display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; padding: 0; border: 1px solid var(--edge); border-radius: var(--radius); background: var(--bg); color: var(--ink); opacity: 0; cursor: pointer; transition: opacity var(--t-fast, .15s); }
 .gb-md :deep(.gb-imgexpand svg) { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .gb-md :deep(.gb-imgframe:hover .gb-imgexpand), .gb-md :deep(.gb-imgexpand:focus-visible) { opacity: 1; }
 @media (hover: none) { .gb-md :deep(.gb-imgexpand) { opacity: .85; } }

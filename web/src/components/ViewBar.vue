@@ -5,7 +5,7 @@
   <span v-if="viewDirty" class="viewbar" role="region" aria-label="Unsaved changes to the view">
     <span class="viewbar-what" :title="details">{{ activeView ? `${viewLabel(activeView)} modified` : 'Not a saved view' }}</span>
     <form v-if="naming" class="viewbar-name" @submit.prevent="saveAs">
-      <input id="viewname" aria-label="New view name" ref="nameInput" v-model="newName" class="epfl-input" placeholder="new-view-name" pattern="[A-Za-z0-9_\-]+" title="Letters, digits, - and _" required @keydown.esc.stop="naming = false" />
+      <input id="viewname" aria-label="New view name" ref="nameInput" v-model="newName" class="gb-input" placeholder="new-view-name" pattern="[A-Za-z0-9_\-]+" title="Letters, digits, - and _" required @keydown.esc.stop="naming = false" />
       <button type="submit" class="viewbar-link" :disabled="savingView">Save</button>
       <button type="button" class="viewbar-link" @click="naming = false">Cancel</button>
     </form>
@@ -87,12 +87,14 @@ const saveAs = () => save(newName.value.trim());
 <style scoped>
 /* one quiet line at the end of the status row: a sort or a filter tried
    moves nothing on the page */
-.viewbar { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; margin-left: auto; font-size: var(--fs-sm); color: var(--fg-muted); }
+.viewbar { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; margin-left: auto; font-size: var(--fs-sm); color: var(--dim); }
 .viewbar-what { cursor: help; }
-.viewbar-link { padding: 0; border: 0; background: none; color: var(--fg-muted); text-decoration: underline; cursor: pointer; font: inherit; }
-.viewbar-link:hover { color: var(--primary-hover); }
+.viewbar-link { padding: 0; border: 0; background: none; color: var(--dim); text-decoration: underline; cursor: pointer; font: inherit; }
+.viewbar-link:hover { color: var(--cool); }
 .viewbar-link:disabled { cursor: default; opacity: .6; }
 .viewbar-name { display: inline-flex; align-items: center; gap: .5rem; }
-.viewbar-name .epfl-input { width: 12rem; min-height: 1.75rem; padding: .125rem .5rem; }
-.viewbar-error { color: var(--danger-fg); }
+.viewbar-name .gb-input { width: 12rem; min-height: 1.75rem; padding: .125rem .5rem; }
+.viewbar-error { color: var(--ink); }
+.gb-input { border-color: var(--edge); font-size: .9375rem; }
+.gb-input[aria-invalid="true"] { border-color: var(--warm); }
 </style>

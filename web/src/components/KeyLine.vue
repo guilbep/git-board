@@ -35,11 +35,13 @@ watchEffect(() => document.body.classList.toggle('gb-has-keyline', shown.value))
 </script>
 
 <style scoped>
-.gb-keyline { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .25rem 1.125rem; margin: 0; padding: .375rem var(--gutter, 1.75rem); border-top: var(--border-w) solid var(--border-subtle); background: var(--bg-subtle); color: var(--fg-muted); font-size: .78125rem; }
+.gb-keyline { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .25rem 1.125rem; margin: 0; padding: .375rem var(--gutter, 1.75rem); border-top: var(--border-w) solid var(--line); background: var(--panel); color: var(--dim); font-size: .78125rem; }
 .gb-keyline-k { display: inline-flex; align-items: center; gap: .25rem; }
 .gb-keyline-keys { display: inline-flex; gap: .1875rem; padding: 0; border: 0; background: none; font: inherit; color: inherit; }
 button.gb-keyline-keys { cursor: pointer; }
-button.gb-keyline-keys:hover kbd { border-color: var(--fg); color: var(--fg); }
-button.gb-keyline-keys:focus-visible { outline: var(--focus-w) solid var(--primary-hover); outline-offset: .125rem; }
-kbd { min-width: .75rem; padding: 0 .3125rem; border: var(--border-w) solid var(--border-strong); border-bottom-width: .125rem; border-radius: var(--radius); background: var(--bg); color: var(--fg); font-family: var(--font-sans); font-size: .71875rem; line-height: 1.35; text-align: center; }
+button.gb-keyline-keys:hover kbd { border-color: var(--ink); color: var(--ink); }
+button.gb-keyline-keys:focus-visible { outline: var(--focus-w) solid var(--cool); outline-offset: .125rem; }
+kbd { min-width: .75rem; padding: 0 .3125rem; border: var(--border-w) solid var(--edge); border-bottom-width: .125rem; border-radius: var(--radius); background: var(--bg); color: var(--ink); font-family: var(--font-sans); font-size: .71875rem; line-height: 1.35; text-align: center; }
+@media (min-width: 48rem) {
+ .gb-keyline { left: var(--rail-w); } }
 </style>

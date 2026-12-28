@@ -7,7 +7,7 @@
       <h1 class="h3">{{ elsewhere ? 'In another repository' : 'No issue opened' }}</h1>
       <p role="status">{{ said }}</p>
       <p v-if="elsewhere && forge"><a :href="forge" target="_blank" rel="noopener noreferrer">Open it on its forge</a></p>
-      <router-link to="/" class="epfl-btn epfl-btn-primary">Back to the board</router-link>
+      <router-link to="/" class="gb-btn gb-btn-primary">Back to the board</router-link>
     </template>
     <p v-else role="status">Looking for the issue…</p>
   </main>

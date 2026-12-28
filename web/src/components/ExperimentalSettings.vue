@@ -9,7 +9,7 @@
 
     <div class="set-cols">
       <div class="set-forms">
-        <p v-if="modelError" class="epfl-alert epfl-alert-danger" role="alert">{{ modelError }}</p>
+        <p v-if="modelError" class="gb-alert gb-alert-danger" role="alert">{{ modelError }}</p>
         <p v-else-if="!model" class="xs-muted">Loading…</p>
 
         <template v-else>
@@ -80,10 +80,12 @@ onMounted(() => void draft.open());
 .set-forms { display: grid; gap: .75rem; min-width: 0; }
 @container (max-width: 52rem) { .set-cols { grid-template-columns: minmax(0, 1fr); } }
 h2, p { margin: 0; }
-.xs-lead { max-width: 42rem; color: var(--fg-muted); }
-.xs-muted { color: var(--fg-muted); }
+.xs-lead { max-width: 42rem; color: var(--dim); }
+.xs-muted { color: var(--dim); }
 .xs-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .75rem; }
 .xs-row { display: flex; align-items: flex-start; gap: .625rem; line-height: 1.45; }
 .xs-row input { margin-top: .3rem; }
-.xs-on { margin-left: .5rem; font-size: .8125rem; color: var(--fg-muted); }
+.xs-on { margin-left: .5rem; font-size: .8125rem; color: var(--dim); }
+@container (max-width: 66rem) {
+ .set-cols { grid-template-columns: minmax(0, 1fr); } }
 </style>

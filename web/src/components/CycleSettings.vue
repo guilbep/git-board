@@ -9,7 +9,7 @@
     <p class="cs-lead">Whether issues walk the cycle's steps (ready, in progress, review, validation, done), or open on the classic page. <a href="https://guilbep.github.io/git-board/guide/configuration/#cycle" target="_blank" rel="noopener noreferrer">Read the guide</a></p>
 
     <div class="set-forms">
-        <p v-if="modelError" class="epfl-alert epfl-alert-danger" role="alert">{{ modelError }}</p>
+        <p v-if="modelError" class="gb-alert gb-alert-danger" role="alert">{{ modelError }}</p>
         <p v-else-if="!draft.value.value" class="cs-muted">Loading…</p>
 
         <template v-else>
@@ -323,16 +323,16 @@ onMounted(() => void draft.open());
 .set-panel { display: grid; gap: .75rem; container-type: inline-size; }
 .set-forms { display: grid; gap: .75rem; min-width: 0; }
 h2, h3, p { margin: 0; }
-.cs-lead { max-width: 42rem; color: var(--fg-muted); }
-.cs-muted { color: var(--fg-muted); }
+.cs-lead { max-width: 42rem; color: var(--dim); }
+.cs-muted { color: var(--dim); }
 .cs-on { display: flex; align-items: center; gap: .5rem; font-size: .9375rem; }
 .cs-grid { display: flex; gap: .75rem; flex-wrap: wrap; }
 .cs-field { display: grid; gap: .25rem; font-size: .8125rem; }
-.cs-field > span { color: var(--fg-muted); }
-.cs-input { padding: .375rem .625rem; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font: inherit; }
-.cs-input:focus { outline: 2px solid var(--fg); outline-offset: 2px; border-color: var(--fg); }
+.cs-field > span { color: var(--dim); }
+.cs-input { padding: .375rem .625rem; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; }
+.cs-input:focus { outline: 2px solid var(--ink); outline-offset: 2px; border-color: var(--ink); }
 .cs-risks { display: flex; flex-wrap: wrap; gap: .25rem .75rem; margin: 0; padding: 0; border: 0; font-size: .9375rem; }
-.cs-risks legend { padding: 0; font-size: .8125rem; color: var(--fg-muted); }
+.cs-risks legend { padding: 0; font-size: .8125rem; color: var(--dim); }
 .cs-tools { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
 .cs-suite { display: flex; gap: .5rem; flex-wrap: wrap; }
 .cs-name { width: 10rem; }

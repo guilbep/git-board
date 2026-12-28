@@ -18,7 +18,7 @@
         </label>
         <label v-else class="pf-row">
           <span>{{ p.says }}</span>
-          <select v-model="answers[p.id]" class="epfl-input pf-select" :disabled="busy" :aria-label="`${p.says}: choose`">
+          <select v-model="answers[p.id]" class="gb-input pf-select" :disabled="busy" :aria-label="`${p.says}: choose`">
             <option value="">Not answered</option>
             <option v-for="c in p.choices ?? []" :key="c" :value="c">{{ answerWords(p.field, c) }}</option>
           </select>
@@ -27,16 +27,16 @@
         <span v-if="p.note" class="pf-muted">{{ p.note }}</span>
       </li>
     </ul>
-    <p v-if="error" class="epfl-alert epfl-alert-danger" role="alert"><b>Not written.</b> {{ error }}</p>
+    <p v-if="error" class="gb-alert gb-alert-danger" role="alert"><b>Not written.</b> {{ error }}</p>
     <div v-if="fitted" class="pf-diff-wrap">
       <pre class="pf-diff" aria-label="Changes to .git-board.toml">{{ fitted.diff || 'Nothing to write.' }}</pre>
       <div class="pf-actions">
-        <button type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy || !fitted.diff" @click="write">{{ busy ? 'Writing…' : `Write ${plural(fitted.changes, 'change')}` }}</button>
-        <button type="button" class="epfl-btn epfl-btn-secondary epfl-btn-sm" :disabled="busy" @click="fitted = null">Cancel</button>
+        <button type="button" class="gb-btn gb-btn-primary gb-btn-sm" :disabled="busy || !fitted.diff" @click="write">{{ busy ? 'Writing…' : `Write ${plural(fitted.changes, 'change')}` }}</button>
+        <button type="button" class="gb-btn gb-btn-sm" :disabled="busy" @click="fitted = null">Cancel</button>
       </div>
     </div>
     <div v-else class="pf-actions">
-      <button type="button" class="epfl-btn epfl-btn-primary epfl-btn-sm" :disabled="busy" @click="preview">{{ busy ? 'Reading…' : 'Apply to .git-board.toml' }}</button>
+      <button type="button" class="gb-btn gb-btn-primary gb-btn-sm" :disabled="busy" @click="preview">{{ busy ? 'Reading…' : 'Apply to .git-board.toml' }}</button>
     </div>
   </details>
 </template>
@@ -82,14 +82,14 @@ const write = () => send(false);
 </script>
 
 <style scoped>
-.pf { padding: .75rem; border: var(--border-w) solid var(--border-subtle); background: var(--warning-bg); }
+.pf { padding: .75rem; border: var(--border-w) solid var(--line); background: var(--warm-bg); border-radius: 12px; }
 .pf-line { font-weight: var(--w-bold); cursor: pointer; }
-.pf-muted { margin: .5rem 0 0; color: var(--fg-muted); font-size: .875rem; }
+.pf-muted { margin: .5rem 0 0; color: var(--dim); font-size: .875rem; }
 .pf-list { display: grid; gap: .5rem; margin: .75rem 0; padding: 0; list-style: none; }
 .pf-item { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .75rem; }
 .pf-item .pf-muted { margin: 0; }
 .pf-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
-.pf-row input { accent-color: var(--primary-hover); }
+.pf-row input { accent-color: var(--cool); }
 .pf-select { width: auto; }
 .pf-diff { max-height: 24rem; margin: 0 0 .5rem; padding: .5rem; overflow: auto; background: var(--bg); font-size: .8125rem; }
 .pf-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
