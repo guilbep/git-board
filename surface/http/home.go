@@ -145,12 +145,8 @@ func ServeHome(ctx context.Context, o HomeOptions) error {
 }
 
 // homePage is the page's path: a board's page has /, and may have run on
-// the same port, its service worker with it. The page before it stays at
-// oldHome, until this one does all that it does.
-const (
-	homePage = "/home/"
-	oldHome  = homePage + "old/"
-)
+// the same port, its service worker with it.
+const homePage = "/home/"
 
 func newHomeServer(ctx context.Context, o HomeOptions) *homeServer {
 	return &homeServer{o: o, door: newDoor(), ctx: ctx, opening: map[string]*opened{}}
@@ -205,7 +201,6 @@ func (s *homeServer) handler() http.Handler {
 		})
 		mux.Handle("/", files) // the page's assets, by their absolute paths
 		mux.Handle(homePage, http.StripPrefix("/home", files))
-		mux.Handle(oldHome, http.StripPrefix("/home/old", files))
 		mux.HandleFunc("GET "+homePage+"{$}", func(w http.ResponseWriter, r *http.Request) {
 			r.URL.Path = "/library.html"
 			files.ServeHTTP(w, r)

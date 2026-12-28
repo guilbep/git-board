@@ -12,7 +12,6 @@
       <button v-for="k in kindRows" :key="k.kind" type="button" :aria-pressed="k.on" @click="$emit('kind', k.kind)"><LineIcon :name="k.kind" /><span>{{ kinds[k.kind] }}</span>{{ k.n }}</button>
     </div>
     <div class="lib-foot">
-      <a href="/home/old/"><LineIcon name="inbox" /><span>The page before</span></a>
       <LooksPicker />
     </div>
   </nav>
