@@ -1,4 +1,4 @@
-<!-- The issue's labels (docs/design/issue-head, 16b, open point 7): the
+<!-- The issue's labels (ADR 0023, section 5): the
      project's [labels] list as checkboxes, never free text, each with its
      color and description; a label outside the list (from a forge, or from
      before the list) shows with a warning, to remove here or to add to the

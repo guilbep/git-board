@@ -9,7 +9,7 @@ import (
 
 // A fresh clone of a board opens on origin's: the server's first pull
 // brings it, /api/board says how many came, and a second server, the
-// board now here, pulls nothing (docs/prd/clone-shows-board.md).
+// board now here, pulls nothing (ADR 0023, section 7).
 func TestFirstPull(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow: make ci-full runs it")

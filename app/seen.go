@@ -16,7 +16,7 @@ import (
 	bsync "github.com/guilbep/git-board/sync"
 )
 
-// What a person read in home (docs/plans/257-home.md, 17): one file for all
+// What a person read in home (ADR 0026): one file for all
 // the repositories, beside their settings, never in a clone and never on a
 // forge. The inbox of each board on this computer reads it too. Each line is
 // one act of reading, added at the end under a lock: two processes that

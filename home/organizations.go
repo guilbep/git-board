@@ -23,8 +23,8 @@ import (
 	"github.com/guilbep/git-board/sync"
 )
 
-// The organizations that a person added (docs/plans/257-home.md, 12 and
-// 13). Two files: home.toml beside their settings says which, and is
+// The organizations that a person added (ADR 0026).
+// Two files: home.toml beside their settings says which, and is
 // theirs; what the forge said of each, and the folders that home made, are
 // in home's cache. When that is lost, the folders count as the person's
 // own clones, and nothing breaks.

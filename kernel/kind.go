@@ -259,7 +259,7 @@ func (k *K[S, R]) Do(ctx context.Context, b *Board, id ID, decide func(cur Entit
 // pending is entries followed by ops not written yet, with ids that name
 // no operation ("pending:<n>"): a fold of it says whether they apply. A
 // fold that refused one once it was written would leave the entity
-// unreadable on every clone (ADR 0004).
+// unreadable on every clone (ADR 0002).
 func pending(entries []Entry, ops []Op) []Entry {
 	out := append(make([]Entry, 0, len(entries)+len(ops)), entries...)
 	for i, op := range ops {

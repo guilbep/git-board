@@ -1,8 +1,8 @@
-<!-- The board's Filter box (docs/prd/header-help.md, 5): a combobox,
+<!-- The board's Filter box (ADR 0023): a combobox,
      examples from this board when empty, the completions of its last word
      with their counts as you type, the filters' ? at its end. -->
 <template>
-  <!-- a combobox (docs/prd/header-help.md, 5): examples from this
+  <!-- a combobox (ADR 0023): examples from this
        board when empty, completions with their counts as you type,
        the filters' ? at its end -->
   <div class="fbox" @focusout="onBoxLeave">

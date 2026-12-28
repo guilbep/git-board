@@ -19,7 +19,7 @@ import (
 )
 
 // gitKey is a git config key git-board reads, this clone's own (ADR
-// 0011): what a value may be, and where to set it instead when config set
+// 0003): what a value may be, and where to set it instead when config set
 // shouldn't.
 type gitKey struct {
 	check   func(string) error // nil: any value

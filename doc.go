@@ -1,5 +1,5 @@
 // Package gitboard is git-board's module root (docs/rewrite/design.md;
-// ADR 0021). It rewrote v1 and kept the data: the formats of docs/spec are
+// ADR 0006). It rewrote v1 and kept the data: the formats of docs/spec are
 // its contract, and v1's outputs on the golden boards (testdata/golden)
 // are what it prints again (make compat).
 //

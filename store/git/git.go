@@ -6,7 +6,7 @@
 // reads objects through `git cat-file --batch-command`, one process per
 // CPU for a bulk load, walking each entity level by level. It writes
 // objects in process, as loose objects, and moves refs with `git
-// update-ref`, the compare-and-swap (ADR 0004, ADR 0006).
+// update-ref`, the compare-and-swap (ADR 0002, ADR 0006).
 package git
 
 import (

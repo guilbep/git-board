@@ -5,7 +5,7 @@
 // context and a no-op, and nothing is kept or sent.
 //
 // It is the OpenTelemetry wire format and environment, without the SDK
-// (ADR 0014: few dependencies): spans, their attributes and events, W3C
+// (ADR 0006: few dependencies): spans, their attributes and events, W3C
 // traceparent in and out. No sampling, metrics or logs: every span of a
 // traced process is sent, and a full buffer drops spans, counted.
 // ponytail: one exporter, in-process batches; the SDK if sampling or

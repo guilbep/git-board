@@ -15,7 +15,7 @@ import (
 	bsync "github.com/guilbep/git-board/sync"
 )
 
-// The board's state, named (docs/design/first-run/proposal.md): every
+// The board's state, named (ADR 0003, section 7): every
 // lifecycle the code otherwise infers from files, refs and git config,
 // computed once. git board status, GET /api/status and the web app's
 // Start page read it, and nothing else derives these states. Each part

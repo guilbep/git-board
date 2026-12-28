@@ -8,7 +8,7 @@ risk class.
 This was git-board v1's experimental `agents` and `worktrees` features (the
 issue page's Agent panel, the Work page's agents, Settings › Worktrees, the
 AI's risk suggestion). git-board v2 keeps issues and drops these ([ADR
-0021](https://github.com/guilbep/git-board/blob/main/docs/adr/0021-git-board-v2-same-data-new-code.md)):
+0006](https://github.com/guilbep/git-board/blob/main/docs/adr/0006-one-binary-in-layers.md)):
 they keep no data, they drive tools. Here they are a client of the board,
 released on their own.
 
@@ -131,7 +131,7 @@ Every route is in `internal/board/board.go`.
 
 ### What v2's API doesn't answer yet
 
-git-board v2 reshaped the API (ADR 0021). Three things v1's server gave
+git-board v2 reshaped the API (ADR 0006). Three things v1's server gave
 are not in it; the client works without them, and says so:
 
 - **A comment's cycle step.** v1 took `step` on a comment and wrote it as
@@ -199,7 +199,7 @@ git branch -D board-agents
 
 Then in git-board: delete `contrib/board-agents/`, the `agents` target of
 the `Makefile` and the `agents-vet` command of `lefthook.yml`, and point
-ADR 0021 and the design's section 5 at the new repository.
+ADR 0006 at the new repository.
 
 ## Licence
 

@@ -253,7 +253,7 @@ type MetaSet struct {
 }
 
 // Review is a comment's review metadata, its review:* keys
-// (docs/prd/work-unit.md, M4): a line comment (path, line, side, commit), a
+// (ADR 0001, section 11): a line comment (path, line, side, commit), a
 // reply to one (reply-to and its anchor), a review (state). They stay in
 // git-board: mirroring them to pull requests is out of version 1, and a
 // pr is only what the fork's sync left. nil for a plain comment.

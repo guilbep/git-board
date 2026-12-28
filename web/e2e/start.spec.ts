@@ -1,4 +1,4 @@
-// A new board's first run (docs/design/first-run/proposal.md): the new
+// A new board's first run (ADR 0003, section 7): the new
 // board, serve.mjs's on E2E_PORT + 6, has no file, no origin, no identity
 // and no issue. Its empty state offers the Start page, whose steps write
 // through the API and never show a terminal command.

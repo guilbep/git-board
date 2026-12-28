@@ -1,7 +1,7 @@
 // The work-in-progress features, behind a switch (docs/guide/configuration.md,
 // Experimental features): the cycle. Off, the page hides its tabs and
 // controls; GET /api/board lists those on. (v1's agents and worktrees went
-// to their own binary, ADR 0021.) Pure, no "@/" imports: node runs
+// to their own binary, ADR 0006.) Pure, no "@/" imports: node runs
 // experimental.test.ts on it.
 
 export const features = ['cycle'] as const;

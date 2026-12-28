@@ -4,11 +4,11 @@
   A route marked *later* waits for the command it mirrors (`datastore
   set`, `numbers status`); one marked *M6* comes with
   its domain. Both answer 404 `not-found` until then.
-- Decided: [ADR 0021](../adr/0021-git-board-v2-same-data-new-code.md),
+- Decided: [ADR 0006](../adr/0006-one-binary-in-layers.md),
   "The HTTP API: reshaped, with the web UI". Builds on [the
   design](design.md) (section 3: the application, errors, change events),
-  [ADR 0012](../adr/0012-one-go-binary-web-app-embedded.md) (one binary, the
-  web app inside) and [ADR 0013](../adr/0013-local-server-without-auth.md)
+  [ADR 0006](../adr/0006-one-binary-in-layers.md) (one binary, the
+  web app inside) and [ADR 0010](../adr/0010-access-and-identity.md)
   (no login: loopback, host and origin checked).
 
 v1's API grew one route per button: 117 routes, 18,000 lines with their
@@ -22,7 +22,7 @@ server.
 ## The rules every route follows
 
 **JSON in, JSON out.** A write's body is `application/json`, or the
-server answers 415 (ADR 0013: a page of another site can't send JSON
+server answers 415 (ADR 0010: a page of another site can't send JSON
 without a preflight). An upload is the one exception (`multipart/form-data`
 with the page's `X-Git-Board-Upload: 1`). Times are RFC 3339.
 
@@ -98,18 +98,18 @@ that gives the CLI its exit code.
 | `no-project` | 403 | | | with `--login`: the forge does not show the project to this person |
 | `forge-silent` | 503 | | | with `--login`: the forge has not said for 15 minutes what this person may see, so nobody sees anything |
 | `not-connected` | 401 | | | home alone: a request without its session, or a code that no longer works |
-| `forbidden` | 403 | Forbidden | 1 | the host or the origin checks (ADR 0013); a cycle's step that waits for someone else |
-| `other-user` | 403 | | | on Linux and macOS, on localhost: the connection is not of the user who runs the server, nor of root ([ADR 0010](../adr/0010-tokens-from-env-or-git-credential-helper.md), section 7) |
+| `forbidden` | 403 | Forbidden | 1 | the host or the origin checks (ADR 0010); a cycle's step that waits for someone else |
+| `other-user` | 403 | | | on Linux and macOS, on localhost: the connection is not of the user who runs the server, nor of root ([ADR 0010](../adr/0010-access-and-identity.md), section 7) |
 | `internal` | 500 | Internal | 1 | anything else; v1 answered 400 |
 
 v1's other codes are gone. `syncing` is the one a page met most: v2
-writes during a sync (compare-and-swap keeps it safe, ADR 0021).
+writes during a sync (compare-and-swap keeps it safe, ADR 0006).
 
 **Who writes.** The person the clone's `board.me` names, as the CLI.
 `X-Git-Board-Client` names the page that writes; its change events carry
 it as `by`, so the page can ignore its own.
 
-**The checks of ADR 0013.** Every request's `Host` must name this
+**The checks of ADR 0010.** Every request's `Host` must name this
 machine (`localhost`, `127.0.0.1`, `[::1]`, or what `--addr` exposes).
 A write's `Origin`, when sent, must be this server's own (or, with
 `GIT_BOARD_DEV=1`, the dev server's, `localhost:9000`). Both answer 403 `forbidden`, and are logged
@@ -118,7 +118,7 @@ For the security findings kept in the clone, a request with `Forwarded`,
 `X-Forwarded-For` or `X-Real-Ip` counts as another machine's, as a proxy
 sent it. A tunnel that adds no header is not seen.
 
-**The code gate** (ADR 0013, Amendment 2026-11-05). Reaching the port
+**The code gate** (ADR 0010, section 3). Reaching the port
 writes the board; it must not run code as the user. A request that makes
 this machine run code, or changes what code a later run runs, is refused
 (403 `forbidden`) when the server listens beyond loopback (`--addr`), and
@@ -160,8 +160,8 @@ is (never a password). `experimental` lists the features on.
 `first_pull`, there only when the server's first open of a fresh clone
 pulled origin's board or couldn't, is `{remote, issues, error, refused}`:
 how many issues came, or why none did; `refused` when origin answered and
-the pull was refused, one board started over without the other ([A clone shows its
-board](https://github.com/guilbep/git-board/blob/main/docs/prd/clone-shows-board.md)). The pull runs once the server
+the pull was refused, one board started over without the other ([ADR
+0023](../adr/0023-web-page.md), section 7). The pull runs once the server
 serves; a page already open hears it as a `me` event, and an `issue`
 event for each issue pulled.
 
@@ -235,7 +235,7 @@ the next ones check the version the first wrote. A request that fails
 halfway answers the error, and keeps what was written (the change events
 say so).
 
-**Delete (7).** A tombstone (ADR 0019): the issue is hidden, its history
+**Delete (7).** A tombstone (ADR 0002): the issue is hidden, its history
 kept.
 
 **Comments (9 to 11).** A comment's id is its event's `id` in the thread.
@@ -359,7 +359,7 @@ refused and the clone's board still opens; the board then opens again
 and the pages hear a `config` event. `dry_run` (open it and say what it
 holds, v1's `/api/datastore/test`) comes later. A copy
 (`from` and `to` are `board.datastore` values: `""` is git, and the
-datastore the clone names) and `PUT` answer only on loopback (ADR 0013).
+datastore the clone names) and `PUT` answer only on loopback (ADR 0010).
 A copy's `from` `kept` is the datastore the clone keeps its board in:
 the page copies a board back to git with it, and never needs a URL it
 does not show.
@@ -398,7 +398,7 @@ any).
 next actions, each with its command and route: `{phase, file, me,
 datastore, forges, project, run, issues, cycle, next}`. It is
 `app.State`, which `git board state` prints too
-([the proposal](../design/first-run/proposal.md)). Its `run` is
+([ADR 0003](../adr/0003-ownership-and-settings.md), section 7). Its `run` is
 `running` while this server's run, the CLI's or another server's holds
 the lock, and `stopped` when a run stopped before it went through. A
 run (31) started while another process holds the lock answers 409.
@@ -555,7 +555,7 @@ stores it as 55 does. 63 answers the last flow: `waiting`, `done` with
 the `login`, or `failed` with the `error`; `none` before any. A new flow
 ends the last. The device code and the token stay in the server.
 
-**Numbers (38)** are the project's numbers (ADR 0016). `{prefix, start}`
+**Numbers (38)** are the project's numbers (ADR 0002). `{prefix, start}`
 starts numbering, and answers where the counter is (`on origin`, `in
 PostgreSQL`); `{}` numbers the issues that have none, and answers how
 many.
@@ -571,7 +571,7 @@ many.
 
 `POST /api/markdown` previews a text as the thread renders it, cleaned.
 Uploads are `[uploads]`'s, a tool's (`tools/uploads`, v1's, ADR
-0015): the keys from the server's environment. Media (42) are the
+0002): the keys from the server's environment. Media (42) are the
 forges' pictures of issue text (GitHub's attachments, GitLab's uploads),
 which a private repository's page can't load without the forge's token:
 a thread's and a preview's HTML point them at this route, which fetches
@@ -643,7 +643,7 @@ write at a time: another is `busy`.
 
 ### The cycle (49, 50)
 
-Experimental (ADR 0018): off, both answer 404 `experimental`. Built in
+Experimental (ADR 0001): off, both answer 404 `experimental`. Built in
 `app` (`cycle.go`, `cycleact.go`, `pulls.go`) on
 `domain/cycle`.
 
@@ -680,7 +680,7 @@ agent, commit, at, body}], findings: [{id, severity, state, text, path,
 line, commit, by, agent, at, head_line, changed, settled_by, settled_agent,
 settled_at, why, only_here}]}`, and `security_left` says what the step still
 waits for, left out for nothing. `only_here`, on a finding or a look, says
-that it is kept in this clone and not in the board (ADR 0025). A request
+that it is kept in this clone and not in the board (ADR 0001). A request
 from another machine is told none of those, and its `security_left` says
 only what the board holds: its merge is refused all the same.
 
@@ -933,7 +933,7 @@ tokens (55, 59), init (56), a git remote (57), and the Project named
 | `GET /api/issues/{id}/changes/file` | `GET /api/issues/{id}/cycle/changes/file` (built) |
 | `POST /api/issues/{id}/review` | `POST /api/issues/{id}/cycle/review` (built) |
 | `POST /api/issues/{id}/review/{comment}/resolve` | `POST /api/issues/{id}/cycle/resolve` (built) |
-| `GET /api/issues/{id}/agent` | dropped: agents move to their own binary (ADR 0021), which calls this API |
+| `GET /api/issues/{id}/agent` | dropped: agents move to their own binary (ADR 0006), which calls this API |
 | `POST /api/issues/{id}/agent/{action}` | dropped: the same |
 | `POST /api/issues/{id}/comments` | `POST /api/issues/{id}/comments`; its `status` is `PATCH` with `comment` |
 | `PUT /api/issues/{id}/comments/{comment}` | `PATCH /api/issues/{id}/comments/{comment}` |
@@ -985,7 +985,7 @@ tokens (55, 59), init (56), a git remote (57), and the Project named
 | `POST /api/labels/adopt` | dropped: the same; adopting a color is `PATCH /api/config` |
 | `POST /api/labels/delete` | dropped: the same |
 | `GET /api/lint` | dropped: `lint` is a tool (*M6*) |
-| `GET /api/worktrees` | dropped: `wtx` moves to its own binary (ADR 0021) |
+| `GET /api/worktrees` | dropped: `wtx` moves to its own binary (ADR 0006) |
 | `POST /api/worktrees/preview` | dropped: the same |
 | `POST /api/worktrees/init` | dropped: the same |
 | `GET /api/sync` | `GET /api/github-project`: v1's `/api/sync` was the Project's |
@@ -1032,7 +1032,7 @@ What the table drops, in short:
 ## Serving
 
 `git board serve` serves the API and the web app, embedded in the
-binary (ADR 0012: `web`'s build, [the web app](web.md)), until
+binary (ADR 0006: `web`'s build, [the web app](web.md)), until
 Ctrl-C. A bare `git board` opens the board in the browser: the one
 already running for this repository if there is one, else it starts one
 here. It listens on `localhost`, port 8080 or the next one free on both
@@ -1088,7 +1088,7 @@ request that a proxy forwards.
 - Every route but `enter` answers 401 `not-connected` without a session (the
   cookie, and the key in `X-Git-Board-Home`) or the server file's secret
   (`Authorization: Bearer`)
-  ([ADR 0010](../adr/0010-tokens-from-env-or-git-credential-helper.md), section 6).
+  ([ADR 0010](../adr/0010-access-and-identity.md), section 6).
   A code used twice ends the session.
 - Each row of `repositories` has its `level` (`code`, `issues`, `listed`), when it
   `changed`, a clone's `origin`, and `about`: `{kind, text, languages, stack, icon}`, as `home repos

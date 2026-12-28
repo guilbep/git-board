@@ -12,7 +12,7 @@ import (
 	"github.com/guilbep/git-board/conf"
 )
 
-// Field describes one field, a label namespace (ADR 0007): status, prio.
+// Field describes one field, a label namespace (ADR 0002): status, prio.
 type Field struct {
 	Single  bool              `toml:"single"`
 	Options []string          `toml:"options"`

@@ -11,7 +11,7 @@ import (
 // TestCrossFirstPull: a fresh git clone of a board (git clone fetches
 // no refs/board/*) opens on its whole board: the first command pulls
 // origin's board and says so as v1 did, and every issue shows as on
-// origin, numbers and all (docs/prd/clone-shows-board.md); the second
+// origin, numbers and all (ADR 0023, section 7); the second
 // pulls nothing, and says nothing.
 func TestCrossFirstPull(t *testing.T) {
 	if testing.Short() {

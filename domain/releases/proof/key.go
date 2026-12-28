@@ -1,5 +1,5 @@
 // Package proof keeps check results as proof in git, as ADR 0001 decides
-// (docs/adr/0001-check-results-are-signed-git-notes.md): a run in a clean
+// (docs/adr/0001-proof-cycle-and-findings.md): a run in a clean
 // checkout, one signed line in a git note per result, the note's address
 // the content key, one notes ref per writer. Every read and write shells
 // out to git and ssh-keygen; go-git has no notes API.

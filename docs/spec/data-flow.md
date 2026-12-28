@@ -1,9 +1,16 @@
+---
+type: Specification
+title: How the data flows
+description: The layers every read and write goes through, what each owns, and the path of a write and a read.
+tags: [spec, architecture]
+---
+
 # How the data flows
 
 Every reader and every writer of the board goes through the same layers,
 whatever keeps the board. This page shows them, what each one owns, and
 the path a write and a read take. [Storage](storage.md) gives the git
-datastore's format; [ADR 0002](../adr/0002-datastores.md) gives why the
+datastore's format; [ADR 0002](../adr/0002-storage.md) gives why the
 board is cut at the pack.
 
 **[Watch it move](data-flow.html)**: the packages as the binary links
@@ -17,7 +24,7 @@ stale).
 
 ## The layers
 
-v0.12 (ADR 0021, [the design](../rewrite/design.md#packages)): each
+v0.12 (ADR 0006, [the design](../rewrite/design.md#packages)): each
 package imports only the ones below it, as `layers_test.go`'s table says.
 
 ```mermaid
@@ -95,13 +102,13 @@ flowchart TB
 | `surface/cli`, `surface/http`, `surface/tui` | the commands, the API and its change events, the terminal UI: adapters over `app` | how the board is stored, the rules of a kind |
 | `app` | a board opened: its datastore, its view, its config, the domains wired; the one API every surface calls, its errors and exit codes; what only git does (pull, push, start over), refused elsewhere | the format of a pack |
 | `tools/…` | apps over `app`: the release runner (`ship`), the GitHub Project bridge (`ghproject`), branches, the code repository, insights, uploads | the board's storage |
-| `domain/issues`, `domain/people` | the `issue` and `person` kinds: their state folded from their operations, fields (ADR 0007), filters, the inbox, numbers | where the operations are kept |
+| `domain/issues`, `domain/people` | the `issue` and `person` kinds: their state folded from their operations, fields (ADR 0002), filters, the inbox, numbers | where the operations are kept |
 | `domain/releases`, `releases/proof` | a release's record and its rules (one per commit), versions and tags, overlays; check results as signed lines in git notes, and the gate | registries, config repos and the forge, which `tools/ship` drives |
-| `domain/cycle`, `cycle/work` | an issue's step from intent to verified, never stored; the Work page's rows | git and the forges, read in `app`; the experimental switch (ADR 0018) |
+| `domain/cycle`, `cycle/work` | an issue's step from intent to verified, never stored; the Work page's rows | git and the forges, read in `app`; the experimental switch (ADR 0001) |
 | `conf` | `.git-board.toml`: tables each domain registers, read once, written table by table, its schema version | what a table means |
 | `sync` | the sync engine, generic over kinds: plan, pull, push; its records (links, last seen, posted) are operations in `sync` entities; the journal and the lock | git: a forge sync runs the same on every datastore |
 | `forge`, `forge/github`, `forge/gitlab` | the forges' adapters, and their conformance suite (`forge/forgetest`) | the board |
-| `view` | lists, search and lookups: the rows, terms and texts of every kind, brought up to the datastore's heads before each query (ADR 0009) | the truth: it is never the source |
+| `view` | lists, search and lookups: the rows, terms and texts of every kind, brought up to the datastore's heads before each query (ADR 0002) | the truth: it is never the source |
 | `kernel`, `kernel/pack` | entities and operations; packs: their bytes, their id (the git blob id of the bytes), their order (clock, then id); `Do`, a write with its compare-and-swap | where the packs are kept |
 | `store` | the `Datastore` interface, its capabilities and errors: `ErrNotFound`, `ErrMoved` | the packs' content |
 | `store/git`, `store/pg`, `store/md`, `store/forgecopy` | the bytes, a version per entity, the compare-and-swap | operations |

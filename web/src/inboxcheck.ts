@@ -25,7 +25,7 @@ export function followLine(f: FollowState): { state: string; because: string } {
   return { state: 'Not following', because: "You're not in it." };
 }
 
-// bellState: the bar's bell (docs/design/issue-head, 16g), from followLine.
+// bellState: the bar's bell (ADR 0023, section 5), from followLine.
 // Following: a bell in the text color; a project role, a grey bell (new
 // and closed only); not following, a grey bell-off. Its label is the
 // line's state and reason, the button's name and tooltip.

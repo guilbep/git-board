@@ -1,6 +1,6 @@
 // Package hermetic keeps a package's tests off the network and away from
 // the user's tokens: every test binary calls Run from its TestMain. It is
-// v1's core/internal/hermetic, copied when v2 grew beside v1 (ADR 0021).
+// v1's core/internal/hermetic, copied when v2 grew beside v1 (ADR 0006).
 package hermetic
 
 import (

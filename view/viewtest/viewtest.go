@@ -338,7 +338,7 @@ func racing(t *testing.T, o Options) {
 }
 
 // missing is a datastore whose listings miss an entity when told to, as
-// git's once did (design.md, 2.6).
+// git's once did (design.md, section 2).
 type missing struct {
 	*mem.Store
 	miss atomic.Value // string: the id a listing leaves out

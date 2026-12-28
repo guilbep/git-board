@@ -1,5 +1,5 @@
-<!-- A control and its popover (docs/design/issue-head/README.md,
-     Components): the button names what it opens; the panel floats under
+<!-- A control and its popover (ADR 0023, section 5):
+     the button names what it opens; the panel floats under
      it, bordered, the one place with a shadow. Esc closes it and gives the
      focus back to the button, before the drawer's own Esc; a click outside
      closes it; nothing traps the focus. It keeps inside the drawer: it

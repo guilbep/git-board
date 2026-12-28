@@ -1,5 +1,5 @@
-<!-- The issue's head, v2 (docs/design/issue-head/README.md, rows 16 to
-     19): the title alone, on one line where it can; the fields line, the
+<!-- The issue's head, v2 (ADR 0023, section 5):
+     the title alone, on one line where it can; the fields line, the
      status and its next step first, "by #N" for what blocks it, the top
      fields (a person's as faces, an empty one to fill), "+N more" or
      "More fields", the one way to the others. (The branch line, the

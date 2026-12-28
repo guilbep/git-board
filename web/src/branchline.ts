@@ -5,7 +5,7 @@ import type { IssueBranch } from './api/cycletypes.ts';
 // whose move it is, as a chip says it
 export const turnWords = (t: NonNullable<IssueBranch['turn']>): string => ({ author: 'the author’s move', reviewer: 'a reviewer’s move', machines: 'the machines run', anyone: 'anyone can merge' })[t];
 
-// colorOf is whose move in a color (docs/design/issue-head): red what
+// colorOf is whose move in a color (ADR 0023, section 5): red what
 // stops the author, yellow a reviewer's, blue the machines', green ready;
 // plain work, a draft and what is over have none.
 export function colorOf(b: Pick<IssueBranch, 'state' | 'turn'>): 'red' | 'yellow' | 'blue' | 'green' | 'plain' {

@@ -1,6 +1,6 @@
 // Package web embeds git-board's web app, web/dist, built by `npm run
 // build` (make web-build): surface/http serves its
-// dist/spa (ADR 0012). Until a build, dist holds only a .gitkeep, so
+// dist/spa (ADR 0006). Until a build, dist holds only a .gitkeep, so
 // `go build ./...` works and the page is empty.
 package web
 

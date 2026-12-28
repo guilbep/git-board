@@ -1,6 +1,6 @@
 // Package ghproject is the GitHub Project bridge: a Project's fields
 // (single select, iteration, number, date, text) kept in step with the
-// board's fields, which are labels (ADR 0007), both ways. It is the sync
+// board's fields, which are labels (ADR 0002), both ways. It is the sync
 // engine's third mapper, after the issues and the releases (design.md,
 // Sync). v1's internal/ghbridge, copied and owned; v1 read the Project
 // with the gh CLI, v2 through GitHub's GraphQL API (forge/github's

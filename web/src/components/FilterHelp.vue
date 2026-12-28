@@ -1,5 +1,5 @@
-<!-- "How filtering works" (docs/prd/header-help.md, 5; the canvas's
-     B1 + B2): what the panel's ticks do and what the Filter box's words
+<!-- "How filtering works" (ADR 0023):
+     what the panel's ticks do and what the Filter box's words
      mean, each word with Try, which writes it into the box. Opened by the
      filters panel's ?, the folded rail's, the one at the end of the Filter
      box, and the box's list. Never the app's shortcut list: that is ?. -->

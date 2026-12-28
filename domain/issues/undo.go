@@ -34,7 +34,7 @@ type Undone struct {
 // writes a title and a description at once. A change that came from a
 // forge isn't theirs to undo here. It is refused when someone else wrote
 // to the issue after it, unless force. Undoing twice redoes, but for a
-// new comment: its undo is a delete, and a delete is final (ADR 0019),
+// new comment: its undo is a delete, and a delete is final (ADR 0002),
 // so the second undo refuses and says to post the text again.
 func (s *Service) Undo(ctx context.Context, name string, force bool) (Undone, error) {
 	ctx, done, werr := s.writing(ctx)
@@ -185,7 +185,7 @@ func inverse(me, id kernel.ID, log []kernel.Entry, force bool, whom func(kernel.
 		_ = json.Unmarshal(e.Data, &d)
 		switch e.Kind {
 		case "delete":
-			// a tombstone is final (ADR 0019), also the one undoing a
+			// a tombstone is final (ADR 0002), also the one undoing a
 			// comment wrote: it doesn't restore, nor post a copy that
 			// a sync would post to the forge beside the first
 			if t := kernel.OpID(d.Target); t != before.BodyOp {

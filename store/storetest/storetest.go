@@ -1,6 +1,6 @@
 // Package storetest is the conformance suite every datastore runs: add
 // and read, one writer wins, what a datastore refuses, and what a listing
-// and a load guarantee while others write (docs/rewrite/design.md, 2.6:
+// and a load guarantee while others write (docs/rewrite/design.md, section 2:
 // a listing that missed refs git moved once dropped every issue).
 package storetest
 

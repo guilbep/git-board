@@ -150,7 +150,7 @@ type boardRes struct {
 	Datastore    storeRes `json:"datastore"`
 	Experimental []string `json:"experimental"`
 	// FirstPull: this clone opened with no board, and the server pulled
-	// origin's, or couldn't (docs/prd/clone-shows-board.md)
+	// origin's, or couldn't (ADR 0023, section 7)
 	FirstPull *app.FirstPull `json:"first_pull,omitempty"`
 }
 

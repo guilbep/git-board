@@ -28,7 +28,7 @@ import (
 	"github.com/guilbep/git-board/tools/ship"
 )
 
-// The import of a scanner's findings (docs/plans/251-import-findings-from-sarif.md):
+// The import of a scanner's findings (ADR 0001, section 12):
 // it does what typing each would do, in the same place, and publishes
 // none. A finding that exists is never closed, opened or changed. What the
 // file says goes into no error, log or trace: they have counts and ids.

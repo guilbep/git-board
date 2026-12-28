@@ -22,8 +22,8 @@ import (
 )
 
 // defaultName puts each branch in the issue's folder, the first one too:
-// 2518/1-other-equipment-shows-the-wrong-example (docs/design/issue-head,
-// decision 3).
+// 2518/1-other-equipment-shows-the-wrong-example (docs/guide/configuration.md,
+// Branches).
 const defaultName = "{number}/{n}-{slug}"
 
 // remote is where branches come from and go to.

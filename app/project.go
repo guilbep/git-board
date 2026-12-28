@@ -47,7 +47,7 @@ func (c *Config) githubForge() forge.Table {
 
 // gitHubRepo is the board's github.com repository, owner/repo, when one
 // table names it: whose numbers below the counter's start are the
-// issues' own (ADR 0016). Two such tables, or none: "", and the counter's
+// issues' own (ADR 0002). Two such tables, or none: "", and the counter's
 // own line or the sync records decide (issues.Counter.GitHub).
 func (c *Config) gitHubRepo() string {
 	repo := ""

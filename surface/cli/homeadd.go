@@ -15,8 +15,8 @@ import (
 	"github.com/guilbep/git-board/home"
 )
 
-// The commands of home that ask a forge (docs/plans/257-home.md, 12 to
-// 14). They read there, and never write.
+// The commands of home that ask a forge (ADR 0026).
+// They read there, and never write.
 
 // homeWork is the context of a command that Ctrl-C stops between two
 // writes, and what it says on the way: on a terminal, one line.

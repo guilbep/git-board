@@ -1,5 +1,5 @@
-/* The issue head (docs/design/issue-head/README.md; the screens'
-   drawer.css, ported). The class names keep their v2 from the time the
+/* The issue head (ADR 0023, section 5).
+   The class names keep their v2 from the time the
    head before it lived beside it. EPFL to the letter: tokens only (no hex, no px),
    borders not shadows (a shadow on popovers only), 2px radii, pills on
    counts only, hover changes the color or the border, focus a 2px outline

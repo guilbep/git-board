@@ -1,5 +1,5 @@
-<!-- The conversation's people, at the end of the tab row (docs/design/
-     issue-head/README.md, 16f): four faces, then +N; the list in a
+<!-- The conversation's people, at the end of the tab row (ADR 0023,
+     section 5): four faces, then +N; the list in a
      popover, the author first, then by their latest
      comment. -->
 <template>

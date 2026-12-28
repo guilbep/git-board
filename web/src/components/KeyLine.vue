@@ -1,5 +1,5 @@
-<!-- The key line at the foot of the window (docs/prd/header-help.md, 3;
-     the canvas's C5): the keys for where you are, ? last. Only where a
+<!-- The key line at the foot of the window (ADR 0023):
+     the keys for where you are, ? last. Only where a
      page says where you are (the board), never over another bottom bar,
      not on a phone. -->
 <template>

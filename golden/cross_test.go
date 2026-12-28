@@ -140,7 +140,7 @@ var upgraded = regexp.MustCompile(`(?m)^\.git-board\.toml upgraded from schema \
 var tomlLine = regexp.MustCompile(`toml: line \d+`)
 
 // The cross tests ran v1 and v2 side by side until the switch (v0.12,
-// ADR 0021). v1's side is recorded since, as make compat's outputs are:
+// ADR 0006). v1's side is recorded since, as make compat's outputs are:
 // each test's transcript is in testdata/golden/cross/<test>/, in Write's
 // form, every step's output normalised as the test says, and the binary
 // is held to it. make golden records them again from the binary it

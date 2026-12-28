@@ -42,7 +42,7 @@ import (
 var ErrNotFound = errors.New("no such issue")
 
 // ErrOff is a route the board answers 404 {"code": "experimental"}: the
-// feature is off in .git-board.toml (ADR 0018).
+// feature is off in .git-board.toml (ADR 0001).
 var ErrOff = errors.New("off on this board")
 
 // ErrStale is 412 {"code": "stale"}: the issue moved from the version an

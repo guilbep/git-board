@@ -1,6 +1,6 @@
 // How the issue drawer lays the issue out, kept per browser as the
 // panel's width and mode are (panelsize.ts): the bar's Fit and Fill, and
-// Comfortable and Compact (docs/design/issue-head/README.md).
+// Comfortable and Compact (ADR 0023, section 5).
 import { ref, watch } from 'vue';
 
 // The issue's width in the drawer, the bar's Fit and Fill: Fit, the
@@ -30,8 +30,8 @@ watch(headWidth, (v) => {
 // The issue's spacing, the bar's Comfortable and Compact: Comfortable, the
 // default, the spacing the head was designed with; Compact, opted into,
 // less space between the head's lines, the comments and the paragraphs,
-// the text at its size (docs/design/issue-head/README.md, Comfortable and
-// Compact). Kept per browser.
+// the text at its size (ADR 0023, section 5).
+// Kept per browser.
 const DENSITY = 'gb-head-density';
 
 function readDensity(): 'comfortable' | 'compact' {

@@ -10,7 +10,7 @@ import "strings"
 // which come with the cycle (M6): v2 posts neither yet.
 
 // carried are the keys a comment's marker carries, by their short names,
-// in that order (docs/design/time-flow/protocol.md).
+// in that order (docs/spec/threads.md).
 var carried = [][2]string{
 	{"step", "cycle:step"}, {"anchor", "thread:anchor"}, {"reply-to", "thread:reply-to"}, {"kind", "thread:kind"},
 	{"resolved", "thread:resolved"}, {"applied", "thread:applied"}, {"verdict", "spec:verdict"}, {"on", "spec:on"},

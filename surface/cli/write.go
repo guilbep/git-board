@@ -17,7 +17,7 @@ import (
 )
 
 // keptInHistory is what a delete says: a tombstone hides, it doesn't
-// erase (ADR 0019).
+// erase (ADR 0002).
 const keptInHistory = "its text stays in the board's history, in every clone that has it: revoke a leaked secret"
 
 func meFlag(cmd *cobra.Command, me *string) {

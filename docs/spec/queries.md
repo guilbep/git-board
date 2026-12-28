@@ -1,3 +1,10 @@
+---
+type: Specification
+title: Queries and search
+description: The index that lists and search read, how it stays fresh, what a query answers, and the change events.
+tags: [spec, search]
+---
+
 # Queries and search
 
 Lists and search read an index of the issues and people, kept in
@@ -8,7 +15,7 @@ asks, and how a program hears that entities changed.
 ## Where it lives
 
 For a board kept in git, in Markdown files or on the forges alone, the
-index is one sqlite file, `<git common dir>/board/index.db`. The git
+index is one sqlite file, `<git common dir>/board/v2/view.db`. The git
 common dir is what `git rev-parse --git-common-dir` gives, so every
 worktree of a repository shares one index. The core creates the `board`
 directory when it is missing.
@@ -22,13 +29,8 @@ directory when it is missing.
   a write waits up to 5 seconds for another (sqlite's `busy_timeout`).
 
 For a board kept in PostgreSQL, the index is the same tables in the
-schema `git_board_index_v<version>` of the board's database (today
-`git_board_index_v3`), shared by every machine. Each version of the
-index's tables has its own schema, so two git-board versions sharing a
-database each keep their index; neither drops the other's. A schema no
-git-board reads any more stays until it is dropped by hand
-(`DROP SCHEMA git_board_index_v1 CASCADE`; `git_board_index`, before
-versions had their own). What differs from sqlite:
+schema `git_board_view_v1` of the board's database, shared by every machine
+(`view.PGSchema`). What differs from sqlite:
 
 - **A different rebuild:** an index of another version is dropped and made
   again (`DROP TABLE`) under an advisory lock, not deleted as a file.

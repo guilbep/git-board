@@ -12,8 +12,8 @@ import (
 )
 
 // codeKeys are the keys of .git-board.toml that hold a command, or say
-// what a run builds, publishes, deploys or trusts (ADR 0013, Amendment
-// 2026-11-05): a write changing one passes the code gate (runsCode).
+// what a run builds, publishes, deploys or trusts (ADR 0010,
+// section 3): a write changing one passes the code gate (runsCode).
 // [release] as a whole: build is a shell line (sh -c), binaries are
 // built with go build, images with docker build (a Dockerfile's RUN),
 // the chart with helm, deploy names the config repos the overlays are

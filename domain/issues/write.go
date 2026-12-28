@@ -308,7 +308,7 @@ func (s *Service) EditText(ctx context.Context, name string, id kernel.OpID, bod
 	return err
 }
 
-// DeleteComment hides a comment (ADR 0019); the description isn't one.
+// DeleteComment hides a comment (ADR 0002); the description isn't one.
 func (s *Service) DeleteComment(ctx context.Context, name string, id kernel.OpID) error {
 	ctx, done, werr := s.writing(ctx)
 	if werr != nil {
@@ -328,7 +328,7 @@ func (s *Service) DeleteComment(ctx context.Context, name string, id kernel.OpID
 	return err
 }
 
-// Delete hides an issue (ADR 0019): no view shows it again.
+// Delete hides an issue (ADR 0002): no view shows it again.
 func (s *Service) Delete(ctx context.Context, name string) (kernel.ID, error) {
 	ctx, done, werr := s.writing(ctx)
 	if werr != nil {

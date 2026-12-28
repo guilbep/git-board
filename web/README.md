@@ -1,6 +1,6 @@
 # git-board's web UI
 
-The web app `git board` serves (ADR 0012, ADR 0021), over its HTTP API
+The web app `git board` serves (ADR 0006), over its HTTP API
 ([docs/rewrite/api.md](../docs/rewrite/api.md)): the board page
 (the saved views as tabs, a filter, group and sort bar, each view in its
 `layout`: `table`, `board`, `roadmap`), the issue panel, the inbox and
@@ -56,7 +56,7 @@ The dev server needs `git board serve` running separately on `:8080`
 (`GIT_BOARD_DEV=1 go run ./cmd/git-board serve` from the repo root, on a
 throwaway board): `src/api/http.ts` points there when `import.meta.env.DEV`
 is true. The server takes the dev server's origin with `GIT_BOARD_DEV=1` only
-(ADR 0013): without it, any program on port 9000 could write the board.
+(ADR 0010): without it, any program on port 9000 could write the board.
 For home, run `GIT_BOARD_DEV=1 git-board home --no-open --addr localhost:8080 <folder>`, and
 open the address it prints with `:9000` in place of `:8080`.
 

@@ -20,7 +20,7 @@ import (
 	"github.com/guilbep/git-board/tools/ghproject/projectfake"
 )
 
-// The first sync, chosen (docs/prd/config-fit.md, Part 2), end to end on
+// The first sync, chosen (docs/guide/cli.md, sync), end to end on
 // the fake forge and the fake Project: the whole check counts each part
 // with its issues and checks the Project in the same run; a sync of one
 // part leaves the others for the next, which a second check still

@@ -1,4 +1,4 @@
-<!-- The issue's branches in its head (docs/design/issue-head, Branches),
+<!-- The issue's branches in its head (ADR 0023, section 5),
      with the cycle on or off: a chip each, its state in a word and whose
      move it is; a click opens where it stands. Then the next branch, made
      from the page. -->

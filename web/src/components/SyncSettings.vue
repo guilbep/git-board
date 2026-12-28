@@ -8,7 +8,7 @@
      (progress events). Check is the whole sync's dry run, the forges and
      the Project in one report, with what the file lacks for the Project;
      it counts each part, and the person picks the parts Sync runs
-     (docs/prd/config-fit.md, Part 2). A Sync that sends says what and
+     (docs/guide/cli.md, sync). A Sync that sends says what and
      who can read it, and asks first (SendDialog.vue), with "allow creating"
      for creations a forge holds. #/settings/sync?add=1 opens
      "Add a forge", for one no remote names. Start over settles a board

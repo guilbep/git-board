@@ -1,4 +1,4 @@
-// A clone shows its board (docs/prd/clone-shows-board.md): the clone
+// A clone shows its board (ADR 0023, section 7): the clone
 // board, serve.mjs's on E2E_PORT + 3, is a fresh clone of a local origin
 // holding two issues; the e2e board's origin can't be read.
 import { expect, test, type Page } from '@playwright/test';

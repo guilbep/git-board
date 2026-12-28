@@ -1,7 +1,14 @@
+---
+type: Specification
+title: Proof notes
+description: The signed line that a check leaves in a git note, its content key, its signature and its refs.
+tags: [spec, proof, security]
+---
+
 # Proof notes
 
 A check's result is one signed line in a git note
-([ADR 0001](../adr/0001-check-results-are-signed-git-notes.md)). This page
+([ADR 0001](../adr/0001-proof-cycle-and-findings.md)). This page
 gives the line, the content key, the signature and the refs, precise
 enough to make sure that a proof holds, with git and `ssh-keygen` alone. The code is
 `domain/releases/proof`. The configuration is

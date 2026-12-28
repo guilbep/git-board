@@ -69,7 +69,7 @@ build = "(cd web && npm ci) && make dist"
 checks = "make ci"
 
 # The work-in-progress features this team uses (docs/guide/configuration.md,
-# Experimental features; ADR 0018).
+# Experimental features; ADR 0001).
 [experimental]
 features = ["cycle", "agents", "worktrees"]
 

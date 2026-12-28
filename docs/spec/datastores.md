@@ -1,3 +1,10 @@
+---
+type: Specification
+title: Other datastores and the counter
+description: The formats of a board in PostgreSQL and in Markdown files, and of the counter of the project numbers.
+tags: [spec, storage]
+---
+
 # Other datastores and the counter
 
 [Storage](storage.md) is the git datastore's format. A board may be kept
@@ -46,7 +53,7 @@ lowercase hex digits.
 What a datastore gives beyond the packs is a field of `store.Caps`
 (`store/store.go`). A datastore without a capability leaves its field
 nil, and a feature that needs it fails with `store.ErrMissing` and a
-sentence ([ADR 0002](../adr/0002-datastores.md), section 3).
+sentence ([ADR 0002](../adr/0002-storage.md), section 3).
 
 | Capability | What needs it | git | PostgreSQL | Markdown folder | Forges alone |
 |---|---|---|---|---|---|
@@ -371,7 +378,7 @@ id a new issue. Then it writes, then renders.
 ## The counter
 
 A project that numbers its issues ([ADR
-0016](../adr/0016-project-numbers-are-a-counter-on-origin.md)) keeps one
+0002](../adr/0002-storage.md)) keeps one
 counter: a text file, `numbers`, the same bytes in every datastore.
 
 ```text

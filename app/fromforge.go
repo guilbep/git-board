@@ -21,7 +21,7 @@ import (
 // git board init from origin's forge, as v1's (7a546cc:
 // internal/fromforge): a board's .git-board.toml starts as its forge's
 // labels and first GitHub Project, written over a template, which fills
-// only what the forge doesn't have (docs/prd/board-template.md). The
+// only what the forge doesn't have (docs/guide/configuration.md, A new board). The
 // forge wins where both have something: its names, colors,
 // descriptions, its fields' values in order. Read-only against the
 // forge. GitLab's labels too: GitLab has no Projects.

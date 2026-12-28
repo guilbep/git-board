@@ -47,7 +47,7 @@ type Config struct {
 // features in one clone.
 const LocalExperimental = "board.experimental"
 
-// Experimental are the features behind the switch (ADR 0018).
+// Experimental are the features behind the switch (ADR 0001).
 var Experimental = []string{cycle.Feature, "agents", "worktrees"}
 
 // Signing is the [signing] table (docs/spec/forge.md, Signed changes).

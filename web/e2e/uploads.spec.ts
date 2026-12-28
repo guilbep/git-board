@@ -1,4 +1,4 @@
-// Attachments (routes 40 and 41, ADR 0015): on the Markdown board, whose
+// Attachments (routes 40 and 41, ADR 0002): on the Markdown board, whose
 // server has a bucket (serve.mjs: a fake S3), a file picked or dropped in
 // a comment is uploaded, and the comment gets its Markdown; a kind no
 // issue carries is refused, said under the box.

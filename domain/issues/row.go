@@ -25,7 +25,7 @@ type Row struct {
 
 // index is what the view keeps of an issue: its row; its labels, state
 // and author as terms; its title, body and comments as texts. A deleted
-// one is hidden (ADR 0019).
+// one is hidden (ADR 0002).
 func index(is *State) kernel.Doc[Row] {
 	r := Row{Title: is.Title, Status: is.Status, Labels: is.Labels, Author: is.Author,
 		Created: is.Created, Updated: is.Updated, Comments: len(is.Comments)}

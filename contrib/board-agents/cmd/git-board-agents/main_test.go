@@ -128,7 +128,7 @@ func TestMainCheckout(t *testing.T) {
 }
 
 // The module requires nothing, git-board least of all: it talks to a
-// board through the CLI and the HTTP API alone (ADR 0021).
+// board through the CLI and the HTTP API alone (ADR 0006).
 func TestNoDependency(t *testing.T) {
 	t.Parallel()
 	data, err := os.ReadFile("../../go.mod")

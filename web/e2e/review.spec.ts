@@ -1,4 +1,4 @@
-// The UI review's fixes (docs/prd/ui-review.md), one test each where the
+// The UI review's fixes (ADR 0023, section 5), one test each where the
 // page shows the change: a count, a word, a state. (D-23, Labels' lint, is
 // git board lint's, a tool v2 serves with M6.)
 import { expect, test, type Page } from '@playwright/test';

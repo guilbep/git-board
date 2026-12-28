@@ -27,8 +27,8 @@ import (
 	"github.com/guilbep/git-board/tools/branches"
 )
 
-// Reading a board without writing (docs/plans/257-home.md, decisions 3 and
-// 4): what git-board home opens, in clones that a person made and that may
+// Reading a board without writing (ADR 0026):
+// what git-board home opens, in clones that a person made and that may
 // be hostile. Nothing changes in the clone, no command or hook that it
 // names runs, and nothing asks the network.
 

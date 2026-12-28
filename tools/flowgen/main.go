@@ -14,7 +14,7 @@
 //	go run ./tools/flowgen -check    fail if it isn't up to date
 //
 // It imports nothing of git-board's, and nothing outside the standard
-// library (ADR 0017): it reads the code as text, as layers_test.go does.
+// library (ADR 0006): it reads the code as text, as layers_test.go does.
 package main
 
 import (

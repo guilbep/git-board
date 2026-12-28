@@ -9,7 +9,7 @@ import (
 	"unicode"
 )
 
-// The full address of an issue (docs/plans/256-full-issue-addresses.md):
+// The full address of an issue (ADR 0002, section 12):
 // github.com/guilbep/git-board#222, an issue's page on its forge, or a link
 // that holds its id. It is read here from the text alone: no git, no board,
 // no network. What it names in this repository is names.go's to say.

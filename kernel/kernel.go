@@ -73,13 +73,13 @@ type Codec[R any] interface {
 // Doc is a state as the view keeps it.
 type Doc[R any] struct {
 	Row R
-	// Terms are exact terms, ns:value (ADR 0007): is:open, bug,
+	// Terms are exact terms, ns:value (ADR 0002): is:open, bug,
 	// author:<id>, account:github.com/42.
 	Terms   []string
 	Texts   []Text // free text by field: title, body, comments
 	Created int64
 	Updated int64
-	Hidden  bool // a tombstone (ADR 0019): kept, never listed
+	Hidden  bool // a tombstone (ADR 0002): kept, never listed
 }
 
 // Text is one field's free text.
