@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/guilbep/git-board/app"
@@ -18,12 +19,19 @@ type cycleReq struct {
 	ID string `path:"id"`
 }
 
+// forgeActs change a pull request or its checks. Where people log in they do
+// them at the forge, which says who may: the server would do them with its own
+// login, which can do more than theirs.
+var forgeActs = map[string]bool{"open-pull": true, "edit-pull": true, "merge": true, "rerun-check": true}
+
 func cycleReply(ctx context.Context, v app.CycleView) Reply {
 	if !seesCode(ctx) {
 		v = v.WithoutCode()
 	}
 	if !setsFields(ctx) {
 		v.Actions, v.Mine = nil, false
+	} else if accessOf(ctx) != nil {
+		v.Actions = slices.DeleteFunc(slices.Clone(v.Actions), func(a string) bool { return forgeActs[a] })
 	}
 	return Reply{ETag: v.Version, Body: v}
 }
@@ -95,6 +103,9 @@ func cycleAct(ctx context.Context, r actReq) (Reply, error) {
 	}
 	if (r.Action == "update-branch" || r.Action == "push-branch" || r.Action == "deliver-plan") && !fromLoopback(ctx) {
 		return Reply{}, forbidden(errors.New("this action runs git in a checkout of the server's machine: it answers on localhost only"))
+	}
+	if a := accessOf(ctx); a != nil && forgeActs[r.Action] {
+		return Reply{}, forbidden(fmt.Errorf("pull requests are opened and merged at %s: the server does not do it for you", a.Who.Server))
 	}
 	if r.Action == "publish-findings" && (!fromLoopback(ctx) || r.Publish == "") {
 		// the header is the page's button's: X-Git-Board-Client is no proof of

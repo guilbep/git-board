@@ -102,6 +102,8 @@ Three things follow:
 
 - The settings of the project and of the server are changed in a clone, by nobody
   on the hosted page. A decision is made there, as today.
+- A pull request is opened and merged at the forge, which says who may. The server
+  does not do it: its own login can do more than the person's.
 - A person who sees no code does not see it through an issue either: not the
   branches, the plan's file, the pull request, or the line that a review's comment
   is about. They read the words of the comment.
