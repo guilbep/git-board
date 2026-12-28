@@ -7,7 +7,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"runtime"
 	"slices"
+	"sync"
+	"sync/atomic"
 
 	"github.com/guilbep/git-board/domain/issues"
 	"github.com/guilbep/git-board/kernel"
@@ -59,6 +63,9 @@ func ExportWith(ctx context.Context, svc *issues.Service, dir string, flat func(
 		if err != nil {
 			return nil, err
 		}
+		if id := idIn(data); id != "" && nameOf[id] == filepath.Base(p) {
+			continue // in its place
+		}
 		f, err := parse(data)
 		if err != nil {
 			continue // not ours
@@ -75,13 +82,13 @@ func ExportWith(ctx context.Context, svc *issues.Service, dir string, flat func(
 			}
 		}
 	}
+	files, err := renderAll(ths, flat)
+	if err != nil {
+		return nil, err
+	}
 	var written []string
-	for i, th := range ths {
+	for i, data := range files {
 		name := all[i]
-		data, err := RenderFlat(th, flat)
-		if err != nil {
-			return nil, err
-		}
 		if edit != nil {
 			data = edit(data)
 		}
@@ -97,6 +104,64 @@ func ExportWith(ctx context.Context, svc *issues.Service, dir string, flat func(
 	return written, nil
 }
 
+// renderAll is RenderFlat of each thread, on every core.
+func renderAll(ths []issues.Thread, flat func(label string) bool) ([][]byte, error) {
+	out, errs := make([][]byte, len(ths)), make([]error, len(ths))
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	for range min(runtime.GOMAXPROCS(0), len(ths)) {
+		wg.Go(func() {
+			for i := int(next.Add(1)) - 1; i < len(ths); i = int(next.Add(1)) - 1 {
+				out[i], errs[i] = RenderFlat(ths[i], flat)
+			}
+		})
+	}
+	wg.Wait()
+	return out, errors.Join(errs...)
+}
+
+var idLine = regexp.MustCompile(`(?m)^id: "?([0-9a-f]{40})"?$`)
+
+// idIn is the first id a file seems to give, without reading its YAML: to
+// look its issue up, no more.
+func idIn(data []byte) string {
+	if m := idLine.FindSubmatch(data); m != nil {
+		return string(m[1])
+	}
+	return ""
+}
+
+// asExported are the ids whose file is, to the byte, what an export would
+// write now: such a file has nothing to import. All are read at once.
+func asExported(ctx context.Context, svc *issues.Service, files map[string][]byte, flat func(label string) bool) (map[string]bool, error) {
+	ctx = svc.Board.Snapshot(ctx)
+	heads, _, err := svc.Heads(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var ids []kernel.ID
+	for _, h := range heads {
+		if files[h.ID] != nil {
+			ids = append(ids, kernel.ID(h.ID))
+		}
+	}
+	ths, err := svc.Threads(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	now, err := renderAll(ths, flat)
+	if err != nil {
+		return nil, err
+	}
+	same := map[string]bool{}
+	for i, th := range ths {
+		if bytes.Equal(now[i], files[th.ID]) {
+			same[th.ID] = true
+		}
+	}
+	return same, nil
+}
+
 // Report is what an import did, by file name.
 type Report struct {
 	Created, Updated, Conflicts, Skipped []string
@@ -109,27 +174,41 @@ type Report struct {
 // file. A Markdown file that isn't an issue's is skipped. On a Markdown
 // folder board, use the Folder's Import.
 func Import(ctx context.Context, svc *issues.Service, dir string) (Report, error) {
-	return ImportWith(ctx, svc, dir, nil)
+	return ImportWith(ctx, svc, dir, nil, nil)
 }
 
 // ImportWith is Import with edit, when not nil, changing each file's bytes
-// before they are read: export --md's attachments back to their address.
-func ImportWith(ctx context.Context, svc *issues.Service, dir string, edit func([]byte) []byte) (Report, error) {
+// before they are read: export --md's attachments back to their address. flat
+// is the export's.
+func ImportWith(ctx context.Context, svc *issues.Service, dir string, flat func(label string) bool, edit func([]byte) []byte) (Report, error) {
 	rep := Report{Created: []string{}, Updated: []string{}, Conflicts: []string{}, Skipped: []string{}}
 	paths, err := filepath.Glob(filepath.Join(dir, "*.md"))
 	if err != nil {
 		return rep, err
 	}
 	slices.Sort(paths)
-	im := &importer{f: &Folder{Issues: svc}}
-	for _, p := range paths {
-		name := filepath.Base(p)
-		data, err := os.ReadFile(p)
-		if err != nil {
+	datas, byID := make([][]byte, len(paths)), map[string][]byte{}
+	for i, p := range paths {
+		if datas[i], err = os.ReadFile(p); err != nil {
 			return rep, err
 		}
 		if edit != nil {
-			data = edit(data)
+			datas[i] = edit(datas[i])
+		}
+		if id := idIn(datas[i]); id != "" {
+			byID[id] = datas[i]
+		}
+	}
+	same, err := asExported(ctx, svc, byID, flat)
+	if err != nil {
+		return rep, err
+	}
+	im := &importer{f: &Folder{Issues: svc}}
+	for i, p := range paths {
+		name, data := filepath.Base(p), datas[i]
+		if id := idIn(data); same[id] && bytes.Equal(data, byID[id]) { // two files may name one issue
+			rep.Unchanged++
+			continue
 		}
 		f, err := parse(data)
 		if err != nil {
