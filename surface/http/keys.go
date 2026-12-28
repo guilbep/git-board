@@ -2,6 +2,9 @@ package httpapi
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/json"
+	"net/http"
 
 	"github.com/guilbep/git-board/app"
 )
@@ -53,4 +56,23 @@ func (s *Server) patchKeys(ctx context.Context, r keysReq) (Reply, error) {
 
 func (s *Server) keys(ctx context.Context, what string, write func(*app.Board) error) (Reply, error) {
 	return s.guarded(ctx, what, write, func(b *app.Board) (any, error) { return b.Keys(ctx) })
+}
+
+// passkeyOf reads what a page says of its passkey: X-Git-Board-Passkey is its
+// host name, that a passkey belongs to, and X-Git-Board-Signature the answer to
+// a 428 "passkey", {id, auth, client, sig} in base64.
+func passkeyOf(ctx context.Context, r *http.Request) context.Context {
+	host := r.Header.Get("X-Git-Board-Passkey")
+	if host == "" || r.Method == http.MethodGet {
+		return ctx
+	}
+	p := app.Passkey{Host: host}
+	var a struct {
+		ID string `json:"id"`
+		app.Assertion
+	}
+	if raw, err := base64.StdEncoding.DecodeString(r.Header.Get("X-Git-Board-Signature")); err == nil && json.Unmarshal(raw, &a) == nil && a.ID != "" {
+		p.ID, p.Answer = a.ID, &a.Assertion
+	}
+	return app.WithPasskey(ctx, p)
 }

@@ -1,11 +1,13 @@
 // The one error shape of v2's API (docs/rewrite/api.md): {code, message,
 // field}. Pure, no "@/" imports: node runs error.test.ts on it.
 
+import type { PasskeyAsk } from '../passkey.ts';
+
 // The codes of api.md's table, and the page's own for a server it can't
 // reach.
 export type ErrorCode =
   | 'invalid' | 'not-json' | 'not-found' | 'experimental' | 'no-identity' | 'changed'
-  | 'stale' | 'busy' | 'ask' | 'missing' | 'forbidden' | 'not-connected' | 'other-user' | 'internal' | 'unreachable';
+  | 'stale' | 'busy' | 'ask' | 'missing' | 'forbidden' | 'passkey' | 'not-connected' | 'other-user' | 'internal' | 'unreachable';
 
 // ApiError is the one error shape, {code, message, field}, and the status.
 // (fields set by hand: node's tests strip types, and refuse parameter
@@ -68,11 +70,11 @@ export const message = (e: unknown): string => forPage(e instanceof Error ? e.me
 
 // errorOf reads the error shape; a body that isn't it (a proxy's page) is
 // the message as it is.
-export function errorOf(body: string): { code: string; message: string; field: string } {
+export function errorOf(body: string): { code: string; message: string; field: string; passkey?: PasskeyAsk } {
   try {
-    const p = JSON.parse(body) as { code?: unknown; message?: unknown; field?: unknown };
+    const p = JSON.parse(body) as { code?: unknown; message?: unknown; field?: unknown; passkey?: PasskeyAsk };
     if (p && typeof p === 'object' && typeof p.message === 'string') {
-      return { code: typeof p.code === 'string' ? p.code : '', message: p.message, field: typeof p.field === 'string' ? p.field : '' };
+      return { code: typeof p.code === 'string' ? p.code : '', message: p.message, field: typeof p.field === 'string' ? p.field : '', ...(p.passkey && { passkey: p.passkey }) };
     }
   } catch {
     // not JSON

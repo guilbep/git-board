@@ -1,15 +1,47 @@
 package kernel
 
 import (
+	"bytes"
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/guilbep/git-board/kernel/pack"
 )
 
 // Signer signs the payload of one write, the pack of ops: the signature in
-// base64, "" to write it without one. An error refuses the write.
-type Signer func(ctx context.Context, ops []Op, payload []byte) (string, error)
+// base64, "" to write it without one. A person who is asked, and answers in a
+// later request, signed the payload of the first one: the signer then gives
+// that one (SameWrite), and it is what is written. An error refuses the write.
+type Signer func(ctx context.Context, ops []Op, payload []byte) (sig string, signed []byte, err error)
+
+// SameWrite says two payloads write the same on the same version of an entity,
+// at two times: all but the operations' time, and a first pack's nonce.
+func SameWrite(a, b []byte) bool {
+	ha, pa, ok := cutPayload(a)
+	hb, pb, ok2 := cutPayload(b)
+	if !ok || !ok2 || !bytes.Equal(ha, hb) {
+		return false
+	}
+	x, err := pack.Decode(pa)
+	y, err2 := pack.Decode(pb)
+	return err == nil && err2 == nil && x.Clock == y.Clock && slices.EqualFunc(x.Ops, y.Ops, func(m, n Op) bool {
+		return m.Kind == n.Kind && m.Author == n.Author && m.Origin == nil && n.Origin == nil && bytes.Equal(m.Data, n.Data)
+	})
+}
+
+// cutPayload is a payload's head, which names the entity, and its pack.
+func cutPayload(p []byte) (head, body []byte, ok bool) {
+	i := bytes.IndexByte(p, '\n')
+	if i < 0 {
+		return nil, nil, false
+	}
+	j := bytes.IndexByte(p[i+1:], '\n')
+	if j < 0 {
+		return nil, nil, false
+	}
+	return p[:i+j+2], p[i+j+2:], true
+}
 
 // unsigned is a write that its signer refused: the error is the signer's, for
 // the person to read as it is.

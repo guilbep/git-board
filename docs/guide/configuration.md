@@ -990,8 +990,13 @@ loses no text: the change is written without a signature, and Settings › Keys 
 so.
 
 **A server signs for nobody.** On a server that other computers reach, nothing is
-signed, so nobody decides there in a project that asks for signatures. They decide
-with git-board on their own computer.
+signed with a key of the server. A person decides there with a **passkey**: the
+finger, the face or the PIN of their own computer or phone. Settings › Keys makes
+one, and gives a line to send to a developer, who lists it with **Add someone's
+key**. From then on, each decision on the page asks for the passkey, and a comment
+does not. A page needs https for that, and a passkey belongs to one web address: on
+another one the person makes a new one. A person without an SSH key can use one on
+their own computer too, at `http://localhost:8080`.
 
 **An agent** gets a key of its own, in `GIT_BOARD_SIGNING_KEY`. Without it, an agent
 that runs in your account signs with your key, and nobody can tell the difference.

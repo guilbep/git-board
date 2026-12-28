@@ -12,6 +12,7 @@ export interface SignKey {
   for: ('changes' | 'checks' | 'releases')[];
   before?: string; // it counts until this day
   yours?: boolean;
+  host?: string; // a passkey's: the web address that it belongs to
   on_base: boolean;
 }
 
@@ -23,6 +24,7 @@ export interface Keys {
   not_on_base: boolean;
   base_error?: string;
   keys: SignKey[];
+  name?: string; // what your key is listed as; none while you chose nobody
   signs: '' | 'all' | 'decisions' | 'none';
   yours?: SignKey;
   key_error?: string;

@@ -438,9 +438,13 @@ func (b *Board) write(ctx context.Context, kind string, id ID, prev Version, clo
 		return "", nil, err
 	}
 	if sign, _ := ctx.Value(signerKey{}).(Signer); sign != nil {
-		sig, err := sign(ctx, ops, Payload(kind, id, data))
+		payload := Payload(kind, id, data)
+		sig, signed, err := sign(ctx, ops, payload)
 		if err != nil {
 			return "", nil, unsigned{err}
+		}
+		if signed != nil {
+			_, data, _ = cutPayload(signed)
 		}
 		if sig != "" {
 			data = pack.Seal(data, sig)

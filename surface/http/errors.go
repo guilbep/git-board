@@ -19,6 +19,9 @@ type apiError struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
 	Field   string `json:"field,omitempty"`
+	// Passkey is what the page asks its person to sign, with the code
+	// "passkey": then it sends the same request with the answer.
+	Passkey *app.NeedsPasskey `json:"passkey,omitempty"`
 }
 
 // fieldError is an error about one field of the request: the adapter
@@ -53,6 +56,9 @@ func on(field string, err error) error {
 // codeOf is err's code and status: a few the server makes itself (a
 // body that isn't JSON), else app's table.
 func codeOf(err error) (string, int) {
+	if n := (*app.NeedsPasskey)(nil); errors.As(err, &n) {
+		return "passkey", http.StatusPreconditionRequired
+	}
 	var c *coded
 	if errors.As(err, &c) {
 		return c.code, c.status
@@ -76,6 +82,7 @@ func (e *coded) Unwrap() error { return e.err }
 func writeError(w http.ResponseWriter, r *http.Request, log *slog.Logger, err error) {
 	code, status := codeOf(err)
 	body := apiError{Code: code, Message: app.NoCredentials(err.Error())}
+	errors.As(err, &body.Passkey)
 	var fe *fieldError
 	if errors.As(err, &fe) {
 		body.Field = fe.field
