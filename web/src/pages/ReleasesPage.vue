@@ -26,7 +26,8 @@
 
     <section v-if="data && !data.enabled && !data.releases.length" aria-labelledby="setup">
       <h2 id="setup" class="gb-h2 gb-rel-setup">No releases here yet</h2>
-      <p>A <span class="gb-mono">[release]</span> table in .git-board.toml says what this repository releases: its environments and their overlays, or the binaries git-board builds and publishes.</p>
+      <p v-if="ofLibrary">A release is a tag of the repository, as v1.0.0. A new one shows here within a minute.</p>
+      <p v-else>A <span class="gb-mono">[release]</span> table in .git-board.toml says what this repository releases: its environments and their overlays, or the binaries git-board builds and publishes.</p>
       <p v-if="!ofLibrary"><router-link to="/settings/release">Set up the release in Settings</router-link></p>
     </section>
 
