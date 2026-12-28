@@ -18,6 +18,8 @@ import (
 
 // Options are git-board's settings for a run.
 type Options struct {
+	killed bool // a test's: a run that stops writes nothing more
+
 	// Readers is how many issues a pull reads from a forge at once, ahead
 	// of the pull, which takes them in order; 0 is 4 (DefaultReaders).
 	Readers int
@@ -26,10 +28,6 @@ type Options struct {
 	// isn't here is pulled as new, as anyone's text is, since that id has
 	// nowhere to arrive from.
 	ForgeOnly bool
-	// Batch writes the records of many issues at once, in a pull. One that is
-	// cut finds what it wrote by its origin, as one cut between an issue and
-	// its records does.
-	Batch bool
 	// AdoptBefore is a Unix time, 0 for none: a forge issue or comment
 	// created before it whose marker, from sync's accounts, names an id that
 	// isn't here is pulled as new, as ForgeOnly does. It is the board's reset
@@ -719,7 +717,12 @@ func (r *run) since(p *project) int64 { return max(p.st.since, r.j.QuietSince(p.
 // is completed first, the one place a listed issue is: what follows, and
 // the push's plan, read its comments. One a cut run read, unchanged
 // since, is skipped (goesOn).
-func (r *run) pullFrom(p *project) error {
+//
+// The records of 100 issues are written at once: written with each issue, the
+// whole sync entity was read again each time, and 500 issues took 29 s. A run
+// that stops writes those it holds, for the next to go on from there. After one
+// that was killed, the next finds what it wrote by its origin.
+func (r *run) pullFrom(p *project) (err error) {
 	if r.opt.Issue == "" {
 		r.j.Listed(p.key, len(p.list))
 	}
@@ -732,8 +735,13 @@ func (r *run) pullFrom(p *project) error {
 	}
 	read := r.readAhead(p, skip)
 	defer read.stop()
-	p.st.hold = r.opt.Batch
-	defer func() { p.st.hold = false }()
+	p.st.hold = true
+	defer func() {
+		p.st.hold = false
+		if err != nil && !r.opt.killed {
+			err = errors.Join(err, p.st.flush(context.WithoutCancel(r.ctx), r.s, p.key))
+		}
+	}()
 	for i, fi := range p.list {
 		if err := r.ctx.Err(); err != nil {
 			return err
