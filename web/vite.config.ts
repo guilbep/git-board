@@ -17,7 +17,8 @@ function brotli(): Plugin {
   return {
     name: 'git-board-brotli',
     apply: 'build',
-    closeBundle() {
+    closeBundle(failed) {
+      if (failed) return; // nothing is written then: its own error is the one to read
       for (const f of walk(out)) {
         if (!/\.(js|css|html|svg|json|map|txt)$/.test(f)) continue;
         const data = readFileSync(f);

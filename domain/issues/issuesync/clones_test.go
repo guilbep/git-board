@@ -401,6 +401,9 @@ func (o *onComplete) Complete(ctx context.Context, fi forge.Issue) (forge.Issue,
 // exchange the board: it is there once (#261). Words alone never pair two
 // comments: an edit of one would change the other.
 func TestTwoClonesWriteACommentOnce(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
 	inClones(t, func(c *clones) {
 		id := only(t, c.a).ID
 		second := fake.New(other)

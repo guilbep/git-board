@@ -7,3 +7,19 @@
 /site
 /helm
 /perf-results
+# in git, but no part of the program: a change there builds nothing again
+/.claude
+/.github
+/contrib
+/docs/*
+# but the two guides that the Settings page shows (web/src/api/texts.ts)
+!/docs/guide
+/docs/guide/*
+!/docs/guide/configuration.md
+!/docs/guide/forges.md
+/golden
+/testdata
+/web/e2e
+/web/perf
+**/*_test.go
+**/*.test.ts

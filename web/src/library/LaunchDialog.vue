@@ -25,7 +25,7 @@ import { fits, type Thing } from './launch';
 import { issueHref } from './links';
 
 const props = defineProps<{ things: Thing[]; at: Map<string, HomeRepository> }>();
-defineEmits<{ close: [] }>();
+const emit = defineEmits<{ close: [] }>();
 const box = ref<HTMLDialogElement | null>(null);
 const list = ref<HTMLElement | null>(null);
 const typed = ref('');
@@ -67,6 +67,7 @@ watch(typed, (t) => {
 function run(t: Thing | undefined, show: boolean) {
   if (!t) return;
   box.value?.close();
+  emit('close'); // now: the browser's own event comes later, and a Ctrl K before it was lost
   if (show && t.show) t.show();
   else t.go();
 }
