@@ -99,7 +99,7 @@ func (l *lab) serve(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-type hosted struct {
+type hostedServer struct {
 	t   *testing.T
 	s   *Server
 	h   http.Handler
@@ -113,7 +113,7 @@ type hosted struct {
 
 const boardHost = "http://board.example.com"
 
-func newHosted(t *testing.T) *hosted {
+func newHosted(t *testing.T) *hostedServer {
 	t.Helper()
 	dir, _ := newBoard(t)
 	if out, err := exec.Command("git", "-C", dir, "remote", "add", "origin", "https://gitlab.com/lab/maps.git").CombinedOutput(); err != nil {
@@ -123,9 +123,9 @@ func newHosted(t *testing.T) *hosted {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fmt.Fprint(f, "\n[roles]\nproject-manager = \"manager\"\n[release]\ncommand = \"make release\"\n")
+	fmt.Fprint(f, "\n[roles]\nproject-manager = \"manager\"\n[experimental]\nfeatures = [\"cycle\"]\n[release]\ncommand = \"make release\"\n")
 	f.Close()
-	x := &hosted{t: t, lab: newLab(t), dir: dir, at: time.Now(), jar: map[string]string{}}
+	x := &hostedServer{t: t, lab: newLab(t), dir: dir, at: time.Now(), jar: map[string]string{}}
 	x.s, err = New(ctx, Options{Dir: dir, Version: "test", Exposed: []string{"board.example.com"}, Proxied: true,
 		Login: &ForgeLogin{ID: "app", Secret: "app-secret", Public: "https://board.example.com", Web: x.lab.URL}})
 	if err != nil {
@@ -137,9 +137,9 @@ func newHosted(t *testing.T) *hosted {
 	return x
 }
 
-func (x *hosted) later(d time.Duration) { x.mu.Lock(); defer x.mu.Unlock(); x.at = x.at.Add(d) }
+func (x *hostedServer) later(d time.Duration) { x.mu.Lock(); defer x.mu.Unlock(); x.at = x.at.Add(d) }
 
-func (x *hosted) send(method, path, body string, cookies ...string) *httptest.ResponseRecorder {
+func (x *hostedServer) send(method, path, body string, cookies ...string) *httptest.ResponseRecorder {
 	r := httptest.NewRequest(method, boardHost+path, strings.NewReader(body))
 	r.Header.Set("Content-Type", "application/json")
 	r.Header.Set("Origin", "https://board.example.com")
@@ -152,9 +152,9 @@ func (x *hosted) send(method, path, body string, cookies ...string) *httptest.Re
 }
 
 // login goes to the forge and back, and keeps the session.
-func (x *hosted) login(name string) *httptest.ResponseRecorder {
+func (x *hostedServer) login(name string) *httptest.ResponseRecorder {
 	x.t.Helper()
-	w := x.send("GET", "/login?to=%23%2Fissues%2F1", "")
+	w := x.send("GET", "/login?to=%2F%23%2Fissues%2F1", "")
 	to, _ := url.Parse(w.Header().Get("Location"))
 	c := w.Result().Cookies()[0]
 	w = x.send("GET", "/login/callback?code="+name+"&state="+to.Query().Get("state"), "", c.Name+"="+c.Value)
@@ -169,7 +169,7 @@ func (x *hosted) login(name string) *httptest.ResponseRecorder {
 	return w
 }
 
-func (x *hosted) do(name, method, path, body string) (int, map[string]any) {
+func (x *hostedServer) do(name, method, path, body string) (int, map[string]any) {
 	x.t.Helper()
 	w := x.send(method, path, body, x.jar[name])
 	var out map[string]any
@@ -177,7 +177,7 @@ func (x *hosted) do(name, method, path, body string) (int, map[string]any) {
 	return w.Code, out
 }
 
-func (x *hosted) want(name, method, path, body string, status int) map[string]any {
+func (x *hostedServer) want(name, method, path, body string, status int) map[string]any {
 	x.t.Helper()
 	got, out := x.do(name, method, path, body)
 	if got != status {
@@ -246,8 +246,13 @@ func TestForgeLogin(t *testing.T) {
 		t.Errorf("back at %d %s", w.Code, w.Header().Get("Location"))
 	}
 	x.want("dev", "GET", "/api/board", "", 200)
-	if w := x.send("GET", "/login?to=https://evil.example.com", ""); strings.Contains(w.Header().Get("Set-Cookie"), "evil") {
-		t.Error("a login goes back to another site")
+	for _, to := range []string{"https://evil.example.com", "//evil.example.com", "/\\evil.example.com", "javascript:alert(1)", "evil", "/\t/evil.example.com", ""} {
+		if got := inside(to); got != "/" {
+			t.Errorf("a login that asks for %q goes back to %q", to, got)
+		}
+	}
+	if to := "/r/lab/maps/#/issues/1?step=code"; inside(to) != to {
+		t.Errorf("a board of a Library: %q", inside(to))
 	}
 	// out: the session is nobody's
 	if w := x.send("POST", "/login/out", "{}", x.jar["dev"]); w.Code != 204 {
@@ -278,7 +283,7 @@ func TestForgeRights(t *testing.T) {
 		{"POST", "/api/issues/" + id + "/comments", `{"body":"a word"}`, [4]int{201, 201, 201, 201}},
 		{"GET", "/api/issues/" + id + "/log", "", [4]int{200, 200, no, no}},
 		{"GET", "/api/config", "", [4]int{200, 200, 200, 200}},
-		{"PATCH", "/api/issues/" + id, `{"set":["status=doing"]}`, [4]int{200, no, no, 200}},
+		{"PATCH", "/api/issues/" + id, `{"set":["status=todo"]}`, [4]int{200, no, no, 200}},
 		{"PATCH", "/api/issues/" + id, `{"labels":{"add":["x"]}}`, [4]int{200, no, no, 200}},
 		{"PATCH", "/api/issues/" + id, `{"status":"closed"}`, [4]int{200, no, no, 200}},
 		{"PATCH", "/api/issues/" + id, `{"title":"Better"}`, [4]int{200, no, 200, 200}},
@@ -290,6 +295,11 @@ func TestForgeRights(t *testing.T) {
 		{"POST", "/api/issues/" + id + "/branches", `{}`, [4]int{no, no, no, no}},
 		{"GET", "/api/sync", "", [4]int{200, no, no, no}},
 		{"PATCH", "/api/forges/x", `{}`, [4]int{no, no, no, no}},
+		// with the server's login, which can do more than theirs
+		{"POST", "/api/issues/" + id + "/cycle/merge", `{}`, [4]int{no, no, no, no}},
+		{"POST", "/api/issues/" + id + "/cycle/open-pull", `{}`, [4]int{no, no, no, no}},
+		{"POST", "/api/issues/" + id + "/cycle/edit-pull", `{}`, [4]int{no, no, no, no}},
+		{"POST", "/api/issues/" + id + "/cycle/rerun-check", `{}`, [4]int{no, no, no, no}},
 		{"GET", "/api/nothing", "", [4]int{404, 404, 404, 404}},
 	} {
 		for i, n := range who {

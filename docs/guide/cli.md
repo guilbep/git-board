@@ -792,6 +792,26 @@ git board home tidy --folder ~/git
 git board home declone --folder ~/git maps
 ```
 
+## `library`: the boards of organizations, on a server
+
+```sh
+export GIT_BOARD_LOGIN_ID=… GIT_BOARD_LOGIN_SECRET=…
+git board library gitlab.example.com/lab --dir /data --public-url https://board.example.com
+```
+
+Serves the board of each repository of a GitHub organization, or a GitLab group with its
+subgroups, to people who log in at that forge. Each sees the projects that the forge shows
+them. [A board on a domain](deploy.md) has what it needs, and what it does not do. For your
+own repositories on your own computer, use [`git board home`](home.md).
+
+| Option | What it says |
+|---|---|
+| `--dir` | the folder for the server's own clones; default: here |
+| `--public-url` | the https address that people open; required |
+| `--addr` | where it listens; default `localhost:8080` |
+| `--kind` | `github` or `gitlab`, where the host's name does not say it |
+| `--log-format`, `--log-level` | as [`serve`](#logs) |
+
 ## The board as it was
 
 ```bash

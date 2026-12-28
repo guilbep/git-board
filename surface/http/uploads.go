@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 	"time"
@@ -66,7 +67,7 @@ var attached = regexp.MustCompile(`^https://(github\.com/(user-attachments/|[^/?
 // reach needs a cookie or a signed ?sig= before it serves a private
 // repository's pictures; this one serves its own user's, with their token.
 func media(w http.ResponseWriter, r *http.Request) {
-	if accessOf(r.Context()) != nil && !isAttached(r.URL.Query().Get("url")) {
+	if a := accessOf(r.Context()); a != nil && !(isAttached(r.URL.Query().Get("url")) && a.pictureHere(r.URL.Query().Get("url"))) {
 		writeError(w, r, logOf(r.Context()), invalid("url", errors.New("only a picture attached to an issue is shown here")))
 		return
 	}
@@ -87,6 +88,20 @@ func media(w http.ResponseWriter, r *http.Request) {
 	// an SVG opened on its own can't run its scripts
 	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; "+noFrame)
 	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(p.Data))
+}
+
+// pictureHere says that a picture is not one of another project: the login of a
+// Library's server reads them all. GitLab's address names the project. GitHub's
+// new ones do not: who has it was given it, for no one can guess one.
+func (a *access) pictureHere(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || !a.library {
+		return err == nil
+	}
+	if at := strings.Split(u.Path, "/"); u.Host == "github.com" {
+		return len(at) > 3 && (at[1] == "user-attachments" || strings.EqualFold(at[1]+"/"+at[2], a.path))
+	}
+	return !strings.Contains(u.Path, "/uploads/") || strings.HasPrefix(u.Path, "/"+a.path+"/uploads/") || strings.HasPrefix(u.Path, "/-/project/"+a.of+"/uploads/")
 }
 
 func isAttached(url string) bool { return attached.MatchString(url) && !strings.Contains(url, "..") }

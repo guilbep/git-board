@@ -92,3 +92,16 @@ func (v CycleView) WithoutCode() CycleView {
 		Signed: e.Signed, Uncounted: e.Uncounted}
 	return CycleView{Cycle: c, ID: v.ID, Version: v.Version, BodyVersion: v.BodyVersion, Environments: []IssueEnv{}, Reviews: v.Reviews}
 }
+
+// KeepTo makes t the only forge that the board knows, whatever its settings
+// say: on a server the login is for many projects, and the settings of one
+// must not reach another. What they say of its fields there stays.
+func (b *Board) KeepTo(t forge.Table) {
+	for _, f := range b.Config.Forges.List {
+		if f.Kind == t.Kind && f.Host == t.Host && (f.Project == t.Project || f.Project == t.Path) {
+			t.Name, t.Fields, t.Way, t.Types = f.Name, f.Fields, f.Way, f.Types
+			break
+		}
+	}
+	b.Config.Forges.List, b.Config.Forges.Discover = []forge.Table{t}, false
+}

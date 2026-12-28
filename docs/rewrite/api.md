@@ -261,7 +261,7 @@ opened it, you are assigned).
 | 72 | `DELETE /api/people/{id}/accounts/{server}/{account}` | | the same as 70. Writes `remove-account` |
 | 73 | `POST /api/people/{id}/same` | `{other, name}` | the same as 70. The two persons are one human: each takes the accounts of the other, and `name`, when given, names the one they show as |
 | 74 | `GET /api/releases/discover` | | `{environments, checks, images, chart_path, deploy, binaries, notes, missing}`: what the files of the repository say of a `[release]` table. It reads the Dockerfiles, `helm/` or `chart/`, the Makefile, the main packages and the GitHub workflows. It writes nothing. A part that the files do not tell is empty, and `missing` names it. |
-| 18 | `GET /api/me` | | `{me, avatars, login, looks}`: `looks` as `GET /api/looks`, for who is at this computer. `login`, with `--login` alone, is `{host, login, code, fields, push}`: who logged in, and what they may do |
+| 18 | `GET /api/me` | | `{me, avatars, login, looks}`: `looks` as `GET /api/looks`, for who is at this computer. `login`, with `--login` alone, is `{host, login, code, fields, push}`: who logged in, and what they may do; on a Library also `library: true` |
 | 18a | `POST /login/out` | | 204: with `--login`, the login ends. `GET /login` starts one, and the forge sends people back to `GET /login/callback` |
 | 19 | `PUT /api/me` | `{id}`, or `{name, email}`, or `{avatars, global}` | the same as 18 |
 | 54 | `POST /api/fields/{name}/migrate` | `dry_run` | `{plans, error}`, as `sync --migrate` |
@@ -1125,3 +1125,17 @@ request that a proxy forwards.
 - A running home is found by a file in the user's cache
   (`git-board/home/servers/`), which no other user can read, checked against
   the `folder` that `code` answers.
+
+## Library
+
+`git board library` serves many boards (docs/spec/forge.md). Each is this whole
+API under `/r/<path>/`, as `/r/lab/maps/api/issues`, for a person whom the forge
+shows the project. A project that they may not see and one that does not exist
+answer the same 403 `no-project`. Refused there for everyone: releases,
+deployments, the GitHub Project, the sync, the remotes, the tokens and the
+datastore. Two routes are of the server itself, and need the login:
+
+| Route | Query | Answer |
+|---|---|---|
+| `GET /api/library` | | `{host, me, reading, problem, projects, waits, news}`: `projects` are `{path, about, open, changed, late, broken}`, `waits` and `news` are `{project, id, number, title, status, what, at}`. `reading`: the forge has not said yet which projects there are |
+| `GET /api/library/search` | `q`, a filter | `{hits, total, missing}`: the 50 that changed last, and the projects that do not read this filter |

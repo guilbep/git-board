@@ -69,6 +69,12 @@ chart in `helm/`):
   say what it asks of a person is refused. The token and the session are in
   the server's memory alone, and git-board only reads with that token. The
   application's secret leaves the environment before any program starts.
+- A Library (`git board library`) serves many projects with one login, and one
+  token of the server that covers all. The rights are asked for each project.
+  One that a person may not see answers as one that does not exist. A project's
+  settings can name no other forge there, its pictures are its own, and the
+  routes that ask another server are refused ([the hosted
+  Library](../spec/forge.md#the-hosted-library)).
 
 ### 3. No code runs from beyond loopback
 
