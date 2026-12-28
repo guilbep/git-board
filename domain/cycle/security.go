@@ -378,6 +378,6 @@ func countHigh(in Input, is func(Finding) bool) int {
 // reviewed says the review's last verdict approves the head, here or on
 // the forge: the security step opens then.
 func reviewed(in Input) bool {
-	return in.PR != nil && in.PR.Decision == "APPROVED" ||
+	return in.PR != nil && in.PR.Decision == "APPROVED" && !in.Signed ||
 		in.verdict.State == "APPROVE" && (in.Head == "" || in.verdict.Commit == in.Head)
 }

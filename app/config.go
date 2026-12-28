@@ -37,6 +37,7 @@ type Config struct {
 	Release       releases.Config
 	Cycle         cycle.Config
 	Tools         tools.Tables
+	Signing       Signing
 	// Features are [experimental] features: the file's, or this clone's
 	// board.experimental when it sets one.
 	Features []string
@@ -48,6 +49,12 @@ const LocalExperimental = "board.experimental"
 
 // Experimental are the features behind the switch (ADR 0018).
 var Experimental = []string{cycle.Feature, "agents", "worktrees"}
+
+// Signing is the [signing] table (docs/spec/forge.md, Signed changes).
+type Signing struct {
+	// Required: only a signed decision counts.
+	Required bool `toml:"required"`
+}
 
 type experimental struct {
 	Features []string `toml:"features"`
@@ -70,6 +77,7 @@ func readConfig(f *conf.File, local []string) (*Config, error) {
 	rel := releases.Declare(f)
 	cyc := cycle.Declare(f)
 	exp := conf.Declare(f, conf.Table[experimental]{Name: "experimental"})
+	signing := conf.Declare(f, conf.Table[Signing]{Name: "signing"})
 	c := &Config{File: f, SchemaVersion: f.Version(), Tools: tools.Declare(f)}
 	var probs []conf.Problem
 	add := func(p []conf.Problem) { probs = append(probs, p...) }
@@ -85,6 +93,8 @@ func readConfig(f *conf.File, local []string) (*Config, error) {
 	e, p := exp.Get()
 	add(p)
 	c.Features = e.Features
+	c.Signing, p = signing.Get()
+	add(p)
 	if local != nil {
 		c.Features = local
 	}

@@ -4,6 +4,7 @@
 package pack
 
 import (
+	"bytes"
 	"cmp"
 	"crypto/rand"
 	"crypto/sha1"
@@ -38,6 +39,43 @@ type Pack struct {
 	Clock uint64 `json:"clock"`
 	Nonce string `json:"nonce,omitempty"`
 	Ops   []Op   `json:"ops"`
+	// Sig is the writer's signature of the pack, in base64: the last field,
+	// so what it signs is the pack's bytes without it (Unsealed).
+	Sig string `json:"sig,omitempty"`
+}
+
+// sigKey starts a sealed pack's end: ,"sig":"<base64>"}
+const sigKey = `,"sig":"`
+
+// Seal is a pack's bytes with its signature, in base64, as their last field.
+func Seal(data []byte, sig string) []byte {
+	out := make([]byte, 0, len(data)+len(sigKey)+len(sig)+1)
+	out = append(out, data[:len(data)-1]...)
+	out = append(out, sigKey...)
+	return append(append(out, sig...), '"', '}')
+}
+
+// Unsealed is a pack's bytes without their signature, which is all that it
+// signs, a field this git-board doesn't know too; and the signature, "" for a
+// pack that has none where Seal writes it.
+func Unsealed(data []byte) (body []byte, sig string) {
+	if !bytes.HasSuffix(data, []byte(`"}`)) {
+		return data, ""
+	}
+	i := bytes.LastIndex(data, []byte(sigKey))
+	if i < 0 {
+		return data, ""
+	}
+	raw := data[i+len(sigKey) : len(data)-2]
+	for _, c := range raw {
+		if !('a' <= c && c <= 'z' || 'A' <= c && c <= 'Z' || '0' <= c && c <= '9' || c == '+' || c == '/' || c == '=') {
+			return data, "" // the end of a text that holds the same words
+		}
+	}
+	if len(raw) == 0 {
+		return data, ""
+	}
+	return append(append(make([]byte, 0, i+1), data[:i]...), '}'), string(raw)
 }
 
 // Hash is a pack's id: the git object id of its blob,
@@ -241,6 +279,9 @@ type Entry struct {
 	ID    string
 	Clock uint64
 	Op
+	// Pack is the bytes of a signed operation's pack, nil without a
+	// signature.
+	Pack []byte
 }
 
 // ErrEmpty is a pack with no operation where a merge isn't.
@@ -253,6 +294,7 @@ var ErrEmpty = errors.New("a pack with no operation")
 func Order(packs [][]byte) ([]Entry, uint64, error) {
 	type node struct {
 		hash string
+		data []byte // of a signed pack
 		Pack
 	}
 	nodes := make([]node, 0, len(packs))
@@ -262,7 +304,10 @@ func Order(packs [][]byte) ([]Entry, uint64, error) {
 		if err != nil {
 			return nil, 0, fmt.Errorf("pack %s: %w", h, err)
 		}
-		nodes = append(nodes, node{h, p})
+		if p.Sig == "" {
+			data = nil
+		}
+		nodes = append(nodes, node{h, data, p})
 	}
 	slices.SortFunc(nodes, func(a, b node) int {
 		return cmp.Or(cmp.Compare(a.Clock, b.Clock), strings.Compare(a.hash, b.hash))
@@ -278,7 +323,7 @@ func Order(packs [][]byte) ([]Entry, uint64, error) {
 	for _, x := range nodes {
 		clock = max(clock, x.Clock)
 		for i, op := range x.Ops {
-			out = append(out, Entry{ID: x.hash + ":" + strconv.Itoa(i), Clock: x.Clock, Op: op})
+			out = append(out, Entry{ID: x.hash + ":" + strconv.Itoa(i), Clock: x.Clock, Op: op, Pack: x.data})
 		}
 	}
 	return out, clock, nil

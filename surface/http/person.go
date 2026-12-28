@@ -111,6 +111,9 @@ func (s *Server) withLogin(next http.Handler) http.Handler {
 func (s *Server) as(ctx context.Context, b *app.Board) *app.Board {
 	login, ok := ctx.Value(loginKey{}).(string)
 	if s.persons == nil || !ok {
+		if g, _ := ctx.Value(codeKey{}).(codeGate); !g.here {
+			return b.Unsigned() // another machine writes as this person, and never with their key
+		}
 		return b
 	}
 	return b.As(s.persons.who(login), func(ctx context.Context, id kernel.ID) error {

@@ -179,6 +179,9 @@ type Thread struct {
 	EditedAt     time.Time    `json:"edited_at"`
 	Participants []people.Who `json:"participants"`
 	Events       []Event      `json:"events"`
+	// Gone are the deleted comments, with a Seal alone: a signed decision
+	// that a delete without a signature does not take back (cycle.Gather).
+	Gone []Event `json:"-"`
 }
 
 // Event is one item of an issue's history: created (with the description),
@@ -217,6 +220,17 @@ type Event struct {
 	Review *Review `json:"review,omitempty"` // comment: a line comment, a reply or a review
 
 	Pulled bool `json:"-"` // it came from a forge, not from someone's git-board
+
+	// Seal says who signed the change (seal.go); nil in a project where
+	// nobody can.
+	Seal *Seal `json:"seal,omitempty"`
+	// Made is a text's metadata as its author wrote it, before MetaHistory;
+	// Place is its place among the thread's events, those of Gone too. Both
+	// with a Seal alone.
+	Made  map[string]string `json:"-"`
+	Place int               `json:"-"`
+	// Taken is the delete of a comment in Thread.Gone.
+	Taken *Taken `json:"-"`
 }
 
 // Version is one text of an edited comment, oldest first.
@@ -226,6 +240,7 @@ type Version struct {
 	At     time.Time  `json:"at"`
 	Body   string     `json:"body"`
 	HTML   string     `json:"html,omitempty"` // rendered by the server, the description's
+	Seal   *Seal      `json:"seal,omitempty"`
 }
 
 // MetaSet is one set-meta operation on a text, oldest first.
@@ -234,6 +249,7 @@ type MetaSet struct {
 	Author people.Who        `json:"author"`
 	At     time.Time         `json:"at"`
 	Meta   map[string]string `json:"meta"`
+	Seal   *Seal             `json:"seal,omitempty"`
 }
 
 // Review is a comment's review metadata, its review:* keys

@@ -119,3 +119,29 @@ func TestOrder(t *testing.T) {
 		t.Fatal("Order of a pack it refuses: nil error")
 	}
 }
+
+// A signature is the last field, and what it signs is every other byte: the
+// fields that this git-board does not know too.
+func TestSeal(t *testing.T) {
+	t.Parallel()
+	for _, body := range []string{
+		`{"clock":2,"ops":[{"kind":"comment","author":"a","time":1}]}`,
+		`{"clock":2,"ops":[{"kind":"comment","author":"a","time":1}],"later":{"x":1}}`,
+	} {
+		data := Seal([]byte(body), "QUJD")
+		if got, sig := Unsealed(data); string(got) != body || sig != "QUJD" {
+			t.Errorf("%s: %s, %s", data, got, sig)
+		}
+		if p, err := Decode(data); err != nil || p.Sig != "QUJD" || len(p.Ops) != 1 {
+			t.Errorf("%s: %+v, %v", data, p, err)
+		}
+		if es, _, err := Order([][]byte{data, []byte(body)}); err != nil || len(es) != 2 || (es[0].Pack == nil) == (es[1].Pack == nil) {
+			t.Errorf("ordered: %+v, %v", es, err)
+		}
+	}
+	for _, none := range []string{`{"clock":2,"ops":[]}`, `{"clock":2,"ops":[],"sig":""}`, `{"clock":2,"ops":[],"sig":"a\"b"}`, `{"clock":2,"sig":"QUJD","ops":[],"x":"y"}`} {
+		if got, sig := Unsealed([]byte(none)); sig != "" || string(got) != none {
+			t.Errorf("%s: %s, %q", none, got, sig)
+		}
+	}
+}

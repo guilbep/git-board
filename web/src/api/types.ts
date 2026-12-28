@@ -93,10 +93,19 @@ export interface TextVersion {
   at: string;
   body: string;
   html?: string;
+  seal?: Seal;
 }
 
 // one item of a thread: created (the description), comment, labels,
 // status, title
+// who signed a change: good is its author's own key, or their agent's
+export interface Seal {
+  state: 'good' | 'unlisted' | 'bad' | 'none';
+  by?: string;
+  agent?: string;
+  why?: string;
+}
+
 export interface IssueEvent {
   kind: 'created' | 'comment' | 'labels' | 'status' | 'title' | 'version' | 'unknown';
   id: string; // created, comment: the comment's id in the routes
@@ -117,6 +126,7 @@ export interface IssueEvent {
   meta?: Record<string, string>;
   meta_history?: { id: string; author: Person; at: string; meta: Record<string, string> }[];
   review?: Review;
+  seal?: Seal; // none where nobody of the project can sign
 }
 
 // a thread, as `show --json`, and its version

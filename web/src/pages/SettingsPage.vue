@@ -125,6 +125,7 @@
       <DatastoreSettings v-if="tab === 'datastore'" />
       <NumbersSettings v-if="tab === 'numbers'" />
       <PeopleSettings v-if="tab === 'people'" />
+      <KeysSettings v-if="tab === 'keys'" />
     </main>
   </div>
 </template>
@@ -156,6 +157,7 @@ import ReleaseSettings from '@/components/ReleaseSettings.vue';
 import ReposSettings from '@/components/ReposSettings.vue';
 import SyncSettings from '@/components/SyncSettings.vue';
 import NumbersSettings from '@/components/NumbersSettings.vue';
+import KeysSettings from '@/components/KeysSettings.vue';
 import PeopleSettings from '@/components/PeopleSettings.vue';
 import DatastoreSettings from '@/components/DatastoreSettings.vue';
 import { datastoreSummary } from '@/datastore';

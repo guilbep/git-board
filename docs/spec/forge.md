@@ -1,6 +1,6 @@
 # A forge in your clone
 
-**Status: the direction is decided on 2026-12-28, and little of it is built.** This
+**Status: the direction is decided on 2026-12-28, and a part of it is built.** This
 page says where git-board goes, and each part says what is there today. The
 [decisions](#decisions) are at the end.
 
@@ -167,7 +167,12 @@ signature can't be moved to another issue, or to a text that changed since.
 |---|---|---|
 | a good signature of its author | signed by Alice | when Alice has the role |
 | no signature | not signed | only while the project does not ask |
-| a bad signature, or a key that is not listed | not valid, and why | no |
+| a good signature, by a key that is not listed as its author's | signed, key not listed | only while the project does not ask |
+| a signature that is not one of this change | not signed by its author, and why | no |
+
+A key that is not listed counts as no signature, and not as a bad one. Its author
+could have left the signature out, so to refuse it would protect nothing, and it
+would silence each person who signs before their key is listed.
 
 - `required` is about decisions. A comment without a signature still shows, with
   its mark. Every clone has to build the same issue, so none leaves a change out.
@@ -177,7 +182,9 @@ signature can't be moved to another issue, or to a text that changed since.
   it comes from. A review given on the forge counts as the forge's word, as today,
   where the project does not ask for signatures.
 - The status of an issue is not a decision. When it is past a step that has no
-  valid decision, the page says so.
+  valid decision, the page says so. Today it does for the risk, the plan and the
+  sign-offs, that the issue's step reads. It does not for the approval of a
+  description, which the step does not read.
 - A person who leaves keeps their line in the signers file with an end date
   (`valid-before`). Their old decisions stay valid. A signature holds the time that
   the signer wrote, so a stolen key can sign for an earlier day: its line is
@@ -288,7 +295,8 @@ fixes.
 **Stage 2. Your lab,** with the forge that it has.
 
 1. Teams: a role can be several people. **Built.**
-2. Signed changes, and a key for each agent.
+2. Signed changes, and a key for each agent. **Built** (`domain/sign`,
+   `app/signing.go`, Settings › Keys, `git board keys`).
 3. Passkeys: a person without an SSH key signs in the browser.
 4. The login at the forge gives the name, and the rights.
 5. The hosted Library.
@@ -296,11 +304,11 @@ fixes.
 *Done when:*
 
 - [x] A role that names a team takes the decision of any one of its people.
-- [ ] With `required = true`, an approval that another person wrote in Alice's name
+- [x] With `required = true`, an approval that another person wrote in Alice's name
   does not count, and the page says why.
-- [ ] Without a key, nobody is asked for one, and all works as today.
-- [ ] An older git-board reads a board with signatures, and shows the same issues.
-- [ ] An agent's decision never passes for its person's when it uses its own key.
+- [x] Without a key, nobody is asked for one, and all works as today.
+- [x] An older git-board reads a board with signatures, and shows the same issues.
+- [x] An agent's decision never passes for its person's when it uses its own key.
 - [ ] A person without a clone logs in, sees the projects that the forge lets
   them see and no other, and writes an issue and a comment.
 - [ ] That person approves with a passkey, a clone checks the signature offline, and
@@ -325,8 +333,10 @@ fixes.
 
 - **Passkeys on real devices.** The trial used a simulated one. A passkey also
   belongs to one web address: what happens when the server moves is to be decided.
-- **The time of a signature.** One for each change has to stay unseen when a
-  person writes, and when a sync writes thousands. To be measured.
+- **The time of a signature.** Measured on 2026-12-28, on Linux with a key in a
+  file: a comment takes about 8 ms more, and `git board show` 6 ms more, with a
+  signature or without. A sync signs nothing. A key in an agent, on a Mac or on a
+  security key was not measured.
 - **The board on Forgejo.** It should take a push of `refs/board/*`, as any git
   server does. Not tested.
 - **What a login token can do.** The [documents of

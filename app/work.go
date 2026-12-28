@@ -170,9 +170,10 @@ func rowKey(ctx context.Context, c code.Repo, m issues.InboxMe, prs uint64) stri
 // asking) and of a published security entry (cycle.SamePublished), no other
 // text.
 func slim(th issues.Thread) issues.Thread {
-	out := issues.Thread{Issue: th.Issue, Author: th.Author, Events: make([]issues.Event, len(th.Events))}
+	out := issues.Thread{Issue: th.Issue, Author: th.Author, Events: make([]issues.Event, len(th.Events)), Gone: th.Gone}
 	for i, e := range th.Events {
-		s := issues.Event{Kind: e.Kind, ID: e.ID, Author: e.Author, At: e.At, Meta: e.Meta, Review: e.Review, Pulled: e.Pulled}
+		s := issues.Event{Kind: e.Kind, ID: e.ID, Author: e.Author, At: e.At, Meta: e.Meta, Review: e.Review, Pulled: e.Pulled,
+			Seal: e.Seal, Made: e.Made, MetaHistory: e.MetaHistory, Place: e.Place, Added: e.Added, Removed: e.Removed} // its signature's (cycle.Gather)
 		if i == 0 || e.Meta["ask"] != "" || e.Meta["security:id"] != "" || strings.HasSuffix(strings.TrimSpace(e.Body), "?") {
 			s.Body = e.Body
 		}

@@ -48,6 +48,12 @@ func (s *Server) removeSigner(ctx context.Context, r removeSignerReq) (Reply, er
 
 // setup does one write behind the code gate, and answers the set-up after it.
 func (s *Server) setup(ctx context.Context, what string, write func(*app.Board) error) (Reply, error) {
+	return s.guarded(ctx, what, write, func(b *app.Board) (any, error) { return b.ReadCycleSetup(ctx) })
+}
+
+// guarded does one write behind the code gate, and answers what read gives
+// after it.
+func (s *Server) guarded(ctx context.Context, what string, write func(*app.Board) error, read func(*app.Board) (any, error)) (Reply, error) {
 	if err := runsCode(ctx, what); err != nil {
 		return Reply{}, err
 	}
@@ -58,6 +64,6 @@ func (s *Server) setup(ctx context.Context, what string, write func(*app.Board) 
 	// the request's board holds the file from before: the new one's
 	h := s.boards.get()
 	defer s.boards.release(h)
-	after, err := h.b.ReadCycleSetup(ctx)
+	after, err := read(s.as(ctx, h.b))
 	return Reply{Body: after}, err
 }

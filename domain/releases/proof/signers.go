@@ -71,6 +71,12 @@ func ParseKey(text string) (typ, key string, err error) {
 // AddSigner is the signers file with name's key at its end, trusted for
 // the checks' results alone.
 func AddSigner(file []byte, name, publicKey string) ([]byte, error) {
+	return Trust(file, name, publicKey, Namespace)
+}
+
+// Trust is the signers file with name's key trusted in a namespace: a line at
+// its end, or the line that name has for this key with the namespace added.
+func Trust(file []byte, name, publicKey, namespace string) ([]byte, error) {
 	if !signerName.MatchString(name) {
 		return nil, fmt.Errorf("a signer's name is one word of letters, digits and . _ @ + -, not %q", name)
 	}
@@ -79,13 +85,23 @@ func AddSigner(file []byte, name, publicKey string) ([]byte, error) {
 		return nil, err
 	}
 	if i := slices.IndexFunc(Signers(file), func(s Signer) bool { return s.Key == key }); i >= 0 {
-		return nil, fmt.Errorf("this key is %s's already", Signers(file)[i].Name)
+		had := Signers(file)[i]
+		if had.Name != name || had.Namespaces == "" || slices.Contains(strings.Split(had.Namespaces, ","), namespace) {
+			return nil, fmt.Errorf("this key is %s's already", had.Name)
+		}
+		lines := strings.Split(string(file), "\n")
+		for i, l := range lines {
+			if s, ok := signerOf(l); ok && s.Key == key {
+				lines[i] = strings.Replace(l, `namespaces="`+had.Namespaces+`"`, `namespaces="`+had.Namespaces+","+namespace+`"`, 1)
+			}
+		}
+		return []byte(strings.Join(lines, "\n")), nil
 	}
 	out := strings.TrimRight(string(file), "\n")
 	if out != "" {
 		out += "\n"
 	}
-	return []byte(out + name + ` namespaces="` + Namespace + `" ` + typ + " " + key + "\n"), nil
+	return []byte(out + name + ` namespaces="` + namespace + `" ` + typ + " " + key + "\n"), nil
 }
 
 // RemoveSigner is the signers file without the line of this key.
@@ -105,6 +121,11 @@ func PublicKey(ctx context.Context, dir string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return PublicKeyOf(ctx, key)
+}
+
+// PublicKeyOf is the public half of a key as SignAs takes it.
+func PublicKeyOf(ctx context.Context, key string) (string, error) {
 	if pub := literal(key); pub != "" {
 		return pub, nil
 	}

@@ -34,7 +34,9 @@ type reading struct {
 	left map[kernel.ID]string      // the forges the last sync left out (Service.Left), read with now
 	came CameIn                    // what the last sync brought in (Service.CameIn), idem
 	now  bool
-	bare bool // of reads none: a list's forges come later (ListLate)
+	// seals reads the signatures of a thread, read with now
+	seals Seals
+	bare  bool // of reads none: a list's forges come later (ListLate)
 }
 
 // reading is the board's counter and records. Records that don't read
@@ -76,6 +78,9 @@ func (s *Service) read1(ctx context.Context, notice Notice, now bool) (rd readin
 	}
 	if now && s.CameIn != nil {
 		rd.came = s.CameIn(ctx)
+	}
+	if now {
+		rd.seals = s.seals(ctx)
 	}
 	defer func() { // the counter's GitHub repository, from the records too
 		if rd.cnt != nil {

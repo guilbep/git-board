@@ -943,6 +943,59 @@ A picture that does not load shows initials. `git config board.avatars none` sho
 Nothing here is in `.git-board.toml`: people are kept with the board, in
 `refs/board/person`.
 
+## Signing
+
+A signature proves who wrote a change. git-board signs what you write in it, as
+git signs a commit, with the SSH key that git's `user.signingkey` names. Without
+such a key nothing is signed, and nothing asks for one.
+
+**Who can sign.** The public keys are in the signers file, `.allowed_signers`, with
+the login of their person:
+
+```text
+alice namespaces="git-board-change" ssh-ed25519 AAAA…
+coder@alice namespaces="git-board-change" ssh-ed25519 AAAA…
+bob valid-before="20270101",namespaces="git-board-change" ssh-ed25519 AAAA…
+```
+
+Settings › Keys adds a key, ends one or removes one, and so does `git board keys`.
+The file counts from the base branch: a new key is a change to the repository, and
+who accepts that change says that the key is theirs. The second line is the key of
+an agent of Alice. Bob left: what he signed before 2027 stays good. Without the
+file, no change shows who signed it.
+
+**What the page says.** Beside a change: "signed", "signed by the agent coder",
+"signed, key not listed", or that it is not signed by its author. A decision
+without a signature says "not signed". A comment without one says nothing.
+
+**What the project asks.** Without the setting, a decision counts as before,
+signed or not. Only one whose signature belongs to another change does not count.
+With it, a decision counts only with a good signature of its author:
+
+```toml
+[signing]
+required = true
+```
+
+A decision is an approval, a sign-off, a request for changes, the risk, and the
+answer to a security finding. The issue's step then leaves out each one that has no
+good signature, and says which and why. A review or an approval given on GitHub or
+GitLab has none, so it does not count. A comment never needs one. A person without
+a key can write, and not decide.
+
+**What your computer signs.** Each change. `git config git-board.sign decisions`
+signs only decisions, and `none` signs nothing. A security key that asks for a
+touch signs only decisions, unless you write `all`. A key that does not answer
+loses no text: the change is written without a signature, and Settings › Keys says
+so.
+
+**A server signs for nobody.** On a server that other computers reach, nothing is
+signed, so nobody decides there in a project that asks for signatures. They decide
+with git-board on their own computer.
+
+**An agent** gets a key of its own, in `GIT_BOARD_SIGNING_KEY`. Without it, an agent
+that runs in your account signs with your key, and nobody can tell the difference.
+
 ## Release
 
 *These are the forms of Settings › Release; this section is the reference.*

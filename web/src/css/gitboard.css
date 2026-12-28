@@ -502,3 +502,4 @@ body.gb-has-keyline .gb-live{bottom:2.875rem}
 .filters-help[aria-expanded="true"]{background:var(--bg-dark);color:var(--fg-inverse)}
 /* "How filtering works" floats on the top layer (FilterHelp.vue's popover) */
 .fh-menu{position:fixed;inset:auto;margin:0;padding:0;max-height:calc(100vh - 4rem);overflow:auto;background:var(--bg);color:var(--fg);border:var(--border-w) solid var(--border-strong);border-radius:0;box-shadow:var(--shadow)}
+.gb-seal{display:inline-flex;align-items:center;gap:.25rem}

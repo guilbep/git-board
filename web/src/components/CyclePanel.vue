@@ -24,6 +24,10 @@
       <template v-else>{{ cycle.note }}</template>
     </p>
     <p v-if="!cycle.done" class="gb-note" data-testid="cycle-waits">{{ waits }}</p>
+    <div v-if="ev.uncounted?.length" class="gb-note" role="group" aria-label="What does not count" data-testid="uncounted">
+      <p>{{ ev.signed ? 'This project counts signed decisions only.' : 'A signature here is not one of what it is on.' }} Not counted:</p>
+      <ul><li v-for="u in ev.uncounted" :key="u.id">{{ u.what }} by {{ u.by }}, {{ on(u.at) }}: {{ u.why }}.</li></ul>
+    </div>
     </div>
 
     <ul v-if="lanes.length > 1" class="gb-cyc-lanes" aria-label="The issue's branches">
@@ -330,6 +334,7 @@ import { checksEvent, proofAt, proofChecks, suiteChecks, unproven } from '@/chec
 import { onLive } from '@/live';
 import type { Cycle, CycleActBody } from '@/api/cycletypes';
 import type { IssueEvent } from '@/api/types';
+import { on } from '@/me';
 import { RISKS, agentName, byWhom, cells, controls, criteria, criteriaHow as criteriaHowOf, failed, forgeName, held, independence, kindAt, lastReview, reviewLine, needsUpdate, noteStep, notOpen, planParts, planPull, planToDeliver, prLine, ranAtHead, reason, returnMoved, riskBy, riskLine, short, stepHref, testRule, verifyLeft } from '@/cycleact';
 import { SECURITY, STEPS, kindOf, linesLabel, listOf } from '@/cycle';
 import { safeHref } from '@/links';

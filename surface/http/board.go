@@ -133,6 +133,10 @@ func (s *Server) routes(mux *http.ServeMux) {
 	Route(mux, "POST /api/cycle/setup", s.writeCycleSetup)
 	Route(mux, "POST /api/cycle/signers", s.addSigner)
 	Route(mux, "DELETE /api/cycle/signers", s.removeSigner)
+	Route(mux, "GET /api/keys", readKeys)
+	Route(mux, "POST /api/keys", s.addKey)
+	Route(mux, "PATCH /api/keys", s.patchKeys)
+	Route(mux, "DELETE /api/keys", s.removeKey)
 	Route(mux, "GET /api/insights", insights)
 }
 

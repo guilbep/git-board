@@ -37,6 +37,9 @@ type Entry struct {
 	ID    OpID
 	Clock uint64
 	Op
+	// Pack is the bytes of the pack that holds it, when a signature is on
+	// them (Signed); nil without one.
+	Pack []byte
 }
 
 // Pack is the pack hash in an operation's id.
@@ -211,7 +214,7 @@ func order(packs [][]byte) ([]Entry, uint64, error) {
 	}
 	out := make([]Entry, len(es))
 	for i, e := range es {
-		out[i] = Entry{ID: OpID(e.ID), Clock: e.Clock, Op: e.Op}
+		out[i] = Entry{ID: OpID(e.ID), Clock: e.Clock, Op: e.Op, Pack: e.Pack}
 	}
 	return out, clock, nil
 }

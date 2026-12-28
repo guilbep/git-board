@@ -616,6 +616,25 @@ export GIT_BOARD_AGENT=reviewer GIT_BOARD_MODEL=my-model
 The person it runs for stays the author. What an agent may not do is in
 [Agents](configuration.md#agents-in-the-cycle).
 
+## `keys`: who can sign a change
+
+`git board keys` lists the keys that can sign a change, and says what this computer
+signs. [Signing](configuration.md#signing) says what a signature is for.
+
+```console
+$ git board keys add                                     # yours, for you
+$ git board keys add bob --key "$(cat bob.pub)"
+$ git board keys add coder@alice --key "$(cat coder.pub)" # an agent of Alice
+$ git board keys end bob --on 2026-12-31                 # what he signed before stays good
+$ git board keys remove bob                              # nothing that he signed counts
+$ git board keys sign decisions                          # or all, or none
+$ git board keys require on                              # the project counts signed decisions only
+```
+
+They change `.allowed_signers` and `.git-board.toml` in your folder. Commit them on
+the base branch: they count from there. `git board show` says `(signed)` beside a
+comment.
+
 ## `log`: everything that happened to an issue
 
 ```bash

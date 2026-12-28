@@ -46,6 +46,11 @@ type Service struct {
 	// one value to another (the development cycle's gates). A context
 	// from Ungated skips it: the cycle's own actions, a close, a rename.
 	StatusGate func(ctx context.Context, is Issue, from, to string) error
+	// Signer, when set, signs what a person writes here; a sync's writes
+	// do not pass by it. Seals, when set, reads the signatures; it answers
+	// nil in a project where nobody can sign.
+	Signer kernel.Signer
+	Seals  func(ctx context.Context) Seals
 	// Writing, when set, brackets each write (a Markdown folder's).
 	Writing Writing
 	// GitHub is the board's github.com repository, owner/repo, from its

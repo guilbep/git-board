@@ -437,6 +437,15 @@ func (b *Board) write(ctx context.Context, kind string, id ID, prev Version, clo
 	if err != nil {
 		return "", nil, err
 	}
+	if sign, _ := ctx.Value(signerKey{}).(Signer); sign != nil {
+		sig, err := sign(ctx, ops, Payload(kind, id, data))
+		if err != nil {
+			return "", nil, unsigned{err}
+		}
+		if sig != "" {
+			data = pack.Seal(data, sig)
+		}
+	}
 	if id == "" {
 		id = ID(pack.Hash(data))
 	}

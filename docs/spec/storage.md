@@ -77,7 +77,7 @@ its parents carry meaning.
 A pack is a JSON blob:
 
 ```text
-{"clock": N, "nonce": "<hex>", "ops": [...]}
+{"clock": N, "nonce": "<hex>", "ops": [...], "sig": "<base64>"}
 ```
 
 - **`clock`:** the commit's clock, an integer from 1 (see [Clock](#clock)).
@@ -87,6 +87,23 @@ A pack is a JSON blob:
 - **`ops`:** the operations, in the order they were written (see [Data
   model](data-model.md#operations)). An entity's first pack holds at least
   one. A merge commit's pack holds none: `"ops": []`.
+- **`sig`:** the signature of the person who wrote the pack, as `ssh-keygen -Y
+  sign` makes it in the namespace `git-board-change`, on one line. It is there
+  only in the pack of an issue that its writer signed (see [Signed
+  changes](forge.md#signed-changes)), and it is always the last field.
+
+What `sig` signs is this text, with the pack's bytes as stored but without
+`,"sig":"…"`:
+
+```text
+git-board-change/v1
+issue <the issue's id, or "new" in its first pack>
+{"clock": N, "ops": [...]}
+```
+
+There is no line feed at its end. A field that a reader does not know is signed
+too. A git-board from before signatures ignores the field and builds the same
+issue.
 
 An issue's first pack:
 

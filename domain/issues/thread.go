@@ -97,6 +97,9 @@ func (s *Service) ThreadsMark(ctx context.Context) (string, error) {
 			fmt.Fprintf(h, "site %s %s %v %v\n", at.Place, at.Sync, at.Origin, at.Backup)
 		}
 	}
+	if c := s.seals(ctx); c != nil {
+		fmt.Fprintf(h, "signers %s\n", c.Mark())
+	}
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
@@ -157,9 +160,16 @@ func (s *Service) thread(st *State, r *Row, log []kernel.Entry, dir people.Direc
 	changed := map[int][2][]string{}   // a labels event -> the labels it added and removed
 	labels := map[string]bool{}
 	title := ""
+	var sealed func(kernel.Entry, people.Who) *Seal
+	if rd.seals != nil {
+		sealed = rd.seals.Of(st.ID)
+	}
 	for _, e := range log {
 		d, _ := decode(e.Data) // the fold read it already
-		ev := Event{ID: string(e.ID), Author: dir.Who(kernel.ID(e.Author)), At: time.Unix(e.Time, 0)}
+		ev := Event{ID: string(e.ID), Author: dir.Who(kernel.ID(e.Author)), At: time.Unix(e.Time, 0), Place: len(th.Events)}
+		if sealed != nil {
+			ev.Seal = sealed(e, ev.Author)
+		}
 		switch e.Kind {
 		case "create", "comment":
 			if e.Origin != nil {
@@ -174,13 +184,16 @@ func (s *Service) thread(st *State, r *Row, log []kernel.Entry, dir people.Direc
 			if e.Kind == "create" {
 				ev.Kind, title = "created", d.Title
 			}
-			ev.History = []Version{{ID: ev.ID, Author: ev.Author, At: ev.At, Body: d.Body}}
+			if rd.seals != nil {
+				ev.Made = d.Meta
+			}
+			ev.History = []Version{{ID: ev.ID, Author: ev.Author, At: ev.At, Body: d.Body, Seal: ev.Seal}}
 			texts[e.ID] = len(th.Events)
 		case "edit-text":
 			if i, ok := texts[d.Target]; ok {
 				t := &th.Events[i]
 				t.Body = d.Body
-				t.History = append(t.History, Version{ID: ev.ID, Author: ev.Author, At: ev.At, Body: d.Body})
+				t.History = append(t.History, Version{ID: ev.ID, Author: ev.Author, At: ev.At, Body: d.Body, Seal: ev.Seal})
 			}
 			continue
 		case "set-meta":
@@ -190,7 +203,12 @@ func (s *Service) thread(st *State, r *Row, log []kernel.Entry, dir people.Direc
 					t.Meta = map[string]string{}
 				}
 				maps.Copy(t.Meta, d.Meta)
-				t.MetaHistory = append(t.MetaHistory, MetaSet{ID: ev.ID, Author: ev.Author, At: ev.At, Meta: maps.Clone(d.Meta)})
+				t.MetaHistory = append(t.MetaHistory, MetaSet{ID: ev.ID, Author: ev.Author, At: ev.At, Meta: maps.Clone(d.Meta), Seal: ev.Seal})
+			}
+			continue
+		case "delete":
+			if i, ok := texts[d.Target]; ok && ev.Seal != nil && th.Events[i].Taken == nil {
+				th.Events[i].Taken = &Taken{ev.Author, ev.Seal}
 			}
 			continue
 		case "set-title":
@@ -248,7 +266,13 @@ func (s *Service) thread(st *State, r *Row, log []kernel.Entry, dir people.Direc
 		for _, c := range st.Removed {
 			removed[string(c.ID)] = true
 		}
-		th.Events = slices.DeleteFunc(th.Events, func(e Event) bool { return e.Kind == "comment" && removed[e.ID] })
+		th.Events = slices.DeleteFunc(th.Events, func(e Event) bool {
+			gone := e.Kind == "comment" && removed[e.ID]
+			if gone && e.Taken != nil {
+				th.Gone = append(th.Gone, e)
+			}
+			return gone
+		})
 	}
 	return th
 }

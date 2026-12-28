@@ -78,6 +78,7 @@ In a cell, **missing** is work to do. **None** is a choice, with its reason.
 | Feature | Page | Command | Terminal UI |
 |---|---|---|---|
 | Who you write as | `GET /api/me`, `PUT /api/me`, `GET /api/people`, `GET /api/people/all` | `me` | |
+| Who can sign a change, and what this computer signs | `GET /api/keys`, `POST /api/keys`, `PATCH /api/keys`, `DELETE /api/keys` | `keys`, `keys add`, `keys remove`, `keys end`, `keys sign`, `keys require` | |
 | Link a forge account, and join two persons | `POST /api/people/{id}/accounts`, `DELETE /api/people/{id}/accounts/{server}/{account}`, `POST /api/people/{id}/same` | missing | |
 
 ## Sync, forges and datastores

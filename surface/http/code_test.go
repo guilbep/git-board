@@ -134,6 +134,9 @@ func TestCodeGateCycleSetup(t *testing.T) {
 		{"POST", "/api/cycle/setup", map[string]any{}},
 		{"POST", "/api/cycle/signers", map[string]any{"name": "eve", "key": key}},
 		{"DELETE", "/api/cycle/signers?key=x", nil},
+		{"POST", "/api/keys", map[string]any{"name": "eve", "key": key}},
+		{"PATCH", "/api/keys", map[string]any{"required": false}},
+		{"DELETE", "/api/keys?key=x", nil},
 	}
 	for _, c := range calls {
 		if e := want[apiError](t, exposed.do(c.method, c.path, c.body, "Origin", exposed.srv.URL), 403); e.Code != "forbidden" {

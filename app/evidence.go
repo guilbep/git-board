@@ -116,6 +116,7 @@ func (b *Board) EvidenceIn(ctx context.Context, anc *branches.Ancestry, th issue
 		Stages: b.stages(),
 		Roles:  cfg.Schema.Roles,
 		Teams:  cfg.Schema.Teams,
+		Signed: b.signedOnly(ctx),
 		Kind:   branches.Kind(cfg.Branches, th.AllLabels()),
 		Me:     v,
 		Base:   start,

@@ -396,6 +396,10 @@ func decodeFast(data []byte) (Pack, error) {
 			var err error
 			p.Nonce, err = s.str()
 			return err
+		case equalFold(k, "sig"):
+			var err error
+			p.Sig, err = s.str()
+			return err
 		case equalFold(k, "ops"):
 			if s.next() != '[' {
 				return slow
