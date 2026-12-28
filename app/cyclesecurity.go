@@ -269,8 +269,9 @@ func (b *Board) whyNotPrivate(ctx context.Context) []string {
 		why string
 	}
 	answers := make(chan answer, len(places)) // what answers past the wait blocks nobody
+	open := OpenForge                         // read here: one that begins late runs past the caller, and a test puts it back then
 	for i, p := range places {
-		go func() { answers <- answer{i, p.why(ctx)} }()
+		go func() { answers <- answer{i, p.why(ctx, open)} }()
 	}
 	said := make([]string, len(places))
 	for i, p := range places {
@@ -296,8 +297,8 @@ func (b *Board) whyNotPrivate(ctx context.Context) []string {
 }
 
 // why asks the place who reads it: "" for the team alone.
-func (p boardPlace) why(ctx context.Context) string {
-	f, err := OpenForge(ctx, p.Table)
+func (p boardPlace) why(ctx context.Context, open func(context.Context, forge.Table) (forge.Forge, error)) string {
+	f, err := open(ctx, p.Table)
 	var v forge.Visibility
 	if err == nil {
 		v, err = f.Visibility(ctx)
