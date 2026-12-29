@@ -1,1 +1,1 @@
-{"clock":6,"ops":[{"kind":"published","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1798521559,"data":{"type":"archive","name":"git-board_v0.20.0_windows_amd64.zip","place":"forge"}}]}
+{"clock":7,"ops":[{"kind":"named","author":"ee004d31386b76440a74651c79871f156633d4ff","time":1798521559,"data":{"tag":"v0.20.0","source":"cut"}}]}
