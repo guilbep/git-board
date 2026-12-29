@@ -6,7 +6,7 @@ import { Moved, Offline, Refused, about } from './asking.ts';
 import { forgeAt, forgeOf, hostOf, hostOfLogin } from './forges.ts';
 import { end, finish, renew, type Session } from './oauth.ts';
 import { go } from './route.ts';
-import { edited, keyOf, sayNumber, type Choices, type Edit, type Issue, type Login, type Pull, type Repo, type Talk, type Waiting } from './types.ts';
+import { edited, keyOf, sayNumber, type Choices, type Edit, type Issue, type Login, type Pull, Way, type Repo, type Talk, type Waiting } from './types.ts';
 
 export const ready = ref(false);
 export const broken = ref(''); // the browser keeps nothing: said in place of all
@@ -298,6 +298,14 @@ export async function review(i: Issue, sha: string, yes: boolean, body: string):
   const token = await tokenOf(i.repo);
   await forgeOf(i.repo).review(token, i.repo, i.number, sha, yes, body);
   asked.value.delete(i.key);
+}
+
+// merge too: at once or not at all, and what was read alone
+export const waysOf = async (repo: string): Promise<Way[]> => forgeOf(repo).ways(await tokenOf(repo), repo);
+export async function merge(i: Issue, read: Pull, way: Way): Promise<void> {
+  await forgeOf(i.repo).merge(await tokenOf(i.repo), i.repo, i.number, read, way);
+  asked.value.delete(i.key);
+  await readTalk(i).catch(() => undefined); // it is closed now: the next reading says so too
 }
 
 export const talk = (key: string) => one<Talk>('talks', key);

@@ -11,7 +11,7 @@ interface RawIssue {
   iid: number; title: string; description: string | null; state: string; author: User | null; assignees: User[] | null; labels: (string | Label)[];
   user_notes_count: number; created_at: string; updated_at: string; references?: { full: string };
 }
-interface RawPull extends RawIssue { sha: string; draft: boolean; source_branch: string; target_branch: string; has_conflicts: boolean; head_pipeline: { id: number; project_id: number } | null }
+interface RawPull extends RawIssue { sha: string; draft: boolean; source_branch: string; target_branch: string; has_conflicts: boolean; head_pipeline: { id: number; project_id: number } | null; user?: { can_merge?: boolean } }
 interface Note { id: number; body: string; author: User | null; system: boolean; created_at: string }
 interface Diff { old_path: string; new_path: string; new_file: boolean; renamed_file: boolean; deleted_file: boolean; diff: string }
 
@@ -166,6 +166,19 @@ export function gitlab(host: string): Forge {
         throw e;
       });
       if (body.trim()) await ask(token, 'POST', `${at(repo, n)}/notes`, { body });
+    },
+    ways: async () => ['merge'], // the project's settings say how
+    merge: async (token, repo, n, read) => {
+      const p = await raw(token, repo, n);
+      if (p.sha !== read.sha || p.target_branch !== read.into) throw new Refused(409, 'The changes moved since you read them. Read them again.');
+      if (p.user?.can_merge === false) throw new Refused(403, `You may not merge into ${p.target_branch}.`);
+      await ask(token, 'PUT', `${at(repo, n)}/merge`, { sha: read.sha }).catch((e: unknown) => {
+        if (!(e instanceof Refused)) throw e;
+        if (e.status === 401) throw new Refused(403, `You may not merge into ${p.target_branch}.`); // GitLab's answer for that, too
+        if (e.status === 405 || e.status === 422) throw new Refused(e.status, 'GitLab can’t merge it yet: its checks, its rules or a conflict stand in the way.');
+        if (e.status === 409) throw new Refused(409, 'The changes moved since you read them. Read them again.');
+        throw e;
+      });
     },
     asked: async (token, login) => (await every<RawIssue>(token, `/merge_requests?scope=all&state=opened&reviewer_username=${encodeURIComponent(login)}&per_page=100`)).flatMap((m) => {
       const [path] = (m.references?.full ?? '').split('!');

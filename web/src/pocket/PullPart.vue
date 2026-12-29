@@ -46,13 +46,31 @@
             <button v-if="forge.refuses" type="button" class="gb-btn" :disabled="!online || sending || !tried || !!next || !text.trim()" @click="say(false)">Ask for changes</button>
           </div>
         </form>
+
+        <h2 class="gb-h2">Merge</h2>
+        <p v-if="pull.is === 'draft'" class="gb-dim">It is a draft: it can be merged once it is marked as ready, on {{ forge.say }}.</p>
+        <p v-else-if="pull.conflicts" class="gb-dim">Its conflicts with <span class="gb-mono">{{ pull.into }}</span> come first.</p>
+        <p v-else-if="pull.blocked" class="gb-dim">{{ pull.blocked }}</p>
+        <p v-else-if="!online" class="gb-dim">It needs a network: a merge is done at once or not at all.</p>
+        <p v-if="notMerged" class="gb-note" data-needs role="alert">{{ notMerged }}</p>
+        <div v-if="ways" class="gb-note" data-needs role="group" aria-labelledby="pk-merge">
+          <strong id="pk-merge">Merge {{ pull.sha.slice(0, 7) }} into {{ pull.into }}?</strong>
+          {{ stands }}
+          <div v-if="ways.length > 1" class="pk-chips" role="group" aria-label="How"><button v-for="w in ways" :key="w" type="button" class="gb-chip" :aria-pressed="w === way" @click="chosen = w">{{ names[w] }}</button></div>
+          <div class="pk-acts">
+            <button ref="yes" type="button" class="gb-btn" data-tone="needs" :disabled="!ready" @click="join">Merge into {{ pull.into }}</button>
+            <button type="button" class="gb-btn" :disabled="sending" @click="ways = undefined">Cancel</button>
+          </div>
+        </div>
+        <button v-else type="button" class="gb-btn pk-wide" :disabled="!ready" @click="askMerge">Merge</button>
       </template>
+      <p v-else-if="joined" class="gb-note" role="status">You merged it into <span class="gb-mono">{{ pull.into }}</span>.</p>
     </template>
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref, shallowRef, watch } from 'vue';
+import { computed, nextTick, reactive, ref, shallowRef, watch } from 'vue';
 import LineIcon from '@/design/LineIcon.vue';
 import { when } from '@/when';
 import { Offline } from './asking.ts';
@@ -60,8 +78,8 @@ import { clean } from './clean.ts';
 import { draft } from './draft.ts';
 import { lines } from './patch.ts';
 import { forgeOf } from './forges.ts';
-import { isMe, online, pullOf, readPull, review, updated } from './state.ts';
-import type { Check, Issue, Pull } from './types.ts';
+import { isMe, merge, online, pullOf, readPull, review, updated, waysOf } from './state.ts';
+import type { Check, Issue, Pull, Way } from './types.ts';
 
 const props = defineProps<{ issue: Issue }>();
 const forge = forgeOf(props.issue.repo);
@@ -116,6 +134,52 @@ async function say(yes: boolean) {
     wrong.value = `${e instanceof Error ? e.message : String(e)}${e instanceof Offline ? ' Look at the reviews above before you try again.' : ''}`;
   }
   await read(true); // it was sent, or the message above says that the changes moved
+  sending.value = false;
+}
+
+// The merge asks once more, and says how the checks and the reviews stand.
+const names: Record<Way, string> = { merge: 'Merge commit', squash: 'One commit', rebase: 'Rebase' };
+const ways = shallowRef<Way[]>(); // the question is open
+const chosen = draft(`way ${props.issue.repo}`); // as the last time in this repository
+const way = computed(() => ways.value?.find((w) => w === chosen.value) ?? ways.value?.[0] ?? 'merge');
+const notMerged = ref('');
+const joined = ref(false);
+const yes = ref<HTMLButtonElement | null>(null);
+const ready = computed(() => online.value && !sending.value && tried.value && !next.value && pull.value?.is === 'open' && !pull.value.conflicts && !pull.value.blocked);
+const stands = computed(() => {
+  const p = pull.value!;
+  const last = new Map(p.reviews.filter((r) => r.is !== 'comment').map((r) => [r.author, r.is]));
+  const who = (is: string) => [...last].filter(([, x]) => x === is).map(([a]) => a).join(', ');
+  const [no, ok] = [who('changes'), who('approved')];
+  return `${p.noChecks ? 'Its checks can’t be read here.' : p.checks.length ? `Checks: ${sum.value}.` : 'No check ran on it.'} ${no ? `${no} asked for changes.` : ok ? `Approved by ${ok}.` : 'Nobody approved it.'}`;
+});
+// a question is about one commit
+watch(() => pull.value?.sha, () => (ways.value = undefined));
+async function askMerge() {
+  notMerged.value = '';
+  sending.value = true;
+  try {
+    const all = await waysOf(props.issue.repo);
+    if (all.length) ways.value = all;
+    else notMerged.value = 'You may not merge in this repository.';
+  } catch (e) {
+    notMerged.value = e instanceof Error ? e.message : String(e);
+  }
+  sending.value = false;
+  await nextTick();
+  yes.value?.focus();
+}
+async function join() {
+  notMerged.value = '';
+  sending.value = true;
+  try {
+    await merge(props.issue, pull.value!, way.value);
+    joined.value = true;
+  } catch (e) {
+    notMerged.value = `${e instanceof Error ? e.message : String(e)}${e instanceof Offline ? ' It may be merged all the same: read it again before you try once more.' : ''}`;
+  }
+  ways.value = undefined;
+  await read(true);
   sending.value = false;
 }
 </script>

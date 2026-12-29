@@ -22,8 +22,8 @@ Open <https://git-board.billowing-mouse-bd4f.workers.dev/>. The same page is at
 3. On an iPhone, press Share in Safari, then **Add to Home Screen**. Open it from
    there: that one has its own storage, so log in there, not in Safari.
 
-The login may read and write issues and pull requests, and read their checks. It may
-not write your code. It renews itself; after 6 months without use, you log in again.
+The login may read and write issues and pull requests, and read their checks. To merge a
+pull request, it may write your code too. It renews itself; after 6 months without use, you log in again.
 
 **For gitlab.com**, choose it and press **Log in at gitlab.com**. GitLab has no right for
 issues alone, so this login allows its whole `api`: it can change your code too.
@@ -31,8 +31,8 @@ issues alone, so this login allows its whole `api`: it can change your code too.
 **With a token instead.** gitlab.epfl.ch lets only its administrators register such a
 page, so it needs a token for now, with the scope `api`: give it a near end date. For
 GitHub, make a fine-grained token with **Issues, read and write**, and for pull requests
-**Pull requests, read and write**, **Actions, read** and **Commit statuses, read**. A
-token like this is for one owner: add another one for the next organisation.
+**Pull requests, read and write**, **Actions, read** and **Commit statuses, read**. To
+merge, it needs **Contents, read and write** too, and can then change your code. A token like this is for one owner: add another one for the next organisation.
 
 You can have several logins, and log out of each in Settings. When one of the forges
 does not answer, the others go on.
@@ -46,6 +46,11 @@ does not answer, the others go on.
   and never for commits that you did not see: when new ones come while you read, the page
   says so and shows them when you press. GitHub does not let you review a pull
   request that you opened.
+- **Merge** a pull request, your own and your agents' too. Pocket asks once more, and says
+  how the checks and the reviews stand. It merges the commit that you see, at once or not
+  at all, in a way that the repository allows. Where the branch has rules, such as a review
+  or a check, it waits for them, for an administrator too. A pull request that changes a
+  workflow of GitHub's Actions is merged on GitHub.
 - **Search** in all the issues on the phone.
 - **Add** an issue or a comment, close an issue, open it again.
 - **Change** a title, the labels and who does it. It sends what you changed alone, so
@@ -69,7 +74,7 @@ If your board syncs with GitHub, the next `git board sync` brings it to the boar
 - show the cycle's steps, or sign its decisions. An approval of a pull request on
   GitHub does count in the cycle, where `main` asks for reviews and the project does
   not ask for signatures
-- merge a pull request, or comment on one of its lines
+- comment on a line of a pull request, merge once the checks pass, or use a merge queue
 - change the text of an issue or of a comment
 - notifications of GitLab
 - notifications for a team that is asked for a review: only for you by name
@@ -104,8 +109,8 @@ To set it up, make a long random text, and give it to both sides:
   login passes through the page's own small server, which does not keep it. What it does
   keep for the notifications is above.
 - **On GitHub Pages, the address is shared.** Every page of `guilbep.github.io` can read what
-  another one keeps in your browser. So give the token no more than the above,
-  and a date when it ends. It never needs to write your code.
+  another one keeps in your browser. So give a token there a date when it ends,
+  and not the right to write your code: merge from the first address.
 - **A phone can clear it.** iOS may delete what a page keeps. What is on GitHub is
   read again. What is not sent would be lost, so send it soon.
 
