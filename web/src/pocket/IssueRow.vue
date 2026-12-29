@@ -79,7 +79,7 @@ function up() {
   void w?.go();
 }
 function click(e: MouseEvent) {
-  if (moved) e.preventDefault();
+  if (moved && e.detail) e.preventDefault();
   moved = false;
 }
 </script>

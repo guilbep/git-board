@@ -1,6 +1,7 @@
 // Pocket's state: what is on the phone, brought up to date with GitHub when
 // there is a network, and what waits to be sent.
 import { computed, ref, shallowRef, triggerRef, watch } from 'vue';
+import { agent } from './agent.ts';
 import { all, clear, one, write, type Change } from './db.ts';
 import { Moved, Offline, Refused, about } from './asking.ts';
 import { forgeAt, forgeOf, hostOf, hostOfLogin } from './forges.ts';
@@ -264,7 +265,7 @@ export const here = computed(() => {
 export const clock = ref(new Date().toISOString()); // moves by the minute: later ends
 setInterval(() => (clock.value = new Date().toISOString()), 60_000);
 export const kindHere = (i: Issue): Kind | 'later' | undefined =>
-  kindOf(i, { asked: asked.value.has(i.key), me: (n) => isMe(i.repo, n), facts: facts.value.get(i.key), later: later.value.get(i.key), now: clock.value, answers: waiting.value.some((w) => w.kind === 'comment' && w.repo === i.repo && w.number === i.number) });
+  kindOf(i, { asked: asked.value.has(i.key), me: (n) => isMe(i.repo, n), facts: facts.value.get(i.key), later: later.value.get(i.key), now: clock.value, agent: agent.value, answers: waiting.value.some((w) => w.kind === 'comment' && w.repo === i.repo && w.number === i.number) });
 // what is about you, the first to do first
 const order: (Kind | 'later')[] = ['read', 'merge', 'repair', 'answer', 'do', 'going', 'later'];
 export const yourList = computed(() => here.value.flatMap((i) => {

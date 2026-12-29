@@ -517,10 +517,14 @@ test('a swipe puts off and brings back, a held row shows all, a quick answer can
 
   // a thumb that stays
   const b = (await legend.boundingBox())!;
-  const at = { pointerType: 'touch', button: 0, clientX: b.x + 150, clientY: b.y + 20, bubbles: true };
-  await legend.getByText('The legend overlaps').dispatchEvent('pointerdown', at);
+  const cdp = await context.newCDPSession(page);
+  const touch = (type: 'touchStart' | 'touchEnd') => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: b.x + 150, y: b.y + 20 }] });
+  await touch('touchStart');
   await page.clock.runFor(500);
   const sheet = page.getByRole('dialog', { name: 'The legend overlaps the map' });
+  await expect(sheet).toBeVisible();
+  await touch('touchEnd'); // it lifts over the sheet: no press on it
+  await page.clock.runFor(100);
   await expect(sheet).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(sheet).toHaveCount(0);

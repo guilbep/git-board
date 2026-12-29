@@ -19,7 +19,7 @@ export const factsOf = (p: Pull): Facts => {
 
 export type Kind = 'read' | 'merge' | 'repair' | 'answer' | 'do' | 'going'; // going: yours, and nothing waits for you
 export interface Later { until: string; updated: string }
-export interface Around { asked: boolean; me: (name: string) => boolean; facts?: Facts | undefined; later?: Later | undefined; now: string; answers?: boolean }
+export interface Around { asked: boolean; me: (name: string) => boolean; facts?: Facts | undefined; later?: Later | undefined; now: string; answers?: boolean; agent?: string }
 
 // undefined: it is not about you
 export function kindOf(i: Issue, a: Around): Kind | 'later' | undefined {
@@ -35,7 +35,9 @@ export function kindOf(i: Issue, a: Around): Kind | 'later' | undefined {
     if (f?.bad?.length) return f.told && f.told === f.sha ? 'going' : 'repair';
     return f?.total !== undefined && !f.hold ? 'merge' : 'going';
   }
-  if (a.facts?.last && !a.me(a.facts.last) && !a.answers) return 'answer';
+  // a bot asks nothing, but for your agent
+  const last = a.facts?.last;
+  if (last && !a.me(last) && !a.answers && !(last.endsWith('[bot]') && !last.startsWith(a.agent ?? 'claude'))) return 'answer';
   return given ? 'do' : 'going';
 }
 
