@@ -316,8 +316,14 @@ Tried, and left out:
   start: 0.13 s on a first visit and nothing on a second, for a second way to
   ask everything;
 - links in the page to its first page's code: nothing;
-- Ctrl K's window, the roadmap and the help text later than the rest: 7 KB of
-  119, some 0.04 s.
+- no fonts of our own (76 KB): some 0.05 s, within the noise, as the text shows
+  before they come. The page would look otherwise on each system, and the
+  header's Settings no longer fits a phone.
+
+Ctrl K's window, the shortcuts, the filter help and the roadmap come after the
+first page (`web/src/late.ts`), and Vue's options code is left out: 4 KB less of
+JavaScript and 2 KB of styles. It is smaller, not faster: 2.17 s and 2.18 s over
+six rounds.
 
 ### The refresh of an organization
 

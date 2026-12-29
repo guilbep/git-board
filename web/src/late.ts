@@ -13,8 +13,12 @@ export interface Late<T> {
   here: Promise<void>; // it is, or it did not come at the first try
 }
 
-export function late<T>(load: () => Promise<{ default: T }>, shows: () => boolean): Late<T> {
-  const part = shallowRef<T | null>(null);
+// what came, by the name given: each page has its own header and its own ?, and
+// the next one has the part from its first render
+const came = new Map<string, unknown>();
+
+export function late<T>(load: () => Promise<{ default: T }>, shows: () => boolean, name = ''): Late<T> {
+  const part = shallowRef<T | null>((came.get(name) as T | undefined) ?? null);
   let done = () => {};
   const here = new Promise<void>((r) => (done = r));
   let timer = 0;
@@ -23,14 +27,17 @@ export function late<T>(load: () => Promise<{ default: T }>, shows: () => boolea
   const get = (left: number) =>
     void load()
       .then(
-        (m) => void (part.value = m.default),
+        (m) => {
+          part.value = m.default;
+          if (name) came.set(name, m.default);
+        },
         () => {
           if (left > 1 && !gone) timer = window.setTimeout(() => get(left - 1), AGAIN);
         },
       )
       .finally(done);
   const start = () => {
-    if (asked || gone) return;
+    if (asked || gone || part.value) return done();
     asked = true;
     clearTimeout(timer);
     get(TRIES);

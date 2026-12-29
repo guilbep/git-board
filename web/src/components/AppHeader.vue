@@ -80,9 +80,9 @@
     <template v-else><b>This clone had no board:</b> {{ firstPull.issues }} issue{{ firstPull.issues === 1 ? '' : 's' }} pulled from {{ firstPull.remote }}.</template>
     <button type="button" class="gb-linkbtn" @click="firstPullHidden = true">Hide</button>
   </p>
-  <KeyboardHelp />
+  <component :is="KeyboardHelp" v-if="KeyboardHelp" />
   <KeyLine />
-  <CommandPalette :views="views" />
+  <component :is="CommandPalette" v-if="CommandPalette" :views="views" />
   <LiveNotice />
 </template>
 
@@ -91,12 +91,11 @@ import LiveNotice from '@/components/LiveNotice.vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { helpOpen } from '@/shortcuts';
-import KeyboardHelp from '@/components/KeyboardHelp.vue';
 import KeyLine from '@/components/KeyLine.vue';
 import TipLine from '@/components/TipLine.vue';
 import { noteUse } from '@/keys';
-import CommandPalette from '@/components/CommandPalette.vue';
-import { openShortcuts, paletteOpen } from '@/commands';
+import { late } from '@/late';
+import { openShortcuts, paletteOpen, typedAhead } from '@/commands';
 import { board, boardState, cycleOn, loadMe, me, pushes, ofLibrary, sees } from '@/me';
 import { fetchOnOpen, loadSync, onStep, syncStatus, waiting } from '@/sync';
 import { runWords, waitTotal, waitWords } from '@/ways';
@@ -112,6 +111,25 @@ import { inbox, loadInbox } from '@/inbox';
 import { debounced, onLive } from '@/live';
 import { newBuild } from '@/newbuild';
 import { clientId, forPage, getState } from '@/api';
+
+// closed, they are nothing to see: they come after the page, or as they are
+// asked for. The keys are heard here, and each opens as it comes
+const { part: CommandPalette } = late(() => import('@/components/CommandPalette.vue'), () => paletteOpen.value, 'palette');
+const { part: KeyboardHelp } = late(() => import('@/components/KeyboardHelp.vue'), () => helpOpen.value, 'keys');
+// what is typed between Ctrl K and the palette is the palette's: a c would
+// open New issue
+function onKeyAhead(e: KeyboardEvent) {
+  if (!paletteOpen.value || CommandPalette.value || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'Escape') {
+    paletteOpen.value = false;
+    typedAhead.value = '';
+  }
+  else if (e.key === 'Backspace') typedAhead.value = typedAhead.value.slice(0, -1);
+  else if (e.key.length === 1) typedAhead.value += e.key;
+  else return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+}
 
 // the saved views, for the palette's jumps
 defineProps<{ views: string[] }>();
@@ -211,6 +229,7 @@ function onKey(e: KeyboardEvent) {
     e.preventDefault();
     if (!paletteOpen.value) noteUse('palette');
     paletteOpen.value = !paletteOpen.value;
+    typedAhead.value = '';
     return;
   }
   if (e.key !== '?' || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
@@ -222,6 +241,7 @@ function onKey(e: KeyboardEvent) {
 onBeforeUnmount(() => {
   slotWatch.disconnect();
   window.removeEventListener('resize', onResize);
+  window.removeEventListener('keydown', onKeyAhead, { capture: true });
   window.removeEventListener('keydown', onKey);
   window.removeEventListener('focus', onFocus);
   document.removeEventListener('click', fold);
@@ -231,6 +251,7 @@ onBeforeUnmount(() => {
 onMounted(() => {
   if (tipSlot.value) slotWatch.observe(tipSlot.value);
   window.addEventListener('resize', onResize);
+  window.addEventListener('keydown', onKeyAhead, { capture: true });
   window.addEventListener('keydown', onKey);
   window.addEventListener('focus', onFocus);
   document.addEventListener('click', fold);

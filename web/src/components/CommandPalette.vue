@@ -66,7 +66,7 @@ import { computed, nextTick, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { findIssue, listIssues, type Found, type Issue } from '@/api';
 import { values } from '@/colors';
-import { filtersHidden, helpAfterPalette, newIssueRequested, openShortcuts, paletteOpen, recentIssues, recordRecent } from '@/commands';
+import { filtersHidden, helpAfterPalette, newIssueRequested, openShortcuts, paletteOpen, recentIssues, recordRecent, typedAhead } from '@/commands';
 import { message } from '@/issue';
 import { isName, showIssue } from '@/openissue';
 import { when } from '@/me';
@@ -124,7 +124,8 @@ function onKey(e: KeyboardEvent) {
 }
 
 async function onShow() {
-  query.value = '';
+  query.value = typedAhead.value;
+  typedAhead.value = '';
   active.value = 0;
   await nextTick();
   input.value?.focus();
