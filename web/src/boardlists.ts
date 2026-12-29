@@ -9,7 +9,7 @@
 // the older one's requests.
 import { ref, shallowRef, watch, type Ref } from 'vue';
 import { ApiError, batchIssues, getLabels, issueIDs, type Issue, type LabelCount } from '@/api';
-import { catchUp, current, get, issues as kept, moment, showFirst } from '@/local/store';
+import { catchUp, current, get, issues as kept, moment, readKept, showFirst } from '@/local/store';
 import { localIDs } from '@/local/query';
 import type { Bucket } from '@/bucket';
 import { configModel } from '@/configmodel';
@@ -37,6 +37,7 @@ export function apiSort(s: { key: string; desc: boolean } | null): string {
 }
 
 export function useBoardLists(fields: Ref<Fields>) {
+  readKept();
   const buckets = shallowRef<Bucket[] | null>(null); // null until a load lands
   const total = ref(0);
   const loading = ref(false);

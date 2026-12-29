@@ -124,7 +124,7 @@ import { prefetchThread } from '@/issue';
 import { safeHref } from '@/links';
 import { computed, reactive, ref, watch, onBeforeUnmount } from 'vue';
 import { scrollerOf, vNear } from '@/near';
-import { LONG, useScroll, windowRange } from '@/windowrows';
+import { LONG, useFirstRows, useScroll, windowRange } from '@/windowrows';
 import { patchIssue, type Issue, type IssueChange } from '@/api';
 import type { Bucket } from '@/bucket';
 import type { Sort } from '@/facets';
@@ -155,11 +155,12 @@ const bodies = new Map<string, HTMLElement | null>();
 const scrollers = new WeakMap<HTMLElement, Element | null>();
 const scroll = useScroll();
 const rowHeight = ref(41);
+const firstRows = useFirstRows(41, () => props.buckets.some((b) => b.issues.length));
 const ranges = ref<Record<string, [number, number]>>({});
 function rangeOf(b: Bucket): [number, number] {
-  if (b.issues.length <= LONG) return [0, b.issues.length];
+  if (b.issues.length <= LONG) return [0, Math.min(b.issues.length, firstRows.value)];
   const body = bodies.get(b.group);
-  if (!body) return [0, LONG];
+  if (!body) return [0, Math.min(LONG, firstRows.value)];
   if (!scrollers.has(body)) scrollers.set(body, scrollerOf(body));
   // the rows' top, from the top of what shows them: the table's box, cut
   // to the window
@@ -181,7 +182,7 @@ function measure() {
   rowHeight.value = row.offsetHeight;
 }
 watch(
-  [scroll, () => props.buckets],
+  [scroll, firstRows, () => props.buckets],
   () => {
     measure();
     for (const b of props.buckets) {
@@ -192,7 +193,7 @@ watch(
   },
   { flush: 'post', immediate: true },
 );
-const win = (b: Bucket): [number, number] => ranges.value[b.group] ?? [0, Math.min(b.issues.length, LONG)];
+const win = (b: Bucket): [number, number] => ranges.value[b.group] ?? [0, Math.min(b.issues.length, LONG, firstRows.value)];
 
 const cols = computed(() => shownColumns(props.columns, props.names));
 const labels: Record<string, string> = { id: 'ID', title: 'Title', is: 'State', author: 'Author', other: 'Other labels', links: 'On the forge' };
