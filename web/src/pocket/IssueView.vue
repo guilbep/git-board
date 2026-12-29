@@ -10,7 +10,7 @@
     <div v-else class="pk-acts"><button type="button" class="gb-btn" data-size="small" @click="editing = true">Change it</button><span v-if="changes" class="gb-dim pk-mid">Your changes are not sent</span></div>
     <div class="gb-prose pk-text" v-html="clean(issue.html, repo) || 'No text.'" />
 
-    <PullPart v-if="issue.pull" :issue="issue" />
+    <PullPart v-if="issue.pull" :issue="issue" :here="here" />
 
     <h2 class="gb-h2">Comments <span class="gb-dim pk-count">{{ issue.comments }}</span></h2>
     <p v-if="missing" class="gb-dim" role="status">{{ missing }}</p>
@@ -25,7 +25,7 @@
 
     <form class="gb-field" @submit.prevent="add">
       <label for="pk-say">Add a comment</label>
-      <textarea id="pk-say" v-model="text" rows="4" />
+      <WriteField id="pk-say" v-model="text" :rows="4" :repo="repo" :here="here" />
       <div class="pk-acts">
         <button type="submit" class="gb-btn" data-tone="main" :disabled="!text.trim()">Comment</button>
         <button v-if="!issue.pull" type="button" class="gb-btn" @click="turn">{{ open ? 'Close the issue' : 'Open it again' }}</button>
@@ -44,6 +44,7 @@ import { draft } from './draft.ts';
 import { forgeOf } from './forges.ts';
 import { hrefTo } from './route.ts';
 import PullPart from './PullPart.vue';
+import WriteField from './WriteField.vue';
 import { asHere, issues, online, put, readTalk, sending, sent, take, talk, waiting } from './state.ts';
 import { keyOf, sayNumber, type Talk } from './types.ts';
 
@@ -59,6 +60,7 @@ const talked = shallowRef<Talk>();
 const why = ref('');
 const text = draft(`comment ${key.value}`);
 
+const here = computed(() => [...new Set([...(talked.value?.list ?? []).map((c) => c.author).reverse(), issue.value?.author ?? '', ...(issue.value?.assignees ?? [])])].filter(Boolean));
 const mineHere = computed(() => waiting.value.filter((w) => w.kind === 'comment' && w.repo === props.repo && w.number === props.number) as { id: string; body: string }[]);
 const turned = computed(() => waiting.value.findLast((w) => w.kind === 'state' && w.repo === props.repo && w.number === props.number) as { id: string; open: boolean } | undefined);
 const open = computed(() => turned.value?.open ?? issue.value?.open);

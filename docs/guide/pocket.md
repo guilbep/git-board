@@ -53,6 +53,9 @@ does not answer, the others go on.
   workflow of GitHub's Actions is merged on GitHub.
 - **Search** in all the issues on the phone.
 - **Add** an issue or a comment, close an issue, open it again.
+- **Mention** someone: write `@` and a letter or two, and choose. The people of the
+  conversation come first, then those of the repository. Offline too, for a repository
+  whose issues or people you opened before.
 - **Change** a title, the labels and who does it. It sends what you changed alone, so
   what another person changed meanwhile stays. When the title is no longer the one
   you saw, Pocket shows theirs and asks.

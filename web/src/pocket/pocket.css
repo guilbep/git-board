@@ -40,4 +40,10 @@ html{-webkit-text-size-adjust:100%}
 .pk-in{padding:var(--space-2) 14px}
 /* a login: its name, what one can do with it, then the question */
 .pk-login{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-2)}
+.pk-write{position:relative}
+.pk-people{position:absolute;bottom:calc(100% + 4px);left:0;z-index:1;width:100%;max-width:420px;box-sizing:border-box;margin:0;padding:6px;list-style:none;background:var(--bg);border:1px solid var(--edge);border-radius:var(--radius-lg);box-shadow:var(--shadow-float)}
+.pk-people li{display:flex;align-items:center;gap:var(--space-2);min-height:44px;padding:0 11px;border-radius:var(--radius-md);cursor:pointer;overflow-wrap:anywhere}
+.pk-people li[aria-selected=true]{background:var(--cool-bg)}
+.pk-people li[aria-selected=true] .gb-dim{color:inherit}
+.pk-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .gb-note .pk-acts,.gb-note .pk-chips{margin-top:var(--space-2)}

@@ -38,7 +38,7 @@
         <p v-if="!forge.ownReviews && isMe(issue.repo, pull.author)" class="gb-dim">You opened it, so {{ forge.say }} does not let you review it.</p>
         <form v-else class="gb-field" @submit.prevent>
           <label for="pk-review">Your review</label>
-          <textarea id="pk-review" v-model="text" rows="3" />
+          <WriteField id="pk-review" v-model="text" :rows="3" :repo="issue.repo" :here="here" />
           <small>It is about the commit <span class="gb-mono">{{ pull.sha.slice(0, 7) }}</span>, as you see it here. {{ online ? '' : 'It needs a network: a review is sent at once or not at all.' }}</small>
           <p v-if="wrong" class="gb-note" data-needs role="alert">{{ wrong }}</p>
           <div class="pk-acts">
@@ -78,10 +78,11 @@ import { clean } from './clean.ts';
 import { draft } from './draft.ts';
 import { lines } from './patch.ts';
 import { forgeOf } from './forges.ts';
+import WriteField from './WriteField.vue';
 import { isMe, merge, online, pullOf, readPull, review, updated, waysOf } from './state.ts';
 import type { Check, Issue, Pull, Way } from './types.ts';
 
-const props = defineProps<{ issue: Issue }>();
+const props = defineProps<{ issue: Issue; here: string[] }>();
 const forge = forgeOf(props.issue.repo);
 const pull = shallowRef<Pull>();
 // newer commits than those on the page: they show when the person says so. A yes
