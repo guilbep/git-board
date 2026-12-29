@@ -18,9 +18,9 @@
       </p>
       <SettingsView v-if="!logins.length || page === 'settings'" />
       <WaitingView v-else-if="page === 'waiting'" />
-      <NewView v-else-if="page === 'new'" :key="route.join('/')" :to="`${route[1]}/${route[2]}`" />
-      <RepoView v-else-if="page === 'r'" :key="route.join('/')" :full="`${route[1]}/${route[2]}`" />
-      <IssueView v-else-if="page === 'i'" :key="route.join('/')" :repo="`${route[1]}/${route[2]}`" :number="Number(route[3])" />
+      <NewView v-else-if="page === 'new'" :key="route.join('/')" :to="route[1] ?? ''" />
+      <RepoView v-else-if="page === 'r'" :key="route.join('/')" :full="route[1] ?? ''" />
+      <IssueView v-else-if="page === 'i'" :key="route.join('/')" :repo="route[1] ?? ''" :number="Number(route[2])" />
       <HomeView v-else />
     </main>
   </div>

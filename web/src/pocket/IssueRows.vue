@@ -6,7 +6,7 @@
         <LineIcon :name="i.pull ? 'branch' : i.open ? 'inbox' : 'check'" />
         <div>
           <b>{{ i.title }}</b>
-          <span class="gb-dim"><span class="gb-mono">{{ place ? `${i.repo}#${i.number}` : `#${i.number}` }}</span> · {{ i.pull ? 'pull request, ' : '' }}{{ i.open ? 'open' : 'closed' }} · {{ when(i.updated) }}<template v-if="i.comments"> · {{ i.comments }} {{ i.comments === 1 ? 'comment' : 'comments' }}</template></span>
+          <span class="gb-dim"><span class="gb-mono">{{ place ? i.repo + sayNumber(i.number) : sayNumber(i.number) }}</span> · {{ i.pull ? 'pull request, ' : '' }}{{ i.open ? 'open' : 'closed' }} · {{ when(i.updated) }}<template v-if="i.comments"> · {{ i.comments }} {{ i.comments === 1 ? 'comment' : 'comments' }}</template></span>
           <span v-if="asked.has(i.key)" class="gb-pill">Your review is asked</span>
           <span v-if="i.labels.length" class="pk-labels"><span v-for="l in i.labels.slice(0, 5)" :key="l.name" class="gb-tag">{{ l.name }}</span></span>
         </div>
@@ -22,7 +22,7 @@ import LineIcon from '@/design/LineIcon.vue';
 import { when } from '@/when';
 import { hrefOf } from './route.ts';
 import { asHere, asked } from './state.ts';
-import type { Issue } from './types.ts';
+import { sayNumber, type Issue } from './types.ts';
 
 const props = defineProps<{ list: Issue[]; place?: boolean }>(); // place: say the repository too
 const n = ref(50);

@@ -22,7 +22,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { draft } from './draft.ts';
-import { go } from './route.ts';
+import { go, hrefTo } from './route.ts';
 import { online, put, repos, yours } from './state.ts';
 
 const props = defineProps<{ to: string }>();
@@ -43,6 +43,6 @@ async function add() {
   await put({ kind: 'new', repo: repo.value, title: title.value.trim(), body: body.value });
   lastRepo.value = repo.value;
   title.value = body.value = '';
-  go(online.value ? `#/r/${repo.value}` : '#/waiting');
+  go(online.value ? hrefTo('r', repo.value) : '#/waiting');
 }
 </script>

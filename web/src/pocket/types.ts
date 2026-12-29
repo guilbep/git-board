@@ -1,14 +1,14 @@
 // What Pocket keeps on the phone (docs/guide/pocket.md): GitHub's issues as
 // its API gives them, cut to what a page shows.
-export interface Login { token: string; login: string }
-export interface Repo { full: string; owner: string; name: string; private: boolean; login: string; since: string; error?: string | undefined }
+export interface Login { token: string; login: string; host?: string | undefined } // no host: GitHub
+export interface Repo { full: string; owner: string; name: string; login: string; since: string; error?: string | undefined }
 export interface Label { name: string; color: string }
 export interface Issue {
-  key: string; // owner/repo#12
+  key: string; // owner/repo#12, or gitlab.example.org/group/project#12
   repo: string;
   number: number;
   title: string;
-  html: string; // GitHub's own rendering, cleaned again before it shows (clean.ts)
+  html: string; // the text rendered, cleaned before it shows (clean.ts)
   open: boolean;
   pull: boolean;
   author: string;
@@ -41,6 +41,8 @@ export interface Edit {
 export interface Choices { labels: Label[]; people: string[]; at: string } // what a repository has to choose from
 
 export const keyOf = (repo: string, number: number) => `${repo}#${number}`;
+// a GitLab merge request is a negative number here: !5 beside the issue #5
+export const sayNumber = (n: number) => (n < 0 ? `!${-n}` : `#${n}`);
 
 // edited is an issue as it will be once an edit is sent
 export function edited(i: Issue, e: Edit): Issue {

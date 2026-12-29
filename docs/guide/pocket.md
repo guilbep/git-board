@@ -1,14 +1,14 @@
 ---
 type: Guide
 title: Pocket
-description: The issues of all your GitHub organisations on your phone, offline too.
+description: The issues of all your organisations, on GitHub and GitLab, on your phone, offline too.
 tags: [guide, phone, offline]
 ---
 
 # Pocket: your issues on a phone
 
 **This is a trial.** Pocket is a page for a phone. It keeps the issues of your
-GitHub organisations there, and you read and write them with no network.
+organisations on GitHub and GitLab there, and you read and write them with no network.
 
 Open <https://guilbep.github.io/git-board/app/>.
 
@@ -23,6 +23,11 @@ Open <https://guilbep.github.io/git-board/app/>.
 
 A token like this is for one owner. For another organisation, make another token
 and add it in Settings. An organisation can ask to approve such tokens first.
+
+**For GitLab**, choose gitlab.epfl.ch or gitlab.com before you press **Make a token**. The
+token needs the scope `api`. GitLab has no scope for issues alone, so this token can
+change your code too: give it a near end date. It is for all your projects there. When
+one of the forges does not answer, the others go on.
 
 ## What it does
 
@@ -53,7 +58,9 @@ If your board syncs with GitHub, the next `git board sync` brings it to the boar
 - merge a pull request, or comment on one of its lines
 - change the text of an issue or of a comment
 - notifications
-- GitLab and Forgejo
+- Forgejo, or another GitLab: the page's rules name the hosts it may speak to
+- ask for changes on a merge request of GitLab. A free GitLab keeps one assignee alone:
+  the one you add last
 - issues that were closed before the phone first read the repository
 
 An issue that was moved or deleted on GitHub stays on the phone until you remove
@@ -61,7 +68,7 @@ all in Settings.
 
 ## Your token and your issues
 
-- **They stay in your browser.** The page speaks to `api.github.com` only, and its
+- **They stay in your browser.** The page speaks to GitHub, gitlab.epfl.ch and gitlab.com only, and its
   security rules let it speak to nothing else.
 - **The address is shared.** Every page of `guilbep.github.io` can read what
   another one keeps in your browser. So give the token no more than the above,
@@ -72,5 +79,6 @@ all in Settings.
 ## Build it
 
 `make docs pocket` writes it into `site/app/`. Each merge into `main` publishes it
-with this site. The version is at the end of Settings. An open page shows a new
+with this site. On Cloudflare Pages, the root is `web`, the build command
+`npm run pocket-cloudflare` and the output `dist-pocket`. The version is at the end of Settings. An open page shows a new
 version at its next opening.

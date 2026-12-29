@@ -21,7 +21,7 @@
         <p v-if="f.was" class="gb-dim pk-in">It was {{ f.was }}.</p>
         <template v-if="opened.has(f.name)">
           <pre v-if="f.patch"><code v-for="(l, n) in lines(f.patch).slice(0, all.has(f.name) ? undefined : 300)" :key="n" :data-line="l.is" :data-n="l.n">{{ l.text }}</code></pre>
-          <p v-else class="gb-dim pk-in">No text to show: a picture, a moved file, or too big for GitHub.</p>
+          <p v-else class="gb-dim pk-in">No text to show: a picture, a moved file, or too big for {{ forge.say }}.</p>
           <button v-if="!all.has(f.name) && lines(f.patch).length > 300" type="button" class="gb-btn pk-more" @click="all.add(f.name)">Show all {{ lines(f.patch).length }} lines</button>
         </template>
       </details>
@@ -30,11 +30,11 @@
       <p v-if="!pull.reviews.length" class="gb-dim">Nobody reviewed it yet.</p>
       <article v-for="(r, n) in pull.reviews" :key="n" class="pk-comment">
         <p><b>{{ r.author }}</b> {{ r.is === 'approved' ? 'approved' : r.is === 'changes' ? 'asked for changes' : 'commented' }}<template v-if="r.sha !== pull.sha">, on an earlier version</template> <span class="gb-dim">{{ r.at && when(r.at, true) }}</span></p>
-        <div v-if="r.html" class="gb-prose" v-html="clean(r.html)" />
+        <div v-if="r.html" class="gb-prose" v-html="clean(r.html, issue.repo)" />
       </article>
 
       <template v-if="pull.is === 'open' || pull.is === 'draft'">
-        <p v-if="mine.has(pull.author)" class="gb-dim">You opened it, so GitHub does not let you review it.</p>
+        <p v-if="!forge.ownReviews && isMe(issue.repo, pull.author)" class="gb-dim">You opened it, so {{ forge.say }} does not let you review it.</p>
         <form v-else class="gb-field" @submit.prevent>
           <label for="pk-review">Your review</label>
           <textarea id="pk-review" v-model="text" rows="3" />
@@ -42,7 +42,7 @@
           <p v-if="wrong" class="gb-note" data-needs role="alert">{{ wrong }}</p>
           <div class="pk-acts">
             <button type="button" class="gb-btn" data-tone="main" :disabled="!online || sending" @click="say(true)">Approve</button>
-            <button type="button" class="gb-btn" :disabled="!online || sending || !text.trim()" @click="say(false)">Ask for changes</button>
+            <button v-if="forge.refuses" type="button" class="gb-btn" :disabled="!online || sending || !text.trim()" @click="say(false)">Ask for changes</button>
           </div>
         </form>
       </template>
@@ -54,13 +54,16 @@
 import { computed, reactive, ref, shallowRef, watch } from 'vue';
 import LineIcon from '@/design/LineIcon.vue';
 import { when } from '@/when';
+import { Offline } from './asking.ts';
 import { clean } from './clean.ts';
 import { draft } from './draft.ts';
 import { lines } from './patch.ts';
-import { mine, online, pullOf, readPull, review, updated } from './state.ts';
+import { forgeOf } from './forges.ts';
+import { isMe, online, pullOf, readPull, review, updated } from './state.ts';
 import type { Check, Issue, Pull } from './types.ts';
 
 const props = defineProps<{ issue: Issue }>();
+const forge = forgeOf(props.issue.repo);
 const pull = shallowRef<Pull>();
 const why = ref('');
 const wrong = ref('');
@@ -93,7 +96,7 @@ async function say(yes: boolean) {
     await review(props.issue, pull.value!.sha, yes, text.value);
     text.value = '';
   } catch (e) {
-    wrong.value = `${e instanceof Error ? e.message : String(e)}${e instanceof Error && e.message.startsWith('GitHub does not answer') ? ' Look at the reviews above before you try again.' : ''}`;
+    wrong.value = `${e instanceof Error ? e.message : String(e)}${e instanceof Offline ? ' Look at the reviews above before you try again.' : ''}`;
   }
   await read();
   sending.value = false;

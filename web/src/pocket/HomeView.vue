@@ -18,7 +18,7 @@
       <h2 class="gb-h2">{{ o.name }} <span class="gb-dim pk-count">{{ o.open }} open</span></h2>
       <ul class="pk-rows">
         <li v-for="r in unfolded.has(o.name) ? o.repos : o.repos.slice(0, 5)" :key="r.full">
-          <a class="gb-row pk-repo" :href="`#/r/${r.full}`"><div><b>{{ r.name }}</b><span v-if="r.error" class="gb-dim">{{ r.error }}</span></div><span class="gb-dim">{{ r.open ? `${r.open} open` : 'none open' }}</span></a>
+          <a class="gb-row pk-repo" :href="hrefTo('r', r.full)"><div><b>{{ r.name }}</b><span v-if="r.error" class="gb-dim">{{ r.error }}</span></div><span class="gb-dim">{{ r.open ? `${r.open} open` : 'none open' }}</span></a>
         </li>
       </ul>
       <button v-if="o.repos.length > 5 && !unfolded.has(o.name)" type="button" class="gb-btn pk-more" @click="unfolded.add(o.name)">Show all {{ o.repos.length }}</button>
@@ -30,6 +30,7 @@
 import { computed, reactive, ref } from 'vue';
 import LineIcon from '@/design/LineIcon.vue';
 import IssueRows from './IssueRows.vue';
+import { hrefTo } from './route.ts';
 import { issues, latest, repos, updated, yours } from './state.ts';
 
 const typed = ref('');

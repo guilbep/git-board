@@ -12,7 +12,7 @@
     </fieldset>
     <fieldset v-if="people.length" class="pk-set">
       <legend>For</legend>
-      <div class="pk-chips"><button v-for="p in people" :key="p" type="button" class="gb-chip" :aria-pressed="given.has(p)" @click="flip(given, p)">{{ mine.has(p) ? `${p} (you)` : p }}</button></div>
+      <div class="pk-chips"><button v-for="p in people" :key="p" type="button" class="gb-chip" :aria-pressed="given.has(p)" @click="flip(given, p)">{{ isMe(issue.repo, p) ? `${p} (you)` : p }}</button></div>
     </fieldset>
     <p v-if="asked && !choices" class="gb-dim">The labels and people of this repository are not on this phone. They come once you are online.</p>
     <div class="pk-acts">
@@ -24,7 +24,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
-import { choicesOf, mine, put } from './state.ts';
+import { choicesOf, isMe, put } from './state.ts';
 import type { Choices, Issue } from './types.ts';
 
 const props = defineProps<{ issue: Issue }>();
@@ -53,7 +53,7 @@ const groups = computed(() => {
   }
   return [...by].map(([name, list]) => ({ name, labels: list.sort((a, b) => a.say.localeCompare(b.say)) })).sort((a, b) => Number(a.name === 'Labels') - Number(b.name === 'Labels') || a.name.localeCompare(b.name));
 });
-const people = computed(() => [...new Set([...was.people, ...(choices.value?.people ?? [])])].sort((a, b) => Number(mine.value.has(b)) - Number(mine.value.has(a)) || a.localeCompare(b)));
+const people = computed(() => [...new Set([...was.people, ...(choices.value?.people ?? [])])].sort((a, b) => Number(isMe(props.issue.repo, b)) - Number(isMe(props.issue.repo, a)) || a.localeCompare(b)));
 
 async function save() {
   const to = title.value.trim();
