@@ -1,11 +1,23 @@
 <!-- The tokens, what this phone holds, and the way out. -->
 <template>
   <h1 class="gb-h1">{{ logins.length ? 'Settings' : 'All your issues, offline too' }}</h1>
-  <p v-if="!logins.length">Pocket keeps the issues of your organisations on GitHub and GitLab on this phone. You read and write with no network, and it sends once there is one. This page talks to them only: no other server sees your token or your issues.</p>
+  <p v-if="!logins.length">Pocket keeps the issues of your organisations on GitHub and GitLab on this phone. You read and write with no network, and it sends once there is one. They go from there to this phone: no other server sees your issues.</p>
 
   <section v-if="logins.length">
     <h2 class="gb-h2">Your logins</h2>
-    <ul><li v-for="l in logins" :key="l.token" class="gb-line"><div>{{ l.login }}<span class="gb-dim">{{ [...repos.values()].filter((r) => r.login === l.login).length }} repositories</span></div></li></ul>
+    <ul>
+      <li v-for="l in logins" :key="l.login" class="gb-line pk-login">
+        <div>{{ l.login }}<span class="gb-dim">{{ [...repos.values()].filter((r) => r.login === l.login).length }} repositories</span></div>
+        <div class="pk-acts">
+          <a v-if="chooses(l)" class="gb-btn" :href="CHOOSE">Choose repositories</a>
+          <button v-if="logins.length > 1" type="button" class="gb-btn" :aria-label="`Log out ${l.login}`" @click="leaving = leaving === l.login ? '' : l.login">Log out</button>
+        </div>
+        <div v-if="leaving === l.login" class="gb-note" data-needs>
+          <template v-if="waitsFor(l)"><strong>{{ waitsFor(l) }} not sent</strong> They need this login. <a href="#/waiting">Send them or save a copy</a> first.</template>
+          <template v-else><strong>Its issues stay where they are.</strong> This removes their copy on this phone. <span class="pk-acts"><button type="button" class="gb-btn" data-tone="needs" @click="leave(l)">Log out</button></span></template>
+        </div>
+      </li>
+    </ul>
   </section>
 
   <form class="pk-form" @submit.prevent="add">
@@ -34,7 +46,8 @@
   </form>
   <div class="gb-note">
     <strong>{{ canLogIn(at) && !paste ? 'What you allow' : 'Give the token as little as you can' }}</strong>
-    <template v-if="at === 'github.com'">A fine-grained token, with “Issues: read and write”. For pull requests, “Pull requests: read and write”, “Actions: read” and “Commit statuses: read” too. It never needs to write your code. It is for one organisation, so make one for each.</template>
+    <template v-if="at === 'github.com' && canLogIn(at) && !paste">Your issues and pull requests, to read and to write, and their checks to read. GitHub asks you which repositories. It may not write your code. The login passes through this page’s own small server, which keeps nothing.</template>
+    <template v-else-if="at === 'github.com'">A fine-grained token, with “Issues: read and write”. For pull requests, “Pull requests: read and write”, “Actions: read” and “Commit statuses: read” too. It never needs to write your code. It is for one organisation, so make one for each.</template>
     <template v-else-if="canLogIn(at) && !paste">You allow this page the whole “api” of {{ forgeAt(at).say }}: it has no right for issues alone, so this login can change your code too. “Remove all from this phone” ends it.</template>
     <template v-else>It needs the scope “api”: GitLab has none for issues alone, so this token can change your code too. Give it a near end date.</template>
     It stays in this browser<template v-if="shared">, where the other pages of {{ host }} could read it: this is a trial</template>.
@@ -58,9 +71,9 @@
 import { ref } from 'vue';
 import { when } from '@/when';
 import { forgeAt, hosts, tokenPage } from './forges.ts';
-import { begin, canLogIn } from './oauth.ts';
+import { CHOOSE, begin, canLogIn, chooses } from './oauth.ts';
 import { go } from './route.ts';
-import { addLogin, forget, issues, kept, logins, online, refusedLogin, repos, updated, waiting } from './state.ts';
+import { addLogin, forget, issues, kept, leave, logins, online, refusedLogin, repos, updated, waiting, waitsFor } from './state.ts';
 
 const host = location.host;
 const shared = location.pathname !== '/'; // an address of its own shares it with nobody
@@ -71,6 +84,7 @@ const wrong = ref('');
 const adding = ref(false);
 const asking = ref(false);
 const paste = ref(false);
+const leaving = ref('');
 
 async function logIn() {
   adding.value = true; // until the page leaves

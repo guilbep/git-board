@@ -38,3 +38,6 @@ html{-webkit-text-size-adjust:100%}
 .gb-diff summary{padding:11px 14px;min-height:44px;overflow-wrap:anywhere;cursor:pointer;background:var(--panel)}
 .gb-diff code[data-line=jump]{color:var(--dim);background:var(--panel)}
 .pk-in{padding:var(--space-2) 14px}
+/* a login: its name, what one can do with it, then the question */
+.pk-login{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-2)}
+.gb-note .pk-acts{margin-top:var(--space-2)}

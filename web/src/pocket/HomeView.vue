@@ -8,6 +8,7 @@
     <IssueRows :list="found" place />
   </section>
   <template v-else>
+    <p v-if="empty" class="gb-note" data-needs><strong>GitHub shows no repository yet.</strong> Choose which ones this page may see, for each organisation. <span class="pk-acts"><a class="gb-btn" data-tone="needs" :href="CHOOSE">Choose repositories</a></span></p>
     <section>
       <h2 class="gb-h2">For you <span class="gb-dim pk-count">{{ yours.length }}</span></h2>
       <IssueRows v-if="yours.length" :list="yours.slice(0, all ? undefined : 5)" place />
@@ -30,11 +31,13 @@
 import { computed, reactive, ref } from 'vue';
 import LineIcon from '@/design/LineIcon.vue';
 import IssueRows from './IssueRows.vue';
+import { CHOOSE, chooses } from './oauth.ts';
 import { hrefTo } from './route.ts';
-import { issues, latest, repos, updated, yours } from './state.ts';
+import { issues, latest, logins, repos, updated, yours } from './state.ts';
 
 const typed = ref('');
 const all = ref(false);
+const empty = computed(() => updated.value && logins.value.some((l) => chooses(l) && ![...repos.value.values()].some((r) => r.login === l.login)));
 const unfolded = reactive(new Set<string>());
 // each word is somewhere in it: its title, its place, its labels, its people, its text
 const found = computed(() => {

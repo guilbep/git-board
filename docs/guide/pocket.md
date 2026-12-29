@@ -15,25 +15,26 @@ Open <https://git-board.billowing-mouse-bd4f.workers.dev/>. The same page is at
 
 ## Start
 
-1. Press **Make a token on GitHub**. Choose the organisation as the owner, the
-   repositories, and **Issues, read and write**. For pull requests, add **Pull requests,
-   read and write**, **Actions, read** and **Commit statuses, read**.
-2. Paste the token in Pocket. It reads your open issues.
+1. Press **Log in at GitHub**, and allow it.
+2. Press **Choose repositories**, and choose them for each of your organisations. The
+   owner of an organisation may have to accept it first.
 3. On an iPhone, press Share in Safari, then **Add to Home Screen**. Open it from
-   there: that one has its own storage, so paste the token there, not in Safari.
+   there: that one has its own storage, so log in there, not in Safari.
 
-A token like this is for one owner. For another organisation, make another token
-and add it in Settings. An organisation can ask to approve such tokens first.
+The login may read and write issues and pull requests, and read their checks. It may
+not write your code. It renews itself; after 6 months without use, you log in again.
 
-**For GitLab**, choose gitlab.epfl.ch or gitlab.com before you press **Make a token**. The
-token needs the scope `api`. GitLab has no scope for issues alone, so this token can
-change your code too: give it a near end date. It is for all your projects there. When
-one of the forges does not answer, the others go on.
+**For gitlab.com**, choose it and press **Log in at gitlab.com**. GitLab has no right for
+issues alone, so this login allows its whole `api`: it can change your code too.
 
-At gitlab.com you need no token: choose it and press **Log in at gitlab.com**. The login
-renews itself. It allows the whole `api` too, so it can change your code. **Remove all
-from this phone** ends it. gitlab.epfl.ch lets only its administrators register such a
-page, so it needs a token for now.
+**With a token instead.** gitlab.epfl.ch lets only its administrators register such a
+page, so it needs a token for now, with the scope `api`: give it a near end date. For
+GitHub, make a fine-grained token with **Issues, read and write**, and for pull requests
+**Pull requests, read and write**, **Actions, read** and **Commit statuses, read**. A
+token like this is for one owner: add another one for the next organisation.
+
+You can have several logins, and log out of each in Settings. When one of the forges
+does not answer, the others go on.
 
 ## What it does
 
@@ -74,8 +75,9 @@ all in Settings.
 
 ## Your token and your issues
 
-- **They stay in your browser.** The page speaks to GitHub, gitlab.epfl.ch and gitlab.com only, and its
-  security rules let it speak to nothing else.
+- **They stay in your browser.** The page speaks to GitHub, gitlab.epfl.ch, gitlab.com
+  and its own address only, and its security rules let it speak to nothing else. GitHub's
+  login passes through the page's own small server, which keeps nothing. Your issues never do.
 - **On GitHub Pages, the address is shared.** Every page of `guilbep.github.io` can read what
   another one keeps in your browser. So give the token no more than the above,
   and a date when it ends. It never needs to write your code.
@@ -89,6 +91,8 @@ with this site. The version is at the end of Settings. An open page shows a new 
 its next opening.
 
 It runs on Cloudflare Workers too, and that build alone has the logins (`POCKET_LOGIN`):
-a forge sends a person back only to the addresses registered there. The path is `/web`, the build command
+a forge sends a person back only to the addresses registered there. GitHub's login needs
+its application's secret: a small worker, `web/src/pocket/worker.ts`, passes the login on
+and keeps nothing. The secret is in Cloudflare's settings alone, as `GITHUB_SECRET`. The path is `/web`, the build command
 `npm run pocket-cloudflare`, and the deploy command `npx wrangler deploy` reads
 `web/wrangler.jsonc`. The project's name there and on Cloudflare must be the same.
