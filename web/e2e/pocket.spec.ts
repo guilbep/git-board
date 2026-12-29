@@ -507,6 +507,7 @@ test('a swipe puts off and brings back, a held row shows all, a quick answer can
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(page.getByRole('link', { name: 'Now, 2 wait' })).toBeVisible();
   await swipe(page, legend, -150);
+  await expect(page.getByText('Tomorrow')).toBeVisible(); // said once it is on the disk
   await page.reload();
   await expect(page.getByRole('link', { name: 'Now, 1 wait' })).toBeVisible();
   await page.getByRole('button', { name: '1 later' }).click();
