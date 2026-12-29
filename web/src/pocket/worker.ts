@@ -10,7 +10,8 @@ type Ask = (url: string, init: RequestInit) => Promise<Response>;
 const say = (v: unknown, status = 200) => Response.json(v, { status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
 const passed = ['grant_type', 'code', 'redirect_uri', 'code_verifier', 'refresh_token'];
 
-export async function answer(q: Request, env: Env, ask: Ask): Promise<Response> {
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+export async function answer(q: Request, env: Env, ask: Ask, wait = pause): Promise<Response> {
   const url = new URL(q.url);
   const what = /^\/login\/github\/(token|revoke)$/.exec(url.pathname)?.[1];
   if (!what) return new Response('Not found', { status: 404 });
@@ -31,7 +32,16 @@ export async function answer(q: Request, env: Env, ask: Ask): Promise<Response> 
     }
     const body = new URLSearchParams({ client_id: GITHUB_APP, client_secret: env.GITHUB_SECRET });
     for (const k of passed) if (had.has(k)) body.set(k, had.get(k)!);
-    const r = await ask('https://github.com/login/oauth/access_token', { method: 'POST', headers: { Accept: 'application/json', 'User-Agent': 'git-board-pocket' }, body });
+    const login = () => ask('https://github.com/login/oauth/access_token', { method: 'POST', headers: { Accept: 'application/json', 'User-Agent': 'git-board-pocket' }, body });
+    let r = await login();
+    // now and then GitHub says "too many requests" to Cloudflare's addresses,
+    // which many share. That uses up no code, so it is asked again; no other
+    // failure is, as the code may be gone
+    for (const ms of [500, 1500, 3000]) {
+      if (r.status !== 429) break;
+      await wait(ms);
+      r = await login();
+    }
     if (!r.ok) return say({ error: 'no_answer' }, r.status === 429 ? 429 : 502);
     // GitHub says no with a 200
     const a = (await r.json()) as { error?: string; access_token?: string; refresh_token?: string; expires_in?: number };
