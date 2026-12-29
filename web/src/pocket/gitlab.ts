@@ -160,12 +160,14 @@ export function gitlab(host: string): Forge {
       };
     },
     // GitLab itself refuses a yes for another commit than sha
-    review: async (token, repo, n, sha, _yes, body) => {
-      await ask(token, 'POST', `${at(repo, n)}/approve`, { sha }).catch((e: unknown) => {
+    review: async (token, repo, n, sha, say, body, notes) => {
+      if (say === 'yes') await ask(token, 'POST', `${at(repo, n)}/approve`, { sha }).catch((e: unknown) => {
         if (e instanceof Refused && e.status === 409) throw new Refused(409, 'The changes moved since you read them. Read them again.');
         throw e;
       });
-      if (body.trim()) await ask(token, 'POST', `${at(repo, n)}/notes`, { body });
+      // the notes on lines go as one text: GitLab wants three commits for each, and lines counted in both files
+      const all = [body.trim(), ...notes.map((x) => `\`${x.path}:${x.line}\`${x.old ? ' (taken out)' : ''}: ${x.text}`)].filter(Boolean).join('\n\n');
+      if (all) await ask(token, 'POST', `${at(repo, n)}/notes`, { body: all });
     },
     ways: async () => ['merge'], // the project's settings say how
     merge: async (token, repo, n, read) => {

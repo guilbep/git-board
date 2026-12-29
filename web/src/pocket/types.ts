@@ -22,7 +22,7 @@ export interface Issue {
 export interface Comment { id: number; author: string; html: string; created: string }
 export interface Talk { key: string; list: Comment[]; at: string } // all the comments of an issue, as read then
 
-interface Queued { id: string; repo: string; at: string; tried?: string | undefined; error?: string | undefined }
+interface Queued { id: string; repo: string; at: string; after?: number | undefined; /* not before: it can be undone until then */ tried?: string | undefined; error?: string | undefined }
 // what was written here and GitHub does not have yet
 export type Waiting =
   | (Queued & { kind: 'new'; title: string; body: string })
@@ -57,6 +57,9 @@ export type Way = 'merge' | 'squash' | 'rebase'; // how a repository takes the c
 export interface Check { name: string; is: 'passed' | 'failed' | 'running' | 'skipped'; url: string }
 export interface Changed { name: string; was?: string | undefined; how: string; add: number; cut: number; patch: string } // no patch: too big, or no text
 export interface Review { author: string; is: 'approved' | 'changes' | 'comment'; sha: string; html: string; at: string }
+export interface Note { path: string; line: number; old: boolean; text: string } // on one line; old: a line taken out
+// yes approves, no asks for changes, note says something
+export type Say = 'yes' | 'no' | 'note';
 // a pull request as read then: at is the phone's time, sha the commit it was
 export interface Pull {
   key: string; at: string; sha: string; author: string; from: string; into: string;

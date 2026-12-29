@@ -6,22 +6,33 @@
       <!-- a press must not take the focus: the keyboard would close -->
       <li v-for="(p, n) in hits" :id="`${id}-${n}`" :key="p" role="option" :aria-selected="n === at" @pointerdown.prevent @mousedown.prevent @click="take(p)"><b>@{{ p }}</b> <span v-if="here?.includes(p)" class="gb-dim">in this conversation</span></li>
     </ul>
-    <textarea :id="id" ref="field" v-model="text" :rows="rows" aria-autocomplete="list" :aria-controls="hits.length ? `${id}-people` : undefined" :aria-activedescendant="hits.length ? `${id}-${at}` : undefined" @focus="know" @input="look" @click="look" @keyup.left="look" @keyup.right="look" @blur="word = undefined" @keydown="key" />
+    <textarea :id="id" ref="field" v-model="text" :rows="rows" :placeholder="hint" aria-autocomplete="list" :aria-controls="hits.length ? `${id}-people` : undefined" :aria-activedescendant="hits.length ? `${id}-${at}` : undefined" @focus="know" @input="look" @click="look" @keyup.left="look" @keyup.right="look" @blur="word = undefined" @keydown="key" />
     <span class="pk-sr" role="status">{{ hits.length ? `${hits.length} ${hits.length === 1 ? 'person' : 'people'}` : '' }}</span>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, shallowRef } from 'vue';
+import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue';
 import { choicesOf, isMe } from './state.ts';
 
 // here are the people of this conversation: they come first
-const props = defineProps<{ id: string; repo: string; rows: number; here?: string[] }>();
+const props = defineProps<{ id: string; repo: string; rows: number; here?: string[]; hint?: string }>();
 const text = defineModel<string>({ required: true });
 const field = ref<HTMLTextAreaElement | null>(null);
 const all = shallowRef<{ repo: string; people: string[] }>();
 const word = ref<string>(); // what is written after the @, once there is one before the cursor
 const at = ref(0);
+
+// as high as its text
+const grow = () => {
+  const f = field.value;
+  if (!f) return;
+  f.style.height = '';
+  if (f.scrollHeight > f.clientHeight) f.style.height = `${f.scrollHeight + 2}px`;
+};
+watch(text, grow, { flush: 'post' });
+onMounted(grow);
+defineExpose({ focus: () => field.value?.focus() });
 
 async function know() {
   const repo = props.repo;
