@@ -1,19 +1,9 @@
 // GitHub's API, from the browser with the person's own token: no server of
 // git-board's stands between.
+import { Limited, Moved, Offline, Refused, about, same } from './asking.ts';
 import { keyOf, type Changed, type Check, type Choices, type Comment, type Edit, type Issue, type Label, type Pull, type Review } from './types.ts';
 
 const API = 'https://api.github.com';
-
-// Refused is an answer that says no. Offline is none: the same request may
-// work later, or may have worked already.
-export class Refused extends Error {
-  status: number;
-  constructor(status: number, message: string) {
-    super(message);
-    this.status = status;
-  }
-}
-export class Offline extends Error {}
 
 async function ask(token: string, method: string, url: string, body?: unknown, may = '“Issues: read and write”'): Promise<Response> {
   const init: RequestInit = {
@@ -31,18 +21,19 @@ async function ask(token: string, method: string, url: string, body?: unknown, m
   if (r.ok) return r;
   if (r.status >= 500) throw new Offline(`GitHub has a problem (${r.status}).`);
   const said = ((await r.json().catch(() => ({}))) as { message?: string }).message ?? '';
-  throw new Refused(r.status, why(r, said, may));
+  throw refusal(r, said, may);
 }
 
+function refusal(r: Response, said: string, may: string): Refused {
+  const limit = r.status === 429 || r.headers.get('X-RateLimit-Remaining') === '0';
+  return limit ? new Limited(r.status, 'GitHub asks to wait: too many requests in an hour.') : new Refused(r.status, why(r, said, may));
+}
 function why(r: Response, said: string, may: string): string {
   if (r.status === 401) return 'GitHub does not accept this token any more. Make a new one.';
   if (r.headers.get('X-GitHub-SSO')) return 'This organisation asks you to allow the token for its single sign-on, on GitHub.';
-  if (r.status === 429 || r.headers.get('X-RateLimit-Remaining') === '0') return 'GitHub asks to wait: too many requests in an hour.';
   if (r.status === 403 || r.status === 404) return `This token may not do that here. It needs ${may} for this repository.`;
   return said || `GitHub says no (${r.status}).`;
 }
-
-export const limited = (e: unknown) => e instanceof Refused && e.message.startsWith('GitHub asks to wait');
 
 async function* pages<T>(token: string, url: string, may?: string): AsyncGenerator<T[]> {
   for (let next: string | undefined = url; next; ) {
@@ -56,10 +47,10 @@ export async function whoAmI(token: string): Promise<string> {
   return ((await (await ask(token, 'GET', '/user')).json()) as { login: string }).login;
 }
 
-export interface RawRepo { full_name: string; name: string; owner: { login: string }; private: boolean; has_issues: boolean; archived: boolean; open_issues_count: number }
-export async function repos(token: string): Promise<RawRepo[]> {
-  const out: RawRepo[] = [];
-  for await (const p of pages<RawRepo>(token, '/user/repos?per_page=100&sort=pushed')) out.push(...p);
+interface RawRepo { full_name: string; name: string; owner: { login: string }; has_issues: boolean; archived: boolean }
+export async function repos(token: string): Promise<{ full: string; owner: string; name: string }[]> {
+  const out: { full: string; owner: string; name: string }[] = [];
+  for await (const p of pages<RawRepo>(token, '/user/repos?per_page=100&sort=pushed')) out.push(...p.filter((r) => r.has_issues && !r.archived).map((r) => ({ full: r.full_name, owner: r.owner.login, name: r.name })));
   return out;
 }
 
@@ -91,7 +82,7 @@ export async function comments(token: string, repo: string, n: number): Promise<
   return out;
 }
 
-export const addComment = async (token: string, repo: string, n: number, body: string) => commentOf((await (await ask(token, 'POST', `/repos/${repo}/issues/${n}/comments`, { body })).json()) as RawComment);
+export const addComment = async (token: string, repo: string, n: number, body: string) => void (await ask(token, 'POST', `/repos/${repo}/issues/${n}/comments`, { body }));
 export const addIssue = async (token: string, repo: string, title: string, body: string) => issueOf(repo, (await (await ask(token, 'POST', `/repos/${repo}/issues`, { title, body })).json()) as RawIssue);
 export const setOpen = async (token: string, repo: string, n: number, open: boolean) => issueOf(repo, (await (await ask(token, 'PATCH', `/repos/${repo}/issues/${n}`, { state: open ? 'open' : 'closed' })).json()) as RawIssue);
 
@@ -101,15 +92,6 @@ export async function choices(token: string, repo: string): Promise<Choices> {
   for await (const p of pages<Label>(token, `/repos/${repo}/labels?per_page=100`)) labels.push(...p.map((l) => ({ name: l.name, color: l.color })));
   for await (const p of pages<{ login: string }>(token, `/repos/${repo}/assignees?per_page=100`)) people.push(...p.map((u) => u.login));
   return { labels, people, at: new Date().toISOString() };
-}
-
-// Moved: the title is no longer the one that the person replaced
-export class Moved extends Refused {
-  theirs: string;
-  constructor(theirs: string) {
-    super(409, `The title changed on GitHub meanwhile: “${theirs}”.`);
-    this.theirs = theirs;
-  }
 }
 
 // edit may run twice, after an answer that was lost: each step then finds its
@@ -157,7 +139,7 @@ export async function pull(token: string, repo: string, n: number): Promise<Pull
         for (const r of l) if (as[r.state]) reviews.push({ author: r.user?.login ?? 'ghost', is: as[r.state]!, sha: r.commit_id ?? '', html: r.body_html ?? '', at: r.submitted_at ?? '' });
     })(),
     checksOf(token, repo, p.head.sha).then((c) => (checks = c), (e: unknown) => {
-      if (!(e instanceof Refused) || e.status === 401 || limited(e)) throw e;
+      if (!about(e)) throw e;
       noChecks = e.message;
     }),
   ]);
@@ -177,13 +159,13 @@ async function checksOf(token: string, repo: string, sha: string): Promise<Check
   type Run = { name: string; status: string; conclusion: string | null; html_url: string };
   const list = async (url: string, key: string) => ((await (await ask(token, 'GET', url, undefined, may)).json()) as Record<string, Run[]>)[key] ?? [];
   const runs = list(`/repos/${repo}/commits/${sha}/check-runs?per_page=100`, 'check_runs').catch((e: unknown) => {
-    if (e instanceof Refused && e.status !== 401 && !limited(e)) return list(`/repos/${repo}/actions/runs?head_sha=${sha}&per_page=100`, 'workflow_runs');
+    if (about(e)) return list(`/repos/${repo}/actions/runs?head_sha=${sha}&per_page=100`, 'workflow_runs');
     throw e;
   });
   const statuses = ask(token, 'GET', `/repos/${repo}/commits/${sha}/status?per_page=100`, undefined, may).then(
     async (r) => ((await r.json()) as { statuses: { context: string; state: string; target_url: string | null }[] }).statuses,
     (e: unknown) => {
-      if (e instanceof Refused && e.status !== 401 && !limited(e)) return [];
+      if (about(e)) return [];
       throw e;
     },
   );
@@ -213,10 +195,9 @@ async function raw<T>(token: string, url: string): Promise<T[]> {
   const r = await fetch(API + url, init).catch(() => {
     throw new Offline('GitHub does not answer.');
   });
-  if (!r.ok) throw r.status >= 500 ? new Offline(`GitHub has a problem (${r.status}).`) : new Refused(r.status, why(r, '', '“Issues: read and write”'));
+  if (!r.ok) throw r.status >= 500 ? new Offline(`GitHub has a problem (${r.status}).`) : refusal(r, '', '“Issues: read and write”');
   return (await r.json()) as T[];
 }
-const same = (a: string | null | undefined, b: string) => (a ?? '').replaceAll('\r\n', '\n').trim() === b.replaceAll('\r\n', '\n').trim();
 export async function commentThere(token: string, repo: string, n: number, login: string, body: string, since: string): Promise<boolean> {
   const got = await raw<{ user: { login: string } | null; body: string; created_at: string }>(token, `/repos/${repo}/issues/${n}/comments?per_page=100&since=${encodeURIComponent(since)}`);
   return got.some((c) => c.user?.login === login && c.created_at >= since && same(c.body, body));

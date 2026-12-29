@@ -1,5 +1,6 @@
-// The address says the page: #/, #/r/owner/repo, #/i/owner/repo/12,
-// #/new/owner/repo, #/waiting, #/settings.
+// The address says the page: #/, #/r/<repository>, #/i/<repository>/12,
+// #/new/<repository>, #/waiting, #/settings. The repository is one part, its
+// slashes written %2F: GitLab's have any number of them.
 import { ref } from 'vue';
 import type { Issue } from './types.ts';
 
@@ -10,4 +11,5 @@ addEventListener('hashchange', () => {
   scrollTo(0, 0);
 });
 export const go = (to: string) => void (location.hash = to);
-export const hrefOf = (i: Pick<Issue, 'repo' | 'number'>) => `#/i/${i.repo}/${i.number}`;
+export const hrefOf = (i: Pick<Issue, 'repo' | 'number'>) => `#/i/${encodeURIComponent(i.repo)}/${i.number}`;
+export const hrefTo = (page: 'r' | 'new', repo: string) => `#/${page}/${encodeURIComponent(repo)}`;

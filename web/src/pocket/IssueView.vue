@@ -1,14 +1,14 @@
 <!-- One issue: its text, its comments, and what you add. -->
 <template>
-  <div v-if="!issue" class="gb-empty"><strong>This issue is not on this phone.</strong><a class="gb-btn" :href="`https://github.com/${repo}/issues/${number}`" target="_blank" rel="noopener">Open it on GitHub</a></div>
+  <div v-if="!issue" class="gb-empty"><strong>This issue is not on this phone.</strong><a class="gb-btn" :href="forgeOf(repo).web(repo, number, number < 0)" target="_blank" rel="noopener">Open it on {{ forgeOf(repo).say }}</a></div>
   <template v-else>
-    <p class="gb-mono"><a :href="`#/r/${repo}`">{{ repo }}</a> #{{ number }}</p>
+    <p class="gb-mono"><a :href="hrefTo('r', repo)">{{ repo }}</a> {{ sayNumber(number) }}</p>
     <h1 class="gb-h1 pk-title">{{ issue.title }}</h1>
     <p class="gb-dim">{{ issue.pull ? 'Pull request, ' : '' }}{{ open ? 'Open' : 'Closed' }}<template v-if="turned"> (not sent)</template> · by {{ issue.author }}, {{ when(issue.created) }}<template v-if="issue.assignees.length"> · for {{ issue.assignees.join(', ') }}</template></p>
     <p v-if="issue.labels.length" class="pk-labels"><span v-for="l in issue.labels" :key="l.name" class="gb-tag">{{ l.name }}</span></p>
     <EditForm v-if="editing" :issue="issue" @done="editing = false" />
     <div v-else class="pk-acts"><button type="button" class="gb-btn" data-size="small" @click="editing = true">Change it</button><span v-if="changes" class="gb-dim pk-mid">Your changes are not sent</span></div>
-    <div class="gb-prose pk-text" v-html="clean(issue.html) || 'No text.'" />
+    <div class="gb-prose pk-text" v-html="clean(issue.html, repo) || 'No text.'" />
 
     <PullPart v-if="issue.pull" :issue="issue" />
 
@@ -16,7 +16,7 @@
     <p v-if="missing" class="gb-dim" role="status">{{ missing }}</p>
     <article v-for="c in talked?.list ?? []" :key="c.id" class="pk-comment">
       <p><b>{{ c.author }}</b> <span class="gb-dim">{{ when(c.created, true) }}</span></p>
-      <div class="gb-prose" v-html="clean(c.html)" />
+      <div class="gb-prose" v-html="clean(c.html, repo)" />
     </article>
     <article v-for="w in mineHere" :key="w.id" class="pk-comment">
       <p><b>You</b> <span class="gb-dim">not sent</span></p>
@@ -31,7 +31,7 @@
         <button v-if="!issue.pull" type="button" class="gb-btn" @click="turn">{{ open ? 'Close the issue' : 'Open it again' }}</button>
       </div>
     </form>
-    <p><a :href="`https://github.com/${repo}/${issue.pull ? 'pull' : 'issues'}/${number}`" target="_blank" rel="noopener">{{ 'See it on GitHub' }}</a></p>
+    <p><a :href="forgeOf(repo).web(repo, number, issue.pull)" target="_blank" rel="noopener">See it on {{ forgeOf(repo).say }}</a></p>
   </template>
 </template>
 
@@ -41,9 +41,11 @@ import { when } from '@/when';
 import { clean } from './clean.ts';
 import EditForm from './EditForm.vue';
 import { draft } from './draft.ts';
+import { forgeOf } from './forges.ts';
+import { hrefTo } from './route.ts';
 import PullPart from './PullPart.vue';
 import { asHere, issues, online, put, readTalk, sending, sent, take, talk, waiting } from './state.ts';
-import { keyOf, type Talk } from './types.ts';
+import { keyOf, sayNumber, type Talk } from './types.ts';
 
 const props = defineProps<{ repo: string; number: number }>();
 const key = computed(() => keyOf(props.repo, props.number));

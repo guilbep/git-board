@@ -8,7 +8,7 @@ import vue from '@vitejs/plugin-vue';
 import { defineConfig, type Plugin } from 'vite';
 
 const at = (p: string) => fileURLToPath(new URL(p, import.meta.url));
-const version = (process.env.GITHUB_SHA ?? 'local').slice(0, 8);
+const version = (process.env.GITHUB_SHA ?? process.env.CF_PAGES_COMMIT_SHA ?? 'local').slice(0, 8);
 const shared = ['look.js', 'git-board.svg', 'icons/favicon-32x32.png', 'icons/apple-touch-icon.png', 'icons/icon-192x192.png', 'icons/icon-512x512.png'];
 
 // the files beside the code, and the worker with the list of them all
@@ -20,7 +20,9 @@ function files(): Plugin {
     generateBundle(_, bundle) {
       for (const f of shared) this.emitFile({ type: 'asset', fileName: f, source: readFileSync(at(`./public/${f}`)) });
       this.emitFile({ type: 'asset', fileName: 'manifest.webmanifest', source: readFileSync(at('./pocket/manifest.webmanifest')) });
-      const names = [...new Set([...Object.keys(bundle), ...shared, 'manifest.webmanifest'])].filter((f) => f !== 'index.html').sort();
+      // what a page can't say of itself. Cloudflare reads this file; GitHub Pages does not
+      this.emitFile({ type: 'asset', fileName: '_headers', source: '/*\n  X-Frame-Options: DENY\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n' });
+      const names = [...new Set([...Object.keys(bundle), ...shared, 'manifest.webmanifest'])].filter((f) => f !== 'index.html' && f !== '_headers').sort();
       const html = bundle['index.html'];
       const worker = readFileSync(at('./pocket/sw.js'), 'utf8');
       const sum = createHash('sha256').update(worker + names.join() + (html?.type === 'asset' ? html.source : '')).digest('hex').slice(0, 12);

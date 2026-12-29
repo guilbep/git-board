@@ -10,11 +10,13 @@
     "dev": "vite",
     "build": "vite build",
     "pocket": "vite build -c vite.pocket.config.ts",
+    "pocket-cloudflare": "POCKET_OUT=../dist-pocket vite build -c vite.pocket.config.ts",
     "typecheck": "vue-tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/typecheck.tsbuildinfo",
     "test": "node --test 'src/**/*.test.ts'",
     "e2e": "playwright test"
   },
   "dependencies": {
+    "marked": "^18.4.5",
     "smol-toml": "^1.9.1",
     "vue": "^3.5.22",
     "vue-router": "^5.0.6"
