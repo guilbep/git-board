@@ -79,6 +79,9 @@ all in Settings.
 ## Build it
 
 `make docs pocket` writes it into `site/app/`. Each merge into `main` publishes it
-with this site. On Cloudflare Pages, the root is `web`, the build command
-`npm run pocket-cloudflare` and the output `dist-pocket`. The version is at the end of Settings. An open page shows a new
-version at its next opening.
+with this site. The version is at the end of Settings. An open page shows a new version at
+its next opening.
+
+It runs on Cloudflare Workers too: the path is `/web`, the build command
+`npm run pocket-cloudflare`, and the deploy command `npx wrangler deploy` reads
+`web/wrangler.jsonc`. The project's name there and on Cloudflare must be the same.

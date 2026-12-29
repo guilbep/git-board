@@ -34,7 +34,7 @@ export async function start(): Promise<void> {
     broken.value = 'This browser keeps no data for this page, so nothing would work offline. A private window does that.';
   }
   ready.value = true;
-  addEventListener('online', () => ((online.value = true), void refresh()));
+  addEventListener('online', () => ((online.value = true), soon()));
   addEventListener('offline', () => (online.value = false));
   document.addEventListener('visibilitychange', () => document.hidden || void refresh(60_000));
   kept.value = (await navigator.storage?.persisted?.().catch(() => false)) ?? false;
@@ -82,6 +82,8 @@ let running: Promise<void> | null = null;
 // refresh sends what waits, then reads what changed. notWithin: not again this soon
 export function refresh(notWithin = 0): Promise<void> {
   if (running || !logins.value.length || Date.now() - last < notWithin) return running ?? Promise.resolve();
+  clearTimeout(retry);
+  let whole = false;
   running = alone(async () => {
     problem.value = '';
     down.clear();
@@ -92,21 +94,33 @@ export function refresh(notWithin = 0): Promise<void> {
       await read();
       await readAhead();
       problem.value = [...new Set(down.values())].join(' ');
-      last = Date.now();
+      whole = !down.size;
+      if (whole) last = Date.now();
     } catch (e) {
       problem.value = e instanceof Error ? e.message : String(e);
     }
   }).then(() => {
     busy.value = '';
     running = null;
+    pause = whole ? 10_000 : Math.min(pause * 2, 300_000);
     if (again) {
       again = false;
       void refresh();
+    } else if (!whole && online.value && waiting.value.some((w) => !w.error)) {
+      // a phone says that it is online before it is, or another tab is at it
+      retry = window.setTimeout(() => void refresh(), pause / 2);
     }
   });
   return running;
 }
+let pause = 10_000;
+let retry = 0;
 let again = false;
+// soon is now, or right after the try that runs: that one may be past what is new
+function soon(): void {
+  if (running) again = true;
+  else void refresh();
+}
 
 async function read(): Promise<void> {
   const seen = new Map<string, Repo>();
@@ -260,8 +274,7 @@ export async function put(w: Fresh<Waiting>): Promise<void> {
   const item = { ...w, id: crypto.randomUUID(), at: new Date().toISOString() } as Waiting;
   await write([{ store: 'waiting', key: item.id, value: plain(item) }]);
   if (!waiting.value.some((x) => x.id === item.id)) waiting.value.push(item);
-  if (running) again = true;
-  else void refresh();
+  soon();
 }
 export async function take(id: string): Promise<void> {
   await write([{ store: 'waiting', key: id }]);

@@ -178,6 +178,40 @@ test('offline: it opens, reads and writes, and sends once there is a network', a
   ]);
 });
 
+test('the network comes back during a try that had none: what waits is sent', async ({ page, context }) => {
+  const f = await github(context);
+  await login(page);
+  await page.getByText('The legend overlaps the map').click();
+  await expect(page.getByText(/^Read today/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Read again' })).toBeVisible();
+  let free = () => {};
+  let held = false;
+  const wait = new Promise<void>((r) => (free = r));
+  await context.route('https://api.github.com/**', async (r) => ((held = true), await wait, r.abort()), { times: 1 });
+  await page.getByLabel('Add a comment').fill('In the tunnel');
+  await page.getByRole('button', { name: 'Comment', exact: true }).click();
+  await expect.poll(() => held).toBe(true);
+  await page.evaluate(() => dispatchEvent(new Event('online')));
+  free();
+  await expect.poll(() => f.posts).toEqual(['POST /repos/lab/maps/issues/1/comments {"body":"In the tunnel"}']);
+});
+
+test('online, but nothing answers yet: it tries again by itself', async ({ page, context }) => {
+  await page.clock.install();
+  const f = await github(context);
+  await login(page);
+  await page.getByText('The legend overlaps the map').click();
+  await expect(page.getByRole('button', { name: 'Read again' })).toBeVisible();
+  f.off = true;
+  await page.getByLabel('Add a comment').fill('Too early');
+  await page.getByRole('button', { name: 'Comment', exact: true }).click();
+  await expect(page.getByText('GitHub does not answer.').first()).toBeVisible();
+  f.off = false;
+  await page.clock.runFor(11_000);
+  await expect.poll(() => f.posts).toHaveLength(1);
+  await expect(page.getByRole('link', { name: /not sent/ })).toHaveCount(0);
+});
+
 test('an answer lost on the way sends nothing twice', async ({ page, context }) => {
   const f = await github(context);
   await login(page);

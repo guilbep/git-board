@@ -1,0 +1,9 @@
+// Pocket on Cloudflare Workers: files alone, no code of ours runs there.
+// Cloudflare builds it at each merge into main (docs/guide/pocket.md).
+{
+  "name": "git-board",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": { "directory": "./dist-pocket" }
+}
