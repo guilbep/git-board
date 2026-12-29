@@ -4,7 +4,7 @@
   <p v-if="!logins.length">Pocket keeps the issues of your organisations on GitHub and GitLab on this phone. You read and write with no network, and it sends once there is one. This page talks to them only: no other server sees your token or your issues.</p>
 
   <section v-if="logins.length">
-    <h2 class="gb-h2">Tokens</h2>
+    <h2 class="gb-h2">Your logins</h2>
     <ul><li v-for="l in logins" :key="l.token" class="gb-line"><div>{{ l.login }}<span class="gb-dim">{{ [...repos.values()].filter((r) => r.login === l.login).length }} repositories</span></div></li></ul>
   </section>
 
@@ -13,21 +13,31 @@
       <label for="pk-host">Where your issues are</label>
       <select id="pk-host" v-model="at"><option v-for="h in hosts" :key="h" :value="h">{{ forgeAt(h).say }}</option></select>
     </div>
-    <div class="gb-field" :data-wrong="wrong ? '' : undefined">
-      <label for="pk-token">{{ logins.length ? 'Add a token' : `Your ${forgeAt(at).say} token` }}</label>
-      <input id="pk-token" v-model="token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" />
-      <small v-if="wrong" role="alert">{{ wrong }}</small>
-    </div>
-    <div class="pk-acts">
-      <button type="submit" class="gb-btn" data-tone="main" :disabled="!token.trim() || adding">{{ logins.length ? 'Add it' : 'Start' }}</button>
-      <a class="gb-btn" :href="tokenPage(at)" target="_blank" rel="noopener">Make a token on {{ forgeAt(at).say }}</a>
-    </div>
+    <template v-if="canLogIn(at)">
+      <div class="pk-acts">
+        <button type="button" class="gb-btn" data-tone="main" :disabled="adding || !online" @click="logIn">Log in at {{ forgeAt(at).say }}</button>
+        <button v-if="!paste" type="button" class="gb-btn" @click="paste = true">Use a token instead</button>
+      </div>
+    </template>
+    <p v-if="refusedLogin" class="gb-note" data-needs role="alert">{{ refusedLogin }}</p>
+    <template v-if="paste || !canLogIn(at)">
+      <div class="gb-field" :data-wrong="wrong ? '' : undefined">
+        <label for="pk-token">{{ logins.length ? 'Add a token' : `Your ${forgeAt(at).say} token` }}</label>
+        <input id="pk-token" v-model="token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" />
+        <small v-if="wrong" role="alert">{{ wrong }}</small>
+      </div>
+      <div class="pk-acts">
+        <button type="submit" class="gb-btn" data-tone="main" :disabled="!token.trim() || adding">{{ logins.length ? 'Add it' : 'Start' }}</button>
+        <a class="gb-btn" :href="tokenPage(at)" target="_blank" rel="noopener">Make a token on {{ forgeAt(at).say }}</a>
+      </div>
+    </template>
   </form>
   <div class="gb-note">
-    <strong>Give the token as little as you can</strong>
-<template v-if="at === 'github.com'">A fine-grained token, with “Issues: read and write”. For pull requests, “Pull requests: read and write”, “Actions: read” and “Commit statuses: read” too. It never needs to write your code. It is for one organisation, so make one for each.</template>
+    <strong>{{ canLogIn(at) && !paste ? 'What you allow' : 'Give the token as little as you can' }}</strong>
+    <template v-if="at === 'github.com'">A fine-grained token, with “Issues: read and write”. For pull requests, “Pull requests: read and write”, “Actions: read” and “Commit statuses: read” too. It never needs to write your code. It is for one organisation, so make one for each.</template>
+    <template v-else-if="canLogIn(at) && !paste">You allow this page the whole “api” of {{ forgeAt(at).say }}: it has no right for issues alone, so this login can change your code too. “Remove all from this phone” ends it.</template>
     <template v-else>It needs the scope “api”: GitLab has none for issues alone, so this token can change your code too. Give it a near end date.</template>
-    It stays in this browser, where the other pages of {{ host }} could read it: this is a trial.
+    It stays in this browser<template v-if="shared">, where the other pages of {{ host }} could read it: this is a trial</template>.
   </div>
 
   <section v-if="logins.length">
@@ -38,7 +48,7 @@
     </div>
     <div v-if="asking" class="gb-note" data-needs>
       <template v-if="waiting.length"><strong>{{ waiting.length }} not sent</strong> They are only here. <a href="#/waiting">Send them or save a copy</a> first.</template>
-      <template v-else><strong>Your issues stay where they are.</strong> This removes the copy and the tokens. <button type="button" class="gb-btn" data-tone="needs" @click="forget">Remove all</button></template>
+      <template v-else><strong>Your issues stay where they are.</strong> This removes the copy, and logs you out here. <button type="button" class="gb-btn" data-tone="needs" @click="forget">Remove all</button></template>
     </div>
   </section>
   <p class="gb-dim">Version {{ version }}</p>
@@ -48,16 +58,29 @@
 import { ref } from 'vue';
 import { when } from '@/when';
 import { forgeAt, hosts, tokenPage } from './forges.ts';
+import { begin, canLogIn } from './oauth.ts';
 import { go } from './route.ts';
-import { addLogin, forget, issues, kept, logins, repos, updated, waiting } from './state.ts';
+import { addLogin, forget, issues, kept, logins, online, refusedLogin, repos, updated, waiting } from './state.ts';
 
 const host = location.host;
+const shared = location.pathname !== '/'; // an address of its own shares it with nobody
 const version = __VERSION__;
 const at = ref(hosts[0]!);
 const token = ref('');
 const wrong = ref('');
 const adding = ref(false);
 const asking = ref(false);
+const paste = ref(false);
+
+async function logIn() {
+  adding.value = true; // until the page leaves
+  refusedLogin.value = '';
+  await begin(at.value).catch((e: unknown) => {
+    refusedLogin.value = e instanceof Error ? e.message : String(e);
+    adding.value = false;
+  });
+}
+addEventListener('pageshow', (e) => e.persisted && (adding.value = false)); // back, without having logged in
 
 async function add() {
   wrong.value = '';

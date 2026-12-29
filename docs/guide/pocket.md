@@ -10,7 +10,8 @@ tags: [guide, phone, offline]
 **This is a trial.** Pocket is a page for a phone. It keeps the issues of your
 organisations on GitHub and GitLab there, and you read and write them with no network.
 
-Open <https://guilbep.github.io/git-board/app/>.
+Open <https://git-board.billowing-mouse-bd4f.workers.dev/>. The same page is at
+<https://guilbep.github.io/git-board/app/>, without the login: there you paste a token.
 
 ## Start
 
@@ -28,6 +29,11 @@ and add it in Settings. An organisation can ask to approve such tokens first.
 token needs the scope `api`. GitLab has no scope for issues alone, so this token can
 change your code too: give it a near end date. It is for all your projects there. When
 one of the forges does not answer, the others go on.
+
+At gitlab.com you need no token: choose it and press **Log in at gitlab.com**. The login
+renews itself. It allows the whole `api` too, so it can change your code. **Remove all
+from this phone** ends it. gitlab.epfl.ch lets only its administrators register such a
+page, so it needs a token for now.
 
 ## What it does
 
@@ -70,7 +76,7 @@ all in Settings.
 
 - **They stay in your browser.** The page speaks to GitHub, gitlab.epfl.ch and gitlab.com only, and its
   security rules let it speak to nothing else.
-- **The address is shared.** Every page of `guilbep.github.io` can read what
+- **On GitHub Pages, the address is shared.** Every page of `guilbep.github.io` can read what
   another one keeps in your browser. So give the token no more than the above,
   and a date when it ends. It never needs to write your code.
 - **A phone can clear it.** iOS may delete what a page keeps. What is on GitHub is
@@ -82,6 +88,7 @@ all in Settings.
 with this site. The version is at the end of Settings. An open page shows a new version at
 its next opening.
 
-It runs on Cloudflare Workers too: the path is `/web`, the build command
+It runs on Cloudflare Workers too, and that build alone has the logins (`POCKET_LOGIN`):
+a forge sends a person back only to the addresses registered there. The path is `/web`, the build command
 `npm run pocket-cloudflare`, and the deploy command `npx wrangler deploy` reads
 `web/wrangler.jsonc`. The project's name there and on Cloudflare must be the same.

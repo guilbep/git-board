@@ -4,6 +4,8 @@ import { computed, ref, shallowRef, triggerRef } from 'vue';
 import { all, clear, one, write, type Change } from './db.ts';
 import { Moved, Offline, Refused, about } from './asking.ts';
 import { forgeAt, forgeOf, hostOf, hostOfLogin } from './forges.ts';
+import { end, finish, renew, type Session } from './oauth.ts';
+import { go } from './route.ts';
 import { edited, keyOf, sayNumber, type Choices, type Edit, type Issue, type Login, type Pull, type Repo, type Talk, type Waiting } from './types.ts';
 
 export const ready = ref(false);
@@ -19,7 +21,31 @@ export const updated = ref(''); // when all was last read
 export const asked = ref(new Set<string>()); // the pull requests that wait for your review
 export const kept = ref(false); // the browser promised to keep the data
 
-const tokenOf = (repo: string) => logins.value.find((l) => l.login === repos.value.get(repo)?.login);
+export const refusedLogin = ref(''); // why the login that was tried did not work
+
+const loginOf = (repo: string) => logins.value.find((l) => l.login === repos.value.get(repo)?.login);
+const keepLogins = () => write([{ store: 'kv', key: 'logins', value: logins.value.map((l) => ({ ...l })) }]);
+// fresh is a login's token, renewed when it is about to end. A renewal works
+// once: one tab at a time does it, and looks first whether another one did
+async function fresh(l: Login): Promise<string> {
+  const ends = () => !!l.renew && l.until! - Date.now() < 300_000;
+  if (!ends()) return l.token;
+  const again = async () => {
+    const other = (await one<Login[]>('kv', 'logins'))?.find((x) => x.login === l.login);
+    if (other?.renew) Object.assign(l, other);
+    if (ends()) {
+      Object.assign(l, await renew(hostOfLogin(l), l as Session));
+      await keepLogins();
+    }
+    return l.token;
+  };
+  return navigator.locks ? navigator.locks.request('git-board-pocket login', again) : again();
+}
+async function tokenOf(repo: string): Promise<string> {
+  const l = loginOf(repo);
+  if (!l) throw new Offline('No token here reads this repository.');
+  return fresh(l);
+}
 
 export async function start(): Promise<void> {
   try {
@@ -38,27 +64,41 @@ export async function start(): Promise<void> {
   addEventListener('offline', () => (online.value = false));
   document.addEventListener('visibilitychange', () => document.hidden || void refresh(60_000));
   kept.value = (await navigator.storage?.persisted?.().catch(() => false)) ?? false;
+  try {
+    const back = await finish();
+    if (back) {
+      await addLogin(back.host, back.session.token, back.session);
+      go('#/');
+      return; // addLogin reads all
+    }
+  } catch (e) {
+    refusedLogin.value = e instanceof Error ? e.message : String(e);
+    go('#/settings');
+  }
   void refresh();
 }
 
-export async function addLogin(host: string, token: string): Promise<void> {
+export async function addLogin(host: string, token: string, session?: Session): Promise<void> {
   const t = token.trim();
   const login = await forgeAt(host).whoAmI(t);
   // a fine-grained token is for one owner: two of one person stand beside each other
-  const known = logins.value.filter((l) => l.token !== t);
+  // GitLab's is for all of a person's projects: the new one takes the old one's place
   const said = host === 'github.com' ? login : `${login} (${host})`;
+  const known = logins.value.filter((l) => l.token !== t && (host === 'github.com' || l.login !== said));
   let name = said;
   for (let n = 2; known.some((l) => l.login === name); n++) name = `${said} (${n})`;
-  logins.value = [...known, { token: t, login: name, host }];
-  await write([{ store: 'kv', key: 'logins', value: logins.value.map((l) => ({ ...l })) }]);
+  logins.value = [...known, { token: t, login: name, host, renew: session?.renew, until: session?.until }];
+  await keepLogins();
+  refusedLogin.value = '';
   kept.value = (await navigator.storage?.persist?.().catch(() => false)) ?? false;
-  void refresh();
+  soon();
 }
 export const nameOf = (login: string) => login.split(' ')[0]!;
 // isMe: a name is yours on one forge, and may be another person's on the next
 export const isMe = (repo: string, name: string) => logins.value.some((l) => nameOf(l.login) === name && hostOfLogin(l) === hostOf(repo));
 
 export async function forget(): Promise<void> {
+  await Promise.all(logins.value.filter((l) => l.renew).map((l) => end(hostOfLogin(l), l as Session)));
   await clear();
   location.hash = '';
   location.reload();
@@ -125,7 +165,7 @@ function soon(): void {
 async function read(): Promise<void> {
   const seen = new Map<string, Repo>();
   for (const l of logins.value) {
-    const theirs = down.has(l.login) ? [] : await forgeAt(hostOfLogin(l)).repos(l.token).catch((e: unknown) => (fails(l.login, e), []));
+    const theirs = down.has(l.login) ? [] : await fresh(l).then((t) => forgeAt(hostOfLogin(l)).repos(t)).catch((e: unknown) => (fails(l.login, e), []));
     if (down.has(l.login)) for (const r of repos.value.values()) if (r.login === l.login) seen.set(r.full, r); // as they were
     for (const r of theirs) {
       if (!seen.has(r.full)) seen.set(r.full, { ...r, login: l.login, since: repos.value.get(r.full)?.since ?? '' });
@@ -160,13 +200,12 @@ async function read(): Promise<void> {
 }
 
 async function readRepo(r: Repo): Promise<void> {
-  const token = tokenOf(r.full)?.token;
-  if (!token || isDown(r.full)) return;
+  if (!loginOf(r.full) || isDown(r.full)) return;
   // from a little before this reading: a phone's clock may be ahead, and what
   // changes meanwhile comes the next time
   const began = new Date(Date.now() - 600_000).toISOString();
   try {
-    for await (const page of forgeOf(r.full).issues(token, r.full, r.since)) {
+    for await (const page of forgeOf(r.full).issues(await tokenOf(r.full), r.full, r.since)) {
       await write(page.map((i): Change => ({ store: 'issues', key: i.key, value: i })));
       for (const i of page) issues.value.set(i.key, i);
       if (page.length) triggerRef(issues);
@@ -190,7 +229,7 @@ export const latest = (a: Issue, b: Issue) => (a.updated < b.updated ? 1 : -1);
 async function readAhead(): Promise<void> {
   const wait: string[] = [];
   for (const l of logins.value.filter((x) => !down.has(x.login))) {
-    await forgeAt(hostOfLogin(l)).asked(l.token, nameOf(l.login)).then((k) => wait.push(...k), (e: unknown) => {
+    await fresh(l).then((t) => forgeAt(hostOfLogin(l)).asked(t, nameOf(l.login))).then((k) => wait.push(...k), (e: unknown) => {
       if (!about(e)) fails(l.login, e);
     });
   }
@@ -227,10 +266,9 @@ export const asHere = (i: Issue): Issue => waiting.value.reduce((x, w) => (w.kin
 export async function choicesOf(repo: string): Promise<Choices | undefined> {
   const key = `choices ${repo}`;
   const had = await one<Choices>('kv', key);
-  const token = tokenOf(repo)?.token;
-  if (!token || (had && Date.now() - Date.parse(had.at) < 86_400_000)) return had;
+  if (!loginOf(repo) || (had && Date.now() - Date.parse(had.at) < 86_400_000)) return had;
   try {
-    const now = await forgeOf(repo).choices(token, repo);
+    const now = await forgeOf(repo).choices(await tokenOf(repo), repo);
     await write([{ store: 'kv', key, value: now }]);
     return now;
   } catch {
@@ -240,8 +278,7 @@ export async function choicesOf(repo: string): Promise<Choices | undefined> {
 
 export const pullOf = (key: string) => one<Pull>('kv', `pull ${key}`);
 export async function readPull(i: Issue): Promise<Pull> {
-  const token = tokenOf(i.repo)?.token;
-  if (!token) throw new Offline('No token here reads this repository.');
+  const token = await tokenOf(i.repo);
   const p = await forgeOf(i.repo).pull(token, i.repo, i.number);
   await write([{ store: 'kv', key: `pull ${i.key}`, value: p }]);
   return p;
@@ -249,8 +286,7 @@ export async function readPull(i: Issue): Promise<Pull> {
 // review goes at once or not at all: a yes that waits on a phone could reach
 // changes that nobody read
 export async function review(i: Issue, sha: string, yes: boolean, body: string): Promise<void> {
-  const token = tokenOf(i.repo)?.token;
-  if (!token) throw new Offline('No token here reads this repository.');
+  const token = await tokenOf(i.repo);
   await forgeOf(i.repo).review(token, i.repo, i.number, sha, yes, body);
   asked.value.delete(i.key);
 }
@@ -258,8 +294,7 @@ export async function review(i: Issue, sha: string, yes: boolean, body: string):
 export const talk = (key: string) => one<Talk>('talks', key);
 // readTalk reads an issue again with all its comments
 export async function readTalk(i: Issue): Promise<Talk> {
-  const token = tokenOf(i.repo)?.token;
-  if (!token) throw new Offline('No token here reads this repository.');
+  const token = await tokenOf(i.repo);
   const [now, list] = await Promise.all([forgeOf(i.repo).issue(token, i.repo, i.number), forgeOf(i.repo).comments(token, i.repo, i.number)]);
   const t: Talk = { key: i.key, list, at: new Date().toISOString() };
   await write([{ store: 'issues', key: now.key, value: now }, { store: 'talks', key: t.key, value: t }]);
@@ -293,7 +328,7 @@ async function send(): Promise<void> {
   waiting.value = [...disk, ...written].sort((a, b) => (a.at < b.at ? -1 : 1));
   for (const w of [...waiting.value]) {
     if (!waiting.value.some((x) => x.id === w.id)) continue; // taken back meanwhile
-    const l = tokenOf(w.repo);
+    const l = loginOf(w.repo);
     if (l && down.has(l.login)) continue; // the next time
     if (!l) {
       w.error = 'No token here reads this repository.';
@@ -302,11 +337,12 @@ async function send(): Promise<void> {
     }
     sending.value = w.id;
     try {
+      const token = await fresh(l);
       const before = w.tried;
       w.tried ??= new Date(Date.now() - 60_000).toISOString();
       delete w.error;
       await write([{ store: 'waiting', key: w.id, value: plain(w) }]);
-      const now = await sendOne(w, l.token, nameOf(l.login), before);
+      const now = await sendOne(w, token, nameOf(l.login), before);
       await write([{ store: 'issues', key: now.key, value: now }, { store: 'waiting', key: w.id }]);
       issues.value.set(now.key, now);
       triggerRef(issues);

@@ -1,6 +1,7 @@
 // What Pocket keeps on the phone (docs/guide/pocket.md): GitHub's issues as
 // its API gives them, cut to what a page shows.
-export interface Login { token: string; login: string; host?: string | undefined } // no host: GitHub
+// no host: GitHub. renew and until: a login that renews itself (oauth.ts), not a pasted token
+export interface Login { token: string; login: string; host?: string | undefined; renew?: string | undefined; until?: number | undefined }
 export interface Repo { full: string; owner: string; name: string; login: string; since: string; error?: string | undefined }
 export interface Label { name: string; color: string }
 export interface Issue {

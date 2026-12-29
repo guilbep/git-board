@@ -1,6 +1,7 @@
 // Pocket (docs/guide/pocket.md), as GitHub Pages serves it: files alone, under
 // a path. GitHub is a pretend one, in the browser's place.
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
@@ -15,7 +16,7 @@ let app = '';
 test.beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'pocket-'));
   execFileSync('npx', ['vite', 'build', '-c', 'vite.pocket.config.ts', '--bypass-lock'], { // into a folder of its own
-    env: { ...process.env, POCKET_OUT: dir }, stdio: 'pipe' });
+    env: { ...process.env, POCKET_OUT: dir, POCKET_LOGIN: '1' }, stdio: 'pipe' });
   const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
   server = createServer((q, s) => {
     const p = normalize(new URL(q.url!, 'http://x').pathname).replace(/^\/git-board\/app\//, '') || 'index.html';
@@ -443,4 +444,113 @@ test('GitLab beside GitHub: its issues and merge requests, offline too', async (
   await expect(page.getByText('pierre approved')).toBeVisible();
   expect(f.posts.filter((p) => p.includes('/approve'))).toEqual([`POST P/merge_requests/5/approve {"sha":"${old}"}`, `POST P/merge_requests/5/approve {"sha":"${f.sha}"}`]);
   expect(errs).toEqual([]);
+});
+
+// gitlabCom answers for gitlab.com as an OAuth server: a code and a renewal
+// work once, and a code only with the verifier of its challenge
+async function gitlabCom(ctx: BrowserContext) {
+  const f = { off: false, no: false, state: '', n: 0, good: '', renew: '', challenge: '', short: false, asked: [] as string[], revoked: [] as string[], renewals: 0 };
+  await ctx.route('https://gitlab.com/**', async (r) => {
+    const q = r.request();
+    const u = new URL(q.url());
+    if (f.off) return r.abort();
+    const h = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' };
+    if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: h });
+    const json = (v: unknown, status = 200) => r.fulfill({ status, json: v, headers: h });
+    if (u.pathname === '/oauth/authorize') {
+      const p = u.searchParams;
+      expect([p.get('scope'), p.get('response_type'), p.get('code_challenge_method'), p.get('redirect_uri')]).toEqual(['api', 'code', 'S256', app]);
+      f.challenge = p.get('code_challenge')!;
+      const back = f.no ? { error: 'access_denied', state: p.get('state')! } : { code: 'once', state: f.state || p.get('state')! };
+      return r.fulfill({ status: 302, headers: { Location: `${app}?${new URLSearchParams(back)}` } });
+    }
+    const b = new URLSearchParams(q.postData() ?? '');
+    if (u.pathname === '/oauth/revoke') return f.revoked.push(b.get('token')!), json({});
+    if (u.pathname === '/oauth/token') {
+      const code = b.get('grant_type') === 'authorization_code';
+      const right = code ? b.get('code') === 'once' && createHash('sha256').update(b.get('code_verifier')!).digest('base64url') === f.challenge : b.get('refresh_token') === f.renew;
+      if (!right) return json({ error: 'invalid_grant' }, 400);
+      if (code) f.challenge = '';
+      else f.renewals++;
+      f.n++;
+      return json({ access_token: (f.good = `access${f.n}`), refresh_token: (f.renew = `renew${f.n}`), expires_in: f.short ? 1 : 7200 });
+    }
+    if (q.headers()['authorization'] !== `Bearer ${f.good}`) return json({ message: '401 Unauthorized' }, 401);
+    const p = u.pathname.replace('/api/v4', '');
+    f.asked.push(p);
+    if (p === '/user') return json({ id: 1, username: 'pierre' });
+    if (p === '/projects') return json([{ path_with_namespace: 'alp/maps', name: 'maps' }]);
+    return json([]);
+  });
+  return f;
+}
+const atGitLab = async (page: Page) => {
+  await page.getByLabel('Where your issues are').selectOption('gitlab.com');
+  await page.getByRole('button', { name: 'Log in at gitlab.com' }).click();
+};
+
+test('a login at gitlab.com: no token to paste, renewed once by two pages, ended by the way out', async ({ page, context }) => {
+  const errs = errors(page);
+  const f = await gitlabCom(context);
+  f.short = true; // ends at once: every reading renews it
+  await page.goto(app);
+  await atGitLab(page);
+  await expect(page.getByText(/^Read today/)).toBeVisible();
+  expect(page.url()).toBe(`${app}#/`); // the code is out of the address
+  expect(f.renewals).toBeGreaterThan(0);
+
+  // two pages of one phone: the second takes what the first renewed
+  f.short = false;
+  const two = await context.newPage();
+  await Promise.all([two.goto(app), page.getByRole('button', { name: 'Read again' }).click()]);
+  await expect(two.getByText(/^Read today/)).toBeVisible();
+  const n = f.renewals;
+  await page.getByRole('button', { name: 'Read again' }).click();
+  await two.reload();
+  await expect(two.getByText(/^Read today/)).toBeVisible();
+  await expect(page.getByText(/^Read today/)).toBeVisible();
+  expect(f.renewals).toBe(n);
+  await two.close();
+
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await expect(page.getByText('pierre (gitlab.com)')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Remove all from this phone' }).click();
+  await page.getByRole('button', { name: 'Remove all', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'All your issues, offline too' })).toBeVisible();
+  expect(f.revoked).toEqual([f.good]);
+  expect(errs).toEqual([]);
+});
+
+test('a login that ended is done again in its place, and one that this page did not begin is refused', async ({ page, context }) => {
+  const f = await gitlabCom(context);
+  await page.goto(`${app}?code=once&state=theirs`);
+  await expect(page.getByRole('alert')).toContainText('did not begin on this page');
+  expect(new URL(page.url()).search).toBe('');
+  f.state = 'theirs';
+  await atGitLab(page);
+  await expect(page.getByRole('alert')).toContainText('did not begin on this page');
+  f.state = '';
+  f.no = true;
+  await atGitLab(page);
+  await expect(page.getByRole('alert')).toContainText('gitlab.com did not log you in');
+  expect(f.n).toBe(0);
+  f.no = false;
+  f.short = true;
+  await atGitLab(page);
+  await expect(page.getByText(/^Read today/)).toBeVisible();
+
+  f.off = true; // no answer to a renewal ends nothing
+  await page.getByRole('button', { name: 'Read again' }).click();
+  await expect(page.getByText('gitlab.com does not answer.')).toBeVisible();
+  f.off = false;
+  await page.getByRole('button', { name: 'Read again' }).click();
+  await expect(page.getByText(/^Read today/)).toBeVisible();
+  f.renew = 'taken back';
+  await page.getByRole('button', { name: 'Read again' }).click();
+  await expect(page.getByText('Your login at gitlab.com has ended')).toBeVisible();
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await atGitLab(page);
+  await expect(page.getByText(/^Read today/)).toBeVisible();
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await expect(page.locator('.gb-line', { hasText: 'gitlab.com' })).toHaveCount(1);
 });
