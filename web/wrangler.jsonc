@@ -1,12 +1,14 @@
-// Pocket on Cloudflare Workers: files, and the small part that GitHub's login
-// needs (src/pocket/worker.ts). Its secret GITHUB_SECRET is in Cloudflare's
-// settings, never here. Cloudflare builds this at each merge into main
+// Pocket on Cloudflare Workers: files, and the small server that GitHub's login
+// and the notifications need (src/pocket/server). Its secrets GITHUB_SECRET and
+// GITHUB_HOOK_SECRET are in Cloudflare's settings, never here. Cloudflare builds this at each merge into main
 // (docs/guide/pocket.md).
 {
   "name": "git-board",
-  "main": "./src/pocket/worker.ts",
+  "main": "./src/pocket/server/worker.ts",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
   "preview_urls": false,
-  "assets": { "directory": "./dist-pocket", "run_worker_first": ["/login/*"] }
+  "assets": { "directory": "./dist-pocket", "run_worker_first": ["/login/*", "/notify/*", "/hook/*"] },
+  "durable_objects": { "bindings": [{ "name": "PEOPLE", "class_name": "Person" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Person"] }]
 }

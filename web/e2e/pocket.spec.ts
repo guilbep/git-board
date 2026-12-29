@@ -1,7 +1,7 @@
 // Pocket (docs/guide/pocket.md), as GitHub Pages serves it: files alone, under
 // a path. GitHub is a pretend one, in the browser's place.
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
@@ -9,7 +9,8 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { extname, join, normalize } from 'node:path';
 import { text as body } from 'node:stream/consumers';
-import { answer } from '../src/pocket/worker.ts';
+import type { Env } from '../src/pocket/server/env.ts';
+import { Person, serve } from '../src/pocket/server/worker.ts';
 import { errors } from './board';
 
 let dir = '';
@@ -21,10 +22,19 @@ test.beforeAll(async () => {
   execFileSync('npx', ['vite', 'build', '-c', 'vite.pocket.config.ts', '--bypass-lock'], { // into a folder of its own
     env: { ...process.env, POCKET_OUT: dir, POCKET_LOGIN: '1' }, stdio: 'pipe' });
   const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+  const people = new Map<string, Person>(); // Cloudflare's objects, in memory
+  const env: Env = { GITHUB_SECRET: 'hush', GITHUB_HOOK_SECRET: 'sign', PEOPLE: {
+    idFromName: (n) => n,
+    get: (n) => {
+      const kept = new Map<string, unknown>();
+      if (!people.has(n as string)) people.set(n as string, new Person({ storage: { get: async <T>(k: string) => kept.get(k) as T | undefined, put: async (k, v) => void kept.set(k, v), deleteAll: async () => kept.clear() } }, env, (u, i) => asGitHub(u, i)));
+      return { fetch: (u, i) => people.get(n as string)!.fetch(new Request(u, i)) };
+    },
+  } };
   server = createServer(async (q, s) => {
     const p = normalize(new URL(q.url!, 'http://x').pathname).replace(/^\/git-board\/app\//, '') || 'index.html';
-    if (p.startsWith('login/')) { // what Cloudflare gives to the worker
-      const r = await answer(new Request(`http://${q.headers.host}/${p}`, { method: q.method!, headers: { Origin: q.headers.origin ?? '' }, body: await body(q) }), { GITHUB_SECRET: 'hush' }, (u, i) => asGitHub(u, i));
+    if (/^(login|notify|hook)\//.test(p)) { // what Cloudflare gives to the worker
+      const r = await serve(new Request(`http://${q.headers.host}/${p}`, { method: q.method!, headers: { Origin: q.headers.origin ?? '', 'X-GitHub-Event': String(q.headers['x-github-event']), 'X-Hub-Signature-256': String(q.headers['x-hub-signature-256']) }, body: await body(q) }), env, (u, i) => asGitHub(u, i));
       return void s.writeHead(r.status, { 'Content-Type': 'application/json' }).end(await r.text());
     }
     try {
@@ -330,6 +340,18 @@ test('a pull request: its checks and changes, offline too, and a review of what 
   f.noChecks = true; // a token that may not read GitHub's checks: its Actions stand in
   await context.setOffline((f.off = false));
   await expect(page.getByText('1 running')).toBeVisible();
+  await expect(page.getByText(/^Read today/)).toBeVisible();
+  // new commits come with a reading in the background: the page keeps what is
+  // read, and takes no yes until the new ones were shown
+  const a = f.sha;
+  f.sha = 'c'.repeat(40);
+  await page.getByRole('button', { name: 'Read again' }).click();
+  await expect(page.getByText('New commits came while you read.')).toBeVisible();
+  await expect(page.getByText(`It is about the commit ${a.slice(0, 7)}`)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Approve' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Show the new changes' }).click();
+  await expect(page.getByText('It is about the commit ccccccc')).toBeVisible();
+  await expect(page.getByText(/^Read today/)).toBeVisible();
   // new commits between the reading and the yes
   f.sha = 'b'.repeat(40);
   await page.getByRole('button', { name: 'Approve' }).click();
@@ -619,4 +641,64 @@ test('a login at GitHub: the repositories are chosen there, the secret stays on 
   await expect(page.locator('.gb-line')).toContainText('3 repositories');
   expect(calls.filter((c) => c.startsWith('DELETE'))).toHaveLength(1);
   expect(errs).toEqual([]);
+});
+
+test('notifications: on with one press, a review that is asked reaches the phone, and a press opens it', async ({ page, context }) => {
+  const f = await github(context);
+  f.chosen = true;
+  // no push service here, and CI's headless browser refuses notifications: the
+  // page gets an address, and what is sent to it is looked at
+  await context.addInitScript(() => {
+    let may: NotificationPermission = 'default';
+    Object.defineProperty(Notification, 'permission', { get: () => may });
+    Notification.requestPermission = async () => (may = sessionStorage.may = 'granted');
+    if (sessionStorage.may) may = 'granted';
+    const p256dh = 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4';
+    let there = false;
+    const sub = { endpoint: 'https://web.push.apple.com/phone', toJSON: () => ({ endpoint: 'https://web.push.apple.com/phone', keys: { p256dh, auth: 'BTBZMqHH6r4Tts7J_aSIgg' } }), unsubscribe: async () => !(there = false) };
+    PushManager.prototype.subscribe = async () => ((there = true), sub as unknown as PushSubscription);
+    PushManager.prototype.getSubscription = async () => (there ? (sub as unknown as PushSubscription) : null);
+  });
+  let sent = 0;
+  asGitHub = async (url, init) => {
+    const u = new URL(url);
+    if (u.hostname === 'web.push.apple.com') return sent++, new Response(null, { status: 201 });
+    if (u.pathname === '/login/oauth/access_token') return Response.json({ access_token: (f.good = ['ghu_1'])[0], refresh_token: 'ghr_1', expires_in: 28800 });
+    if (init.method === 'DELETE') return new Response(null, { status: 204 });
+    if (u.pathname.startsWith('/applications/')) return Response.json({ user: { id: 4, login: 'me' } });
+    if (u.pathname === '/user/installations') return Response.json({ installations: [{ id: 8 }] });
+    return Response.json({ repositories: [{ id: 70 }] });
+  };
+  await context.route('https://github.com/login/oauth/authorize*', (r) => r.fulfill({ status: 302, headers: { Location: `${app}?code=c&state=${new URL(r.request().url()).searchParams.get('state')}` } }));
+  await page.goto(app);
+  await page.getByRole('button', { name: 'Log in at GitHub' }).click();
+  await expect(page.getByText(/^Read today/)).toBeVisible();
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await page.getByRole('button', { name: 'Turn them on' }).click();
+  await expect(page.getByText('They are on for GitHub.')).toBeVisible();
+  expect(sent).toBe(1); // it says that they are on
+
+  const news = JSON.stringify({ action: 'review_requested', sender: { login: 'ada', id: 1 }, repository: { id: 70, full_name: 'lab/maps' }, pull_request: { number: 3, title: 'A pull request', user: { login: 'ada', id: 1 } }, requested_reviewer: { login: 'me', id: 4 } });
+  const hook = async () => ((await (await fetch(`${app}hook/github`, { method: 'POST', body: news, headers: { 'X-GitHub-Event': 'pull_request', 'X-Hub-Signature-256': `sha256=${createHmac('sha256', 'sign').update(news).digest('hex')}` } })).json()) as { told: number }).told;
+  expect(await hook()).toBe(1);
+  expect(sent).toBe(2);
+
+  // the phone's half: the message shows, and pressed it leads to its issue
+  const shown = await context.serviceWorkers()[0]!.evaluate(async () => {
+    const w = self as unknown as { registration: ServiceWorkerRegistration; dispatchEvent(e: Event): void };
+    const said: [string, NotificationOptions][] = [];
+    w.registration.showNotification = async (title, o) => void said.push([title, o!]);
+    const happen = (what: string, more: object) => w.dispatchEvent(Object.assign(new Event(what), { waitUntil: () => {}, ...more }));
+    happen('push', { data: { json: () => ({ title: 'ada asks for your review', body: 'lab/maps#3', tag: 'lab/maps#3', url: '#/i/lab%2Fmaps/3' }) } });
+    happen('push', { data: null }); // nothing to read: something shows all the same
+    happen('notificationclick', { notification: { data: said[0]![1].data, close: () => {} } });
+    return said.map(([title, o]) => [title, o.data as string]);
+  });
+  expect(shown).toEqual([['ada asks for your review', '#/i/lab%2Fmaps/3'], ['Something waits for you', '#/']]);
+  await expect(page.getByRole('heading', { name: 'A pull request' })).toBeVisible();
+
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await page.getByRole('button', { name: 'Turn them off' }).click();
+  await expect(page.getByRole('button', { name: 'Turn them on' })).toBeVisible();
+  expect(await hook()).toBe(0);
 });

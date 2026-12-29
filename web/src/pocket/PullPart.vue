@@ -5,6 +5,7 @@
     <template v-else>
       <p class="gb-dim"><span class="gb-mono">{{ pull.from }}</span> into <span class="gb-mono">{{ pull.into }}</span> · {{ says }}</p>
       <p v-if="why" class="gb-dim" role="status">{{ why }} This is as of {{ when(pull.at, true) }}.</p>
+      <div v-if="next" class="gb-note" data-needs role="status"><strong>New commits came while you read.</strong> You still see {{ pull.sha.slice(0, 7) }}. A review waits until you saw them. <span class="pk-acts"><button type="button" class="gb-btn" data-tone="needs" @click="show">Show the new changes</button></span></div>
       <p v-if="pull.conflicts" class="gb-note">It conflicts with <span class="gb-mono">{{ pull.into }}</span>: it can’t be merged as it is.</p>
 
       <h2 class="gb-h2">Checks</h2>
@@ -41,8 +42,8 @@
           <small>It is about the commit <span class="gb-mono">{{ pull.sha.slice(0, 7) }}</span>, as you see it here. {{ online ? '' : 'It needs a network: a review is sent at once or not at all.' }}</small>
           <p v-if="wrong" class="gb-note" data-needs role="alert">{{ wrong }}</p>
           <div class="pk-acts">
-            <button type="button" class="gb-btn" data-tone="main" :disabled="!online || sending" @click="say(true)">Approve</button>
-            <button v-if="forge.refuses" type="button" class="gb-btn" :disabled="!online || sending || !text.trim()" @click="say(false)">Ask for changes</button>
+            <button type="button" class="gb-btn" data-tone="main" :disabled="!online || sending || !tried || !!next" @click="say(true)">Approve</button>
+            <button v-if="forge.refuses" type="button" class="gb-btn" :disabled="!online || sending || !tried || !!next || !text.trim()" @click="say(false)">Ask for changes</button>
           </div>
         </form>
       </template>
@@ -65,6 +66,10 @@ import type { Check, Issue, Pull } from './types.ts';
 const props = defineProps<{ issue: Issue }>();
 const forge = forgeOf(props.issue.repo);
 const pull = shallowRef<Pull>();
+// newer commits than those on the page: they show when the person says so. A yes
+// is for what was read, so nothing changes it under their eyes
+const next = shallowRef<Pull>();
+const tried = ref(false); // the first reading ended: before it, the page may show an old copy
 const why = ref('');
 const wrong = ref('');
 const sending = ref(false);
@@ -72,14 +77,26 @@ const opened = reactive(new Set<string>());
 const all = reactive(new Set<string>());
 const text = draft(`review ${props.issue.key}`);
 
-async function read() {
+async function read(now = false) {
+  const began = performance.now();
   why.value = '';
   pull.value ??= await pullOf(props.issue.key);
   try {
-    pull.value = await readPull(props.issue);
+    const got = await readPull(props.issue);
+    // the copy of last time, for a moment as the page opens: nobody read it yet
+    const opening = !tried.value && performance.now() - began < 2000;
+    if (now || opening || !pull.value || got.sha === pull.value.sha) {
+      pull.value = got;
+      next.value = undefined;
+    } else next.value = got;
   } catch (e) {
     why.value = e instanceof Error ? e.message : String(e);
   }
+  tried.value = true;
+}
+function show() {
+  pull.value = next.value;
+  next.value = undefined;
 }
 // each reading of all, too: the checks end while the page is open
 watch([online, updated], () => void read(), { immediate: true });
@@ -98,7 +115,7 @@ async function say(yes: boolean) {
   } catch (e) {
     wrong.value = `${e instanceof Error ? e.message : String(e)}${e instanceof Offline ? ' Look at the reviews above before you try again.' : ''}`;
   }
-  await read();
+  await read(true); // it was sent, or the message above says that the changes moved
   sending.value = false;
 }
 </script>

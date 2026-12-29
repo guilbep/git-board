@@ -27,7 +27,7 @@ const loginOf = (repo: string) => logins.value.find((l) => l.login === repos.val
 const keepLogins = () => write([{ store: 'kv', key: 'logins', value: logins.value.map((l) => ({ ...l })) }]);
 // fresh is a login's token, renewed when it is about to end. A renewal works
 // once: one tab at a time does it, and looks first whether another one did
-async function fresh(l: Login): Promise<string> {
+export async function fresh(l: Login): Promise<string> {
   const ends = () => !!l.renew && l.until! - Date.now() < 300_000;
   if (!ends()) return l.token;
   const again = async () => {

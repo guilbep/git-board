@@ -63,7 +63,7 @@ export async function end(host: string, s: Session): Promise<void> {
 
 async function post(host: string, what: string, body: Record<string, string>): Promise<Response> {
   try {
-    return await fetch(`${apps[host]?.server}/${what}`, { method: 'POST', body: new URLSearchParams({ client_id: apps[host]?.id ?? '', ...body }), signal: AbortSignal.timeout(15_000) });
+    return await fetch(`${apps[host]?.server}/${what}`, { method: 'POST', body: new URLSearchParams({ client_id: apps[host]?.id ?? '', ...body }), signal: AbortSignal.timeout(25_000) });
   } catch {
     throw new Offline(`${nameOf(host)} does not answer.`);
   }
@@ -72,7 +72,10 @@ async function ask(host: string, body: Record<string, string>): Promise<Session>
   const r = await post(host, 'token', body);
   if (r.status === 503 && ((await r.json().catch(() => ({}))) as { error?: string }).error === 'not_set_up') throw new Refused(403, 'This page can not log in at GitHub yet: its secret is missing. Use a token instead.');
   if (r.status >= 500) throw new Offline(`${nameOf(host)} has a problem (${r.status}).`);
-  if (r.status === 429) throw new Limited(429, `${nameOf(host)} asks to wait: too many requests.`);
+  if (r.status === 429) {
+    const { after } = (await r.json().catch(() => ({}))) as { after?: number }; // seconds
+    throw new Limited(429, `${nameOf(host)} asks to wait${after ? ` ${Math.ceil(after / 60)} min` : ''}: too many logins. Try it again then.`);
+  }
   if (!r.ok) throw new Refused(401, `Your login at ${nameOf(host)} has ended. Log in again in Settings.`);
   const a = (await r.json()) as { access_token: string; refresh_token?: string; expires_in?: number };
   return { token: a.access_token, renew: a.refresh_token ?? '', until: Date.now() + (a.expires_in ?? 0) * 1000 };
