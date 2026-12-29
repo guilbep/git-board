@@ -5,6 +5,7 @@ import { ref, watch } from 'vue';
 import { helpOpen } from './shortcuts';
 
 export const paletteOpen = ref(false);
+export const typedAhead = ref(''); // typed before the palette's code came (AppHeader)
 export const newIssueRequested = ref(false);
 
 function read(key: string): string | null {

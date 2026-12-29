@@ -150,13 +150,16 @@
             @more="lists.more"
           />
         </div>
-        <RoadmapView
-          v-else-if="layout === 'roadmap'"
-          :buckets="shown.filter((b) => b.issues.length)"
-          :group="groupField"
-          :fields="fields"
-          @open="openIssue"
-        />
+        <template v-else-if="layout === 'roadmap'">
+          <component
+            :is="RoadmapView"
+            v-if="RoadmapView"
+            :buckets="shown.filter((b) => b.issues.length)"
+            :group="groupField"
+            :fields="fields"
+            @open="openIssue"
+          />
+        </template>
         <IssueTable
           v-else
           :buckets="shown.filter((b) => b.issues.length)"
@@ -247,7 +250,6 @@ import { RANK, rankLabels } from '@/rank';
 import LaneChooser from '@/components/LaneChooser.vue';
 import { boardLanes, noneFirst } from '@/lanes';
 import IssueTable from '@/components/IssueTable.vue';
-import RoadmapView from '@/components/RoadmapView.vue';
 import GbIcon from '@/components/GbIcon.vue';
 import { late } from '@/late';
 import { boardAfter } from '@/local/store';
@@ -693,6 +695,7 @@ watch(
 // #n in a text: the local issue on the same forge as the open one
 // what a press opens comes right after the list, and before the rest of the
 // board on a first visit
+const { part: RoadmapView } = late(() => import('@/components/RoadmapView.vue'), () => layout.value === 'roadmap', 'roadmap');
 const { part: IssuePanel, here: panelHere } = late(() => import('@/components/IssuePanel.vue'), () => !!buckets.value || detailOpen.value);
 const { part: NewIssueDialog } = late(() => import('@/components/NewIssueDialog.vue'), () => !!IssuePanel.value || newOpen.value);
 boardAfter(panelHere);

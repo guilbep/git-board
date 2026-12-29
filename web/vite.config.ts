@@ -59,7 +59,8 @@ function lookLast(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [vue(), lookLast(), brotli(), devCSP()],
+  // no component is written with Vue's options: their code stays out
+  plugins: [vue({ features: { optionsAPI: false } }), lookLast(), brotli(), devCSP()],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   // three pages: a board, the Library of a computer, and the one of a server (src/hosted)
   build: { rolldownOptions: { input: ['index.html', 'library.html', 'hosted.html'] }, outDir: out, emptyOutDir: true, target: 'baseline-widely-available', reportCompressedSize: false },
