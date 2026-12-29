@@ -39,8 +39,27 @@ function devCSP(): Plugin {
   };
 }
 
+// look.js last in the head: it holds the page until it has run (no flash of
+// the wrong look), and a browser that reads a CSP in the page asks for nothing
+// written after such a script until then. First, the app's code waited for it,
+// a round trip
+function lookLast(): Plugin {
+  return {
+    name: 'git-board-look-last',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler: (html) => {
+        const tag = '<script src="look.js"></script>';
+        if (html.split(tag).length !== 2) throw new Error('a page without its look.js, or with two');
+        return html.replace(/\s*<script src="look\.js"><\/script>/, '').replace('</head>', () => `  ${tag}\n  </head>`);
+      },
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [vue(), brotli(), devCSP()],
+  plugins: [vue(), lookLast(), brotli(), devCSP()],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   // three pages: a board, the Library of a computer, and the one of a server (src/hosted)
   build: { rolldownOptions: { input: ['index.html', 'library.html', 'hosted.html'] }, outDir: out, emptyOutDir: true, target: 'baseline-widely-available', reportCompressedSize: false },

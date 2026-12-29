@@ -305,9 +305,19 @@ settings are on their way. Medians, 10,000 issues, the phone above:
 | The first issues, second visit | 1.03 s | 0.84 s |
 | The first issues, first visit | 2.49 s | 2.34 s |
 
-Tried, and left out: the page's code and its settings asked at once by a small
-script at the very start, not one after the other. A first visit gained 0.13 s
-and a second one nothing, for a second way to ask everything.
+Then the page's code went before `look.js` in the head (`web/vite.config.ts`,
+`lookLast`). Chrome asks for nothing written after a script while it waits for
+it, in a page that has its CSP in a `<meta>`: a round trip. A first visit shows
+something after 1.54 s, not 1.68 s, and the issues after 2.17 s, not 2.33 s.
+
+Tried, and left out:
+
+- the page's code and its settings asked at once by a small script at the very
+  start: 0.13 s on a first visit and nothing on a second, for a second way to
+  ask everything;
+- links in the page to its first page's code: nothing;
+- Ctrl K's window, the roadmap and the help text later than the rest: 7 KB of
+  119, some 0.04 s.
 
 ### The refresh of an organization
 
