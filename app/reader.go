@@ -178,6 +178,7 @@ func (r *Reader) Rest() {
 	r.b.work.mark, r.b.work.by = "", nil
 	r.b.work.mu.Unlock()
 	r.b.view.Rest()
+	r.b.Kernel.Rest()
 	_ = r.b.Kernel.Store().Close() // its idle gits; the store reads on
 }
 

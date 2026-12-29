@@ -6,12 +6,15 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/guilbep/git-board/conf"
 	"github.com/guilbep/git-board/domain/issues"
 	"github.com/guilbep/git-board/kernel"
+	"github.com/guilbep/git-board/store"
 	bsync "github.com/guilbep/git-board/sync"
 )
 
@@ -223,16 +226,54 @@ func forgeLastRun(ctx context.Context, b *Board, f ForgeStatus) (seen bool, last
 	}
 	host := cmp.Or(f.Host, "github.com")
 	for _, key := range []string{host + "/" + f.Project, strings.ToLower(host + "/" + f.Project)} {
-		e, err := bsync.Kind.Get(ctx, b.Kernel, bsync.StateID(key))
+		last, err := b.lastRun(ctx, bsync.StateID(key))
 		if errors.Is(err, kernel.ErrNotFound) {
 			continue
 		}
-		if err != nil {
-			return false, 0, true, err
-		}
-		return true, e.State.LastRun, true, nil
+		return err == nil, last, true, err
 	}
 	return false, 0, true, nil
+}
+
+// lastRuns are when each forge's last run began, kept by its state's version:
+// that state has a line for each issue, 10,000 of them read to say one date.
+// Kept by entry, so it is no kept.
+type lastRuns struct {
+	mu sync.Mutex
+	by map[kernel.ID]lastRun
+}
+
+type lastRun struct {
+	version string
+	at      int64
+}
+
+func (b *Board) lastRun(ctx context.Context, id kernel.ID) (int64, error) {
+	heads, err := b.Kernel.Store().Heads(ctx, bsync.Kind.Name())
+	if err != nil {
+		return 0, err
+	}
+	i := slices.IndexFunc(heads, func(h store.Head) bool { return h.ID == string(id) })
+	if i < 0 {
+		return 0, kernel.ErrNotFound
+	}
+	b.runs.mu.Lock()
+	was, ok := b.runs.by[id]
+	b.runs.mu.Unlock()
+	if ok && was.version == heads[i].Version {
+		return was.at, nil
+	}
+	e, err := bsync.Kind.Get(ctx, b.Kernel, id)
+	if err != nil {
+		return 0, err
+	}
+	b.runs.mu.Lock()
+	defer b.runs.mu.Unlock()
+	if b.runs.by == nil {
+		b.runs.by = map[kernel.ID]lastRun{}
+	}
+	b.runs.by[id] = lastRun{string(e.Version), e.State.LastRun}
+	return e.State.LastRun, nil
 }
 
 func projectState(b *Board) ProjectState {

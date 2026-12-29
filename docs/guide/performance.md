@@ -326,6 +326,26 @@ files are one `git grep` a ref. 20,000 issues, 12,000 open:
 | again, every row (7 MB) | 71 s | 230 ms |
 | again, the first page (`limit=100`) | | 190 ms |
 
+### A request, and a page left open
+
+Each request asks whether the board moved: it read git's list of every ref, 2 MB
+for 10,000 issues, and made its checksum, each time. Both are kept now while the
+file is the same (`store/git/packed.go`, by its date, size and inode; a file of
+the last 2 seconds is read each time). Medians of 7 requests on 10,000 issues:
+
+| Request | Before | Now |
+|---|---|---|
+| `/api/state` | 105 ms | 6 ms |
+| `/api/issues?limit=50` | 25 ms | 7 ms |
+| `/api/issues/ids` | 20 ms | 7 ms |
+| an issue | 15 ms | 4 ms |
+| its cycle | 11 ms | 4 ms |
+| `/api/inbox` | 32 ms | 15 ms |
+
+While a page is open, the server looks for changes each second. With nothing
+new that took 1.3 % of a core, and takes less than 0.1 % now. A board of the Library
+lets the list go when it rests, so 1,000 repositories take the memory they took.
+
 ### The forges' records
 
 Each thread, follow state and list read the sync entities' records

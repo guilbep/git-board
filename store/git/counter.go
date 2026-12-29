@@ -78,8 +78,7 @@ func (s *Store) hasRef(name string) bool {
 	if _, err := os.Stat(filepath.Join(s.commonDir, filepath.FromSlash(name))); err == nil {
 		return true
 	}
-	packed, err := os.ReadFile(filepath.Join(s.commonDir, "packed-refs"))
-	return err == nil && strings.Contains(string(packed), " "+name+"\n")
+	return s.packed.ref(filepath.Join(s.commonDir, "packed-refs"), name)
 }
 
 var _ store.Counter = (*Store)(nil)
