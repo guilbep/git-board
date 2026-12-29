@@ -324,6 +324,9 @@ Ctrl K's window, the shortcuts, the filter help and the roadmap come after the
 first page (`web/src/late.ts`), and Vue's options code is left out: 4 KB less of
 JavaScript and 2 KB of styles. It is smaller, not faster: 2.17 s and 2.18 s over
 six rounds.
+On a computer they come as soon as the browser has nothing else to do, not 2 seconds
+later: Ctrl K pressed half a second after the page took 111 ms until one could type, and
+takes 72 ms.
 
 ### The refresh of an organization
 

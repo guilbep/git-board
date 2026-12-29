@@ -44,6 +44,9 @@ export function late<T>(load: () => Promise<{ default: T }>, shows: () => boolea
   };
   onMounted(() => {
     timer = window.setTimeout(start, LATEST);
+    // on a computer, as soon as there is nothing else to do: a person may press
+    // Ctrl K at once. A phone's first load has better use for its network
+    if (window.matchMedia('(min-width: 48rem)').matches && 'requestIdleCallback' in window) requestIdleCallback(start);
     // the frame after the one that shows it
     watch(shows, (now) => now && requestAnimationFrame(() => setTimeout(start)), { immediate: true, flush: 'post' });
   });
