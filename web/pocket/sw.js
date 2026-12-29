@@ -9,6 +9,25 @@ self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) 
 self.addEventListener('activate', (e) =>
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('git-board-pocket-') && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())),
 );
+// a notification (src/pocket/server/push.ts). A phone wants one shown for each
+// message, whatever came
+self.addEventListener('push', (e) => {
+  let n = {};
+  try {
+    n = e.data.json();
+  } catch {}
+  e.waitUntil(self.registration.showNotification(n.title || 'Something waits for you', { body: n.body || '', tag: n.tag || 'pocket', renotify: true, icon: './icons/icon-192x192.png', data: String(n.url || '#/') }));
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const to = new URL(e.notification.data.startsWith('#/') ? e.notification.data : '#/', self.registration.scope).href; // this page, nowhere else
+  e.waitUntil(self.clients.matchAll({ type: 'window' }).then(async (open) => {
+    const c = open[0];
+    if (!c) return self.clients.openWindow(to);
+    c.postMessage({ go: to });
+    return c.focus();
+  }));
+});
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== self.location.origin) return;

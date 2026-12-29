@@ -1,13 +1,8 @@
-// The one part of Pocket that runs on a server, Cloudflare's: GitHub gives a
-// login only to who knows the application's secret, and a page can't keep one.
-// It passes a login on, keeps nothing and logs nothing. The secret is in
-// Cloudflare's settings alone, as GITHUB_SECRET.
-import { GITHUB_APP } from './apps.ts';
+// GitHub gives a login only to who knows the application's secret, and a page
+// can't keep one. This passes a login on, keeps nothing and logs nothing.
+import { GITHUB_APP } from '../apps.ts';
+import { app, say, type Ask, type Env } from './env.ts';
 
-export interface Env { GITHUB_SECRET?: string }
-type Ask = (url: string, init: RequestInit) => Promise<Response>;
-
-const say = (v: unknown, status = 200) => Response.json(v, { status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
 const passed = ['grant_type', 'code', 'redirect_uri', 'code_verifier', 'refresh_token'];
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -25,7 +20,7 @@ export async function answer(q: Request, env: Env, ask: Ask, wait = pause): Prom
     if (what === 'revoke') {
       const r = await ask(`https://api.github.com/applications/${GITHUB_APP}/token`, {
         method: 'DELETE',
-        headers: { Authorization: `Basic ${btoa(`${GITHUB_APP}:${env.GITHUB_SECRET}`)}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json', 'User-Agent': 'git-board-pocket' },
+        headers: app(env),
         body: JSON.stringify({ access_token: had.get('token') ?? '' }),
       });
       return say({}, r.ok || r.status === 404 || r.status === 422 ? 200 : 502); // it ended before: fine
@@ -52,5 +47,3 @@ export async function answer(q: Request, env: Env, ask: Ask, wait = pause): Prom
     return say({ error: 'no_answer' }, 502);
   }
 }
-
-export default { fetch: (q: Request, env: Env) => answer(q, env, (u, i) => fetch(u, i)) };

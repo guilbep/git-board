@@ -55,6 +55,11 @@ does not answer, the others go on.
 - **Nothing twice**: when an answer is lost on the way, Pocket looks on GitHub for
   what you wrote before it sends it again.
 - **Save a copy** writes what is not sent into a file.
+- **Notifications**, for a login at GitHub: someone asks for your review, gives you an
+  issue or a pull request, mentions you, comments on what is yours, approves it or asks
+  for changes, or the checks of your pull request fail. Turn them on in Settings. On an
+  iPhone they work from the home screen alone. What you do yourself, your agents with
+  your account included, tells you nothing; failed checks do.
 
 If your board syncs with GitHub, the next `git board sync` brings it to the board.
 
@@ -65,7 +70,8 @@ If your board syncs with GitHub, the next `git board sync` brings it to the boar
   not ask for signatures
 - merge a pull request, or comment on one of its lines
 - change the text of an issue or of a comment
-- notifications
+- notifications of GitLab
+- notifications for a team that is asked for a review: only for you by name
 - Forgejo, or another GitLab: the page's rules name the hosts it may speak to
 - ask for changes on a merge request of GitLab. A free GitLab keeps one assignee alone:
   the one you add last
@@ -74,11 +80,28 @@ If your board syncs with GitHub, the next `git board sync` brings it to the boar
 An issue that was moved or deleted on GitHub stays on the phone until you remove
 all in Settings.
 
+## The notifications' server
+
+GitHub sends what happens in the chosen repositories to `/hook/github`, signed. The
+server says it to the phones of the persons it is for, and only for a repository that
+GitHub said they may read. It keeps, for each person: the GitHub name and number, the
+numbers of those repositories, and the phones' addresses at Apple, Google or Mozilla. It
+keeps no login and no issue. The message is sealed: only the phone can read it. A phone
+that did not open Pocket for 30 days is forgotten.
+
+To set it up, make a long random text, and give it to both sides:
+
+1. On Cloudflare, as the secret `GITHUB_HOOK_SECRET`.
+2. In the GitHub App: **Webhook, Active**, the URL `<Pocket's address>/hook/github`, that
+   secret, and under **Permissions & events** these events: Check suite, Issue comment,
+   Issues, Pull request, Pull request review.
+
 ## Your token and your issues
 
 - **They stay in your browser.** The page speaks to GitHub, gitlab.epfl.ch, gitlab.com
   and its own address only, and its security rules let it speak to nothing else. GitHub's
-  login passes through the page's own small server, which keeps nothing. Your issues never do.
+  login passes through the page's own small server, which does not keep it. What it does
+  keep for the notifications is above.
 - **On GitHub Pages, the address is shared.** Every page of `guilbep.github.io` can read what
   another one keeps in your browser. So give the token no more than the above,
   and a date when it ends. It never needs to write your code.
@@ -93,7 +116,7 @@ its next opening.
 
 It runs on Cloudflare Workers too, and that build alone has the logins (`POCKET_LOGIN`):
 a forge sends a person back only to the addresses registered there. GitHub's login needs
-its application's secret: a small worker, `web/src/pocket/worker.ts`, passes the login on
-and keeps nothing. The secret is in Cloudflare's settings alone, as `GITHUB_SECRET`. The path is `/web`, the build command
+its application's secret: a small server, `web/src/pocket/server`, passes the login on
+and keeps nothing of it. The secret is in Cloudflare's settings alone, as `GITHUB_SECRET`. The path is `/web`, the build command
 `npm run pocket-cloudflare`, and the deploy command `npx wrangler deploy` reads
 `web/wrangler.jsonc`. The project's name there and on Cloudflare must be the same.

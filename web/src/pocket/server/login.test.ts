@@ -1,7 +1,7 @@
-// Run with: node --test src/pocket/worker.test.ts
+// Run with: node --test src/pocket/server/login.test.ts
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { answer } from './worker.ts';
+import { answer } from './login.ts';
 
 const HERE = 'https://pocket.example';
 const post = (path: string, body: Record<string, string>, origin: string | null = HERE) => new Request(HERE + path, { method: 'POST', body: new URLSearchParams(body), headers: origin ? { Origin: origin } : {} });
