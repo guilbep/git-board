@@ -84,7 +84,7 @@ export async function addLogin(host: string, token: string, session?: Session): 
   // a fine-grained token is for one owner: two of one person stand beside each other
   // GitLab's is for all of a person's projects: the new one takes the old one's place
   const said = host === 'github.com' ? login : `${login} (${host})`;
-  const known = logins.value.filter((l) => l.token !== t && (host === 'github.com' || l.login !== said));
+  const known = logins.value.filter((l) => l.token !== t && (host === 'github.com' ? !session || l.until === undefined || nameOf(l.login) !== login || hostOfLogin(l) !== host : l.login !== said));
   let name = said;
   for (let n = 2; known.some((l) => l.login === name); n++) name = `${said} (${n})`;
   logins.value = [...known, { token: t, login: name, host, renew: session?.renew, until: session?.until }];
@@ -97,8 +97,17 @@ export const nameOf = (login: string) => login.split(' ')[0]!;
 // isMe: a name is yours on one forge, and may be another person's on the next
 export const isMe = (repo: string, name: string) => logins.value.some((l) => nameOf(l.login) === name && hostOfLogin(l) === hostOf(repo));
 
+// leave logs out of one of several: what another one reads stays
+export async function leave(l: Login): Promise<void> {
+  logins.value = logins.value.filter((x) => x.login !== l.login);
+  await keepLogins();
+  if (l.until !== undefined) await end(hostOfLogin(l), l as Session);
+  soon();
+}
+export const waitsFor = (l: Login) => waiting.value.filter((w) => loginOf(w.repo)?.login === l.login).length;
+
 export async function forget(): Promise<void> {
-  await Promise.all(logins.value.filter((l) => l.renew).map((l) => end(hostOfLogin(l), l as Session)));
+  await Promise.all(logins.value.filter((l) => l.until !== undefined).map((l) => end(hostOfLogin(l), l as Session)));
   await clear();
   location.hash = '';
   location.reload();

@@ -29,7 +29,7 @@ function refusal(r: Response, said: string, may: string): Refused {
   return limit ? new Limited(r.status, 'GitHub asks to wait: too many requests in an hour.') : new Refused(r.status, why(r, said, may));
 }
 function why(r: Response, said: string, may: string): string {
-  if (r.status === 401) return 'GitHub does not accept this token any more. Make a new one.';
+  if (r.status === 401) return 'GitHub does not accept this token any more. Log in again in Settings, or make a new one.';
   if (r.headers.get('X-GitHub-SSO')) return 'This organisation asks you to allow the token for its single sign-on, on GitHub.';
   if (r.status === 403 || r.status === 404) return `This token may not do that here. It needs ${may} for this repository.`;
   return said || `GitHub says no (${r.status}).`;
@@ -50,7 +50,15 @@ export async function whoAmI(token: string): Promise<string> {
 interface RawRepo { full_name: string; name: string; owner: { login: string }; has_issues: boolean; archived: boolean }
 export async function repos(token: string): Promise<{ full: string; owner: string; name: string }[]> {
   const out: { full: string; owner: string; name: string }[] = [];
-  for await (const p of pages<RawRepo>(token, '/user/repos?per_page=100&sort=pushed')) out.push(...p.filter((r) => r.has_issues && !r.archived).map((r) => ({ full: r.full_name, owner: r.owner.login, name: r.name })));
+  const add = (p: RawRepo[]) => out.push(...p.filter((r) => r.has_issues && !r.archived).map((r) => ({ full: r.full_name, owner: r.owner.login, name: r.name })));
+  if (!token.startsWith('ghu_')) for await (const p of pages<RawRepo>(token, '/user/repos?per_page=100&sort=pushed')) add(p);
+  else {
+    // a login: what the person chose for the application, owner by owner
+    const { installations } = (await (await ask(token, 'GET', '/user/installations?per_page=100')).json()) as { installations: { id: number; suspended_at?: string | null }[] };
+    for (const i of installations.filter((x) => !x.suspended_at)) {
+      for await (const p of pages<never>(token, `/user/installations/${i.id}/repositories?per_page=100`)) add((p as unknown as { repositories: RawRepo[] }).repositories);
+    }
+  }
   return out;
 }
 

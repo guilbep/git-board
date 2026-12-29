@@ -8,21 +8,28 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { extname, join, normalize } from 'node:path';
+import { text as body } from 'node:stream/consumers';
+import { answer } from '../src/pocket/worker.ts';
 import { errors } from './board';
 
 let dir = '';
 let server: Server;
 let app = '';
+let asGitHub: (url: string, init: RequestInit) => Promise<Response>; // GitHub, for the worker
 test.beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'pocket-'));
   execFileSync('npx', ['vite', 'build', '-c', 'vite.pocket.config.ts', '--bypass-lock'], { // into a folder of its own
     env: { ...process.env, POCKET_OUT: dir, POCKET_LOGIN: '1' }, stdio: 'pipe' });
   const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
-  server = createServer((q, s) => {
+  server = createServer(async (q, s) => {
     const p = normalize(new URL(q.url!, 'http://x').pathname).replace(/^\/git-board\/app\//, '') || 'index.html';
+    if (p.startsWith('login/')) { // what Cloudflare gives to the worker
+      const r = await answer(new Request(`http://${q.headers.host}/${p}`, { method: q.method!, headers: { Origin: q.headers.origin ?? '' }, body: await body(q) }), { GITHUB_SECRET: 'hush' }, (u, i) => asGitHub(u, i));
+      return void s.writeHead(r.status, { 'Content-Type': 'application/json' }).end(await r.text());
+    }
     try {
-      const body = readFileSync(join(dir, p));
-      s.writeHead(200, { 'Content-Type': types[extname(p)] ?? 'application/octet-stream' }).end(body);
+      const file = readFileSync(join(dir, p));
+      s.writeHead(200, { 'Content-Type': types[extname(p)] ?? 'application/octet-stream' }).end(file);
     } catch {
       s.writeHead(404).end();
     }
@@ -35,7 +42,7 @@ test.afterAll(() => {
   rmSync(dir, { recursive: true });
 });
 
-interface Fake { issues: Record<string, unknown>[]; comments: Record<number, Record<string, unknown>[]>; posts: string[]; off: boolean; lose: boolean; refuse: string; asked: string[]; tokens: string[]; sha: string; reviews: Record<string, unknown>[]; noChecks: boolean }
+interface Fake { issues: Record<string, unknown>[]; comments: Record<number, Record<string, unknown>[]>; posts: string[]; off: boolean; lose: boolean; refuse: string; asked: string[]; tokens: string[]; sha: string; reviews: Record<string, unknown>[]; noChecks: boolean; good: string[]; chosen: boolean }
 
 // github answers for api.github.com: two organisations, the issues of one
 async function github(ctx: BrowserContext): Promise<Fake> {
@@ -48,7 +55,7 @@ async function github(ctx: BrowserContext): Promise<Fake> {
       make(3, 'A pull request', { pull_request: {} }),
     ],
     comments: { 1: [{ id: 1, user: { login: 'ada' }, body: 'On small screens', body_html: '<p>On small screens</p>', created_at: at(2) }] },
-    posts: [], off: false, lose: false, refuse: '', asked: [], tokens: [], sha: 'a'.repeat(40), reviews: [], noChecks: false,
+    posts: [], off: false, lose: false, refuse: '', asked: [], tokens: [], sha: 'a'.repeat(40), reviews: [], noChecks: false, good: ['good'], chosen: false,
   };
   const repo = (full: string) => ({ full_name: full, name: full.split('/')[1], owner: { login: full.split('/')[0] }, private: true, has_issues: true, archived: false, open_issues_count: 1 });
   await ctx.route('https://api.github.com/**', async (r) => {
@@ -60,8 +67,10 @@ async function github(ctx: BrowserContext): Promise<Fake> {
     const json = (v: unknown, status = 200) => r.fulfill({ status, json: v, headers: cors });
     f.asked.push(`${q.method()} ${u.pathname}${u.search}`);
     f.tokens.push(q.headers()['authorization'] ?? '');
-    if (q.headers()['authorization'] !== 'Bearer good') return json({ message: 'Bad credentials' }, 401);
+    if (!f.good.includes(q.headers()['authorization']?.replace('Bearer ', '') ?? '')) return json({ message: 'Bad credentials' }, 401);
     if (u.pathname === '/user') return json({ login: 'me' });
+    if (u.pathname === '/user/installations') return json({ installations: f.chosen ? [{ id: 8 }, { id: 9, suspended_at: at(1) }] : [] });
+    if (u.pathname === '/user/installations/8/repositories') return json({ repositories: [repo('lab/maps')] });
     if (u.pathname === '/user/repos') return json([repo('lab/maps'), repo('lab/empty'), repo('me/notes')]);
     const since = u.searchParams.get('since') ?? '';
     const c = /^\/repos\/lab\/maps\/issues\/(\d+)\/comments$/.exec(u.pathname);
@@ -113,6 +122,7 @@ async function github(ctx: BrowserContext): Promise<Fake> {
 
 async function login(page: Page) {
   await page.goto(app);
+  await page.getByRole('button', { name: 'Use a token instead' }).click();
   await page.getByLabel('Your GitHub token').fill('good');
   await page.getByRole('button', { name: 'Start' }).click();
   await expect(page.getByRole('heading', { name: 'For you 2' })).toBeVisible();
@@ -125,6 +135,7 @@ test('every organisation on one page, and a text that anyone wrote runs nothing'
   const errs = errors(page);
   const f = await github(context);
   await page.goto(app);
+  await page.getByRole('button', { name: 'Use a token instead' }).click();
   await page.getByLabel('Your GitHub token').fill('wrong');
   await page.getByRole('button', { name: 'Start' }).click();
   await expect(page.getByRole('alert')).toContainText('does not accept this token');
@@ -553,4 +564,57 @@ test('a login that ended is done again in its place, and one that this page did 
   await expect(page.getByText(/^Read today/)).toBeVisible();
   await page.getByRole('link', { name: 'Settings' }).click();
   await expect(page.locator('.gb-line', { hasText: 'gitlab.com' })).toHaveCount(1);
+});
+
+test('a login at GitHub: the repositories are chosen there, the secret stays on the server', async ({ page, context }) => {
+  const errs = errors(page);
+  const f = await github(context);
+  let challenge = '';
+  let n = 0;
+  const calls: string[] = [];
+  asGitHub = async (url, init) => {
+    calls.push(`${init.method} ${url}`);
+    if (init.method === 'DELETE') return new Response(null, { status: 204 });
+    const b = new URLSearchParams(String(init.body));
+    expect(b.get('client_secret')).toBe('hush');
+    if (b.get('grant_type') === 'authorization_code' && createHash('sha256').update(b.get('code_verifier')!).digest('base64url') !== challenge) return Response.json({ error: 'bad_verification_code' });
+    f.good = [`ghu_${++n}`];
+    return Response.json({ access_token: `ghu_${n}`, refresh_token: `ghr_${n}`, expires_in: n === 1 ? 1 : 28800 });
+  };
+  await context.route('https://github.com/**', (r) => {
+    const u = new URL(r.request().url());
+    if (u.pathname === '/login/oauth/authorize') {
+      challenge = u.searchParams.get('code_challenge')!;
+      expect(u.searchParams.get('scope')).toBeNull();
+      return r.fulfill({ status: 302, headers: { Location: `${app}?code=c&state=${u.searchParams.get('state')}` } });
+    }
+    expect(u.pathname).toBe('/apps/git-board-pocket/installations/new');
+    f.chosen = true;
+    return r.fulfill({ status: 302, headers: { Location: `${app}?code=other&installation_id=8&setup_action=install` } });
+  });
+  await page.goto(app);
+  await page.getByRole('button', { name: 'Log in at GitHub' }).click();
+  await page.getByRole('link', { name: 'Choose repositories' }).click();
+  await expect(page.getByText('The legend overlaps the map')).toBeVisible();
+  await expect(page.getByText(/^Read today/)).toBeVisible();
+  expect(page.url()).not.toContain('code=');
+  await expect(page.getByRole('link', { name: 'Choose repositories' })).toHaveCount(0);
+  expect(n).toBe(2); // the first one ended at once
+  expect(await page.evaluate(() => document.documentElement.innerHTML)).not.toContain('hush');
+
+  // two logins: one goes, and not while something waits for it
+  await page.getByRole('link', { name: 'Settings' }).click();
+  f.good.push('good');
+  await page.getByRole('button', { name: 'Use a token instead' }).click();
+  await page.getByLabel('Add a token').fill('good');
+  await page.getByRole('button', { name: 'Add it' }).click();
+  await expect(page.getByText('me (2)')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Read again' })).toBeVisible();
+  await page.getByRole('button', { name: 'Log out me', exact: true }).click();
+  await page.getByRole('button', { name: 'Log out', exact: true }).click();
+  await expect(page.getByText('me (2)')).toBeVisible();
+  await expect(page.locator('.gb-line')).toHaveCount(1);
+  await expect(page.locator('.gb-line')).toContainText('3 repositories');
+  expect(calls.filter((c) => c.startsWith('DELETE'))).toHaveLength(1);
+  expect(errs).toEqual([]);
 });

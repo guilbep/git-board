@@ -1,9 +1,12 @@
-// Pocket on Cloudflare Workers: files alone, no code of ours runs there.
-// Cloudflare builds it at each merge into main (docs/guide/pocket.md).
+// Pocket on Cloudflare Workers: files, and the small part that GitHub's login
+// needs (src/pocket/worker.ts). Its secret GITHUB_SECRET is in Cloudflare's
+// settings, never here. Cloudflare builds this at each merge into main
+// (docs/guide/pocket.md).
 {
   "name": "git-board",
+  "main": "./src/pocket/worker.ts",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
   "preview_urls": false,
-  "assets": { "directory": "./dist-pocket" }
+  "assets": { "directory": "./dist-pocket", "run_worker_first": ["/login/*"] }
 }
