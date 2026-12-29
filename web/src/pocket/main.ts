@@ -29,9 +29,12 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   // an app on the home screen stays open for days. It looks for a new version
   // each time you come back, and takes it on the next time you do: never while
   // you look, and what you write is kept (draft.ts)
-  const had = !!navigator.serviceWorker.controller;
+  let had = !!navigator.serviceWorker.controller;
   let newer = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => (newer = had));
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    newer = had; // the first one ever is this version's own
+    had = true;
+  });
   void navigator.serviceWorker.register('sw.js').then((r) => document.addEventListener('visibilitychange', () => {
     if (document.hidden) return;
     if (newer && !document.querySelector('dialog[open]')) location.reload();
