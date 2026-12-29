@@ -1,6 +1,6 @@
 // GitHub's API, from the browser with the person's own token: no server of
 // git-board's stands between.
-import { keyOf, type Comment, type Issue, type Label } from './types.ts';
+import { keyOf, type Choices, type Comment, type Edit, type Issue, type Label } from './types.ts';
 
 const API = 'https://api.github.com';
 
@@ -94,6 +94,43 @@ export async function comments(token: string, repo: string, n: number): Promise<
 export const addComment = async (token: string, repo: string, n: number, body: string) => commentOf((await (await ask(token, 'POST', `/repos/${repo}/issues/${n}/comments`, { body })).json()) as RawComment);
 export const addIssue = async (token: string, repo: string, title: string, body: string) => issueOf(repo, (await (await ask(token, 'POST', `/repos/${repo}/issues`, { title, body })).json()) as RawIssue);
 export const setOpen = async (token: string, repo: string, n: number, open: boolean) => issueOf(repo, (await (await ask(token, 'PATCH', `/repos/${repo}/issues/${n}`, { state: open ? 'open' : 'closed' })).json()) as RawIssue);
+
+export async function choices(token: string, repo: string): Promise<Choices> {
+  const labels: Label[] = [];
+  const people: string[] = [];
+  for await (const p of pages<Label>(token, `/repos/${repo}/labels?per_page=100`)) labels.push(...p.map((l) => ({ name: l.name, color: l.color })));
+  for await (const p of pages<{ login: string }>(token, `/repos/${repo}/assignees?per_page=100`)) people.push(...p.map((u) => u.login));
+  return { labels, people, at: new Date().toISOString() };
+}
+
+// Moved: the title is no longer the one that the person replaced
+export class Moved extends Refused {
+  theirs: string;
+  constructor(theirs: string) {
+    super(409, `The title changed on GitHub meanwhile: “${theirs}”.`);
+    this.theirs = theirs;
+  }
+}
+
+// edit may run twice, after an answer that was lost: each step then finds its
+// work done
+export async function edit(token: string, repo: string, n: number, e: Edit): Promise<Issue> {
+  const at = `/repos/${repo}/issues/${n}`;
+  if (e.title) {
+    const now = (await issue(token, repo, n)).title;
+    if (now !== e.title.to && now !== e.title.was) throw new Moved(now);
+    if (now !== e.title.to) await ask(token, 'PATCH', at, { title: e.title.to });
+  }
+  if (e.labels?.add.length) await ask(token, 'POST', `${at}/labels`, { labels: e.labels.add.map((l) => l.name) });
+  for (const l of e.labels?.drop ?? []) {
+    await ask(token, 'DELETE', `${at}/labels/${encodeURIComponent(l)}`).catch((x: unknown) => {
+      if (!(x instanceof Refused) || x.status !== 404) throw x; // gone already
+    });
+  }
+  if (e.people?.add.length) await ask(token, 'POST', `${at}/assignees`, { assignees: e.people.add });
+  if (e.people?.drop.length) await ask(token, 'DELETE', `${at}/assignees`, { assignees: e.people.drop });
+  return issue(token, repo, n);
+}
 
 // A request that got no answer may have been done all the same. These look
 // for what it would have made, by the same person since the first try.

@@ -3,7 +3,7 @@
 import { computed, ref, shallowRef, triggerRef } from 'vue';
 import { all, clear, one, write, type Change } from './db.ts';
 import * as gh from './github.ts';
-import { keyOf, type Issue, type Login, type Repo, type Talk, type Waiting } from './types.ts';
+import { edited, keyOf, type Choices, type Edit, type Issue, type Login, type Repo, type Talk, type Waiting } from './types.ts';
 
 export const ready = ref(false);
 export const broken = ref(''); // the browser keeps nothing: said in place of all
@@ -160,9 +160,29 @@ async function readAhead(): Promise<void> {
   for (const i of yours.value.filter((x) => x.comments).slice(0, 50)) {
     const t = await talk(i.key);
     if (t && t.at >= i.updated) continue;
+    await choicesOf(i.repo);
     await readTalk(i).catch((e: unknown) => {
       if (!(e instanceof gh.Refused) || gh.limited(e)) throw e;
     });
+  }
+}
+
+// asHere is an issue with your edits that are not sent
+export const asHere = (i: Issue): Issue => waiting.value.reduce((x, w) => (w.kind === 'edit' && w.repo === i.repo && w.number === i.number ? edited(x, w) : x), i);
+
+// the labels and the people of a repository, read once a day at most: old, or
+// none, when there is no network
+export async function choicesOf(repo: string): Promise<Choices | undefined> {
+  const key = `choices ${repo}`;
+  const had = await one<Choices>('kv', key);
+  const token = tokenOf(repo)?.token;
+  if (!token || (had && Date.now() - Date.parse(had.at) < 86_400_000)) return had;
+  try {
+    const now = await gh.choices(token, repo);
+    await write([{ store: 'kv', key, value: now }]);
+    return now;
+  } catch {
+    return had;
   }
 }
 
@@ -183,7 +203,7 @@ type Fresh<T> = T extends Waiting ? Omit<T, 'id' | 'at' | 'tried' | 'error'> : n
 // put keeps what a person wrote, on the disk before anything else, then sends
 export async function put(w: Fresh<Waiting>): Promise<void> {
   const item = { ...w, id: crypto.randomUUID(), at: new Date().toISOString() } as Waiting;
-  await write([{ store: 'waiting', key: item.id, value: item }]);
+  await write([{ store: 'waiting', key: item.id, value: plain(item) }]);
   if (!waiting.value.some((x) => x.id === item.id)) waiting.value.push(item);
   if (running) again = true;
   else void refresh();
@@ -208,7 +228,7 @@ async function send(): Promise<void> {
     const l = tokenOf(w.repo);
     if (!l) {
       w.error = 'No token here reads this repository.';
-      await write([{ store: 'waiting', key: w.id, value: { ...w } }]);
+      await write([{ store: 'waiting', key: w.id, value: plain(w) }]);
       continue;
     }
     sending.value = w.id;
@@ -216,7 +236,7 @@ async function send(): Promise<void> {
       const before = w.tried;
       w.tried ??= new Date(Date.now() - 60_000).toISOString();
       delete w.error;
-      await write([{ store: 'waiting', key: w.id, value: { ...w } }]);
+      await write([{ store: 'waiting', key: w.id, value: plain(w) }]);
       const now = await sendOne(w, l.token, nameOf(l.login), before);
       await write([{ store: 'issues', key: now.key, value: now }, { store: 'waiting', key: w.id }]);
       issues.value.set(now.key, now);
@@ -226,8 +246,9 @@ async function send(): Promise<void> {
     } catch (e) {
       if (!(e instanceof gh.Refused) || gh.limited(e)) throw e;
       w.error = e.message;
+      if (e instanceof gh.Moved && w.kind === 'edit' && w.title) w.title = { ...w.title, theirs: e.theirs };
       waiting.value = [...waiting.value];
-      await write([{ store: 'waiting', key: w.id, value: { ...w } }]);
+      await write([{ store: 'waiting', key: w.id, value: plain(w) }]);
     } finally {
       sending.value = '';
     }
@@ -238,6 +259,7 @@ export const sent = ref(0); // counts: an open issue reads its comments again
 // before: when it was first tried, and got no answer: it may be there already
 async function sendOne(w: Waiting, token: string, login: string, before: string | undefined): Promise<Issue> {
   if (w.kind === 'state') return gh.setOpen(token, w.repo, w.number, w.open);
+  if (w.kind === 'edit') return gh.edit(token, w.repo, w.number, w);
   if (w.kind === 'new') {
     const n = before ? await gh.issueThere(token, w.repo, login, w.title, w.body, before) : undefined;
     return n ? gh.issue(token, w.repo, n) : gh.addIssue(token, w.repo, w.title.trim(), w.body);
@@ -246,10 +268,33 @@ async function sendOne(w: Waiting, token: string, login: string, before: string 
   return gh.issue(token, w.repo, w.number);
 }
 
+// insist replaces their title with yours, now that you saw it
+export async function insist(id: string): Promise<void> {
+  const w = waiting.value.find((x) => x.id === id);
+  if (w?.kind !== 'edit' || !w.title?.theirs) return;
+  w.title = { to: w.title.to, was: w.title.theirs };
+  delete w.error;
+  await write([{ store: 'waiting', key: id, value: plain(w) }]);
+  void refresh();
+}
+// the disk takes no Vue proxy, inside another object neither
+const plain = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
+
+export function sayEdit(w: Edit): string {
+  const list = (n: string[]) => n.join(', ');
+  return [
+    w.title && `Title: ${w.title.to}`,
+    w.labels?.add.length && `Add ${list(w.labels.add.map((l) => l.name))}`,
+    w.labels?.drop.length && `Take off ${list(w.labels.drop)}`,
+    w.people?.add.length && `Give it to ${list(w.people.add)}`,
+    w.people?.drop.length && `Take it from ${list(w.people.drop)}`,
+  ].filter(Boolean).join('\n');
+}
+
 // copy is what waits, as a file a person can keep
 export async function saveCopy(): Promise<void> {
   const say = (w: Waiting) =>
-    w.kind === 'new' ? `# New issue in ${w.repo}: ${w.title}\n\n${w.body}\n` : w.kind === 'comment' ? `# Comment on ${keyOf(w.repo, w.number)}\n\n${w.body}\n` : `# ${w.open ? 'Open' : 'Close'} ${keyOf(w.repo, w.number)}\n`;
+    w.kind === 'new' ? `# New issue in ${w.repo}: ${w.title}\n\n${w.body}\n` : w.kind === 'comment' ? `# Comment on ${keyOf(w.repo, w.number)}\n\n${w.body}\n` : w.kind === 'edit' ? `# Change ${keyOf(w.repo, w.number)}\n\n${sayEdit(w)}\n` : `# ${w.open ? 'Open' : 'Close'} ${keyOf(w.repo, w.number)}\n`;
   const file = new File([waiting.value.map(say).join('\n---\n\n')], 'git-board-not-sent.md', { type: 'text/markdown' });
   if (navigator.canShare?.({ files: [file] })) {
     await navigator.share({ files: [file] }).catch(() => {}); // closed without a choice

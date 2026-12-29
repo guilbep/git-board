@@ -6,7 +6,8 @@
     <h1 class="gb-h1 pk-title">{{ issue.title }}</h1>
     <p class="gb-dim">{{ issue.pull ? 'Pull request, ' : '' }}{{ open ? 'Open' : 'Closed' }}<template v-if="turned"> (not sent)</template> · by {{ issue.author }}, {{ when(issue.created) }}<template v-if="issue.assignees.length"> · for {{ issue.assignees.join(', ') }}</template></p>
     <p v-if="issue.labels.length" class="pk-labels"><span v-for="l in issue.labels" :key="l.name" class="gb-tag">{{ l.name }}</span></p>
-    <!-- eslint-disable-next-line vue/no-v-html -- cleaned (clean.ts) -->
+    <EditForm v-if="editing" :issue="issue" @done="editing = false" />
+    <div v-else class="pk-acts"><button type="button" class="gb-btn" data-size="small" @click="editing = true">Change it</button><span v-if="changes" class="gb-dim pk-mid">Your changes are not sent</span></div>
     <div class="gb-prose pk-text" v-html="clean(issue.html) || 'No text.'" />
 
     <h2 class="gb-h2">Comments <span class="gb-dim pk-count">{{ issue.comments }}</span></h2>
@@ -36,13 +37,19 @@
 import { computed, ref, shallowRef, watch } from 'vue';
 import { when } from '@/when';
 import { clean } from './clean.ts';
+import EditForm from './EditForm.vue';
 import { draft } from './draft.ts';
-import { issues, online, put, readTalk, sending, sent, take, talk, waiting } from './state.ts';
+import { asHere, issues, online, put, readTalk, sending, sent, take, talk, waiting } from './state.ts';
 import { keyOf, type Talk } from './types.ts';
 
 const props = defineProps<{ repo: string; number: number }>();
 const key = computed(() => keyOf(props.repo, props.number));
-const issue = computed(() => issues.value.get(key.value));
+const issue = computed(() => {
+  const i = issues.value.get(key.value);
+  return i && asHere(i);
+});
+const editing = ref(false);
+const changes = computed(() => waiting.value.some((w) => w.kind === 'edit' && w.repo === props.repo && w.number === props.number));
 const talked = shallowRef<Talk>();
 const why = ref('');
 const text = draft(`comment ${key.value}`);

@@ -32,3 +32,6 @@ html{-webkit-text-size-adjust:100%}
 .pk-form{display:grid;gap:var(--space-3)}
 /* 16px: under it, iOS zooms the page when a field is tapped */
 .gb .gb-field :where(input,select,textarea){font-size:16px}.gb .gb-field textarea{padding-block:10px;resize:vertical}
+.pk-box{padding:var(--space-3);border:1px solid var(--line);border-radius:var(--radius-lg)}
+.pk-set{display:grid;gap:6px;min-width:0;margin:0;padding:0;border:0}.pk-set legend{padding:0;margin-bottom:6px;font-weight:600}
+.pk-mid{align-self:center;font-size:14px}

@@ -20,9 +20,10 @@ import { computed, ref } from 'vue';
 import LineIcon from '@/design/LineIcon.vue';
 import { when } from '@/when';
 import { hrefOf } from './route.ts';
+import { asHere } from './state.ts';
 import type { Issue } from './types.ts';
 
 const props = defineProps<{ list: Issue[]; place?: boolean }>(); // place: say the repository too
 const n = ref(50);
-const shown = computed(() => props.list.slice(0, n.value));
+const shown = computed(() => props.list.slice(0, n.value).map(asHere));
 </script>

@@ -65,23 +65,34 @@ async function github(ctx: BrowserContext): Promise<Fake> {
     const since = u.searchParams.get('since') ?? '';
     const c = /^\/repos\/lab\/maps\/issues\/(\d+)\/comments$/.exec(u.pathname);
     const one = /^\/repos\/lab\/maps\/issues\/(\d+)$/.exec(u.pathname);
-    const issue = f.issues.find((i) => i.number === Number((c ?? one)?.[1]));
+    const part = /^\/repos\/lab\/maps\/issues\/(\d+)\/(labels|assignees)(?:\/(.+))?$/.exec(u.pathname);
+    const issue = f.issues.find((i) => i.number === Number((c ?? one ?? part)?.[1]));
     const now = new Date().toISOString();
     if (q.method() !== 'GET') {
       if (f.refuse) return json({ message: f.refuse }, 422);
       const b = q.postDataJSON() as { title?: string; body?: string; state?: string };
       f.posts.push(`${q.method()} ${u.pathname} ${JSON.stringify(b)}`);
       let made: Record<string, unknown>;
-      if (c) {
+      if (part) {
+        const people = part[2] === 'assignees';
+        const names = people ? (b as { assignees: string[] }).assignees : part[3] ? [decodeURIComponent(part[3])] : (b as { labels: string[] }).labels;
+        const id = people ? 'login' : 'name';
+        const had = issue![part[2]!] as Record<string, string>[];
+        if (q.method() === 'DELETE' && !people && !had.some((x) => x.name === names[0])) return json({ message: 'Label does not exist' }, 404);
+        const rest = had.filter((x) => !names.includes(x[id]!));
+        made = Object.assign(issue!, { [part[2]!]: q.method() === 'DELETE' ? rest : [...rest, ...names.map((x) => ({ [id]: x, color: '' }))], updated_at: now });
+      } else if (c) {
         (f.comments[Number(c[1])] ??= []).push((made = { id: Math.random(), user: { login: 'me' }, body: b.body, body_html: `<p>${b.body}</p>`, created_at: now }));
         Object.assign(issue!, { comments: (issue!.comments as number) + 1, updated_at: now });
-      } else if (one) made = Object.assign(issue!, { state: b.state, updated_at: now });
+      } else if (one) made = Object.assign(issue!, b, { updated_at: now });
       else f.issues.push((made = make(f.issues.length + 1, b.title!, { body: b.body, body_html: `<p>${b.body}</p>`, user: { login: 'me' }, created_at: now, updated_at: now })));
       if (f.lose) return r.abort(); // done, and its answer lost
       return json(made, 201);
     }
     if (c) return json((f.comments[Number(c[1])] ?? []).filter((x) => (x.created_at as string) >= since));
     if (one) return json(issue);
+    if (u.pathname === '/repos/lab/maps/labels') return json(['prio:p0', 'prio:p1', 'kind:bug', 'help wanted'].map((name) => ({ name, color: '' })));
+    if (u.pathname === '/repos/lab/maps/assignees') return json([{ login: 'me' }, { login: 'ada' }]);
     if (u.pathname === '/repos/lab/maps/issues') return json(f.issues.filter((i) => (i.updated_at as string) >= since && (u.searchParams.get('state') === 'all' || i.state === 'open')));
     if (/^\/repos\/[^/]+\/[^/]+\/issues$/.test(u.pathname)) return json([]);
     return json({ message: 'Not Found' }, 404);
@@ -200,4 +211,48 @@ test('what GitHub refuses stays, says why, and is not removed by one press', asy
   await page.getByRole('button', { name: 'Send now' }).click();
   await expect(page.getByText('All you wrote is on GitHub.')).toBeVisible();
   expect(f.posts).toHaveLength(1);
+});
+
+test('a change made offline keeps what another person changed meanwhile', async ({ page, context }) => {
+  const errs = errors(page);
+  const f = await github(context);
+  await login(page);
+  await expect.poll(() => f.asked.some((a) => a.includes('/assignees?'))).toBe(true); // read ahead
+  await expect(page.getByText(/^Read today/)).toBeVisible();
+  await context.setOffline((f.off = true));
+  await page.getByText('The legend overlaps the map').click();
+  await page.getByRole('button', { name: 'Change it' }).click();
+  await page.getByLabel('Title').fill('The legend hides the map');
+  const prio = page.getByRole('group', { name: 'prio' });
+  await prio.getByRole('button', { name: 'p1' }).click();
+  await prio.getByRole('button', { name: 'p0' }).click();
+  await page.getByRole('group', { name: 'For' }).getByRole('button', { name: 'ada' }).click();
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('heading', { name: 'The legend hides the map' })).toBeVisible();
+  await expect(page.getByText('Your changes are not sent')).toBeVisible();
+  await expect(page.locator('.pk-labels').first()).toHaveText('prio:p0');
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'The legend hides the map' })).toBeVisible();
+  // another person: a label more, the old one gone already
+  f.issues[0]!.labels = [{ name: 'kind:bug', color: '' }];
+  await context.setOffline((f.off = false));
+  await expect(page.getByRole('link', { name: /not sent/ })).toHaveCount(0);
+  expect(f.issues[0]).toMatchObject({ title: 'The legend hides the map', labels: [{ name: 'kind:bug' }, { name: 'prio:p0' }], assignees: [{ login: 'me' }, { login: 'ada' }] });
+  expect(errs).toEqual([]);
+});
+
+test('a title that another person changed is shown before it is replaced', async ({ page, context }) => {
+  const f = await github(context);
+  await login(page);
+  await page.getByText('The legend overlaps the map').click();
+  await page.getByRole('button', { name: 'Change it' }).click();
+  await page.getByLabel('Title').fill('Mine');
+  f.issues[0]!.title = 'Theirs';
+  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('link', { name: '1 not sent' }).click();
+  await expect(page.getByText('The title changed on GitHub meanwhile: “Theirs”.')).toBeVisible();
+  expect(f.issues[0]!.title).toBe('Theirs');
+  await page.getByRole('button', { name: 'Use my title' }).click();
+  await expect(page.getByText('All you wrote is on GitHub.')).toBeVisible();
+  expect(f.issues[0]!.title).toBe('Mine');
 });
