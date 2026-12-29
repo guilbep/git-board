@@ -1,7 +1,11 @@
 <!-- The tokens, what this phone holds, and the way out. -->
 <template>
   <h1 class="gb-h1">{{ logins.length ? 'Settings' : 'All your issues, offline too' }}</h1>
-  <p v-if="!logins.length">Pocket keeps the issues of your organisations on GitHub and GitLab on this phone. You read and write with no network, and it sends once there is one. They go from there to this phone: no other server sees your issues.</p>
+  <ul v-if="!logins.length" class="pk-why">
+    <li><PkIcon name="list" :size="24" />Every organisation in one list</li>
+    <li><PkIcon name="cut" :size="24" />Read and write with no network</li>
+    <li><PkIcon name="person" :size="24" />From GitHub or GitLab to this phone: no other server sees your issues</li>
+  </ul>
 
   <section v-if="logins.length">
     <h2 class="gb-h2">Your logins</h2>
@@ -45,14 +49,14 @@
       </div>
     </template>
   </form>
-  <div class="gb-note">
-    <strong>{{ canLogIn(at) && !paste ? 'What you allow' : 'Give the token as little as you can' }}</strong>
+  <details class="gb-note pk-allow">
+    <summary>{{ canLogIn(at) && !paste ? 'What you allow' : 'What the token needs' }}<PkIcon name="next" :size="20" /></summary>
     <template v-if="at === 'github.com' && canLogIn(at) && !paste">Your issues and pull requests, to read and to write, and their checks to read. To merge a pull request it needs to write your code too. GitHub asks you which repositories. The login passes through this page’s own small server, which does not keep it.</template>
     <template v-else-if="at === 'github.com'">A fine-grained token, with “Issues: read and write”. For pull requests, “Pull requests: read and write”, “Actions: read” and “Commit statuses: read” too. To merge, “Contents: read and write” too: such a token can change your code. It is for one organisation, so make one for each.</template>
     <template v-else-if="canLogIn(at) && !paste">You allow this page the whole “api” of {{ forgeAt(at).say }}: it has no right for issues alone, so this login can change your code too. “Remove all from this phone” ends it.</template>
     <template v-else>It needs the scope “api”: GitLab has none for issues alone, so this token can change your code too. Give it a near end date.</template>
     It stays in this browser<template v-if="shared">, where the other pages of {{ host }} could read it: this is a trial</template>.
-  </div>
+  </details>
 
   <section v-if="notices !== 'none'">
     <h2 class="gb-h2">Notifications</h2>
@@ -92,6 +96,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
 import { when } from '@/when';
+import PkIcon from './PkIcon.vue';
 import { agent, named } from './agent.ts';
 import { forgeAt, hosts, tokenPage } from './forges.ts';
 import { look, notices, turnOff, turnOn } from './notices.ts';
