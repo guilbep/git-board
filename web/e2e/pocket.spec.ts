@@ -34,7 +34,7 @@ test.afterAll(() => {
   rmSync(dir, { recursive: true });
 });
 
-interface Fake { issues: Record<string, unknown>[]; comments: Record<number, Record<string, unknown>[]>; posts: string[]; off: boolean; lose: boolean; refuse: string; asked: string[]; tokens: string[] }
+interface Fake { issues: Record<string, unknown>[]; comments: Record<number, Record<string, unknown>[]>; posts: string[]; off: boolean; lose: boolean; refuse: string; asked: string[]; tokens: string[]; sha: string; reviews: Record<string, unknown>[]; noChecks: boolean }
 
 // github answers for api.github.com: two organisations, the issues of one
 async function github(ctx: BrowserContext): Promise<Fake> {
@@ -47,7 +47,7 @@ async function github(ctx: BrowserContext): Promise<Fake> {
       make(3, 'A pull request', { pull_request: {} }),
     ],
     comments: { 1: [{ id: 1, user: { login: 'ada' }, body: 'On small screens', body_html: '<p>On small screens</p>', created_at: at(2) }] },
-    posts: [], off: false, lose: false, refuse: '', asked: [], tokens: [],
+    posts: [], off: false, lose: false, refuse: '', asked: [], tokens: [], sha: 'a'.repeat(40), reviews: [], noChecks: false,
   };
   const repo = (full: string) => ({ full_name: full, name: full.split('/')[1], owner: { login: full.split('/')[0] }, private: true, has_issues: true, archived: false, open_issues_count: 1 });
   await ctx.route('https://api.github.com/**', async (r) => {
@@ -73,7 +73,10 @@ async function github(ctx: BrowserContext): Promise<Fake> {
       const b = q.postDataJSON() as { title?: string; body?: string; state?: string };
       f.posts.push(`${q.method()} ${u.pathname} ${JSON.stringify(b)}`);
       let made: Record<string, unknown>;
-      if (part) {
+      if (u.pathname === '/repos/lab/maps/pulls/3/reviews') {
+        const w = b as { event: string; commit_id: string; body?: string };
+        f.reviews.push((made = { user: { login: 'me' }, state: w.event === 'APPROVE' ? 'APPROVED' : 'CHANGES_REQUESTED', commit_id: w.commit_id, body_html: w.body ?? '', submitted_at: now }));
+      } else if (part) {
         const people = part[2] === 'assignees';
         const names = people ? (b as { assignees: string[] }).assignees : part[3] ? [decodeURIComponent(part[3])] : (b as { labels: string[] }).labels;
         const id = people ? 'login' : 'name';
@@ -91,6 +94,13 @@ async function github(ctx: BrowserContext): Promise<Fake> {
     }
     if (c) return json((f.comments[Number(c[1])] ?? []).filter((x) => (x.created_at as string) >= since));
     if (one) return json(issue);
+    if (u.pathname === '/search/issues') return json({ items: f.reviews.length ? [] : [{ number: 3, repository_url: 'https://api.github.com/repos/lab/maps' }] });
+    if (u.pathname === '/repos/lab/maps/pulls/3') return json({ state: 'open', merged: false, mergeable_state: 'clean', user: { login: 'ada' }, additions: 2, deletions: 1, changed_files: 2, head: { sha: f.sha, ref: '31-legend' }, base: { ref: 'main' } });
+    if (u.pathname === '/repos/lab/maps/pulls/3/files') return json([{ filename: 'src/legend.ts', status: 'modified', additions: 2, deletions: 1, patch: '@@ -1,2 +1,3 @@\n const a = 1;\n-const b = 2;\n+const b = "<img src=x onerror=window.bad=1>";\n+const c = 3;' }, { filename: 'map.png', status: 'added', additions: 0, deletions: 0 }]);
+    if (u.pathname === '/repos/lab/maps/pulls/3/reviews') return json(f.reviews);
+    if (u.pathname.endsWith('/check-runs')) return f.noChecks ? json({ message: 'Resource not accessible' }, 403) : json({ check_runs: [{ name: 'build', status: 'completed', conclusion: 'success', html_url: 'https://github.com/x' }, { name: 'test', status: 'completed', conclusion: 'failure', html_url: 'https://github.com/x' }] });
+    if (u.pathname === '/repos/lab/maps/actions/runs') return json({ workflow_runs: [{ name: 'ci', status: 'in_progress', conclusion: null, html_url: 'https://github.com/x' }] });
+    if (u.pathname.endsWith('/status')) return json({ statuses: [] });
     if (u.pathname === '/repos/lab/maps/labels') return json(['prio:p0', 'prio:p1', 'kind:bug', 'help wanted'].map((name) => ({ name, color: '' })));
     if (u.pathname === '/repos/lab/maps/assignees') return json([{ login: 'me' }, { login: 'ada' }]);
     if (u.pathname === '/repos/lab/maps/issues') return json(f.issues.filter((i) => (i.updated_at as string) >= since && (u.searchParams.get('state') === 'all' || i.state === 'open')));
@@ -104,7 +114,7 @@ async function login(page: Page) {
   await page.goto(app);
   await page.getByLabel('Your GitHub token').fill('good');
   await page.getByRole('button', { name: 'Start' }).click();
-  await expect(page.getByRole('heading', { name: 'For you 1' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'For you 2' })).toBeVisible();
   await expect(page.getByText(/^Read today/)).toBeVisible();
 }
 
@@ -255,4 +265,35 @@ test('a title that another person changed is shown before it is replaced', async
   await page.getByRole('button', { name: 'Use my title' }).click();
   await expect(page.getByText('All you wrote is on GitHub.')).toBeVisible();
   expect(f.issues[0]!.title).toBe('Mine');
+});
+
+test('a pull request: its checks and changes, offline too, and a review of what was read', async ({ page, context }) => {
+  const errs = errors(page);
+  const f = await github(context);
+  await login(page);
+  await expect(page.locator('.pk-issue').first()).toContainText('Your review is asked');
+  await context.setOffline((f.off = true));
+  await page.getByText('A pull request', { exact: true }).click();
+  await expect(page.getByText('1 failed, 1 passed')).toBeVisible(); // read ahead
+  await page.locator('summary', { hasText: 'src/legend.ts' }).click();
+  await expect(page.locator('code[data-line=add]').first()).toContainText('<img src=x');
+  await expect(page.locator('code[data-line=cut]')).toHaveAttribute('data-n', '2');
+  await expect(page.getByRole('button', { name: 'Approve' })).toBeDisabled();
+  await expect(page.getByText('It needs a network')).toBeVisible();
+  f.noChecks = true; // a token that may not read GitHub's checks: its Actions stand in
+  await context.setOffline((f.off = false));
+  await expect(page.getByText('1 running')).toBeVisible();
+  // new commits between the reading and the yes
+  f.sha = 'b'.repeat(40);
+  await page.getByRole('button', { name: 'Approve' }).click();
+  await expect(page.getByRole('alert')).toContainText('The changes moved since you read them');
+  expect(f.reviews).toEqual([]);
+  await expect(page.getByText('It is about the commit bbbbbbb')).toBeVisible();
+  await page.getByLabel('Your review').fill('Good, thank you');
+  await page.getByRole('button', { name: 'Approve' }).click();
+  await expect(page.getByText('me approved')).toBeVisible();
+  expect(f.reviews).toMatchObject([{ state: 'APPROVED', commit_id: 'b'.repeat(40), body_html: 'Good, thank you' }]);
+  await expect(page.getByLabel('Your review')).toHaveValue('');
+  expect(await page.evaluate(() => (window as unknown as { bad?: number }).bad)).toBeUndefined();
+  expect(errs).toEqual([]);
 });

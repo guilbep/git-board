@@ -21,7 +21,7 @@
   </form>
   <div class="gb-note">
     <strong>Give the token as little as you can</strong>
-    A fine-grained token, with “Issues: read and write” and nothing else. It is for one organisation, so make one for each. It stays in this browser, where the other pages of {{ host }} could read it: this is a trial.
+    A fine-grained token, with “Issues: read and write”. For pull requests, “Pull requests: read and write”, “Actions: read” and “Commit statuses: read” too. It never needs to write your code. It is for one organisation, so make one for each. It stays in this browser, where the other pages of {{ host }} could read it: this is a trial.
   </div>
 
   <section v-if="logins.length">
@@ -44,7 +44,7 @@ import { when } from '@/when';
 import { go } from './route.ts';
 import { addLogin, forget, issues, kept, logins, repos, updated, waiting } from './state.ts';
 
-const make = 'https://github.com/settings/personal-access-tokens/new?name=git-board+Pocket&description=Issues+on+my+phone&issues=write';
+const make = 'https://github.com/settings/personal-access-tokens/new?name=git-board+Pocket&description=Issues+on+my+phone&issues=write&pull_requests=write&statuses=read&actions=read';
 const host = location.host;
 const version = __VERSION__;
 const token = ref('');

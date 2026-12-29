@@ -35,3 +35,6 @@ html{-webkit-text-size-adjust:100%}
 .pk-box{padding:var(--space-3);border:1px solid var(--line);border-radius:var(--radius-lg)}
 .pk-set{display:grid;gap:6px;min-width:0;margin:0;padding:0;border:0}.pk-set legend{padding:0;margin-bottom:6px;font-weight:600}
 .pk-mid{align-self:center;font-size:14px}
+.gb-diff summary{padding:11px 14px;min-height:44px;overflow-wrap:anywhere;cursor:pointer;background:var(--panel)}
+.gb-diff code[data-line=jump]{color:var(--dim);background:var(--panel)}
+.pk-in{padding:var(--space-2) 14px}

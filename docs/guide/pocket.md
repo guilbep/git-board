@@ -15,7 +15,8 @@ Open <https://guilbep.github.io/git-board/app/>.
 ## Start
 
 1. Press **Make a token on GitHub**. Choose the organisation as the owner, the
-   repositories, and one permission: **Issues, read and write**.
+   repositories, and **Issues, read and write**. For pull requests, add **Pull requests,
+   read and write**, **Actions, read** and **Commit statuses, read**.
 2. Paste the token in Pocket. It reads your open issues.
 3. On an iPhone, press Share in Safari, then **Add to Home Screen**. Open it from
    there: that one has its own storage, so paste the token there, not in Safari.
@@ -27,6 +28,10 @@ and add it in Settings. An organisation can ask to approve such tokens first.
 
 - **For you**: the open issues that are assigned to you, or that you opened, of
   every repository.
+- **Pull requests**: the checks, the changes and the reviews, offline too. You approve,
+  or ask for changes, when there is a network: a review is sent at once or not at all,
+  and never for commits that you did not see. GitHub does not let you review a pull
+  request that you opened.
 - **Search** in all the issues on the phone.
 - **Add** an issue or a comment, close an issue, open it again.
 - **Change** a title, the labels and who does it. It sends what you changed alone, so
@@ -42,9 +47,11 @@ If your board syncs with GitHub, the next `git board sync` brings it to the boar
 
 ## What it does not do yet
 
-- approve or send back an agent's work, or show the cycle's steps
+- show the cycle's steps, or sign its decisions. An approval of a pull request on
+  GitHub does count in the cycle, where `main` asks for reviews and the project does
+  not ask for signatures
+- merge a pull request, or comment on one of its lines
 - change the text of an issue or of a comment
-- show the changes of a pull request
 - notifications
 - GitLab and Forgejo
 - issues that were closed before the phone first read the repository
@@ -57,8 +64,8 @@ all in Settings.
 - **They stay in your browser.** The page speaks to `api.github.com` only, and its
   security rules let it speak to nothing else.
 - **The address is shared.** Every page of `guilbep.github.io` can read what
-  another one keeps in your browser. So give the token issues only, and a date
-  when it ends.
+  another one keeps in your browser. So give the token no more than the above,
+  and a date when it ends. It never needs to write your code.
 - **A phone can clear it.** iOS may delete what a page keeps. What is on GitHub is
   read again. What is not sent would be lost, so send it soon.
 
