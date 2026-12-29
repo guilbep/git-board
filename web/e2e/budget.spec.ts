@@ -74,6 +74,15 @@ test('each page asks for no more than its budget, nothing twice, its files compr
   }
 });
 
+// The app's code is named before look.js (vite.config.ts, lookLast): after it,
+// it waited a round trip for it. Still in the head: nothing shows before it ran.
+test('the page asks for its code and its look at once', async ({ request }) => {
+  const head = (await (await request.get('/')).text()).split('</head>')[0]!;
+  expect(head).toContain('<script src="look.js"></script>');
+  expect(head.indexOf('type="module"')).toBeGreaterThan(0);
+  expect(head.indexOf('look.js')).toBeGreaterThan(head.lastIndexOf('/assets/'));
+});
+
 // Settings asks once whichever answer comes last: a part that waits for
 // one (the Cycle tab for the board, the forges' names for the sync) asks
 // nothing again of what the page has read. A slow machine did it one time
