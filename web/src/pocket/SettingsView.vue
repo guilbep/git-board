@@ -7,7 +7,8 @@
     <h2 class="gb-h2">Your logins</h2>
     <ul>
       <li v-for="l in logins" :key="l.login" class="gb-line pk-login">
-        <div>{{ l.login }}<span class="gb-dim">{{ [...repos.values()].filter((r) => r.login === l.login).length }} repositories</span></div>
+        <div>{{ l.login }}<span class="gb-dim">{{ [...repos.values()].filter((r) => r.login === l.login).length }} repositories<template v-if="owners(l)"> of {{ owners(l) }}</template></span></div>
+        <p v-if="chooses(l)" class="gb-dim">GitHub asks for one account at a time. For another organisation, press it again: Pocket shows them all together.</p>
         <div class="pk-acts">
           <a v-if="chooses(l)" class="gb-btn" :href="CHOOSE">Choose repositories</a>
           <button v-if="logins.length > 1" type="button" class="gb-btn" :aria-label="`Log out ${l.login}`" @click="leaving = leaving === l.login ? '' : l.login">Log out</button>
@@ -73,6 +74,7 @@ import { when } from '@/when';
 import { forgeAt, hosts, tokenPage } from './forges.ts';
 import { CHOOSE, begin, canLogIn, chooses } from './oauth.ts';
 import { go } from './route.ts';
+import type { Login } from './types.ts';
 import { addLogin, forget, issues, kept, leave, logins, online, refusedLogin, repos, updated, waiting, waitsFor } from './state.ts';
 
 const host = location.host;
@@ -85,6 +87,7 @@ const adding = ref(false);
 const asking = ref(false);
 const paste = ref(false);
 const leaving = ref('');
+const owners = (l: Login) => [...new Set([...repos.value.values()].filter((r) => r.login === l.login).map((r) => r.owner))].sort().join(', ');
 
 async function logIn() {
   adding.value = true; // until the page leaves

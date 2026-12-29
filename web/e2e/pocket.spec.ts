@@ -69,8 +69,9 @@ async function github(ctx: BrowserContext): Promise<Fake> {
     f.tokens.push(q.headers()['authorization'] ?? '');
     if (!f.good.includes(q.headers()['authorization']?.replace('Bearer ', '') ?? '')) return json({ message: 'Bad credentials' }, 401);
     if (u.pathname === '/user') return json({ login: 'me' });
-    if (u.pathname === '/user/installations') return json({ installations: f.chosen ? [{ id: 8 }, { id: 9, suspended_at: at(1) }] : [] });
+    if (u.pathname === '/user/installations') return json({ installations: f.chosen ? [{ id: 8 }, { id: 9, suspended_at: at(1) }, { id: 10 }] : [] });
     if (u.pathname === '/user/installations/8/repositories') return json({ repositories: [repo('lab/maps')] });
+    if (u.pathname === '/user/installations/10/repositories') return json({ repositories: [repo('me/notes')] });
     if (u.pathname === '/user/repos') return json([repo('lab/maps'), repo('lab/empty'), repo('me/notes')]);
     const since = u.searchParams.get('since') ?? '';
     const c = /^\/repos\/lab\/maps\/issues\/(\d+)\/comments$/.exec(u.pathname);
@@ -588,7 +589,7 @@ test('a login at GitHub: the repositories are chosen there, the secret stays on 
       expect(u.searchParams.get('scope')).toBeNull();
       return r.fulfill({ status: 302, headers: { Location: `${app}?code=c&state=${u.searchParams.get('state')}` } });
     }
-    expect(u.pathname).toBe('/apps/git-board-pocket/installations/new');
+    expect(u.pathname).toBe('/apps/git-board-pocket/installations/select_target');
     f.chosen = true;
     return r.fulfill({ status: 302, headers: { Location: `${app}?code=other&installation_id=8&setup_action=install` } });
   });
@@ -604,6 +605,7 @@ test('a login at GitHub: the repositories are chosen there, the secret stays on 
 
   // two logins: one goes, and not while something waits for it
   await page.getByRole('link', { name: 'Settings' }).click();
+  await expect(page.getByText('2 repositories of lab, me')).toBeVisible(); // both accounts, together
   f.good.push('good');
   await page.getByRole('button', { name: 'Use a token instead' }).click();
   await page.getByLabel('Add a token').fill('good');
