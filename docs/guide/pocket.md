@@ -49,6 +49,9 @@ you.
 - **Swipe** a row to the left for **Later**: it comes back tomorrow at eight, or when something
   changes in it. This is kept on this phone alone. Swipe to the right for what the row says.
   **Hold** a row, or press its dots, for all one can do with it.
+- **Pull down** at the top of Now or of the board, or press the cloud, to read again. It reads
+  by itself, too, when you open it. On the home screen, the icon says how much waits: an
+  iPhone shows that once you allow notifications.
 - **Undo** shows for some seconds after each of these. Nothing is sent before it is gone.
 - **An issue** reads as a conversation. At the bottom you answer: write `@` and a letter or
   two to mention someone, or press a ready answer. The people of the conversation come

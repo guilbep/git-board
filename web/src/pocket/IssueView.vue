@@ -5,7 +5,7 @@
     <a class="pk-here" :href="hrefTo('r', repo)">{{ repo.split('/').slice(-2).join('/') }}{{ sayNumber(number) }}</a>
     <template #end><button v-if="issue" type="button" class="pk-round" :aria-label="`More for ${issue.title}`" @click="sheet = issue.key"><PkIcon name="more" :size="24" /></button></template>
   </TopBar>
-  <main v-if="!issue" class="pk-main"><div class="gb-empty"><strong>This issue is not on this phone.</strong><a class="gb-btn" :href="forgeOf(repo).web(repo, number, number < 0)" target="_blank" rel="noopener">Open it on {{ forgeOf(repo).say }}</a></div></main>
+  <main v-if="!issue" class="pk-main"><div v-if="whole" class="gb-empty"><strong>This issue is not on this phone.</strong><a class="gb-btn" :href="forgeOf(repo).web(repo, number, number < 0)" target="_blank" rel="noopener">Open it on {{ forgeOf(repo).say }}</a></div></main>
   <template v-else>
     <main class="pk-main">
       <h1 class="gb-h1 pk-title">{{ issue.title }}</h1>
@@ -95,7 +95,7 @@ import RingPart from './RingPart.vue';
 import { from, hrefTo } from './route.ts';
 import SheetBox from './SheetBox.vue';
 import SlideTo from './SlideTo.vue';
-import { asHere, isMe, issues, kindHere, online, put, readTalk, sending, sent, take, talk, waiting } from './state.ts';
+import { asHere, isMe, issues, kindHere, online, put, readTalk, sending, sent, take, talk, waiting, whole } from './state.ts';
 import TopBar from './TopBar.vue';
 import { keyOf, sayNumber, type Review, type Talk } from './types.ts';
 import WriteField from './WriteField.vue';

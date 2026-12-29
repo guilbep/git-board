@@ -1,6 +1,6 @@
 // Pocket's state: what is on the phone, brought up to date with GitHub when
 // there is a network, and what waits to be sent.
-import { computed, ref, shallowRef, triggerRef } from 'vue';
+import { computed, ref, shallowRef, triggerRef, watch } from 'vue';
 import { all, clear, one, write, type Change } from './db.ts';
 import { Moved, Offline, Refused, about } from './asking.ts';
 import { forgeAt, forgeOf, hostOf, hostOfLogin } from './forges.ts';
@@ -10,6 +10,7 @@ import { factsOf, kindOf, type Facts, type Kind, type Later } from './now.ts';
 import { edited, keyOf, sayNumber, type Choices, type Edit, type Issue, type Login, type Note, type Pull, type Say, type Way, type Repo, type Talk, type Waiting } from './types.ts';
 
 export const ready = ref(false);
+export const whole = ref(false); // every issue is in memory: before, those that are about you
 export const broken = ref(''); // the browser keeps nothing: said in place of all
 export const logins = ref<Login[]>([]);
 export const repos = shallowRef(new Map<string, Repo>());
@@ -52,15 +53,22 @@ async function tokenOf(repo: string): Promise<string> {
 
 export async function start(): Promise<void> {
   try {
-    const [ls, rs, is, ws, at] = await Promise.all([one<Login[]>('kv', 'logins'), all<Repo>('repos'), all<Issue>('issues'), all<Waiting>('waiting'), one<string>('kv', 'updated')]);
+    // what the first page shows, in one small record; every issue after it
+    const [ls, rs, ws, at, about, fs, ps, first] = await Promise.all([one<Login[]>('kv', 'logins'), all<Repo>('repos'), all<Waiting>('waiting'), one<string>('kv', 'updated'),
+      one<string[]>('kv', 'asked'), one<[string, Facts][]>('kv', 'facts'), one<[string, Later][]>('kv', 'later'), one<Issue[]>('kv', 'first')]);
     logins.value = ls ?? [];
     repos.value = new Map(rs.map((r) => [r.full, r]));
-    issues.value = new Map(is.map((i) => [i.key, i]));
     waiting.value = ws.sort((a, b) => (a.at < b.at ? -1 : 1));
     updated.value = at ?? '';
-    asked.value = new Set(await one<string[]>('kv', 'asked'));
-    facts.value = new Map(await one<[string, Facts][]>('kv', 'facts'));
-    later.value = new Map(await one<[string, Later][]>('kv', 'later'));
+    asked.value = new Set(about);
+    facts.value = new Map(fs);
+    later.value = new Map(ps);
+    issues.value = new Map(first?.map((i) => [i.key, i]));
+    ready.value = true;
+    await new Promise((r) => setTimeout(r, 40)); // that shows before the rest is taken in
+    issues.value = new Map((await all<Issue>('issues')).map((i) => [i.key, i]));
+    whole.value = true;
+    watch(yourList, keepFirst, { immediate: true });
     if (waiting.value.some((w) => w.after)) setTimeout(soon, UNDO); // it closed before they went
   } catch {
     broken.value = 'This browser keeps no data for this page, so nothing would work offline. A private window does that.';
@@ -136,9 +144,10 @@ let last = 0;
 let running: Promise<void> | null = null;
 // refresh sends what waits, then reads what changed. notWithin: not again this soon
 export function refresh(notWithin = 0): Promise<void> {
+  if (!whole.value) return Promise.resolve(); // start reads once all is in memory
   if (running || !logins.value.length || Date.now() - last < notWithin) return running ?? Promise.resolve();
   clearTimeout(retry);
-  let whole = false;
+  let complete = false;
   running = alone(async () => {
     problem.value = '';
     down.clear();
@@ -146,22 +155,22 @@ export function refresh(notWithin = 0): Promise<void> {
       busy.value = 'Sending';
       await send();
       busy.value = 'Reading';
+      await readAsked(); // not beside the reading: a renewed login ends the one before it
       await read();
-      await readAhead();
       problem.value = [...new Set(down.values())].join(' ');
-      whole = !down.size;
-      if (whole) last = Date.now();
+      complete = !down.size;
+      if (complete) last = Date.now();
     } catch (e) {
       problem.value = e instanceof Error ? e.message : String(e);
     }
   }).then(() => {
     busy.value = '';
     running = null;
-    pause = whole ? 10_000 : Math.min(pause * 2, 300_000);
+    pause = complete ? 10_000 : Math.min(pause * 2, 300_000);
     if (again) {
       again = false;
       void refresh();
-    } else if (!whole && online.value && waiting.value.some((w) => !w.error)) {
+    } else if (!complete && online.value && waiting.value.some((w) => !w.error)) {
       // a phone says that it is online before it is, or another tab is at it
       retry = window.setTimeout(() => void refresh(), pause / 2);
     }
@@ -198,17 +207,26 @@ async function read(): Promise<void> {
 
   // ponytail: a request a repository, six at a time: fine to some hundreds;
   // GitHub's search across an organisation past that
-  const queue = [...seen.values()];
+  // first the repositories where something is yours: Now is right long before the rest is
+  const mine = new Set(yourList.value.map((x) => x.i.repo));
   let done = 0;
-  const worker = async () => {
-    for (let r = queue.shift(); r; r = queue.shift()) {
-      await readRepo(r);
-      busy.value = `Reading ${++done} of ${seen.size}`;
-    }
+  const each = async (queue: Repo[]) => {
+    const worker = async () => {
+      for (let r = queue.shift(); r; r = queue.shift()) {
+        await readRepo(r);
+        busy.value = `Reading ${++done} of ${seen.size}`;
+      }
+    };
+    const ends = await Promise.allSettled(Array.from({ length: 6 }, worker));
+    for (const e of ends) if (e.status === 'rejected') throw e.reason;
   };
-  const ends = await Promise.allSettled(Array.from({ length: 6 }, worker));
+  if (mine.size) {
+    await each([...seen.values()].filter((r) => mine.has(r.full)));
+    await readAhead();
+  }
+  await each([...seen.values()].filter((r) => !mine.has(r.full)));
   triggerRef(repos);
-  for (const e of ends) if (e.status === 'rejected') throw e.reason;
+  await readAhead();
   if (down.size) return; // not all of it: the time shown stays the last whole reading
   updated.value = new Date().toISOString();
   await write([{ store: 'kv', key: 'updated', value: updated.value }]);
@@ -255,6 +273,13 @@ export const yourList = computed(() => here.value.flatMap((i) => {
 }).sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || latest(a.i, b.i)));
 export const waits = computed(() => yourList.value.filter((x) => x.kind !== 'going' && x.kind !== 'later'));
 
+// the next opening shows these at once
+let keeping = 0;
+function keepFirst(): void {
+  clearTimeout(keeping);
+  keeping = window.setTimeout(() => void write([{ store: 'kv', key: 'first', value: yourList.value.slice(0, 100).flatMap(({ i }) => issues.value.get(i.key) ?? []) }]).catch(() => {}), 500);
+}
+
 export async function know(key: string, f: Facts): Promise<void> {
   facts.value = new Map(facts.value).set(key, { ...facts.value.get(key), ...f });
   await write([{ store: 'kv', key: 'facts', value: [...facts.value].filter(([k]) => issues.value.get(k)?.open) }]);
@@ -271,7 +296,7 @@ export const latest = (a: Issue, b: Issue) => (a.updated < b.updated ? 1 : -1);
 
 // readAhead has the comments of your latest issues here before you open them:
 // there may be no network then
-async function readAhead(): Promise<void> {
+async function readAsked(): Promise<void> {
   const wait: string[] = [];
   for (const l of logins.value.filter((x) => !down.has(x.login))) {
     await fresh(l).then((t) => forgeAt(hostOfLogin(l)).asked(t, nameOf(l.login))).then((k) => wait.push(...k), (e: unknown) => {
@@ -280,6 +305,8 @@ async function readAhead(): Promise<void> {
   }
   // what a forge that does not answer said before still holds
   asked.value = new Set([...wait, ...[...asked.value].filter((k) => isDown(k.split('#')[0]!))]);
+}
+async function readAhead(): Promise<void> {
   for (const i of yours.value.filter((x) => x.pull).slice(0, 20)) {
     if (isDown(i.repo)) continue;
     const p = await pullOf(i.key);

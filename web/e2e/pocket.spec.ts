@@ -544,6 +544,53 @@ test('a swipe puts off and brings back, a held row shows all, a quick answer can
   await expect(legend).toContainText('Do');
 });
 
+test('back to the same place, pulled down it reads again, and the icon says how much waits', async ({ page, context }) => {
+  const errs = errors(page);
+  const f = await github(context);
+  const like = f.issues[0]!;
+  for (let n = 10; n < 60; n++) f.issues.push({ ...like, number: n, title: `Station ${n}`, comments: 0, body_html: '' });
+  await context.addInitScript(() => {
+    navigator.setAppBadge = async (n) => void ((window as unknown as { badge?: number | undefined }).badge = n);
+  });
+  await page.goto(app);
+  await page.getByRole('button', { name: 'Use a token instead' }).click();
+  await page.getByLabel('Your GitHub token').fill('good');
+  await page.getByRole('button', { name: 'Start' }).click();
+  await expect(page.getByRole('link', { name: 'Now, 52 wait' })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { badge?: number }).badge)).toBe(52);
+  await expect(page.getByText(/^Read today/)).toBeVisible();
+  // more rows come by themselves, and back is where the thumb was
+  await expect(page.locator('.pk-item')).toHaveCount(20);
+  await page.evaluate(() => scrollTo(0, 1200));
+  const at = row(page, 'Station 25');
+  await at.scrollIntoViewIfNeeded();
+  const was = await page.evaluate(() => scrollY);
+  expect(was).toBeGreaterThan(300);
+  await at.getByRole('link').click();
+  await expect(page.getByRole('heading', { name: 'Station 25' })).toBeVisible();
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+  await page.getByRole('link', { name: 'Back' }).click();
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(was);
+
+  await page.evaluate(() => scrollTo(0, 0));
+  f.asked.length = 0;
+  const pull = (by: number) => page.evaluate((y) => {
+    const send = (type: string, at: number) => {
+      const t = new Touch({ identifier: 1, target: document.body, clientX: 200, clientY: at });
+      dispatchEvent(new TouchEvent(type, { touches: type === 'touchend' ? [] : [t], changedTouches: [t] }));
+    };
+    send('touchstart', 100);
+    for (let d = 10; d <= y; d += 10) send('touchmove', 100 + d);
+    send('touchend', 100 + y);
+  }, by);
+  await pull(60); // not far enough
+  await page.waitForTimeout(200);
+  expect(f.asked).toEqual([]);
+  await pull(200);
+  await expect.poll(() => f.asked.length).toBeGreaterThan(0);
+  expect(errs).toEqual([]);
+});
+
 test('the board: a swipe moves an issue to the next step, search finds or makes one', async ({ page, context }) => {
   await page.clock.install();
   const errs = errors(page);

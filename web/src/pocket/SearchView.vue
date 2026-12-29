@@ -5,8 +5,8 @@
     <h1 class="pk-sr">Search</h1>
     <section v-if="typed.trim() || on.size" aria-label="Found">
       <p class="pk-sr" role="status">{{ found.length }} {{ found.length === 1 ? 'issue' : 'issues' }} on this phone</p>
-      <IssueRows v-if="found.length" :key="typed" :list="found" />
-      <p v-else class="pk-none">Not on this phone</p>
+      <IssueRows v-if="found.length" name="search" :list="found" />
+      <p v-else-if="whole" class="pk-none">Not on this phone</p>
       <button v-if="typed.trim() && found.length < 4" type="button" class="gb-btn pk-big" data-tone="main" @click="make"><PkIcon name="plus" />New issue: “{{ typed.trim() }}”</button>
     </section>
     <section v-for="o in owners" v-else :key="o.name">
@@ -32,12 +32,12 @@ const on = reactive(new Set<string>());
 </script>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, onUnmounted, watch } from 'vue';
 import { draft } from './draft.ts';
 import IssueRows from './IssueRows.vue';
 import PkIcon, { type PkIconName } from './PkIcon.vue';
 import { go, hrefTo } from './route.ts';
-import { here, issues, latest, repos, waits } from './state.ts';
+import { here, issues, latest, repos, waits, whole } from './state.ts';
 import TopBar from './TopBar.vue';
 import type { Issue } from './types.ts';
 
@@ -49,13 +49,29 @@ const WORDS: { say: string; icon: PkIconName; is: (i: Issue) => boolean }[] = [
   { say: 'Pull requests', icon: 'branch', is: (i) => i.pull },
   { say: 'Agents', icon: 'agent', is: (i) => i.author.endsWith('[bot]') },
 ];
-// each word is somewhere in it: its title, its place, its labels, its people, its text
+// each word is somewhere in it: its title, its place, its labels, its people,
+// its text. Made once for each issue, ahead of the first letter
+const texts = new WeakMap<Issue, string>();
+function textOf(i: Issue): string {
+  let t = texts.get(i);
+  if (t === undefined) texts.set(i, (t = `${i.title} ${i.key} ${i.author} ${i.assignees.join(' ')} ${i.labels.map((l) => l.name).join(' ')} ${i.html.replace(/<[^>]*>/g, ' ')}`.toLowerCase()));
+  return t;
+}
+let ahead = 0;
+function prepare(from: number): void {
+  const until = performance.now() + 8;
+  while (from < here.value.length && performance.now() < until) textOf(here.value[from++]!);
+  if (from < here.value.length) ahead = window.setTimeout(() => prepare(from), 8);
+}
+watch(whole, (yes) => yes && prepare(0), { immediate: true });
+onUnmounted(() => clearTimeout(ahead));
 const found = computed(() => {
   const words = typed.value.toLowerCase().split(/\s+/).filter(Boolean);
   const wants = WORDS.filter((w) => on.has(w.say));
   return here.value.filter((i) => {
     if (!wants.every((w) => w.is(i))) return false;
-    const text = `${i.title} ${i.key} ${i.author} ${i.assignees.join(' ')} ${i.labels.map((l) => l.name).join(' ')} ${i.html.replace(/<[^>]*>/g, ' ')}`.toLowerCase();
+    if (!words.length) return true;
+    const text = textOf(i);
     return words.every((w) => text.includes(w));
   }).sort((a, b) => Number(b.open) - Number(a.open) || latest(a, b));
 });

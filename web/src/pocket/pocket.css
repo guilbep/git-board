@@ -21,6 +21,15 @@ html{-webkit-text-size-adjust:100%}
 .pk :where(button,a.gb-btn,.pk-round,.pk-plus,.pk-tiles>a):active:not(:disabled){transform:scale(.94)}
 .pk-ring{flex:none;fill:none;stroke-width:3;transform:rotate(-90deg)}.pk-ring circle{stroke:currentColor;stroke-opacity:.22}.pk-ring circle+circle{stroke-opacity:1;transition:stroke-dasharray .35s ease-out}
 
+/* a page comes from the side it lies on */
+.pk-main,.pk-pages{animation:pk-in .16s ease-out}
+[data-way=on]{--pk-from:28px}[data-way=back]{--pk-from:-28px}
+@keyframes pk-in{from{opacity:0;transform:translateX(var(--pk-from,0))}}
+/* pulled down */
+html{overscroll-behavior-y:contain}
+.pk-pull{position:fixed;z-index:3;top:calc(8px + env(safe-area-inset-top));left:50%;display:grid;place-items:center;width:46px;height:46px;margin-left:-23px;border-radius:23px;background:var(--rail);color:var(--rail-ink);box-shadow:var(--shadow-float)}
+.pk-pull[data-far]{background:var(--cool);color:var(--on-cool)}
+
 /* the top */
 .pk-top{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:2px;min-height:60px;padding:calc(6px + env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) 6px max(12px,env(safe-area-inset-left));background:var(--bg)}
 .pk-lead{flex:1;min-width:0;display:flex;align-items:center;gap:var(--space-2)}

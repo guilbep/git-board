@@ -7,7 +7,7 @@ import './pocket.css';
 import '@/design/looks';
 import PocketApp from './PocketApp.vue';
 import { again } from './notices.ts';
-import { refresh, start, updated } from './state.ts';
+import { ready, refresh, start, updated, waits } from './state.ts';
 
 createApp(PocketApp).mount('#app');
 void start();
@@ -17,6 +17,8 @@ const tint = () => bar.setAttribute('content', getComputedStyle(document.body).b
 tint();
 new MutationObserver(tint).observe(document.documentElement, { attributeFilter: ['data-theme'] });
 watch(updated, () => void again());
+// how much waits, on the icon of the home screen: iOS shows it where notifications are allowed
+watch([ready, () => waits.value.length], ([yes, n]) => yes && void navigator.setAppBadge?.(n).catch(() => {}));
 // a notification was pressed while the page is open: its issue may be new
 navigator.serviceWorker?.addEventListener('message', (e: MessageEvent<{ go?: string }>) => {
   if (!e.data.go) return;
