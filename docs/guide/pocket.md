@@ -16,7 +16,8 @@ Open <https://git-board.billowing-mouse-bd4f.workers.dev/>. The same page is at
 ## Start
 
 1. Press **Log in at GitHub**, and allow it.
-2. Press **Choose repositories**, and choose them for each of your organisations. The
+2. Press **Choose repositories**. GitHub asks for one account or organisation at a time:
+   press it again in Settings for the next one. Pocket shows them all together. The
    owner of an organisation may have to accept it first.
 3. On an iPhone, press Share in Safari, then **Add to Home Screen**. Open it from
    there: that one has its own storage, so log in there, not in Safari.

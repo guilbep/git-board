@@ -19,8 +19,9 @@ const apps: Record<string, App> = __LOGIN__
       'gitlab.com': { id: GITLAB_COM_APP, authorize: 'https://gitlab.com/oauth/authorize', server: 'https://gitlab.com/oauth', scope: 'api' },
     }
   : {};
-// where a person chooses the repositories that GitHub's login may see
-export const CHOOSE = 'https://github.com/apps/git-board-pocket/installations/new';
+// where a person chooses the repositories that GitHub's login may see: the list
+// of all their accounts, each time. GitHub takes one account at a time
+export const CHOOSE = 'https://github.com/apps/git-board-pocket/installations/select_target';
 export const chooses = (l: Login) => l.until !== undefined && hostOfLogin(l) === 'github.com';
 const nameOf = (host: string) => (host === 'github.com' ? 'GitHub' : host);
 export const canLogIn = (host: string) => host in apps;

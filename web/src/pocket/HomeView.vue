@@ -8,7 +8,7 @@
     <IssueRows :list="found" place />
   </section>
   <template v-else>
-    <p v-if="empty" class="gb-note" data-needs><strong>GitHub shows no repository yet.</strong> Choose which ones this page may see, for each organisation. <span class="pk-acts"><a class="gb-btn" data-tone="needs" :href="CHOOSE">Choose repositories</a></span></p>
+    <p v-if="empty" class="gb-note" data-needs><strong>GitHub shows no repository yet.</strong> Choose which ones this page may see, for one account or organisation at a time. <span class="pk-acts"><a class="gb-btn" data-tone="needs" :href="CHOOSE">Choose repositories</a></span></p>
     <section>
       <h2 class="gb-h2">For you <span class="gb-dim pk-count">{{ yours.length }}</span></h2>
       <IssueRows v-if="yours.length" :list="yours.slice(0, all ? undefined : 5)" place />
