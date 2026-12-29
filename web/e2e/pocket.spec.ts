@@ -52,7 +52,7 @@ test.afterAll(() => {
   rmSync(dir, { recursive: true });
 });
 
-interface Fake { issues: Record<string, unknown>[]; comments: Record<number, Record<string, unknown>[]>; posts: string[]; off: boolean; lose: boolean; refuse: string; asked: string[]; tokens: string[]; sha: string; reviews: Record<string, unknown>[]; noChecks: boolean; good: string[]; chosen: boolean }
+interface Fake { issues: Record<string, unknown>[]; comments: Record<number, Record<string, unknown>[]>; posts: string[]; off: boolean; lose: boolean; refuse: string; asked: string[]; tokens: string[]; sha: string; reviews: Record<string, unknown>[]; noChecks: boolean; good: string[]; chosen: boolean; stands: string[]; merged: boolean; may: boolean }
 
 // github answers for api.github.com: two organisations, the issues of one
 async function github(ctx: BrowserContext): Promise<Fake> {
@@ -65,7 +65,7 @@ async function github(ctx: BrowserContext): Promise<Fake> {
       make(3, 'A pull request', { pull_request: {} }),
     ],
     comments: { 1: [{ id: 1, user: { login: 'ada' }, body: 'On small screens', body_html: '<p>On small screens</p>', created_at: at(2) }] },
-    posts: [], off: false, lose: false, refuse: '', asked: [], tokens: [], sha: 'a'.repeat(40), reviews: [], noChecks: false, good: ['good'], chosen: false,
+    posts: [], off: false, lose: false, refuse: '', asked: [], tokens: [], sha: 'a'.repeat(40), reviews: [], noChecks: false, good: ['good'], chosen: false, stands: ['clean'], merged: false, may: true,
   };
   const repo = (full: string) => ({ full_name: full, name: full.split('/')[1], owner: { login: full.split('/')[0] }, private: true, has_issues: true, archived: false, open_issues_count: 1 });
   await ctx.route('https://api.github.com/**', async (r) => {
@@ -94,7 +94,12 @@ async function github(ctx: BrowserContext): Promise<Fake> {
       const b = q.postDataJSON() as { title?: string; body?: string; state?: string };
       f.posts.push(`${q.method()} ${u.pathname} ${JSON.stringify(b)}`);
       let made: Record<string, unknown>;
-      if (u.pathname === '/repos/lab/maps/pulls/3/reviews') {
+      if (u.pathname === '/repos/lab/maps/pulls/3/merge') {
+        if (!f.may) return json({ message: 'Resource not accessible by integration' }, 403);
+        if ((b as { sha?: string }).sha !== f.sha) return json({ message: 'Head branch was modified. Review and try the merge again.' }, 409);
+        f.merged = true;
+        made = Object.assign(f.issues[2]!, { state: 'closed', updated_at: now });
+      } else if (u.pathname === '/repos/lab/maps/pulls/3/reviews') {
         const w = b as { event: string; commit_id: string; body?: string };
         f.reviews.push((made = { user: { login: 'me' }, state: w.event === 'APPROVE' ? 'APPROVED' : 'CHANGES_REQUESTED', commit_id: w.commit_id, body_html: w.body ?? '', submitted_at: now }));
       } else if (part) {
@@ -116,7 +121,8 @@ async function github(ctx: BrowserContext): Promise<Fake> {
     if (c) return json((f.comments[Number(c[1])] ?? []).filter((x) => (x.created_at as string) >= since));
     if (one) return json(issue);
     if (u.pathname === '/search/issues') return json({ items: f.reviews.length ? [] : [{ number: 3, repository_url: 'https://api.github.com/repos/lab/maps' }] });
-    if (u.pathname === '/repos/lab/maps/pulls/3') return json({ state: 'open', merged: false, mergeable_state: 'clean', user: { login: 'ada' }, additions: 2, deletions: 1, changed_files: 2, head: { sha: f.sha, ref: '31-legend' }, base: { ref: 'main' } });
+    if (u.pathname === '/repos/lab/maps/pulls/3') return json({ state: f.merged ? 'closed' : 'open', merged: f.merged, mergeable_state: f.stands.length > 1 ? f.stands.shift() : f.stands[0], user: { login: 'ada' }, additions: 2, deletions: 1, changed_files: 2, head: { sha: f.sha, ref: '31-legend' }, base: { ref: 'main' } });
+    if (u.pathname === '/repos/lab/maps') return json({ ...repo('lab/maps'), permissions: { push: true }, allow_merge_commit: true, allow_squash_merge: true, allow_rebase_merge: false });
     if (u.pathname === '/repos/lab/maps/pulls/3/files') return json([{ filename: 'src/legend.ts', status: 'modified', additions: 2, deletions: 1, patch: '@@ -1,2 +1,3 @@\n const a = 1;\n-const b = 2;\n+const b = "<img src=x onerror=window.bad=1>";\n+const c = 3;' }, { filename: 'map.png', status: 'added', additions: 0, deletions: 0 }]);
     if (u.pathname === '/repos/lab/maps/pulls/3/reviews') return json(f.reviews);
     if (u.pathname.endsWith('/check-runs')) return f.noChecks ? json({ message: 'Resource not accessible' }, 403) : json({ check_runs: [{ name: 'build', status: 'completed', conclusion: 'success', html_url: 'https://github.com/x' }, { name: 'test', status: 'completed', conclusion: 'failure', html_url: 'https://github.com/x' }] });
@@ -336,7 +342,7 @@ test('a pull request: its checks and changes, offline too, and a review of what 
   await expect(page.locator('code[data-line=add]').first()).toContainText('<img src=x');
   await expect(page.locator('code[data-line=cut]')).toHaveAttribute('data-n', '2');
   await expect(page.getByRole('button', { name: 'Approve' })).toBeDisabled();
-  await expect(page.getByText('It needs a network')).toBeVisible();
+  await expect(page.getByText('It needs a network: a review')).toBeVisible();
   f.noChecks = true; // a token that may not read GitHub's checks: its Actions stand in
   await context.setOffline((f.off = false));
   await expect(page.getByText('1 running')).toBeVisible();
@@ -367,12 +373,82 @@ test('a pull request: its checks and changes, offline too, and a review of what 
   expect(errs).toEqual([]);
 });
 
+test('merge: what was read alone, once more asked, and never past the rules of the branch', async ({ page, context }) => {
+  const errs = errors(page);
+  const f = await github(context);
+  const merges = () => f.posts.filter((p) => p.includes('/merge '));
+  await login(page);
+  await page.getByText('A pull request', { exact: true }).click();
+  const first = page.getByRole('button', { name: 'Merge', exact: true });
+  const sure = page.getByRole('button', { name: 'Merge into main' });
+  const alert = page.getByRole('alert');
+  await first.click();
+  await expect(page.getByText('Merge aaaaaaa into main?')).toBeVisible();
+  await expect(page.getByText('Checks: 1 failed, 1 passed. Nobody approved it.')).toBeVisible();
+  await expect(sure).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Rebase' })).toHaveCount(0); // the repository does not allow it
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(sure).toHaveCount(0);
+
+  // commits that came between the question and the yes
+  await first.click();
+  f.sha = 'b'.repeat(40);
+  await sure.click();
+  await expect(alert).toContainText('The changes moved since you read them');
+  await expect(page.getByText('It is about the commit bbbbbbb')).toBeVisible();
+  // rules that are not met: GitHub would let an administrator past them
+  await first.click();
+  f.stands = ['blocked'];
+  await sure.click();
+  await expect(alert).toContainText('The rules of main are not met yet');
+  await expect(first).toBeDisabled();
+  expect(merges()).toEqual([]);
+
+  // no network, then a login that may not write code
+  f.stands = ['clean'];
+  await page.getByRole('button', { name: 'Read again' }).click();
+  await expect(first).toBeEnabled();
+  await context.setOffline((f.off = true));
+  await expect(page.getByText('It needs a network: a merge')).toBeVisible();
+  await expect(first).toBeDisabled();
+  await context.setOffline((f.off = false));
+  f.may = false;
+  await first.click();
+  await sure.click();
+  await expect(alert).toContainText('It needs “Contents: read and write”');
+  f.may = true;
+  f.posts.length = 0;
+
+  // GitHub works it out for a moment; the answer is lost, and it was merged
+  await first.click();
+  await page.getByRole('button', { name: 'One commit' }).click();
+  f.stands = ['unknown', 'clean'];
+  f.lose = true;
+  await sure.click();
+  await expect(page.getByText('· merged')).toBeVisible();
+  f.lose = false;
+  expect(merges()).toEqual([`PUT /repos/lab/maps/pulls/3/merge {"sha":"${'b'.repeat(40)}","merge_method":"squash"}`]);
+  await expect(first).toHaveCount(0);
+
+  // and one with an answer: the way of last time is chosen
+  f.merged = false;
+  f.issues[2]!.state = 'open';
+  await page.reload();
+  await first.click();
+  await expect(page.getByRole('button', { name: 'One commit' })).toHaveAttribute('aria-pressed', 'true');
+  await sure.click();
+  await expect(page.getByText('You merged it into main.')).toBeVisible();
+  await expect(page.getByText('Pull request, Closed')).toBeVisible();
+  expect(merges()).toHaveLength(2);
+  expect(errs).toEqual([]);
+});
+
 // gitlab answers for gitlab.epfl.ch: one project in a group of a group
 async function gitlab(ctx: BrowserContext) {
   const at = new Date(Date.now() - 3_600_000).toISOString().replace('Z', '+00:00');
-  const f = { off: false, asked: [] as string[], posts: [] as string[], sha: 'c'.repeat(40), approved: [] as string[], notes: [{ id: 9, body: 'see `a.go`', author: { id: 2, username: 'ada' }, system: false, created_at: at }, { id: 10, body: 'changed the milestone', author: { id: 2, username: 'ada' }, system: true, created_at: at }] as Record<string, unknown>[],
+  const f = { off: false, rules: true, merged: false, asked: [] as string[], posts: [] as string[], sha: 'c'.repeat(40), approved: [] as string[], notes: [{ id: 9, body: 'see `a.go`', author: { id: 2, username: 'ada' }, system: false, created_at: at }, { id: 10, body: 'changed the milestone', author: { id: 2, username: 'ada' }, system: true, created_at: at }] as Record<string, unknown>[],
     issue: { iid: 5, title: 'A station is silent', description: 'Since **Monday**\n\n<img src=x onerror="window.bad=1">', state: 'opened', author: { id: 2, username: 'ada' }, assignees: [{ id: 1, username: 'pierre' }], labels: [{ name: 'prio::high', color: '#ff0000' }], user_notes_count: 1, created_at: at, updated_at: at } as Record<string, unknown> };
-  const mr = () => ({ ...f.issue, title: 'Read the station again', iid: 5, author: { id: 1, username: 'pierre' }, sha: f.sha, draft: false, source_branch: '5-station', target_branch: 'main', has_conflicts: false, head_pipeline: { id: 7, project_id: 3 }, references: { full: 'alp/data/stations!5' } });
+  const mr = () => ({ ...f.issue, title: 'Read the station again', iid: 5, state: f.merged ? 'merged' : 'opened', author: { id: 1, username: 'pierre' }, sha: f.sha, draft: false, source_branch: '5-station', target_branch: 'main', has_conflicts: false, head_pipeline: { id: 7, project_id: 3 }, references: { full: 'alp/data/stations!5' } });
   await ctx.route('https://gitlab.epfl.ch/**', async (r) => {
     const q = r.request();
     if (f.off) return r.abort();
@@ -405,6 +481,7 @@ async function gitlab(ctx: BrowserContext) {
     if (p === 'P/merge_requests/5/approvals') return json({ approved_by: f.approved.map((username) => ({ user: { id: 1, username } })) });
     if (p === 'P/merge_requests/5/approve') return b.sha === f.sha ? (f.approved.push('pierre'), json({}, 201)) : json({ message: 'SHA does not match HEAD of source branch' }, 409);
     if (p === '/projects/3/pipelines/7/jobs') return json([{ name: 'lint', status: 'success', web_url: 'https://gitlab.epfl.ch/j', allow_failure: false }]);
+    if (p === 'P/merge_requests/5/merge') return f.rules ? json({ message: '405 Method Not Allowed' }, 405) : b.sha === f.sha ? ((f.merged = true), json(mr())) : json({ message: 'SHA does not match HEAD of source branch' }, 409);
     if (p === 'P/labels') return json([{ name: 'prio::high', color: '#ff0000' }, { name: 'prio::low', color: '#ff0000' }]);
     if (p === 'P/members/all') return json([{ id: 1, username: 'pierre' }, { id: 2, username: 'ada' }]);
     return json({ message: '404 Not found' }, 404);
@@ -477,6 +554,15 @@ test('GitLab beside GitHub: its issues and merge requests, offline too', async (
   await page.getByRole('button', { name: 'Approve' }).click();
   await expect(page.getByText('pierre approved')).toBeVisible();
   expect(f.posts.filter((p) => p.includes('/approve'))).toEqual([`POST P/merge_requests/5/approve {"sha":"${old}"}`, `POST P/merge_requests/5/approve {"sha":"${f.sha}"}`]);
+
+  await page.getByRole('button', { name: 'Merge', exact: true }).click();
+  await page.getByRole('button', { name: 'Merge into main' }).click();
+  await expect(page.getByRole('alert')).toContainText('GitLab can’t merge it yet');
+  f.rules = false;
+  await page.getByRole('button', { name: 'Merge', exact: true }).click();
+  await page.getByRole('button', { name: 'Merge into main' }).click();
+  await expect(page.getByText('You merged it into main.')).toBeVisible();
+  expect(f.posts.at(-1)).toBe(`PUT P/merge_requests/5/merge {"sha":"${f.sha}"}`);
   expect(errs).toEqual([]);
 });
 

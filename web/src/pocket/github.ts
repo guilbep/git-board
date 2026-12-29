@@ -1,7 +1,7 @@
 // GitHub's API, from the browser with the person's own token: no server of
 // git-board's stands between.
 import { Limited, Moved, Offline, Refused, about, same } from './asking.ts';
-import { keyOf, type Changed, type Check, type Choices, type Comment, type Edit, type Issue, type Label, type Pull, type Review } from './types.ts';
+import { keyOf, type Changed, type Check, type Choices, type Comment, type Edit, type Issue, type Label, type Pull, type Review, type Way } from './types.ts';
 
 const API = 'https://api.github.com';
 
@@ -31,6 +31,7 @@ function refusal(r: Response, said: string, may: string): Refused {
 function why(r: Response, said: string, may: string): string {
   if (r.status === 401) return 'GitHub does not accept this token any more. Log in again in Settings, or make a new one.';
   if (r.headers.get('X-GitHub-SSO')) return 'This organisation asks you to allow the token for its single sign-on, on GitHub.';
+  if (r.status === 403 && /workflow/.test(said)) return 'It changes a workflow of GitHub’s Actions, which Pocket may not do. Merge this one on GitHub.';
   if (r.status === 403 || r.status === 404) return `This token may not do that here. It needs ${may} for this repository.`;
   return said || `GitHub says no (${r.status}).`;
 }
@@ -131,6 +132,11 @@ interface RawFile { filename: string; previous_filename?: string; status: string
 interface RawReview { user: { login: string } | null; state: string; commit_id: string | null; body_html?: string; submitted_at?: string }
 const pullAt = async (token: string, repo: string, n: number) => (await (await ask(token, 'GET', `/repos/${repo}/pulls/${n}`, undefined, PULLS)).json()) as RawPull;
 
+// An administrator's merge by the API goes past the branch's rules without a
+// word. So these two states stop it here.
+const blocked = (p: RawPull) =>
+  p.mergeable_state === 'blocked' ? `The rules of ${p.base.ref} are not met yet: a review or a check is missing.` : p.mergeable_state === 'behind' ? `${p.base.ref} has newer commits, and its rules ask for them here first.` : undefined;
+
 export async function pull(token: string, repo: string, n: number): Promise<Pull> {
   const p = await pullAt(token, repo, n);
   const files: Changed[] = [];
@@ -153,7 +159,7 @@ export async function pull(token: string, repo: string, n: number): Promise<Pull
   ]);
   return {
     key: keyOf(repo, n), at: new Date().toISOString(), sha: p.head.sha, author: p.user?.login ?? 'ghost', from: p.head.ref, into: p.base.ref,
-    is: p.merged ? 'merged' : p.state !== 'open' ? 'closed' : p.draft ? 'draft' : 'open', conflicts: p.mergeable_state === 'dirty',
+    is: p.merged ? 'merged' : p.state !== 'open' ? 'closed' : p.draft ? 'draft' : 'open', conflicts: p.mergeable_state === 'dirty', blocked: blocked(p),
     add: p.additions, cut: p.deletions, count: p.changed_files, files, reviews, checks, noChecks,
   };
 }
@@ -188,6 +194,29 @@ async function checksOf(token: string, repo: string, sha: string): Promise<Check
 export async function review(token: string, repo: string, n: number, sha: string, yes: boolean, body: string): Promise<void> {
   if ((await pullAt(token, repo, n)).head.sha !== sha) throw new Refused(409, 'The changes moved since you read them. Read them again.');
   await ask(token, 'POST', `/repos/${repo}/pulls/${n}/reviews`, { commit_id: sha, event: yes ? 'APPROVE' : 'REQUEST_CHANGES', ...(body.trim() ? { body } : {}) }, PULLS);
+}
+
+export async function ways(token: string, repo: string): Promise<Way[]> {
+  const r = (await (await ask(token, 'GET', `/repos/${repo}`)).json()) as { permissions?: { push?: boolean }; allow_merge_commit?: boolean; allow_squash_merge?: boolean; allow_rebase_merge?: boolean };
+  if (r.permissions && !r.permissions.push) return [];
+  const all = ([['merge', r.allow_merge_commit], ['squash', r.allow_squash_merge], ['rebase', r.allow_rebase_merge]] as const).filter(([, yes]) => yes).map(([w]) => w);
+  return all.length ? all : ['merge']; // a token without the right for it does not see them
+}
+export async function merge(token: string, repo: string, n: number, read: Pull, way: Way): Promise<void> {
+  let p = await pullAt(token, repo, n);
+  // GitHub works it out after each push, for a few seconds
+  for (let i = 0; i < 5 && p.state === 'open' && (p.mergeable_state ?? 'unknown') === 'unknown'; i++) {
+    await new Promise((done) => setTimeout(done, 1000));
+    p = await pullAt(token, repo, n);
+  }
+  if (p.head.sha !== read.sha || p.base.ref !== read.into) throw new Refused(409, 'The changes moved since you read them. Read them again.');
+  if ((p.mergeable_state ?? 'unknown') === 'unknown') throw new Refused(409, 'GitHub still works out if it can be merged. Try again in a minute.');
+  const no = blocked(p);
+  if (no) throw new Refused(409, no);
+  await ask(token, 'PUT', `/repos/${repo}/pulls/${n}/merge`, { sha: read.sha, merge_method: way }, '“Contents: read and write”').catch((e: unknown) => {
+    if (e instanceof Refused && e.status === 409) throw new Refused(409, 'The changes moved since you read them. Read them again.');
+    throw e;
+  });
 }
 
 // asked are the open pull requests that wait for this person's review

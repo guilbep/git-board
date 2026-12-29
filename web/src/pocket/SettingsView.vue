@@ -47,8 +47,8 @@
   </form>
   <div class="gb-note">
     <strong>{{ canLogIn(at) && !paste ? 'What you allow' : 'Give the token as little as you can' }}</strong>
-    <template v-if="at === 'github.com' && canLogIn(at) && !paste">Your issues and pull requests, to read and to write, and their checks to read. GitHub asks you which repositories. It may not write your code. The login passes through this page’s own small server, which does not keep it.</template>
-    <template v-else-if="at === 'github.com'">A fine-grained token, with “Issues: read and write”. For pull requests, “Pull requests: read and write”, “Actions: read” and “Commit statuses: read” too. It never needs to write your code. It is for one organisation, so make one for each.</template>
+    <template v-if="at === 'github.com' && canLogIn(at) && !paste">Your issues and pull requests, to read and to write, and their checks to read. To merge a pull request it needs to write your code too. GitHub asks you which repositories. The login passes through this page’s own small server, which does not keep it.</template>
+    <template v-else-if="at === 'github.com'">A fine-grained token, with “Issues: read and write”. For pull requests, “Pull requests: read and write”, “Actions: read” and “Commit statuses: read” too. To merge, “Contents: read and write” too: such a token can change your code. It is for one organisation, so make one for each.</template>
     <template v-else-if="canLogIn(at) && !paste">You allow this page the whole “api” of {{ forgeAt(at).say }}: it has no right for issues alone, so this login can change your code too. “Remove all from this phone” ends it.</template>
     <template v-else>It needs the scope “api”: GitLab has none for issues alone, so this token can change your code too. Give it a near end date.</template>
     It stays in this browser<template v-if="shared">, where the other pages of {{ host }} could read it: this is a trial</template>.

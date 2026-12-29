@@ -2,7 +2,7 @@
 // owner/name, any other begins with its host.
 import * as gh from './github.ts';
 import { gitlab } from './gitlab.ts';
-import type { Choices, Comment, Edit, Issue, Login, Pull } from './types.ts';
+import type { Choices, Comment, Edit, Issue, Login, Pull, Way } from './types.ts';
 
 export interface Forge {
   say: string; // its name, for a person
@@ -23,6 +23,8 @@ export interface Forge {
   issueThere(token: string, repo: string, login: string, title: string, body: string, since: string): Promise<number | undefined>;
   pull(token: string, repo: string, n: number): Promise<Pull>;
   review(token: string, repo: string, n: number, sha: string, yes: boolean, body: string): Promise<void>;
+  ways(token: string, repo: string): Promise<Way[]>; // none: this person may not merge there
+  merge(token: string, repo: string, n: number, read: Pull, way: Way): Promise<void>; // the commit and the branch that were read, or nothing
   asked(token: string, login: string): Promise<string[]>;
 }
 
