@@ -36,7 +36,7 @@ export function gitlab(host: string): Forge {
     if (r.status >= 500) throw new Offline(`${host} has a problem (${r.status}).`);
     if (r.status === 429) throw new Limited(429, `${host} asks to wait: too many requests.`);
     const said = (await r.json().catch(() => ({}))) as { message?: unknown; error?: string };
-    if (r.status === 401) throw new Refused(401, `${host} does not accept this token any more. Make a new one.`);
+    if (r.status === 401) throw new Refused(401, `${host} does not accept this token any more. Log in again in Settings, or make a new one.`);
     if (r.status === 403 || r.status === 404) throw new Refused(r.status, 'You may not do that here, or the token lacks the scope “api”.');
     throw new Refused(r.status, typeof said.message === 'string' ? said.message : said.message ? JSON.stringify(said.message) : (said.error ?? `${host} says no (${r.status}).`));
   }

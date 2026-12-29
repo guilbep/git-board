@@ -37,7 +37,7 @@ export default defineConfig({
   base: './',
   publicDir: false,
   plugins: [vue({ features: { optionsAPI: false } }), files()],
-  define: { __VERSION__: JSON.stringify(version) },
+  define: { __VERSION__: JSON.stringify(version), __LOGIN__: JSON.stringify(!!process.env.POCKET_LOGIN) },
   resolve: { alias: { '@': at('./src') } },
   build: { outDir: process.env.POCKET_OUT ?? at('../site/app'), emptyOutDir: true, target: 'baseline-widely-available', reportCompressedSize: false },
 });
