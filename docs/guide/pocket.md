@@ -1,0 +1,66 @@
+---
+type: Guide
+title: Pocket
+description: The issues of all your GitHub organisations on your phone, offline too.
+tags: [guide, phone, offline]
+---
+
+# Pocket: your issues on a phone
+
+**This is a trial.** Pocket is a page for a phone. It keeps the issues of your
+GitHub organisations there, and you read and write them with no network.
+
+Open <https://guilbep.github.io/git-board/app/>.
+
+## Start
+
+1. Press **Make a token on GitHub**. Choose the organisation as the owner, the
+   repositories, and one permission: **Issues, read and write**.
+2. Paste the token in Pocket. It reads your open issues.
+3. On an iPhone, press Share in Safari, then **Add to Home Screen**. Open it from
+   there: that one has its own storage, so paste the token there, not in Safari.
+
+A token like this is for one owner. For another organisation, make another token
+and add it in Settings. An organisation can ask to approve such tokens first.
+
+## What it does
+
+- **For you**: the open issues that are assigned to you, or that you opened, of
+  every repository.
+- **Search** in all the issues on the phone.
+- **Add** an issue or a comment, close an issue, open it again.
+- **Offline**: all of this works. What you write is kept on the phone and shows
+  as **not sent**. It goes to GitHub once there is a network and the page is open.
+- **Nothing twice**: when an answer is lost on the way, Pocket looks on GitHub for
+  what you wrote before it sends it again.
+- **Save a copy** writes what is not sent into a file.
+
+If your board syncs with GitHub, the next `git board sync` brings it to the board.
+
+## What it does not do yet
+
+- approve or send back an agent's work, or show the cycle's steps
+- change a title, a text, a label or who does it
+- show the changes of a pull request
+- notifications
+- GitLab and Forgejo
+- issues that were closed before the phone first read the repository
+
+An issue that was moved or deleted on GitHub stays on the phone until you remove
+all in Settings.
+
+## Your token and your issues
+
+- **They stay in your browser.** The page speaks to `api.github.com` only, and its
+  security rules let it speak to nothing else.
+- **The address is shared.** Every page of `guilbep.github.io` can read what
+  another one keeps in your browser. So give the token issues only, and a date
+  when it ends.
+- **A phone can clear it.** iOS may delete what a page keeps. What is on GitHub is
+  read again. What is not sent would be lost, so send it soon.
+
+## Build it
+
+`make docs pocket` writes it into `site/app/`. Each merge into `main` publishes it
+with this site. The version is at the end of Settings. An open page shows a new
+version at its next opening.

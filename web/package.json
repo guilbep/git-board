@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "pocket": "vite build -c vite.pocket.config.ts",
     "typecheck": "vue-tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/typecheck.tsbuildinfo",
     "test": "node --test 'src/**/*.test.ts'",
     "e2e": "playwright test"

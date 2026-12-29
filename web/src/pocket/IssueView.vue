@@ -1,0 +1,81 @@
+<!-- One issue: its text, its comments, and what you add. -->
+<template>
+  <div v-if="!issue" class="gb-empty"><strong>This issue is not on this phone.</strong><a class="gb-btn" :href="`https://github.com/${repo}/issues/${number}`" target="_blank" rel="noopener">Open it on GitHub</a></div>
+  <template v-else>
+    <p class="gb-mono"><a :href="`#/r/${repo}`">{{ repo }}</a> #{{ number }}</p>
+    <h1 class="gb-h1 pk-title">{{ issue.title }}</h1>
+    <p class="gb-dim">{{ issue.pull ? 'Pull request, ' : '' }}{{ open ? 'Open' : 'Closed' }}<template v-if="turned"> (not sent)</template> · by {{ issue.author }}, {{ when(issue.created) }}<template v-if="issue.assignees.length"> · for {{ issue.assignees.join(', ') }}</template></p>
+    <p v-if="issue.labels.length" class="pk-labels"><span v-for="l in issue.labels" :key="l.name" class="gb-tag">{{ l.name }}</span></p>
+    <!-- eslint-disable-next-line vue/no-v-html -- cleaned (clean.ts) -->
+    <div class="gb-prose pk-text" v-html="clean(issue.html) || 'No text.'" />
+
+    <h2 class="gb-h2">Comments <span class="gb-dim pk-count">{{ issue.comments }}</span></h2>
+    <p v-if="missing" class="gb-dim" role="status">{{ missing }}</p>
+    <article v-for="c in talked?.list ?? []" :key="c.id" class="pk-comment">
+      <p><b>{{ c.author }}</b> <span class="gb-dim">{{ when(c.created, true) }}</span></p>
+      <div class="gb-prose" v-html="clean(c.html)" />
+    </article>
+    <article v-for="w in mineHere" :key="w.id" class="pk-comment">
+      <p><b>You</b> <span class="gb-dim">not sent</span></p>
+      <p class="pk-plain">{{ w.body }}</p>
+    </article>
+
+    <form class="gb-field" @submit.prevent="add">
+      <label for="pk-say">Add a comment</label>
+      <textarea id="pk-say" v-model="text" rows="4" />
+      <div class="pk-acts">
+        <button type="submit" class="gb-btn" data-tone="main" :disabled="!text.trim()">Comment</button>
+        <button v-if="!issue.pull" type="button" class="gb-btn" @click="turn">{{ open ? 'Close the issue' : 'Open it again' }}</button>
+      </div>
+    </form>
+    <p><a :href="`https://github.com/${repo}/${issue.pull ? 'pull' : 'issues'}/${number}`" target="_blank" rel="noopener">{{ issue.pull ? 'See the changes on GitHub' : 'See it on GitHub' }}</a></p>
+  </template>
+</template>
+
+<script setup lang="ts">
+import { computed, ref, shallowRef, watch } from 'vue';
+import { when } from '@/when';
+import { clean } from './clean.ts';
+import { draft } from './draft.ts';
+import { issues, online, put, readTalk, sending, sent, take, talk, waiting } from './state.ts';
+import { keyOf, type Talk } from './types.ts';
+
+const props = defineProps<{ repo: string; number: number }>();
+const key = computed(() => keyOf(props.repo, props.number));
+const issue = computed(() => issues.value.get(key.value));
+const talked = shallowRef<Talk>();
+const why = ref('');
+const text = draft(`comment ${key.value}`);
+
+const mineHere = computed(() => waiting.value.filter((w) => w.kind === 'comment' && w.repo === props.repo && w.number === props.number) as { id: string; body: string }[]);
+const turned = computed(() => waiting.value.findLast((w) => w.kind === 'state' && w.repo === props.repo && w.number === props.number) as { id: string; open: boolean } | undefined);
+const open = computed(() => turned.value?.open ?? issue.value?.open);
+const missing = computed(() => {
+  const n = (issue.value?.comments ?? 0) - (talked.value?.list.length ?? 0);
+  if (n <= 0) return '';
+  return why.value || !online.value ? `${n} ${n === 1 ? 'comment is' : 'comments are'} not on this phone. ${why.value || 'They come once you are online.'}` : 'Reading the comments.';
+});
+
+async function read() {
+  why.value = '';
+  talked.value ??= await talk(key.value);
+  if (!issue.value) return;
+  try {
+    talked.value = await readTalk(issue.value);
+  } catch (e) {
+    why.value = e instanceof Error ? e.message : '';
+  }
+}
+watch([sent, online], () => void read(), { immediate: true });
+
+async function add() {
+  if (!text.value.trim()) return;
+  await put({ kind: 'comment', repo: props.repo, number: props.number, body: text.value });
+  text.value = '';
+}
+// closed, then opened again before it was sent: nothing to send
+async function turn() {
+  if (turned.value && turned.value.id !== sending.value) return take(turned.value.id);
+  await put({ kind: 'state', repo: props.repo, number: props.number, open: !open.value });
+}
+</script>

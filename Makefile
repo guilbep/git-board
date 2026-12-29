@@ -1,4 +1,4 @@
-.PHONY: help build test test-short test-budget ci-full ci-go ci-go-full web-e2e-full race flow test-pg perf perf-web obs-up obs-down web-e2e lint fmt fmt-check vet licences holes ci compat dogfood golden agents install install-latest web-dev web-check web-build dist image helm-check docs docs-serve clean
+.PHONY: help build test test-short test-budget ci-full ci-go ci-go-full web-e2e-full race flow test-pg perf perf-web obs-up obs-down web-e2e lint fmt fmt-check vet licences holes ci compat dogfood golden agents install install-latest web-dev web-check web-build dist image helm-check docs pocket docs-serve clean
 
 # The Go of go.mod, as on CI: a newer one formats and words a few things
 # differently, so a check could pass here and fail there. An exported
@@ -294,6 +294,9 @@ proved: ## Check that every test docs/spec/places.md names exists
 	@missing=; for t in $$(grep -ohE '`Test[A-Za-z0-9_]+`' docs/spec/places.md | tr -d '`' | sort -u); do \
 		grep -rqE "^func $$t\(" --include='*_test.go' . || missing="$$missing $$t"; \
 	done; test -z "$$missing" || { echo "docs/spec/places.md names tests that don't exist:$$missing"; exit 1; }
+
+pocket: web/node_modules ## Build Pocket, the phone's page, into site/app/ (after docs, which empties site/)
+	cd web && npm run pocket
 
 docs-serve: ## Preview the docs site on localhost, rebuilt on save
 	uvx --from zensical==0.0.72 zensical serve

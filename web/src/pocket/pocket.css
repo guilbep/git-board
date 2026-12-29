@@ -1,0 +1,34 @@
+/* Pocket's own: one column, for a thumb. The rest is components.css. */
+body{margin:0;background:var(--bg)}
+html{-webkit-text-size-adjust:100%}
+/* the mark is black: light on the bar, which is deep in every theme */
+.pk-name img{filter:brightness(0) invert(1)}
+.pk{min-height:100dvh;font-size:16px}
+.pk-top{position:sticky;top:0;z-index:2;flex-direction:row;align-items:center;gap:var(--space-2);padding:calc(var(--space-2) + env(safe-area-inset-top)) max(var(--space-3),env(safe-area-inset-right)) var(--space-2) max(var(--space-3),env(safe-area-inset-left))}
+.gb .pk-top a.pk-name{flex:1;padding:0;color:var(--rail-ink);font-size:18px}
+.gb .pk-top a.pk-round{justify-content:center;width:44px;padding:0;color:var(--rail-ink)}
+.gb .pk-top a.gb-pill{min-height:44px;color:var(--rail-ink);background:var(--rail-on)}
+/* warm once GitHub refused one: a person must look */
+.gb .pk-top a.gb-pill[data-needs]{color:var(--on-warm);background:var(--warm)}
+.pk-main{display:grid;gap:var(--space-3);align-content:start;max-width:720px;margin:0 auto;padding:var(--space-3) var(--space-3) calc(var(--space-6) + env(safe-area-inset-bottom))}
+.pk-main>*{min-width:0}
+.pk-main section{display:grid;gap:var(--space-2);margin-top:var(--space-2)}
+.pk-state{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);min-height:36px;font-size:14px}
+.pk-count{font-size:15px;font-weight:400}
+.pk .pk-rows{margin:0 calc(var(--space-3) * -1)}
+.pk-main section .pk-rows,.pk-main>.pk-rows{min-width:0}
+.gb a.gb-row{min-height:44px;text-decoration:none}
+.pk-issue{align-items:flex-start}.pk-issue b{display:block;overflow-wrap:anywhere}.pk-issue .gb-dim{font-size:14px}.pk-issue>.gb-i{margin-top:3px;color:var(--dim)}
+.pk-repo>div>span{display:block;font-size:14px}
+.pk-labels{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.pk-more,.pk-wide{width:100%}
+.gb a.gb-btn{text-decoration:none}
+.gb a.gb-btn[data-tone=main]{color:var(--on-cool)}
+.pk-chips,.pk-acts{display:flex;flex-wrap:wrap;gap:8px}
+.pk-title{font-size:26px;overflow-wrap:anywhere}
+.pk-comment{display:grid;gap:6px;padding:var(--space-3) 0;border-top:1px solid var(--line)}
+.pk-rows>.pk-comment{padding-inline:var(--space-3)}
+.pk-plain{white-space:pre-wrap;overflow-wrap:anywhere}
+.pk-form{display:grid;gap:var(--space-3)}
+/* 16px: under it, iOS zooms the page when a field is tapped */
+.gb .gb-field :where(input,select,textarea){font-size:16px}.gb .gb-field textarea{padding-block:10px;resize:vertical}

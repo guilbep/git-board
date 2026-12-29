@@ -1,0 +1,263 @@
+// Pocket's state: what is on the phone, brought up to date with GitHub when
+// there is a network, and what waits to be sent.
+import { computed, ref, shallowRef, triggerRef } from 'vue';
+import { all, clear, one, write, type Change } from './db.ts';
+import * as gh from './github.ts';
+import { keyOf, type Issue, type Login, type Repo, type Talk, type Waiting } from './types.ts';
+
+export const ready = ref(false);
+export const broken = ref(''); // the browser keeps nothing: said in place of all
+export const logins = ref<Login[]>([]);
+export const repos = shallowRef(new Map<string, Repo>());
+export const issues = shallowRef(new Map<string, Issue>());
+export const waiting = ref<Waiting[]>([]);
+export const online = ref(navigator.onLine);
+export const busy = ref('');
+export const problem = ref('');
+export const updated = ref(''); // when all was last read
+export const kept = ref(false); // the browser promised to keep the data
+
+const tokenOf = (repo: string) => logins.value.find((l) => l.login === repos.value.get(repo)?.login);
+
+export async function start(): Promise<void> {
+  try {
+    const [ls, rs, is, ws, at] = await Promise.all([one<Login[]>('kv', 'logins'), all<Repo>('repos'), all<Issue>('issues'), all<Waiting>('waiting'), one<string>('kv', 'updated')]);
+    logins.value = ls ?? [];
+    repos.value = new Map(rs.map((r) => [r.full, r]));
+    issues.value = new Map(is.map((i) => [i.key, i]));
+    waiting.value = ws.sort((a, b) => (a.at < b.at ? -1 : 1));
+    updated.value = at ?? '';
+  } catch {
+    broken.value = 'This browser keeps no data for this page, so nothing would work offline. A private window does that.';
+  }
+  ready.value = true;
+  addEventListener('online', () => ((online.value = true), void refresh()));
+  addEventListener('offline', () => (online.value = false));
+  document.addEventListener('visibilitychange', () => document.hidden || void refresh(60_000));
+  kept.value = (await navigator.storage?.persisted?.().catch(() => false)) ?? false;
+  void refresh();
+}
+
+export async function addLogin(token: string): Promise<void> {
+  const t = token.trim();
+  const login = await gh.whoAmI(t);
+  // a fine-grained token is for one owner: two of one person stand beside each other
+  const known = logins.value.filter((l) => l.token !== t);
+  const name = known.some((l) => l.login === login) ? `${login} (${known.filter((l) => l.login.split(' ')[0] === login).length + 1})` : login;
+  logins.value = [...known, { token: t, login: name }];
+  await write([{ store: 'kv', key: 'logins', value: logins.value.map((l) => ({ ...l })) }]);
+  kept.value = (await navigator.storage?.persist?.().catch(() => false)) ?? false;
+  void refresh();
+}
+export const nameOf = (login: string) => login.split(' ')[0]!;
+export const mine = computed(() => new Set(logins.value.map((l) => nameOf(l.login))));
+
+export async function forget(): Promise<void> {
+  await clear();
+  location.hash = '';
+  location.reload();
+}
+
+// one tab at a time talks to GitHub: two would send a comment twice
+const alone = <T>(f: () => Promise<T>): Promise<T | undefined> =>
+  navigator.locks ? (navigator.locks.request('git-board-pocket', { ifAvailable: true }, (l) => (l ? f() : undefined)) as Promise<T | undefined>) : f();
+
+let last = 0;
+let running: Promise<void> | null = null;
+// refresh sends what waits, then reads what changed. notWithin: not again this soon
+export function refresh(notWithin = 0): Promise<void> {
+  if (running || !logins.value.length || Date.now() - last < notWithin) return running ?? Promise.resolve();
+  running = alone(async () => {
+    problem.value = '';
+    try {
+      busy.value = 'Sending';
+      await send();
+      busy.value = 'Reading';
+      await read();
+      await readAhead();
+      last = Date.now();
+    } catch (e) {
+      problem.value = e instanceof Error ? e.message : String(e);
+    }
+  }).then(() => {
+    busy.value = '';
+    running = null;
+    if (again) {
+      again = false;
+      void refresh();
+    }
+  });
+  return running;
+}
+let again = false;
+
+async function read(): Promise<void> {
+  const seen = new Map<string, Repo>();
+  for (const l of logins.value) {
+    for (const r of await gh.repos(l.token)) {
+      if (!r.has_issues || r.archived || seen.has(r.full_name)) continue;
+      const was = repos.value.get(r.full_name);
+      seen.set(r.full_name, { full: r.full_name, owner: r.owner.login, name: r.name, private: r.private, login: l.login, since: was?.since ?? '' });
+    }
+  }
+  // a repository that the token shows no more goes, and its issues with it.
+  // What waits for it stays in the list, and says why it is not sent
+  const gone = [...repos.value.keys()].filter((k) => !seen.has(k));
+  const drop: Change[] = gone.map((key) => ({ store: 'repos', key }));
+  for (const i of issues.value.values()) if (gone.includes(i.repo)) drop.push({ store: 'issues', key: i.key }, { store: 'talks', key: i.key });
+  await write([...drop, ...[...seen.values()].map((r): Change => ({ store: 'repos', key: r.full, value: r }))]);
+  for (const c of drop) if (c.store === 'issues') issues.value.delete(c.key);
+  repos.value = seen;
+  if (drop.length) triggerRef(issues);
+
+  // ponytail: a request a repository, six at a time: fine to some hundreds;
+  // GitHub's search across an organisation past that
+  const queue = [...seen.values()];
+  let done = 0;
+  const worker = async () => {
+    for (let r = queue.shift(); r; r = queue.shift()) {
+      await readRepo(r);
+      busy.value = `Reading ${++done} of ${seen.size}`;
+    }
+  };
+  const ends = await Promise.allSettled(Array.from({ length: 6 }, worker));
+  triggerRef(repos);
+  for (const e of ends) if (e.status === 'rejected') throw e.reason;
+  updated.value = new Date().toISOString();
+  await write([{ store: 'kv', key: 'updated', value: updated.value }]);
+}
+
+async function readRepo(r: Repo): Promise<void> {
+  const token = tokenOf(r.full)?.token;
+  if (!token) return;
+  const first = !r.since;
+  const began = new Date(Date.now() - 60_000).toISOString(); // a phone's clock may be a little ahead
+  try {
+    let since = r.since;
+    for await (const page of gh.issues(token, r.full, r.since)) {
+      // a first reading cut short starts again: the open ones alone are no "since"
+      if (!first) since = page.reduce((m, i) => (i.updated > m ? i.updated : m), since);
+      await write([...page.map((i): Change => ({ store: 'issues', key: i.key, value: i })), { store: 'repos', key: r.full, value: { ...r, since } }]);
+      for (const i of page) issues.value.set(i.key, i);
+      if (page.length) triggerRef(issues);
+    }
+    r.since = first ? began : since;
+    delete r.error;
+  } catch (e) {
+    if (!(e instanceof gh.Refused) || e.status === 401 || gh.limited(e)) throw e;
+    r.error = e.message;
+  }
+  await write([{ store: 'repos', key: r.full, value: { ...r } }]);
+}
+
+// yours are the open issues that are about you: assigned to you, or opened by you
+export const yours = computed(() => [...issues.value.values()].filter((i) => i.open && (i.assignees.some((a) => mine.value.has(a)) || mine.value.has(i.author))).sort(latest));
+export const latest = (a: Issue, b: Issue) => (a.updated < b.updated ? 1 : -1);
+
+// readAhead has the comments of your latest issues here before you open them:
+// there may be no network then
+async function readAhead(): Promise<void> {
+  for (const i of yours.value.filter((x) => x.comments).slice(0, 50)) {
+    const t = await talk(i.key);
+    if (t && t.at >= i.updated) continue;
+    await readTalk(i).catch((e: unknown) => {
+      if (!(e instanceof gh.Refused) || gh.limited(e)) throw e;
+    });
+  }
+}
+
+export const talk = (key: string) => one<Talk>('talks', key);
+// readTalk reads an issue again with all its comments
+export async function readTalk(i: Issue): Promise<Talk> {
+  const token = tokenOf(i.repo)?.token;
+  if (!token) throw new gh.Offline('No token here reads this repository.');
+  const [now, list] = await Promise.all([gh.issue(token, i.repo, i.number), gh.comments(token, i.repo, i.number)]);
+  const t: Talk = { key: i.key, list, at: new Date().toISOString() };
+  await write([{ store: 'issues', key: now.key, value: now }, { store: 'talks', key: t.key, value: t }]);
+  issues.value.set(now.key, now);
+  triggerRef(issues);
+  return t;
+}
+
+type Fresh<T> = T extends Waiting ? Omit<T, 'id' | 'at' | 'tried' | 'error'> : never;
+// put keeps what a person wrote, on the disk before anything else, then sends
+export async function put(w: Fresh<Waiting>): Promise<void> {
+  const item = { ...w, id: crypto.randomUUID(), at: new Date().toISOString() } as Waiting;
+  await write([{ store: 'waiting', key: item.id, value: item }]);
+  if (!waiting.value.some((x) => x.id === item.id)) waiting.value.push(item);
+  if (running) again = true;
+  else void refresh();
+}
+export async function take(id: string): Promise<void> {
+  await write([{ store: 'waiting', key: id }]);
+  waiting.value = waiting.value.filter((w) => w.id !== id);
+}
+export const sending = ref(''); // the one on its way: not to be taken back
+
+async function send(): Promise<void> {
+  // what the phone wrote, in the order it was written. A refusal is said and
+  // stops nothing else; no answer stops here, and the next time goes on
+  // as the disk has it: another tab may have sent some, or written more,
+  // since this page looked. What is written here meanwhile stays
+  const known = new Set(waiting.value.map((w) => w.id));
+  const disk = await all<Waiting>('waiting');
+  const written = waiting.value.filter((w) => !known.has(w.id) && !disk.some((d) => d.id === w.id));
+  waiting.value = [...disk, ...written].sort((a, b) => (a.at < b.at ? -1 : 1));
+  for (const w of [...waiting.value]) {
+    if (!waiting.value.some((x) => x.id === w.id)) continue; // taken back meanwhile
+    const l = tokenOf(w.repo);
+    if (!l) {
+      w.error = 'No token here reads this repository.';
+      await write([{ store: 'waiting', key: w.id, value: { ...w } }]);
+      continue;
+    }
+    sending.value = w.id;
+    try {
+      const before = w.tried;
+      w.tried ??= new Date(Date.now() - 60_000).toISOString();
+      delete w.error;
+      await write([{ store: 'waiting', key: w.id, value: { ...w } }]);
+      const now = await sendOne(w, l.token, nameOf(l.login), before);
+      await write([{ store: 'issues', key: now.key, value: now }, { store: 'waiting', key: w.id }]);
+      issues.value.set(now.key, now);
+      triggerRef(issues);
+      waiting.value = waiting.value.filter((x) => x.id !== w.id);
+      sent.value++;
+    } catch (e) {
+      if (!(e instanceof gh.Refused) || gh.limited(e)) throw e;
+      w.error = e.message;
+      waiting.value = [...waiting.value];
+      await write([{ store: 'waiting', key: w.id, value: { ...w } }]);
+    } finally {
+      sending.value = '';
+    }
+  }
+}
+export const sent = ref(0); // counts: an open issue reads its comments again
+
+// before: when it was first tried, and got no answer: it may be there already
+async function sendOne(w: Waiting, token: string, login: string, before: string | undefined): Promise<Issue> {
+  if (w.kind === 'state') return gh.setOpen(token, w.repo, w.number, w.open);
+  if (w.kind === 'new') {
+    const n = before ? await gh.issueThere(token, w.repo, login, w.title, w.body, before) : undefined;
+    return n ? gh.issue(token, w.repo, n) : gh.addIssue(token, w.repo, w.title.trim(), w.body);
+  }
+  if (!before || !(await gh.commentThere(token, w.repo, w.number, login, w.body, before))) await gh.addComment(token, w.repo, w.number, w.body);
+  return gh.issue(token, w.repo, w.number);
+}
+
+// copy is what waits, as a file a person can keep
+export async function saveCopy(): Promise<void> {
+  const say = (w: Waiting) =>
+    w.kind === 'new' ? `# New issue in ${w.repo}: ${w.title}\n\n${w.body}\n` : w.kind === 'comment' ? `# Comment on ${keyOf(w.repo, w.number)}\n\n${w.body}\n` : `# ${w.open ? 'Open' : 'Close'} ${keyOf(w.repo, w.number)}\n`;
+  const file = new File([waiting.value.map(say).join('\n---\n\n')], 'git-board-not-sent.md', { type: 'text/markdown' });
+  if (navigator.canShare?.({ files: [file] })) {
+    await navigator.share({ files: [file] }).catch(() => {}); // closed without a choice
+    return;
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file);
+  a.download = file.name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+}
