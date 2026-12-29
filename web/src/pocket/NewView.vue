@@ -12,7 +12,7 @@
     </div>
     <div class="gb-field">
       <label for="pk-body">Text</label>
-      <textarea id="pk-body" v-model="body" rows="7" />
+      <WriteField id="pk-body" v-model="body" :rows="7" :repo="repo" />
       <small>You can leave it empty. Markdown works.</small>
     </div>
     <button type="submit" class="gb-btn pk-wide" data-tone="main" :disabled="!title.trim() || !repo">{{ online ? 'Add it' : 'Keep it, and send it once online' }}</button>
@@ -23,6 +23,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { draft } from './draft.ts';
 import { go, hrefTo } from './route.ts';
+import WriteField from './WriteField.vue';
 import { online, put, repos, yours } from './state.ts';
 
 const props = defineProps<{ to: string }>();

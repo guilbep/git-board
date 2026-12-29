@@ -443,6 +443,49 @@ test('merge: what was read alone, once more asked, and never past the rules of t
   expect(errs).toEqual([]);
 });
 
+test('@ shows the people, by thumb and by keyboard, offline too', async ({ page, context }) => {
+  const errs = errors(page);
+  const f = await github(context);
+  f.comments[1]!.push({ id: 2, user: { login: 'zoe' }, body: 'Me too', body_html: '<p>Me too</p>', created_at: new Date().toISOString() });
+  await login(page);
+  await page.getByText('The legend overlaps the map').click();
+  await expect(page.getByText('Me too')).toBeVisible();
+  const field = page.getByLabel('Add a comment');
+  const people = page.getByRole('listbox', { name: 'People' }).getByRole('option');
+  await field.pressSequentially('Hello @');
+  await expect(people).toHaveText(['@zoe in this conversation', '@ada in this conversation']); // you are not in it
+  expect((await people.first().boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await context.setOffline((f.off = true));
+  await field.pressSequentially('d'); // in the name, not at its start
+  await expect(people).toHaveText(['@ada in this conversation']);
+  await people.first().click();
+  await expect(field).toHaveValue('Hello @ada ');
+  await expect(field).toBeFocused();
+  await expect(people).toHaveCount(0);
+
+  await field.pressSequentially('and @');
+  await field.press('ArrowDown');
+  await expect(people.nth(1)).toHaveAttribute('aria-selected', 'true');
+  await field.press('ArrowUp');
+  await field.press('Enter');
+  await expect(field).toHaveValue('Hello @ada and @zoe ');
+  // not in an address; Escape puts it away; a whole name leaves Enter alone
+  await field.pressSequentially('me@');
+  await expect(people).toHaveCount(0);
+  await field.pressSequentially(' @a');
+  await expect(people).toHaveCount(1);
+  await field.press('Escape');
+  await expect(people).toHaveCount(0);
+  await field.pressSequentially('da');
+  await field.press('Enter');
+  await expect(field).toHaveValue('Hello @ada and @zoe me@ @ada\n');
+  await page.getByRole('link', { name: 'New issue' }).click();
+  await page.getByLabel('Repository').selectOption('lab/maps');
+  await page.getByLabel('Text').pressSequentially('@a');
+  await expect(people).toHaveText(['@ada']);
+  expect(errs).toEqual([]);
+});
+
 // gitlab answers for gitlab.epfl.ch: one project in a group of a group
 async function gitlab(ctx: BrowserContext) {
   const at = new Date(Date.now() - 3_600_000).toISOString().replace('Z', '+00:00');
