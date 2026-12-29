@@ -20,6 +20,7 @@ nav = [
     { "Where the board is kept" = "guide/datastores.md" },
     { "Home: all your repositories" = "guide/home.md" },
     { "On a domain, with Helm" = "guide/deploy.md" },
+    { "Pocket: your issues on a phone" = "guide/pocket.md" },
     { "Questions" = "guide/questions.md" },
   ] },
   { "Reference" = [

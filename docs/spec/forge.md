@@ -344,6 +344,17 @@ second program to build for each system, to sign and to update. The price: witho
 Chrome, Edge or another of their family, the page is a tab. Tried on Linux, with a real
 window on a virtual screen. Not yet tried on a Mac.
 
+## Pocket, on a phone
+
+**A trial** ([the guide](../guide/pocket.md)). A page of files alone, on GitHub Pages:
+the issues of all your organisations, kept on the phone, to read and write with no
+network. It speaks to GitHub's issues with your token. It has no clone and no server,
+and does not know git-board's own records: approvals, the cycle, findings. A clone's
+sync carries what it wrote to the board, as it does for anyone who writes on GitHub.
+
+It is a second program that writes issues, so it must earn its place: it stays if it
+replaces GitHub's own app for the person who tries it.
+
 ## What we do not build
 
 - a git server

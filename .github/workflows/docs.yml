@@ -1,6 +1,6 @@
 # Every push to main, or by hand: build the docs site with `make docs` (the
 # same Zensical pin as on a developer's machine) and publish site/ to GitHub
-# Pages through the Pages actions. A pull request that changes the docs builds
+# Pages through the Pages actions, with Pocket (docs/guide/pocket.md) in app/. A pull request that changes the docs builds
 # them, and publishes nothing. No gh-pages branch; the repo's Pages
 # source must be set to "GitHub Actions".
 name: docs
@@ -9,7 +9,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    paths: ["docs/**", zensical.toml, .github/workflows/docs.yml]
+    paths: ["docs/**", zensical.toml, .github/workflows/docs.yml, "web/pocket/**", "web/src/pocket/**", web/vite.pocket.config.ts]
   workflow_dispatch:
 
 permissions:
@@ -29,7 +29,10 @@ jobs:
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
       - if: github.event_name != 'pull_request'
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
-      - run: make docs
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+      - run: make docs pocket # Pocket is a folder of the site, app/
       - if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
