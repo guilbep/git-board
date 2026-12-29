@@ -39,26 +39,42 @@ does not answer, the others go on.
 
 ## What it does
 
-- **For you**: the open issues that are assigned to you, or that you opened, of
-  every repository.
-- **Pull requests**: the checks, the changes and the reviews, offline too. You approve,
-  or ask for changes, when there is a network: a review is sent at once or not at all,
-  and never for commits that you did not see: when new ones come while you read, the page
-  says so and shows them when you press. GitHub does not let you review a pull
-  request that you opened.
-- **Merge** a pull request, your own and your agents' too. Pocket asks once more, and says
-  how the checks and the reviews stand. It merges the commit that you see, at once or not
-  at all, in a way that the repository allows. Where the branch has rules, such as a review
-  or a check, it waits for them, for an administrator too. A pull request that changes a
-  workflow of GitHub's Actions is merged on GitHub.
-- **Search** in all the issues on the phone.
-- **Add** an issue or a comment, close an issue, open it again.
-- **Mention** someone: write `@` and a letter or two, and choose. The people of the
-  conversation come first, then those of the repository. Offline too, for a repository
-  whose issues or people you opened before.
-- **Change** a title, the labels and who does it. It sends what you changed alone, so
-  what another person changed meanwhile stays. When the title is no longer the one
-  you saw, Pocket shows theirs and asks.
+At the bottom are three pages and a **+** for a new issue. **Now** says how much waits for
+you.
+
+- **Now**: what waits for you, by what there is to do. **Read**: your review is asked.
+  **Merge**: your pull request is ready, or its checks failed. **Answer**: the last word in
+  your issue is another person's. **Do**: it is assigned to you. Below, **Under way**: yours,
+  and nothing waits for you.
+- **Swipe** a row to the left for **Later**: it comes back tomorrow at eight, or when something
+  changes in it. This is kept on this phone alone. Swipe to the right for what the row says.
+  **Hold** a row, or press its dots, for all one can do with it.
+- **Undo** shows for some seconds after each of these. Nothing is sent before it is gone.
+- **An issue** reads as a conversation. At the bottom you answer: write `@` and a letter or
+  two to mention someone, or press a ready answer. The people of the conversation come
+  first, then those of the repository.
+- **A pull request**: its checks, its changes and its reviews, offline too. **Read** goes from
+  file to file; press a line to write a note on it. **Approve** fills as you see the files.
+  A review is sent at once or not at all, and never for commits that you did not see: when
+  new ones come while you read, the page says so and shows them when you press. GitHub does
+  not let you review a pull request that you opened.
+- **Merge**: slide it to the end. Pressed, it asks first, and says how the checks and the
+  reviews stand; it asks too when a check failed, when someone asked for changes, or when it
+  has newer commits than you read. It merges the commit that you see, at once or not at
+  all, your own and your agents' pull requests too. Where the branch has rules, such as a
+  review or a check, it waits for them, for an administrator too. A pull request that
+  changes a workflow of GitHub's Actions is merged on GitHub.
+- **Repair**: when the checks of your pull request fail, it writes a comment to your agent,
+  `@claude` unless you name another one in Settings. It works where an agent answers that
+  name.
+- **Board**: To do, Doing, Review, Done. A swipe moves an issue to the next step or the one
+  before. The steps are the board's `status:` labels, so the next `git board sync` brings
+  them to it. Done closes the issue. Pull requests are at Review, and move by their merge.
+- **Search** in all the issues on the phone. When nothing fits, what you wrote becomes a new
+  issue. With nothing written, it lists every repository.
+- **Change** a title, the labels and who does it: press Labels or People. It sends what you
+  changed alone, so what another person changed meanwhile stays. When the title is no
+  longer the one you saw, Pocket shows theirs and asks.
 - **Offline**: all of this works. What you write is kept on the phone and shows
   as **not sent**. It goes to GitHub once there is a network and the page is open.
 - **Nothing twice**: when an answer is lost on the way, Pocket looks on GitHub for
@@ -74,10 +90,11 @@ If your board syncs with GitHub, the next `git board sync` brings it to the boar
 
 ## What it does not do yet
 
-- show the cycle's steps, or sign its decisions. An approval of a pull request on
+- sign the decisions of the cycle. An approval of a pull request on
   GitHub does count in the cycle, where `main` asks for reviews and the project does
   not ask for signatures
-- comment on a line of a pull request, merge once the checks pass, or use a merge queue
+- show the notes that others wrote on lines, merge once the checks pass, or use a merge
+  queue. On GitLab, your own notes on lines go as one comment
 - change the text of an issue or of a comment
 - notifications of GitLab
 - notifications for a team that is asked for a review: only for you by name

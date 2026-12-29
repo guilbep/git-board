@@ -6,7 +6,8 @@ import { Moved, Offline, Refused, about } from './asking.ts';
 import { forgeAt, forgeOf, hostOf, hostOfLogin } from './forges.ts';
 import { end, finish, renew, type Session } from './oauth.ts';
 import { go } from './route.ts';
-import { edited, keyOf, sayNumber, type Choices, type Edit, type Issue, type Login, type Pull, Way, type Repo, type Talk, type Waiting } from './types.ts';
+import { factsOf, kindOf, type Facts, type Kind, type Later } from './now.ts';
+import { edited, keyOf, sayNumber, type Choices, type Edit, type Issue, type Login, type Note, type Pull, type Say, type Way, type Repo, type Talk, type Waiting } from './types.ts';
 
 export const ready = ref(false);
 export const broken = ref(''); // the browser keeps nothing: said in place of all
@@ -19,6 +20,8 @@ export const busy = ref('');
 export const problem = ref('');
 export const updated = ref(''); // when all was last read
 export const asked = ref(new Set<string>()); // the pull requests that wait for your review
+export const facts = shallowRef(new Map<string, Facts>()); // what the last readings said of an issue (now.ts)
+export const later = shallowRef(new Map<string, Later>()); // put off, on this phone alone
 export const kept = ref(false); // the browser promised to keep the data
 
 export const refusedLogin = ref(''); // why the login that was tried did not work
@@ -56,6 +59,9 @@ export async function start(): Promise<void> {
     waiting.value = ws.sort((a, b) => (a.at < b.at ? -1 : 1));
     updated.value = at ?? '';
     asked.value = new Set(await one<string[]>('kv', 'asked'));
+    facts.value = new Map(await one<[string, Facts][]>('kv', 'facts'));
+    later.value = new Map(await one<[string, Later][]>('kv', 'later'));
+    if (waiting.value.some((w) => w.after)) setTimeout(soon, UNDO); // it closed before they went
   } catch {
     broken.value = 'This browser keeps no data for this page, so nothing would work offline. A private window does that.';
   }
@@ -231,6 +237,36 @@ async function readRepo(r: Repo): Promise<void> {
 // yours are the open issues that are about you: your review is asked, they are
 // assigned to you, or you opened them
 export const yours = computed(() => [...issues.value.values()].filter((i) => i.open && (asked.value.has(i.key) || i.assignees.some((a) => isMe(i.repo, a)) || isMe(i.repo, i.author))).sort((a, b) => Number(asked.value.has(b.key)) - Number(asked.value.has(a.key)) || latest(a, b)));
+// all the issues as they will be once what waits is sent
+export const here = computed(() => {
+  const all = [...issues.value.values()];
+  const touched = new Set(waiting.value.flatMap((w) => (w.kind === 'edit' || w.kind === 'state' ? [keyOf(w.repo, w.number)] : [])));
+  return touched.size ? all.map((i) => (touched.has(i.key) ? asHere(i) : i)) : all;
+});
+export const clock = ref(new Date().toISOString()); // moves by the minute: later ends
+setInterval(() => (clock.value = new Date().toISOString()), 60_000);
+export const kindHere = (i: Issue): Kind | 'later' | undefined =>
+  kindOf(i, { asked: asked.value.has(i.key), me: (n) => isMe(i.repo, n), facts: facts.value.get(i.key), later: later.value.get(i.key), now: clock.value, answers: waiting.value.some((w) => w.kind === 'comment' && w.repo === i.repo && w.number === i.number) });
+// what is about you, the first to do first
+const order: (Kind | 'later')[] = ['read', 'merge', 'repair', 'answer', 'do', 'going', 'later'];
+export const yourList = computed(() => here.value.flatMap((i) => {
+  const kind = kindHere(i);
+  return kind ? [{ i, kind }] : [];
+}).sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || latest(a.i, b.i)));
+export const waits = computed(() => yourList.value.filter((x) => x.kind !== 'going' && x.kind !== 'later'));
+
+export async function know(key: string, f: Facts): Promise<void> {
+  facts.value = new Map(facts.value).set(key, { ...facts.value.get(key), ...f });
+  await write([{ store: 'kv', key: 'facts', value: [...facts.value].filter(([k]) => issues.value.get(k)?.open) }]);
+}
+// off puts an issue off, or takes it back: no until
+export async function off(key: string, l?: Later): Promise<void> {
+  const m = new Map(later.value);
+  if (l) m.set(key, l);
+  else m.delete(key);
+  later.value = m;
+  await write([{ store: 'kv', key: 'later', value: [...m].filter(([, x]) => x.until > new Date().toISOString()) }]);
+}
 export const latest = (a: Issue, b: Issue) => (a.updated < b.updated ? 1 : -1);
 
 // readAhead has the comments of your latest issues here before you open them:
@@ -244,10 +280,14 @@ async function readAhead(): Promise<void> {
   }
   // what a forge that does not answer said before still holds
   asked.value = new Set([...wait, ...[...asked.value].filter((k) => isDown(k.split('#')[0]!))]);
-  for (const i of yours.value.filter((x) => x.pull).slice(0, 10)) {
+  for (const i of yours.value.filter((x) => x.pull).slice(0, 20)) {
     if (isDown(i.repo)) continue;
     const p = await pullOf(i.key);
-    if (p && p.at >= i.updated) continue;
+    // the checks end without a word on the pull request itself
+    if (p && p.at >= i.updated && !p.checks.some((c) => c.is === 'running') && Date.now() - Date.parse(p.at) < 900_000) {
+      if (facts.value.get(i.key)?.total === undefined) await know(i.key, factsOf(p));
+      continue;
+    }
     await readPull(i).catch((e: unknown) => {
       if (!about(e)) fails(repos.value.get(i.repo)!.login, e);
     });
@@ -259,7 +299,10 @@ async function readAhead(): Promise<void> {
   for (const i of yours.value.filter((x) => x.comments).slice(0, 50)) {
     if (isDown(i.repo)) continue;
     const t = await talk(i.key);
-    if (t && t.at >= i.updated) continue;
+    if (t && t.at >= i.updated) {
+      if (!facts.value.get(i.key)?.last) await know(i.key, { last: t.list.at(-1)?.author });
+      continue;
+    }
     await choicesOf(i.repo);
     await readTalk(i).catch((e: unknown) => {
       if (!about(e)) fails(repos.value.get(i.repo)!.login, e);
@@ -267,8 +310,8 @@ async function readAhead(): Promise<void> {
   }
 }
 
-// asHere is an issue with your edits that are not sent
-export const asHere = (i: Issue): Issue => waiting.value.reduce((x, w) => (w.kind === 'edit' && w.repo === i.repo && w.number === i.number ? edited(x, w) : x), i);
+// asHere is an issue with what you changed and is not sent
+export const asHere = (i: Issue): Issue => waiting.value.reduce((x, w) => (w.kind === 'new' || w.repo !== i.repo || w.number !== i.number ? x : w.kind === 'edit' ? edited(x, w) : w.kind === 'state' ? { ...x, open: w.open } : x), i);
 
 // the labels and the people of a repository, read once a day at most: old, or
 // none, when there is no network
@@ -290,13 +333,14 @@ export async function readPull(i: Issue): Promise<Pull> {
   const token = await tokenOf(i.repo);
   const p = await forgeOf(i.repo).pull(token, i.repo, i.number);
   await write([{ store: 'kv', key: `pull ${i.key}`, value: p }]);
+  await know(i.key, factsOf(p));
   return p;
 }
 // review goes at once or not at all: a yes that waits on a phone could reach
 // changes that nobody read
-export async function review(i: Issue, sha: string, yes: boolean, body: string): Promise<void> {
+export async function review(i: Issue, sha: string, say: Say, body: string, notes: Note[] = []): Promise<void> {
   const token = await tokenOf(i.repo);
-  await forgeOf(i.repo).review(token, i.repo, i.number, sha, yes, body);
+  await forgeOf(i.repo).review(token, i.repo, i.number, sha, say, body, notes);
   asked.value.delete(i.key);
 }
 
@@ -317,16 +361,21 @@ export async function readTalk(i: Issue): Promise<Talk> {
   await write([{ store: 'issues', key: now.key, value: now }, { store: 'talks', key: t.key, value: t }]);
   issues.value.set(now.key, now);
   triggerRef(issues);
+  await know(i.key, { last: list.at(-1)?.author });
   return t;
 }
 
-type Fresh<T> = T extends Waiting ? Omit<T, 'id' | 'at' | 'tried' | 'error'> : never;
+export type Fresh<T> = T extends Waiting ? Omit<T, 'id' | 'at' | 'after' | 'tried' | 'error'> : never;
 // put keeps what a person wrote, on the disk before anything else, then sends
-export async function put(w: Fresh<Waiting>): Promise<void> {
-  const item = { ...w, id: crypto.randomUUID(), at: new Date().toISOString() } as Waiting;
+// undo: it stays on the phone for some seconds, to be taken back
+export const UNDO = 6000;
+export async function put(w: Fresh<Waiting>, undo = false): Promise<string> {
+  const item = { ...w, id: crypto.randomUUID(), at: new Date().toISOString(), ...(undo ? { after: Date.now() + UNDO } : {}) } as Waiting;
   await write([{ store: 'waiting', key: item.id, value: plain(item) }]);
   if (!waiting.value.some((x) => x.id === item.id)) waiting.value.push(item);
-  soon();
+  if (undo) setTimeout(soon, UNDO + 50);
+  else soon();
+  return item.id;
 }
 export async function take(id: string): Promise<void> {
   await write([{ store: 'waiting', key: id }]);
@@ -345,6 +394,7 @@ async function send(): Promise<void> {
   waiting.value = [...disk, ...written].sort((a, b) => (a.at < b.at ? -1 : 1));
   for (const w of [...waiting.value]) {
     if (!waiting.value.some((x) => x.id === w.id)) continue; // taken back meanwhile
+    if (w.after && w.after > Date.now()) continue; // it can still be undone
     const l = loginOf(w.repo);
     if (l && down.has(l.login)) continue; // the next time
     if (!l) {
@@ -363,6 +413,7 @@ async function send(): Promise<void> {
       await write([{ store: 'issues', key: now.key, value: now }, { store: 'waiting', key: w.id }]);
       issues.value.set(now.key, now);
       triggerRef(issues);
+      if (w.kind === 'comment') await know(now.key, { last: nameOf(l.login) });
       waiting.value = waiting.value.filter((x) => x.id !== w.id);
       sent.value++;
     } catch (e) {

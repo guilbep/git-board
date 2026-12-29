@@ -1,6 +1,6 @@
 // Pocket (docs/guide/pocket.md), as GitHub Pages serves it: files alone, under
 // a path. GitHub is a pretend one, in the browser's place.
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { createHash, createHmac } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -52,7 +52,7 @@ test.afterAll(() => {
   rmSync(dir, { recursive: true });
 });
 
-interface Fake { issues: Record<string, unknown>[]; comments: Record<number, Record<string, unknown>[]>; posts: string[]; off: boolean; lose: boolean; refuse: string; asked: string[]; tokens: string[]; sha: string; reviews: Record<string, unknown>[]; noChecks: boolean; good: string[]; chosen: boolean; stands: string[]; merged: boolean; may: boolean }
+interface Fake { issues: Record<string, unknown>[]; comments: Record<number, Record<string, unknown>[]>; posts: string[]; off: boolean; lose: boolean; refuse: string; asked: string[]; tokens: string[]; sha: string; reviews: Record<string, unknown>[]; noChecks: boolean; good: string[]; chosen: boolean; stands: string[]; merged: boolean; may: boolean; fine: boolean }
 
 // github answers for api.github.com: two organisations, the issues of one
 async function github(ctx: BrowserContext): Promise<Fake> {
@@ -65,7 +65,7 @@ async function github(ctx: BrowserContext): Promise<Fake> {
       make(3, 'A pull request', { pull_request: {} }),
     ],
     comments: { 1: [{ id: 1, user: { login: 'ada' }, body: 'On small screens', body_html: '<p>On small screens</p>', created_at: at(2) }] },
-    posts: [], off: false, lose: false, refuse: '', asked: [], tokens: [], sha: 'a'.repeat(40), reviews: [], noChecks: false, good: ['good'], chosen: false, stands: ['clean'], merged: false, may: true,
+    posts: [], off: false, lose: false, refuse: '', asked: [], tokens: [], sha: 'a'.repeat(40), reviews: [], noChecks: false, good: ['good'], chosen: false, stands: ['clean'], merged: false, may: true, fine: false,
   };
   const repo = (full: string) => ({ full_name: full, name: full.split('/')[1], owner: { login: full.split('/')[0] }, private: true, has_issues: true, archived: false, open_issues_count: 1 });
   await ctx.route('https://api.github.com/**', async (r) => {
@@ -125,7 +125,7 @@ async function github(ctx: BrowserContext): Promise<Fake> {
     if (u.pathname === '/repos/lab/maps') return json({ ...repo('lab/maps'), permissions: { push: true }, allow_merge_commit: true, allow_squash_merge: true, allow_rebase_merge: false });
     if (u.pathname === '/repos/lab/maps/pulls/3/files') return json([{ filename: 'src/legend.ts', status: 'modified', additions: 2, deletions: 1, patch: '@@ -1,2 +1,3 @@\n const a = 1;\n-const b = 2;\n+const b = "<img src=x onerror=window.bad=1>";\n+const c = 3;' }, { filename: 'map.png', status: 'added', additions: 0, deletions: 0 }]);
     if (u.pathname === '/repos/lab/maps/pulls/3/reviews') return json(f.reviews);
-    if (u.pathname.endsWith('/check-runs')) return f.noChecks ? json({ message: 'Resource not accessible' }, 403) : json({ check_runs: [{ name: 'build', status: 'completed', conclusion: 'success', html_url: 'https://github.com/x' }, { name: 'test', status: 'completed', conclusion: 'failure', html_url: 'https://github.com/x' }] });
+    if (u.pathname.endsWith('/check-runs')) return f.noChecks ? json({ message: 'Resource not accessible' }, 403) : json({ check_runs: [{ name: 'build', status: 'completed', conclusion: 'success', html_url: 'https://github.com/x' }, { name: 'test', status: 'completed', conclusion: f.fine ? 'success' : 'failure', html_url: 'https://github.com/x' }] });
     if (u.pathname === '/repos/lab/maps/actions/runs') return json({ workflow_runs: [{ name: 'ci', status: 'in_progress', conclusion: null, html_url: 'https://github.com/x' }] });
     if (u.pathname.endsWith('/status')) return json({ statuses: [] });
     if (u.pathname === '/repos/lab/maps/labels') return json(['prio:p0', 'prio:p1', 'kind:bug', 'help wanted'].map((name) => ({ name, color: '' })));
@@ -142,9 +142,20 @@ async function login(page: Page) {
   await page.getByRole('button', { name: 'Use a token instead' }).click();
   await page.getByLabel('Your GitHub token').fill('good');
   await page.getByRole('button', { name: 'Start' }).click();
-  await expect(page.getByRole('heading', { name: 'For you 2' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Now, 2 wait' })).toBeVisible();
   await expect(page.getByText(/^Read today/)).toBeVisible();
 }
+const home = (page: Page) => page.goto(`${app}#/`);
+// what a thumb does: from one point to another
+async function swipe(page: Page, on: Locator, by: number) {
+  const b = (await on.boundingBox())!;
+  const x = by > 0 ? b.x + 90 : b.x + b.width - 90;
+  await page.mouse.move(x, b.y + b.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x + by, b.y + b.height / 2, { steps: 8 });
+  await page.mouse.up();
+}
+const row = (page: Page, title: string) => page.locator('.pk-item', { hasText: title });
 
 test.use({ viewport: { width: 390, height: 844 } });
 
@@ -157,6 +168,7 @@ test('every organisation on one page, and a text that anyone wrote runs nothing'
   await page.getByRole('button', { name: 'Start' }).click();
   await expect(page.getByRole('alert')).toContainText('does not accept this token');
   await login(page);
+  await page.getByRole('link', { name: 'Search' }).click();
   await expect(page.getByRole('heading', { name: 'lab 2 open' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'me 0 open' })).toBeVisible();
   await page.getByLabel('Search every issue here').fill('unkind lab/maps');
@@ -190,6 +202,7 @@ test('offline: it opens, reads and writes, and sends once there is a network', a
   await page.getByRole('button', { name: 'Comment', exact: true }).click();
   await page.getByRole('button', { name: 'Close the issue' }).click();
   await expect(page.getByText('Closed (not sent)')).toBeVisible();
+  await page.getByRole('link', { name: 'Back' }).click();
   await page.getByRole('link', { name: 'New issue' }).click();
   await page.getByLabel('Title').fill('An idea on the train');
   await page.getByLabel('Repository').selectOption('lab/maps');
@@ -199,7 +212,7 @@ test('offline: it opens, reads and writes, and sends once there is a network', a
   await expect(page.getByRole('link', { name: '3 not sent' })).toBeVisible();
   expect(f.posts).toEqual([]);
   await context.setOffline((f.off = false));
-  await expect(page.getByText('All you wrote is sent.')).toBeVisible();
+  await expect(page.getByRole('link', { name: /not sent/ })).toHaveCount(0);
   expect(f.posts).toEqual([
     'POST /repos/lab/maps/issues/1/comments {"body":"Move it down"}',
     'PATCH /repos/lab/maps/issues/1 {"state":"closed"}',
@@ -254,6 +267,7 @@ test('an answer lost on the way sends nothing twice', async ({ page, context }) 
   await page.getByRole('button', { name: 'Read again' }).click();
   await expect(page.getByRole('link', { name: /not sent/ })).toHaveCount(0);
   f.lose = true;
+  await home(page);
   await page.getByRole('link', { name: 'New issue' }).click();
   await page.getByLabel('Title').fill('Once too');
   await page.getByLabel('Repository').selectOption('lab/maps');
@@ -294,7 +308,7 @@ test('a change made offline keeps what another person changed meanwhile', async 
   await expect(page.getByText(/^Read today/)).toBeVisible();
   await context.setOffline((f.off = true));
   await page.getByText('The legend overlaps the map').click();
-  await page.getByRole('button', { name: 'Change it' }).click();
+  await page.getByRole('button', { name: /^Labels/ }).click();
   await page.getByLabel('Title').fill('The legend hides the map');
   const prio = page.getByRole('group', { name: 'prio' });
   await prio.getByRole('button', { name: 'p1' }).click();
@@ -318,7 +332,7 @@ test('a title that another person changed is shown before it is replaced', async
   const f = await github(context);
   await login(page);
   await page.getByText('The legend overlaps the map').click();
-  await page.getByRole('button', { name: 'Change it' }).click();
+  await page.getByRole('button', { name: /^Labels/ }).click();
   await page.getByLabel('Title').fill('Mine');
   f.issues[0]!.title = 'Theirs';
   await page.getByRole('button', { name: 'Save' }).click();
@@ -334,41 +348,59 @@ test('a pull request: its checks and changes, offline too, and a review of what 
   const errs = errors(page);
   const f = await github(context);
   await login(page);
-  await expect(page.locator('.pk-issue').first()).toContainText('Your review is asked');
+  await expect(row(page, 'A pull request')).toContainText('Read');
   await context.setOffline((f.off = true));
   await page.getByText('A pull request', { exact: true }).click();
-  await expect(page.getByText('1 failed, 1 passed')).toBeVisible(); // read ahead
-  await page.locator('summary', { hasText: 'src/legend.ts' }).click();
-  await expect(page.locator('code[data-line=add]').first()).toContainText('<img src=x');
-  await expect(page.locator('code[data-line=cut]')).toHaveAttribute('data-n', '2');
-  await expect(page.getByRole('button', { name: 'Approve' })).toBeDisabled();
-  await expect(page.getByText('It needs a network: a review')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'src/legend.ts' })).toBeVisible(); // read ahead
+  await expect(page.locator('[data-line=add] code').first()).toContainText('<img src=x');
+  await expect(page.locator('[data-line=cut] button')).toHaveAttribute('data-n', '2');
+  const yes = page.getByRole('button', { name: 'Approve', exact: true });
+  await expect(page.getByRole('button', { name: 'Approve, once you saw all 2 files' })).toBeDisabled();
+  await page.getByRole('button', { name: 'The next file' }).click();
+  await expect(page.getByText('No text to show')).toBeVisible();
+  await expect(yes).toBeDisabled(); // no network
   f.noChecks = true; // a token that may not read GitHub's checks: its Actions stand in
   await context.setOffline((f.off = false));
-  await expect(page.getByText('1 running')).toBeVisible();
-  await expect(page.getByText(/^Read today/)).toBeVisible();
+  await expect(yes).toBeEnabled();
+  await page.getByRole('link', { name: 'The pull request' }).click();
+  await page.getByRole('button', { name: 'Checks: 1 running' }).click();
+  await expect(page.locator('.pk-checks')).toContainText('ci');
+  await page.goBack();
+  await page.getByRole('button', { name: 'The next file' }).click();
+  await expect(yes).toBeEnabled();
   // new commits come with a reading in the background: the page keeps what is
   // read, and takes no yes until the new ones were shown
   const a = f.sha;
   f.sha = 'c'.repeat(40);
+  await page.waitForTimeout(2000); // past the moment in which an old copy is replaced
   await page.getByRole('button', { name: 'Read again' }).click();
   await expect(page.getByText('New commits came while you read.')).toBeVisible();
+  await expect(yes).toBeDisabled();
+  await page.getByRole('button', { name: 'Your review' }).click();
   await expect(page.getByText(`It is about the commit ${a.slice(0, 7)}`)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Approve' })).toBeDisabled();
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Show the new changes' }).click();
-  await expect(page.getByText('It is about the commit ccccccc')).toBeVisible();
-  await expect(page.getByText(/^Read today/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Approve, once you saw all 2 files' })).toBeDisabled(); // nothing of them was seen
+  await page.getByRole('button', { name: 'The next file' }).click();
   // new commits between the reading and the yes
   f.sha = 'b'.repeat(40);
-  await page.getByRole('button', { name: 'Approve' }).click();
+  await yes.click();
   await expect(page.getByRole('alert')).toContainText('The changes moved since you read them');
   expect(f.reviews).toEqual([]);
-  await expect(page.getByText('It is about the commit bbbbbbb')).toBeVisible();
-  await page.getByLabel('Your review').fill('Good, thank you');
-  await page.getByRole('button', { name: 'Approve' }).click();
-  await expect(page.getByText('me approved')).toBeVisible();
+  // a note on a line, and the yes
+  await page.getByRole('button', { name: 'const c = 3;' }).click();
+  await page.getByLabel('Note on line 3').fill('Why three?');
+  await page.getByRole('button', { name: 'The next file' }).click();
+  await page.getByRole('button', { name: 'Your review, 1 note' }).click();
+  await expect(page.getByText('It is about the commit bbbbbbb, with 1 note on its lines')).toBeVisible();
+  await page.getByLabel('Your review').getByRole('textbox').fill('Good, thank you');
+  await page.getByLabel('Your review').getByRole('button', { name: 'Approve' }).click();
+  await expect(page.getByText('Approved', { exact: true })).toBeVisible();
   expect(f.reviews).toMatchObject([{ state: 'APPROVED', commit_id: 'b'.repeat(40), body_html: 'Good, thank you' }]);
-  await expect(page.getByLabel('Your review')).toHaveValue('');
+  expect(f.posts.at(-1)).toContain('"comments":[{"path":"src/legend.ts","line":3,"side":"RIGHT","body":"Why three?"}]');
+  // the next that waits: the one with a comment to answer
+  await page.getByRole('button', { name: 'The next that waits' }).click();
+  await expect(page.getByRole('heading', { name: 'The legend overlaps the map' })).toBeVisible();
   expect(await page.evaluate(() => (window as unknown as { bad?: number }).bad)).toBeUndefined();
   expect(errs).toEqual([]);
 });
@@ -377,14 +409,25 @@ test('merge: what was read alone, once more asked, and never past the rules of t
   const errs = errors(page);
   const f = await github(context);
   const merges = () => f.posts.filter((p) => p.includes('/merge '));
+  f.issues[2]!.user = { login: 'me' }; // your own, or your agent's with your account
+  f.reviews.push({ user: { login: 'ada' }, state: 'APPROVED', commit_id: f.sha, body_html: '', submitted_at: new Date().toISOString() });
   await login(page);
+  // a check failed: a swipe asks the agent to repair it, and it can be taken back
+  await expect(row(page, 'A pull request')).toContainText('Repair');
+  await swipe(page, row(page, 'A pull request'), 150);
+  await expect(page.getByText('Asked @claude')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Now, 1 wait' })).toBeVisible(); // not twice
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByRole('link', { name: /not sent/ })).toHaveCount(0);
+  await expect(row(page, 'A pull request')).toContainText('Repair');
+
   await page.getByText('A pull request', { exact: true }).click();
-  const first = page.getByRole('button', { name: 'Merge', exact: true });
   const sure = page.getByRole('button', { name: 'Merge into main' });
+  const first = page.getByRole('button', { name: 'Merge', exact: true });
   const alert = page.getByRole('alert');
   await first.click();
   await expect(page.getByText('Merge aaaaaaa into main?')).toBeVisible();
-  await expect(page.getByText('Checks: 1 failed, 1 passed. Nobody approved it.')).toBeVisible();
+  await expect(page.getByText('Checks: 1 failed, 1 passed. Approved by ada.')).toBeVisible();
   await expect(sure).toBeFocused();
   await expect(page.getByRole('button', { name: 'Rebase' })).toHaveCount(0); // the repository does not allow it
   await page.getByRole('button', { name: 'Cancel' }).click();
@@ -392,54 +435,155 @@ test('merge: what was read alone, once more asked, and never past the rules of t
 
   // commits that came between the question and the yes
   await first.click();
+  await page.getByRole('button', { name: 'One commit' }).click(); // kept for the next times
   f.sha = 'b'.repeat(40);
   await sure.click();
   await expect(alert).toContainText('The changes moved since you read them');
-  await expect(page.getByText('It is about the commit bbbbbbb')).toBeVisible();
   // rules that are not met: GitHub would let an administrator past them
   await first.click();
+  await expect(page.getByText('Merge bbbbbbb into main?')).toBeVisible();
   f.stands = ['blocked'];
   await sure.click();
   await expect(alert).toContainText('The rules of main are not met yet');
-  await expect(first).toBeDisabled();
+  await expect(first).toHaveCount(0);
   expect(merges()).toEqual([]);
 
-  // no network, then a login that may not write code
+  // all is well: it slides. No network, then a login that may not write code
   f.stands = ['clean'];
+  f.fine = true;
   await page.getByRole('button', { name: 'Read again' }).click();
-  await expect(first).toBeEnabled();
+  await expect(sure).toBeEnabled();
   await context.setOffline((f.off = true));
-  await expect(page.getByText('It needs a network: a merge')).toBeVisible();
-  await expect(first).toBeDisabled();
+  await expect(page.getByText('Merge needs a network')).toBeVisible();
   await context.setOffline((f.off = false));
+  await expect(sure).toBeEnabled();
+  await swipe(page, sure, 90); // not to the end: nothing
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const slide = async () => {
+    const b = (await sure.boundingBox())!;
+    await page.mouse.move(b.x + 30, b.y + 30);
+    await page.mouse.down();
+    await page.mouse.move(b.x + b.width, b.y + 30, { steps: 10 });
+    await page.mouse.up();
+  };
   f.may = false;
-  await first.click();
-  await sure.click();
+  await slide();
   await expect(alert).toContainText('It needs “Contents: read and write”');
   f.may = true;
   f.posts.length = 0;
 
   // GitHub works it out for a moment; the answer is lost, and it was merged
-  await first.click();
-  await page.getByRole('button', { name: 'One commit' }).click();
   f.stands = ['unknown', 'clean'];
   f.lose = true;
-  await sure.click();
-  await expect(page.getByText('· merged')).toBeVisible();
+  await expect(sure).toBeEnabled();
+  await slide();
+  await expect(page.getByText('Merged into main')).toBeVisible();
   f.lose = false;
   expect(merges()).toEqual([`PUT /repos/lab/maps/pulls/3/merge {"sha":"${'b'.repeat(40)}","merge_method":"squash"}`]);
-  await expect(first).toHaveCount(0);
+  await expect(sure).toHaveCount(0);
 
-  // and one with an answer: the way of last time is chosen
+  // and one with an answer; then the next that waits
   f.merged = false;
   f.issues[2]!.state = 'open';
   await page.reload();
-  await first.click();
-  await expect(page.getByRole('button', { name: 'One commit' })).toHaveAttribute('aria-pressed', 'true');
-  await sure.click();
-  await expect(page.getByText('You merged it into main.')).toBeVisible();
-  await expect(page.getByText('Pull request, Closed')).toBeVisible();
+  await expect(sure).toBeEnabled();
+  await slide();
+  await expect(page.getByText('Merged', { exact: true })).toBeVisible();
   expect(merges()).toHaveLength(2);
+  await page.getByRole('button', { name: 'The next that waits' }).click();
+  await expect(page.getByRole('heading', { name: 'The legend overlaps the map' })).toBeVisible();
+  expect(errs).toEqual([]);
+});
+
+test('a swipe puts off and brings back, a held row shows all, a quick answer can be undone', async ({ page, context }) => {
+  await page.clock.install();
+  const f = await github(context);
+  await login(page);
+  const legend = row(page, 'The legend overlaps the map');
+  await swipe(page, legend, -40); // a little: nothing
+  await expect(legend).toBeVisible();
+  await swipe(page, legend, -150);
+  await expect(page.getByRole('link', { name: 'Now, 1 wait' })).toBeVisible();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByRole('link', { name: 'Now, 2 wait' })).toBeVisible();
+  await swipe(page, legend, -150);
+  await expect(page.getByText('Tomorrow')).toBeVisible(); // said once it is on the disk
+  await page.reload();
+  await expect(page.getByRole('link', { name: 'Now, 1 wait' })).toBeVisible();
+  await page.getByRole('button', { name: '1 later' }).click();
+  await expect(legend).toBeVisible();
+  await page.clock.fastForward(26 * 3_600_000); // the next day
+  await expect(page.getByRole('link', { name: 'Now, 2 wait' })).toBeVisible();
+
+  // a thumb that stays
+  const b = (await legend.boundingBox())!;
+  const at = { pointerType: 'touch', button: 0, clientX: b.x + 150, clientY: b.y + 20, bubbles: true };
+  await legend.getByText('The legend overlaps').dispatchEvent('pointerdown', at);
+  await page.clock.runFor(500);
+  const sheet = page.getByRole('dialog', { name: 'The legend overlaps the map' });
+  await expect(sheet).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+  // the same by its dots, for a keyboard and a screen reader
+  await legend.getByRole('button', { name: 'More for The legend overlaps the map' }).click();
+  await sheet.getByRole('button', { name: 'Answer' }).click();
+  await expect(page.getByLabel('Add a comment')).toBeFocused();
+  await page.getByRole('button', { name: 'Why?' }).click();
+  await expect(page.locator('.pk-comment', { hasText: 'Why?' })).toContainText('not sent');
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.locator('.pk-comment', { hasText: 'Why?' })).toHaveCount(0);
+  await page.getByLabel('Add a comment').click();
+  await page.getByRole('button', { name: 'Good' }).click();
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
+  expect(f.posts).toEqual([]); // it can still be undone
+  await page.clock.runFor(7000);
+  await expect.poll(() => f.posts).toEqual(['POST /repos/lab/maps/issues/1/comments {"body":"Good"}']);
+  await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0);
+  // answered: it waits for you no more as an answer, but it is yours to do
+  await page.getByRole('link', { name: 'Back' }).click();
+  await expect(legend).toContainText('Do');
+});
+
+test('the board: a swipe moves an issue to the next step, search finds or makes one', async ({ page, context }) => {
+  await page.clock.install();
+  const errs = errors(page);
+  const f = await github(context);
+  await login(page);
+  await page.getByRole('link', { name: 'Board' }).click();
+  await expect(page.getByText('No steps yet')).toBeVisible();
+  f.issues[0]!.labels = [{ name: 'status:ready', color: '' }, { name: 'prio:p1', color: '' }];
+  f.issues[0]!.updated_at = new Date().toISOString();
+  await page.getByRole('button', { name: 'Read again' }).click();
+  const lane = (n: string) => page.getByRole('button', { name: n }).filter({ has: page.locator('span') });
+  await expect(lane('To do')).toHaveText('2To do'); // the one with a step, and the other issue there
+  await lane('To do').click();
+  await swipe(page, row(page, 'The legend overlaps the map'), 150);
+  await expect(lane('Doing')).toHaveText('1Doing');
+  await page.clock.runFor(7000);
+  await expect.poll(() => (f.issues[0]!.labels as { name: string }[]).map((l) => l.name)).toEqual(['prio:p1', 'status:in-progress']);
+  // to the last one: closed, and undone in time
+  await expect(page.getByRole('link', { name: /not sent/ })).toHaveCount(0);
+  await lane('Doing').click();
+  await row(page, 'The legend overlaps the map').getByRole('button', { name: /^More/ }).click();
+  await page.getByRole('group', { name: 'Step', exact: true }).getByRole('button', { name: 'Done' }).click();
+  await expect(lane('Done')).toHaveText('1Done');
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(lane('Done')).toHaveText('0Done');
+  expect(f.issues[0]!.state).toBe('open');
+
+  await page.getByRole('link', { name: 'Search' }).click();
+  const field = page.getByLabel('Search every issue here');
+  await field.fill('legend');
+  await expect(page.locator('.pk-item')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Pull requests' }).click();
+  await expect(page.getByText('Not on this phone')).toBeVisible();
+  await page.getByRole('button', { name: 'Pull requests' }).click();
+  await page.getByText('The legend overlaps the map').click();
+  await page.getByRole('link', { name: 'Back' }).click();
+  await expect(field).toHaveValue('legend'); // the same search
+  await field.fill('Print it in A3');
+  await page.getByRole('button', { name: 'New issue: “Print it in A3”' }).click();
+  await expect(page.getByLabel('Title')).toHaveValue('Print it in A3');
   expect(errs).toEqual([]);
 });
 
@@ -479,6 +623,7 @@ test('@ shows the people, by thumb and by keyboard, offline too', async ({ page,
   await field.pressSequentially('da');
   await field.press('Enter');
   await expect(field).toHaveValue('Hello @ada and @zoe me@ @ada\n');
+  await page.getByRole('link', { name: 'Back' }).click();
   await page.getByRole('link', { name: 'New issue' }).click();
   await page.getByLabel('Repository').selectOption('lab/maps');
   await page.getByLabel('Text').pressSequentially('@a');
@@ -543,9 +688,10 @@ test('GitLab beside GitHub: its issues and merge requests, offline too', async (
   await page.getByLabel('Add a token').fill('lab');
   await page.getByRole('button', { name: 'Add it' }).click();
   await expect(page.getByText('pierre (gitlab.epfl.ch)')).toBeVisible();
-  await page.getByRole('link', { name: 'All your issues' }).click();
+  await page.getByRole('link', { name: 'Search' }).click();
   await expect(page.getByRole('heading', { name: 'gitlab.epfl.ch/alp/data 1 open' })).toBeVisible();
-  await expect(page.getByText('gitlab.epfl.ch/alp/data/stations!5')).toBeVisible();
+  await page.getByRole('link', { name: /^Now/ }).click();
+  await expect(page.getByText('data/stations!5')).toBeVisible();
   await expect(page.getByText('The legend overlaps the map')).toBeVisible(); // GitHub's are there still
   await expect.poll(() => f.asked.some((a) => a.includes('/diffs?'))).toBe(true);
   await expect(page.getByText(/^Read today/)).toBeVisible();
@@ -553,12 +699,12 @@ test('GitLab beside GitHub: its issues and merge requests, offline too', async (
   await context.setOffline((f.off = true));
   await page.getByText('A station is silent').click();
   await expect(page.locator('.pk-text strong')).toHaveText('Monday');
-  await expect(page.locator('.pk-comment')).toHaveCount(1); // no note of GitLab's own
+  await expect(page.locator('.pk-comment')).toHaveCount(2); // its text and a note, none of GitLab's own
   await expect(page.locator('.pk-comment code')).toHaveText('a.go');
   expect(await page.evaluate(() => (window as unknown as { bad?: number }).bad)).toBeUndefined();
   await page.getByLabel('Add a comment').fill('I look on Friday');
   await page.getByRole('button', { name: 'Comment', exact: true }).click();
-  await page.getByRole('button', { name: 'Change it' }).click();
+  await page.getByRole('button', { name: /^Labels/ }).click();
   await page.getByLabel('Title').fill('The station of Arolla is silent');
   await page.getByRole('group', { name: 'For' }).getByRole('button', { name: 'ada' }).click();
   await page.getByRole('button', { name: 'Save' }).click();
@@ -572,6 +718,7 @@ test('GitLab beside GitHub: its issues and merge requests, offline too', async (
   await expect(page.getByText('gitlab.epfl.ch does not answer.')).toBeVisible();
   await page.getByLabel('Add a comment').fill('Later');
   await page.getByRole('button', { name: 'Comment', exact: true }).click();
+  await page.getByRole('link', { name: 'Back' }).click();
   await page.getByRole('link', { name: 'New issue' }).click();
   await page.getByLabel('Title').fill('For GitHub');
   await page.getByLabel('Repository').selectOption('lab/maps');
@@ -584,27 +731,34 @@ test('GitLab beside GitHub: its issues and merge requests, offline too', async (
   await expect(page.getByRole('link', { name: /not sent/ })).toHaveCount(0);
 
   // the merge request with the same number, and a yes to what was read alone
-  await page.getByRole('link', { name: 'All your issues' }).click();
+  await home(page);
   await page.getByText('Read the station again').click();
-  await expect(page.getByText('1 passed')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Ask for changes' })).toHaveCount(0);
-  await expect(page.getByText(/^Read today/)).toBeVisible();
+  const yes = page.getByRole('button', { name: 'Approve', exact: true });
+  await expect(yes).toBeEnabled();
   const old = f.sha;
   f.sha = 'd'.repeat(40);
-  await page.getByRole('button', { name: 'Approve' }).click();
+  await yes.click();
   await expect(page.getByRole('alert')).toContainText('The changes moved');
   expect(f.approved).toEqual([]);
-  await page.getByRole('button', { name: 'Approve' }).click();
-  await expect(page.getByText('pierre approved')).toBeVisible();
-  expect(f.posts.filter((p) => p.includes('/approve'))).toEqual([`POST P/merge_requests/5/approve {"sha":"${old}"}`, `POST P/merge_requests/5/approve {"sha":"${f.sha}"}`]);
+  await page.getByRole('button', { name: 'new' }).click();
+  await page.getByLabel('Note on line 1').fill('Newer');
+  await page.getByRole('button', { name: 'Your review, 1 note' }).click();
+  await expect(page.getByRole('button', { name: 'Ask for changes' })).toHaveCount(0);
+  await page.getByLabel('Your review').getByRole('button', { name: 'Approve' }).click();
+  await expect(page.getByText('Approved', { exact: true })).toBeVisible();
+  expect(f.posts.filter((p) => /approve|merge_requests.5.notes/.test(p))).toEqual([`POST P/merge_requests/5/approve {"sha":"${old}"}`, `POST P/merge_requests/5/approve {"sha":"${f.sha}"}`, 'POST P/merge_requests/5/notes {"body":"`a.go:1`: Newer"}']);
 
-  await page.getByRole('button', { name: 'Merge', exact: true }).click();
-  await page.getByRole('button', { name: 'Merge into main' }).click();
+  await page.getByRole('link', { name: 'Open it' }).click();
+  await expect(page.getByText('pierre approved')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Checks: 1 passed' })).toBeVisible();
+  const merge = page.getByRole('button', { name: 'Merge into main' });
+  await merge.click(); // pressed, not slid: it asks
+  await page.getByRole('dialog').getByRole('button', { name: 'Merge into main' }).click();
   await expect(page.getByRole('alert')).toContainText('GitLab can’t merge it yet');
   f.rules = false;
-  await page.getByRole('button', { name: 'Merge', exact: true }).click();
-  await page.getByRole('button', { name: 'Merge into main' }).click();
-  await expect(page.getByText('You merged it into main.')).toBeVisible();
+  await merge.click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Merge into main' }).click();
+  await expect(page.getByText('Merged', { exact: true })).toBeVisible();
   expect(f.posts.at(-1)).toBe(`PUT P/merge_requests/5/merge {"sha":"${f.sha}"}`);
   expect(errs).toEqual([]);
 });
@@ -826,6 +980,7 @@ test('notifications: on with one press, a review that is asked reaches the phone
   expect(shown).toEqual([['ada asks for your review', '#/i/lab%2Fmaps/3'], ['Something waits for you', '#/']]);
   await expect(page.getByRole('heading', { name: 'A pull request' })).toBeVisible();
 
+  await home(page);
   await page.getByRole('link', { name: 'Settings' }).click();
   await page.getByRole('button', { name: 'Turn them off' }).click();
   await expect(page.getByRole('button', { name: 'Turn them on' })).toBeVisible();

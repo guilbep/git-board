@@ -67,6 +67,15 @@
   </section>
 
   <section v-if="logins.length">
+    <h2 class="gb-h2">Your agent</h2>
+    <div class="gb-field">
+      <label for="pk-agent">Its name in a comment</label>
+      <input id="pk-agent" v-model="named" type="text" placeholder="claude" autocomplete="off" autocapitalize="off" spellcheck="false" />
+      <small>When checks fail, Repair writes a comment to @{{ agent }}. It works where an agent answers its name.</small>
+    </div>
+  </section>
+
+  <section v-if="logins.length">
     <h2 class="gb-h2">On this phone</h2>
     <p>{{ issues.size }} issues of {{ repos.size }} repositories<template v-if="updated">, read {{ when(updated, true) }}</template>. {{ kept ? 'The browser keeps them for good.' : 'The browser may clear them to make room. Add this page to your home screen: it keeps them better there.' }}</p>
     <div class="pk-acts">
@@ -83,6 +92,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
 import { when } from '@/when';
+import { agent, named } from './agent.ts';
 import { forgeAt, hosts, tokenPage } from './forges.ts';
 import { look, notices, turnOff, turnOn } from './notices.ts';
 import { CHOOSE, begin, canLogIn, chooses } from './oauth.ts';

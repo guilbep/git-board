@@ -1,0 +1,83 @@
+<!-- One issue. Pressed, it opens; swiped, it does what the swipe says; held, or
+     by its dots, it shows all one can do with it. -->
+<template>
+  <li class="pk-item" :data-way="x > 0 ? 'right' : x < 0 ? 'left' : undefined" :data-far="far ? '' : undefined" :data-warm="way?.warm ? '' : undefined">
+    <span v-if="way" class="pk-under" aria-hidden="true"><PkIcon :name="way.icon" :size="26" />{{ way.word }}</span>
+    <div class="pk-card" :data-held="x ? '' : undefined" :style="x ? { transform: `translateX(${x}px)` } : undefined" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="stop" @contextmenu="(e) => moved && e.preventDefault()">
+      <span class="pk-face" :data-bot="bot ? '' : undefined" aria-hidden="true"><PkIcon v-if="bot" name="agent" :size="26" /><template v-else>{{ face[0]?.toUpperCase() }}</template><i :data-needs="waits ? '' : undefined"><PkIcon :name="badge" :size="15" /></i></span>
+      <a :href="href" draggable="false" @click="click">
+        <b>{{ issue.title }}</b>
+        <span class="pk-meta"><span class="pk-place">{{ place }}</span><span v-if="f?.total" class="pk-sum" :data-needs="f.bad?.length ? '' : undefined"><RingPart :part="f.pass! / f.total" :size="16" /><span class="pk-sr">checks passed: </span>{{ f.pass }}/{{ f.total }}</span><span v-if="!issue.open">{{ issue.pull ? 'Ended' : 'Closed' }}</span><span class="pk-when">{{ when(issue.updated).replace(/^today /, '') }}</span></span>
+        <span class="pk-sr">{{ kind && kind !== 'later' ? KINDS[kind].word : '' }}</span>
+      </a>
+      <button type="button" class="pk-round" :aria-label="`More for ${issue.title}`" @click="sheet = issue.key"><PkIcon name="more" /></button>
+    </div>
+  </li>
+</template>
+
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import { when } from '@/when';
+import { KINDS, at, sheet, steps, swipes } from './acts.ts';
+import PkIcon, { type PkIconName } from './PkIcon.vue';
+import RingPart from './RingPart.vue';
+import { hrefOf } from './route.ts';
+import { facts, kindHere } from './state.ts';
+import { sayNumber, type Issue } from './types.ts';
+
+// board: a swipe moves it to the step beside
+const props = defineProps<{ issue: Issue; board?: boolean }>();
+const kind = computed(() => kindHere(props.issue));
+const waits = computed(() => !!kind.value && kind.value !== 'going' && kind.value !== 'later');
+const f = computed(() => (props.issue.pull ? facts.value.get(props.issue.key) : undefined));
+const face = computed(() => (kind.value === 'answer' && f.value === undefined ? facts.value.get(props.issue.key)?.last : undefined) ?? props.issue.author);
+const bot = computed(() => face.value.endsWith('[bot]'));
+const badge = computed<PkIconName>(() => (kind.value === 'repair' ? 'x' : kind.value && waits.value ? KINDS[kind.value as 'do'].icon : !props.issue.open ? 'check' : props.issue.pull ? 'branch' : kind.value === 'going' ? 'clock' : 'list'));
+const place = computed(() => props.issue.repo.split('/').slice(-2).join('/') + sayNumber(props.issue.number));
+const href = computed(() => (kind.value === 'read' ? at(props.issue, 'read') : hrefOf(props.issue)));
+
+const ways = computed(() => (props.board ? steps(props.issue) : swipes(props.issue)));
+const x = ref(0);
+const way = computed(() => (x.value > 0 ? ways.value.right : x.value < 0 ? ways.value.left : undefined));
+const far = computed(() => !!way.value && Math.abs(x.value) > 88);
+let from: number | undefined;
+let moved = false;
+let hold = 0;
+function down(e: PointerEvent) {
+  moved = false;
+  // the edge is the phone's own: it goes back
+  if (e.button || e.clientX < 20 || (e.target as Element).closest('button')) return;
+  from = e.clientX;
+  if (e.pointerType !== 'mouse') hold = window.setTimeout(() => {
+    moved = true;
+    from = undefined;
+    x.value = 0;
+    sheet.value = props.issue.key;
+  }, 480);
+}
+function move(e: PointerEvent) {
+  if (from === undefined) return;
+  const by = e.clientX - from;
+  if (!moved && Math.abs(by) > 8) {
+    moved = true;
+    clearTimeout(hold);
+    (e.currentTarget as Element).setPointerCapture(e.pointerId);
+  }
+  // no way there: it gives a little, and comes back
+  if (moved) x.value = (by > 0 ? ways.value.right : ways.value.left) ? Math.max(-170, Math.min(170, by)) : by / 8;
+}
+function stop() {
+  clearTimeout(hold);
+  from = undefined;
+  x.value = 0;
+}
+function up() {
+  const w = far.value ? way.value : undefined;
+  stop();
+  void w?.go();
+}
+function click(e: MouseEvent) {
+  if (moved) e.preventDefault();
+  moved = false;
+}
+</script>

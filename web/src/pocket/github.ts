@@ -1,7 +1,7 @@
 // GitHub's API, from the browser with the person's own token: no server of
 // git-board's stands between.
 import { Limited, Moved, Offline, Refused, about, same } from './asking.ts';
-import { keyOf, type Changed, type Check, type Choices, type Comment, type Edit, type Issue, type Label, type Pull, type Review, type Way } from './types.ts';
+import { keyOf, type Changed, type Check, type Choices, type Comment, type Edit, type Issue, type Label, type Note, type Pull, type Review, type Say, type Way } from './types.ts';
 
 const API = 'https://api.github.com';
 
@@ -191,9 +191,12 @@ async function checksOf(token: string, repo: string, sha: string): Promise<Check
 }
 
 // review says yes or no to the commit that the person read, and to no other
-export async function review(token: string, repo: string, n: number, sha: string, yes: boolean, body: string): Promise<void> {
+export async function review(token: string, repo: string, n: number, sha: string, say: Say, body: string, notes: Note[]): Promise<void> {
   if ((await pullAt(token, repo, n)).head.sha !== sha) throw new Refused(409, 'The changes moved since you read them. Read them again.');
-  await ask(token, 'POST', `/repos/${repo}/pulls/${n}/reviews`, { commit_id: sha, event: yes ? 'APPROVE' : 'REQUEST_CHANGES', ...(body.trim() ? { body } : {}) }, PULLS);
+  await ask(token, 'POST', `/repos/${repo}/pulls/${n}/reviews`, {
+    commit_id: sha, event: { yes: 'APPROVE', no: 'REQUEST_CHANGES', note: 'COMMENT' }[say], ...(body.trim() ? { body } : {}),
+    ...(notes.length ? { comments: notes.map((x) => ({ path: x.path, line: x.line, side: x.old ? 'LEFT' : 'RIGHT', body: x.text })) } : {}),
+  }, PULLS);
 }
 
 export async function ways(token: string, repo: string): Promise<Way[]> {
