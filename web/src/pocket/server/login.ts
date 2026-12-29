@@ -32,7 +32,7 @@ export async function answer(q: Request, env: Env, ask: Ask, wait = pause): Prom
     // now and then GitHub says "too many requests" to Cloudflare's addresses,
     // which many share. That uses up no code, so it is asked again; no other
     // failure is, as the code may be gone
-    for (const ms of [500, 1500, 3000]) {
+    for (const ms of [500, 1500, 3000, 6000]) {
       if (r.status !== 429) break;
       await wait(ms);
       r = await login();

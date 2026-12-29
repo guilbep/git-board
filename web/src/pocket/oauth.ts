@@ -63,7 +63,7 @@ export async function end(host: string, s: Session): Promise<void> {
 
 async function post(host: string, what: string, body: Record<string, string>): Promise<Response> {
   try {
-    return await fetch(`${apps[host]?.server}/${what}`, { method: 'POST', body: new URLSearchParams({ client_id: apps[host]?.id ?? '', ...body }), signal: AbortSignal.timeout(15_000) });
+    return await fetch(`${apps[host]?.server}/${what}`, { method: 'POST', body: new URLSearchParams({ client_id: apps[host]?.id ?? '', ...body }), signal: AbortSignal.timeout(25_000) });
   } catch {
     throw new Offline(`${nameOf(host)} does not answer.`);
   }

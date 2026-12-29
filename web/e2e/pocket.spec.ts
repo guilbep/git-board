@@ -634,9 +634,13 @@ test('a login at GitHub: the repositories are chosen there, the secret stays on 
 test('notifications: on with one press, a review that is asked reaches the phone, and a press opens it', async ({ page, context }) => {
   const f = await github(context);
   f.chosen = true;
-  await context.grantPermissions(['notifications']);
-  // no push service here: the page gets an address, and what is sent to it is looked at
+  // no push service here, and CI's headless browser refuses notifications: the
+  // page gets an address, and what is sent to it is looked at
   await context.addInitScript(() => {
+    let may: NotificationPermission = 'default';
+    Object.defineProperty(Notification, 'permission', { get: () => may });
+    Notification.requestPermission = async () => (may = sessionStorage.may = 'granted');
+    if (sessionStorage.may) may = 'granted';
     const p256dh = 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4';
     let there = false;
     const sub = { endpoint: 'https://web.push.apple.com/phone', toJSON: () => ({ endpoint: 'https://web.push.apple.com/phone', keys: { p256dh, auth: 'BTBZMqHH6r4Tts7J_aSIgg' } }), unsubscribe: async () => !(there = false) };
@@ -667,19 +671,18 @@ test('notifications: on with one press, a review that is asked reaches the phone
   expect(await hook()).toBe(1);
   expect(sent).toBe(2);
 
-  // the phone's half: the message shows, and says where it leads
-  const cdp = await context.newCDPSession(page);
-  const id = new Promise<string>((ok) => cdp.on('ServiceWorker.workerRegistrationUpdated', (e) => e.registrations[0] && ok(e.registrations[0].registrationId)));
-  await cdp.send('ServiceWorker.enable');
-  await cdp.send('ServiceWorker.deliverPushMessage', { origin: new URL(app).origin, registrationId: await id, data: JSON.stringify({ title: 'ada asks for your review', body: 'lab/maps#3', tag: 'lab/maps#3', url: '#/i/lab%2Fmaps/3' }) });
-  const shown = () => page.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => [n.title, n.data as string]));
-  await expect.poll(shown).toEqual([['ada asks for your review', '#/i/lab%2Fmaps/3']]);
-  const worker = context.serviceWorkers()[0]!;
-  await worker.evaluate(async () => {
+  // the phone's half: the message shows, and pressed it leads to its issue
+  const shown = await context.serviceWorkers()[0]!.evaluate(async () => {
     const w = self as unknown as { registration: ServiceWorkerRegistration; dispatchEvent(e: Event): void };
-    const [n] = await w.registration.getNotifications();
-    w.dispatchEvent(Object.assign(new Event('notificationclick'), { notification: n, waitUntil: () => {} }));
+    const said: [string, NotificationOptions][] = [];
+    w.registration.showNotification = async (title, o) => void said.push([title, o!]);
+    const happen = (what: string, more: object) => w.dispatchEvent(Object.assign(new Event(what), { waitUntil: () => {}, ...more }));
+    happen('push', { data: { json: () => ({ title: 'ada asks for your review', body: 'lab/maps#3', tag: 'lab/maps#3', url: '#/i/lab%2Fmaps/3' }) } });
+    happen('push', { data: null }); // nothing to read: something shows all the same
+    happen('notificationclick', { notification: { data: said[0]![1].data, close: () => {} } });
+    return said.map(([title, o]) => [title, o.data as string]);
   });
+  expect(shown).toEqual([['ada asks for your review', '#/i/lab%2Fmaps/3'], ['Something waits for you', '#/']]);
   await expect(page.getByRole('heading', { name: 'A pull request' })).toBeVisible();
 
   await page.getByRole('link', { name: 'Settings' }).click();

@@ -59,7 +59,7 @@
     <p v-if="notices === 'home'">On an iPhone they work from the home screen alone. Press Share, then Add to Home Screen, and open Pocket from there.</p>
     <p v-else-if="notices === 'blocked'">This phone does not let Pocket send any. Allow them for Pocket in the phone’s settings.</p>
     <template v-else>
-      <p>{{ notices === 'on' ? 'They are on for GitHub.' : 'For GitHub:' }} someone asks for your review, gives you an issue, mentions you or answers you, or your checks fail.</p>
+      <p>{{ notices === 'on' ? 'They are on for GitHub.' : 'They are off.' }} They tell you when someone on GitHub asks for your review, gives you an issue, mentions you or answers you, and when your checks fail.</p>
       <p v-if="notices === 'off'" class="gb-dim">The server of this page then keeps your GitHub name, the numbers of the repositories that you chose, and this phone’s address for messages. It keeps no login and no issue.</p>
       <div class="pk-acts"><button type="button" class="gb-btn" :disabled="turning || !online" @click="turn">{{ notices === 'on' ? 'Turn them off' : 'Turn them on' }}</button></div>
       <p v-if="notTurned" class="gb-note" data-needs role="alert">{{ notTurned }}</p>

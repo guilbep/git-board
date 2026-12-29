@@ -45,6 +45,6 @@ test('"too many requests" is asked again, some times, and nothing else is', asyn
     return [n, r.status];
   };
   assert.deepEqual(await go([429, 429, 200]), [3, 200]);
-  assert.deepEqual(await go([429]), [4, 429]);
+  assert.deepEqual(await go([429]), [5, 429]);
   assert.deepEqual(await go([503, 200]), [1, 502]);
 });

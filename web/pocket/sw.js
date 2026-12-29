@@ -21,7 +21,7 @@ self.addEventListener('push', (e) => {
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   const to = new URL(e.notification.data.startsWith('#/') ? e.notification.data : '#/', self.registration.scope).href; // this page, nowhere else
-  e.waitUntil(self.clients.matchAll({ type: 'window' }).then(async (open) => {
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (open) => {
     const c = open[0];
     if (!c) return self.clients.openWindow(to);
     c.postMessage({ go: to });
