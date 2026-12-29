@@ -3,7 +3,7 @@
 import { computed, ref, shallowRef, triggerRef } from 'vue';
 import { all, clear, one, write, type Change } from './db.ts';
 import * as gh from './github.ts';
-import { edited, keyOf, type Choices, type Edit, type Issue, type Login, type Repo, type Talk, type Waiting } from './types.ts';
+import { edited, keyOf, type Choices, type Edit, type Issue, type Login, type Pull, type Repo, type Talk, type Waiting } from './types.ts';
 
 export const ready = ref(false);
 export const broken = ref(''); // the browser keeps nothing: said in place of all
@@ -15,6 +15,7 @@ export const online = ref(navigator.onLine);
 export const busy = ref('');
 export const problem = ref('');
 export const updated = ref(''); // when all was last read
+export const asked = ref(new Set<string>()); // the pull requests that wait for your review
 export const kept = ref(false); // the browser promised to keep the data
 
 const tokenOf = (repo: string) => logins.value.find((l) => l.login === repos.value.get(repo)?.login);
@@ -27,6 +28,7 @@ export async function start(): Promise<void> {
     issues.value = new Map(is.map((i) => [i.key, i]));
     waiting.value = ws.sort((a, b) => (a.at < b.at ? -1 : 1));
     updated.value = at ?? '';
+    asked.value = new Set(await one<string[]>('kv', 'asked'));
   } catch {
     broken.value = 'This browser keeps no data for this page, so nothing would work offline. A private window does that.';
   }
@@ -104,7 +106,7 @@ async function read(): Promise<void> {
   // What waits for it stays in the list, and says why it is not sent
   const gone = [...repos.value.keys()].filter((k) => !seen.has(k));
   const drop: Change[] = gone.map((key) => ({ store: 'repos', key }));
-  for (const i of issues.value.values()) if (gone.includes(i.repo)) drop.push({ store: 'issues', key: i.key }, { store: 'talks', key: i.key });
+  for (const i of issues.value.values()) if (gone.includes(i.repo)) drop.push({ store: 'issues', key: i.key }, { store: 'talks', key: i.key }, { store: 'kv', key: `pull ${i.key}` });
   await write([...drop, ...[...seen.values()].map((r): Change => ({ store: 'repos', key: r.full, value: r }))]);
   for (const c of drop) if (c.store === 'issues') issues.value.delete(c.key);
   repos.value = seen;
@@ -150,13 +152,29 @@ async function readRepo(r: Repo): Promise<void> {
   await write([{ store: 'repos', key: r.full, value: { ...r } }]);
 }
 
-// yours are the open issues that are about you: assigned to you, or opened by you
-export const yours = computed(() => [...issues.value.values()].filter((i) => i.open && (i.assignees.some((a) => mine.value.has(a)) || mine.value.has(i.author))).sort(latest));
+// yours are the open issues that are about you: your review is asked, they are
+// assigned to you, or you opened them
+export const yours = computed(() => [...issues.value.values()].filter((i) => i.open && (asked.value.has(i.key) || i.assignees.some((a) => mine.value.has(a)) || mine.value.has(i.author))).sort((a, b) => Number(asked.value.has(b.key)) - Number(asked.value.has(a.key)) || latest(a, b)));
 export const latest = (a: Issue, b: Issue) => (a.updated < b.updated ? 1 : -1);
 
 // readAhead has the comments of your latest issues here before you open them:
 // there may be no network then
 async function readAhead(): Promise<void> {
+  const wait: string[] = [];
+  for (const l of logins.value) {
+    await gh.asked(l.token, nameOf(l.login)).then((k) => wait.push(...k), (e: unknown) => {
+      if (!(e instanceof gh.Refused) || gh.limited(e)) throw e;
+    });
+  }
+  asked.value = new Set(wait);
+  await write([{ store: 'kv', key: 'asked', value: wait }]);
+  for (const i of yours.value.filter((x) => x.pull).slice(0, 10)) {
+    const p = await pullOf(i.key);
+    if (p && p.at >= i.updated) continue;
+    await readPull(i).catch((e: unknown) => {
+      if (!(e instanceof gh.Refused) || gh.limited(e)) throw e;
+    });
+  }
   for (const i of yours.value.filter((x) => x.comments).slice(0, 50)) {
     const t = await talk(i.key);
     if (t && t.at >= i.updated) continue;
@@ -184,6 +202,23 @@ export async function choicesOf(repo: string): Promise<Choices | undefined> {
   } catch {
     return had;
   }
+}
+
+export const pullOf = (key: string) => one<Pull>('kv', `pull ${key}`);
+export async function readPull(i: Issue): Promise<Pull> {
+  const token = tokenOf(i.repo)?.token;
+  if (!token) throw new gh.Offline('No token here reads this repository.');
+  const p = await gh.pull(token, i.repo, i.number);
+  await write([{ store: 'kv', key: `pull ${i.key}`, value: p }]);
+  return p;
+}
+// review goes at once or not at all: a yes that waits on a phone could reach
+// changes that nobody read
+export async function review(i: Issue, sha: string, yes: boolean, body: string): Promise<void> {
+  const token = tokenOf(i.repo)?.token;
+  if (!token) throw new gh.Offline('No token here reads this repository.');
+  await gh.review(token, i.repo, i.number, sha, yes, body);
+  asked.value.delete(i.key);
 }
 
 export const talk = (key: string) => one<Talk>('talks', key);

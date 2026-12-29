@@ -10,6 +10,8 @@
     <div v-else class="pk-acts"><button type="button" class="gb-btn" data-size="small" @click="editing = true">Change it</button><span v-if="changes" class="gb-dim pk-mid">Your changes are not sent</span></div>
     <div class="gb-prose pk-text" v-html="clean(issue.html) || 'No text.'" />
 
+    <PullPart v-if="issue.pull" :issue="issue" />
+
     <h2 class="gb-h2">Comments <span class="gb-dim pk-count">{{ issue.comments }}</span></h2>
     <p v-if="missing" class="gb-dim" role="status">{{ missing }}</p>
     <article v-for="c in talked?.list ?? []" :key="c.id" class="pk-comment">
@@ -29,7 +31,7 @@
         <button v-if="!issue.pull" type="button" class="gb-btn" @click="turn">{{ open ? 'Close the issue' : 'Open it again' }}</button>
       </div>
     </form>
-    <p><a :href="`https://github.com/${repo}/${issue.pull ? 'pull' : 'issues'}/${number}`" target="_blank" rel="noopener">{{ issue.pull ? 'See the changes on GitHub' : 'See it on GitHub' }}</a></p>
+    <p><a :href="`https://github.com/${repo}/${issue.pull ? 'pull' : 'issues'}/${number}`" target="_blank" rel="noopener">{{ 'See it on GitHub' }}</a></p>
   </template>
 </template>
 
@@ -39,6 +41,7 @@ import { when } from '@/when';
 import { clean } from './clean.ts';
 import EditForm from './EditForm.vue';
 import { draft } from './draft.ts';
+import PullPart from './PullPart.vue';
 import { asHere, issues, online, put, readTalk, sending, sent, take, talk, waiting } from './state.ts';
 import { keyOf, type Talk } from './types.ts';
 

@@ -49,3 +49,14 @@ export function edited(i: Issue, e: Edit): Issue {
   const assignees = [...new Set([...i.assignees.filter((p) => !e.people?.drop.includes(p)), ...(e.people?.add ?? [])])];
   return { ...i, title: e.title?.to ?? i.title, labels, assignees };
 }
+
+export interface Check { name: string; is: 'passed' | 'failed' | 'running' | 'skipped'; url: string }
+export interface Changed { name: string; was?: string | undefined; how: string; add: number; cut: number; patch: string } // no patch: too big, or no text
+export interface Review { author: string; is: 'approved' | 'changes' | 'comment'; sha: string; html: string; at: string }
+// a pull request as read then: at is the phone's time, sha the commit it was
+export interface Pull {
+  key: string; at: string; sha: string; author: string; from: string; into: string;
+  is: 'open' | 'draft' | 'merged' | 'closed'; conflicts: boolean;
+  add: number; cut: number; count: number;
+  files: Changed[]; reviews: Review[]; checks: Check[]; noChecks?: string | undefined; // why the checks are not here
+}
