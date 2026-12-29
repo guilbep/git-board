@@ -16,7 +16,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { when } from '@/when';
 import { KINDS, at, sheet, steps, swipes } from './acts.ts';
 import PkIcon, { type PkIconName } from './PkIcon.vue';
@@ -40,6 +40,8 @@ const ways = computed(() => (props.board ? steps(props.issue) : swipes(props.iss
 const x = ref(0);
 const way = computed(() => (x.value > 0 ? ways.value.right : x.value < 0 ? ways.value.left : undefined));
 const far = computed(() => !!way.value && Math.abs(x.value) > 88);
+// far enough: a phone that can says so in the hand
+watch(far, (yes) => yes && navigator.vibrate?.(8));
 let from: number | undefined;
 let moved = false;
 let hold = 0;

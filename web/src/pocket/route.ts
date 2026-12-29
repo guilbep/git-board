@@ -2,7 +2,7 @@
 // #/i/<repository>/12/read, #/board, #/search, #/new/<repository>, #/waiting,
 // #/settings. The repository is one part, its slashes written %2F: GitLab's
 // have any number of them.
-import { ref } from 'vue';
+import { nextTick, ref } from 'vue';
 import type { Issue } from './types.ts';
 
 const parse = () => location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
@@ -11,11 +11,21 @@ export const route = ref(parse());
 export const from = ref('#/');
 const isList = (r: string[]) => ['', 'board', 'search', 'r'].includes(r[0] ?? '');
 addEventListener('hashchange', () => {
-  if (isList(route.value)) from.value = was;
+  const left = isList(route.value);
+  if (left) from.value = was;
+  places.set(was, scrollY);
   was = location.hash || '#/';
-  route.value = parse();
-  scrollTo(0, 0);
+  const next = parse();
+  // back to the list an issue was opened from: where the thumb had left it
+  const top = !left && was === from.value ? (places.get(was) ?? 0) : 0;
+  // the new page moves in by its style alone: the browser's own view
+  // transition takes no touch while it runs, and a quick thumb lost a press
+  document.documentElement.dataset.way = isList(next) ? (left ? 'side' : 'back') : 'on';
+  route.value = next;
+  void nextTick(() => scrollTo(0, top));
 });
+const places = new Map<string, number>();
+history.scrollRestoration = 'manual';
 let was = location.hash || '#/';
 export const go = (to: string) => void (location.hash = to);
 export const hrefOf = (i: Pick<Issue, 'repo' | 'number'>) => `#/i/${encodeURIComponent(i.repo)}/${i.number}`;
