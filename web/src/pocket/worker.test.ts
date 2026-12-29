@@ -34,3 +34,17 @@ test('a login that ended is told from a fault that passes', async () => {
   assert.equal(await ask(() => new Response('', { status: 503 })), 502);
   assert.equal(await ask(() => { throw new Error('no network'); }), 502);
 });
+
+test('"too many requests" is asked again, some times, and nothing else is', async () => {
+  const go = async (said: number[]) => {
+    let n = 0;
+    const r = await answer(post('/login/github/token', { code: 'x' }), env, async () => {
+      const status = said[Math.min(n++, said.length - 1)]!;
+      return status === 200 ? Response.json({ access_token: 'a' }) : new Response('', { status });
+    }, async () => {});
+    return [n, r.status];
+  };
+  assert.deepEqual(await go([429, 429, 200]), [3, 200]);
+  assert.deepEqual(await go([429]), [4, 429]);
+  assert.deepEqual(await go([503, 200]), [1, 502]);
+});
