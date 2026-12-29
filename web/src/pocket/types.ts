@@ -26,6 +26,26 @@ interface Queued { id: string; repo: string; at: string; tried?: string | undefi
 export type Waiting =
   | (Queued & { kind: 'new'; title: string; body: string })
   | (Queued & { kind: 'comment'; number: number; body: string })
-  | (Queued & { kind: 'state'; number: number; open: boolean });
+  | (Queued & { kind: 'state'; number: number; open: boolean })
+  | (Queued & Edit);
+// An edit says what to add and what to take away, never the whole list: what
+// another person changed meanwhile stays. was is the title it replaces; theirs
+// is the one GitHub has now, when that is another.
+export interface Edit {
+  kind: 'edit';
+  number: number;
+  title?: { to: string; was: string; theirs?: string | undefined } | undefined;
+  labels?: { add: Label[]; drop: string[] } | undefined;
+  people?: { add: string[]; drop: string[] } | undefined;
+}
+export interface Choices { labels: Label[]; people: string[]; at: string } // what a repository has to choose from
 
 export const keyOf = (repo: string, number: number) => `${repo}#${number}`;
+
+// edited is an issue as it will be once an edit is sent
+export function edited(i: Issue, e: Edit): Issue {
+  const drop = new Set(e.labels?.drop);
+  const labels = [...i.labels.filter((l) => !drop.has(l.name)), ...(e.labels?.add ?? []).filter((l) => !i.labels.some((x) => x.name === l.name))];
+  const assignees = [...new Set([...i.assignees.filter((p) => !e.people?.drop.includes(p)), ...(e.people?.add ?? [])])];
+  return { ...i, title: e.title?.to ?? i.title, labels, assignees };
+}

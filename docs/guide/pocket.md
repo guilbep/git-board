@@ -29,6 +29,9 @@ and add it in Settings. An organisation can ask to approve such tokens first.
   every repository.
 - **Search** in all the issues on the phone.
 - **Add** an issue or a comment, close an issue, open it again.
+- **Change** a title, the labels and who does it. It sends what you changed alone, so
+  what another person changed meanwhile stays. When the title is no longer the one
+  you saw, Pocket shows theirs and asks.
 - **Offline**: all of this works. What you write is kept on the phone and shows
   as **not sent**. It goes to GitHub once there is a network and the page is open.
 - **Nothing twice**: when an answer is lost on the way, Pocket looks on GitHub for
@@ -40,7 +43,7 @@ If your board syncs with GitHub, the next `git board sync` brings it to the boar
 ## What it does not do yet
 
 - approve or send back an agent's work, or show the cycle's steps
-- change a title, a text, a label or who does it
+- change the text of an issue or of a comment
 - show the changes of a pull request
 - notifications
 - GitLab and Forgejo
