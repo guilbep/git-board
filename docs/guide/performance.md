@@ -291,6 +291,24 @@ there before one showed. It now asks for those that it shows (`first=true`), and
 for the rest behind them. Its content is there after 3.0 s, not 7.4; on a second
 visit after 0.8 s, not 1.3. The other pages take 1.7 to 3.1 s, then 0.5 to 1.4 s.
 
+### The second visit of a board on a slow phone
+
+The board is kept in the browser, so the wait was the phone's own work: 370 ms
+to build 100 rows and 125 ms to measure them, with about ten on the screen. On a
+phone the table draws a screen of rows now, then 40 more after each paint
+(`web/src/windowrows.ts`, `useFirstRows`; a wide screen draws them all, as its
+columns would be seen to move), and the kept board is read while the
+settings are on their way. Medians, 10,000 issues, the phone above:
+
+| | Before | Now |
+|---|---|---|
+| The first issues, second visit | 1.03 s | 0.84 s |
+| The first issues, first visit | 2.49 s | 2.34 s |
+
+Tried, and left out: the page's code and its settings asked at once by a small
+script at the very start, not one after the other. A first visit gained 0.13 s
+and a second one nothing, for a second way to ask everything.
+
 ### The refresh of an organization
 
 Measured with 200 repositories that have a board, and a forge that answers after

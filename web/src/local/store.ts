@@ -25,6 +25,13 @@ const firstWaits = 3000; // ms, at most
 // from before the write
 const ahead = new Map<string, Partial<Issue>>();
 
+// readKept reads the board kept from the last visit before a list asks for it:
+// a tenth of a second for 10,000 issues on a slow phone
+let fromDisk: ReturnType<typeof load> | null = null;
+export function readKept(): void {
+  if (!booted) fromDisk ??= load();
+}
+
 // ready is the board kept, once: from IndexedDB, then the server's
 export function ready(): Promise<void> {
   booted ??= boot();
@@ -39,7 +46,8 @@ async function boot(): Promise<void> {
     if (e.kind === 'issue') void settle(pull);
     else if (['config', 'person', 'me', 'sync', 'resync'].includes(e.kind)) void settle(refresh);
   }, { own: true });
-  const kept = await load();
+  const kept = await (fromDisk ?? load());
+  fromDisk = null; // held once, as issues
   if (kept) {
     issues.value = new Map(kept.issues.map((i) => [i.id, i]));
     stamp = kept.stamp;
