@@ -19,6 +19,8 @@ test('what waits for a person, and what does not', () => {
   assert.equal(kindOf(issue(mine), around({ facts: { last: 'ada' } })), 'answer');
   assert.equal(kindOf(issue(mine), around({ facts: { last: 'me' } })), 'going');
   assert.equal(kindOf(issue(given), around({ facts: { last: 'ada' }, answers: true })), 'do'); // your answer waits to be sent
+  assert.equal(kindOf(issue(mine), around({ facts: { last: 'github-actions[bot]' } })), 'going');
+  assert.equal(kindOf(issue(mine), around({ facts: { last: 'claude[bot]' } })), 'answer');
   const pr = issue({ ...mine, pull: true });
   assert.equal(kindOf(pr, around()), 'going'); // nothing known of it yet
   assert.equal(kindOf(pr, around({ facts: pull(['passed', 'skipped']) })), 'merge');

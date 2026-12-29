@@ -25,4 +25,16 @@ navigator.serviceWorker?.addEventListener('message', (e: MessageEvent<{ go?: str
   location.hash = new URL(e.data.go).hash;
   void refresh();
 });
-if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  // an app on the home screen stays open for days. It looks for a new version
+  // each time you come back, and takes it on the next time you do: never while
+  // you look, and what you write is kept (draft.ts)
+  const had = !!navigator.serviceWorker.controller;
+  let newer = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => (newer = had));
+  void navigator.serviceWorker.register('sw.js').then((r) => document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    if (newer && !document.querySelector('dialog[open]')) location.reload();
+    else void r.update().catch(() => {});
+  })).catch(() => {});
+}
