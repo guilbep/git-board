@@ -37,7 +37,8 @@ export async function answer(q: Request, env: Env, ask: Ask, wait = pause): Prom
       await wait(ms);
       r = await login();
     }
-    if (!r.ok) return say({ error: 'no_answer' }, r.status === 429 ? 429 : 502);
+    if (r.status === 429) return say({ error: 'busy', after: Number(r.headers.get('Retry-After')) || undefined }, 429);
+    if (!r.ok) return say({ error: 'no_answer' }, 502);
     // GitHub says no with a 200
     const a = (await r.json()) as { error?: string; access_token?: string; refresh_token?: string; expires_in?: number };
     if (a.error === 'bad_verification_code' || a.error === 'bad_refresh_token') return say({ error: a.error }, 400);

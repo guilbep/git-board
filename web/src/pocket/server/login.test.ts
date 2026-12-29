@@ -47,4 +47,6 @@ test('"too many requests" is asked again, some times, and nothing else is', asyn
   assert.deepEqual(await go([429, 429, 200]), [3, 200]);
   assert.deepEqual(await go([429]), [5, 429]);
   assert.deepEqual(await go([503, 200]), [1, 502]);
+  const busy = await answer(post('/login/github/token', { code: 'x' }), env, async () => new Response('', { status: 429, headers: { 'Retry-After': '90' } }), async () => {});
+  assert.deepEqual(await busy.json(), { error: 'busy', after: 90 });
 });
