@@ -19,6 +19,7 @@
 import { computed, ref, watch } from 'vue';
 import { when } from '@/when';
 import { KINDS, at, sheet, steps, swipes } from './acts.ts';
+import { didTry } from './hint.ts';
 import PkIcon, { type PkIconName } from './PkIcon.vue';
 import RingPart from './RingPart.vue';
 import { hrefOf } from './route.ts';
@@ -54,6 +55,7 @@ function down(e: PointerEvent) {
     moved = true;
     from = undefined;
     x.value = 0;
+    didTry();
     sheet.value = props.issue.key;
   }, 480);
 }
@@ -76,7 +78,9 @@ function stop() {
 function up() {
   const w = far.value ? way.value : undefined;
   stop();
-  void w?.go();
+  if (!w) return;
+  didTry();
+  void w.go();
 }
 function click(e: MouseEvent) {
   if (moved && e.detail) e.preventDefault();

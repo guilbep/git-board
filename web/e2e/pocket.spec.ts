@@ -500,9 +500,12 @@ test('a swipe puts off and brings back, a held row shows all, a quick answer can
   const f = await github(context);
   await login(page);
   const legend = row(page, 'The legend overlaps the map');
+  const hint = page.getByText('Swipe a row, or hold it');
+  await expect(hint).toBeVisible();
   await swipe(page, legend, -40); // a little: nothing
   await expect(legend).toBeVisible();
   await swipe(page, legend, -150);
+  await expect(hint).toHaveCount(0); // done once: known
   await expect(page.getByRole('link', { name: 'Now, 1 wait' })).toBeVisible();
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(page.getByRole('link', { name: 'Now, 2 wait' })).toBeVisible();
@@ -590,8 +593,14 @@ test('back to the same place, pulled down it reads again, and the icon says how 
   await pull(60); // not far enough
   await page.waitForTimeout(200);
   expect(f.asked).toEqual([]);
+  // nothing new: asked again to the letter, which GitHub does not count
+  const said = () => f.asked.filter((a) => a.startsWith('GET /repos/lab/maps/issues?'));
   await pull(200);
-  await expect.poll(() => f.asked.length).toBeGreaterThan(0);
+  await expect.poll(() => said().length).toBe(1);
+  await expect(page.getByText(/^Read today/)).toBeVisible();
+  await pull(200);
+  await expect.poll(() => said().length).toBe(2);
+  expect(said()[1]).toBe(said()[0]);
   expect(errs).toEqual([]);
 });
 

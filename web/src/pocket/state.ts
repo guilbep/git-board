@@ -206,7 +206,7 @@ async function read(): Promise<void> {
   repos.value = seen;
   if (drop.length) triggerRef(issues);
 
-  // ponytail: a request a repository, six at a time: fine to some hundreds;
+  // ponytail: a request a repository, ten at a time: fine to some hundreds;
   // GitHub's search across an organisation past that
   // first the repositories where something is yours: Now is right long before the rest is
   const mine = new Set(yourList.value.map((x) => x.i.repo));
@@ -218,7 +218,7 @@ async function read(): Promise<void> {
         busy.value = `Reading ${++done} of ${seen.size}`;
       }
     };
-    const ends = await Promise.allSettled(Array.from({ length: 6 }, worker));
+    const ends = await Promise.allSettled(Array.from({ length: 10 }, worker));
     for (const e of ends) if (e.status === 'rejected') throw e.reason;
   };
   if (mine.size) {
@@ -238,19 +238,26 @@ async function readRepo(r: Repo): Promise<void> {
   // from a little before this reading: a phone's clock may be ahead, and what
   // changes meanwhile comes the next time
   const began = new Date(Date.now() - 600_000).toISOString();
+  const kept = JSON.stringify(r);
   try {
+    let came = false;
     for await (const page of forgeOf(r.full).issues(await tokenOf(r.full), r.full, r.since)) {
-      await write(page.map((i): Change => ({ store: 'issues', key: i.key, value: i })));
-      for (const i of page) issues.value.set(i.key, i);
-      if (page.length) triggerRef(issues);
+      came ||= page.length > 0;
+      const other = page.filter((i) => JSON.stringify(i) !== JSON.stringify(issues.value.get(i.key)));
+      if (!other.length) continue;
+      await write(other.map((i): Change => ({ store: 'issues', key: i.key, value: i })));
+      for (const i of other) issues.value.set(i.key, i);
+      triggerRef(issues);
     }
-    r.since = began;
+    // with nothing new the next question is the same, to the letter: a forge
+    // answers that one with a word, and GitHub does not count it
+    if (came || !r.since) r.since = began;
     delete r.error;
   } catch (e) {
     if (!about(e)) return fails(r.login, e);
     r.error = e.message;
   }
-  await write([{ store: 'repos', key: r.full, value: { ...r } }]);
+  if (JSON.stringify(r) !== kept) await write([{ store: 'repos', key: r.full, value: { ...r } }]);
 }
 
 // yours are the open issues that are about you: your review is asked, they are
