@@ -340,6 +340,18 @@ test('a pull request: its checks and changes, offline too, and a review of what 
   f.noChecks = true; // a token that may not read GitHub's checks: its Actions stand in
   await context.setOffline((f.off = false));
   await expect(page.getByText('1 running')).toBeVisible();
+  await expect(page.getByText(/^Read today/)).toBeVisible();
+  // new commits come with a reading in the background: the page keeps what is
+  // read, and takes no yes until the new ones were shown
+  const a = f.sha;
+  f.sha = 'c'.repeat(40);
+  await page.getByRole('button', { name: 'Read again' }).click();
+  await expect(page.getByText('New commits came while you read.')).toBeVisible();
+  await expect(page.getByText(`It is about the commit ${a.slice(0, 7)}`)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Approve' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Show the new changes' }).click();
+  await expect(page.getByText('It is about the commit ccccccc')).toBeVisible();
+  await expect(page.getByText(/^Read today/)).toBeVisible();
   // new commits between the reading and the yes
   f.sha = 'b'.repeat(40);
   await page.getByRole('button', { name: 'Approve' }).click();

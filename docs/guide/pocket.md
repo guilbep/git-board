@@ -43,7 +43,8 @@ does not answer, the others go on.
   every repository.
 - **Pull requests**: the checks, the changes and the reviews, offline too. You approve,
   or ask for changes, when there is a network: a review is sent at once or not at all,
-  and never for commits that you did not see. GitHub does not let you review a pull
+  and never for commits that you did not see: when new ones come while you read, the page
+  says so and shows them when you press. GitHub does not let you review a pull
   request that you opened.
 - **Search** in all the issues on the phone.
 - **Add** an issue or a comment, close an issue, open it again.
