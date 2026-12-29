@@ -27,7 +27,8 @@ type Board struct {
 	// waits for the one running rather than doing its work twice (a
 	// first build, a server's background index)
 	freshening, indexing sync.Mutex
-	indexed              map[string]bool // kinds whose rows all were in the search index: a Still read asks no more. indexing is held
+	summed               map[string]summed // each kind's last listing, with its sum. freshening is held
+	indexed              map[string]bool   // kinds whose rows all were in the search index: a Still read asks no more. indexing is held
 }
 
 // Open opens a board on ds, its view v, with its kinds.
@@ -175,7 +176,7 @@ func (b *Board) fresh(ctx context.Context, search bool, names ...string) error {
 		}
 		var again []string
 		for _, n := range names {
-			var listing []Head
+			listing := make([]Head, 0, len(heads))
 			for _, h := range heads {
 				if h.Kind == n {
 					listing = append(listing, Head{ID(h.ID), Version(h.Version)})
@@ -201,6 +202,34 @@ func (b *Board) fresh(ctx context.Context, search bool, names ...string) error {
 	return nil
 }
 
+// summed is a listing and its Sum.
+type summed struct {
+	heads []Head
+	sum   [32]byte
+}
+
+// Rest lets go of what is kept between two reads: a board that is not read for
+// long has no use for it.
+func (b *Board) Rest() {
+	b.freshening.Lock()
+	defer b.freshening.Unlock()
+	b.summed = nil
+}
+
+// sumOf is Sum(listing), kept while the listing is the same: 10,000 hashes
+// for each request that asks whether the view is fresh, else.
+func (b *Board) sumOf(kind string, listing []Head) [32]byte {
+	if was, ok := b.summed[kind]; ok && slices.Equal(was.heads, listing) {
+		return was.sum
+	}
+	if b.summed == nil {
+		b.summed = map[string]summed{}
+	}
+	s := summed{listing, Sum(listing)}
+	b.summed[kind] = s
+	return s.sum
+}
+
 // freshKind brings one kind's rows to listing: equal to the mark, nothing
 // to do; else the entities new or moved are loaded and folded, and one
 // missing from the listing is dropped only once a point read says it is
@@ -215,7 +244,7 @@ func (b *Board) freshKind(ctx context.Context, k kindSpec, listing []Head, befor
 		return false, err
 	}
 	reset := mark.Rev != k.rev
-	if !reset && mark.Sum == Sum(listing) {
+	if !reset && mark.Sum == b.sumOf(k.name, listing) {
 		return false, nil
 	}
 	if mark != before {

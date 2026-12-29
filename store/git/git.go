@@ -36,6 +36,7 @@ type Store struct {
 	warm      sync.Once
 	warmed    chan warmed // a cat-file Warm started, for the next load
 	refWriter refWriter
+	packed    packedRefs
 	idle      chan *walker // cat-files a load is done with, for the next: one process a command, not one a read
 }
 
@@ -178,8 +179,10 @@ func (s *Store) Caps() store.Caps { return store.Caps{Pinned: true, Counter: s, 
 // Folder is <common dir>/board, shared by every worktree.
 func (s *Store) Folder() string { return filepath.Join(s.commonDir, "board") }
 
-// Close ends a walker Warm started and no load took.
+// Close ends a walker Warm started and no load took, and lets go of what was
+// read of packed-refs. The store reads on after it.
 func (s *Store) Close() error {
+	s.packed.forget()
 	s.refWriter.close()
 	var errs []error
 	select {
@@ -221,50 +224,34 @@ func (s *Store) Heads(ctx context.Context, kinds ...string) ([]store.Head, error
 			return nil, err
 		}
 	}
-	data, err := os.ReadFile(filepath.Join(s.commonDir, "packed-refs"))
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	packed, err := s.packed.heads(filepath.Join(s.commonDir, "packed-refs"), kinds)
+	if err != nil {
 		return nil, err
 	}
-	packed := string(data) // every id and version below is a piece of it
-	sortedRefs := strings.HasPrefix(packed, "# pack-refs with:") && strings.Contains(packed[:strings.IndexByte(packed+"\n", '\n')], " sorted")
-	out := make([]store.Head, 0, len(packed)/82+8)
+	n := 8
+	for i := range kinds {
+		n += len(packed[i]) + len(loose[i])
+	}
+	out := make([]store.Head, 0, n)
 	for i, kind := range kinds {
-		prefix := "refs/board/" + kind + "/"
-		from := 0
-		if sortedRefs {
-			from = seek(packed, prefix)
+		if len(loose[i]) == 0 {
+			out = append(out, packed[i]...)
+			continue
 		}
 		start := len(out)
-		for line := range lines(packed[from:]) {
-			// "<hash> refs/board/<kind>/<id>"; a header or a peeled line doesn't parse
-			if len(line) < 41 || line[40] != ' ' {
-				continue
+		for _, h := range packed[i] {
+			if _, there := loose[i][h.ID]; !there { // a loose ref wins over its packed copy
+				out = append(out, h)
 			}
-			name := line[41:]
-			if !strings.HasPrefix(name, prefix) {
-				if sortedRefs && name > prefix {
-					break // past the kind's refs
-				}
-				continue
-			}
-			id, v := name[len(prefix):], line[:40]
-			if _, there := loose[i][id]; there || !store.IsID(id) || !isHash(v) {
-				continue // a loose ref wins over its packed copy
-			}
-			out = append(out, store.Head{Kind: kind, ID: id, Version: v})
+		}
+		// a few, after a write: merged in, not sorted with the rest
+		var more []store.Head
+		for id, v := range loose[i] {
+			more = append(more, store.Head{Kind: kind, ID: id, Version: v})
 		}
 		byID := func(a, b store.Head) int { return strings.Compare(a.ID, b.ID) }
-		if !sortedRefs {
-			slices.SortFunc(out[start:], byID)
-		}
-		if len(loose[i]) > 0 { // a few, after a write: merged in, not sorted with the rest
-			var more []store.Head
-			for id, v := range loose[i] {
-				more = append(more, store.Head{Kind: kind, ID: id, Version: v})
-			}
-			slices.SortFunc(more, byID)
-			out = append(out[:start], merge(out[start:], more, byID)...)
-		}
+		slices.SortFunc(more, byID)
+		out = append(out[:start], merge(out[start:], more, byID)...)
 	}
 	return out, nil
 }

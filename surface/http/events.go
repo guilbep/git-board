@@ -13,6 +13,7 @@ import (
 
 	"github.com/guilbep/git-board/app"
 	"github.com/guilbep/git-board/kernel"
+	"github.com/guilbep/git-board/store"
 )
 
 // Change events (docs/rewrite/api.md, Change events): one Server-Sent
@@ -154,6 +155,9 @@ type seen struct {
 	at      map[string]string // kind/id -> the version told
 	pending map[string]string // found by the watcher, told next tick no request writes
 	writing int               // the requests that write, running now
+	told    int               // how many changes the observer told
+	last    []store.Head      // the watcher's last look, at told: the same again has nothing new
+	lastAt  int
 }
 
 // writes marks a request that writes until done is called: what the
@@ -182,6 +186,7 @@ func (s *Server) observe(ctx context.Context, cs []kernel.Change) {
 		s.seen.mu.Lock()
 		tell := s.seen.at[k] != string(c.Version)
 		s.seen.at[k] = string(c.Version)
+		s.seen.told++
 		delete(s.seen.pending, k)
 		s.seen.mu.Unlock()
 		if tell {
@@ -259,9 +264,14 @@ func (s *Server) heads(ctx context.Context, tell bool) {
 		s.log.Debug("reading the heads", "error", err)
 		return
 	}
-	now := make(map[string]bool, len(hs))
 	var gone []string
 	s.seen.mu.Lock()
+	if tell && s.seen.last != nil && s.seen.lastAt == s.seen.told && slices.Equal(s.seen.last, hs) {
+		s.seen.mu.Unlock()
+		return
+	}
+	s.seen.last, s.seen.lastAt = hs, s.seen.told
+	now := make(map[string]bool, len(hs))
 	for _, x := range hs {
 		k := x.Kind + "/" + x.ID
 		now[k] = true

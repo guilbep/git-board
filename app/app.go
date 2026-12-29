@@ -62,6 +62,7 @@ type keeps struct {
 	work workKept // what the Work page computed (work.go)
 	// forges keeps the remotes and the forges found in them (forges.go)
 	forges forgeCache
+	runs   lastRuns
 	came   kept[map[kernel.ID]cameFrom] // what the last sync brought in (camein.go)
 	code   codeKept                     // the code's reads an issue's cycle makes (evidence.go)
 	links  linkRefs                     // the issues a link's value names (links.go)
