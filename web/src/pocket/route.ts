@@ -5,7 +5,11 @@
 import { nextTick, ref } from 'vue';
 import type { Issue } from './types.ts';
 
-const parse = () => location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
+// a page that is not there is the first one
+const parse = () => {
+  const at = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
+  return ['board', 'search', 'new', 'waiting', 'settings', 'r', 'i'].includes(at[0]!) ? at : [''];
+};
 export const route = ref(parse());
 // the list that an issue was opened from: back leads there
 export const from = ref('#/');

@@ -53,7 +53,7 @@ const budgets: [string, number][] = [
   ['/#/issues/{id}', 15], // the issue, its cycle, follow, the uploads' settings; and one more since the issue shows its worktrees and who works in them (GET /api/worktrees, after the page painted)
   ['/#/inbox', 9],
   ['/#/work?who=team', 10],
-  ['/#/settings', 17], // its sections' sources: datastore, forges, project, the guide (one Markdown), 2 dry runs of the file
+  ['/#/settings', 16], // its sections' sources: datastore, forges, project, the guide (one Markdown), 2 dry runs of the file
   ['/#/releases', 10], // local first, then fetched: 2
 ];
 
@@ -90,13 +90,13 @@ test('the page asks for its code and its look at once', async ({ request }) => {
 // Each answer has a browser of its own, all at once: what is counted is
 // what one page asks.
 test('Settings asks nothing twice, whichever answer comes late', async ({ browser, baseURL }) => {
-  await Promise.all(['board', 'me', 'people', 'sync', 'docs/configuration'].map(async (late) => {
+  await Promise.all(['board', 'me', 'people', 'sync', 'markdown'].map(async (late) => {
     const ctx = await browser.newContext({ baseURL: baseURL! });
     const page = await ctx.newPage();
     const asked: string[] = [];
     page.on('request', (r) => {
       const u = new URL(r.url());
-      if (u.pathname.startsWith('/api/') && r.method() === 'GET') asked.push(u.pathname + u.search);
+      if (u.pathname.startsWith('/api/') && (r.method() === 'GET' || u.pathname === '/api/markdown')) asked.push(u.pathname + u.search);
     });
     await page.route(`**/api/${late}`, async (route) => {
       await new Promise((done) => setTimeout(done, 700)); // past the header's own second look, 600 ms after it shows

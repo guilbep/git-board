@@ -168,6 +168,8 @@ test('every organisation on one page, and a text that anyone wrote runs nothing'
   await page.getByRole('button', { name: 'Start' }).click();
   await expect(page.getByRole('alert')).toContainText('does not accept this token');
   await login(page);
+  await page.goto(`${app}#/nowhere`); // an old address: the first page, not an empty one
+  await expect(page.getByRole('heading', { name: 'Now' })).toBeVisible();
   await page.getByRole('link', { name: 'Search' }).click();
   await expect(page.getByRole('heading', { name: 'lab 2 open' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'me 0 open' })).toBeVisible();

@@ -1,6 +1,7 @@
 package insights
 
 import (
+	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
@@ -115,5 +116,15 @@ func TestCycleLeavesOutIssuesClosedAtImport(t *testing.T) {
 	}
 	if !strings.Contains(r.Headlines["cycle"], "1 closed at import, left out") {
 		t.Errorf("headline %q", r.Headlines["cycle"])
+	}
+}
+
+// The page reads each list: null would leave it blank on a new board.
+func TestNoIssueIsEmptyListsNotNull(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	b, err := json.Marshal(Compute(nil, Options{Field: "status", Workflow: []string{"todo"}, From: now.AddDate(0, 0, -30), To: now, Sprint: &Sprint{Slug: "s1", Start: now.AddDate(0, 0, -7), End: now}}))
+	if err != nil || strings.Contains(string(b), "null") {
+		t.Fatal(string(b), err)
 	}
 }
