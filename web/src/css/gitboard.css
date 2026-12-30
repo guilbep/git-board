@@ -302,7 +302,7 @@ span.gb-hint{display:inline;margin:0}
 @media (max-width:47.99rem){.gb-panel-wide{width:100vw;height:100vh;border-radius:0}dialog.gb-dialog-wide{padding:0}}
 .gb-panel:focus{outline:none}
 /* TOML colors (web/src/toml.ts): the settings page's editor and its reference */
-.tk-comment{color:var(--dim);font-style:italic}.tk-table{color:var(--cool);font-weight:700}.tk-key{color:var(--ink);font-weight:600}.tk-string{color:var(--ink)}.tk-value{color:var(--ink)}.tk-punct{color:var(--dim)}
+.tk-comment{color:var(--dim);font-style:italic}.tk-table{color:var(--cool);font-weight:700}.tk-key{color:var(--code-key);font-weight:600}.tk-string{color:var(--code-text)}.tk-value{color:var(--code-value)}.tk-punct{color:var(--dim)}
 /* One height for every form control. A native select draws its own, shorter box:
    it gets no native look, and its chevron drawn here. */
 .gb-input, .gb-select{min-height:var(--control-h);line-height:1.5}

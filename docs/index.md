@@ -29,6 +29,7 @@ choose.
 * [Where the board is kept](guide/datastores.md) - git, PostgreSQL, Markdown
   files or the forges alone, and how to leave
 * [Home](guide/home.md) - one page for all your repositories
+* [Beside GitHub and GitLab](guide/compare.md) - every feature, who has it, and what works offline
 * [On a domain, with Helm](guide/deploy.md) - a board behind a login, on a
   Kubernetes cluster
 * [Questions](guide/questions.md) - what git-board says when something goes

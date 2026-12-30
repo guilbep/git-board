@@ -80,6 +80,7 @@ an update of the app: the next time you open it, the old one stops and the new o
 - **At work**: each worktree, and each checkout on an issue's branch, with
   its last commit and the agent named in it. "Terminal open" says that a tmux
   pane is in that folder. It does not say that an agent works.
+- **A board** that home opened has **Home** in its menu: it leads back to the page that you left.
 - **Library**: each repository, by what it is and how much of it is here. The box
   at the top filters them. For one folder, write its path, as
   `gitlab.epfl.ch/lab-a/`. The address keeps the filter, so you can bookmark it.

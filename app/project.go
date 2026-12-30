@@ -34,6 +34,88 @@ var OpenProjectV2 = func(ctx context.Context, host, login, owner string, number 
 	return github.OpenProject(ctx, github.Options{Host: host, Login: login, API: api}, owner, number)
 }
 
+// ListProjectsV2 lists an owner's Projects: GitHub's API, or a fake in tests.
+var ListProjectsV2 = func(ctx context.Context, host, login, owner string) ([]github.OwnedProject, error) {
+	api := ""
+	if host == "github.com" {
+		api = GitHubAPI
+	}
+	return github.Projects(ctx, github.Options{Host: host, Login: login, API: api}, owner)
+}
+
+// projectForge is the host and the login that read a Project.
+func (b *Board) projectForge(ctx context.Context) (host, login string) {
+	t := b.Config.githubForge()
+	host = cmp.Or(t.Host, "github.com")
+	if login = t.Login; login == "" { // a table with no login, or no table: yours, what
+		// forge login stores by default, else any account on the host
+		login = b.myLogin(ctx, host)
+	}
+	return host, login
+}
+
+// ProjectChoices are the Projects to choose from.
+type ProjectChoices struct {
+	Owner    string                `json:"owner"` // "" when nobody is named and no remote is on GitHub
+	Projects []github.OwnedProject `json:"projects"`
+	// Problem says why they can't be listed: no login, or one that may not
+	// read them.
+	Problem string `json:"problem,omitempty"`
+}
+
+// ProjectChoices lists an owner's Projects; for no owner, those of the owner
+// of this repository on GitHub. An owner that GitHub does not have is an
+// error of the request.
+func (b *Board) ProjectChoices(ctx context.Context, owner string) (ProjectChoices, error) {
+	out := ProjectChoices{Owner: strings.TrimSpace(owner), Projects: []github.OwnedProject{}}
+	if out.Owner == "" {
+		tables, err := b.FoundForges(ctx, func(string) {})
+		if err != nil {
+			return out, err
+		}
+		for _, t := range tables {
+			if t.Kind == "github" && out.Owner == "" {
+				out.Owner, _, _ = strings.Cut(t.Project, "/")
+			}
+		}
+		if out.Owner == "" {
+			return out, nil
+		}
+	}
+	host, login := b.projectForge(ctx)
+	list, err := ListProjectsV2(ctx, host, login, out.Owner)
+	switch {
+	case errors.Is(err, forge.ErrNotFound):
+		return out, usage(fmt.Errorf("%s has no organization or person called %s", host, PlainLine(out.Owner)))
+	case err != nil:
+		out.Problem = PlainLine(NoCredentials(err.Error()))
+	default:
+		out.Projects = append(out.Projects, list...)
+	}
+	return out, nil
+}
+
+// CheckProject refuses a Project that GitHub does not have, or that the login
+// can't see. unchecked says why nobody could ask, as with no network: then
+// the person's word stands.
+func (b *Board) CheckProject(ctx context.Context, owner string, number int) (unchecked string, err error) {
+	if gp, _ := b.Config.Tools.GithubProject.Get(); owner == "" || number <= 0 || strings.EqualFold(gp.Owner, owner) && gp.Number == number {
+		return "", nil // removed, refused by ConfigureProject, or there already
+	}
+	host, login := b.projectForge(ctx)
+	p, err := OpenProjectV2(ctx, host, login, owner, number)
+	if err == nil {
+		_, err = p.Meta(ctx)
+	}
+	if errors.Is(err, forge.ErrNotFound) {
+		return "", usage(fmt.Errorf("%s has no Project %d of %s that your login can see", host, number, PlainLine(owner)))
+	}
+	if err != nil {
+		return "not checked on " + host + ": " + PlainLine(NoCredentials(err.Error())), nil
+	}
+	return "", nil
+}
+
 // githubForge is the board's GitHub forge table: the first declared,
 // else github.com's, with no mapping.
 func (c *Config) githubForge() forge.Table {
@@ -85,12 +167,7 @@ func (b *Board) projectSession(ctx context.Context) (*ghproject.Config, ghprojec
 	if err := b.switched(ctx); err != nil {
 		return nil, nil, err
 	}
-	host := cmp.Or(c.Forge.Host, "github.com")
-	login := c.Forge.Login
-	if login == "" { // a table with no login, or no table: yours, what
-		// forge login stores by default, else any account on the host
-		login = b.myLogin(ctx, host)
-	}
+	host, login := b.projectForge(ctx)
 	p, err := OpenProjectV2(ctx, host, login, c.Owner, c.Number)
 	if err != nil {
 		return nil, nil, err
@@ -179,7 +256,7 @@ func ConfigureProject(dir string, gp tools.GithubProject, owner string, number i
 	var table any // nil removes it
 	if owner != "" {
 		if number <= 0 || strings.ContainsAny(owner, "/ \t\r\n") {
-			return "", usage(fmt.Errorf("a Project is an owner and its number: --owner EPFL-ENAC --project 40"))
+			return "", usage(fmt.Errorf("a Project is its owner and its number, a whole one: those in its address, github.com/orgs/<owner>/projects/<number>"))
 		}
 		// the fields it holds are stated: the table's own, else the default
 		t := map[string]any{"owner": owner, "number": int64(number), "fields": slices.Clone(gp.Columns())}

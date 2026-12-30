@@ -104,7 +104,7 @@ In a cell, **missing** is work to do. **None** is a choice, with its reason.
 | The logins | `GET /api/forges/auth`, `GET /api/forges/credentials`, `POST /api/forges/auth`, `POST /api/forges/auth/device`, `GET /api/forges/auth/device`, `POST /api/logins/check` | `forge login`, `forge status` | |
 | Let gh hold the login | `POST /api/forges/{name}/use-gh` | none: `gh auth setup-git` does it | |
 | Add, change and remove a forge | `POST /api/forges`, `PATCH /api/forges/{name}`, `DELETE /api/forges/{name}` | `forge backup`, `config set`, `config unset` | |
-| The GitHub Project | `GET /api/github-project`, `PUT /api/github-project`, `POST /api/github-project/fit`, `POST /api/github-project/resolve` | `project pull`, `project push`, `project sync`, `project configure`, `project fit`, `project resolve` | `i`, `o` |
+| The GitHub Project | `GET /api/github-project`, `GET /api/github-project/choices`, `PUT /api/github-project`, `POST /api/github-project/fit`, `POST /api/github-project/resolve` | `project pull`, `project push`, `project sync`, `project ls`, `project configure`, `project fit`, `project resolve` | `i`, `o` |
 | Where the board is kept | `GET /api/datastore`, `PUT /api/datastore`, `POST /api/datastore/copy` | `datastore`, `datastore copy` | |
 | Throw a forge-only board's copy away | missing | `datastore drop` | |
 

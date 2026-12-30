@@ -51,6 +51,7 @@ type projectRes struct {
 	Problem    string       `json:"problem,omitempty"` // [github-project] doesn't read
 	Kept       string       `json:"kept,omitempty"`    // resolve: the value both now hold
 	ResolvedOn *resolvedRes `json:"resolved,omitempty"`
+	Unchecked  string       `json:"unchecked,omitempty"` // configure: why GitHub was not asked
 }
 
 type resolvedRes struct {
@@ -197,9 +198,25 @@ type configureReq struct {
 	Number int    `json:"number"`
 }
 
+// choicesReq names the owner whose Projects are listed; "" for this
+// repository's own.
+type choicesReq struct {
+	Owner string `query:"owner"`
+}
+
+// projectChoices are the Projects to choose from.
+func (s *Server) projectChoices(ctx context.Context, r choicesReq) (app.ProjectChoices, error) {
+	c, err := board(ctx).ProjectChoices(ctx, r.Owner)
+	return c, on("owner", err)
+}
+
 // configureProject writes [github-project], then answers as GET does.
 func (s *Server) configureProject(ctx context.Context, r configureReq) (projectRes, error) {
-	err := s.writeConfig(ctx, func() error {
+	unchecked, err := board(ctx).CheckProject(ctx, strings.TrimSpace(r.Owner), r.Number)
+	if err != nil {
+		return projectRes{}, on("number", err)
+	}
+	err = s.writeConfig(ctx, func() error {
 		b := board(ctx)
 		gp, _ := b.Config.Tools.GithubProject.Get()
 		_, err := app.ConfigureProject(b.Dir, gp, strings.TrimSpace(r.Owner), r.Number)
@@ -210,7 +227,9 @@ func (s *Server) configureProject(ctx context.Context, r configureReq) (projectR
 	}
 	h := s.boards.get()
 	defer s.boards.release(h)
-	return s.projectStatus(context.WithValue(ctx, boardKey{}, s.as(ctx, h.b)), none{})
+	out, err := s.projectStatus(context.WithValue(ctx, boardKey{}, s.as(ctx, h.b)), none{})
+	out.Unchecked = unchecked
+	return out, err
 }
 
 // resolveReq is route 53: a conflict resolved, the issue on GitHub

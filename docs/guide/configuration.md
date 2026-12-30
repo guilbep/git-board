@@ -347,7 +347,7 @@ The `sprint` field follows these dates: in the filters (sorted by **Dates**, tod
 
 The GitHub Project whose fields `git board project pull`, `push` and `sync` turn into labels and back, by the Project's field names: `Status` (`status:`), `Priority` (`prio:`), `Sprint` (`sprint:`, an iteration field), `Est. hours` (`est:`, a number), `MoSCoW` (`moscow:`), `Module` (`mod:`), and `Milestone` (`milestone:`, its title as a slug), which is read only: the issue's own, a deliverable, set on GitHub. An option whose name doesn't slug to the value is named in the field's `project` table, as the default file does for MoSCoW's "Won't". The whole sync, Settings › Sync and `git board sync`, runs `git board project sync` as its third step: after the forges, before the git push.
 
-Settings › Sync sets it up, on the Project's line: a number, a Project of the GitHub forge's owner, or the Project's address (`https://github.com/orgs/acme/projects/40`), checked as soon as it is saved; another Project than the one written to is only read, until `write = true` is set again. `git board project configure --owner acme --project 40` writes the same.
+Settings › Sync sets it up: the owner of your repository on GitHub is filled in, and its open Projects are listed to press one. You can type another owner and a number, or paste the Project's address (`https://github.com/orgs/lab-a/projects/12`) as the owner. GitHub is asked whether it has that Project before anything is written. Another Project than the one written to is only read, until `write = true` is set again. `git board project configure --owner lab-a --project 12` does the same, and `git board project ls` lists them.
 
 ```toml
 [github-project]

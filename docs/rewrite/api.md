@@ -604,7 +604,8 @@ Until then they answer 404 `not-found`.
 | 52 | `GET /api/github-project` | the GitHub Project bridge: its last check or run, a whole sync's Project step, and where each field lives (*built*) |
 | 53 | `POST /api/github-project/resolve` | `{issue, field, keep}`: a conflict resolved (*built*) |
 | 68 | `POST /api/github-project/fit` | `{take, answers}`, `dry_run`: the last check's proposals (`last.fit`) written to `.git-board.toml`, those `take` names (absent: all), the questions settled by `answers` (`{id: "map=<value>" \| "add-kind" \| "unmapped"}`); answers as 52 with `fitted` (`{diff, changes, clears, open, written}`), and `last` `null` once written: the next check reads the file; 412 `stale` when the file moved since the check, or none was made (*built*) |
-| 58 | `PUT /api/github-project` | `{owner, number}`: `[github-project]` written as `project configure` writes it, the fields it holds stated with it; owner `""` removes it; answers as 52 (*built*) |
+| 109 | `GET /api/github-project/choices` | `?owner=`: the open Projects of an owner, by default the owner of this repository on GitHub: `{owner, projects: [{number, title}], problem}`; 400 for an owner GitHub does not have (*built*) |
+| 58 | `PUT /api/github-project` | `{owner, number}`, refused when GitHub does not have that Project (`unchecked` says why when nobody could ask): `[github-project]` written as `project configure` writes it, the fields it holds stated with it; owner `""` removes it; answers as 52 (*built*) |
 
 **The GitHub Project (52, 53)**, built with the bridge
 (`tools/ghproject`). The whole sync (31, `scope: all`) checks and runs

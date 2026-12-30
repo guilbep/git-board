@@ -1025,7 +1025,8 @@ fields, the table and the token: [Configuration › GitHub
 Project](configuration.md#github-project).
 
 ```bash
-git board project configure --owner EPFL-ENAC --project 40
+git board project ls                                  # the Projects to choose from
+git board project configure --owner lab-a --project 12  # refused when GitHub does not have it
 git board project sync --check
 git board project sync
 git board project resolve 2605 status --theirs   # or --ours
