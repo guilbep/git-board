@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"time"
@@ -118,6 +119,42 @@ func Run(ctx context.Context, dir, commit, name string, s Suite, keyFile, writer
 		return Result{}, err
 	}
 	return r, Append(ctx, dir, writer, key, r.Line())
+}
+
+// ErrNoLog: the run's output is not in this clone.
+var ErrNoLog = errors.New("the output of this run is on the computer that ran it")
+
+var (
+	logName = regexp.MustCompile(`^(?:sha256:)?([0-9a-f]{64})$`)
+	escape  = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]`)
+)
+
+// ReadLog is the output of a run, as Result.Log names it, without its colours:
+// its last limit bytes, from the start of a line. cut says some came before.
+func ReadLog(ctx context.Context, dir, log string, limit int) (text string, cut bool, err error) {
+	m := logName.FindStringSubmatch(log)
+	if m == nil {
+		return "", false, ErrNoLog
+	}
+	logs, err := LogDir(ctx, dir)
+	if err != nil {
+		return "", false, err
+	}
+	data, err := os.ReadFile(filepath.Join(logs, m[1]))
+	if errors.Is(err, os.ErrNotExist) {
+		return "", false, ErrNoLog
+	}
+	if err != nil {
+		return "", false, err
+	}
+	data = escape.ReplaceAll(data, nil)
+	if len(data) > limit {
+		data, cut = data[len(data)-limit:], true
+		if _, rest, ok := bytes.Cut(data, []byte("\n")); ok {
+			data = rest
+		}
+	}
+	return strings.ToValidUTF8(string(data), "\uFFFD"), cut, nil
 }
 
 // LogDir is where this clone keeps its runs' output, by sha256: the

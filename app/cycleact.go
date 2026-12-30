@@ -28,7 +28,7 @@ import (
 
 // CycleActions are the actions, as route 50 names them.
 var CycleActions = []string{
-	"no-criteria", "spec-verdict", "set-risk", "move-ready", "approve-plan", "return-plan", "start",
+	"no-criteria", "set-criteria", "spec-verdict", "set-risk", "move-ready", "approve-plan", "return-plan", "edit-plan", "start",
 	"ready-for-review", "review", "resolve", "security-finding", "settle-finding", "security-look", "import-findings", "publish-findings", "to-validation", "verify", "check", "signoff", "send-back",
 	"open-pull", "edit-pull", "merge", "refresh", "update-branch", "push-branch", "deliver-plan", "rerun-check",
 }
@@ -52,9 +52,9 @@ type CycleAct struct {
 	Risk     string // set-risk: low, normal or structural
 	Verdict  string // spec-verdict: approve or request-changes
 	On       string // spec-verdict: the description's version, body@v<n>
-	Body     string // spec-verdict, review, return-plan, send-back: the comment; edit-pull: the PR's description
+	Body     string // spec-verdict, review, return-plan, send-back: the comment; set-criteria: one a line; edit-plan: the plan, below its front matter; edit-pull: the PR's description
 	Output   string // verify: a run's output
-	Commit   string // verify, check, review, import-findings: the commit (the evidence's head by default)
+	Commit   string // verify, check, review, import-findings: the commit (the evidence's head by default); edit-plan: the one its text was read at
 	Index    *int   // check: the criterion, from 0
 	Why      string // signoff: the override's reason
 	Severity string // security-finding: high, medium or low; Path and Line, where
@@ -143,6 +143,8 @@ func (b *Board) Act(ctx context.Context, a CycleAct) (CycleView, error) {
 			}
 		}
 		err = b.pullAct(ctx, cur, a)
+	case "edit-plan":
+		err = b.editPlan(ctx, cur, a)
 	case "review", "resolve":
 		err = b.review(ctx, cur, a)
 	case "import-findings":
@@ -168,6 +170,39 @@ func (b *Board) Act(ctx context.Context, a CycleAct) (CycleView, error) {
 		return CycleView{}, err
 	}
 	return b.Cycle(ctx, id, a.Me)
+}
+
+// itemMark is what a pasted list has before an item's text.
+var itemMark = regexp.MustCompile(`^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s*)?`)
+
+// setCriteria writes the lines of text as the description's acceptance
+// criteria, one each.
+func (b *Board) setCriteria(ctx context.Context, id string, headings []string, text string) error {
+	var items []string
+	for _, l := range strings.Split(text, "\n") {
+		if l = strings.TrimSpace(itemMark.ReplaceAllString(l, "")); l != "" {
+			items = append(items, l)
+		}
+	}
+	if len(items) == 0 {
+		return usagef("write one criterion a line")
+	}
+	th, err := b.Issues.Show(ctx, id)
+	if err != nil {
+		return err
+	}
+	if len(th.Events) == 0 || th.Events[0].Kind != "created" {
+		return usagef("this issue has no description to write in")
+	}
+	d := th.Events[0]
+	body, ok := cycle.SetCriteria(d.Body, headings, items)
+	if !ok {
+		return usagef("these lines do not read back as a list of criteria: write them in the description")
+	}
+	if body == d.Body {
+		return nil
+	}
+	return b.Issues.EditText(ctx, id, kernel.OpID(d.ID), body, d.Body)
 }
 
 // may refuses an action the viewer's step doesn't offer.
@@ -214,6 +249,8 @@ func (b *Board) gateAct(ctx context.Context, cur CycleView, a CycleAct) error {
 			return err
 		}
 		body, meta["intent:criteria"], meta["cycle:step"] = "Accepted without acceptance criteria", "none", "intent"
+	case "set-criteria":
+		return b.setCriteria(ctx, id, stages.Criteria, a.Body)
 	case "spec-verdict":
 		th, err := b.Issues.Show(ctx, id)
 		if err != nil {

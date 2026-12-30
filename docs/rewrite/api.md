@@ -714,6 +714,8 @@ action reads. It answers the read (49) after it, and its `ETag`.
 
 | Action | Body | Writes |
 |---|---|---|
+| `edit-plan` | `{body, commit}` | writes the plan's text below its front matter, one commit on the issue's branch by the person whose git this is, at the Plan step and before its approval. A branch checked out in a worktree is written through it, and refused while that file has changes there. `commit`, when given, is the one the text was read at: 412 `changed` when the plan moved since. On localhost only |
+| `set-criteria` | `{body}`: one criterion a line | writes them as the description's acceptance criteria, `- [ ]` each: in the place of the list there, else under the first `[cycle] criteria` heading. A line that was there keeps its box and its markers; the rest of the text stays |
 | `no-criteria` | | accepts the issue without criteria (`intent:criteria=none`): its author's, the spec role's, or anyone's without one |
 | `spec-verdict` | `{verdict: approve or request-changes, on: "body@v<n>", body}` | the spec role's verdict on the description's version (`changed` on another); an approval moves the status to `ready`. The author doesn't approve their own |
 | `set-risk` | `{risk: low, normal or structural}` | the `risk` field, by the risk role when one holds it |
@@ -808,6 +810,8 @@ read.
 
 | Route | Answers |
 |---|---|
+| `GET /api/issues/{id}/cycle/plan` | `{path, branch, commit, text}`: the plan's Markdown below its front matter, on the issue's branch, and the commit it was read at |
+| `GET /api/tests/log/{log}` | `{text, cut}`: what a check's run printed, as its result names it (`result.log`), without its colours. The last 100,000 bytes, `cut` when some came before. 404 when another computer ran it |
 | `GET /api/issues/{id}/cycle/changes` | `{branch, base_name, base, head, commit, from, to, files}`: the files the issue's branch changed since it left its base (`base` is the merge base). Each file is `{path, from, status, added, deleted, binary, generated, large, blob}`: `status` is `added`, `changed`, `deleted` or `renamed` (`from` the old path), `generated` is `linguist-generated` in `.gitattributes` at the head, `large` is more than 3,000 lines added and removed. `?commit=<sha>` gives the changes of one commit of the branch alone (`from` its parent), and a commit that is not the branch's is `invalid`. `?since=<sha>`, the commit one of the issue's reviews or security looks read, gives what came after it, without what a merge of the base brought (`not-found` when the branch was written again and the commit is gone). The ETag is `from.to`: `If-None-Match` answers 304. No branch is `not-found` |
 | `GET /api/issues/{id}/cycle/changes/file?path=` | `{path, from, hunks, truncated, command}`: one file's diff, each hunk `{header, lines}`, each line `{op, old, new, text}` with `op` one of ` `, `-`, `+`. Cut after 5,000 lines of git's output: `truncated` is then true, and `command` is the `git diff` that prints it whole. `commit` as above. A path the list does not have is `not-found`: no other file is read. A binary file has no hunks |
 
@@ -926,8 +930,8 @@ tokens (55, 59), init (56), a git remote (57), and the Project named
 | `GET /api/issues/{id}/cycle` | `GET /api/issues/{id}/cycle` (built) |
 | `POST /api/issues/{id}/cycle/{action}` | `POST /api/issues/{id}/cycle/{action}` (built) |
 | `GET /api/issues/{id}/tests` | `GET /api/issues/{id}/cycle` (*M6*) |
-| `POST /api/issues/{id}/tests/run` | `POST /api/issues/{id}/cycle/run-tests` (*M6*) |
-| `GET /api/issues/{id}/tests/log/{hash}` | `GET /api/issues/{id}/cycle?log=<hash>` (*M6*) |
+| `POST /api/issues/{id}/tests/run` | `POST /api/issues/{id}/tests/run` (built): `names`, and `red` to run at the commit that added the tests |
+| `GET /api/issues/{id}/tests/log/{hash}` | `GET /api/tests/log/{log}` (built) |
 | `GET /api/checks/setup` | `GET /api/config`: the checks are a table (*M6*) |
 | `POST /api/checks/setup` | `PATCH /api/config` (*M6*) |
 | `GET /api/issues/{id}/changes` | `GET /api/issues/{id}/cycle/changes` (built) |

@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"github.com/guilbep/git-board/app"
 	"net/http"
 )
 
@@ -22,6 +23,13 @@ type branchChangesReq struct {
 // changesTag is a range's version: from and to name it whole.
 func changesTag(from, to string) string {
 	return from[:min(12, len(from))] + "." + to[:min(12, len(to))]
+}
+
+// cyclePlan is the plan's Markdown, to edit it.
+func cyclePlan(ctx context.Context, r struct {
+	ID string `path:"id"`
+}) (app.PlanText, error) {
+	return board(ctx).Plan(ctx, r.ID)
 }
 
 func cycleChanges(ctx context.Context, r branchChangesReq) (Reply, error) {

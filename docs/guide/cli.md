@@ -535,6 +535,7 @@ that command. A second `--create` makes the issue's next branch,
 git board verify                        # the verdict at HEAD
 git board verify fix/2518-retry --base origin/main
 git board verify --run                  # run what is not proven, then the verdict
+git board verify --log unit             # what its last run at HEAD printed
 ```
 
 `verify` prints the verdict of each `[cycle.checks.*]` of the base branch

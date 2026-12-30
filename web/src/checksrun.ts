@@ -7,7 +7,15 @@ export interface ProofCheck {
   proven: boolean;
   verdict?: string; // PASSED or FAILED, none when not run
   signer?: string;
+  result?: { log?: string }; // the run: log names what it printed
 }
+
+// a bug's checks at the commit that added its test (app.RedRun)
+export interface RedRun {
+  commit: string;
+  checks: ProofCheck[];
+}
+export const redRun = (c: object): RedRun | null => (c as { red?: RedRun }).red ?? null;
 
 // the cycle's proof: the gate at the head, at steps 5 and 6 when the
 // base declares checks, and at the merged commit at Verify

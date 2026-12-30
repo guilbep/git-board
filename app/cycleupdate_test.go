@@ -322,3 +322,65 @@ func TestDeliverPlanNotApproved(t *testing.T) {
 		t.Fatal("the branch moved")
 	}
 }
+
+// A person edits the plan at its step: one commit of theirs on the branch,
+// its front matter as it was, through the worktree that has the branch. A
+// plan that moved since is not overwritten, nor one with changes of its own.
+func TestEditPlan(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
+	t.Parallel()
+	ctx := t.Context()
+	dir, b, _ := cycleBoard(t)
+	for _, kv := range [][2]string{{"user.name", "dev"}, {"user.email", "dev@example.com"}, {"commit.gpgsign", "false"}} {
+		gitT(t, dir, "config", kv[0], kv[1])
+	}
+	is, err := b.Issues.New(ctx, issues.NewReq{Title: "Plan it", Body: "## Done when\n- [ ] one\n", Assign: []string{"status=ready", "risk=normal"}, Force: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	branch, path, head := "feat/"+is.ID[:7]+"-plan", "docs/src/implementation-plans/"+is.ID[:7]+".md", "---\nissue: "+is.ID[:7]+"\nstatus: draft\n---\n"
+	gitT(t, dir, "switch", "-q", "-c", branch)
+	commitFile(t, dir, path, head+"\nThe plan.\n")
+	gitT(t, dir, "switch", "-q", "dev")
+	edit := func(text, at string) error {
+		_, err := b.Act(ctx, CycleAct{Name: is.ID, Action: "edit-plan", Body: text, Commit: at})
+		return err
+	}
+	for _, text := range []string{"A better plan.", "Better still.\n\n---\nstatus: accepted"} {
+		p, err := b.Plan(ctx, is.ID)
+		if err != nil || p.Path != path || p.Branch != branch {
+			t.Fatalf("the plan to edit = %+v, %v", p, err)
+		}
+		if err := edit(text, p.Commit); err != nil {
+			t.Fatal(err)
+		}
+		if got := gitT(t, dir, "show", branch+":"+path); got != head+"\n"+text {
+			t.Fatalf("the plan after: %q", got)
+		}
+		if got := gitT(t, dir, "log", "-1", "--format=%an %s %P", branch); got != "dev Edit the plan "+p.Commit {
+			t.Fatalf("its commit: %q", got)
+		}
+		if err := edit("From an old page.", p.Commit); err == nil || !strings.Contains(err.Error(), "changed since you opened it") {
+			t.Fatalf("over a newer plan: %v", err)
+		}
+		if v, err := b.Cycle(ctx, is.ID, ""); err != nil || v.Step != 3 || v.Evidence.Plan.Status != "draft" {
+			t.Fatalf("the step after: %+v, %v", v.Step, err)
+		}
+	}
+	wt := filepath.Join(t.TempDir(), "wt")
+	gitT(t, dir, "worktree", "add", "-q", wt, branch)
+	if err := edit("Through the worktree.", ""); err != nil {
+		t.Fatal(err)
+	}
+	if st := gitT(t, wt, "status", "--porcelain"); st != "" {
+		t.Fatalf("the worktree after: %q", st)
+	}
+	if err := os.WriteFile(filepath.Join(wt, path), []byte("someone writes here"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := edit("Over it.", ""); err == nil || !strings.Contains(err.Error(), "uncommitted changes in the worktree") {
+		t.Fatalf("over a worktree's change: %v", err)
+	}
+}

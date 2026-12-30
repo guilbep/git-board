@@ -131,7 +131,8 @@ func (b *Board) RunChecks(ctx context.Context, base, commit string, names []stri
 // PrepareIssueChecks is PrepareChecks at the head of the issue's branch,
 // against its base, as the cycle's gate reads them. Once the pull request
 // merged, it is at the merged commit: the one the sign-off asks proofs of.
-func (b *Board) PrepareIssueChecks(ctx context.Context, id string, names []string) (*ChecksRun, error) {
+// red runs at the commit that added the issue's tests instead (RedRun).
+func (b *Board) PrepareIssueChecks(ctx context.Context, id string, names []string, red bool) (*ChecksRun, error) {
 	if !b.CycleOn() {
 		return nil, ErrCycleOff
 	}
@@ -146,6 +147,11 @@ func (b *Board) PrepareIssueChecks(ctx context.Context, id string, names []strin
 	}
 	merged := mergedAt(in)
 	commit := cmp.Or(merged, in.Head)
+	if red {
+		if commit, merged = redCommit(in), ""; commit == "" {
+			return nil, usagef("no test of this issue has to fail before the fix, or none is written yet")
+		}
+	}
 	if commit == "" {
 		return nil, &Error{Class: Usage, Err: errors.New("no branch names this issue yet: nothing to run the checks at")}
 	}

@@ -13,3 +13,10 @@ run = ["true"]
 # a suite a criterion names: (proved by: e2e)
 [cycle.tests.e2e]
 run = ["true"]
+
+# a suite that fails until a fix is written: red before green
+[cycle.tests.unit]
+run = ["sh", "-c", "ls | grep -q -- -fix.txt || { echo the text is lost; exit 1; }"]
+
+[branches.kinds]
+bug = "bug"

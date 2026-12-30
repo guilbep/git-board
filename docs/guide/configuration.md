@@ -559,15 +559,15 @@ With the cycle on, an issue's page shows its **step** in the development cycle (
 
 Each cell of the steps is a link. A click shows the record of that step below the bar, and a middle click opens it in a new tab. A step has an address, `#/issues/<id>?step=<step>`, with the step's id (`plan`, `review`, `qa`). An address with a step that the project does not have opens the current step.
 
-- **Intent:** the criteria with their checks, and the problems in the description.
+- **Intent:** the criteria with their checks, and the problems in the description. **Edit the criteria** (**Write the criteria** when there are none) shows them as rows. Enter adds a row, and a pasted list becomes one row a line. Save writes them as `- [ ]` boxes under the criteria's heading of the description. The other text stays.
 - **Risk:** the class, and who set it. At this step each class says what it skips, who approves the plan and who reviews. Pick one, then **Set the risk**.
-- **Plan:** the plan's title (its first heading), its file, its branch, its status and its text (**Read the plan**). With `plans-in-pr`, also the pull request that holds the plan, with its number of reviews. With no plan file, the record says where a plan goes and what its front matter names.
+- **Plan:** the plan's title (its first heading), its file, its branch, its status and its text (**Read the plan**). Until the plan is approved, **Edit the plan** changes its text on this computer: one commit of yours on the issue's branch, the front matter as it was. When a worktree has the branch checked out, the file changes there too. git-board refuses when that file has changes not committed yet. With `plans-in-pr`, also the pull request that holds the plan, with its number of reviews. With no plan file, the record says where a plan goes and what its front matter names.
 - **Tests:** the test files, and the rule of step 4 for the kind of the issue.
 - **Code:** the commits with their lines, and the checks at the head.
 - **Review:** the pull request, its reviews, the open comments on lines, and the changes. A click on a line's number comments on that line. A comment shows under its line, with **Reply** and **Resolve**. git-board follows the line as the branch moves. When a commit since changed the line, the comment shows above the diff and says so. **Show** picks all the changes, those since the last review of each person or agent, or one commit. `git board cycle` prints the `git diff` for each.
 - **A sign-off step:** the runs and the sign-offs.
 
-A step not reached yet says why it is not open, and shows what exists for it. For example, the plan shows at Risk. The record of another step is read only. The current step keeps its controls. **Back to the current step** shows it again. A skipped or passed step says why, for example "Skipped: low risk" or "4 test files on the branch". A click on the note shows the step that it is about. When the description has no criteria, step 1 tells how to write them: a task list, or a list under one of the `criteria` headings. **Accept without criteria** is then a secondary button.
+A step not reached yet says why it is not open, and shows what exists for it. For example, the plan shows at Risk. The record of another step is read only. The current step keeps its controls. **Back to the current step** shows it again. A skipped or passed step says why, for example "Skipped: low risk" or "4 test files on the branch". A click on the note shows the step that it is about. When the description has no criteria, step 1 tells how to write them: the rows, a task list, or a list under one of the `criteria` headings. **Accept without criteria** is then a secondary button.
 
 ```toml
 [fields]
@@ -797,7 +797,13 @@ A suite's name is letters, digits, `_`, `.` and `-`. The table `[cycle.tests.<su
 
 The button calls `POST /api/issues/{id}/tests/run`. The server answers `202` at once with the checks it runs and the commit, and the run goes on in the background. A body `{"names": ["go"]}` runs the named checks or `[cycle.tests.*]` suites instead, proven or not. A server runs one run at a time: a second one gets `409 busy`. After each check, and when the run ends, a `checks` live event names the issue, and the page reads the cycle again to show the new verdicts.
 
-Under the checks, the cycle box lists each `[cycle.tests.*]` suite with its verdict and signer at the head (`ci: PASSED, signed by alice`, `e2e: not run`). A suite that is not proven, and has no `where = "ci"`, has its own button, **Run <name>**, which sends `{"names": ["<name>"]}`. A `where = "ci"` suite says that it runs on the forge. While a run is busy, the buttons say so. When the run ends and its proofs did not reach origin, the box says why (`proofs not pushed: ...`).
+Under the checks, the cycle box lists each `[cycle.tests.*]` suite with its verdict and signer at the head (`ci: PASSED, signed by alice`, `e2e: not run`). Tick the checks and suites to run, and press the button: they run together, and it sends `{"names": [...]}`. With none ticked, **Run the checks** runs each check that is not proven. A `where = "ci"` suite says that it runs on the forge, and has no box.
+
+Press a verdict to read what that run printed, from its end. The output stays on the computer that ran it: `GET /api/tests/log/{log}`, or `git board verify --log <name>` in a terminal.
+
+**Red before green.** For a kind whose rule is `failing-test` (a bug), the box also shows the checks and suites at the commit that added the issue's first test. The test must fail there: if it passes, it does not show the bug. **Run them before the fix** runs them at that commit (`{"red": true}`). In a terminal, name the commit: `git board verify <commit> --suite unit --run`.
+
+ While a run is busy, the buttons say so. When the run ends and its proofs did not reach origin, the box says why (`proofs not pushed: ...`).
 
 **The line.** A result is one line, appended to a note:
 

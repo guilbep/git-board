@@ -171,7 +171,7 @@ func TestCyclePlanRendered(t *testing.T) {
 	}
 }
 
-// update-branch, push-branch and deliver-plan run git in a checkout of the server's
+// update-branch, push-branch, deliver-plan and edit-plan run git in a checkout of the server's
 // machine, its hooks too: a client beyond localhost is refused before the
 // action is looked at.
 func TestCycleGitActionsFromElsewhere(t *testing.T) {
@@ -184,7 +184,7 @@ func TestCycleGitActionsFromElsewhere(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := newAPI(t, dir)
-	for _, action := range []string{"update-branch", "push-branch", "deliver-plan"} {
+	for _, action := range []string{"update-branch", "push-branch", "deliver-plan", "edit-plan"} {
 		req := httptest.NewRequest("POST", "/api/issues/"+string(ids[0])+"/cycle/"+action, strings.NewReader(`{}`))
 		req.RemoteAddr, req.Host = "192.0.2.1:1234", "127.0.0.1:8080"
 		req.Header.Set("Content-Type", "application/json")

@@ -151,8 +151,8 @@ test('the suites under the checks: each with its verdict, and Run <name> for one
   const list = page.getByRole('region', { name: 'The cycle' }).getByRole('list', { name: 'Suites at the head' });
   await expect(list.getByText('ci: PASSED, signed by guilbep')).toBeVisible();
   await expect(list.getByText('e2e: not run')).toBeVisible();
-  await expect(list.getByRole('button', { name: 'Run ci' })).toHaveCount(0);
-  await list.getByRole('button', { name: 'Run e2e' }).click();
+  await list.getByRole('checkbox', { name: 'Run e2e' }).check();
+  await page.getByRole('region', { name: 'The cycle' }).getByRole('button', { name: 'Run e2e' }).click();
   // a second run while one is busy: the server's 409 is said
   await expect(page.getByRole('region', { name: 'The cycle' }).getByRole('alert')).toContainText('try again once they end');
   expect(asked).toEqual({ names: ['e2e'] });
