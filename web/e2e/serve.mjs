@@ -122,6 +122,10 @@ function fakeGitHub(of) {
           const nodes = (s?.pulls ?? []).filter((p) => p.head === variables.head).reverse().map(prNode);
           return res.end(JSON.stringify({ data: { repository: { pullRequests: { nodes } } } }));
         }
+        if (json.query.includes('projectsV2(')) {
+          const nodes = [{ number: 1, title: project.title }];
+          return res.end(JSON.stringify({ data: { repositoryOwner: variables.owner === 'o' ? { projectsV2: { nodes } } : null } }));
+        }
         const p = variables.owner === 'o' && variables.n === 1 ? project : null;
         return res.end(JSON.stringify({ data: { repositoryOwner: { projectV2: p } } }));
       }

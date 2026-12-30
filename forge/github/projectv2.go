@@ -92,12 +92,16 @@ const projectMetaQuery = `query($owner: String!, $n: Int!) {
 }`
 
 type gqlError struct {
+	Type    string `json:"type"`
 	Message string `json:"message"`
 }
 
 func gqlErr(errs []gqlError) error {
 	if len(errs) == 0 {
 		return nil
+	}
+	if errs[0].Type == "NOT_FOUND" {
+		return fmt.Errorf("github: %s: %w", errs[0].Message, forge.ErrNotFound)
 	}
 	return fmt.Errorf("github: graphql: %s", errs[0].Message)
 }
@@ -161,6 +165,49 @@ func (p *ProjectV2) Meta(ctx context.Context) (ProjectMeta, error) {
 		meta.Fields = append(meta.Fields, f)
 	}
 	return meta, nil
+}
+
+// OwnedProject is a Project of an owner, to choose from.
+type OwnedProject struct {
+	Number int    `json:"number"`
+	Title  string `json:"title"`
+}
+
+const ownedProjectsQuery = `query($owner: String!) {
+  repositoryOwner(login: $owner) { login ... on ProjectV2Owner { projectsV2(first: 50, query: "is:open", orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { number title } } } }
+}`
+
+// Projects are an owner's open Projects that the login can read, the last
+// changed first, 50 at most. An owner that GitHub does not have is
+// forge.ErrNotFound.
+func Projects(ctx context.Context, o Options, owner string) ([]OwnedProject, error) {
+	if owner == "" || strings.ContainsAny(owner, "/?#@ \r\n") {
+		return nil, fmt.Errorf("github: %q is no login of an organization or a person", owner)
+	}
+	f, err := open(ctx, o)
+	if err != nil {
+		return nil, err
+	}
+	var r struct {
+		Data struct {
+			RepositoryOwner *struct {
+				ProjectsV2 struct {
+					Nodes []OwnedProject `json:"nodes"`
+				} `json:"projectsV2"`
+			} `json:"repositoryOwner"`
+		} `json:"data"`
+		Errors []gqlError `json:"errors"`
+	}
+	if err := f.call(ctx, http.MethodPost, f.s.graphql, map[string]any{"query": ownedProjectsQuery, "variables": map[string]any{"owner": owner}}, &r); err != nil {
+		return nil, err
+	}
+	if err := gqlErr(r.Errors); err != nil {
+		return nil, err
+	}
+	if r.Data.RepositoryOwner == nil {
+		return nil, fmt.Errorf("github: no organization or person is called %s: %w", owner, forge.ErrNotFound)
+	}
+	return append([]OwnedProject{}, r.Data.RepositoryOwner.ProjectsV2.Nodes...), nil
 }
 
 const projectItemsQuery = `query($owner: String!, $n: Int!, $first: Int!, $after: String) {
