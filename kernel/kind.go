@@ -177,9 +177,9 @@ func isPrefix(p string) bool {
 }
 
 // Create writes a new entity's first pack. id is "" unless the kind is
-// Given. The view takes the new row at once (write-through).
+// Given or Named. An id that is taken is store.ErrMoved. The view takes the new row at once (write-through).
 func (k *K[S, R]) Create(ctx context.Context, b *Board, id ID, ops ...Op) (Entity[S], error) {
-	if (id != "") != k.s.Given {
+	if (id != "") != k.s.Given && !k.s.Named {
 		return Entity[S]{}, fmt.Errorf("kernel: a %s's id is given: %t", k.s.Name, k.s.Given)
 	}
 	if len(ops) == 0 {

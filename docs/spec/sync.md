@@ -969,9 +969,12 @@ did.
   asks the forge nothing, and does not write what they say is there, under this
   clone's id of the comment or under the other's. An issue
   created twice stays twice: the first link holds, and sync says the number of
-  the other. An issue *opened* on one forge and pulled by two clones is two
-  issues here, a [duplicate](data-model.md#sync-state), and each can go to a second
-  forge.
+  the other. An issue *opened* on one forge and pulled by two clones is one
+  issue here ([Ids](data-model.md#ids)). Before they exchange the board, each can
+  send it to a second forge, which then has it twice, as above. **Every clone
+  needs this version:** an older git-board makes a
+  [duplicate](data-model.md#sync-state), and can't read an issue that two clones of
+  this version pulled.
 - **The same change through a second forge.** A clone can meet the other's
   change to a linked issue on the second forge first, and take it for a new one made there.
   When the first forge's users had undone it meanwhile, it is sent to them

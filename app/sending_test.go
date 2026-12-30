@@ -380,8 +380,8 @@ func TestRemoteVisibility(t *testing.T) {
 }
 
 // An issue pulled from one forge in the check, and shown as sent to
-// another, gets another id in the run: it is still what was shown. One that
-// arrives after the check waits.
+// another, is the same one in the run, whose comment gets another id: it is
+// still what was shown. One that arrives after the check waits.
 func TestSendingKnowsWhatItPulled(t *testing.T) {
 	t.Parallel()
 	b := sendingBoard(t)
@@ -400,8 +400,8 @@ func TestSendingKnowsWhatItPulled(t *testing.T) {
 	if err != nil || len(list) != 2 {
 		t.Fatalf("ls = %+v, %v", list, err)
 	}
-	if slices.ContainsFunc(list, func(is issues.Issue) bool { return is.ID == s.Forges[0].Writes[0].Issue }) {
-		t.Fatal("the check's issue has the board's id: this proves nothing")
+	if !slices.ContainsFunc(list, func(is issues.Issue) bool { return is.ID == s.Forges[0].Writes[0].Issue }) {
+		t.Fatal("the check's issue has another id than the board's")
 	}
 	all := to.All()
 	if len(all) != 1 || all[0].Title != "Theirs" || !slices.Equal(all[0].Labels, []string{"bug"}) || len(all[0].Comments) != 1 || s.Waiting() != 1 {
