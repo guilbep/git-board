@@ -18,6 +18,12 @@
         <button v-else-if="view === 'worktrees' && data?.work.length" type="button" class="gb-btn" @click="asks = 'tidy'">Tidy up</button>
       </header>
 
+      <div v-if="data && folder && (view === 'organizations' || folder.inside)" class="lib-folder" :class="{ 'gb-note': folder.inside }" :data-needs="folder.inside ? true : undefined">
+        <p v-if="folder.inside"><strong>Your folder is a repository</strong>What you add would go among the files of {{ tilde(folder.inside, folder.own) }}.</p>
+        <p class="lib-goes"><LineIcon name="files" :size="18" /><span class="gb-mono">{{ tilde(folder.folder, folder.own) }}</span></p>
+        <button type="button" class="gb-btn" data-size="small" :disabled="data.job?.running" @click="chooseFolder('')">Change the folder</button>
+      </div>
+
       <template v-if="data && view === 'library'">
         <label class="gb-search"><LineIcon name="search" :size="20" /><input ref="box" v-model="filter.words" type="search" aria-label="Filter the library" placeholder="Name, language, tool: try python compose" autocomplete="off" spellcheck="false" /></label>
         <div class="lib-chips" role="group" aria-label="Filters">
@@ -49,7 +55,7 @@
         <button v-if="found.length > most && (!shelves || shelvesOf(found).length === 1)" type="button" class="gb-btn lib-more" @click="most += 100">Show {{ Math.min(100, found.length - most) }} more</button>
         <div v-if="!found.length && !data.left" class="gb-empty">
           <template v-if="filtered"><strong>Nothing here has all of that.</strong><span class="gb-dim">Take one word or one button away.</span></template>
-          <template v-else><strong>There is no repository in this folder.</strong><span class="gb-dim">Start home in the folder that holds yours: <span class="gb-mono">git board home ~/git</span></span></template>
+          <template v-else><strong>There is no repository in this folder.</strong><span class="gb-dim gb-mono">{{ data.folder }}</span><button type="button" class="gb-btn" @click="chooseFolder('')">Choose the folder</button></template>
         </div>
       </template>
 
@@ -59,7 +65,7 @@
 
       <IssueView v-else-if="data && view === 'issue'" :key="named" :name="named" :data="data" :at="at" :opening="opening" :programs="programs" @loaded="loaded" @board="toBoard" @branch="branchFor" @repo="showRepo" @tree="openTree" />
 
-      <OrganizationsView v-else-if="data && view === 'organizations'" v-model:auto="auto" :rows="data.organizations" :job="data.job" @changed="changed()" @stop="stop" @show="showPlace" @all="askOf('all', $event)" @remove="askOf('leave', $event)" @refresh="refresh" @sync="syncAll" />
+      <OrganizationsView v-else-if="data && view === 'organizations'" v-model:auto="auto" :rows="data.organizations" :job="asks === 'add' ? undefined : data.job" @changed="changed()" @stop="stop" @show="showPlace" @all="askOf('all', $event)" @remove="askOf('leave', $event)" @refresh="refresh" @sync="syncAll" />
 
       <div v-else-if="data">
         <TreeLine v-for="t in data.work" :key="t.dir" :tree="t" :repo="t.repository" :opening="opening === t.dir" :programs="programs" @open="openTree(t, $event)" />
@@ -70,7 +76,8 @@
       @back="back" @open="go(chosen, $event)" @own="own(chosen)" @settings="choosing = true" @get="get(chosen)" @branch="asks = 'worktree'" @run="asks = 'run'" @fork="asks = 'fork'" @kind="correct(chosen, $event)" @remove="asks = 'remove'" @tag="toggle($event, true)" @tree="openTree" />
     <ProgramsDialog v-if="choosing && programs" :programs="programs" @close="choosing = false" @chosen="programs = $event" />
     <CloneDialog v-if="asks === 'clone' && data" :folder="data.folder" @close="asks = ''" @done="changed()" />
-    <AddDialog v-if="asks === 'add'" @close="asks = ''" @done="changed()" />
+    <AddDialog v-if="asks === 'add' && data && folder" :folder="folder" :known="placesOf(repos, data.organizations.map((o) => o.place))" :job="data.job" @close="asks === 'add' && (asks = '')" @done="changed()" @folder="chooseFolder('add')" />
+    <FolderDialog v-if="asks === 'folder' && folder" :now="folder" :sample="data?.organizations[0]?.place ?? 'github.com/lab-a'" @close="asks = forAdd ? 'add' : ''" @done="moved" />
     <AskDialog v-if="asks === 'all'" :title="`Get all the code of ${asksOf}?`" yes-word="Get all the code" :look="lookAll" :does="doAll" @close="asks = ''" @done="changed($event)" />
     <AskDialog v-if="asks === 'leave'" :title="`Remove ${asksOf}?`" yes-word="Remove it" :look="() => removeOrganization(asksOf)" :does="leave" @close="asks = ''" @done="changed($event)" />
     <RemoveDialog v-if="asks === 'remove' && chosen" :repo="chosen" :name="nameOf(chosen)" @close="asks = ''" @done="changed($event)" />
@@ -85,7 +92,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue';
-import { enter, getAllCode, getCode, getHome, getHomeLooks, getPrograms, keepHomeLook, markRead, openBoard, refreshHome, removeOrganization, setKind, startWith, stopHome, stopServer, syncHome, type HomeCheckout, type HomeIssue, type HomeJob, type HomeNews, type HomePrograms, type HomeRepository, type HomeRows } from '@/api/home';
+import { enter, getAllCode, getCode, getHome, getHomeLooks, getPrograms, keepHomeLook, lookAtFolder, markRead, openBoard, refreshHome, removeOrganization, setKind, startWith, stopHome, stopServer, syncHome, type HomeCheckout, type HomeFolder, type HomeIssue, type HomeJob, type HomeNews, type HomePrograms, type HomeRepository, type HomeRows } from '@/api/home';
 import { ApiError } from '@/api/http';
 import type { IconName } from '@/design/icons';
 import LineIcon from '@/design/LineIcon.vue';
@@ -93,6 +100,7 @@ import { all as themes, look, share } from '@/design/looks';
 import AddDialog from './AddDialog.vue';
 import AskDialog from './AskDialog.vue';
 import CloneDialog from './CloneDialog.vue';
+import FolderDialog from './FolderDialog.vue';
 import ForkDialog from './ForkDialog.vue';
 import IssuesView from './IssuesView.vue';
 import IssueView from './IssueView.vue';
@@ -114,6 +122,7 @@ import { choices, fromQuery, kinds, matches, shelvesOf, sorted, tagsOf, toQuery,
 import { searchHref, viewOf, type View } from './address';
 import type { Thing } from './launch';
 import { issueHref } from './links';
+import { placesOf, tilde } from './place';
 import { lastOf, used, waysOf, type Way } from './opening';
 import { useRefreshing } from './refreshing';
 import { plural } from './words';
@@ -124,7 +133,7 @@ const out = ref(false); // home does not answer this browser
 const opening = ref(''); // the row pressed, until its board is there
 const programs = ref<HomePrograms | null>(null);
 const choosing = ref(false); // the programs
-const asks = ref<'' | 'clone' | 'remove' | 'worktree' | 'tidy' | 'run' | 'fork' | 'add' | 'all' | 'leave' | 'find'>(''); // the dialog that is open
+const asks = ref<'' | 'clone' | 'remove' | 'worktree' | 'tidy' | 'run' | 'fork' | 'add' | 'folder' | 'all' | 'leave' | 'find'>(''); // the dialog that is open
 const asksOf = ref(''); // the organization that it is about
 const toast = ref('');
 const picked = ref(''); // the path of the repository in the side panel
@@ -281,6 +290,19 @@ function back() {
   void nextTick(() => document.querySelector<HTMLElement>('.gb-row[aria-current] .gb-name')?.focus());
 }
 
+const folder = ref<HomeFolder | null>(null); // where home is
+const forAdd = ref(false); // the folder is chosen on the way to an organization
+function chooseFolder(from: '' | 'add') {
+  forAdd.value = from === 'add';
+  asks.value = 'folder';
+}
+function moved() {
+  picked.value = '';
+  clear();
+  changed();
+}
+watch(() => data.value?.folder, (f) => f && void lookAtFolder().then((x) => (folder.value = x), failed));
+
 let timer = 0;
 async function load(again = false) {
   clearTimeout(timer);
@@ -381,6 +403,7 @@ const things = computed<Thing[]>(() => {
   const acts: [string, IconName, () => void][] = [
     ['Get a repository', 'plus', () => (asks.value = 'clone')],
     ['Add an organization', 'plus', () => (asks.value = 'add')],
+    ['Change the folder of your repositories', 'files', () => chooseFolder('')],
     ['Tidy up the worktrees', 'branch', () => (asks.value = 'tidy')],
     ['Choose the programs', 'settings', () => (choosing.value = true)],
     ['Read again', 'clock', () => void load(true)],

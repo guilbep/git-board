@@ -42,6 +42,7 @@ func (o Organization) at() issues.Place {
 }
 
 type homeSettings struct {
+	Folder        string            `toml:"folder,omitempty"` // folder.go
 	Editor        string            `toml:"editor,omitempty"` // programs.go
 	Terminal      string            `toml:"terminal,omitempty"`
 	Kinds         map[string]string `toml:"kinds,omitempty"` // a person's word on what a repository is (about.go)
@@ -127,7 +128,7 @@ func changeSettings(ctx context.Context, change func(*homeSettings)) error {
 	}
 	change(&s)
 	var out strings.Builder
-	out.WriteString("# git board home: your programs, the kinds you corrected and your organizations. Written by git board home programs, kind, theme, refresh, add and rm.\n")
+	out.WriteString("# git board home: your folder, your programs, the kinds you corrected and your organizations. Written by git board home folder, programs, kind, theme, refresh, add and rm.\n")
 	if err := toml.NewEncoder(&out).Encode(s); err != nil {
 		return err
 	}
@@ -248,6 +249,9 @@ func (h *Home) busy() error {
 func ParseOrganization(name, kind string) (Organization, error) {
 	bad := &app.Error{Class: app.Usage, Err: fmt.Errorf("%s: name an organization, a group or your account with its host, as github.com/EPFL-ENAC", app.PlainLine(name))}
 	name = strings.TrimSuffix(strings.TrimPrefix(name, "https://"), "/")
+	if name != "" && !strings.ContainsAny(name, "/.:") { // a login has no dot, a host has one
+		name = "github.com/" + name
+	}
 	host, path, _ := strings.Cut(name, "/")
 	host = strings.ToLower(host)
 	p, ok := issues.NewPlace(host, path)

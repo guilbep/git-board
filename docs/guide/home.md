@@ -11,9 +11,13 @@ If you work in many repositories, or have agents in many, `git board home`
 shows what waits for you in all of them.
 
 ```bash
-git board home ~/git     # the folder and all below it; default: here
-git board home ls ~/git  # the same in the terminal
+git board home folder ~/git  # once: the folder that holds your repositories
+git board home               # that folder and all below it
+git board home ls            # the same in the terminal
 ```
+
+Without a folder kept, home uses the one that it is started in. To look at another one
+once, name it: `git board home ~/other`.
 
 It opens in the browser and runs until Ctrl-C. If it already runs for that
 folder, it opens that one.
@@ -27,8 +31,8 @@ minutes.
 
 ```bash
 git board home install ~/git --at-login   # an icon, and a start with the computer
-git board home app ~/git                  # the window, without the icon
-git board home stop ~/git
+git board home app                        # the window, without the icon
+git board home stop
 git board home install --remove
 ```
 
@@ -52,7 +56,9 @@ Mac. The icon opens the same page in a window of its own, with no terminal. With
   Without them, the page opens in your browser. A board opens as a tab there.
 - **To stop it**, use `git board home stop`, or "Stop home" in Ctrl K. It goes on when
   you close the window.
-- **After a change of your PATH**, or for another folder, run `install` again: the icon has
+- **It opens the folder that you kept.** `install ~/git` keeps it. An icon made by git-board
+  0.20.0 or older opens the folder of that moment: run `install` once more.
+- **After a change of your PATH**, run `install` again: the icon has
   the PATH of that moment, to find git and your other tools.
 
 It writes a few small files, in your own folders: on Linux under `~/.local/share` and
@@ -83,6 +89,13 @@ does it now.
 
 ## Which folder
 
+To change it, use "Change the folder" in **Organizations**, or `git board home folder ~/git`.
+Both keep it for the next time. A folder that is not there is made. Nothing is moved: your
+repositories stay where they are.
+
+Take one that holds your repositories, and not a repository itself: what you add would
+go among its files. The page says so.
+
 Any folder works. Clones kept as `~/git/<host>/<group>/<repository>` group
 best on the page. Home also finds worktrees. It does not follow links, or
 look inside a repository for others, or in hidden folders and
@@ -111,7 +124,8 @@ each as a link. `git board home news` prints the same.
 
 Home can also show repositories that you have not cloned: all those of a
 GitHub organization, a GitLab group with its subgroups, or your own account.
-Use **Organizations**, "Add an organization", or:
+Use **Organizations**, "Add an organization". It offers those that your code comes from.
+Or:
 
 ```bash
 git board home add --folder ~/git github.com/lab-a

@@ -167,12 +167,13 @@ func newHomeInstall() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "install [folder]",
 		Short: "Put git-board among the applications of this computer, with an icon",
-		Long: `Makes an icon that opens home for a folder (default: this one) in a window of its
-own, as "git board home app" does. With --at-login, home also starts with the
+		Long: `Makes an icon that opens home in a window of its own, as "git board home app" does,
+and keeps the folder as "git board home folder" does (default: the one kept, else this
+one). With --at-login, home also starts with the
 computer, without a window, and shows a notification when something is new for you.
 
 It writes a few small files in your own folders, and copies no program. Run it again
-for another folder, or after a change of your PATH: the icon has PATH as it is now.
+after a change of your PATH: the icon has PATH as it is now. Another folder needs no new icon.
 --remove takes the icon and the start with the computer away. For Linux and macOS.`,
 		Example: `  git board home install ~/git --at-login
   git board home install --remove`,
@@ -198,6 +199,9 @@ for another folder, or after a change of your PATH: the icon has PATH as it is n
 			if err != nil {
 				return err
 			}
+			if err := home.KeepFolder(cmd.Context(), home.Folder{Folder: folder}); err != nil {
+				return err
+			}
 			program, err := self()
 			if err != nil {
 				return err
@@ -206,7 +210,7 @@ for another folder, or after a change of your PATH: the icon has PATH as it is n
 			if err != nil {
 				return fmt.Errorf("this git-board was built without its page: %w", err)
 			}
-			at, err := home.Install{Program: program, Path: os.Getenv("PATH"), Folder: folder, Me: resolveMe(me), AtLogin: atLogin, Icon: icon}.Write()
+			at, err := home.Install{Program: program, Path: os.Getenv("PATH"), Me: resolveMe(me), AtLogin: atLogin, Icon: icon}.Write()
 			if err != nil {
 				return err
 			}
@@ -227,7 +231,7 @@ func newHomeStop() *cobra.Command {
 	return &cobra.Command{
 		Use:               "stop [folder]",
 		Short:             "Stop the home that runs for a folder",
-		Long:              `Stops the home that runs for a folder (default: this one), and the boards that it opened.`,
+		Long:              `Stops the home that runs for a folder (default: the one that git board home folder keeps, else this one), and the boards that it opened.`,
 		Args:              cobra.MaximumNArgs(1),
 		ValidArgsFunction: folders,
 		RunE: func(cmd *cobra.Command, args []string) error {
