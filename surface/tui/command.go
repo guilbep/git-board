@@ -90,7 +90,7 @@ func (m Model) dot() string {
 	if !ok {
 		return ": none here"
 	}
-	return ", " + ref(is) + " " + is.ShownTitle()
+	return issues.Plain(", " + ref(is) + " " + is.ShownTitle())
 }
 
 // commandKey is the keys that run a command, in the list and in an issue.

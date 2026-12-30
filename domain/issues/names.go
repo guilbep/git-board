@@ -92,16 +92,22 @@ func (e *AmbiguousError) Error() string {
 }
 func (e *AmbiguousError) Unwrap() error { return kernel.ErrAmbiguous }
 
-// shortTitle is a title in a sentence: one line of 60 characters, without
-// what could redraw a terminal.
-func shortTitle(s string) string {
-	s = strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) && !unicode.IsSpace(r) || unicode.Is(unicode.Bidi_Control, r) {
+// Plain is a text of several lines without what moves a terminal's cursor,
+// speaks to the terminal or turns the text around: a title and a comment are
+// anyone's words.
+func Plain(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r != '\n' && r != '\t' && unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) {
 			return -1
 		}
 		return r
 	}, s)
-	s = strings.Join(strings.Fields(s), " ")
+}
+
+// shortTitle is a title in a sentence: one line of 60 characters, without
+// what could redraw a terminal.
+func shortTitle(s string) string {
+	s = strings.Join(strings.Fields(Plain(s)), " ")
 	if r := []rune(s); len(r) > 60 {
 		return string(r[:59]) + "…"
 	}

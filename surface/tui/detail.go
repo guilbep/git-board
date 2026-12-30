@@ -99,7 +99,7 @@ func renderDetail(issue issues.Issue, cfg *issues.Schema, status string) string 
 		fmt.Fprintf(&b, "\n%s\n", status)
 	}
 	b.WriteString("\ne: edit field   m: comment   y: cycle   :: any command   esc/q: back\n")
-	return b.String()
+	return issues.Plain(b.String())
 }
 
 // fieldItem adapts a config field name to bubbles/list's DefaultItem, for

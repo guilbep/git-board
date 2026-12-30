@@ -12,11 +12,11 @@ import (
 	"strings"
 	"syscall"
 	"time"
-	"unicode"
 
 	"github.com/spf13/cobra"
 
 	"github.com/guilbep/git-board/app"
+	"github.com/guilbep/git-board/domain/issues"
 	"github.com/guilbep/git-board/home"
 	httpapi "github.com/guilbep/git-board/surface/http"
 )
@@ -803,7 +803,7 @@ It marks nothing as read.`,
 			}
 			var text strings.Builder
 			writeThread(&text, th.Thread, th.Schema, true)
-			if _, err = io.WriteString(cmd.OutOrStdout(), plainText(text.String())); err == nil && th.Later != "" {
+			if _, err = io.WriteString(cmd.OutOrStdout(), issues.Plain(text.String())); err == nil && th.Later != "" {
 				fmt.Fprintln(cmd.ErrOrStderr(), th.Later)
 			}
 			return err
@@ -812,15 +812,4 @@ It marks nothing as read.`,
 	open = homeFolder(cmd)
 	js = addJSON(cmd, "print the issue as JSON, as show does", jsonFields(home.Shown{}), true)
 	return cmd
-}
-
-// plainText is a text of several lines without what moves a terminal's
-// cursor or turns the text around.
-func plainText(s string) string {
-	return strings.Map(func(r rune) rune {
-		if r != '\n' && r != '\t' && unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) {
-			return -1
-		}
-		return r
-	}, s)
 }

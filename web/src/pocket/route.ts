@@ -7,7 +7,13 @@ import type { Issue } from './types.ts';
 
 // a page that is not there is the first one
 const parse = () => {
-  const at = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
+  let at: string[];
+  try {
+    at = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
+  } catch {
+    return ['']; // a link cut in the middle of a %2F
+  }
+  if ((at[0] === 'i' && !/^-?\d+$/.test(at[2] ?? '')) || (at[0] === 'r' && !at[1])) return [''];
   return ['board', 'search', 'new', 'waiting', 'settings', 'r', 'i'].includes(at[0]!) ? at : [''];
 };
 export const route = ref(parse());
