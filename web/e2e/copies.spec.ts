@@ -10,14 +10,28 @@ import { errors } from './board';
 test('a copy is added, told, and taken away', async ({ page }) => {
   const errs = errors(page);
   const place = join(mkdtempSync(join(tmpdir(), 'gb-copy-')), 'maps.git');
+  // the list comes late: after what the person did first
+  let answer = () => {};
+  const late = new Promise<void>((done) => (answer = done));
+  await page.route('**/api/copies', async (r) => {
+    if (r.request().method() === 'GET') await late;
+    await r.continue();
+  });
   await page.goto('/#/settings/sync');
   const panel = page.getByRole('region', { name: 'Copies' });
+  const asked = page.waitForRequest((r) => r.url().endsWith('/api/copies') && r.method() === 'GET');
   await panel.scrollIntoViewIfNeeded();
+  await asked;
   const address = panel.getByLabel('Address of an empty repository');
   await address.fill('https://me:secret@example.org/x.git');
   await panel.getByRole('button', { name: 'Add a copy' }).click();
   await expect(panel.getByRole('alert')).toContainText('no address of a git repository');
   await expect(panel.getByRole('alert')).not.toContainText('secret');
+  const read = page.waitForResponse((r) => r.url().endsWith('/api/copies') && r.request().method() === 'GET');
+  answer();
+  await (await read).finished();
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  await expect(panel.getByRole('alert')).toBeVisible(); // the reason stays
   await address.fill(place);
   await panel.getByRole('button', { name: 'Add a copy' }).click();
   const row = panel.getByRole('listitem').filter({ hasText: place });

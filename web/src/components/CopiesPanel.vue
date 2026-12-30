@@ -76,7 +76,20 @@ function stateOf(c: CopyPlace): string {
   if (!c.sent_at) return 'the next sync fills it';
   return `up to date on ${new Date(c.sent_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`;
 }
+// look reads the list again behind the person: what an act of theirs said
+// stays, and an act that began since has the newer list.
+let acts = 0;
+async function look() {
+  const before = acts;
+  try {
+    const st = await getCopies();
+    if (before === acts) copies.value = st.copies;
+  } catch (e) {
+    if (before === acts && !error.value) error.value = message(e);
+  }
+}
 async function run(what: string, act: () => Promise<CopiesStatus>): Promise<boolean> {
+  acts++;
   busy.value = what;
   error.value = '';
   try {
@@ -103,10 +116,10 @@ const panel = ref<Element | null>(null);
 const read = ref(false);
 whenSeen(panel, () => {
   read.value = true;
-  void run('read', getCopies);
+  void look();
 });
 const off = onLive((e) => {
-  if (e.kind === 'sync' && read.value) void run('read', getCopies);
+  if (e.kind === 'sync' && read.value) void look();
 }, { own: true });
 onBeforeUnmount(off);
 </script>
