@@ -176,6 +176,16 @@ slowdown gives a much slower phone there. `web/perf/speed.mjs` times a
 fixed piece of page work first, and the slowdown is scaled by the result.
 A budget then means the same phone on every machine. The measured speed is
 in the report as `MachineSpeed` (88 ms on the laptop of the budgets).
+The interactions run once before they are timed: a server and a browser that
+just started are slower.
+
+A write waits for the disk, and a runner's disk can be several times slower
+from one night to the next. After each write the benchmark times plain `git`
+writing one object and one ref. Where that took longer than it usually does
+(`-git` of `tools/perfcheck`), the write's budget grows by as much, three
+times at most, and the report says so. A git-board that gets slower beside a
+git that does not still fails.
+
 `PERF_CPU` sets the slowdown by hand, and `PERF_SPEED_REF=0` turns the
 scaling off.
 
