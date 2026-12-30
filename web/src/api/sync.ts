@@ -59,6 +59,21 @@ export function addRemote(name: string, url: string): Promise<void> {
   return send('POST', `/api/remotes/${enc(name)}`, { body: { url } });
 }
 
+// where the project's own numbers stand, as this clone last read them
+export interface NumbersNow {
+  on: boolean;
+  prefix?: string;
+  start?: number;
+  next?: number;
+  numbered: number;
+  waiting: number; // without one: the next numbering gives them next and on
+  unpushed: number; // without one, and not on origin yet
+  ahead: boolean; // this clone has numbers that origin hasn't
+}
+export function getNumbers(): Promise<NumbersNow> {
+  return get('/api/numbers');
+}
+
 // {prefix, start} starts numbering; {} numbers the issues that have none
 export function numbers(start?: { prefix: string; start: number }): Promise<Numbered> {
   return send('POST', '/api/numbers', { body: start ?? {} });

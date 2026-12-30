@@ -7,6 +7,7 @@ import (
 )
 
 func newNumbers() *cobra.Command {
+	var dry bool
 	cmd := &cobra.Command{
 		Use:   "numbers",
 		Short: "Number the issues origin has that have no project number yet",
@@ -27,6 +28,16 @@ branch's issues take their numbers once merged.`,
 				return err
 			}
 			defer b.Close()
+			if dry {
+				n, err := b.Numbers(cmd.Context())
+				if err != nil {
+					return err
+				}
+				for _, l := range n.Words() {
+					fmt.Fprintln(cmd.OutOrStdout(), l)
+				}
+				return nil
+			}
 			n, err := b.Number(cmd.Context())
 			if err != nil {
 				return err
@@ -35,6 +46,7 @@ branch's issues take their numbers once merged.`,
 			return nil
 		},
 	}
+	cmd.Flags().BoolVar(&dry, "dry-run", false, "say where the numbers stand and which come next, and change nothing")
 	var prefix string
 	var start int
 	initCmd := &cobra.Command{

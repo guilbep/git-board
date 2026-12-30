@@ -785,6 +785,9 @@ type numbersRes struct {
 	Numbered int    `json:"numbered"`
 }
 
+// numbersNow is where the project's own numbers stand.
+func numbersNow(ctx context.Context, _ none) (app.Numbers, error) { return board(ctx).Numbers(ctx) }
+
 func numbers(ctx context.Context, r numbersReq) (numbersRes, error) {
 	b := board(ctx)
 	if r.Prefix != "" || r.Start != 0 {

@@ -1,17 +1,32 @@
 <!-- Settings › Numbers: the project's own numbers, GB-39
      (docs/guide/configuration.md, Numbers). Start them: a prefix from the
      repository's name, a start above the forges' numbers (POST
-     /api/numbers {prefix, start}); then number the issues that have none
-     ({}). Where they stand: this page, and every issue's number. -->
+     /api/numbers {prefix, start}). Once on, where they stand (GET), and
+     number the issues that have none (POST {}). -->
 <template>
   <div class="set-panel nb">
     <h2 class="h4">Numbers</h2>
-    <p class="nb-lead">One number per issue, the same on every forge: <b>{{ prefixErr ? 'ABC' : prefix }}-{{ start || 123 }}</b>. The counter is kept on origin in git, or beside the board in PostgreSQL, where every writer reads it.</p>
+    <p class="nb-lead">One number per issue, the same on every forge: <b>{{ now?.on ? `${now.prefix}-${now.start}` : `${prefixErr ? 'ABC' : prefix}-${start || 123}` }}</b>. The counter is kept on origin in git, or beside the board in PostgreSQL, where every writer reads it.</p>
     <p v-if="datastore && !datastore.counter" class="gb-alert" role="note">The board is kept in {{ datastore.name }}, which hands out no project numbers: the issues go by the forges' numbers. <router-link to="/settings/datastore">Datastore</router-link></p>
     <p v-if="error" class="gb-alert gb-alert-danger" role="alert">{{ error }}</p>
     <p v-if="result" class="gb-alert" role="status">{{ result }}</p>
 
-    <div class="nb-setup">
+    <template v-if="now?.on">
+      <p v-if="now.ahead" class="gb-alert" role="alert">This clone has numbers that origin hasn’t. The next <router-link to="/settings/sync">Sync</router-link> sends them.</p>
+      <dl class="nb-tiles">
+        <div><dt>Prefix</dt><dd>{{ now.prefix }}</dd></div>
+        <div><dt>Start</dt><dd>{{ now.start }}</dd></div>
+        <div><dt>Next</dt><dd>{{ now.prefix }}-{{ now.next }}</dd></div>
+        <div><dt>Numbered</dt><dd>{{ issuesOf(now.numbered) }}</dd></div>
+      </dl>
+      <div v-if="now.waiting" class="nb-wait">
+        <p><b>{{ issuesOf(now.waiting) }} without a number.</b> {{ now.waiting === 1 ? 'It takes' : 'They take' }} {{ span(now) }}.</p>
+        <button type="button" class="gb-btn gb-btn-primary" :disabled="busy" @click="numberAll">{{ busy ? 'Numbering…' : 'Number them now' }}</button>
+      </div>
+      <p v-if="now.unpushed">{{ issuesOf(now.unpushed) }} not on origin yet. The next <router-link to="/settings/sync">Sync</router-link> sends and numbers {{ now.unpushed === 1 ? 'it' : 'them' }}.</p>
+      <p v-if="!now.waiting && !now.unpushed" class="nb-muted">Every issue has its number.</p>
+    </template>
+    <div v-else-if="now" class="nb-setup">
       <form class="nb-form" @submit.prevent="confirming = true">
         <div>
           <label class="nb-label" for="nb-prefix">Prefix</label>
@@ -36,7 +51,7 @@
         <h3 class="nb-help-title">Once started</h3>
         <ul>
           <li>Every issue made here, or imported later, takes the next number when it reaches origin.</li>
-          <li>The issues origin has without one take theirs at once: <button type="button" class="gb-linkbtn" :disabled="busy || datastore?.counter === false" @click="numberAll">Number them now</button>.</li>
+          <li>Then this page says how many issues have none, and numbers them when you press.</li>
         </ul>
       </aside>
     </div>
@@ -45,11 +60,12 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
-import { message, numbers } from '@/api';
+import { getNumbers, message, numbers, type NumbersNow } from '@/api';
 import { board } from '@/me';
 import { datastore, loadDatastore } from '@/kept';
-import { prefixProblem, suggestPrefix } from '@/numbers';
+import { issuesOf, prefixProblem, span, suggestPrefix } from '@/numbers';
 
+const now = ref<NumbersNow | null>(null); // where they stand
 const prefix = ref('');
 const start = ref(1);
 const busy = ref(false);
@@ -64,6 +80,7 @@ async function act(fn: () => Promise<string>) {
   result.value = '';
   try {
     result.value = await fn();
+    now.value = await getNumbers();
     confirming.value = false;
   } catch (e) {
     error.value = message(e);
@@ -81,6 +98,7 @@ const numberAll = () => act(async () => {
 });
 
 onMounted(() => {
+  void getNumbers().then((n) => (now.value = n), (e: unknown) => (error.value = message(e)));
   void loadDatastore();
   prefix.value = suggestPrefix(board.value?.dir.split('/').filter(Boolean).at(-1) ?? '');
 });
@@ -91,7 +109,10 @@ onMounted(() => {
 .nb h2, .nb h3, .nb p { margin: 0; }
 .nb-lead { max-width: 40rem; color: var(--dim); }
 .nb-muted { color: var(--dim); }
-.nb-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .75rem; max-width: 45rem; }
+.nb-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .75rem; max-width: 45rem; margin: 0; }
+.nb-tiles div { padding: .75rem 1rem; border-radius: .75rem; background: var(--cool-bg); }
+.nb-tiles dt { color: var(--ink); font-size: .875rem; }
+.nb-tiles dd { margin: 0; font-size: 1.25rem; font-weight: 700; }
 .nb-wait { display: grid; gap: .75rem; justify-items: start; }
 .nb-setup { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem); gap: 2rem; align-items: start; }
 .nb-form { display: flex; flex-direction: column; gap: 1.25rem; min-width: 0; }

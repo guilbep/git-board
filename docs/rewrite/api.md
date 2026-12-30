@@ -382,7 +382,7 @@ page and the Start page download it.
 | 34 | `PATCH /api/forges/{name}` | `{sync, way}` | `{name, sync, way}` |
 | 35 | `DELETE /api/forges/{name}` | | 204 |
 | 36 | `GET /api/forges/credentials` | | `{"items": [{host, login, source}]}` |
-| 37 | `GET /api/numbers` (*later*) | | `{prefix, next, unnumbered}` |
+| 37 | `GET /api/numbers` | | `{on, prefix, start, next, numbered, waiting, unpushed, ahead}`: as this clone last read them, no remote is asked |
 | 38 | `POST /api/numbers` | `{prefix, start}` or `{}` | `{where, numbered}` |
 | 59 | `GET /api/forges/auth?check=` | | `{"items": [forge status]}` |
 | 55 | `POST /api/forges/auth` | `{forge, login, token}`; loopback only | 201, `{forge, host, login}` |
@@ -978,7 +978,7 @@ tokens (55, 59), init (56), a git remote (57), and the Project named
 | `POST /api/forges/sync` | `POST /api/sync` with `scope: forges` |
 | `GET /api/remotes` | `GET /api/sync`: `remotes` |
 | `POST /api/remotes/{name}/{action}` | `POST /api/remotes/{name}/{action}` |
-| `GET /api/numbers` | `GET /api/numbers` (*later*) |
+| `GET /api/numbers` | `GET /api/numbers` |
 | `POST /api/numbers/init` | `POST /api/numbers` with `{prefix, start}` |
 | `POST /api/numbers/run` | `POST /api/numbers` with `{}` |
 | `GET /api/labels` | dropped from the core: GitHub's labels against the fields is `lint`'s, a tool (*M6*); `/api/labels` now counts the board's |
