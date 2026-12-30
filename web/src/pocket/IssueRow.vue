@@ -44,6 +44,7 @@ const far = computed(() => !!way.value && Math.abs(x.value) > 88);
 // far enough: a phone that can says so in the hand
 watch(far, (yes) => yes && navigator.vibrate?.(8));
 let from: number | undefined;
+let top = 0;
 let moved = false;
 let hold = 0;
 function down(e: PointerEvent) {
@@ -51,6 +52,7 @@ function down(e: PointerEvent) {
   // the edge is the phone's own: it goes back
   if (e.button || e.clientX < 20 || (e.target as Element).closest('button')) return;
   from = e.clientX;
+  top = e.clientY;
   if (e.pointerType !== 'mouse') hold = window.setTimeout(() => {
     moved = true;
     from = undefined;
@@ -62,6 +64,8 @@ function down(e: PointerEvent) {
 function move(e: PointerEvent) {
   if (from === undefined) return;
   const by = e.clientX - from;
+  const down = Math.abs(e.clientY - top);
+  if (!moved && down > 10 && down > Math.abs(by)) return stop(); // up or down: the list's
   if (!moved && Math.abs(by) > 8) {
     moved = true;
     clearTimeout(hold);

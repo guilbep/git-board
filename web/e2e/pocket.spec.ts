@@ -582,21 +582,26 @@ test('back to the same place, pulled down it reads again, and the icon says how 
   await page.evaluate(() => scrollTo(0, 0));
   f.asked.length = 0;
   const pull = (by: number) => page.evaluate((y) => {
-    const send = (type: string, at: number) => {
-      const t = new Touch({ identifier: 1, target: document.body, clientX: 200, clientY: at });
-      dispatchEvent(new TouchEvent(type, { touches: type === 'touchend' ? [] : [t], changedTouches: [t] }));
+    const send = (type: string, x: number, at: number) => {
+      const t = new Touch({ identifier: 1, target: document.body, clientX: x, clientY: at });
+      dispatchEvent(new TouchEvent(type, { touches: type === 'touchend' ? [] : [t], changedTouches: [t], cancelable: true }));
     };
-    send('touchstart', 100);
-    for (let d = 10; d <= y; d += 10) send('touchmove', 100 + d);
-    send('touchend', 100 + y);
+    send('touchstart', 200, 100);
+    send('touchmove', 196, 101); // a thumb begins a little to the side
+    for (let d = 10; d <= y; d += 10) send('touchmove', 196 - d / 10, 100 + d);
+    send('touchend', 196 - y / 10, 100 + y);
   }, by);
   await pull(60); // not far enough
   await page.waitForTimeout(200);
   expect(f.asked).toEqual([]);
   // nothing new: asked again to the letter, which GitHub does not count
   const said = () => f.asked.filter((a) => a.startsWith('GET /repos/lab/maps/issues?'));
+  const ring = page.locator('.pk-pull');
   await pull(200);
-  await expect.poll(() => said().length).toBe(1);
+  await expect(ring).toHaveAttribute('data-step', 'read'); // it stays while it reads
+  await expect(ring).toHaveAttribute('data-step', 'done');
+  await expect(ring).toHaveCount(0);
+  expect(said().length).toBe(1);
   await expect(page.getByText(/^Read today/)).toBeVisible();
   await pull(200);
   await expect.poll(() => said().length).toBe(2);

@@ -19,6 +19,11 @@ export const issues = shallowRef(new Map<string, Issue>());
 export const waiting = ref<Waiting[]>([]);
 export const online = ref(navigator.onLine);
 export const busy = ref('');
+// as far as the reading is: “Reading 3 of 42”
+export const readPart = computed(() => {
+  const [n, of] = busy.value.match(/\d+/g) ?? [];
+  return of ? Number(n) / Number(of) : 0;
+});
 export const problem = ref('');
 export const updated = ref(''); // when all was last read
 export const asked = ref(new Set<string>()); // the pull requests that wait for your review
