@@ -12,7 +12,7 @@
     <IssueRows v-if="todo.length" :key="only" :name="`now ${only}`" :list="todo" />
     <div v-else-if="updated && whole && !empty" class="pk-clear" role="status"><span><PkIcon name="check" :size="52" /></span><b>{{ only ? `Nothing to ${only.toLowerCase()}` : 'All clear' }}</b></div>
     <div v-if="!updated && logins.length" class="pk-first">
-      <p role="status"><RingPart :part="read" :size="28" />{{ busy || 'Your issues are on their way' }}</p>
+      <p role="status"><RingPart :part="readPart" :size="28" />{{ busy || 'Your issues are on their way' }}</p>
       <i v-for="n in todo.length ? 0 : 5" :key="n" aria-hidden="true"></i>
     </div>
     <template v-if="!only">
@@ -39,14 +39,9 @@ import OwnerChips, { owner } from './OwnerChips.vue';
 import PkIcon, { type PkIconName } from './PkIcon.vue';
 import RingPart from './RingPart.vue';
 import { tried } from './hint.ts';
-import { busy, logins, repos, updated, whole, yourList } from './state.ts';
+import { busy, logins, readPart, repos, updated, whole, yourList } from './state.ts';
 import TopBar from './TopBar.vue';
 
-// the first reading, as far as it is: “Reading 3 of 42”
-const read = computed(() => {
-  const [n, of] = busy.value.match(/\d+/g) ?? [];
-  return of ? Number(n) / Number(of) : 0;
-});
 const empty = computed(() => updated.value && logins.value.some((l) => chooses(l) && ![...repos.value.values()].some((r) => r.login === l.login)));
 const here = computed(() => yourList.value.filter(({ i }) => !owner.value || repos.value.get(i.repo)?.owner === owner.value));
 const VERBS: { word: string; icon: PkIconName; kinds: (Kind | 'later')[] }[] = [

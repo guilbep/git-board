@@ -8,7 +8,7 @@ import vue from '@vitejs/plugin-vue';
 import { defineConfig, type Plugin } from 'vite';
 
 const at = (p: string) => fileURLToPath(new URL(p, import.meta.url));
-const version = (process.env.GITHUB_SHA ?? process.env.CF_PAGES_COMMIT_SHA ?? 'local').slice(0, 8);
+const version = (process.env.GITHUB_SHA ?? process.env.WORKERS_CI_COMMIT_SHA ?? 'local').slice(0, 8);
 const shared = ['look.js', 'git-board.svg', 'icons/favicon-32x32.png', 'icons/apple-touch-icon.png', 'icons/icon-192x192.png', 'icons/icon-512x512.png'];
 
 // the files beside the code, and the worker with the list of them all
