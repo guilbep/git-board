@@ -14,7 +14,6 @@ import (
 	"github.com/guilbep/git-board/domain/people"
 	"github.com/guilbep/git-board/forge"
 	"github.com/guilbep/git-board/kernel"
-	"github.com/guilbep/git-board/store"
 )
 
 // authors finds the person of each forge account, writing it first when
@@ -254,7 +253,7 @@ func (r *run) createPulled(key, forgeID string, ops []kernel.Op) (*Issue, error)
 	}
 	id := kernel.ID(fmt.Sprintf("%x", sha1.Sum([]byte("issue\x00"+key+"\x00"+forgeID))))
 	e, err := issues.Kind.Create(r.ctx, r.s, id, ops...)
-	if errors.Is(err, store.ErrMoved) { // it came in since the run read the board
+	if errors.Is(err, kernel.ErrMoved) { // it came in since the run read the board
 		return LoadIssue(r.s, string(id))
 	}
 	if err != nil {
