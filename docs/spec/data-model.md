@@ -92,7 +92,11 @@ blob, in lowercase hex.
 - **An entity's id.** An entity created without an id, an issue or a
   person, gets its first pack's hash. An entity created with an id keeps
   it: a sync entity's id is derived from its forge project (see
-  [Sync](#sync)).
+  [Sync](#sync)), and the id of an issue pulled from a forge, on a board kept
+  in git, from where the forge has it: the SHA-1, in hex, of `issue`, the
+  project's forge key and the forge's id of the issue, with a zero byte between
+  them. So the clones that pull one forge issue before they exchange the board
+  make one issue.
 - **An operation's id** is `<pack hash>:<index>`, where the index is the
   operation's position in its pack, from 0.
 
@@ -166,8 +170,9 @@ git-board reads, like a review comment's `review:path` or a cycle sign-off's
 
 `target` is an operation's id: the `create` operation's for the issue's
 body, or a `comment` operation's for that comment's body. As `create` is
-the first operation of an issue's first pack, the body's target is always
-`<issue id>:0`.
+the first operation of an issue's first pack, the body's target is
+`<first pack's hash>:0`: the issue's id with `:0`, but for an issue pulled from
+a forge ([Ids](#ids)).
 
 ```json
 {
@@ -282,7 +287,9 @@ reads them. Assignees are the one field a forge holds as its own: sync makes
 An issue's state follows from its operations, applied in order:
 
 1. The first operation must be `create`. A log that starts with anything
-   else is an error, and so is a second `create`.
+   else is an error, and so is a second `create`, but for one whose `origin`
+   equals the first's: another clone pulled the same forge issue. It changes
+   nothing, and its id becomes another id of the body, as a target.
 2. `create` sets the title and the body, and the status to `open`. The
    issue's author, creation time and origin are the `create` operation's.
 3. `comment` adds a comment after the others. The comment's id is the
@@ -789,7 +796,9 @@ The first link wins because it follows the order every clone shares, so
 every clone keeps the same one.
 
 Two clones that pull the same new forge issue before fetching each other
-each create an issue for it, and link it. Once they merge, the first link
+each write the same issue, as its id comes from the forge's ([Ids](#ids)): once
+they merge, it is one issue with what both clones wrote. An older git-board, and
+a board kept elsewhere than git, make two, each with a link. Then the first link
 holds and the other issue is left unlinked. That issue is a **duplicate**:
 its `create` has as `origin` a forge issue linked to another issue. Sync
 leaves a duplicate alone, on every project, so it is never mirrored

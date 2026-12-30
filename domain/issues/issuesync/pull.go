@@ -2,6 +2,7 @@ package issuesync
 
 import (
 	"context"
+	"crypto/sha1"
 	"errors"
 	"fmt"
 	"maps"
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/guilbep/git-board/domain/issues"
 	"github.com/guilbep/git-board/domain/people"
 	"github.com/guilbep/git-board/forge"
 	"github.com/guilbep/git-board/kernel"
@@ -214,7 +216,7 @@ func (r *run) pullNew(p *project, fi forge.Issue) (string, error) {
 	for _, c := range fi.Comments {
 		ops = append(ops, from(NewComment(who[c.Author.ID], plain(c.Body)), key, "comment:"+c.ID, c.Time))
 	}
-	is, err := CreateIssue(r.ctx, r.s, ops...)
+	is, err := r.createPulled(key, fi.ID, ops)
 	if err != nil {
 		return "", err
 	}
@@ -238,6 +240,26 @@ func (r *run) pullNew(p *project, fi forge.Issue) (string, error) {
 	}
 	r.did(key, "created", is.ID, len(ops))
 	return is.ID, nil
+}
+
+// createPulled makes the issue of a forge issue, with an id that comes from
+// where the forge has it: the clones that pull it before they exchange the
+// board make one issue, as their logs merge (data-model.md, Ids). On a board
+// kept elsewhere than git, whose clones share it or merge files, the id is its
+// first pack's, as any issue's.
+func (r *run) createPulled(key, forgeID string, ops []kernel.Op) (*Issue, error) {
+	if r.s.Store().Caps().Remote == nil {
+		return CreateIssue(r.ctx, r.s, ops...)
+	}
+	id := kernel.ID(fmt.Sprintf("%x", sha1.Sum([]byte("issue\x00"+key+"\x00"+forgeID))))
+	e, err := issues.Kind.Create(r.ctx, r.s, id, ops...)
+	if errors.Is(err, kernel.ErrMoved) { // it came in since the run read the board
+		return LoadIssue(r.s, string(id))
+	}
+	if err != nil {
+		return nil, err
+	}
+	return issueAt(e), nil
 }
 
 // reconcile compares an issue with its forge issue, field by field, and

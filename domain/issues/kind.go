@@ -62,6 +62,7 @@ type State struct {
 	Removed []Comment // the comments a delete hid, without text or meta
 
 	made     bool                  // create was applied
+	bodies   []kernel.OpID         // the body's other ids: the creates of the clones that pulled it too
 	labels   map[string]bool       // Labels, as a set
 	all      []Comment             // every comment, hidden ones too, by index
 	comments map[kernel.OpID]int   // a comment's ids -> its index
@@ -72,7 +73,8 @@ type State struct {
 // Kind is the issue kind.
 var Kind = kernel.Define(kernel.Spec[State, Row]{
 	Name:  "issue",
-	Rev:   1,
+	Named: true,
+	Rev:   2,
 	New:   func(id kernel.ID) State { return State{ID: id} },
 	Apply: apply,
 	Index: index,
@@ -153,7 +155,7 @@ func apply(is *State, e kernel.Entry) error {
 		if strings.HasPrefix(string(d.Target), "pending:") {
 			return 0, false, fmt.Errorf("%w: %q, operation %s", ErrBadTarget, d.Target, e.ID)
 		}
-		if d.Target == is.BodyOp {
+		if d.Target == is.BodyOp || slices.Contains(is.bodies, d.Target) {
 			return -1, true, nil
 		}
 		i, ok := is.comments[d.Target]
@@ -164,6 +166,12 @@ func apply(is *State, e kernel.Entry) error {
 	}
 	switch e.Kind {
 	case "create":
+		if is.made && e.Origin != nil && is.Origin != nil && *e.Origin == *is.Origin {
+			// another clone pulled the same forge issue: it is this one, and
+			// what it says of its body is said of this one's
+			is.bodies = append(is.bodies, e.ID)
+			return nil
+		}
 		if is.made {
 			return fmt.Errorf("issue: second create, operation %s", e.ID)
 		}

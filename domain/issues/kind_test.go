@@ -136,23 +136,30 @@ func TestFold(t *testing.T) {
 	create := at(0, testOp("create", `{"title":"t","body":"b"}`))
 	comment := at(1, testOp("comment", `{"body":"c"}`))
 	cid := string(comment.ID)
+	pulled := func(n int, event string) kernel.Entry {
+		o := testOp("create", `{"title":"t","body":"b"}`)
+		o.Origin = &kernel.Origin{Forge: "f", Event: event}
+		return at(n, o)
+	}
 	for name, c := range map[string]struct {
 		log  []kernel.Entry
 		want error
 	}{
-		"no create first":       {[]kernel.Entry{comment}, errors.New("want create")},
-		"a second create":       {[]kernel.Entry{create, at(1, testOp("create", `{}`))}, errors.New("second create")},
-		"an unknown kind":       {[]kernel.Entry{create, at(1, testOp("frob", `{}`))}, ErrUnknownOp},
-		"no author":             {[]kernel.Entry{create, at(1, kernel.Op{Kind: "comment", Time: 1})}, errors.New("no author")},
-		"a bad status":          {[]kernel.Entry{create, at(1, testOp("set-status", `{"status":"done"}`))}, errors.New("bad status")},
-		"an empty label":        {[]kernel.Entry{create, at(1, testOp("change-labels", `{"add":[""]}`))}, errors.New("bad label")},
-		"a label with a line":   {[]kernel.Entry{create, at(1, testOp("change-labels", `{"remove":["a\nb"]}`))}, errors.New("bad label")},
-		"an edit of nothing":    {[]kernel.Entry{create, at(1, testOp("edit-text", `{"target":"x:0","body":"y"}`))}, ErrBadTarget},
-		"a pending target":      {[]kernel.Entry{create, at(1, testOp("set-meta", `{"target":"pending:0"}`))}, ErrBadTarget},
-		"a delete of nothing":   {[]kernel.Entry{create, at(1, testOp("delete", `{"target":"x:0"}`))}, ErrBadTarget},
-		"data that isn't data":  {[]kernel.Entry{create, at(1, testOp("set-title", `{"title":1}`))}, errors.New("cannot unmarshal")},
-		"an edit of a deleted":  {[]kernel.Entry{create, comment, at(2, testOp("delete", `{"target":"`+cid+`"}`)), at(3, testOp("edit-text", `{"target":"`+cid+`","body":"z"}`)), at(4, testOp("set-meta", `{"target":"`+cid+`","meta":{"k":"v"}}`)), at(5, testOp("delete", `{"target":"`+cid+`"}`))}, nil},
-		"labels apply in order": {[]kernel.Entry{create, at(1, testOp("change-labels", `{"add":["b","a"],"remove":["a"]}`)), at(2, testOp("change-labels", `{"add":["a"]}`))}, nil},
+		"no create first":        {[]kernel.Entry{comment}, errors.New("want create")},
+		"a second create":        {[]kernel.Entry{create, at(1, testOp("create", `{}`))}, errors.New("second create")},
+		"another issue's create": {[]kernel.Entry{pulled(0, "issue:1"), pulled(1, "issue:2")}, errors.New("second create")},
+		"one issue pulled twice": {[]kernel.Entry{pulled(0, "issue:1"), pulled(1, "issue:1"), at(2, testOp("edit-text", `{"target":"`+string(at(1, kernel.Op{}).ID)+`","body":"x"}`))}, nil},
+		"an unknown kind":        {[]kernel.Entry{create, at(1, testOp("frob", `{}`))}, ErrUnknownOp},
+		"no author":              {[]kernel.Entry{create, at(1, kernel.Op{Kind: "comment", Time: 1})}, errors.New("no author")},
+		"a bad status":           {[]kernel.Entry{create, at(1, testOp("set-status", `{"status":"done"}`))}, errors.New("bad status")},
+		"an empty label":         {[]kernel.Entry{create, at(1, testOp("change-labels", `{"add":[""]}`))}, errors.New("bad label")},
+		"a label with a line":    {[]kernel.Entry{create, at(1, testOp("change-labels", `{"remove":["a\nb"]}`))}, errors.New("bad label")},
+		"an edit of nothing":     {[]kernel.Entry{create, at(1, testOp("edit-text", `{"target":"x:0","body":"y"}`))}, ErrBadTarget},
+		"a pending target":       {[]kernel.Entry{create, at(1, testOp("set-meta", `{"target":"pending:0"}`))}, ErrBadTarget},
+		"a delete of nothing":    {[]kernel.Entry{create, at(1, testOp("delete", `{"target":"x:0"}`))}, ErrBadTarget},
+		"data that isn't data":   {[]kernel.Entry{create, at(1, testOp("set-title", `{"title":1}`))}, errors.New("cannot unmarshal")},
+		"an edit of a deleted":   {[]kernel.Entry{create, comment, at(2, testOp("delete", `{"target":"`+cid+`"}`)), at(3, testOp("edit-text", `{"target":"`+cid+`","body":"z"}`)), at(4, testOp("set-meta", `{"target":"`+cid+`","meta":{"k":"v"}}`)), at(5, testOp("delete", `{"target":"`+cid+`"}`))}, nil},
+		"labels apply in order":  {[]kernel.Entry{create, at(1, testOp("change-labels", `{"add":["b","a"],"remove":["a"]}`)), at(2, testOp("change-labels", `{"add":["a"]}`))}, nil},
 	} {
 		st, err := Kind.Fold(id, c.log)
 		switch {

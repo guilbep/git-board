@@ -53,6 +53,7 @@ func (id OpID) Pack() ID {
 type Spec[S, R any] struct {
 	Name  string // the ref segment: refs/board/<Name>/<id>
 	Given bool   // ids are given (sync: SHA-1 of the forge key), not the first pack's hash
+	Named bool   // an id may be given: what two clones make of one thing elsewhere is then one entity
 	Rev   int    // bumped when Apply, Index or Row change: the view rebuilds this kind
 	New   func(id ID) S
 	// Apply applies one operation. An unknown kind is an error: the
