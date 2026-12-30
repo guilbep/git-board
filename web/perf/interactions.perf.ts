@@ -86,6 +86,17 @@ test('each interaction, timed', async ({ browser, baseURL }) => {
     const [first] = (await (await fetch(`${baseURL}/api/issues?limit=1&sort=created+desc`)).json()).items;
     return { issue: { id: first.id, title: first.title } };
   };
+  // one round that does not count: a server and a browser that just started
+  // made the first acts timed twice as slow (#333)
+  for (const it of interactions.filter((x) => !only || x.name === only)) {
+    const ctx = await browser.newContext({ baseURL: baseURL ?? '' });
+    const page = await ctx.newPage();
+    const given = await one();
+    await it.arrange(page, given);
+    await it.act(page, given);
+    await it.done(page, given);
+    await ctx.close();
+  }
   const lines: string[] = [];
   for (const s of setups) {
     for (const it of interactions.filter((x) => !only || x.name === only)) {

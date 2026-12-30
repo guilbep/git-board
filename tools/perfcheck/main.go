@@ -5,6 +5,10 @@
 // package the last element of the pkg: line above it (cli, http, git).
 // It fails when a median exceeds its budget by more than the tolerance,
 // or when a budget names a benchmark that didn't run.
+//
+// A write reports git-ns/op too: what plain git took for a write beside it.
+// Where git took longer than -git, the disk was slow, and the write's budget
+// grows by as much, three times at most. It never shrinks.
 package main
 
 import (
@@ -29,18 +33,19 @@ func main() {
 	budgets := flag.String("budgets", "testdata/perf/budgets.txt", "the budgets file: name, budget, why")
 	tolerance := flag.Float64("tolerance", 0.15, "how far over its budget a median may be")
 	report := flag.String("report", "", "a Markdown table of the results, written there too")
+	gitRef := flag.Duration("git", 8*time.Millisecond, "what a plain git write takes on a machine at its usual speed")
 	flag.Parse()
 	bs, order, err := readBudgets(*budgets)
 	if err != nil {
 		fatal(err)
 	}
-	runs := map[string][]time.Duration{}
+	runs, beside := map[string][]time.Duration{}, map[string][]time.Duration{}
 	for _, arg := range flag.Args() {
 		board, file, ok := strings.Cut(arg, "=")
 		if !ok {
 			fatal(fmt.Errorf("%q: board=file", arg))
 		}
-		if err := readBench(file, board, runs); err != nil {
+		if err := readBench(file, board, runs, beside); err != nil {
 			fatal(err)
 		}
 	}
@@ -63,6 +68,8 @@ func main() {
 	for _, n := range names {
 		m := median(runs[n])
 		b, ok := bs[n]
+		slow := slowness(beside[n], *gitRef)
+		b.max = time.Duration(float64(b.max) * slow)
 		verdict := "no budget"
 		switch {
 		case !ok:
@@ -71,6 +78,9 @@ func main() {
 			failed++
 		default:
 			verdict = fmt.Sprintf("ok, %.0f%%", 100*float64(m)/float64(b.max))
+		}
+		if ok && slow > 1 {
+			verdict += fmt.Sprintf(" (budget × %.1f: a plain git write took %v)", slow, round(median(beside[n])))
 		}
 		limit := ""
 		if ok {
@@ -124,8 +134,18 @@ func readBudgets(file string) (map[string]budget, []string, error) {
 	return bs, order, sc.Err()
 }
 
-// readBench adds each benchmark line's ns/op to runs.
-func readBench(file, board string, runs map[string][]time.Duration) error {
+// slowness is how many times slower than usual the disk was while a write was
+// timed: 1 to 3, and 1 for what isn't timed beside git.
+func slowness(git []time.Duration, usual time.Duration) float64 {
+	if len(git) == 0 {
+		return 1
+	}
+	return min(3, max(1, float64(median(git))/float64(usual)))
+}
+
+// readBench adds each benchmark line's ns/op to runs, and its git-ns/op,
+// where it has one, to beside.
+func readBench(file, board string, runs, beside map[string][]time.Duration) error {
 	f, err := os.Open(file)
 	if err != nil {
 		return err
@@ -155,6 +175,13 @@ func readBench(file, board string, runs map[string][]time.Duration) error {
 		}
 		key := board + "/" + pkg + "/" + name
 		runs[key] = append(runs[key], time.Duration(ns))
+		if i := slices.Index(fs, "git-ns/op"); i > 0 {
+			git, err := strconv.ParseFloat(fs[i-1], 64)
+			if err != nil {
+				return fmt.Errorf("%s: %q: %w", file, line, err)
+			}
+			beside[key] = append(beside[key], time.Duration(git))
+		}
 	}
 	return sc.Err()
 }
