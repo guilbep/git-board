@@ -38,7 +38,7 @@ func (b *Board) viaOrigin(ctx context.Context) error {
 		return err
 	}
 	if !slices.Contains(strings.Fields(out), NumbersRemote) {
-		return fmt.Errorf("no remote %q", NumbersRemote)
+		return fmt.Errorf("no remote %q: the numbers are counted there, so that two clones never give the same one", NumbersRemote)
 	}
 	return b.resetGuard(ctx, NumbersRemote, true)
 }

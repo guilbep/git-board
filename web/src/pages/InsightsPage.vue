@@ -281,7 +281,7 @@ const days1 = (d: number) => (d < 1 ? `${Math.round(d * 24)} h` : `${Math.round(
 .ins-card { padding: 1.25rem 1.5rem; border: 1px solid var(--line); background: var(--bg); border-radius: 12px; border-color: var(--line); }
 .ins-wide { margin-bottom: 1rem; }
 .ins-span { grid-column: 1 / -1; }
-.ins-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr)); gap: 1rem; }
+.ins-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr)); gap: 1rem; }
 .ins-headline { margin: 0; font-size: 1.0625rem; font-weight: 700; line-height: 1.35; }
 .ins-sub { margin: .25rem 0 .75rem; font-size: .8125rem; color: var(--dim); }
 .ins-slider { width: 100%; accent-color: var(--cool); }

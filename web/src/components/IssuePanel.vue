@@ -103,6 +103,7 @@
           :names="sideNames"
           :saving="saving"
           :title-id="`title-${uid}`"
+          :page="page"
           :renaming="renaming"
           :set-status="setStatus"
           @changed="fieldsChanged"
@@ -143,6 +144,7 @@
           <HistoryView v-if="reading.tab === 'history'" :thread="thread" :fields="fields" :cycle="cycle" />
           <template v-else>
             <!-- the cycle (experimental): the step, its gate and its controls -->
+            <p v-if="cycleError && !cycle" class="gb-save-error" role="alert"><GbIcon name="error" small /> <b>Its steps can’t be shown.</b> {{ cycleError }}</p>
             <CyclePanel v-if="cycle" ref="cyclePanel" :id="thread.id" :cycle="cycle" :events="thread.events" :step="step" @step="setStep" @changed="cycleChanged" @reload="reload" />
             <CommentCard v-if="created" :data-event="created.id" :event="created" :forges="thread.forges" :mine="created.author.id === meId" :save="edit" :role="roleOf(fields, created.author.login)" :hint="criteriaHint(cycle)" plain @ref="onRef" />
             <ol class="gb-tl" aria-label="Conversation">
@@ -283,9 +285,9 @@ const rest = computed(() => thread.value?.events.filter((e) => ['comment', 'labe
 const reading = reactive(loadReading());
 watch(reading, saveReading, { deep: true });
 // the cycle (experimental): its panel on the conversation, its step bars
-// in History; read again as the issue changes; none when the cycle is
-// off or doesn't answer
+// in History; read again as the issue changes; none when the cycle is off
 const cycle = ref<Cycle | null>(null);
+const cycleError = ref('');
 // the panel: a line comment's path:line opens its file's diff there
 const cyclePanel = ref<InstanceType<typeof CyclePanel> | null>(null);
 // the step in the address (#/issues/<id>?step=plan), on the issue's own
@@ -304,8 +306,12 @@ watch(
     if (!want || !version) return;
     if (cycle.value?.version === version) return; // the action's answer is this version's
     const id = props.id;
-    const c = await getCycle(id, OPEN_KEEP).catch(() => null);
-    if (id === props.id) cycle.value = c;
+    let problem = '';
+    const c = await getCycle(id, OPEN_KEEP).catch((e: unknown) => {
+      problem = message(e);
+      return null;
+    });
+    if (id === props.id) [cycle.value, cycleError.value] = [c, problem];
   },
   { immediate: true },
 );

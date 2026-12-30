@@ -70,7 +70,7 @@ func (r *Runner) Status(ctx context.Context) (Status, error) {
 // status is Status without the fetch of the app remote, and the config
 // repos it read, fetched unless Offline.
 func (r *Runner) status(ctx context.Context) (Status, map[string]*ConfigRepo, error) {
-	head, err := Git(ctx, r.Dir, "rev-parse", r.trunk())
+	head, err := r.head(ctx)
 	if err != nil {
 		return Status{}, nil, err
 	}

@@ -83,7 +83,7 @@ onMounted(() => void draft.open());
 h2, p { margin: 0; }
 .rs-lead { max-width: 42rem; color: var(--dim); }
 .rs-muted { color: var(--dim); }
-.rs-input { width: 20rem; padding: .375rem .625rem; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; }
+.rs-input { width: min(20rem, 100%); padding: .375rem .625rem; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; }
 .rs-input:focus { outline: 2px solid var(--ink); outline-offset: 2px; border-color: var(--ink); }
 @container (max-width: 66rem) {
  .set-cols { grid-template-columns: minmax(0, 1fr); } }

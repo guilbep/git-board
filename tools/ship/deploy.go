@@ -56,7 +56,7 @@ func (r *Runner) DeployFollowed(ctx context.Context) error {
 	if err := r.Reconcile(ctx); err != nil {
 		return err
 	}
-	head, err := Git(ctx, r.Dir, "rev-parse", r.trunk())
+	head, err := r.head(ctx)
 	if err != nil {
 		return err
 	}

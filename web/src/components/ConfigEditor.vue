@@ -342,6 +342,7 @@ onMounted(() => {
 .cfg-doc-title { margin: 0; font-size: .8125rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--cool); }
 .cfg-doc-nav { display: flex; flex-wrap: wrap; gap: .25rem; }
 .cfg-doc-tab { padding: .125rem .5rem; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: .75rem; cursor: pointer; border-radius: 12px; }
+@media (pointer: coarse) { .cfg-doc-tab { min-height: 36px; padding: 0 .75rem; } }
 .cfg-doc-tab:hover { border-color: var(--ink); }
 .cfg-doc-tab[aria-current] { border-color: var(--ink); background: var(--ink); color: var(--bg); font-weight: 700; }
 .cfg-doc-section { margin: .5rem 0 0; font-size: 1.0625rem; font-weight: 700; }

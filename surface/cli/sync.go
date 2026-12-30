@@ -142,6 +142,9 @@ none given), synced in turn: a failure on one doesn't stop the others.`,
 // run says the forges' run: its consent, its check and its parts; receive
 // sends nothing. asker asks before a sync that sends; nil doesn't.
 func syncOne(cmd *cobra.Command, out io.Writer, path, remote string, run app.ForgeRun, gitOnly, receive bool, asker *sendAsker) error {
+	if at, err := os.Stat(path); err != nil || !at.IsDir() {
+		return fmt.Errorf("%s: there is no such folder", path)
+	}
 	check := run.DryRun
 	ctx := cmd.Context()
 	b, err := app.Open(ctx, path, app.Options{Who: true,

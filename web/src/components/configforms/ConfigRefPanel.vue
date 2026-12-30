@@ -102,6 +102,7 @@ watch(
 .crp-hint { color: var(--dim); }
 .crp-nav { display: flex; flex-wrap: wrap; gap: .25rem; }
 .crp-tab { padding: .125rem .5rem; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: .75rem; cursor: pointer; }
+@media (pointer: coarse) { .crp-tab { min-height: 36px; padding: 0 .75rem; } }
 .crp-tab:hover { border-color: var(--ink); }
 .crp-tab[aria-current] { border-color: var(--ink); background: var(--ink); color: var(--bg); font-weight: 700; }
 .crp-doc { container-type: inline-size; font-size: .875rem; }
