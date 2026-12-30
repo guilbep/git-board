@@ -80,7 +80,7 @@ import { computed, onMounted, ref } from 'vue';
 import { copyDatastore, markdownExportURL, message } from '@/api';
 import { setDatastore } from '@/api/sync';
 import { canCopy, copyFrom, copyNotes, folderProblem, kinds, urlProblem, valueOf, type StoreKind } from '@/datastore';
-import { datastore, loadDatastore } from '@/kept';
+import { datastore, datastoreError, loadDatastore } from '@/kept';
 
 const d = datastore;
 const kind = ref<StoreKind>('git');
@@ -133,6 +133,7 @@ async function keep() {
 
 onMounted(async () => {
   await loadDatastore();
+  if (!d.value) error.value = datastoreError.value;
   kind.value = openKind.value;
 });
 </script>

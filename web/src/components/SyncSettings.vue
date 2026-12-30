@@ -43,7 +43,7 @@
             <td v-else colspan="5" class="sy-wrap">
               <span>None: this clone has no {{ remote }} remote, so the git steps are skipped.</span>
               <form class="sy-addremote" @submit.prevent="addOrigin">
-                <input v-model="originUrl" class="gb-input" type="url" placeholder="https://github.com/org/repo.git" required spellcheck="false" />
+                <input v-model="originUrl" class="gb-input" type="url" placeholder="https://github.com/org/repo.git" :aria-label="`Address of ${remote}`" required spellcheck="false" />
                 <button type="submit" class="gb-btn gb-btn-sm" :disabled="addingRemote || !originUrl">{{ addingRemote ? 'Adding…' : `Add the ${remote} remote` }}</button>
               </form>
             </td>

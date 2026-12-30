@@ -10,7 +10,7 @@
 <template>
   <div class="gb-head">
     <slot v-if="renaming" name="rename" />
-    <h2 v-else :id="titleId" class="gb-head-title">{{ thread.shown_title }}</h2>
+    <component :is="page ? 'h1' : 'h2'" v-else :id="titleId" class="gb-head-title">{{ thread.shown_title }}</component>
 
     <fieldset class="gb-hline" aria-label="Fields" :disabled="!sets">
       <StatusStepper :id="thread.id" :current="status" :closed="thread.status === 'closed'" :fields="fields" :busy="saving" :flag="statusFlag" :set-status="setStatus" @changed="emit('changed')" />
@@ -85,6 +85,7 @@ const props = defineProps<{
   names: string[]; // the board's fields, and the issue's own namespaces
   saving: boolean;
   titleId: string;
+  page?: boolean; // the issue is the page, not a panel beside the board
   renaming: boolean;
   setStatus: (s: 'open' | 'closed') => Promise<boolean>;
 }>();

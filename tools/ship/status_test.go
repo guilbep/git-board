@@ -317,3 +317,15 @@ func TestReconcilePushesOnlineOnly(t *testing.T) {
 		t.Error("the record made before wasn't pushed")
 	}
 }
+
+func TestStatusSaysThatTheTrunkIsNotThere(t *testing.T) {
+	if testing.Short() {
+		t.Skip("slow: make ci-full runs it")
+	}
+	t.Parallel()
+	r, _, _ := shiptest.NewRunner(t, "preview", "dev")
+	r.Base = "nope"
+	if _, err := r.Status(ctx); err == nil || !strings.Contains(err.Error(), "origin has no branch nope") || strings.Contains(err.Error(), "exit status") {
+		t.Fatal(err)
+	}
+}

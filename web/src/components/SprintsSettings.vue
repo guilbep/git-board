@@ -157,8 +157,8 @@ h2, p { margin: 0; }
 .ss-key { display: grid; gap: .25rem; font-size: .875rem; }
 .ss-num { max-width: 8rem; padding: .375rem .625rem; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; }
 .ss-num:focus, .ss-input:focus { outline: 2px solid var(--ink); outline-offset: 2px; border-color: var(--ink); }
-.ss-row { display: flex; gap: .5rem; }
-.ss-input { flex: 1; padding: .375rem .625rem; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; }
+.ss-row { display: flex; flex-wrap: wrap; gap: .5rem; }
+.ss-input { flex: 1 1 8rem; min-width: 0; padding: .375rem .625rem; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; }
 .ss-slug { flex: none; width: 6rem; }
 .ss-date { flex: none; width: 10rem; }
 @container (max-width: 66rem) {

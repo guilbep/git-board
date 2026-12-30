@@ -111,6 +111,15 @@ func (r *Runner) BaseBranch() string { return r.base() }
 // trunk is the trunk on the authority remote, e.g. origin/dev.
 func (r *Runner) trunk() string { return r.Cfg.RemoteName() + "/" + r.base() }
 
+// head is the commit of the trunk.
+func (r *Runner) head(ctx context.Context) (string, error) {
+	head, err := Git(ctx, r.Dir, "rev-parse", "--verify", "-q", "--end-of-options", r.trunk()+"^{commit}")
+	if err != nil {
+		return "", fmt.Errorf("%s has no branch %s, that releases are made from: push it, or name the one that is there as base in [branches]", r.Cfg.RemoteName(), r.base())
+	}
+	return head, nil
+}
+
 // fetch brings the authority remote's branches, tags and release records,
 // unless Offline.
 func (r *Runner) fetch(ctx context.Context) error {

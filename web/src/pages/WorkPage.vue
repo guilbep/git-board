@@ -278,6 +278,7 @@ onBeforeUnmount(() => stopLive());
 .gb-work-empty { padding: var(--space-4) 0; }
 .gb-work-empty p { margin: 0; }
 .gb-work-table td { vertical-align: top; }
+.gb-work-table td:first-child { min-width: 10rem; overflow-wrap: anywhere; } /* a title may be one long word */
 .gb-work-question { margin: .125rem 0 0; }
 .gb-work-grouprow th { padding-top: .75rem; background: var(--panel); font-weight: 700; text-align: left; }
 </style>

@@ -404,6 +404,9 @@ func (h *Home) Say(ctx context.Context, title, text string, open []string) error
 	cmd.Stdout, cmd.Stderr = &out, &wrong
 	if err := cmd.Start(); err != nil {
 		cancel()
+		if runtime.GOOS == "linux" && errors.Is(err, exec.ErrNotFound) {
+			return errors.New("no notification can be shown: install notify-send (libnotify-bin on Debian and Ubuntu, libnotify elsewhere)")
+		}
 		return err
 	}
 	ended := make(chan error, 1)
