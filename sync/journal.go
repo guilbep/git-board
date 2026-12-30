@@ -41,6 +41,7 @@ type journal struct {
 	same   map[[2]string]bool  // of those, the ones whose pull wrote nothing (Adopt's)
 	totals map[string]listing  // forge key -> its last listing
 	quiet  map[string]int64    // forge key -> the start of the run that left it quiet
+	pulled map[string]int64    // forge key -> the start of the last pull alone that took all there was
 	at     map[string]records  // forge key -> its records' versions, for which the rest is right
 }
 
@@ -57,7 +58,8 @@ type listing struct {
 
 // journalLine is one line: the run's (PID, Started), an issue read (Forge,
 // ID, Run, and Same when its pull wrote nothing), a listing (Forge, Total,
-// and Done once walked to its end), a project left quiet (Forge, Since), or
+// and Done once walked to its end), a project left quiet (Forge, Since) or
+// pulled whole by a pull alone (Forge, Pulled), or
 // the versions of its records (Forge, From, To).
 type journalLine struct {
 	PID     int    `json:"pid,omitempty"`
@@ -69,6 +71,7 @@ type journalLine struct {
 	Total   int    `json:"total,omitempty"`
 	Done    bool   `json:"done,omitempty"`
 	Since   int64  `json:"since,omitempty"`
+	Pulled  int64  `json:"pulled,omitempty"`
 	From    string `json:"from,omitempty"`
 	To      string `json:"to,omitempty"`
 }
@@ -76,7 +79,7 @@ type journalLine struct {
 // readJournal reads a lock file's text: its run's line, and what the
 // Journal holds. A line it can't read, as a cut write leaves, is skipped.
 func readJournal(data []byte) journal {
-	j := journal{read: map[[2]string]int64{}, same: map[[2]string]bool{}, totals: map[string]listing{}, quiet: map[string]int64{}, at: map[string]records{}}
+	j := journal{read: map[[2]string]int64{}, same: map[[2]string]bool{}, totals: map[string]listing{}, quiet: map[string]int64{}, pulled: map[string]int64{}, at: map[string]records{}}
 	sc := bufio.NewScanner(bytes.NewReader(data))
 	for first := true; sc.Scan(); first = false {
 		var l journalLine
@@ -95,6 +98,8 @@ func readJournal(data []byte) journal {
 			}
 		case l.To != "":
 			j.at[l.Forge] = records{l.From, l.To}
+		case l.Pulled != 0:
+			j.pulled[l.Forge] = l.Pulled
 		case l.Since != 0:
 			j.quiet[l.Forge] = l.Since
 		case l.Forge != "":
@@ -149,6 +154,9 @@ func (j *journal) lines() []journalLine {
 	}
 	for k, since := range j.quiet {
 		out = append(out, journalLine{Forge: k, Since: since})
+	}
+	for k, start := range j.pulled {
+		out = append(out, journalLine{Forge: k, Pulled: start})
 	}
 	for k, at := range j.at {
 		out = append(out, journalLine{Forge: k, From: at.from, To: at.to})
@@ -221,6 +229,17 @@ func (j *Journal) Quiet(key string, since int64) {
 // for none: a listing goes from the later of it and the last recorded run.
 func (j *Journal) QuietSince(key string) int64 { return j.quiet[key] }
 
+// Pulled records that a pull alone, started at start, took all that a project
+// had: the next pull alone lists it from then (PulledSince). A run that sends
+// does not: it compares what changed since the last one that sent.
+func (j *Journal) Pulled(key string, start int64) {
+	j.pulled[key] = start
+	j.add(journalLine{Forge: key, Pulled: start})
+}
+
+// PulledSince is the start of that pull, 0 for none.
+func (j *Journal) PulledSince(key string) int64 { return j.pulled[key] }
+
 // Listed records how many issues a project's listing held.
 func (j *Journal) Listed(key string, n int) {
 	j.totals[key] = listing{total: n}
@@ -255,6 +274,7 @@ func (j *journal) forget(key string) {
 		}
 	}
 	delete(j.totals, key)
+	delete(j.pulled, key)
 }
 
 // Keep forgets what the Journal holds of projects other than keys': a

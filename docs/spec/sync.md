@@ -869,6 +869,9 @@ An open page or TUI also reads the forges by itself: once it shows, then every
   is added to what the last sync brought;
 - gives way to a run that a person starts;
 - takes 20 seconds at most. The next one goes on from there;
+- lists from the last read that took everything, as every run that only
+  receives does (the journal's `pulled`). A run that sends still lists from the
+  last one that sent;
 - says nothing when it fails. The age that stays says it.
 
 `git board sync --alone off` turns it off in a clone (`board.read-alone` in git

@@ -204,6 +204,13 @@ query for the times REST doesn't give.
   changed at the issue's creation. A comment's edit is its `updated_at`,
   when that is after its creation. An issue whose comments or times fail to
   load is an error, never half an issue.
+- **Where GraphQL is refused** (a proxy that lets REST through alone, or a token
+  that may not), the renames and the reopenings come from the issues' events. REST
+  doesn't say when a text was edited, so an issue that changed since it was opened
+  has its `updated_at` for the text. When both sides changed the text, GitHub's
+  can then win over a later one here, which stays in the issue's history. The
+  GitHub Project, the pull request of a branch and the count of a label need
+  GraphQL.
 - **`\r\n` is read as `\n`.** A web edit leaves `\r\n`, which would break
   the blank lines around sync's header and marker.
 - **80 writes per minute and 500 per hour.** The adapter leaves at least a

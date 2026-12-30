@@ -26,16 +26,18 @@ type hub struct {
 	f   *fake.Forge
 	url string
 
-	mu     sync.Mutex
-	labels map[string]bool          // labels made through the API, in lower case
-	reason map[string]string        // each issue's state_reason, by number
-	kinds  []string                 // the organization's issue types, nil when a user owns the repository
-	typeOf map[string]string        // each issue's type, by number
-	users  map[string]forge.Account // the tokens' accounts, by login
-	repeat bool                     // a listing's later pages start with the last item of the page before
-	faults map[string][]http.HandlerFunc
-	hits   map[string]int    // requests, by "METHOD path"
-	types  map[string]string // the adapter's Options.Types
+	mu         sync.Mutex
+	labels     map[string]bool          // labels made through the API, in lower case
+	reason     map[string]string        // each issue's state_reason, by number
+	kinds      []string                 // the organization's issue types, nil when a user owns the repository
+	typeOf     map[string]string        // each issue's type, by number
+	users      map[string]forge.Account // the tokens' accounts, by login
+	noGraphQL  bool                     // refused, as a proxy does
+	eventReads int                      // the requests for events
+	repeat     bool                     // a listing's later pages start with the last item of the page before
+	faults     map[string][]http.HandlerFunc
+	hits       map[string]int    // requests, by "METHOD path"
+	types      map[string]string // the adapter's Options.Types
 	// parent is each sub-issue's parent, blockedBy each issue's blockers,
 	// by number. links is the adapter's Options.Links.
 	parent    map[string]string
@@ -56,6 +58,8 @@ func newHub(t *testing.T, f *fake.Forge) *hub {
 		"GET /repos/{o}/{r}/issues/{n}":                                 h.get,
 		"PATCH /repos/{o}/{r}/issues/{n}":                               h.patch,
 		"GET /repos/{o}/{r}/issues/{n}/comments":                        h.comments,
+		"GET /repos/{o}/{r}/issues/{n}/events":                          h.events,
+		"GET /repos/{o}/{r}/issues/events":                              h.events,
 		"POST /repos/{o}/{r}/issues/{n}/comments":                       h.comment,
 		"PATCH /repos/{o}/{r}/issues/comments/{id}":                     h.editComment,
 		"GET /repos/{o}/{r}/labels":                                     h.listLabels,
@@ -470,6 +474,10 @@ func (h *hub) graphql(w http.ResponseWriter, r *http.Request, _ forge.Forge) {
 	if !read(w, r, &in) {
 		return
 	}
+	if h.noGraphQL {
+		write(w, http.StatusForbidden, map[string]any{"message": "GraphQL is not available"})
+		return
+	}
 	all := h.f.All()
 	nodes := []any{}
 	for _, nid := range in.Variables.IDs {
@@ -653,4 +661,30 @@ func (h *hub) issueTypes(w http.ResponseWriter, _ *http.Request, _ forge.Forge) 
 		items = append(items, map[string]any{"id": i + 1, "name": k})
 	}
 	write(w, http.StatusOK, items)
+}
+
+// events are the renames and the reopenings of an issue, or of them all.
+func (h *hub) events(w http.ResponseWriter, r *http.Request, _ forge.Forge) {
+	out := []any{}
+	if r.URL.Query().Get("page") == "1" {
+		h.mu.Lock()
+		h.eventReads++
+		h.mu.Unlock()
+		for i, is := range h.f.All() {
+			n, _ := strconv.Atoi(is.Number)
+			if of := r.PathValue("n"); of != "" && of != is.Number {
+				continue
+			}
+			add := func(k int, what string, t int64) {
+				if t != 0 {
+					out = append(out, map[string]any{"id": 10*(i+1) + k, "event": what, "created_at": ts(t), "issue": map[string]any{"number": n}})
+				}
+			}
+			add(1, "renamed", is.Changed["title"])
+			if is.Status == "open" {
+				add(2, "reopened", is.Changed["status"])
+			}
+		}
+	}
+	write(w, http.StatusOK, out)
 }
