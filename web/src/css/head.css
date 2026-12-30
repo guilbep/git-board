@@ -70,6 +70,12 @@
 /* the fields line: the status box and its arrow, then the values */
 .gb-hline { min-width: 0; margin: 0; padding: 0; border: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); font-size: var(--fs-sm); }
 /* a person who sets no field reads them: no button looks like one */
+/* the issues that name this one, by what they are to it */
+.gb-hlinked { display: grid; gap: var(--space-1); font-size: var(--fs-sm); }
+.gb-hlinked summary { padding: var(--space-1) 0; font-weight: var(--w-bold); cursor: pointer; }
+.gb-hlinked ul { margin: 0; padding: 0; list-style: none; }
+.gb-hlinked button { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: 2.75rem; padding: 0 var(--space-2); border: 0; border-radius: var(--radius-s, .5rem); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.gb-hlinked button:hover { background: var(--cool-bg); }
 .gb-hline:disabled button { color: inherit; opacity: 1; cursor: default; }
 .gb-stepper { display: inline-flex; flex-wrap: wrap; align-items: stretch; gap: 0 var(--space-2); }
 .gb-stepper > .gb-pop { display: flex; }
@@ -338,7 +344,6 @@ a.gb-pop-item { text-decoration: none; }
 .is-compact .gb-ihead.gb-ihead-v2 { padding-top: var(--space-3); padding-bottom: var(--space-3); }
 .is-compact .gb-head { gap: var(--space-2); }
 .is-compact .gb-head-title { font-weight: var(--w-bold); line-height: 1.2; font-size: 1.375rem; }
-/* linked issues on a line: the relation, then its issues */
 /* the tabs right under the head */
 .is-head-v2.is-compact .gb-cols { padding-top: var(--space-2); }
 .is-compact .gb-issue-tabs .gb-tab { height: 2.25rem; }

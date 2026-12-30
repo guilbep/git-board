@@ -99,7 +99,7 @@ The fields and their types are the project's **ontology**: the kinds of things a
 | `person` | assignee, reviewer | logins, `@me`, several at once | the names `assignee`, `assignees`, `reviewer`, `owner` |
 | `number` | estimate, points | numeric sorting, a `unit` after the values | `numeric = true` |
 | `date` | due date, deadline | a date picker, red once past, amber within a week, "3 days late" | the names `due`, `deadline`; values that are all `YYYY-MM-DD` |
-| `issue` | parent, blocked-by | a link to the other issue, and on it the reverse: Sub-issues, Blocks | the names `parent`, `blocked-by`, `blocks`, `depends-on`, `duplicate-of`; values that are all `#12` or issue ids |
+| `issue` | parent, blocked-by | a link to the other issue, and on it the reverse: Sub-issues, Blocks (`git board show <id> --linked`) | the names `parent`, `blocked-by`, `blocks`, `depends-on`, `duplicate-of`; values that are all `#12` or issue ids |
 | `text` | anything free | a plain text box | only when set |
 
 In Settings › Fields the form follows the type: a select lists its values in order, a number its unit, and a date, a person, an issue or a sprint has no values of its own. Saving such a field takes its `options` out of the file, with their colors and descriptions.

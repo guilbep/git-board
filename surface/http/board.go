@@ -40,6 +40,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	Route(mux, "DELETE /api/issues/{id}/comments/{comment}", deleteComment)
 	Route(mux, "POST /api/issues/{id}/undo", undo)
 	Route(mux, "GET /api/issues/{id}/follow", following)
+	Route(mux, "GET /api/issues/{id}/linked", linkedIssues)
 	Route(mux, "PUT /api/issues/{id}/follow", follow)
 
 	Route(mux, "GET /api/labels", labels)

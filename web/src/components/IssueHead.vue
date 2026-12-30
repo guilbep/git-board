@@ -3,7 +3,8 @@
      status and its next step first, "by #N" for what blocks it, the top
      fields (a person's as faces, an empty one to fill), "+N more" or
      "More fields", the one way to the others. (The branch line, the
-     spec's verdict and the linked issues are the cycle's, M6.) The identity (number,
+     spec's verdict are the cycle's, M6.) The issues that name this one in a
+     field: Sub-issues, Blocks. The identity (number,
      forges, bell) is the bar's. A value opens its own editor, dense
      (FieldEditor); "+N more" lists every field (FieldPanel). -->
 <template>
@@ -49,14 +50,24 @@
       </GbPopover>
     </fieldset>
 
+    <div v-if="incoming.length" class="gb-hlinked">
+      <details v-for="[field, list] in incoming" :key="field" :open="list.length <= 5">
+        <summary>{{ inverseName(field) }} <span class="gb-pop-muted"><template v-if="list.some((r) => r.status === 'closed')">{{ list.filter((r) => r.status === 'closed').length }} of {{ list.length }} closed</template><template v-else>{{ list.length }}</template></span></summary>
+        <ul :aria-label="inverseName(field)">
+          <li v-for="r in list" :key="r.id"><button type="button" @click="emit('open', r.id!)"><GbIcon :name="r.status === 'closed' ? 'closed' : 'open'" small /><span class="gb-sr">{{ r.status === 'closed' ? 'Closed:' : 'Open:' }}</span> {{ r.title }}</button></li>
+        </ul>
+      </details>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import GbAvatar from '@/components/GbAvatar.vue';
 import { personByLogin } from '@/people';
-import { computed, onMounted, ref, watch } from 'vue';
-import type { Thread } from '@/api';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { getLinked, type Thread } from '@/api';
+import type { IssueRefs } from '@/api/cycletypes';
+import { onLive } from '@/live';
 import { displayName, fieldValues, formatValue, typeOf, type Fields } from '@/fields';
 import { fieldLine, labelLine } from '@/headfields';
 import { labelList, loadLabelList } from '@/labellist';
@@ -114,11 +125,35 @@ const statusFlag = computed(() => (held('status') ? 'held' : line.value.blockedB
 // issue field's editor (out) and Linked issues (in). known: the last read
 // is of these labels, so a value it has no issue for names none here; one
 // failed or on its way leaves the last read, and known false.
-// an issue's links through its issue fields (parent, blocked-by) come with
-// the cycle's read (M6: GET /api/issues/{id}/cycle); until then none
-interface IssueRef { value: string; id?: string; title?: string }
-const refs = computed<{ out: Record<string, IssueRef[]>; in: Record<string, IssueRef[]> }>(() => ({ out: {}, in: {} }));
-const refsKnown = computed(() => false);
+// Nothing is asked of a board that has no issue field.
+const none: IssueRefs = { out: {}, in: {} };
+const read = ref<{ key: string; id: string; refs: IssueRefs }>();
+const refsKey = computed(() => `${props.thread.id} ${props.thread.labels.join(' ')}`);
+const refs = computed(() => (read.value?.id === props.thread.id ? read.value.refs : none));
+const refsKnown = computed(() => read.value?.key === refsKey.value);
+const links = computed(() => props.names.some((n) => typeOf(n, props.fields) === 'issue'));
+async function readRefs() {
+  if (!links.value) return;
+  const [key, id] = [refsKey.value, props.thread.id];
+  const got = await getLinked(id).catch(() => null); // failed: the last read stays
+  if (got && key === refsKey.value) read.value = { key, id, refs: got }; // else a newer one is on its way
+}
+watch([refsKey, links], readRefs, { immediate: true });
+// another issue changed: it may name this one now
+let soon = 0;
+const stopLive = onLive((e) => {
+  if (!links.value || (e.kind !== 'issue' && e.kind !== 'resync') || e.id === props.thread.id) return;
+  clearTimeout(soon);
+  soon = window.setTimeout(readRefs, 300);
+}, { own: true });
+onBeforeUnmount(() => {
+  clearTimeout(soon);
+  stopLive();
+});
+const incoming = computed(() => Object.entries(refs.value.in).sort(([a], [b]) => a.localeCompare(b)));
+// what this issue is to those that name it (domain/issues/linked.go)
+const inverses: Record<string, string> = { parent: 'Sub-issues', 'blocked-by': 'Blocks', blocks: 'Blocked by', 'depends-on': 'Needed by', 'duplicate-of': 'Duplicates' };
+const inverseName = (field: string) => inverses[field] ?? `Named in ${displayName(field)}`;
 // what blocks it, to open: the issue named in blocked-by
 const blocker = (v: string) => refs.value.out['blocked-by']?.find((r) => r.value === v);
 function openBlocker(v: string) {

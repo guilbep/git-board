@@ -166,13 +166,15 @@ export interface FileStat {
 }
 
 
-// an issue an issue field names, or one naming it (v1: GET /api/issues/{id}/refs)
+// an issue an issue field names, or one naming it (GET /api/issues/{id}/linked)
 export interface IssueRef {
   value: string;
   id?: string;
+  number?: string;
   title?: string;
   status?: string;
 }
+export type IssueRefs = Record<'out' | 'in', Record<string, IssueRef[]>>;
 
 export interface GateCheck {
   name: string;
