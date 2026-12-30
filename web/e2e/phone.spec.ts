@@ -20,6 +20,7 @@ test('no page of a board is wider than a phone', async ({ context, request }) =>
       await page.goto('about:blank');
       await page.goto(`/#/${at}`);
       await page.waitForLoadState('networkidle');
+      await page.addStyleTag({ content: '.gb-table-wrap > table { min-width: 60rem }' }); // however wide, it scrolls in its box
       for (const width of [390, 320]) {
         await page.setViewportSize({ width, height: 844 });
         const over = await page.evaluate(() => {
