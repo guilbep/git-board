@@ -72,12 +72,8 @@ func OpenOrganization(ctx context.Context, p issues.Place, kind string) (*Organi
 	var err error
 	switch kind {
 	case "github":
-		o := github.Options{Project: p.Path, Host: p.Host}
-		if base := baseURL(t); strings.HasPrefix(base, "http://") { // a loopback host: a test's
-			o.API = base + "/api/v3"
-		} else if p.Host == "github.com" {
-			o.API = GitHubAPI
-		}
+		o := githubAt(p.Host)
+		o.Project = p.Path
 		out.o, err = github.NewOwner(ctx, o)
 	case "forgejo":
 		out.o, err = forgejo.NewOwner(ctx, baseURL(t), p.Path, "")
@@ -86,7 +82,7 @@ func OpenOrganization(ctx context.Context, p issues.Place, kind string) (*Organi
 	}
 	if err != nil {
 		if errors.Is(err, forge.ErrNoToken) {
-			err = &Error{Class: Usage, Err: fmt.Errorf("no login for %s on this computer: %s", p.Host, howToLogin(kind, p.Host))}
+			err = &Error{Class: Usage, Err: noLogin{fmt.Errorf("no login for %s on this computer: %s", p.Host, howToLogin(kind, p.Host))}}
 		}
 		return nil, err
 	}

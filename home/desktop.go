@@ -139,6 +139,7 @@ func (i Install) files(p places) ([]appFile, error) {
 		return appFile{at, []byte(text + "exec " + quoted(i.Program) + ` home app "$@"` + "\n"), 0o755} // of the folder kept (folder.go), as it is then
 	}
 	var out []appFile
+	var atLogin appFile
 	switch p.system {
 	case "linux":
 		run := script(filepath.Join(p.data, "git-board", "app"))
@@ -149,20 +150,27 @@ func (i Install) files(p places) ([]appFile, error) {
 		}
 		out = []appFile{run, {icon, i.Icon, 0o644}, entry(filepath.Join(p.data, "applications", appID+".desktop"), "")}
 		if i.AtLogin {
-			out = append(out, entry(p.login(), " --no-open"))
+			atLogin = entry(p.login(), " --no-open")
 		}
 	case "darwin":
+		if i.AtLogin { // no script of the app: git-board.app can be the window of its own (mac/)
+			run := []string{"/usr/bin/env", "PATH=" + i.Path}
+			if i.Me != "" {
+				run = append(run, "GIT_BOARD_ME="+i.Me)
+			}
+			atLogin = appFile{p.login(), plist("Label", appID, "ProgramArguments", append(run, i.Program, "home", "app", "--no-open"), "RunAtLoad", true,
+				"AbandonProcessGroup", true), 0o644} // the server goes on when the program ends
+		}
 		in := filepath.Join(p.home, "Applications", "git-board.app", "Contents")
 		run := script(filepath.Join(in, "MacOS", "git-board"))
 		out = []appFile{run, {filepath.Join(in, "Resources", "git-board.icns"), icns(i.Icon), 0o644},
 			{filepath.Join(in, "Info.plist"), plist("CFBundleIdentifier", appID, "CFBundleName", "git-board", "CFBundleExecutable", "git-board",
 				"CFBundleIconFile", "git-board", "CFBundlePackageType", "APPL", "CFBundleShortVersionString", "1"), 0o644}}
-		if i.AtLogin {
-			out = append(out, appFile{p.login(), plist("Label", appID, "ProgramArguments", []string{run.path, "--no-open"}, "RunAtLoad", true,
-				"AbandonProcessGroup", true), 0o644}) // the server goes on when the script ends
-		}
 	default:
 		return nil, fmt.Errorf("no icon for %s: Linux and macOS have one. git board home opens the page", p.system)
+	}
+	if i.AtLogin {
+		out = append(out, atLogin)
 	}
 	return out, nil
 }
@@ -193,18 +201,68 @@ func (i Install) write(p places) (string, error) {
 			return "", err
 		}
 	}
-	for _, f := range files {
-		if err := os.MkdirAll(filepath.Dir(f.path), 0o755); err != nil {
-			return "", err
-		}
-		if err := os.WriteFile(f.path, f.data, f.mode); err != nil {
-			return "", err
-		}
+	if err := writeAll(files); err != nil {
+		return "", err
 	}
 	if p.system == "darwin" {
 		return filepath.Join(p.home, "Applications", "git-board.app"), nil
 	}
 	return files[2].path, nil
+}
+
+func writeAll(files []appFile) error {
+	for _, f := range files {
+		if err := ours(f.path); err != nil {
+			return err
+		}
+		if err := os.MkdirAll(filepath.Dir(f.path), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(f.path, f.data, f.mode); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// AtLogin says whether home starts with the computer, and whether it can on
+// this system.
+func AtLogin() (on, can bool) {
+	p, err := here()
+	if err != nil || p.system != "linux" && p.system != "darwin" {
+		return false, false
+	}
+	return p.starts(), true
+}
+
+func (p places) starts() bool {
+	_, err := os.Stat(p.login())
+	return err == nil
+}
+
+// StartAtLogin has home start with the computer, or no longer. The icon among
+// the applications stays as it is, there or not.
+func (i Install) StartAtLogin(on bool) error {
+	p, err := here()
+	if err != nil {
+		return err
+	}
+	return i.startAtLogin(p, on)
+}
+
+func (i Install) startAtLogin(p places, on bool) error {
+	i.AtLogin = true
+	files, err := i.files(p)
+	if err != nil {
+		return err
+	}
+	if !on {
+		return drop(p.login())
+	}
+	if p.system == "linux" { // less the entry among the applications: the start needs the two others
+		return writeAll(append(files[:2:2], files[3]))
+	}
+	return writeAll(files[len(files)-1:])
 }
 
 // Uninstall removes the icon and the start with the computer. What git-board
@@ -250,6 +308,9 @@ func ours(path string) error {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return err
+	}
+	if bytes.Contains(data, []byte(appID+".window")) {
+		return fmt.Errorf("%s is of the git-board.app with a window of its own, which has its icon already", path)
 	}
 	if ext := filepath.Ext(path); (ext == ".png" || ext == ".icns") || bytes.Contains(data, []byte(appID)) {
 		return nil

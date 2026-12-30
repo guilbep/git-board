@@ -66,9 +66,11 @@ test('the library finds a repository by what it is, in an address, by keyboard, 
   await page.getByRole('button', { name: 'Other ways: Open heat' }).press('Enter');
   await expect(page.getByRole('button', { name: 'VS Code E' })).toBeFocused();
   await page.getByRole('button', { name: 'Choose the programs' }).press('Enter');
+  await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeFocused();
   await page.getByRole('combobox', { name: 'Editor' }).selectOption('Zed');
-  await page.getByRole('button', { name: 'Use these' }).press('Enter');
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
+  await page.getByRole('link', { name: /^Library/ }).press('Enter');
+  await page.getByRole('button', { name: 'heat', exact: true }).press('Enter');
   await expect(page.getByRole('complementary').getByRole('button', { name: 'Open heat', exact: true })).toHaveText('Open in Zed');
   await page.keyboard.press('t');
   await expect(page.getByText('heat opens in kitty')).toBeVisible();
@@ -129,9 +131,11 @@ test('the library finds a repository by what it is, in an address, by keyboard, 
   await expect(dialog).toHaveCount(0);
   expect(forked).toEqual([false, true].map((go) => ({ repository: 'github.com/lab-a/maps', go })));
   // a theme lasts
+  await page.getByRole('link', { name: 'Settings' }).press('Enter');
   await page.getByRole('radio', { name: 'Embers' }).check();
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'embers');
+  await page.getByRole('link', { name: /^Library/ }).press('Enter');
   // on a phone the chosen one takes the list's place, and gives it back
   await page.setViewportSize({ width: 390, height: 844 });
   await maps.press('Enter');
@@ -342,6 +346,7 @@ test('Ctrl K opens anything, the library has shelves, and a theme of one’s own
     await page.reload(); // the shelves are kept
     await expect(page.locator('.lib-shelf').first()).toBeVisible();
     const kept = page.waitForResponse((r) => r.url().endsWith('/api/home/looks') && r.request().method() === 'PUT');
+    await page.getByRole('link', { name: 'Settings' }).click();
     await page.getByRole('radio', { name: 'Rose' }).check();
     expect(await (await kept).json()).toMatchObject({ here: true, look: 'own' });
     await expect(root).toHaveCSS('--bg', '#fff7f5');
@@ -356,7 +361,7 @@ test('Ctrl K opens anything, the library has shelves, and a theme of one’s own
   } finally {
     rmSync(file);
     const back = page.waitForResponse((r) => r.url().endsWith('/api/home/looks') && r.request().method() === 'PUT');
-    await page.getByRole('button', { name: 'As the computer' }).click();
+    await page.getByRole('radio', { name: 'As the computer' }).check();
     await back;
   }
   expect(thrown).toEqual([]);
@@ -379,5 +384,61 @@ test('a notification opens its issue', async ({ page }) => {
   await page.reload(); // the address has no code any more, and still the issue
   await expect(page).toHaveURL(`${library}#/issue/${name.at}`);
   await expect(page.getByRole('heading', { name: name.title })).toBeVisible();
+  expect(thrown).toEqual([]);
+});
+
+test('Settings has what home keeps: the logins, a start with the computer, the notifications', async ({ page }) => {
+  const thrown = errors(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(open());
+  // no login and no desktop of this computer is asked
+  const kept = { at_login: { on: false, can: true }, notifications: { on: false, can: true } };
+  const set: object[] = [];
+  await page.route('**/api/home/settings', (r) => {
+    if (r.request().method() === 'PUT') {
+      const to = r.request().postDataJSON();
+      set.push(to);
+      if ('at_login' in to) return r.fulfill({ status: 500, json: { error: { code: 'internal', message: 'the file is another program’s' } } });
+      kept.notifications.on = to.notifications;
+    }
+    return r.fulfill({ json: kept });
+  });
+  await page.route('**/api/home/notifications', (r) => r.fulfill({ json: {} }));
+  const given: object[] = [];
+  await page.route('**/api/home/logins', (r) => {
+    if (r.request().method() === 'GET') return r.fulfill({ json: { items: [{ host: 'github.com', kind: 'github', login: 'ana', source: 'gh', device: true }, { host: 'gitlab.example.org', kind: 'gitlab' }] } });
+    given.push(r.request().postDataJSON());
+    return r.fulfill({ json: { host: 'gitlab.example.org', kind: 'gitlab', login: 'ana.b' } });
+  });
+  await page.getByRole('link', { name: 'Settings' }).press('Enter');
+  await expect(page.getByRole('heading', { level: 2 })).toHaveText(['This computer', 'Forges', 'Notifications', 'Look']);
+  await expect(page.getByRole('main')).toContainText('No login on this computer');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.getByRole('checkbox', { name: /^Tell me what is new/ }).press('Space');
+  await page.getByRole('button', { name: 'Show one now' }).press('Enter');
+  await expect(page.getByText('It was sent.')).toBeVisible();
+  // one that fails says why, and goes back
+  await page.getByRole('checkbox', { name: /^Start with the computer/ }).press('Space');
+  await expect(page.getByRole('alert')).toContainText('another program');
+  await expect(page.getByRole('checkbox', { name: /^Start with the computer/ })).not.toBeChecked();
+  await expect(page.getByRole('checkbox', { name: /^Tell me what is new/ })).toBeChecked();
+  expect(set).toEqual([{ notifications: true }, { at_login: true }]);
+  // a token is given once, and the page says whose it is
+  await page.getByRole('button', { name: 'Log in: gitlab.example.org' }).press('Enter');
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Token').fill('t0ken');
+  await dialog.getByRole('button', { name: 'Log in' }).press('Enter');
+  await expect(page.getByText('You are ana.b on gitlab.example.org')).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  expect(given).toEqual([{ host: 'gitlab.example.org', kind: 'gitlab', token: 't0ken' }]);
+  // GitHub logs in in the browser: the code, then its answer
+  await page.context().route('https://github.example/**', (r) => r.fulfill({ body: 'GitHub' }));
+  let state = 'waiting';
+  await page.route('**/api/home/logins/device', (r) => r.fulfill({ json: { state, user_code: 'AB12-CD34', verification_uri: 'https://github.example/login', login: 'ana2' } }));
+  await page.getByRole('button', { name: 'Change the login: github.com' }).press('Enter');
+  await dialog.getByRole('button', { name: 'Log in on GitHub' }).press('Enter');
+  await expect(dialog).toContainText('AB12-CD34');
+  state = 'done';
+  await expect(page.getByText('You are ana2 on github.com')).toBeVisible();
   expect(thrown).toEqual([]);
 });

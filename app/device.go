@@ -67,8 +67,12 @@ func (b *Board) StartDevice(ctx context.Context, name string, packages bool) (*D
 	if err != nil {
 		return nil, err
 	}
+	return startDevice(ctx, f, packages)
+}
+
+func startDevice(ctx context.Context, f forge.Table, packages bool) (*Device, error) {
 	if !DeviceLogin(f) {
-		return nil, &Error{Class: Usage, Code: "invalid", Err: fmt.Errorf("forge %s (%s): no login in the browser here; paste a token", name, f.Host)}
+		return nil, &Error{Class: Usage, Code: "invalid", Err: fmt.Errorf("forge %s (%s): no login in the browser here; paste a token", f.Name, f.Host)}
 	}
 	var extra []string
 	if packages {

@@ -2,6 +2,7 @@
 // folder, read on this computer, and the board of one opened.
 import { get, send } from './http.ts';
 import type { Looks } from '../design/looks.ts';
+import type { DeviceLogin } from './sync.ts';
 import type { Forge, IssueEvent, Person } from './types.ts';
 
 export interface HomeStep {
@@ -170,6 +171,31 @@ export const getPrograms = () => get<HomePrograms>('/api/home/programs', { backg
 export const choosePrograms = (editor: string, terminal: string) => send<HomePrograms>('PUT', '/api/home/programs', { body: { editor, terminal }, background: true, headers: headers() });
 export const getHomeLooks = () => get<Looks>('/api/home/looks', { background: true, headers: headers() });
 export const keepHomeLook = (look: string) => send<Looks>('PUT', '/api/home/looks', { body: { look }, background: true, headers: headers() });
+export interface HomeSwitch {
+  on: boolean;
+  can: boolean; // it can be changed on this computer
+}
+export interface HomeSettings {
+  at_login: HomeSwitch;
+  notifications: HomeSwitch;
+}
+export const getSettings = () => get<HomeSettings>('/api/home/settings', { background: true, headers: headers() });
+export const changeSettings = (to: { at_login?: boolean; notifications?: boolean }) => send<HomeSettings>('PUT', '/api/home/settings', { body: to, background: true, headers: headers() });
+export const showNotification = () => send<object>('POST', '/api/home/notifications', { background: true, headers: headers() });
+
+// who you are on a forge's host; without a login and a problem, no one yet
+export interface HomeLogin {
+  host: string;
+  kind: string;
+  login?: string;
+  source?: string;
+  problem?: string;
+  device?: boolean; // it can log in in the browser
+}
+export const getLogins = () => get<{ items: HomeLogin[] }>('/api/home/logins', { background: true, headers: headers() });
+export const keepToken = (host: string, kind: string, token: string) => send<HomeLogin>('POST', '/api/home/logins', { body: { host, kind, token }, background: true, headers: headers() });
+export const startLogin = (host: string, kind: string) => send<DeviceLogin>('POST', '/api/home/logins/device', { body: { host, kind }, background: true, headers: headers() });
+export const getLogin = () => get<DeviceLogin>('/api/home/logins/device', { background: true, headers: headers() });
 export type HomeWith = 'editor' | 'terminal' | 'files' | 'agent';
 export const startWith = (repository: string, dir: string, with_: HomeWith) => send<object>('POST', '/api/home/start', { body: { repository, dir, with: with_ }, background: true, headers: headers() });
 

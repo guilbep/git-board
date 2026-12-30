@@ -106,18 +106,18 @@ ls, is written ./ls.`,
 			}
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
-			var say func(context.Context, string, string) error
 			build := ""
 			if notify {
-				if build = home.Build(self); build == "" {
-					build = "unknown"
-				}
-				folder, _, _ := h.Server()
-				say = func(ctx context.Context, text, issue string) error {
-					return h.Say(ctx, "git-board", text, []string{self, "home", "app", "--at", cmp.Or(issue, "new"), "--", folder})
-				}
+				build = cmp.Or(home.Build(self), "unknown")
 			}
-			return httpapi.ServeHome(ctx, httpapi.HomeOptions{Home: h, Say: say, Build: build, Addr: addr, Log: o.Log, Static: httpapi.WebApp(),
+			say := func(ctx context.Context, text, issue string) error {
+				return h.Say(ctx, "git-board", text, []string{self, "home", "app", "--at", cmp.Or(issue, "new"), "--", folder})
+			}
+			install, err := installer(logs.me)
+			if err != nil {
+				return err
+			}
+			return httpapi.ServeHome(ctx, httpapi.HomeOptions{Home: h, Say: say, Notify: notify, Install: &install, Build: build, Addr: addr, Log: o.Log, Static: httpapi.WebApp(),
 				Command: []string{self, "--no-open", "--log-level", "error"},
 				Ready: func(url string) {
 					fmt.Fprintf(out, "git-board: home is at %s (Ctrl-C stops it, and the boards it opened)\n", said(url))
@@ -130,10 +130,10 @@ ls, is written ./ls.`,
 	}
 	cmd.Flags().StringVar(&addr, "addr", "", "listen address, of this computer only (default: localhost, port 8080 or the next free one)")
 	cmd.Flags().BoolVar(&noOpen, "no-open", false, "print an address to open once, without opening a browser")
-	cmd.Flags().BoolVar(&notify, "notify", false, "show a notification when something is new for you, also with the page closed; then the forges of the organizations that you added are asked every 15 minutes")
+	cmd.Flags().BoolVar(&notify, "notify", false, "show a notification when something is new for you, also with the page closed, unless git board home settings says otherwise; then the forges of the organizations that you added are asked every 15 minutes")
 	cmd.Flags().StringVar(&logs.me, "me", "", homeMe)
 	logs.add(cmd)
-	cmd.AddCommand(newHomeApp(), newHomeInstall(), newHomeStop(), newHomeFolder(), newHomeLs(), newHomeRepos(), newHomeOpen(), newHomePrograms(), newHomeTheme(), newHomeNews(), newHomeRead(), newHomeSearch(), newHomeShow(),
+	cmd.AddCommand(newHomeApp(), newHomeInstall(), newHomeStop(), newHomeFolder(), newHomeLs(), newHomeRepos(), newHomeOpen(), newHomePrograms(), newHomeTheme(), newHomeSettings(), newHomeLogin(), newHomeNews(), newHomeRead(), newHomeSearch(), newHomeShow(),
 		newHomeAdd(), newHomeRm(), newHomeRefresh(), newHomeSync(), newHomeGet(),
 		newHomeClone(), newHomeDeclone(), newHomeSend(), newHomeKind(), newHomeFork(), newHomeWorktree(), newHomeTidy(), newHomeRun())
 	return cmd

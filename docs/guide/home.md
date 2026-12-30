@@ -42,7 +42,7 @@ Mac. The icon opens the same page in a window of its own, with no terminal. With
 
 - **Notifications.** While the app runs, it tells you when an issue starts to wait for
   you, and when something is new for you, also with the window closed. It looks every 5
-  minutes. `git board home --notify` does the same from a terminal. On Linux it needs
+  minutes. `git board home --notify` does the same from a terminal, and [Settings](#settings) turns it on or off for both. On Linux it needs
   `notify-send`.
 - **Click a notification** to open the issue in home. On Linux this needs a `notify-send` that
   has `--action` (0.7.9 or later), for an hour. On a Mac it needs
@@ -50,7 +50,7 @@ Mac. The icon opens the same page in a window of its own, with no terminal. With
   macOS gives a script can't be clicked. A notification of more than one issue opens home.
 - **When it does not start** from its icon, a notification says why.
 - **It asks the forges** of the organizations that you added every 15 minutes, also with the
-  window closed. The box below the organizations turns that off, or
+  window closed. A box in [Settings](#settings) turns that off, or
   `git board home refresh --alone off`: one switch for the page and the app. A clone of your own shows what you pulled.
 - **The window** is one of Chrome, Chromium, Edge, Brave or Vivaldi, whichever you have.
   Without them, the page opens in your browser. A board opens as a tab there.
@@ -68,7 +68,7 @@ an update of the app: the next time you open it, the old one stops and the new o
 
 ### On a Mac, without Chrome (a trial)
 
-`git-board.app` can also be a small program of its own: one window, drawn by the web engine that macOS has, with its own icon in the Dock. It shows the same page, and brings git-board with it. Each build of the `mac` workflow has it as a download.
+`git-board.app` can also be a small program of its own: one window, drawn by the web engine that macOS has, with its own icon in the Dock. It shows the same page, and brings git-board with it. Each release has it as `git-board_<version>_mac.zip`: open it, and move `git-board.app` to your applications. It needs no `git board home install`.
 
 Nobody has signed it with an Apple account yet, so macOS stops the first start. Open **System Settings › Privacy & Security**, and press **Open Anyway**. Finding a word in the page (Command F) does not work in it yet.
 
@@ -94,9 +94,25 @@ Nobody has signed it with an Apple account yet, so macOS stops the first start. 
 The page reads again every 10 seconds while you look at it. "Read again"
 does it now.
 
+## Settings
+
+**Settings**, at the foot of the menu, has all that home keeps for this computer. A choice
+saves at once. `git board home settings` prints the same, each with the command that changes it.
+
+- **This computer:** [the folder](#which-folder), the editor and the terminal that Open uses,
+  the refresh of your organizations every 15 minutes, and a start with the computer
+  (Linux and macOS), which needs no icon.
+- **Forges:** who you are on each forge of your organizations and clones, and where
+  that login comes from. **Log in** opens GitHub in your browser, or takes a token for
+  another forge. The forge says whose a token is before it is kept, and git's credential
+  helper keeps it, not git-board. `git board home login` is the same.
+- **Notifications:** on or off, for the app and for a home in a terminal. **Show one now**
+  says whether they come: if not, allow them in your computer's own settings.
+- **Look:** [the theme](#the-theme).
+
 ## Which folder
 
-To change it, use "Change the folder" in **Organizations**, or `git board home folder ~/git`.
+To change it, use "Change the folder" in [Settings](#settings), or `git board home folder ~/git`.
 Both keep it for the next time. A folder that is not there is made. Nothing is moved: your
 repositories stay where they are.
 
@@ -158,8 +174,8 @@ It says first what it will do, and asks: "294 repositories: 41 with a board,
   report there). The archived ones stay out. Stop it when you like: what came
   stays, and the next time goes on. It takes one repository at a time.
 - **Refresh** brings what is new and sends nothing, or `git board home refresh`. The page does it
-  every 15 minutes while you look at it, and so does the app: the box below the
-  organizations turns that off. When a forge does not answer, or asks to wait, you see what was
+  every 15 minutes while you look at it, and so does the app: a box in
+  [Settings](#settings) turns that off. When a forge does not answer, or asks to wait, you see what was
   read before, and why. A repository without a board is looked at once a day.
   One of these works at a time. While a long refresh runs, "Get the code" and
   "Remove" say so: wait for its end, or press Stop (Ctrl-C in a terminal). The
@@ -306,7 +322,7 @@ The Library is a list or shelves, one for each kind of repository. The buttons
 
 ## The theme
 
-Six themes are at the foot of the page's menu, and in a board's Settings › You.
+Six themes are in [Settings](#settings), and in a board's Settings › You.
 Without a choice, the page is light or dark as your computer. This computer
 keeps the choice in `~/.config/git-board/home.toml`, for home and for each of
 its boards. `git board home theme` does the same in a terminal.

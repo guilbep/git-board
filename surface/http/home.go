@@ -52,6 +52,10 @@ type HomeOptions struct {
 	// Say shows a notification of what is new, also with no page open; nil
 	// for none. issue is the one that it is of, "" for more than one.
 	Say func(ctx context.Context, text, issue string) error
+	// Notify has it do so, unless the person's settings say otherwise.
+	Notify bool
+	// Install is how home starts with the computer; nil: it can't be set here.
+	Install *home.Install
 	// Build is home.Build of the program, for the app to know a new one.
 	Build string
 }
@@ -62,6 +66,7 @@ type homeServer struct {
 	ctx   context.Context // the server's life, and its children's
 	kids  sync.WaitGroup
 	stop  context.CancelFunc // ends the server; nil in a test that has none
+	wake  chan struct{}      // a setting that tell reads has changed
 	moves chan<- *home.Home  // the next home, for another folder (homefolder.go)
 
 	mu      sync.Mutex
@@ -71,6 +76,8 @@ type homeServer struct {
 	err     error
 	opening map[string]*opened // by common git directory
 	job     *homeJob           // homejob.go
+
+	device deviceLogin // homesettings.go
 }
 
 // opened is a board's server started here.
@@ -149,7 +156,7 @@ const homePage = "/home/"
 
 func newHomeServer(ctx context.Context, o HomeOptions) *homeServer {
 	o.Home.ShowOld = true // rows reads them again behind the answer (Rouse)
-	return &homeServer{o: o, door: newDoor(), ctx: ctx, opening: map[string]*opened{}}
+	return &homeServer{o: o, door: newDoor(), ctx: ctx, wake: make(chan struct{}, 1), opening: map[string]*opened{}}
 }
 
 // handler is the API and the page, behind ADR 0010's checks: this machine
@@ -166,6 +173,13 @@ func (s *homeServer) handler() http.Handler {
 	Route(api, "PUT /api/home/folder", s.move)
 	Route(api, "GET /api/home/looks", looks)
 	Route(api, "PUT /api/home/looks", keepLook)
+	Route(api, "GET /api/home/settings", s.settings)
+	Route(api, "PUT /api/home/settings", s.set)
+	Route(api, "POST /api/home/notifications", s.sayOne)
+	Route(api, "GET /api/home/logins", s.hostLogins)
+	Route(api, "POST /api/home/logins", s.keepToken)
+	Route(api, "GET /api/home/logins/device", s.deviceAtHost)
+	Route(api, "POST /api/home/logins/device", s.startDeviceAtHost)
 	Route(api, "POST /api/home/start", s.startWith)
 	Route(api, "GET /api/home/search", s.search)
 	Route(api, "GET /api/home/issue", s.issue)

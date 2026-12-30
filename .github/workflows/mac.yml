@@ -1,5 +1,5 @@
 # The Mac window (mac/): built for both kinds of Mac, opened once, and given
-# as a download on the pull request.
+# as a download on the pull request. On a release's tag it goes on the release.
 name: mac
 on:
   pull_request:
@@ -33,7 +33,10 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci --ignore-scripts && npm run build
         working-directory: web
-      - run: mac/build.sh "0.0.$GITHUB_RUN_NUMBER" "$RUNNER_TEMP/mac"
+      - run: |
+          version=0.0.$GITHUB_RUN_NUMBER
+          if [ "$GITHUB_REF_TYPE" = tag ]; then version=${GITHUB_REF_NAME#v}; fi
+          mac/build.sh "$version" "$RUNNER_TEMP/mac"
       - run: mac/try.sh "$RUNNER_TEMP/mac/git-board.app" "$RUNNER_TEMP/seen"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -45,6 +48,22 @@ jobs:
         with:
           name: git-board-mac
           path: ${{ runner.temp }}/mac/*.zip
+
+  release:
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read # the build's download
+      contents: write # a file on the release
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: |
+          gh run download "$GITHUB_RUN_ID" --name git-board-mac
+          gh release upload "$GITHUB_REF_NAME" git-board_*_mac.zip --clobber
 
   say:
     needs: build

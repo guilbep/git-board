@@ -1,6 +1,6 @@
 # A release by a button: Actions, release, Run workflow, a version. It runs
 # git board release cut on main, whose checks must have passed: the tag, the
-# programs, the release with its notes, then the image and the chart (image.yml). Only who can write
+# programs, the release with its notes, then the image and the chart (image.yml) and the Mac app (mac.yml). Only who can write
 # to the repository can press it. "dry" shows what it would make, builds the
 # programs, and publishes nothing.
 name: release
@@ -30,7 +30,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: write # the tag, the board's record of it, and the release
-      actions: write # starts image.yml: a tag that a workflow pushes starts none
+      actions: write # starts image.yml and mac.yml: a tag that a workflow pushes starts none
     env:
       VERSION: ${{ inputs.version }}
       GITHUB_TOKEN: ${{ github.token }}
@@ -92,3 +92,7 @@ jobs:
       - name: The image and the chart
         if: "!inputs.dry"
         run: gh workflow run image.yml --ref "v$VERSION"
+
+      - name: The Mac app
+        if: "!inputs.dry"
+        run: gh workflow run mac.yml --ref "v$VERSION"

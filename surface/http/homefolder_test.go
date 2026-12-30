@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -47,7 +48,9 @@ func TestHomeMoves(t *testing.T) {
 	srv := httptest.NewServer(hs)
 	defer srv.Close()
 	hs.at = srv.URL
-	s := newHomeServer(ctx, HomeOptions{Home: h, Log: slog.New(slog.DiscardHandler)})
+	var said []string
+	s := newHomeServer(ctx, HomeOptions{Home: h, Log: slog.New(slog.DiscardHandler),
+		Say: func(_ context.Context, text, _ string) error { said = append(said, text); return nil }})
 	s.stop = stop
 	hs.show(s)
 	defer func() { stop(); hs.wait() }()
@@ -69,6 +72,31 @@ func TestHomeMoves(t *testing.T) {
 		got := map[string]any{}
 		_ = json.Unmarshal(data, &got)
 		return res.StatusCode, got
+	}
+	// the notifications: off as home was started, then as the person says
+	tells := func(got map[string]any) bool { x, _ := got["notifications"].(map[string]any); return x["on"] == true }
+	if status, got := do("GET", "/api/home/settings", ""); status != 200 || tells(got) {
+		t.Errorf("settings: %d, %v", status, got)
+	}
+	if status, got := do("PUT", "/api/home/settings", `{"notifications":true}`); status != 200 || !tells(got) || !home.Notifies(false) {
+		t.Errorf("notifications on: %d, %v", status, got)
+	}
+	if status, _ := do("POST", "/api/home/notifications", "{}"); status != 200 || len(said) != 1 {
+		t.Errorf("one notification: %d, %q", status, said)
+	}
+	if status, got := do("PUT", "/api/home/settings", `{"at_login":true}`); status == 200 {
+		t.Errorf("a home without its program starts with the computer: %v", got)
+	}
+	if status, got := do("PUT", "/api/home/settings", `{"notifications":false}`); status != 200 || tells(got) || home.Notifies(true) {
+		t.Errorf("notifications off: %d, %v", status, got)
+	}
+	for body, field := range map[string]string{`{"host":"../x","token":"t"}`: "host", `{"host":"git.example.org","token":"t"}`: "host", `{"host":"github.com","token":" "}`: "token"} {
+		if status, got := do("POST", "/api/home/logins", body); status != 400 || !strings.Contains(fmt.Sprint(got), "field:"+field) {
+			t.Errorf("a login of %s: %d, %v", body, status, got)
+		}
+	}
+	if status, _ := do("POST", "/api/home/logins/device", `{"host":"gitlab.com"}`); status != 400 {
+		t.Errorf("a login in the browser where there is none: %d", status)
 	}
 	if status, got := do("GET", "/api/home/folder", ""); status != 200 || got["inside"] != repo {
 		t.Errorf("its own: %d, %v", status, got)
