@@ -205,6 +205,12 @@ test('home lists what waits, searches, and opens an issue on its board', async (
   await page.getByRole('button', { name: 'Open on its board' }).press('Enter');
   await page.waitForURL(/#\/issues\/[0-9a-f]{40}/);
   await expect(page.getByRole('heading', { name: /Draw the scale/ })).toBeVisible();
+  // the board leads back to where home was, after a reload too
+  expect(page.url()).not.toContain('home=');
+  await page.reload();
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Home' }).press('Enter');
+  await expect(page).toHaveURL(issue);
+  await expect(page.getByRole('heading', { level: 1, name: 'Draw the scale' })).toBeVisible();
   // the address by itself, elsewhere, says what to do; so does one used
   // before, and the page that it opened stops
   const other = await (await browser.newContext()).newPage();

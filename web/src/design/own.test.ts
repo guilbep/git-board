@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { contrast, made } from './own.ts';
 
@@ -15,7 +16,17 @@ test('a theme of five colours reads well, whatever they are', () => {
     assert.equal(m.dark, dark, name);
     for (const c of Object.values(m.vars)) assert.match(c, /^#[0-9a-f]{6}$/);
     if (name === 'grey') continue; // black on it is 5.3 at most
-    for (const [text, on] of [['ink', 'bg'], ['ink', 'warm-bg'], ['dim', 'panel'], ['dim', 'cool-bg'], ['cool', 'bg'], ['cool', 'cool-bg'], ['on-cool', 'cool'], ['warm', 'warm-bg'], ['on-warm', 'warm'], ['rail-ink', 'rail-on'], ['rail-dim', 'rail-on']] as const)
+    for (const [text, on] of [['ink', 'bg'], ['ink', 'warm-bg'], ['dim', 'panel'], ['dim', 'cool-bg'], ['cool', 'bg'], ['cool', 'cool-bg'], ['code-key', 'panel'], ['code-text', 'bg'], ['code-value', 'bg'], ['on-cool', 'cool'], ['warm', 'warm-bg'], ['on-warm', 'warm'], ['rail-ink', 'rail-on'], ['rail-dim', 'rail-on']] as const)
       assert.ok(contrast(v(text), v(on)) >= 4.5, `${name}: ${text} on ${on} is ${contrast(v(text), v(on))}`);
+  }
+});
+
+test('the colours of the configuration file read in every theme', () => {
+  const css = readFileSync(new URL('./themes.css', import.meta.url), 'utf8');
+  const themes = css.split(':root[').slice(1);
+  assert.equal(themes.length, 6);
+  for (const t of themes) {
+    const v = (k: string) => t.match(new RegExp(`--${k}: (#[0-9a-f]{6})`))![1]!;
+    for (const c of ['code-key', 'code-text', 'code-value']) for (const on of ['bg', 'panel']) assert.ok(contrast(v(c), v(on)) >= 4.5, `${t.slice(0, 30)}: ${c} on ${on}`);
   }
 });

@@ -71,10 +71,10 @@ test('a release cut from the page, its page, its notes, a comment and a yank', a
     await page.getByRole('button', { name: 'Comment', exact: true }).click();
     await expect(page.locator('main').getByText('Seen on prod.')).toBeVisible();
 
-    await page.getByRole('button', { name: 'Yank…' }).click();
+    await page.getByRole('button', { name: 'Mark as bad…' }).click();
     await page.getByLabel('Why, for the record (required)').fill('breaks the e2e');
-    await page.getByRole('button', { name: `Yank ${tag}` }).click();
-    await expect(page.locator('.gb-badge', { hasText: 'Yanked' })).toBeVisible();
+    await page.getByRole('button', { name: 'Mark as bad', exact: true }).click();
+    await expect(page.locator('.gb-badge', { hasText: 'Marked as bad' })).toBeVisible();
 
     const list = (await (await request.get('/api/releases?local=1')).json()) as { releases: { tag: { name: string }; record: { yanked: string; notes: string } | null }[] };
     expect(list.releases[0]).toMatchObject({ tag: { name: tag }, record: { yanked: 'breaks the e2e', notes: 'The e2e release, **notes** edited.' } });

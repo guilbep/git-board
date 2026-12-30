@@ -335,6 +335,13 @@ func (f *Fake) graphql(w http.ResponseWriter, body []byte) {
 			return
 		}
 		writeJSON(w, map[string]any{"data": map[string]any{}})
+	case strings.Contains(req.Query, "projectsV2("):
+		if str("owner") != f.Owner {
+			writeJSON(w, map[string]any{"data": map[string]any{"repositoryOwner": nil}})
+			return
+		}
+		writeJSON(w, map[string]any{"data": map[string]any{"repositoryOwner": map[string]any{"projectsV2": map[string]any{
+			"nodes": []any{map[string]any{"number": f.Number, "title": f.Title}}}}}})
 	case !strings.Contains(req.Query, "projectV2(number"):
 		gqlError(w, "the fake doesn't answer this query")
 	case str("owner") != f.Owner || fmt.Sprint(v["n"]) != strconv.Itoa(f.Number):

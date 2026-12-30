@@ -14,19 +14,24 @@
     <p v-if="error" class="gb-alert gb-alert-danger" role="alert"><b>Not done.</b> {{ error }}</p>
     <p v-if="status?.problem" class="gb-alert gb-alert-danger" role="alert">[github-project]: {{ status.problem }}</p>
     <p v-else-if="status && !status.project" class="gb-alert" role="note">
-      <span class="pj-cfg-lead">No GitHub Project is configured. Give it the owner and the number (the one in the Project's URL), and the board writes it here.</span>
+      <span class="pj-cfg-lead">No GitHub Project yet. Choose one, and its name goes in .git-board.toml.</span>
       <form class="pj-cfg" @submit.prevent="configure">
         <label class="pj-cfg-label">Owner
-          <input v-model="owner" class="gb-input" type="text" placeholder="EPFL-ENAC" required />
+          <input v-model.trim="owner" class="gb-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="pj-owner-said" required @change="look(owner)" />
         </label>
         <label class="pj-cfg-label">Number
-          <input v-model.number="number" class="gb-input" type="number" min="1" placeholder="40" required />
+          <input v-model.trim="number" class="gb-input pj-cfg-number" type="text" inputmode="numeric" pattern="[1-9][0-9]*" title="A whole number: the last part of the Project's address" autocomplete="off" required />
         </label>
-        <button type="submit" class="gb-btn gb-btn-primary gb-btn-sm" :disabled="saving || !owner || !number">{{ saving ? 'Saving…' : 'Configure' }}</button>
+        <button type="submit" class="gb-btn gb-btn-primary gb-btn-sm" :disabled="saving || !owner || !whole">{{ saving ? 'Asking GitHub…' : 'Use this Project' }}</button>
       </form>
+      <span id="pj-owner-said" class="pj-cfg-said" role="status">{{ ownerSaid }}</span>
+      <span v-if="choices?.projects.length" class="pj-cfg-list" role="group" :aria-label="`Projects of ${choices.owner}`">
+        <button v-for="p in choices.projects" :key="p.number" type="button" class="gb-btn gb-btn-sm" :aria-pressed="number === String(p.number)" @click="number = String(p.number)">{{ p.title }} <small>#{{ p.number }}</small></button>
+      </span>
       <p v-if="cfgError" class="gb-alert gb-alert-danger" role="alert"><b>Not saved.</b> {{ cfgError }}</p>
     </p>
     <template v-else-if="status">
+      <p v-if="status.unchecked" class="gb-alert" role="note">{{ status.unchecked }}</p>
       <p class="pj-meta">
         <b>{{ last?.title || status.project }}</b> <span class="pj-muted">({{ status.project }})</span>
         <template v-if="last"> · {{ last.applied ? 'Ran' : 'Checked' }} {{ when(last.checked_at) }} · {{ runWords(last) }}</template>
@@ -94,8 +99,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { configureProject, getConfig, getProject, message, patchConfig, resolveProject, type Fitted, type ProjectConflict, type ProjectStatus } from '@/api';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { configureProject, getConfig, getProject, message, patchConfig, projectChoices, resolveProject, type Fitted, type ProjectChoices, type ProjectConflict, type ProjectStatus } from '@/api';
 import { onLive } from '@/live';
 import { safeHref } from '@/links';
 import { issueRef, plural, runWords, shown } from '@/projectview';
@@ -130,7 +135,35 @@ function fitted(res: ProjectStatus & { fitted: Fitted }) {
 // [github-project] written as project configure writes it (route 58):
 // the owner, the number, and the fields the Project holds
 const owner = ref('');
-const number = ref<number | null>(null);
+const number = ref('');
+// a Project's address pasted for the owner is both
+watch(owner, (o) => {
+  const m = o.match(/^https:\/\/[^/]+\/(?:orgs|users)\/([^/]+)\/projects\/(\d+)/);
+  if (m) [owner.value, number.value] = [m[1]!, m[2]!];
+});
+const whole = computed(() => /^[1-9]\d{0,8}$/.test(number.value));
+// the Projects of an owner, the repository's own at first, to press one
+const choices = ref<ProjectChoices | null>(null);
+const ownerWrong = ref('');
+const looking = ref(false);
+const ownerSaid = computed(() => ownerWrong.value || (looking.value ? 'Looking for its Projects…' : choices.value?.problem ? `Its Projects can’t be listed: ${choices.value.problem}` : choices.value?.owner && !choices.value.projects.length ? `No open Project of ${choices.value.owner} that your login can see.` : ''));
+let asked = 0;
+async function look(of = '') {
+  const mine = ++asked;
+  choices.value = null;
+  ownerWrong.value = '';
+  looking.value = true;
+  try {
+    const c = await projectChoices(of);
+    if (mine !== asked) return;
+    choices.value = c;
+    if (!owner.value) owner.value = c.owner;
+  } catch (e) {
+    if (mine === asked) ownerWrong.value = message(e);
+  } finally {
+    if (mine === asked) looking.value = false;
+  }
+}
 const saving = ref(false);
 const cfgError = ref('');
 async function save(o: string, n: number) {
@@ -144,7 +177,7 @@ async function save(o: string, n: number) {
     saving.value = false;
   }
 }
-const configure = () => save(owner.value.trim(), number.value ?? 0);
+const configure = () => save(owner.value, Number(number.value));
 // the default fields, stated in the file: the same Project configured again
 function writeFields() {
   const [o, n] = (status.value?.project ?? '').split('/');
@@ -170,7 +203,10 @@ function resolve(c: ProjectConflict, keep: 'git-board' | 'project') {
   void run(() => resolveProject(issueRef(c), c.field, keep), `Keeping ${keep === 'project' ? 'the Project’s' : 'git-board’s'} value…`);
 }
 
-onMounted(() => void run(getProject, ''));
+onMounted(async () => {
+  await run(getProject, '');
+  if (status.value && !status.value.project && !status.value.problem) void look();
+});
 // a whole check or sync ended, here or elsewhere: its Project step is the last run
 const off = onLive((e) => {
   if (e.kind !== 'sync') return;
@@ -202,4 +238,9 @@ onBeforeUnmount(off);
 .pj-cfg-lead { display: block; margin-bottom: .5rem; }
 .pj-cfg { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; }
 .pj-cfg-label { display: grid; gap: .25rem; font-size: .875rem; }
+.pj-cfg-number { width: 7rem; }
+.pj-cfg-said { display: block; margin-top: .5rem; color: var(--dim); }
+.pj-cfg-said:empty { display: none; }
+.pj-cfg-list { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem; }
+.pj-cfg-list [aria-pressed="true"] { background: var(--cool-bg); border-color: var(--cool); }
 </style>

@@ -184,7 +184,7 @@ test('releaseBadge says what it is and where it runs', () => {
   assert.deepEqual(releaseBadge(r('v1.4.20-rc.2', ['stage'])), { text: 'Candidate · in stage', cls: '' });
   assert.deepEqual(releaseBadge(r('v1.4.20', ['stage', 'prod'])), { text: 'Release · in stage and prod', cls: 'gb-badge-dark' });
   assert.deepEqual(releaseBadge(r('v1.4.20-rc.1', [])), { text: 'Candidate', cls: '' });
-  assert.deepEqual(releaseBadge(r('v1.4.20-rc.1', ['stage'], 'broken')), { text: 'Yanked', cls: 'gb-rel-badge-yanked' });
+  assert.deepEqual(releaseBadge(r('v1.4.20-rc.1', ['stage'], 'broken')), { text: 'Marked as bad', cls: 'gb-rel-badge-yanked' });
   assert.deepEqual(releaseBadge(r('v1.4.20-sync.8', ['dev'])), { text: 'Pre-release · in dev', cls: '' });
 });
 

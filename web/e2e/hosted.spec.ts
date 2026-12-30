@@ -75,7 +75,7 @@ test('each sees what the forge shows them, and what waits for them', async ({ pa
   await page.goto(`${at}/r/lab/maps/#/releases`);
   await page.getByRole('link', { name: 'v1.0.0' }).click();
   await expect(page.getByRole('heading', { name: 'v1.0.0' })).toBeVisible();
-  await expect(page.getByRole('button', { name: /Yank|Edit notes|Comment/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Mark as bad|Edit notes|Comment/ })).toHaveCount(0);
 
   // a project without a board gets one from who pushes there
   await page.goto(`${at}/`);

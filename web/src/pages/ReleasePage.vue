@@ -16,7 +16,7 @@
       <h1 class="gb-h1">{{ tag }}</h1>
       <span v-if="badge" :class="['gb-badge', badge.cls]">{{ badge.text }}</span>
       <div v-if="row && !ofLibrary" class="gb-titlerow-actions">
-        <button v-if="record && !record.yanked" type="button" class="gb-btn" :disabled="busy" @click="openYank">Yank…</button>
+        <button v-if="record && !record.yanked" type="button" class="gb-btn" :disabled="busy" title="Say that nobody should use this release. Nothing is deleted." @click="openYank">Mark as bad…</button>
         <button v-if="row?.missing?.length && !record?.yanked" type="button" class="gb-btn" :disabled="busy" @click="startFinish"><GbIcon name="check" />Finish</button>
         <button v-if="promote" type="button" class="gb-btn gb-btn-primary" :disabled="busy" @click="startPromote"><GbIcon name="forward" />Promote to {{ promote.to }} as {{ promote.final }}</button>
       </div>
@@ -231,17 +231,22 @@
   <GbDialog v-model="yanking" :persistent="pending">
     <section class="gb-dialog gb-rel-yank" role="dialog" aria-modal="true" aria-labelledby="yank-title">
       <header class="gb-dialog-head">
-        <h2 id="yank-title" class="h5">Yank {{ tag }}</h2>
+        <h2 id="yank-title" class="h5">Mark {{ tag }} as bad?</h2>
         <button type="button" class="gb-icon-btn" aria-label="Close" :disabled="pending" @click="yanking = false"><GbIcon name="close" /></button>
       </header>
       <form class="gb-dialog-body" @submit.prevent="yank">
-        <p class="gb-rel-yank-lead">Its tag stays, and so does this page, marked yanked. git-board won't cut or promote its commit again.</p>
+        <ul class="gb-rel-yank-lead">
+          <li>Your team sees here that nobody should use it, and why. A sync says it on the forge's release too.</li>
+          <li>git-board never cuts or promotes its commit again, and does not offer it for a roll back.</li>
+          <li>Nothing is deleted: the tag, the files and what runs now stay. To replace it, cut the next release.</li>
+          <li>It can't be taken back. The command is <code>git board release yank</code>.</li>
+        </ul>
         <label class="gb-field"><span class="gb-label">Why, for the record (required)</span><input v-model="yankReason" class="gb-input" autocomplete="off" autofocus required /></label>
-        <p v-if="errors.yank" class="gb-alert gb-alert-danger" role="alert"><b>Not yanked.</b> {{ errors.yank }}</p>
+        <p v-if="errors.yank" class="gb-alert gb-alert-danger" role="alert"><b>Not marked.</b> {{ errors.yank }}</p>
       </form>
       <footer class="gb-dialog-foot">
         <button type="button" class="gb-btn" :disabled="pending" @click="yanking = false">Cancel</button>
-        <button type="button" class="gb-btn gb-btn-primary" :disabled="busy || !yankReason.trim()" @click="yank">Yank {{ tag }}</button>
+        <button type="button" class="gb-btn gb-btn-primary" :disabled="busy || !yankReason.trim()" @click="yank">Mark as bad</button>
       </footer>
     </section>
   </GbDialog>
@@ -374,7 +379,7 @@ const elsewhere = (e: EnvState) => (!e.adopted ? "isn't adopted yet" : e.split ?
 
 // a candidate's story: yanked, promoted, running, or none of these
 function happened(c: ReleaseRow): string {
-  if (c.record?.yanked) return `Yanked: ${c.record.yanked}`;
+  if (c.record?.yanked) return `Marked as bad: ${c.record.yanked}`;
   const final = c.names.find((n) => tagPattern.exec(n) && !tagPattern.exec(n)![4]);
   if (final) return `Promoted as ${final}.`;
   if (!c.runsIn.length) return 'Runs nowhere now.';

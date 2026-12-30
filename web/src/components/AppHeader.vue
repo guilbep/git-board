@@ -11,6 +11,7 @@
     <span class="app-name">{{ title }}</span>
     <nav class="gb-nav" aria-label="Main">
       <a v-if="ofLibrary" href="/"><LineIcon name="library" /><span class="nav-word">All boards</span></a>
+      <a v-else-if="homeLink" :href="homeLink"><LineIcon name="library" /><span class="nav-word">Home</span></a>
       <!-- an issue's page (/issues/:id) is under Issues too -->
       <router-link to="/" :class="{ active: issuesHere }" :aria-current="issuesHere ? 'page' : undefined"><LineIcon name="board" /><span class="nav-word">Issues</span></router-link>
       <router-link to="/inbox" active-class="active"><LineIcon name="inbox" /><span class="nav-word">Inbox</span><span v-if="inboxCount" class="nav-count" :aria-label="`, ${inboxCount} new`">{{ inboxCount }}</span></router-link>
@@ -110,6 +111,7 @@ import { recheckLogins } from '@/api/sync';
 import { inbox, loadInbox } from '@/inbox';
 import { debounced, onLive } from '@/live';
 import { newBuild } from '@/newbuild';
+import { homeLink } from '@/homelink';
 import { clientId, forPage, getState } from '@/api';
 
 // closed, they are nothing to see: they come after the page, or as they are

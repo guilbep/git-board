@@ -122,6 +122,7 @@ import { choices, fromQuery, kinds, matches, shelvesOf, sorted, tagsOf, toQuery,
 import { searchHref, viewOf, type View } from './address';
 import type { Thing } from './launch';
 import { issueHref } from './links';
+import { withHome } from '@/homelink';
 import { placesOf, tilde } from './place';
 import { lastOf, used, waysOf, type Way } from './opening';
 import { useRefreshing } from './refreshing';
@@ -348,7 +349,7 @@ async function open(repository: string, issue = '', key = repository + issue) {
   if (issue && at.value.get(repository)?.issues) return void (location.hash = issueHref({ repository, id: issue }));
   opening.value = key;
   try {
-    location.assign((await openBoard(repository, issue)).url);
+    location.assign(withHome((await openBoard(repository, issue)).url, location.href));
   } catch (e) {
     opening.value = '';
     failed(e, `${repository}: `);

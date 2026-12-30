@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -81,8 +82,35 @@ func projectBoard(t *testing.T) (*Board, *projectfake.Fake) {
 		}
 		return github.OpenProject(ctx, github.Options{API: srv.URL, Token: func(context.Context, forge.Account) (string, error) { return "t", nil }}, owner, number)
 	}
-	t.Cleanup(func() { OpenProjectV2 = was })
+	list := ListProjectsV2
+	ListProjectsV2 = func(ctx context.Context, _, _, owner string) ([]github.OwnedProject, error) {
+		return github.Projects(ctx, github.Options{API: srv.URL, Token: func(context.Context, forge.Account) (string, error) { return "t", nil }}, owner)
+	}
+	t.Cleanup(func() { OpenProjectV2, ListProjectsV2 = was, list })
 	return b, p
+}
+
+// TestProjectChosen: an owner's Projects are listed; an owner or a number
+// that GitHub does not have is refused; with GitHub out of reach the
+// person's word stands, and says so.
+func TestProjectChosen(t *testing.T) {
+	b, p := projectBoard(t)
+	ctx := t.Context()
+	if c, err := b.ProjectChoices(ctx, "o"); err != nil || c.Problem != "" || len(c.Projects) != 1 || c.Projects[0].Number != 1 || c.Projects[0].Title != p.Title {
+		t.Errorf("o's: %+v, %v", c, err)
+	}
+	if _, err := b.ProjectChoices(ctx, "nobody"); err == nil || !strings.Contains(err.Error(), "called nobody") {
+		t.Errorf("nobody's: %v", err)
+	}
+	if _, err := b.CheckProject(ctx, "o", 2); err == nil || !strings.Contains(err.Error(), "no Project 2 of o") {
+		t.Errorf("o/2: %v", err)
+	}
+	OpenProjectV2 = func(context.Context, string, string, string, int) (ghproject.Project, error) {
+		return nil, errors.New("no network")
+	}
+	if said, err := b.CheckProject(ctx, "o", 2); err != nil || !strings.Contains(said, "no network") {
+		t.Errorf("out of reach: %q, %v", said, err)
+	}
 }
 
 var issuesListAll = issues.ListReq{}

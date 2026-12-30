@@ -102,6 +102,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	Route(mux, "POST /api/logins/check", s.recheckLogins)
 
 	Route(mux, "GET /api/github-project", s.projectStatus)
+	Route(mux, "GET /api/github-project/choices", s.projectChoices)
 	Route(mux, "PUT /api/github-project", s.configureProject)
 	Route(mux, "POST /api/github-project/fit", s.projectFit)
 	Route(mux, "POST /api/github-project/resolve", s.projectResolve)

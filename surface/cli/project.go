@@ -33,7 +33,7 @@ until git board project resolve, and listed on the Conflicts page.
 Writing to the Project needs write = true under [github-project], and a
 token with the project scope: the GitHub forge's, GITHUB_TOKEN or git's
 credential helper's.`,
-		Example: `  git board project configure --owner EPFL-ENAC --project 40
+		Example: `  git board project configure --owner lab-a --project 12
   git board project pull --check
   git board project sync`,
 	}
@@ -53,7 +53,7 @@ changes: a field changed on the Project waits for git board project pull.
 the labels, git-board's reach the Project.
 
 `+asksHelp),
-		newProjectResolve(), newProjectConfigure(), newProjectFit(),
+		newProjectResolve(), newProjectLs(), newProjectConfigure(), newProjectFit(),
 	)
 	return cmd
 }
@@ -135,7 +135,7 @@ the label). Both then agree on it. The issue is its number on GitHub, or
 owner/repo#number (or its URL) when two repositories of the Project have
 that number in conflict.`,
 		Example: `  git board project resolve 2605 status --theirs
-  git board project resolve EPFL-ENAC/co2-calculator#2605 status --ours`,
+  git board project resolve lab-a/maps#2605 status --ours`,
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if ours == theirs {
@@ -159,6 +159,42 @@ that number in conflict.`,
 	return cmd
 }
 
+func newProjectLs() *cobra.Command {
+	var owner string
+	cmd := &cobra.Command{
+		Use:   "ls",
+		Short: "List the GitHub Projects to choose from",
+		Long: `Lists the open Projects of an organization or a person: the owner of this
+repository on GitHub, or --owner. It needs a token that may read Projects.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			b, err := open(cmd, false)
+			if err != nil {
+				return err
+			}
+			defer b.Close()
+			c, err := b.ProjectChoices(cmd.Context(), owner)
+			if err != nil {
+				return err
+			}
+			switch {
+			case c.Owner == "":
+				return usageError{errors.New("no remote of this repository is on GitHub: name the owner with --owner")}
+			case c.Problem != "":
+				return errors.New(c.Problem)
+			case len(c.Projects) == 0:
+				fmt.Fprintf(cmd.OutOrStdout(), "%s has no open Project that your login can see\n", c.Owner)
+			}
+			for _, p := range c.Projects {
+				fmt.Fprintf(cmd.OutOrStdout(), "%s/%d  %s\n", c.Owner, p.Number, app.PlainLine(p.Title))
+			}
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&owner, "owner", "", "the GitHub organization or user (default: the owner of this repository)")
+	return cmd
+}
+
 func newProjectConfigure() *cobra.Command {
 	var owner string
 	var number int
@@ -166,10 +202,11 @@ func newProjectConfigure() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "configure",
 		Short: "Name the GitHub Project in .git-board.toml",
-		Long: `Write [github-project] in .git-board.toml: the Project's owner and number.
+		Long: `Write [github-project] in .git-board.toml: the Project's owner and number,
+once GitHub says that it has it. git board project ls lists them.
 write = true, which lets a sync write to the Project, is kept for the same
 Project, and is set by hand. --remove takes the table out.`,
-		Example: `  git board project configure --owner EPFL-ENAC --project 40
+		Example: `  git board project configure --owner lab-a --project 12
   git board project configure --remove`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -182,7 +219,11 @@ Project, and is set by hand. --remove takes the table out.`,
 			}
 			gp, _ := b.Config.Tools.GithubProject.Get()
 			dir := b.Dir
+			unchecked, err := b.CheckProject(cmd.Context(), owner, number)
 			b.Close()
+			if err != nil {
+				return err
+			}
 			path, err := app.ConfigureProject(dir, gp, owner, number)
 			if err != nil {
 				return err
@@ -191,6 +232,9 @@ Project, and is set by hand. --remove takes the table out.`,
 				fmt.Fprintf(cmd.OutOrStdout(), "removed [github-project] from %s\n", path)
 			} else {
 				fmt.Fprintf(cmd.OutOrStdout(), "configured [github-project] owner=%q number=%d in %s\n", owner, number, path)
+				if unchecked != "" {
+					fmt.Fprintln(cmd.OutOrStdout(), unchecked)
+				}
 			}
 			return nil
 		},

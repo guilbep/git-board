@@ -284,7 +284,7 @@ var needs = map[string]need{
 	"GET /api/issues/{id}/log": needsCode, "GET /api/export/markdown": needsCode,
 	"GET /api/issues/{id}/branches": needsCode, "GET /api/issues/{id}/cycle/plan": needsCode, "GET /api/tests/log/{log}": needsCode, "GET /api/issues/{id}/cycle/changes": needsCode, "GET /api/issues/{id}/cycle/changes/file": needsCode,
 	"GET /api/releases": needsCode, "GET /api/releases/discover": needsCode, "GET /api/releases/{tag}": needsCode, "GET /api/deployments": needsCode,
-	"GET /api/cycle/setup": needsCode, "GET /api/github-project": needsCode, "GET /api/worktrees": needsCode,
+	"GET /api/cycle/setup": needsCode, "GET /api/github-project": needsCode, "GET /api/github-project/choices": elsewhere, "GET /api/worktrees": needsCode,
 
 	"DELETE /api/issues/{id}": needsPush, "POST /api/remotes/{name}/{action}": needsPush, "POST /api/sync": needsPush, "DELETE /api/sync": needsPush, "POST /api/releases/{tag}/comments": needsPush,
 	"GET /api/datastore": needsPush, "GET /api/numbers": needsPush, "GET /api/sync": needsPush, "GET /api/forges/auth": needsPush, "GET /api/forges/credentials": needsPush, "POST /api/logins/check": needsPush,

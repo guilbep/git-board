@@ -80,12 +80,21 @@ export interface ProjectStatus {
   last: ProjectRun | null;
   places: FieldPlace[];
   problem?: string;
+  unchecked?: string; // configure: why GitHub was not asked
   kept?: string;
 }
 
 export function getProject(): Promise<ProjectStatus> {
   return get('/api/github-project');
 }
+
+// the Projects of an owner to choose from; '' for the repository's own
+export interface ProjectChoices {
+  owner: string;
+  projects: { number: number; title: string }[];
+  problem?: string; // why they can't be listed
+}
+export const projectChoices = (owner = ''): Promise<ProjectChoices> => get('/api/github-project/choices', { query: { owner: owner || undefined }, background: true });
 
 // route 58: the Project named, as project configure does; the fields it
 // holds are written with it

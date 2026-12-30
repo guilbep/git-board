@@ -262,7 +262,7 @@ export const repoName = (url: string): string => url.replace(/(\.git)?\/*$/, '')
 // releaseBadge: "Candidate · in stage", "Release · in prod", "Yanked".
 // "Pre-release" is for a tag with another label than rc, which no cut made.
 export function releaseBadge(r: ReleaseRow): { text: string; cls: string } {
-  if (r.record?.yanked) return { text: 'Yanked', cls: 'gb-rel-badge-yanked' };
+  if (r.record?.yanked) return { text: 'Marked as bad', cls: 'gb-rel-badge-yanked' };
   const where = r.runsIn.length ? ` · in ${list.format(r.runsIn)}` : '';
   if (r.tag.version.pre) return { text: `Pre-release${where}`, cls: '' };
   return r.tag.version.rc ? { text: `Candidate${where}`, cls: '' } : { text: `Release${where}`, cls: 'gb-badge-dark' };
