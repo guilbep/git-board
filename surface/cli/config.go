@@ -46,6 +46,7 @@ var gitKeys = map[string]gitKey{
 	}},
 	app.FindingsKey:              {check: app.CheckFindings},
 	app.FindingsKey + "-private": {check: func(v string) error { return oneOf(v, "true", "false") }},
+	app.ReadAloneKey:             {check: func(v string) error { return oneOf(v, "true", "false") }},
 	app.LocalExperimental: {check: func(v string) error {
 		for _, f := range strings.Split(v, ",") {
 			if !slices.Contains(app.Experimental, strings.TrimSpace(f)) {
@@ -93,7 +94,8 @@ broken. A value is taken as TOML when it is one (true, 14, ["a", "b"]),
 else as a string: quote "14" for a string of digits.
 
 A key board.<name> is this clone's own, in git config: board.me,
-board.avatars, board.datastore, board.experimental, board.findings (the
+board.avatars, board.datastore, board.experimental, board.read-alone (false: the
+forges are read only when you sync, as sync --alone off), board.findings (the
 private place of the security findings, a database with its login;
 board.findings-private says that it is private; board.view is v1's,
 and v2 reads it nowhere). set

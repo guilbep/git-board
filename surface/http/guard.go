@@ -200,6 +200,7 @@ var localRoutes = []string{
 	"POST /api/copies",
 	"DELETE /api/copies",
 	"POST /api/copies/use",
+	"PUT /api/sync/alone",
 	"POST /api/issues/{id}/tests/run",
 	"POST /api/issues/{id}/branches",
 	"POST /api/worktrees",

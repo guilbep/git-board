@@ -152,6 +152,8 @@ type syncRes struct {
 	// Logins are the tokens known bad (logins.go): none, when every one
 	// is good or unknown
 	Logins []Login `json:"logins,omitempty"`
+	// Alone: this clone reads the forges by itself (readalone.go)
+	Alone bool `json:"alone"`
 }
 
 type forgeRes struct {
@@ -163,11 +165,12 @@ type forgeRes struct {
 	Sync       bool   `json:"sync"`
 	Way        string `json:"way"` // push (a backup), pull (read-only), or both
 	Discovered bool   `json:"discovered,omitempty"`
+	ReadAt     string `json:"read_at,omitempty"` // when this clone last read its issues
 }
 
 func (s *Server) syncStatus(ctx context.Context, _ none) (syncRes, error) {
 	b := board(ctx)
-	res := syncRes{Forges: []forgeRes{}, Run: s.lastRun(), Logins: s.badLoginsNow()}
+	res := syncRes{Forges: []forgeRes{}, Run: s.lastRun(), Logins: s.badLoginsNow(), Alone: b.ReadsAlone(ctx)}
 	tables, err := b.Forges(ctx, func(string) {})
 	if err != nil {
 		return res, err
@@ -179,7 +182,11 @@ func (s *Server) syncStatus(ctx context.Context, _ none) (syncRes, error) {
 		res.Logins = nil
 	}
 	for _, t := range tables {
-		res.Forges = append(res.Forges, forgeRes{Name: t.Name, Kind: t.Kind, Project: t.Project, Host: t.Host, Login: t.Login, Sync: t.Sync, Way: t.Direction(), Discovered: t.Discovered})
+		f := forgeRes{Name: t.Name, Kind: t.Kind, Project: t.Project, Host: t.Host, Login: t.Login, Sync: t.Sync, Way: t.Direction(), Discovered: t.Discovered}
+		if at := b.ReadAt(ctx, t); !at.IsZero() {
+			f.ReadAt = at.Format(time.RFC3339)
+		}
+		res.Forges = append(res.Forges, f)
 	}
 	if res.Remotes, err = b.Remotes(ctx); res.Remotes == nil {
 		res.Remotes = []string{}
@@ -297,6 +304,9 @@ func (s *Server) stopSync(ctx context.Context, _ none) (Reply, error) {
 func (s *Server) endSyncs() {
 	s.runMu.Lock()
 	s.syncsEnded = true
+	if s.reading != nil {
+		s.reading()
+	}
 	if s.run != nil && s.run.State == "running" {
 		s.run.stopped = true
 		if s.run.stop != nil {
@@ -362,6 +372,7 @@ func (s *Server) startSync(ctx context.Context, r syncReq) (Reply, error) {
 	if err := s.loginBlocks(ctx, r.Forges); err != nil { // a token known bad: the run stops on it
 		return Reply{}, err
 	}
+	s.stopReading(ctx)        // someone asks: that goes first
 	if board(ctx).Syncing() { // this server's run, the CLI's, or another server's
 		return Reply{}, &app.Error{Class: app.Busy, Err: errors.New("a sync runs: try again once it ends")}
 	}

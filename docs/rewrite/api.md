@@ -371,9 +371,11 @@ page and the Start page download it.
 
 | | Route | Request | Response |
 |---|---|---|---|
-| 30 | `GET /api/sync` | | `{forges, remotes, run}` |
+| 30 | `GET /api/sync` | | `{forges, remotes, run, alone}`; a forge has `read_at`, when this clone last read it |
 | 60 | `GET /api/state` | | the board's state, as `git board state --json`. `findings_here` lists the issues with security findings that are only in this clone, `[{issue, number, findings, notes, gone, problem}]` (`notes`, the answers and looks there about findings of the board), left out for none and for a request from another machine. With a private place, only what it does not have yet; `findings_place` is that place |
 | 31 | `POST /api/sync` | `{scope, way, forges, remote, dry_run, allow_create, only, issue, confirm, yes}` | 202, the run |
+| 114 | `POST /api/sync/read` | the read by itself: done when it is due, nothing sent; no run | 202 or 200, `{reading}` |
+| 115 | `PUT /api/sync/alone` | `{on}`; loopback only | 204 |
 | 67 | `DELETE /api/sync` | | 202; 409 `busy` when no run of this server's runs |
 | 32 | `POST /api/remotes/{name}/{action}?quiet=` | `action`: `fetch`, `pull`, `push` | `{remote, action, note, issues, people, releases}` |
 | 57 | `POST /api/remotes/{name}` | `{url}`; loopback only | 204 |

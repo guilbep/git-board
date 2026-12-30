@@ -101,6 +101,7 @@ In a cell, **missing** is work to do. **None** is a choice, with its reason.
 |---|---|---|---|
 | Sync | `GET /api/sync`, `POST /api/sync`, `DELETE /api/sync` | `sync`, `forge pull`, `forge push`, `forge sync` | |
 | The git remote | `POST /api/remotes/{name}/{action}` | `fetch`, `pull`, `push` | |
+| Read the forges by itself | `POST /api/sync/read`, `PUT /api/sync/alone` | `sync` | |
 | Copies of the whole project | `GET /api/copies`, `POST /api/copies`, `DELETE /api/copies`, `POST /api/copies/use` | `copy`, `copy add`, `copy rm`, `copy use` | |
 | Add a git remote | `POST /api/remotes/{name}` | none: `git remote add` does it | |
 | Start over | `POST /api/remotes/{name}/start-over` | `reset` | |

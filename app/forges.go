@@ -482,7 +482,10 @@ type ForgeRun struct {
 	// Sending is the run's summary (Sending): a check writes in it what the
 	// run would send, a run sends only what it showed. Nil sends all, unasked.
 	Sending *Sending
-	See     func(SyncEvent) // nil hears nothing
+	// Alone: nobody asked for it (Board.ReadDue). It waits for no one, and
+	// what comes in is added to what the last sync brought.
+	Alone bool
+	See   func(SyncEvent) // nil hears nothing
 }
 
 // Part is one part of what a forge run writes: pull-changes, pull-new,
@@ -667,6 +670,9 @@ func (b *Board) SyncForges(ctx context.Context, way Way, run ForgeRun) (issuesyn
 	if err := b.switched(ctx); err != nil {
 		return issuesync.Report{}, err
 	}
+	if !run.Alone {
+		b.WaitReading(ctx)
+	}
 	kb := b.Kernel
 	adopt := func() {}
 	switch g, ok := kb.Store().(*git.Store); {
@@ -715,13 +721,17 @@ func (b *Board) SyncForges(ctx context.Context, way Way, run ForgeRun) (issuesyn
 	named := newNameRule(ctx, b, run, rule.vis)
 	left, reached := map[string]error{}, map[string]bool{}
 	came, whole := map[string]map[string]int{}, map[string]bool{} // by forge key: issue -> changes; pulled to the end
+	began := time.Now()
 	defer func() {
 		// a whole sync that pulls the changes too: not a check, one issue, nor
 		// a sync that leaves them for the next
 		if run.DryRun || run.Issue != "" || run.Only != nil && !slices.Contains(run.Only, issuesync.PullChanges) {
 			return
 		}
-		if err := b.noteCame(came, whole, run.Forges); err != nil {
+		if err := b.noteCame(came, whole, run.Forges, run.Alone); err != nil {
+			see(SyncEvent{What: "warning", Line: err.Error()})
+		}
+		if err := b.noteRead(began, whole, run.Forges); err != nil {
 			see(SyncEvent{What: "warning", Line: err.Error()})
 		}
 	}()

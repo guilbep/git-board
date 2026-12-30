@@ -967,7 +967,13 @@ git board sync --receive                      # take what changed, send nothing
 git board sync
 git board sync --git ../co2-calculator ../git-time
 git board sync --yes                          # in a script: no question
+git board sync --alone off                    # read the forges only when you sync
 ```
+
+**The board reads the forges by itself** while its page or the TUI is open, every
+15 minutes, and sends nothing. The Issues page says when it last did, as does
+`git board state`. `--alone off` turns that off in a clone, `--alone on` turns it
+on again.
 
 **It asks before it sends.** `sync`, `forge push`, `forge sync`, `project
 push` and `project sync` look first at what they would write on a forge or

@@ -4,7 +4,9 @@
 // the steps a person reads whole, and takes the tallies as they stand: a
 // check of 1,000 issues is a few tallies, never 5,000 rows.
 import { ref } from 'vue';
-import { getSync, quietFetch, type RemoteResult, type SyncStatus } from '@/api';
+import { getSync, quietFetch, readDue, type RemoteResult, type SyncForge, type SyncStatus } from '@/api';
+import { kindName } from '@/forgekinds';
+import { ago } from '@/work';
 import { pushes } from '@/me';
 import type { LiveEvent } from '@/live';
 
@@ -54,4 +56,37 @@ export function onStep(e: LiveEvent): void {
   if (!e.step) return;
   if (e.step.what === 'progress') run.current = e.step;
   else run.steps.push(e.step);
+}
+
+// the forges a read takes issues in from: not a backup, which is only written to
+const readable = (f: SyncForge) => f.sync && f.way !== 'push';
+
+// ageOf says how old the board is: the forge that was read longest ago, and
+// each one on a line. Null with none to read.
+export function ageOf(forges: SyncForge[], now: Date): { words: string; each: string } | null {
+  const of = forges.filter(readable);
+  if (!of.length) return null;
+  const said = (f: SyncForge) => {
+    if (!f.read_at) return 'never read here';
+    const t = ago(f.read_at, now);
+    return t === 'just now' ? `read ${t}` : `read ${t} ago`;
+  };
+  const oldest = of.reduce((a, b) => ((a.read_at ?? '') <= (b.read_at ?? '') ? a : b));
+  return { words: `${kindName(oldest.kind)} ${said(oldest)}`, each: of.map((f) => `${kindName(f.kind)} · ${f.project}: ${said(f)}`).join('\n') };
+}
+
+// The forges are read by themselves while the page is seen: once it shows,
+// then every 15 minutes. The server says if it is due, and does it.
+const EACH = 15 * 60_000;
+let triedAt = 0;
+export async function readByItself(now = Date.now()): Promise<void> {
+  const st = syncStatus.value;
+  if (!st?.alone || !pushes.value || document.hidden || st.run?.state === 'running' || now - triedAt < EACH) return;
+  if (!st.forges.some((f) => readable(f) && f.read_at && now - Date.parse(f.read_at) > EACH)) return;
+  triedAt = now;
+  try {
+    await readDue();
+  } catch {
+    // silent: the age says it
+  }
 }

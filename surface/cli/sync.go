@@ -14,7 +14,7 @@ import (
 )
 
 func newSync() *cobra.Command {
-	var remote, migrate string
+	var remote, migrate, alone string
 	var only []string
 	var check, gitOnly, allowCreate, receive, yes, look, asLooked bool
 	cmd := &cobra.Command{
@@ -45,6 +45,10 @@ there passes --yes even with nothing to send. --migrate never asks.
 the forges' changes and the GitHub Project's. Nothing is written on a forge
 or on the Project, and nothing is pushed.
 
+--alone, on or off, says whether git-board reads the forges by itself in this
+clone: as the page or the TUI opens, then every 15 minutes while it is open. That
+takes in what changed there and sends nothing. The command then syncs nothing.
+
 --migrate <field> moves a field's values to the home its forge mappings
 now name, once a mapping changed and a sync ran: the old labels off the
 forge's issues, and the assignees set when they are the new home.
@@ -65,6 +69,9 @@ none given), synced in turn: a failure on one doesn't stop the others.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if look || asLooked {
 				return syncForHome(cmd, asLooked)
+			}
+			if alone != "" {
+				return setAlone(cmd, alone)
 			}
 			paths := args
 			if len(paths) == 0 {
@@ -132,6 +139,7 @@ none given), synced in turn: a failure on one doesn't stop the others.`,
 	cmd.Flags().StringSliceVar(&only, "only", nil, "the parts the sync runs, the others left for the next: pull-changes, pull-new, create, send")
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, yesUsage)
 	cmd.Flags().BoolVar(&receive, "receive", false, "only receive: write nothing on a forge or the Project, push nothing")
+	cmd.Flags().StringVar(&alone, "alone", "", "on or off: read the forges by itself, every 15 minutes, while the page or the TUI is open")
 	cmd.Flags().BoolVar(&look, "look", false, "for git board home sync")
 	cmd.Flags().BoolVar(&asLooked, "as-looked", false, "for git board home sync")
 	_, _ = cmd.Flags().MarkHidden("look"), cmd.Flags().MarkHidden("as-looked")
@@ -299,4 +307,24 @@ func hasSyncOn(tables []forge.Table) bool {
 		}
 	}
 	return false
+}
+
+// setAlone is sync --alone: whether this clone reads the forges by itself.
+func setAlone(cmd *cobra.Command, v string) error {
+	if v != "on" && v != "off" {
+		return usageError{errors.New("--alone is on or off")}
+	}
+	b, err := open(cmd, false)
+	if err != nil {
+		return err
+	}
+	defer b.Close()
+	if err := b.ReadAlone(cmd.Context(), v == "on"); err != nil {
+		return err
+	}
+	fmt.Fprintln(cmd.OutOrStdout(), map[string]string{
+		"on":  "The forges are read by itself, every 15 minutes, while the page or the TUI is open.",
+		"off": "The forges are read when you sync.",
+	}[v])
+	return nil
 }

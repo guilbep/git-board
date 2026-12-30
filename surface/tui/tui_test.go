@@ -326,3 +326,34 @@ func TestATitleMovesNoCursor(t *testing.T) {
 		}
 	}
 }
+
+// aloneRead is a backend whose read of the forges brought something.
+type aloneRead struct{ Backend }
+
+func (aloneRead) Age() string { return "GitHub was read 2 hours ago" }
+func (aloneRead) ReadDue() (string, bool) {
+	return "the forges were read just now: 1 new, 0 changed", true
+}
+func (aloneRead) List(string) ([]issues.Issue, error) {
+	return []issues.Issue{{ID: "a1", Title: "Came in"}}, nil
+}
+
+// The TUI says how old the board is, reads the forges as it starts, and shows
+// what came; a filter that a person types stays.
+func TestReadsByItself(t *testing.T) {
+	t.Parallel()
+	m := New(nil, "", aloneRead{}, &issues.Schema{}, nil, nil)
+	if m.status != "GitHub was read 2 hours ago" {
+		t.Errorf("at the start: %q", m.status)
+	}
+	next, again := m.Update(m.Init()())
+	got := next.(Model)
+	if len(got.allIssues) != 1 || got.status != "the forges were read just now: 1 new, 0 changed" || again == nil {
+		t.Errorf("read: %d issues, %q", len(got.allIssues), got.status)
+	}
+	m.mode = modeCommand
+	next, _ = m.Update(m.Init()())
+	if got := next.(Model); got.mode != modeCommand || len(got.allIssues) != 0 || got.status == "" {
+		t.Errorf("while a filter is typed: %d issues, %q", len(got.allIssues), got.status)
+	}
+}

@@ -43,6 +43,7 @@ type Server struct {
 	asked      []asked         // the summaries that wait for a yes, the newest last (sync.go)
 	syncs      sync.WaitGroup  // the run's goroutine: Close waits for it
 	syncsEnded bool            // Close came: no run starts
+	reading    func()          // stops the read that nobody asked for (readalone.go); nil for none
 	base       context.Context // the server's: a run outlives its request
 
 	pulls   *app.PullCache // the cycle's PRs, for the server's life

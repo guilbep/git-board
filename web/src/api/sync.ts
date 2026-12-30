@@ -17,6 +17,17 @@ export function getSync(): Promise<SyncStatus> {
   return get('/api/sync');
 }
 
+// readDue asks for the read that nobody pressed for (POST /api/sync/read): the
+// server does it when it is due, and sends nothing
+export async function readDue(): Promise<void> {
+  await send('POST', '/api/sync/read', { background: true });
+}
+
+// readAlone turns that on or off for this clone (loopback)
+export async function readAlone(on: boolean): Promise<void> {
+  await send('PUT', '/api/sync/alone', { body: { on } });
+}
+
 // stopSync stops this server's run at its next step (DELETE /api/sync):
 // a sync keeps what it wrote and goes on from there next time
 export async function stopSync(): Promise<void> {

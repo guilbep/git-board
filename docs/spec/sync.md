@@ -853,6 +853,28 @@ counts them per forge, and shows a run's progress.
   those found by their marker (see [Crash recovery](#crash-recovery)), so
   that it never creates an issue twice.
 
+### Read by itself
+
+A clone notes when it last read each forge, in `board/forge-read.json`. The
+Issues page says it ("GitHub read 2 h ago"), and a press reads the forge now. So
+do `git board state`, the TUI, and `git board ls` on a terminal when a forge was
+read more than a day ago.
+
+An open page or TUI also reads the forges by itself: once it shows, then every
+15 minutes. This read:
+
+- pulls what changed and what is new, and sends nothing, on a forge or on origin;
+- leaves out a forge that was never read: the first sync is a person's;
+- is no run on the Sync page. The last run and its report stay, and what came in
+  is added to what the last sync brought;
+- gives way to a run that a person starts;
+- takes 20 seconds at most. The next one goes on from there;
+- says nothing when it fails. The age that stays says it.
+
+`git board sync --alone off` turns it off in a clone (`board.read-alone` in git
+config), and so does the box in Settings › Sync. It does not run on a board kept
+in a folder of Markdown files, where it would change files of a commit.
+
 ### Copies
 
 A copy is a git repository beside origin that holds the board, its counter, the
