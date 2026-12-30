@@ -634,6 +634,11 @@ deleted in git-board closes its forge copies.
   counts the findings that the copy lacks. With one, it asks who reads the
   remote, and says "This push sends 1 security finding, and everyone can
   read origin."
+- **The issue says it.** A whole sync notes, for each forge that it pushes to,
+  the issues that it kept something of off that forge, in the clone's
+  `board/kept-off.json`. An issue's page, `git board show` (`kept_off`) and the
+  terminal's page name those places. The next whole sync writes the note again.
+  A check, a sync of one issue and one with `--only` leave it as it is.
 - **A git remote is a destination too.** `git board push`, Sync's git
   step and `push --prune` send all of `refs/board/*`, so the rule applies
   to the whole push: when the board holds a sync entity, the forge behind
@@ -847,6 +852,38 @@ counts them per forge, and shows a run's progress.
   anything, it lists each project's issues as a pull would, and links
   those found by their marker (see [Crash recovery](#crash-recovery)), so
   that it never creates an issue twice.
+
+### Copies
+
+A copy is a git repository beside origin that holds the board, its counter, the
+branches as origin has them, and the tags. `[copies] places` names the team's,
+read from the base branch and never from the files checked out; the git config
+`board.copy` names a clone's own. `git board copy use` makes one of them origin.
+
+- **Order.** A whole sync pulls from origin, then from each copy that has a
+  board, and writes the copies last, after its push to origin. The pull from a
+  copy merges as any pull does: the same operations, by the same ids.
+- **Origin that does not answer.** When the pull fails and `git ls-remote` finds
+  no origin, the sync goes on if a copy gave its board. The push to origin is
+  then skipped and is no error. An origin that answers and refuses, as after a
+  start-over, stops the sync as before.
+- **The counter.** Origin alone hands out numbers. A copy is given the counter,
+  forward only. A clone whose counter is behind a copy's takes it.
+- **The code.** A copy's refs are never forced and never deleted. The code goes
+  to a forge only when it says that no more people read the copy than origin; an
+  answer that is missing is no. The board follows
+  [Nothing private published](#nothing-private-published) for each copy.
+- **A copy that fails** is told in the sync's report and noted for the page. It
+  fails no sync.
+
+### Another board's forge
+
+A board that has no sync entity and no reset mark has met no forge. When a
+listing then holds an issue whose marker, from sync's accounts, names an id that
+is not here, the issue is another board's. The run stops after the listings and
+before its first write, on the board and on every forge. `board.apart true` in
+the clone's git config says that it is another board on purpose: such issues
+then wait, as they do in a later run.
 
 ### Clones that sync apart
 

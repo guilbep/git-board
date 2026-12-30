@@ -42,7 +42,7 @@ export function waitWords(r: RemoteResult | null): string {
   return [t.receive && `${n(t.receive)} to receive`, t.send && `${n(t.send)} to send`].filter(Boolean).join(' · ');
 }
 
-const stepNames: Record<string, string> = { pull: 'git pull', forges: 'the forges', project: 'the GitHub Project', push: 'git push' };
+const stepNames: Record<string, string> = { pull: 'git pull', forges: 'the forges', project: 'the GitHub Project', push: 'git push', copies: 'the copies' };
 
 // a step as a line: a whole sync's ("git pull: done"), a forge's event
 // ("github: created #12"). A failed step's line is the server's error,

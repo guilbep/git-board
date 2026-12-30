@@ -91,6 +91,10 @@ func renderDetail(issue issues.Issue, cfg *issues.Schema, status string) string 
 		}
 	}
 
+	if s := issue.KeptOffWords(); s != "" {
+		fmt.Fprintf(&b, "\n%s\n", strings.ToUpper(s[:1])+s[1:])
+	}
+
 	if status != "" {
 		fmt.Fprintf(&b, "\n%s\n", status)
 	}

@@ -68,6 +68,9 @@ func (s *Sending) Words() SendingWords {
 	}
 	if s.Git != nil {
 		out.Git = &SendingPlace{Where: "Then git push to " + PlainLine(s.Git.Remote), Readers: audience(s.Git.Visibility), Says: []string{count(s.Git.Issues, "issue, with its comments and any change made since", "issues, with their comments and any change made since")}, Writes: []string{}}
+		if s.Git.copies != "" {
+			out.Git.Says = append(out.Git.Says, "the board and the code go to the copies too: "+s.Git.copies)
+		}
 		if s.Git.findings > 0 && s.Git.Visibility != forge.Private {
 			out.Git.Says = append(out.Git.Says, findingsAmong(s.Git.findings))
 		}

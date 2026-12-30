@@ -66,6 +66,9 @@ type Service struct {
 	// CameIn, when set, says what the last whole sync with each forge brought
 	// in (Forge.CameIn).
 	CameIn func(ctx context.Context) CameIn
+	// KeptOff are the places that the last sync kept something of each issue
+	// off, as it came from a project that is not public (Thread.KeptOff).
+	KeptOff func(ctx context.Context) map[string][]string
 	// Sites, when set, are the projects this repository answers to, origin's
 	// first: an address on another one is elsewhere (ElsewhereError).
 	Sites func(ctx context.Context) []Site

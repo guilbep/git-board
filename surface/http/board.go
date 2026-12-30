@@ -80,6 +80,9 @@ func (s *Server) routes(mux *http.ServeMux) {
 	Route(local, "POST /api/forges/{name}/use-gh", s.useGh)
 	Route(local, "POST /api/remotes/{name}", s.addRemote)
 	Route(local, "POST /api/remotes/{name}/start-over", s.startOver)
+	Route(local, "POST /api/copies", s.addCopy)
+	Route(local, "DELETE /api/copies", s.removeCopy)
+	Route(local, "POST /api/copies/use", s.useCopy)
 	Route(local, "POST /api/issues/{id}/tests/run", s.runChecks)
 	Route(local, "POST /api/issues/{id}/branches", createBranch)
 	Route(local, "POST /api/worktrees", s.newTree)
@@ -89,6 +92,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 		mux.Handle(p, loopbackOnly(local))
 	}
 
+	Route(mux, "GET /api/copies", copies)
 	Route(mux, "GET /api/sync", s.syncStatus)
 	Route(mux, "POST /api/sync", s.startSync)
 	Route(mux, "DELETE /api/sync", s.stopSync)

@@ -164,6 +164,8 @@
       </details>
     </section>
 
+    <CopiesPanel v-if="!kept" @changed="reload" />
+
     <ProjectPanel />
 
     <!-- a board started over on one side: a pull, a push and a check refuse
@@ -247,6 +249,7 @@ import ForgesGuide from '@/components/ForgesGuide.vue';
 import GbIcon from '@/components/GbIcon.vue';
 import SyncProgress from '@/components/SyncProgress.vue';
 import SyncParts from '@/components/SyncParts.vue';
+import CopiesPanel from '@/components/CopiesPanel.vue';
 import ProjectPanel from '@/components/ProjectPanel.vue';
 import SendDialog from '@/components/SendDialog.vue';
 

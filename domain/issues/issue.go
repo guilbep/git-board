@@ -56,6 +56,10 @@ type Issue struct {
 	// your identity, with or without a login.
 	AuthorID     string   `json:"-"`
 	CommenterIDs []string `json:"-"`
+	// KeptOff are the forges that the last sync did not give all of it, as
+	// something of it came from a project that is not public. A thread's
+	// alone (Show).
+	KeptOff []string `json:"kept_off,omitempty"`
 	// Version is its entity's version, as read: what a write may expect
 	// it at (kernel.Expect). Not in the CLI's JSON: the API adds it.
 	Version kernel.Version `json:"-"`
@@ -182,6 +186,14 @@ type Thread struct {
 	// Gone are the deleted comments, with a Seal alone: a signed decision
 	// that a delete without a signature does not take back (cycle.Gather).
 	Gone []Event `json:"-"`
+}
+
+// KeptOffWords says what KeptOff means; "" for nothing.
+func (t Issue) KeptOffWords() string {
+	if len(t.KeptOff) == 0 {
+		return ""
+	}
+	return "kept off " + strings.Join(t.KeptOff, " and ") + ", all or in part: something of it came from a project that is not public"
 }
 
 // Event is one item of an issue's history: created (with the description),

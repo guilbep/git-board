@@ -138,6 +138,7 @@ export interface Thread extends Issue {
   edited_at: string;
   participants: Person[] | null;
   events: IssueEvent[];
+  kept_off?: string[]; // the forges that did not get all of it: something came from a project that is not public
 }
 
 // a log entry, as `log --json`

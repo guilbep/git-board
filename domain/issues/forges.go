@@ -33,6 +33,7 @@ type reading struct {
 	sum  string                    // the sync entities' versions, for a cache's key
 	left map[kernel.ID]string      // the forges the last sync left out (Service.Left), read with now
 	came CameIn                    // what the last sync brought in (Service.CameIn), idem
+	off  map[string][]string       // where the last sync kept something off (Service.KeptOff), idem
 	now  bool
 	// seals reads the signatures of a thread, read with now
 	seals Seals
@@ -78,6 +79,9 @@ func (s *Service) read1(ctx context.Context, notice Notice, now bool) (rd readin
 	}
 	if now && s.CameIn != nil {
 		rd.came = s.CameIn(ctx)
+	}
+	if now && s.KeptOff != nil {
+		rd.off = s.KeptOff(ctx)
 	}
 	if now {
 		rd.seals = s.seals(ctx)

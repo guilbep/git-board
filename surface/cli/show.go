@@ -226,6 +226,9 @@ func headLines(th issues.Thread, s *issues.Schema) [][2]string {
 	if th.Address != "" {
 		lines = append(lines, [2]string{"address", th.Address})
 	}
+	if s := th.KeptOffWords(); s != "" {
+		lines = append(lines, [2]string{"not sent", s})
+	}
 	return lines
 }
 

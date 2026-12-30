@@ -291,6 +291,8 @@ func (states) Forges(string) ([]issues.Forge, error) {
 	return []issues.Forge{{Name: "GitHub", Number: "1", Left: "timeout", Conflict: true}, {Name: "GitLab", Number: "2", Conflict: true}, {Name: "x.test", Number: "3"}}, nil
 }
 
+func (states) KeptOff(string) []string { return []string{"github.com/o/public"} }
+
 // An opened issue says what keeps it and a forge apart, as show and the
 // page do; the list's own copy does not know.
 func TestDetailSaysTheForgesState(t *testing.T) {
@@ -303,7 +305,7 @@ func TestDetailSaysTheForgesState(t *testing.T) {
 	}
 	is.Forges = []issues.Forge{{Name: "GitHub", Number: "1"}}
 	got := renderDetail(m.withForges(is), m.cfg, "")
-	if want := "\nGitHub #1: out of reach (timeout)\n\nGitLab #2: changed here and there since the last sync\n\ne:"; !strings.Contains(got, want) {
+	if want := "\nGitHub #1: out of reach (timeout)\n\nGitLab #2: changed here and there since the last sync\n\nKept off github.com/o/public, all or in part: something of it came from a project that is not public\n\ne:"; !strings.Contains(got, want) {
 		t.Errorf("no %q in\n%s", want, got)
 	}
 }

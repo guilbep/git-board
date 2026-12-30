@@ -31,6 +31,7 @@ type Backend interface {
 	// Forges are the forges an issue is on, with what keeps it and each
 	// apart (issues.Forge.State), which a list does not read.
 	Forges(id string) ([]issues.Forge, error)
+	KeptOff(id string) []string // the forges that did not get all of it
 	// List is the issues a filter matches, as the board is now: what a
 	// command changed.
 	List(filter string) ([]issues.Issue, error)
@@ -395,6 +396,7 @@ func (m Model) withForges(is issues.Issue) issues.Issue {
 			is.Forges = fs
 		}
 	}
+	is.KeptOff = m.backend.KeptOff(is.ID)
 	return is
 }
 

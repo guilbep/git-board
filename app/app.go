@@ -212,6 +212,7 @@ func Open(ctx context.Context, dir string, o Options) (*Board, error) {
 // asks gives the issues what they ask of the board that they are of.
 func (b *Board) asks() {
 	b.Issues.Left, b.Issues.CameIn, b.Issues.Sites = b.leftForges, b.cameIn, b.sites
+	b.Issues.KeptOff = b.keptOff
 	b.Issues.StatusGate = b.statusGate // the cycle's gates, when it is on
 	if !b.readOnly {
 		b.Issues.Signer, b.Issues.Seals = b.sign, b.readSeals
