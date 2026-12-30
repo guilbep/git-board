@@ -215,6 +215,7 @@ type run struct {
 	states     map[string]*state // by forge key, the run's projects' and others read for a header or a reference
 	issues     map[string]*Issue
 	pull, push bool
+	receives   bool           // a pull alone
 	j          *bsync.Journal // what a cut run read, and what this one does
 	report     Report
 	mirrors    map[string][]string        // a place, in lower case -> the others of its group
@@ -290,7 +291,7 @@ func start(ctx context.Context, s *kernel.Board, opt Options, forges []forge.For
 		}
 		return nil
 	}
-	r := &run{ctx: ctx, s: s, opt: opt, now: now, j: j, states: map[string]*state{}, pull: pull, push: push,
+	r := &run{ctx: ctx, s: s, opt: opt, now: now, j: j, states: map[string]*state{}, pull: pull, push: push, receives: pull && !push,
 		mirrors: map[string][]string{}, forkIDs: map[string]string{}}
 	for _, g := range opt.Mirrors {
 		for _, place := range g {
@@ -396,6 +397,14 @@ func start(ctx context.Context, s *kernel.Board, opt Options, forges []forge.For
 			}
 			if opt.KeptOff != nil && opt.Issue == "" && opt.every() {
 				opt.KeptOff(p.key, slices.Sorted(maps.Keys(p.kept)))
+			}
+		}
+	}
+	if r.receives && opt.runs(PullChanges) && opt.runs(PullNew) && !opt.Check {
+		for _, p := range r.projects {
+			// not a first pull, as below, nor one that left something for the next
+			if p.pull && p.st.exists && !p.first && !p.st.moved && len(p.waits) == 0 && len(p.relist) == 0 {
+				j.Pulled(p.key, now)
 			}
 		}
 	}
@@ -687,12 +696,17 @@ func origin(c Change) string {
 }
 
 // listing is p's issues a run reads: those updated since its last run, or
-// those of the issue synced alone.
+// those of the issue synced alone. A pull alone lists from the last one that
+// took everything.
 func (r *run) listing(p *project) ([]forge.Issue, error) {
 	if r.opt.Issue != "" {
 		return r.alone(p)
 	}
-	list, err := p.f.Issues(r.ctx, r.since(p))
+	since := r.since(p)
+	if r.receives {
+		since = max(since, r.j.PulledSince(p.key))
+	}
+	list, err := p.f.Issues(r.ctx, since)
 	if err != nil {
 		return nil, err
 	}

@@ -22,6 +22,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/guilbep/git-board/forge"
@@ -109,7 +110,8 @@ type shared struct {
 	linkIn  func(ctx context.Context, field, child, number string) string
 	writes  []time.Time // the last hour's writes, for pacing
 
-	tagged *taggedAnswers // GETs' answers by ETag (do)
+	tagged    *taggedAnswers // GETs' answers by ETag (do)
+	noGraphQL atomic.Bool    // it was refused: REST alone from here (timesREST)
 
 	orgMu sync.Mutex
 	org   map[string]string // the organization's issue types by name in lower case, read once (orgTypes)
@@ -780,7 +782,18 @@ func (f *Forge) issues(ctx context.Context, query string) ([]ghIssue, error) {
 func (f *Forge) read(ctx context.Context, gis []ghIssue) ([]forge.Issue, error) {
 	times := map[string]ghTimes{}
 	for chunk := range slices.Chunk(gis, perPage) {
-		if err := f.times(ctx, chunk, times); err != nil {
+		err := errNoGraphQL
+		if !f.s.noGraphQL.Load() {
+			err = f.times(ctx, chunk, times)
+		}
+		if errors.Is(err, errNoGraphQL) { // a proxy that lets REST through alone, or a token that may not
+			f.s.noGraphQL.Store(true)
+			if err := f.timesREST(ctx, gis, times); err != nil {
+				return nil, err
+			}
+			break
+		}
+		if err != nil {
 			return nil, err
 		}
 	}
@@ -845,7 +858,9 @@ func (f *Forge) times(ctx context.Context, gis []ghIssue, into map[string]ghTime
 		} `json:"errors"`
 	}
 	in := map[string]any{"query": timesQuery, "variables": map[string]any{"ids": ids}}
-	if err := f.call(ctx, http.MethodPost, f.s.graphql, in, &r); err != nil {
+	if err := f.call(ctx, http.MethodPost, f.s.graphql, in, &r); errors.Is(err, forge.ErrRefused) || errors.Is(err, forge.ErrNotFound) {
+		return errNoGraphQL
+	} else if err != nil {
 		return err
 	}
 	if len(r.Errors) > 0 {
@@ -855,6 +870,66 @@ func (f *Forge) times(ctx context.Context, gis []ghIssue, into map[string]ghTime
 		if t != nil {
 			into[t.ID] = *t
 		}
+	}
+	return nil
+}
+
+// timesREST is times where GraphQL is refused: the renames and the reopenings
+// are in the issues' events. REST does not say when a body was edited, so an
+// issue that changed since it was opened has the time of its last change there:
+// in a conflict the forge's text can win where ours was later, never the other
+// way round, and ours stays in the issue's log.
+// ponytail: one issue's events are a request, the repository's a hundred to a
+// request; a few issues are read one by one, more from the whole list.
+func (f *Forge) timesREST(ctx context.Context, gis []ghIssue, into map[string]ghTimes) error {
+	type event struct {
+		ID      int64     `json:"id"`
+		Event   string    `json:"event"`
+		Created time.Time `json:"created_at"`
+		Issue   struct {
+			Number int `json:"number"`
+		} `json:"issue"`
+	}
+	const oneByOne = 20
+	moved := slices.DeleteFunc(slices.Clone(gis), func(gi ghIssue) bool { return !gi.Updated.After(gi.Created) })
+	last := map[int]map[string]event{}
+	take := func(n int, es []event) {
+		for _, e := range es {
+			if last[n] == nil {
+				last[n] = map[string]event{}
+			}
+			if was, ok := last[n][e.Event]; !ok || e.Created.After(was.Created) {
+				last[n][e.Event] = e
+			}
+		}
+	}
+	id := func(e event) int64 { return e.ID }
+	if len(moved) <= oneByOne {
+		for _, gi := range moved {
+			es, err := pages(ctx, f, fmt.Sprintf("%s/issues/%d/events", f.s.repo, gi.Number), id)
+			if err != nil {
+				return err
+			}
+			take(gi.Number, es)
+		}
+	} else {
+		es, err := pages(ctx, f, f.s.repo+"/issues/events", id)
+		if err != nil {
+			return err
+		}
+		for _, e := range es {
+			take(e.Issue.Number, []event{e})
+		}
+	}
+	for _, gi := range gis {
+		t := ghTimes{ID: gi.NodeID, bodyUnknown: gi.Updated.After(gi.Created)}
+		if e, ok := last[gi.Number]["renamed"]; ok {
+			t.Renamed.Nodes = append(t.Renamed.Nodes, happened{e.Created})
+		}
+		if e, ok := last[gi.Number]["reopened"]; ok {
+			t.Reopened.Nodes = append(t.Reopened.Nodes, happened{e.Created})
+		}
+		into[gi.NodeID] = t
 	}
 	return nil
 }
@@ -884,6 +959,8 @@ func pages[T any](ctx context.Context, f *Forge, u string, id func(T) int64) ([]
 		}
 	}
 }
+
+var errNoGraphQL = errors.New("github: no GraphQL here")
 
 var errUnauthorized = errors.New("github: bad credentials")
 
@@ -1194,12 +1271,15 @@ type ghTimes struct {
 	LastEditedAt *time.Time `json:"lastEditedAt"`
 	Renamed      events     `json:"renamed"`
 	Reopened     events     `json:"reopened"`
+	bodyUnknown  bool       // read without GraphQL: the body may have changed
 }
 
 type events struct {
-	Nodes []struct {
-		CreatedAt time.Time `json:"createdAt"`
-	} `json:"nodes"`
+	Nodes []happened `json:"nodes"`
+}
+
+type happened struct {
+	CreatedAt time.Time `json:"createdAt"`
 }
 
 // issue is the forge's issue. Its status is GitHub's state: one closed as
@@ -1227,8 +1307,11 @@ func (gi ghIssue) issue(t ghTimes) forge.Issue {
 	for _, u := range gi.Assignees {
 		is.Assignees = append(is.Assignees, u.account())
 	}
-	if t.LastEditedAt != nil {
+	switch {
+	case t.LastEditedAt != nil:
 		is.Changed["body"] = t.LastEditedAt.Unix()
+	case t.bodyUnknown:
+		is.Changed["body"] = is.Updated
 	}
 	if n := len(t.Renamed.Nodes); n > 0 {
 		is.Changed["title"] = t.Renamed.Nodes[n-1].CreatedAt.Unix()

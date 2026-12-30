@@ -485,3 +485,36 @@ func quietSince(t *testing.T, s *kernel.Board) int64 {
 	defer j.Unlock()
 	return j.QuietSince(key)
 }
+
+// A read that only receives lists from the last one that took everything, not
+// again and again from the last sync that sent. The next sync that sends lists
+// from where it always did: what an edit here has to be compared with is there.
+func TestPullAloneGoesOn(t *testing.T) {
+	t.Parallel()
+	s, r, _ := tenOld(t)
+	pull := func(o Options, wantAll bool, when string) {
+		t.Helper()
+		if _, err := Pull(t.Context(), s, o, r); err != nil {
+			t.Fatal(err)
+		}
+		if since := r.listedSince(); wantAll != (since == 0) {
+			t.Errorf("%s: listed since %d", when, since)
+		}
+	}
+	pull(Options{}, true, "the first read")
+	pull(Options{}, true, "after the first read, which can hold back")
+	pull(Options{Only: []Part{PullChanges}}, false, "after a whole one")
+	pull(Options{}, false, "after a part")
+	r.Edit("1", func(fi *forge.Issue) { fi.Title = "Theirs" })
+	r.then("")
+	pull(Options{}, false, "an edit there")
+	if got := r.then(""); titles(got) != "Theirs" {
+		t.Errorf("after an edit, it read %q", got)
+	}
+	if _, err := Sync(t.Context(), s, Options{}, r); err != nil {
+		t.Fatal(err)
+	}
+	if since := r.listedSince(); since != 0 {
+		t.Errorf("a sync that sends listed since %d, not from the last that sent", since)
+	}
+}
