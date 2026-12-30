@@ -54,7 +54,22 @@ func (b *Board) hereEvents(ctx context.Context, issue string) ([]issues.Event, e
 	for i, e := range entries {
 		out[i] = issues.Event{Kind: "comment", ID: e.ID, Author: dir.Who(e.Author), At: e.Time, Body: e.Body, Meta: e.Meta}
 	}
-	return out, nil
+	return cycle.InOrder(out), nil
+}
+
+// lastAnswers names, for a finding, the answers an entry written now
+// follows: those of the board and of this clone.
+func (b *Board) lastAnswers(ctx context.Context, issue string) (func(finding string) string, error) {
+	th, err := b.Issues.Show(ctx, issue)
+	if err != nil {
+		return nil, err
+	}
+	here, err := b.OnlyHere(ctx, th)
+	if err != nil {
+		return nil, err
+	}
+	all := append(slices.Clone(th.Events), here...)
+	return func(finding string) string { return cycle.LastAnswers(all, finding) }, nil
 }
 
 // OnlyHere are the issue's security entries that are only in this clone,
@@ -69,6 +84,11 @@ func (b *Board) OnlyHere(ctx context.Context, th issues.Thread) ([]issues.Event,
 // was recorded while its finding was published, a look.
 func (b *Board) FindingsOnlyHere(ctx context.Context, th issues.Thread) (findings, notes int, err error) {
 	here, err := b.OnlyHere(ctx, th)
+	findings, notes = countFindings(here)
+	return findings, notes, err
+}
+
+func countFindings(here []issues.Event) (findings, notes int) {
 	ids := map[string]bool{}
 	for _, e := range here {
 		if e.Meta["security:severity"] != "" {
@@ -80,7 +100,47 @@ func (b *Board) FindingsOnlyHere(ctx context.Context, th issues.Thread) (finding
 			notes++
 		}
 	}
-	return len(ids), notes, err
+	return len(ids), notes
+}
+
+// FindingsNotSent counts as FindingsOnlyHere does, without what the private
+// place has: what is lost with this clone.
+func (b *Board) FindingsNotSent(ctx context.Context, th issues.Thread) (findings, notes int, err error) {
+	here, err := b.OnlyHere(ctx, th)
+	if err != nil {
+		return 0, 0, err
+	}
+	place, n, err := b.placeNow(ctx)
+	if err != nil {
+		return 0, 0, err
+	}
+	if place != nil {
+		here = slices.DeleteFunc(here, func(e issues.Event) bool { return n.has(th.ID, e.ID) })
+	}
+	findings, notes = countFindings(here)
+	return findings, notes, nil
+}
+
+// sharedFindings says which of the findings the private place has too, and
+// what the place is.
+func (b *Board) sharedFindings(ctx context.Context, v *CycleView) error {
+	in := v.Evidence
+	if !in.Stages.Lists(cycle.Security) {
+		return nil
+	}
+	place, n, err := b.placeNow(ctx)
+	if err != nil || place == nil {
+		return err
+	}
+	v.Place = place
+	if in.Security == nil {
+		return nil
+	}
+	for i := range in.Security.Findings {
+		f := &in.Security.Findings[i]
+		f.Shared = f.Here && n.has(v.ID, f.ID)
+	}
+	return nil
 }
 
 // OnlyHereWords say those counts: "2 security findings are only in this
@@ -120,7 +180,17 @@ func (b *Board) hereStamp(ctx context.Context) (string, bool) {
 // HereStamps are the stamps of the issues with security entries of this
 // clone: what the server watches.
 func (b *Board) HereStamps(ctx context.Context) (map[string]string, error) {
-	return b.hereFindings().Stamps(ctx)
+	stamps, err := b.hereFindings().Stamps(ctx)
+	if err != nil || len(stamps) == 0 {
+		return stamps, err
+	}
+	place, n, err := b.placeNow(ctx)
+	if err == nil && place != nil { // the page says which of them the place has
+		for id := range stamps {
+			stamps[id] += " " + n.Issues[id].Version + " " + place.Problem
+		}
+	}
+	return stamps, nil
 }
 
 // securityDone refuses while the security step waits at commit, this
@@ -180,7 +250,7 @@ func (b *Board) stateFindings(ctx context.Context) ([]HereFindings, error) {
 			return nil, err
 		}
 		h.Number = th.Number
-		if h.Findings, h.Notes, err = b.FindingsOnlyHere(ctx, th); err != nil {
+		if h.Findings, h.Notes, err = b.FindingsNotSent(ctx, th); err != nil {
 			h.Problem = err.Error()
 		}
 		if h.Findings+h.Notes > 0 || h.Problem != "" {

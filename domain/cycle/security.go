@@ -77,6 +77,8 @@ type Finding struct {
 	again   string // that sentence's end, from the tool's name; "" once a person answered
 
 	Here bool `json:"only_here,omitempty"` // kept in this clone, not in the board (Sources.Here)
+	// Shared says that the project's private place has it too. The app fills it.
+	Shared bool `json:"shared,omitempty"`
 	// AnswerHere says that this one is in the board, and what became of it
 	// is kept in this clone alone.
 	AnswerHere bool `json:"answer_here,omitempty"`

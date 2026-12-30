@@ -1,6 +1,6 @@
 ---
 issue: "#252"
-status: accepted
+status: delivered
 summary: A project can name a private place where its machines share security findings. Each clone keeps a full copy and works without it.
 ---
 

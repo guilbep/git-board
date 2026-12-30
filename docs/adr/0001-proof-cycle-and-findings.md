@@ -158,6 +158,30 @@ problem before it is fixed.
   publish leaves it out: a hash of a line can tell a password to someone who
   guesses.
 
+### 13. A project can name a private place that its machines share
+
+A finding that is in one clone is lost with it, and another machine merges
+without knowing of it.
+
+- **The clone's own file stays, and every read uses it.** The place is a
+  second copy, where entries are only added: a private git repository, or a
+  PostgreSQL database. Two copies merge by the entries' ids.
+- **The base branch names it,** as `origin` has it, with no login in the file.
+  A branch can't send the findings elsewhere.
+- **Nothing goes to a place that is not known to be private.** Its forge is
+  asked before each send. For a place that git-board can't ask, a person says
+  so in the same file.
+- **Clocks don't decide.** An answer names the last ones that its writer saw,
+  and comes after them. Of two that did not see each other, "open" wins.
+- **The merge waits when the place does not answer.** A status and a sign-off
+  go on: they are local, and work offline.
+- **The machines share the key of the imports there,** so that one scan gives
+  the same findings on each.
+- **Only on a person's own computer.** A server with logins does not use it: a
+  project's file must not make a server call an address.
+
+How it was chosen: [the plan](../plans/252-a-private-place-for-findings.md).
+
 ## What it costs
 
 - A reviewer configures one refspec and runs `git board verify`. No forge
@@ -167,9 +191,9 @@ problem before it is fixed.
   takes the others'. A plain `git push` does not.
 - **Section 12 guards against accidents, not against someone who can use the
   account.** The file is not encrypted, and a delete leaves no trace.
-- A finding is lost with its clone. The team does not see it, and a teammate's
-  merge does not wait for it.
-- "Private" is asked when the finding is recorded, and not later.
+- Without a private place, a finding is lost with its clone. The team does not
+  see it, and a teammate's merge does not wait for it.
+- "Private" is asked when something is sent, and not later.
 - Section 12 covers a sync to a forge only. An export, and a git push of a
   Markdown board, carry the findings that the board has already.
 - An older git-board still records findings in the board, and sends them.

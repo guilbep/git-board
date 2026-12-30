@@ -102,6 +102,18 @@ func printSetup(out io.Writer, s app.CycleSetup) {
 	if s.KeyError != "" {
 		line("your key  %s", s.KeyError)
 	}
+	if f := s.Findings; f != nil {
+		switch {
+		case f.Counts != nil && f.Counts.Problem != "":
+			line("findings  %s: %s", f.Counts.Name, f.Counts.Problem)
+		case f.Counts != nil:
+			line("findings  %s, the private place", f.Counts.Name)
+		case f.Findings != "":
+			line("findings  %s, once it is on %s: commit and push", f.Findings, s.Base)
+		default:
+			line("findings  no private place: git board config set security.findings <repository>")
+		}
+	}
 	n := 0
 	for _, name := range slices.Sorted(maps.Keys(s.Proposed.Checks)) {
 		line("propose   check %s: %s", name, inDir(s.Proposed.Checks[name].Dir, s.Proposed.Checks[name].Run))

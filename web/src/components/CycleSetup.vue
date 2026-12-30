@@ -59,13 +59,30 @@
         </div>
       </form>
     </section>
+
+    <section v-if="setup.findings" class="cu" aria-label="The private place">
+      <h3 class="h5">Private place for security findings</h3>
+      <p class="gb-hint">Your machines share the findings there, and not on the board. A private repository, or a PostgreSQL database.</p>
+      <form class="cu" @submit.prevent="write(() => saveFindings(place.trim(), word))">
+        <input v-model="place" class="gb-input" aria-label="Its address" placeholder="https://github.com/you/findings.git" spellcheck="false" autocomplete="off" />
+        <label v-if="place.trim() && !(setup.findings.asked && place.trim() === setup.findings.findings)" class="cu-row">
+          <input v-model="word" type="checkbox" />
+          <span>It is private, and I checked. <span class="gb-hint">Needed for a database, or a server git-board can't ask.</span></span>
+        </label>
+        <div class="cu-actions">
+          <button type="submit" class="gb-btn gb-btn-sm" :disabled="busy || (place.trim() === setup.findings.findings && word === setup.findings.private)">Save the place</button>
+        </div>
+      </form>
+      <p v-if="setup.findings.counts" data-testid="place-counts">In use: <b>{{ setup.findings.counts.name }}</b>{{ setup.findings.counts.read_at ? `, read ${new Date(setup.findings.counts.read_at).toLocaleString()}` : ', not read yet' }}.<template v-if="setup.findings.counts.problem"> It does not work: {{ setup.findings.counts.problem }}.</template></p>
+      <p v-else-if="setup.findings.findings" class="gb-note" data-testid="place-waits">It counts once this change is on {{ setup.base }}: commit and push.</p>
+    </section>
   </template>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import { addCycleSigner, getCycleSetup, message, removeCycleSigner, saveCycleSetup, type CycleSetup } from '@/api';
+import { addCycleSigner, getCycleSetup, message, removeCycleSigner, saveCycleSetup, saveFindings, type CycleSetup } from '@/api';
 
 const emit = defineEmits<{ written: [] }>(); // .git-board.toml has other checks now
 
@@ -79,6 +96,8 @@ const name = ref('');
 const adding = ref(false);
 const who = ref('');
 const key = ref('');
+const place = ref('');
+const word = ref(false);
 
 const rows = computed(() =>
   (['check', 'test'] as const).flatMap((kind) =>
@@ -89,6 +108,8 @@ function take(s: CycleSetup) {
   setup.value = s;
   picked.value = rows.value.map((r) => r.id);
   name.value = s.you?.name ?? '';
+  place.value = s.findings?.findings ?? '';
+  word.value = s.findings?.private ?? false;
 }
 async function write(f: () => Promise<CycleSetup>): Promise<boolean> {
   busy.value = true;

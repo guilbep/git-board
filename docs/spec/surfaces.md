@@ -75,6 +75,7 @@ In a cell, **missing** is work to do. **None** is a choice, with its reason.
 | The step of an issue, and each action | `GET /api/issues/{id}/cycle`, `POST /api/issues/{id}/cycle/{action}` | `cycle` | `y` |
 | Publish a security finding, kept in this clone or held back by a sync | `POST /api/issues/{id}/cycle/{action}` | `cycle` | |
 | Set up the checks, and who signs | `GET /api/cycle/setup`, `POST /api/cycle/setup`, `POST /api/cycle/signers`, `DELETE /api/cycle/signers` | `cycle setup`, `cycle signers` | |
+| The private place of the security findings | `GET /api/cycle/setup`, `POST /api/cycle/setup` | `config set`, `cycle setup`, `sync` | |
 | Run the checks and suites | `POST /api/issues/{id}/tests/run` | `verify` | |
 | Read what a check's run printed | `GET /api/tests/log/{log}` | `verify` | |
 | Edit the plan before its approval | `GET /api/issues/{id}/cycle/plan`, `POST /api/issues/{id}/cycle/{action}` | `cycle` | |

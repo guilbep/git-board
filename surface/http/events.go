@@ -9,6 +9,7 @@ import (
 	"os"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/guilbep/git-board/app"
@@ -209,6 +210,7 @@ func (s *Server) watch(ctx context.Context, interval time.Duration) {
 	s.own.mu.Unlock()
 	t := time.NewTicker(interval)
 	defer t.Stop()
+	var placeOn atomic.Bool
 	for {
 		select {
 		case <-ctx.Done():
@@ -231,6 +233,16 @@ func (s *Server) watch(ctx context.Context, interval time.Duration) {
 		if s.events.listened() {
 			s.heads(ctx, true)
 			s.findings(ctx, true)
+			// the private place of the findings, beside: it can be slow. What
+			// it brings is told as what any other command writes
+			if placeOn.CompareAndSwap(false, true) {
+				go func() {
+					defer placeOn.Store(false)
+					h := s.boards.get()
+					defer s.boards.release(h)
+					h.b.SyncPlace(ctx)
+				}()
+			}
 		}
 	}
 }

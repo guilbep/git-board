@@ -32,6 +32,7 @@ export interface BoardState {
   issues: number;
   cycle: boolean;
   next: StateAction[];
+  findings_place?: { name: string; read_at?: string; problem?: string }; // where the project's machines share their findings
   findings_here?: { issue: string; number?: string; findings: number; notes?: number; gone?: boolean; problem?: string }[]; // only in this clone, by issue
 }
 

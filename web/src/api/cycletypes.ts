@@ -98,7 +98,8 @@ export interface Cycle {
   behind?: number; // the base's commits the evidence branch lacks: Update the branch merges them in
   ahead?: number; // the evidence branch's commits here that origin lacks: Push the branch sends them
   publish?: Publishing[]; // what can be published of the findings that wait for a person, only in this clone or held back by a sync: each, and all of them
-  kept_here?: { path: string; why: string[]; says: string }; // where the action just done kept what it recorded, when not in the board
+  findings_place?: FindingsPlace; // where the project's machines share their findings
+  kept_here?: { path: string; why: string[]; says: string; place?: string; not_sent?: string }; // where the action just done kept what it recorded, when not in the board
   import?: { new: number; known: number; left_out: number; says: string[] }; // what the import just done did: its counts, and the lines that say so
 }
 
@@ -246,11 +247,19 @@ export interface SecurityFinding {
   settled_at?: string;
   why?: string;
   only_here?: boolean; // kept in this clone, not in the board
+  shared?: boolean; // and the project's private place has it too
   answer_here?: boolean; // in the board, and what became of it is kept in this clone alone
   tool?: string; // the scanner's that found it, for one of a scan
   found?: string; // the sentence that says who found it and who imported it
   still?: string; // a scan reported it after an agent marked it fixed: the sentence that says so. A high one waits for a person
   waits?: string; // in the board, and a sync holds it back until a person publishes it: the sentence that says so
+}
+// the private place of the findings, as this clone last met it (app.FindingsPlace)
+export interface FindingsPlace {
+  name: string;
+  read_at?: string; // when it was last read whole
+  word?: boolean; // a person's word alone says that it is private
+  problem?: string; // why it could not be read or written the last time
 }
 // what one yes publishes of the findings that wait for a person (app.Publishing): the words are the server's, the terminal's too
 export interface Publishing {
@@ -292,6 +301,7 @@ export interface CycleSetup {
   signers: CycleSigner[];
   you?: CycleSigner; // this machine's key, when it is no signer yet
   key_error?: string; // why it has none
+  findings?: { findings: string; private: boolean; asked: boolean; counts?: FindingsPlace }; // the private place of the security findings: this checkout's file, and what the base branch says (counts)
   not_on_base: string[];
 }
 

@@ -104,4 +104,5 @@ func (b *Board) KeepTo(t forge.Table) {
 		}
 	}
 	b.Config.Forges.List, b.Config.Forges.Discover = []forge.Table{t}, false
+	b.place.off = true
 }

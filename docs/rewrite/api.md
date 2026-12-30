@@ -372,7 +372,7 @@ page and the Start page download it.
 | | Route | Request | Response |
 |---|---|---|---|
 | 30 | `GET /api/sync` | | `{forges, remotes, run}` |
-| 60 | `GET /api/state` | | the board's state, as `git board state --json`. `findings_here` lists the issues with security findings that are only in this clone, `[{issue, number, findings, notes, gone, problem}]` (`notes`, the answers and looks there about findings of the board), left out for none and for a request from another machine |
+| 60 | `GET /api/state` | | the board's state, as `git board state --json`. `findings_here` lists the issues with security findings that are only in this clone, `[{issue, number, findings, notes, gone, problem}]` (`notes`, the answers and looks there about findings of the board), left out for none and for a request from another machine. With a private place, only what it does not have yet; `findings_place` is that place |
 | 31 | `POST /api/sync` | `{scope, way, forges, remote, dry_run, allow_create, only, issue, confirm, yes}` | 202, the run |
 | 67 | `DELETE /api/sync` | | 202; 409 `busy` when no run of this server's runs |
 | 32 | `POST /api/remotes/{name}/{action}?quiet=` | `action`: `fetch`, `pull`, `push` | `{remote, action, note, issues, people, releases}` |
@@ -683,7 +683,11 @@ settled_at, why, only_here}]}`, and `security_left` says what the step still
 waits for, left out for nothing. `only_here`, on a finding or a look, says
 that it is kept in this clone and not in the board (ADR 0001). A request
 from another machine is told none of those, and its `security_left` says
-only what the board holds: its merge is refused all the same.
+only what the board holds: its merge is refused all the same. `shared` says
+that the project's private place has it too, and `findings_place` is that
+place, `{name, read_at, word, problem}`: `word` when a person's word alone says
+that it is private, `problem` why it could not be read or written the last
+time. It is left out without a place, and for another machine.
 
 `waits`, on a finding in the board that nobody published, is a sentence: a
 sync holds it back, and from which forges. It is there when a sync sends to
@@ -695,9 +699,9 @@ what became of it in this clone alone.
 those `only_here`, and those with `waits` or `answer_here`, each and then all of them: `[{finding, question, open, warnings, entries: [{by, at, text,
 also}], shown}]`. The words are those of the terminal, `finding` is left out
 for all of them, and `open` says that one is not fixed yet. `kept_here`,
-`{path, why, says}`, is in the answer to an action that kept what it
+`{path, why, says, place, not_sent}`, is in the answer to an action that kept what it
 recorded in this clone: the file, each reason, and the reasons as a
-sentence.
+sentence; and the private place that has it, or why that place does not.
 
 **The PRs** are read through the forge layer (`forge.Puller`: GitHub's
 GraphQL and REST, GitLab's merge requests) on origin's forge, with the
@@ -758,8 +762,8 @@ and its signers.
 
 | Route | Answers |
 |---|---|
-| `GET /api/cycle/setup` | `{base, checks, tests, proposed: {source, checks, tests, skipped: [{name, run, why}]}, signers_file, signers: [{name, type, key, namespaces, yours}], you, key_error, not_on_base}`. `checks` and `tests` are the names the file has. `proposed` is what `lefthook.yml`, the `Makefile` or `package.json` suggest and the file lacks. `you` is this machine's key while it is no signer, `key_error` why it has none. `not_on_base` are the files of the two whose text the base does not have yet |
-| `POST /api/cycle/setup` | `{checks, tests, name, no_signer}`: writes the proposed checks and suites of those names (`null`: all of them) and the key, as `name`. A name not proposed is `invalid` |
+| `GET /api/cycle/setup` | `{base, checks, tests, proposed: {source, checks, tests, skipped: [{name, run, why}]}, signers_file, signers: [{name, type, key, namespaces, yours}], you, key_error, findings: {findings, private, asked, counts}, not_on_base}`. `findings` is the private place that this checkout's file names, and `counts` the one in use, from the base branch. `checks` and `tests` are the names the file has. `proposed` is what `lefthook.yml`, the `Makefile` or `package.json` suggest and the file lacks. `you` is this machine's key while it is no signer, `key_error` why it has none. `not_on_base` are the files of the two whose text the base does not have yet |
+| `POST /api/cycle/setup` | `{checks, tests, name, no_signer}`: writes the proposed checks and suites of those names (`null`: all of them) and the key, as `name`. A name not proposed is `invalid`. With `findings`, it writes that private place alone (`""`: none), and `findings_private` |
 | `POST /api/cycle/signers` | `{name, key}`: adds a public key (`""`: this machine's own) |
 | `DELETE /api/cycle/signers?key=` | removes the lines of this key, in base64 |
 

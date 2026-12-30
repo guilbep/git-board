@@ -384,7 +384,7 @@ function openStep(e: MouseEvent, id: string) {
   e.preventDefault();
   view(id);
 }
-const hereOnly = computed(() => !!ev.value.security?.findings?.some((f) => f.only_here));
+const hereOnly = computed(() => !!ev.value.security?.findings?.some((f) => f.only_here && !f.shared));
 const closed = computed(() => (shown.value ? notOpen(props.cycle, shown.value, waits.value) : ''));
 const plan = computed(() => planParts(ev.value.plan?.html));
 const planPr = computed(() => planPull(props.cycle));

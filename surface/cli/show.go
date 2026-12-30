@@ -89,7 +89,7 @@ func newShow() *cobra.Command {
 			default:
 				writeThread(out, th, b.issues.Schema, !noComments)
 				if then.IsZero() {
-					n, notes, err := b.FindingsOnlyHere(ctx, th)
+					n, notes, err := b.FindingsNotSent(ctx, th)
 					if err != nil { // the issue shows all the same
 						fmt.Fprintf(cmd.ErrOrStderr(), "warning: %v\n", err)
 					}

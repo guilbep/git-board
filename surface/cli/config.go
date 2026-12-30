@@ -44,6 +44,8 @@ var gitKeys = map[string]gitKey{
 		}
 		return fmt.Errorf("%q: git, forge, markdown:<dir> or postgres://…", v)
 	}},
+	app.FindingsKey:              {check: app.CheckFindings},
+	app.FindingsKey + "-private": {check: func(v string) error { return oneOf(v, "true", "false") }},
 	app.LocalExperimental: {check: func(v string) error {
 		for _, f := range strings.Split(v, ",") {
 			if !slices.Contains(app.Experimental, strings.TrimSpace(f)) {
@@ -68,7 +70,7 @@ func oneOf(v string, values ...string) error {
 // shownValue is a git config value as config prints it: a datastore URL
 // without its password.
 func shownValue(key, v string) string {
-	if key == app.DatastoreKey && isPostgres(v) {
+	if (key == app.DatastoreKey || key == app.FindingsKey) && isPostgres(v) {
 		if u, err := url.Parse(v); err == nil {
 			return u.Redacted()
 		}
@@ -91,7 +93,9 @@ broken. A value is taken as TOML when it is one (true, 14, ["a", "b"]),
 else as a string: quote "14" for a string of digits.
 
 A key board.<name> is this clone's own, in git config: board.me,
-board.avatars, board.datastore, board.experimental (board.view is v1's,
+board.avatars, board.datastore, board.experimental, board.findings (the
+private place of the security findings, a database with its login;
+board.findings-private says that it is private; board.view is v1's,
 and v2 reads it nowhere). set
 writes it in this repository's config (--local), get reads it at every
 level git does. A datastore URL is printed without its password.

@@ -40,6 +40,9 @@ type CycleSetup struct {
 	// says why it has none.
 	You      *CycleSigner `json:"you,omitempty"`
 	KeyError string       `json:"key_error,omitempty"`
+	// Findings is the private place of the security findings; none without
+	// the security step.
+	Findings *FindingsSetup `json:"findings,omitempty"`
 	// NotOnBase are the files whose text here is not the base's yet.
 	NotOnBase []string `json:"not_on_base"`
 }
@@ -96,6 +99,9 @@ func (b *Board) ReadCycleSetup(ctx context.Context) (CycleSetup, error) {
 		}
 	}
 
+	if s.Findings, err = b.findingsSetup(ctx); err != nil {
+		return s, err
+	}
 	signers, err := b.signers(s.SignersFile)
 	if err != nil {
 		return s, err

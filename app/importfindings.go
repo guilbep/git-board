@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/hmac"
@@ -108,11 +109,11 @@ func (b *Board) importFindings(ctx context.Context, cur CycleView, a CycleAct) (
 	if ev.Security != nil {
 		findings = ev.Security.Findings
 	}
-	key, err := b.scanKey(ctx, false)
+	keys, err := b.securityFolder().scanKeys(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
-	outdone := newMatcher(key, cur.ID, findings).match(results)
+	outdone := newMatcher(keys, cur.ID, findings).match(results)
 
 	var fresh []*scanned
 	var again []repeated     // marked fixed, and reported again by a scan that is not older
@@ -186,12 +187,16 @@ func (b *Board) importFindings(ctx context.Context, cur CycleView, a CycleAct) (
 		if why := b.whyNotPrivate(ctx); len(why) > 0 {
 			to, kept = &here, b.keptHere(cur.ID, why)
 			// these can be published one day
-			if key, err = b.scanKey(ctx, true); err != nil {
-				return nil, nil, err
+			if len(keys) == 0 {
+				key, err := b.securityFolder().scanKey(ctx, true)
+				if err != nil {
+					return nil, nil, err
+				}
+				keys = [][]byte{key}
 			}
 			for _, x := range fresh {
 				for i, p := range x.prints {
-					x.prints[i] = keyed(key, p)
+					x.prints[i] = keyed(keys[0], p)
 				}
 			}
 		}
@@ -212,6 +217,7 @@ func (b *Board) importFindings(ctx context.Context, cur CycleView, a CycleAct) (
 			*to = append(*to, entry(id, cycle.FindingText(x.Severity, path, line, cycle.Quoted(x.text())), x.meta()))
 		}
 	}
+	var last func(string) string // once: it reads the issue
 	for _, f := range again {
 		// one that waits for a person already is not recorded twice
 		if f.SettledAgent == nil || f.Still != "" {
@@ -221,6 +227,12 @@ func (b *Board) importFindings(ctx context.Context, cur CycleView, a CycleAct) (
 			"**Security finding, still reported"+at(commit)+":**\n\n"+cycle.Quoted(firstLine(f.Text)+"\n\nAn agent marked this fixed, and "+f.Tool+cycle.StillWords(f.way)),
 			map[string]string{"security:of": f.ID, "security:still": f.way, "security:tool": f.Tool})
 		if f.Here { // it goes where its finding is
+			if last == nil {
+				if last, err = b.lastAnswers(ctx, cur.ID); err != nil {
+					return nil, nil, err
+				}
+			}
+			e.Meta[cycle.After] = last(f.ID)
 			here = append(here, e)
 		} else {
 			board = append(board, e)
@@ -230,6 +242,10 @@ func (b *Board) importFindings(ctx context.Context, cur CycleView, a CycleAct) (
 		if err := b.hereFindings().Add(ctx, cur.ID, here...); err != nil {
 			return nil, nil, err
 		}
+		if kept == nil {
+			kept = b.keptHere(cur.ID, []string{"their findings are only here"})
+		}
+		b.sendKept(ctx, kept)
 	}
 	if len(board) > 0 {
 		past := make([]issues.Past, len(board))
@@ -450,15 +466,15 @@ func hereName(names, roots []string, there map[string]bool) string {
 
 // matcher finds which findings a scan's results are.
 type matcher struct {
-	key      []byte // this clone's (scanKey): nil for none
+	keys     [][]byte // scanKeys
 	issue    string
 	findings []cycle.Finding
 	by       map[string][]int // a print, or "id:" and an id -> the findings that have it
 	taken    []bool
 }
 
-func newMatcher(key []byte, issue string, findings []cycle.Finding) *matcher {
-	m := &matcher{key: key, issue: issue, findings: findings, by: map[string][]int{}, taken: make([]bool, len(findings))}
+func newMatcher(keys [][]byte, issue string, findings []cycle.Finding) *matcher {
+	m := &matcher{keys: keys, issue: issue, findings: findings, by: map[string][]int{}, taken: make([]bool, len(findings))}
 	for i, f := range findings {
 		if f.Tool == "" {
 			continue
@@ -475,10 +491,11 @@ func newMatcher(key []byte, issue string, findings []cycle.Finding) *matcher {
 // published finding still has.
 func (m *matcher) same(prints []string, ids bool) (out []int) {
 	for _, p := range prints {
-		for _, p := range []string{p, keyed(m.key, p)} {
-			if p == "" { // no key
-				continue
-			}
+		ways := []string{p}
+		for _, k := range m.keys {
+			ways = append(ways, keyed(k, p))
+		}
+		for _, p := range ways {
 			out = append(out, m.by[p]...)
 			for n := 0; ids; n++ { // they are given in this order, with no hole
 				is := m.by["id:"+importID(m.issue, p, n)]
@@ -569,9 +586,8 @@ func importID(issue, print string, n int) string {
 // scanKey is a secret of this clone, made when there is none and create
 // says so. A print is a hash of a line of code, which can be guessed until the
 // hash is the same: what is kept to be published, and its id, are made
-// with this key, which never leaves the clone.
-func (b *Board) scanKey(ctx context.Context, create bool) ([]byte, error) {
-	files := b.securityFolder()
+// with this key, which goes to the private place alone.
+func (files findingFiles) scanKey(ctx context.Context, create bool) ([]byte, error) {
 	path := filepath.Join(files.dir, "scan.key")
 	read := func() ([]byte, error) {
 		if there, err := files.there(); !there {
@@ -611,11 +627,33 @@ func (b *Board) scanKey(ctx context.Context, create bool) ([]byte, error) {
 	return key, files.put(path, key)
 }
 
-// keyed is a print made with the clone's key; "" with none.
-func keyed(key []byte, print string) string {
-	if key == nil {
-		return ""
+// scanKeys are the keys that findings here were made with: the first is for
+// new ones. With a private place, its machines have the same, so the same
+// scan on two of them gives the same findings.
+func (files findingFiles) scanKeys(ctx context.Context) ([][]byte, error) {
+	own, err := files.scanKey(ctx, false)
+	if err != nil {
+		return nil, err
 	}
+	n, err := files.note("")
+	if err != nil {
+		return nil, err
+	}
+	var out [][]byte
+	for _, k := range n.Keys {
+		if raw, err := hex.DecodeString(k); err == nil && !bytes.Equal(raw, own) {
+			out = append(out, raw)
+		}
+	}
+	if own == nil {
+		return out, nil
+	}
+	at, _ := slices.BinarySearchFunc(out, own, bytes.Compare)
+	return slices.Insert(out, at, own), nil
+}
+
+// keyed is a print made with a key.
+func keyed(key []byte, print string) string {
 	h := hmac.New(sha256.New, key)
 	h.Write([]byte(print))
 	return hex.EncodeToString(h.Sum(nil))[:32]

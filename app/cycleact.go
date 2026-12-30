@@ -120,6 +120,9 @@ func (b *Board) Act(ctx context.Context, a CycleAct) (CycleView, error) {
 	if a.Action == "refresh" {
 		return b.cycleRead(ctx, a.Name, a.Me, true)
 	}
+	if a.Action == "import-findings" { // what another machine found is not new
+		b.ReadPlace(ctx)
+	}
 	cur, err := b.Cycle(ctx, a.Name, a.Me)
 	if err != nil {
 		return CycleView{}, err
@@ -136,6 +139,14 @@ func (b *Board) Act(ctx context.Context, a CycleAct) (CycleView, error) {
 		if a.Action == "merge" {
 			if err := personOnly(a, cur.Evidence, "merges"); err != nil {
 				return CycleView{}, err
+			}
+			if cycle.AsksSecurity(cur.Evidence) {
+				if err := b.placeAsked(ctx, id); err != nil {
+					return CycleView{}, fmt.Errorf("the merge %w", err)
+				}
+				if cur, err = b.Cycle(ctx, id, a.Me); err != nil { // with what it brought
+					return CycleView{}, err
+				}
 			}
 			// at the commit merged: another branch's PR may be the one asked
 			if err := b.securityDone(ctx, cur, cmp.Or(a.SHA, cur.Evidence.Head)); err != nil {

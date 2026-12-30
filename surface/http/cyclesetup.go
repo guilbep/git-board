@@ -21,10 +21,17 @@ type cycleSetupReq struct {
 	Tests    []string `json:"tests"`
 	Name     string   `json:"name"` // what your key signs as
 	NoSigner bool     `json:"no_signer"`
+	// Findings, given, is written alone: the private place of the security
+	// findings, "" for none, and a person's word that it is private.
+	Findings *string `json:"findings"`
+	Private  bool    `json:"findings_private"`
 }
 
 func (s *Server) writeCycleSetup(ctx context.Context, r cycleSetupReq) (Reply, error) {
 	return s.setup(ctx, "a check is set up", func(b *app.Board) error {
+		if r.Findings != nil {
+			return b.SetFindings(*r.Findings, r.Private)
+		}
 		return b.WriteCycleSetup(ctx, app.CycleSetupPick{Checks: r.Checks, Tests: r.Tests, Name: r.Name, NoSigner: r.NoSigner})
 	})
 }

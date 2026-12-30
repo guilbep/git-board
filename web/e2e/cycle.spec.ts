@@ -4,6 +4,7 @@
 // page's Review and Sign off land on working controls.
 import { expect, test } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
+import { mkdtempSync, renameSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { errors, identity, issue, setPrivate, showAll } from './board';
@@ -659,5 +660,54 @@ test('a branch made from the page, its chip, and what is checked out stays', asy
   await page.keyboard.press('Escape');
   await page.setViewportSize({ width: 360, height: 800 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  expect(errs).toEqual([]);
+});
+
+test('the private place: set in Settings, and a finding says who sees it', async ({ page, request }) => {
+  const errs = errors(page);
+  await identity(request);
+  const before = (await (await request.get('/api/config')).json()) as { text: string; version: string };
+  const on = await request.patch('/api/config', {
+    data: { set: { 'fields.status.options': ['backlog', 'ready', 'in-progress', 'in-review', 'qa', 'done'], 'cycle.steps': ['code', 'review', 'security', 'verify'] } },
+    headers: { 'If-Match': `"${before.version}"` },
+  });
+  expect(on.ok(), await on.text()).toBeTruthy();
+  const place = mkdtempSync(join(tmpdir(), 'gb-place-'));
+  git('init', '-q', '--bare', place);
+  try {
+    await page.goto('/#/settings/cycle');
+    const form = page.getByRole('region', { name: 'The private place' });
+    await form.getByLabel('Its address').fill('https://me:secret@github.com/o/findings.git');
+    await form.getByRole('button', { name: 'Save the place' }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'a login in it' })).toBeVisible();
+    await form.getByLabel('Its address').fill('https://github.com/o/findings.git');
+    // the base branch has none, so this machine's own setting counts
+    git('config', 'board.findings', place);
+    git('config', 'board.findings-private', 'true');
+    await form.getByRole('button', { name: 'Save the place' }).click();
+    await expect(form.getByTestId('place-counts')).toContainText(place);
+    expect(((await (await request.get('/api/config')).json()) as { text: string }).text).toContain('findings = "https://github.com/o/findings.git"');
+
+    const made = await issue(request, 'E2E private place', ['status=in-review']);
+    pushedBranch(`feat/${made.id.slice(0, 7)}-place`);
+    await page.goto(`/#/issues/${made.id}?step=security`);
+    const panel = page.getByRole('region', { name: 'The cycle' });
+    const kept = await request.post(`/api/issues/${made.id}/cycle/security-finding`, { data: { severity: 'low', body: 'It says too much.' }, headers: { 'If-Match': `"${((await (await request.get(`/api/issues/${made.id}/cycle`)).json()) as { version: string }).version}"` } });
+    expect(kept.ok(), await kept.text()).toBeTruthy();
+    expect(((await kept.json()) as { kept_here: { place: string } }).kept_here.place).toBe(place);
+    await expect(panel.getByTestId('only-here')).toHaveText(`In the private place ${place}. Who can read it sees this.`);
+    expect(git('--git-dir', place, 'for-each-ref')).toContain(`refs/board/finding/${made.id}`);
+    // the place is away: the next one waits here, and the page says so
+    renameSync(place, `${place}.away`);
+    const alone = await request.post(`/api/issues/${made.id}/cycle/security-finding`, { data: { severity: 'low', body: 'Another one.' }, headers: { 'If-Match': `"${((await (await request.get(`/api/issues/${made.id}/cycle`)).json()) as { version: string }).version}"` } });
+    expect(alone.ok(), await alone.text()).toBeTruthy();
+    await expect(panel.getByTestId('only-here').filter({ hasText: 'Only in this clone until the private place answers.' })).toHaveCount(1);
+    await expect(panel.getByTestId('place-problem')).toContainText('Last read:');
+  } finally {
+    git('config', '--unset-all', 'board.findings');
+    git('config', '--unset-all', 'board.findings-private');
+    const now = (await (await request.get('/api/config')).json()) as { version: string };
+    expect((await request.put('/api/config', { data: { text: before.text }, headers: { 'If-Match': `"${now.version}"` } })).ok()).toBeTruthy();
+  }
   expect(errs).toEqual([]);
 });

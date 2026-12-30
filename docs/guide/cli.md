@@ -590,6 +590,11 @@ are only in this clone, and `git board show` says it on the issue.
 [Where a finding is kept](configuration.md#the-security-step) also says what
 this does not protect.
 
+With [a private place](configuration.md#a-private-place), `cycle` first takes
+what the other machines found, and sends what it records there. When the place
+does not answer, the last line is `NOT SENT: this finding is only on this
+machine.` `git board state` shows the place, and when it was last read.
+
 **A scanner's findings.** `import-findings` takes a file in the SARIF format,
 which most scanners write, or `-` for a pipe:
 

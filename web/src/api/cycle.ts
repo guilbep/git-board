@@ -55,6 +55,8 @@ export const getFileDiff = (id: string, path: string, commit?: string, since?: s
 // and whose signed results count. Each write answers the set-up after it.
 export const getCycleSetup = (): Promise<CycleSetup> => get<CycleSetup>('/api/cycle/setup');
 export const saveCycleSetup = (body: { checks: string[]; tests: string[]; name: string }): Promise<CycleSetup> => send<CycleSetup>('POST', '/api/cycle/setup', { body });
+// the private place of the security findings, '' for none; priv: a person's word that it is private
+export const saveFindings = (findings: string, priv: boolean): Promise<CycleSetup> => send<CycleSetup>('POST', '/api/cycle/setup', { body: { findings, findings_private: priv } });
 // key: a .pub file's line, '' for this machine's own
 export const addCycleSigner = (name: string, key: string): Promise<CycleSetup> => send<CycleSetup>('POST', '/api/cycle/signers', { body: { name, key } });
 export const removeCycleSigner = (key: string): Promise<CycleSetup> => send<CycleSetup>('DELETE', '/api/cycle/signers', { query: { key } });
