@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -15,8 +16,17 @@ import (
 	"github.com/guilbep/git-board/home"
 )
 
-// serial: it changes HOME
+// in a process of its own, as TestHome: a home changes what each git may do
 func TestHomeMoves(t *testing.T) {
+	if os.Getenv(homeAlone) == "" {
+		t.Parallel()
+		cmd := exec.Command(os.Args[0], "-test.run", "^TestHomeMoves$", "-test.v")
+		cmd.Env = append(os.Environ(), homeAlone+"=1")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		return
+	}
 	own, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
