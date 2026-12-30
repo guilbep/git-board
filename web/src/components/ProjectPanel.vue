@@ -15,7 +15,7 @@
     <p v-if="status?.problem" class="gb-alert gb-alert-danger" role="alert">[github-project]: {{ status.problem }}</p>
     <p v-else-if="status && !status.project" class="gb-alert" role="note">
       <span class="pj-cfg-lead">No GitHub Project yet. Choose one, and its name goes in .git-board.toml.</span>
-      <form class="pj-cfg" @submit.prevent="configure">
+      <form ref="form" class="pj-cfg" @submit.prevent="configure">
         <label class="pj-cfg-label">Owner
           <input v-model.trim="owner" class="gb-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="pj-owner-said" required @change="look(owner)" />
         </label>
@@ -104,6 +104,7 @@ import { configureProject, getConfig, getProject, message, patchConfig, projectC
 import { onLive } from '@/live';
 import { safeHref } from '@/links';
 import { issueRef, plural, runWords, shown } from '@/projectview';
+import { whenSeen } from '@/whenseen';
 import ProjectFit from '@/components/ProjectFit.vue';
 
 const status = ref<ProjectStatus | null>(null);
@@ -203,10 +204,9 @@ function resolve(c: ProjectConflict, keep: 'git-board' | 'project') {
   void run(() => resolveProject(issueRef(c), c.field, keep), `Keeping ${keep === 'project' ? 'the Project’s' : 'git-board’s'} value…`);
 }
 
-onMounted(async () => {
-  await run(getProject, '');
-  if (status.value && !status.value.project && !status.value.problem) void look();
-});
+onMounted(() => void run(getProject, ''));
+const form = ref<Element | null>(null); // there while no Project is named
+whenSeen(form, () => void look());
 // a whole check or sync ended, here or elsewhere: its Project step is the last run
 const off = onLive((e) => {
   if (e.kind !== 'sync') return;

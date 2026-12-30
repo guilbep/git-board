@@ -50,6 +50,7 @@ test('v1’s /conflicts address opens Settings › Sync, with the Project', asyn
 });
 
 test('a Project is chosen from its owner’s, and one that GitHub does not have is refused', async ({ page, request }) => {
+  // its list is asked for once the form is on the screen: scrolled to by the first act
   const drop = async () => {
     const cfg = (await (await request.get('/api/config')).json()) as { version: string };
     await request.patch('/api/config', { data: { set: { 'github-project': null } }, headers: { 'If-Match': `"${cfg.version}"` } });
@@ -58,6 +59,8 @@ test('a Project is chosen from its owner’s, and one that GitHub does not have 
   const owner = page.getByLabel('Owner', { exact: true });
   const number = page.getByLabel('Number', { exact: true });
   const use = page.getByRole('button', { name: 'Use this Project' });
+  await number.scrollIntoViewIfNeeded();
+  await expect(owner).toHaveValue('o'); // the repository's own
   await expect(number).toHaveValue('');
   await expect(use).toBeDisabled();
   await owner.fill('nobody-here');
