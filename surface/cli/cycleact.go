@@ -143,6 +143,7 @@ The development cycle is experimental, on with [experimental] features =
 			defer b.Close()
 			b.PRs = app.NewPullCache()
 			ctx := cmd.Context()
+			b.ReadPlace(ctx) // what the other machines found
 			v, err := b.Cycle(ctx, a.Name, "")
 			if err != nil {
 				return err
@@ -176,6 +177,9 @@ The development cycle is experimental, on with [experimental] features =
 			}
 			if v.KeptHere != nil {
 				fmt.Fprintf(cmd.OutOrStdout(), "%s\n  %s\n", v.KeptHere.Says, v.KeptHere.Path)
+				if v.KeptHere.NotSent != "" { // last: a machine that goes away takes it along
+					fmt.Fprintf(cmd.OutOrStdout(), "%s\nNOT SENT: this finding is only on this machine.\n", v.KeptHere.NotSent)
+				}
 			}
 			return nil
 		},
@@ -419,8 +423,8 @@ func printCycle(out io.Writer, v app.CycleView) {
 				line("          %s", x.Still)
 			}
 			if x.Here {
-				here = true
-				line("          Only in this clone. Your team does not see it.")
+				here = here || !x.Shared
+				line("          %s", v.WhereItIs(x.Shared))
 			}
 			if x.AnswerHere {
 				line("          What became of it is only in this clone. Your team does not see it.")

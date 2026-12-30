@@ -56,7 +56,7 @@ type PublishEntry struct {
 // quietMeta are the keys of an entry that tell nothing its text or its
 // head does not.
 var quietMeta = []string{"cycle:step", "security:commit", "security:severity", "security:of", "security:state", "security:look",
-	"security:still", "security:id", "security:prints", cycle.AgentRole, cycle.AgentModel}
+	"security:still", "security:id", "security:prints", cycle.After, cycle.AgentRole, cycle.AgentModel}
 
 // alsoSays are the entry's metadata that its text does not have: they are
 // published with it.
@@ -249,6 +249,9 @@ func (b *Board) publishFindings(ctx context.Context, a CycleAct) (CycleView, err
 	if err != nil {
 		return CycleView{}, err
 	}
+	if err := b.placeAsked(ctx, th.ID); err != nil {
+		return CycleView{}, fmt.Errorf("the publish %w", err)
+	}
 	if err := b.dropPublished(ctx, th); err != nil {
 		return CycleView{}, err
 	}
@@ -266,13 +269,19 @@ func (b *Board) publishFindings(ctx context.Context, a CycleAct) (CycleView, err
 	if err != nil {
 		return CycleView{}, err
 	}
-	var past []issues.Past
+	byID := make(map[string]findingEntry, len(entries))
 	for _, e := range entries {
-		if !slices.Contains(p.ids, e.ID) {
+		byID[e.ID] = e
+	}
+	var past []issues.Past
+	for _, id := range p.ids { // in the order they are read in: the board keeps it
+		e, ok := byID[id]
+		if !ok {
 			continue
 		}
 		meta := maps.Clone(e.Meta)
 		delete(meta, "security:prints") // for this clone's next import alone
+		delete(meta, cycle.After)       // the board has an order of its own
 		meta["security:id"], meta["security:published"] = e.ID, string(b.Issues.Me)
 		past = append(past, issues.Past{Author: e.Author, At: e.Time, Body: e.Body, Meta: meta})
 	}

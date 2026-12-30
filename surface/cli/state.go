@@ -126,6 +126,17 @@ func printState(out io.Writer, s app.State) {
 			line("findings", f.Problem)
 		}
 	}
+	if p := s.Place; p != nil {
+		read := "not read yet"
+		if !p.ReadAt.IsZero() {
+			read = "read " + p.ReadAt.Local().Format("2006-01-02 15:04")
+		}
+		more := []string{read}
+		if p.Problem != "" {
+			more = append(more, p.Problem)
+		}
+		line("private place", p.Name, more...)
+	}
 	if len(s.Next) == 0 {
 		return
 	}

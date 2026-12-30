@@ -30,6 +30,7 @@ const (
 	StepForges  = "forges"
 	StepProject = "project"
 	StepPush    = "push"
+	StepPlace   = "findings" // the private place of the security findings
 )
 
 // Whole is one whole sync: its remote, its forge step (nil: none has its
@@ -100,6 +101,19 @@ func (b *Board) SyncWhole(ctx context.Context, w Whole) error {
 		{StepForges, "no forge has its sync on", nil},
 		{StepProject, "no [github-project] in .git-board.toml", nil},
 		{StepPush, noRemote, nil},
+	}
+	if set, err := b.findingsPlace(ctx); !w.DryRun && b.CycleOn() && (err != nil || set.address != "") {
+		place := stage{StepPlace, "only receiving", nil}
+		if !w.Receive {
+			place.do = func(ctx context.Context) (string, error) {
+				p, err := b.shareFindings(ctx, "", placeSyncWait)
+				if p == nil {
+					return "", err
+				}
+				return p.Name, err
+			}
+		}
+		steps = append(steps, place)
 	}
 	if w.Receive {
 		if err := ReceivesOnly(w.Only); err != nil {

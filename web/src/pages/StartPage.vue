@@ -18,6 +18,7 @@
         <template v-for="(f, i) in st.findings_here.filter((f) => f.findings || f.notes)" :key="f.issue"><template v-if="i">, </template><template v-if="f.gone">{{ f.issue.slice(0, 8) }}, an issue the board no longer has</template><router-link v-else :to="`/issues/${f.issue}`">{{ f.number || f.issue.slice(0, 8) }}</router-link></template>.
       </p>
       <p v-for="f in st.findings_here.filter((f) => f.problem)" :key="f.issue">{{ f.problem }}</p>
+      <p v-if="st.findings_place && here + notes">They are not yet in the private place {{ st.findings_place.name }}{{ st.findings_place.read_at ? `, read ${new Date(st.findings_place.read_at).toLocaleString()}` : '' }}.<template v-if="st.findings_place.problem"> It does not work: {{ st.findings_place.problem }}.</template></p>
     </div>
 
     <ol v-if="st" class="gb-start-steps">

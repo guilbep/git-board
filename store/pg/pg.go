@@ -19,6 +19,8 @@ import (
 	"errors"
 	"fmt"
 	"hash/fnv"
+	"net"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -458,4 +460,41 @@ func Redact(s string) string {
 		s = s[:i] + "password=xxxxx" + s[end:]
 	}
 	return s
+}
+
+// Address is the server and the database a URL names, as a URL with no
+// login and no setting: what two machines with logins of their own share.
+func Address(dsn string) (string, error) {
+	cfg, err := pgx.ParseConfig(dsn)
+	if err != nil {
+		return "", err
+	}
+	u := url.URL{Scheme: "postgres", Host: strings.ToLower(cfg.Host), Path: "/" + cfg.Database}
+	if cfg.Port != 5432 {
+		u.Host = net.JoinHostPort(u.Host, strconv.Itoa(int(cfg.Port)))
+	}
+	return u.String(), nil
+}
+
+// Exposed says why others could read what goes to the server on its way: it
+// is on another machine, and the connection may be one without encryption.
+// "" for none.
+func Exposed(dsn string) string {
+	cfg, err := pgx.ParseConfig(dsn)
+	if err != nil {
+		return "its address does not read"
+	}
+	open := func(host string, encrypted bool) bool {
+		ip := net.ParseIP(host)
+		here := host == "localhost" || strings.HasPrefix(host, "/") || ip != nil && ip.IsLoopback()
+		return !here && !encrypted
+	}
+	bad := open(cfg.Host, cfg.TLSConfig != nil)
+	for _, f := range cfg.Fallbacks { // sslmode=prefer goes on without
+		bad = bad || open(f.Host, f.TLSConfig != nil)
+	}
+	if bad {
+		return "the connection to " + cfg.Host + " may go without encryption: add sslmode=verify-full, or require, to its URL"
+	}
+	return ""
 }

@@ -38,6 +38,7 @@ type Store struct {
 	refWriter refWriter
 	packed    packedRefs
 	idle      chan *walker // cat-files a load is done with, for the next: one process a command, not one a read
+	quiet     bool         // Quiet
 }
 
 var _ store.Datastore = (*Store)(nil)
@@ -483,12 +484,22 @@ func (s *Store) git(ctx context.Context, stdin []byte, args ...string) (_ []byte
 	return stdout.Bytes(), nil
 }
 
+// Quiet makes git ask for no password, ever: without a login that git knows,
+// a fetch or a push fails.
+func (s *Store) Quiet() { s.quiet = true }
+
 func (s *Store) command(ctx context.Context, args ...string) *exec.Cmd {
 	if c := store.CountsOf(ctx); c != nil {
 		c.Processes.Add(1)
 	}
 	cmd := exec.CommandContext(ctx, "git", append([]string{"--git-dir", s.gitDir}, args...)...)
 	cmd.Env = append(os.Environ(), "LC_ALL=C")
+	if s.quiet {
+		cmd.Env = append(cmd.Env, "GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=", "SSH_ASKPASS=", "GCM_INTERACTIVE=never")
+		if os.Getenv("GIT_SSH_COMMAND") == "" {
+			cmd.Env = append(cmd.Env, "GIT_SSH_COMMAND=ssh -o BatchMode=yes")
+		}
+	}
 	cmd.Cancel = func() error { return interrupt(cmd.Process) }
 	cmd.WaitDelay = 5 * time.Second
 	return cmd

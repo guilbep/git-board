@@ -630,10 +630,10 @@ func TestScanKeyIsPrivate(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	_, b, _, _ := secured(t)
-	if key, err := b.scanKey(ctx, false); key != nil || err != nil {
+	if key, err := b.securityFolder().scanKey(ctx, false); key != nil || err != nil {
 		t.Fatalf("none was made yet: %x, %v", key, err)
 	}
-	made, err := b.scanKey(ctx, true)
+	made, err := b.securityFolder().scanKey(ctx, true)
 	if err != nil || len(made) != 32 {
 		t.Fatalf("%x, %v", made, err)
 	}
@@ -641,7 +641,7 @@ func TestScanKeyIsPrivate(t *testing.T) {
 	if err := os.Chmod(path, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if key, err := b.scanKey(ctx, true); err != nil || !slices.Equal(key, made) {
+	if key, err := b.securityFolder().scanKey(ctx, true); err != nil || !slices.Equal(key, made) {
 		t.Errorf("read again: %x, %v", key, err)
 	}
 	if st, err := os.Stat(path); err != nil || st.Mode().Perm() != 0o600 {
@@ -654,7 +654,7 @@ func TestScanKeyIsPrivate(t *testing.T) {
 	if err := os.Symlink(other, path); err != nil {
 		t.Fatal(err)
 	}
-	if key, err := b.scanKey(ctx, true); err == nil {
+	if key, err := b.securityFolder().scanKey(ctx, true); err == nil {
 		t.Errorf("a link was followed: %x", key)
 	}
 }

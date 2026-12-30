@@ -119,6 +119,11 @@ func (b *Board) securityAct(ctx context.Context, cur CycleView, a CycleAct) (kep
 		}
 		if f.Here { // an answer goes where its finding is
 			here = []string{"its finding is only here"}
+			last, err := b.lastAnswers(ctx, cur.ID)
+			if err != nil {
+				return nil, err
+			}
+			meta[cycle.After] = last(f.ID)
 		}
 		meta["security:of"], meta["security:state"], meta["security:why"] = f.ID, state, text
 		title := firstLine(f.Text)
@@ -169,6 +174,27 @@ type KeptHere struct {
 	Path string   `json:"path"`
 	Why  []string `json:"why"`  // each reason
 	Says string   `json:"says"` // it in words, the terminal's and the page's; the path comes after
+	// Place is the private place that has it too; NotSent says why the one
+	// there is does not, "" without one.
+	Place   string `json:"place,omitempty"`
+	NotSent string `json:"not_sent,omitempty"`
+}
+
+// sendKept sends what was just kept to the private place, if there is one,
+// and says so.
+func (b *Board) sendKept(ctx context.Context, k *KeptHere) {
+	place, err := b.shareFindings(ctx, "", placeSendWait)
+	switch {
+	case err != nil:
+		k.NotSent = err.Error()
+		k.Says += " It goes to the private place once that answers."
+	case place != nil:
+		k.Place = place.Name
+		k.Says = "Kept in this clone and in the private place " + place.Name + ", because " + strings.Join(k.Why, ", and ") + ". Who can read that place sees it."
+		if place.Word {
+			k.Says += " " + place.wordOnly()
+		}
+	}
 }
 
 // keepHere keeps an entry in this clone, by the person who writes.
@@ -180,7 +206,9 @@ func (b *Board) keepHere(ctx context.Context, issue, body string, meta map[strin
 	if err := s.Add(ctx, issue, findingEntry{ID: newEntryID(), Author: b.Issues.Me, Time: time.Now().UTC().Truncate(time.Second), Body: body, Meta: meta}); err != nil {
 		return nil, err
 	}
-	return b.keptHere(issue, why), nil
+	kept := b.keptHere(issue, why)
+	b.sendKept(ctx, kept)
+	return kept, nil
 }
 
 func (b *Board) keptHere(issue string, why []string) *KeptHere {

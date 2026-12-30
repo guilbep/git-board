@@ -5,6 +5,7 @@
   <div class="gb-sec">
     <p v-if="cycle.security_left" data-testid="security-left">Left to do: {{ cycle.security_left }}.</p>
     <p v-else-if="looks.length" data-testid="security-left">Nothing left to do here.</p>
+    <p v-if="place?.problem" class="gb-note" data-testid="place-problem">The private place{{ place.name && ` ${place.name}` }} does not work: {{ place.problem }}.<template v-if="place.read_at"> Last read: {{ new Date(place.read_at).toLocaleString() }}.</template></p>
     <ul v-if="looks.length" class="gb-sec-list" aria-label="Who looked">
       <li v-for="(l, i) in looks" :key="i">Looked at by {{ byWhom(l.by, l.agent) }}<template v-if="l.commit"> at <code>{{ short(l.commit) }}</code></template> on {{ new Date(l.at).toLocaleString() }}: {{ l.body }}<span v-if="l.only_here" class="gb-hint"> (only in this clone)</span></li>
     </ul>
@@ -15,7 +16,7 @@
         <p class="gb-sec-text">{{ f.text }}</p>
         <p v-if="f.state !== 'open'" class="gb-hint">{{ cap(f.state) }} by {{ byWhom(f.settled_by ?? '', f.settled_agent) }}{{ f.why ? `: ${f.why}` : '' }}</p>
         <p v-if="f.still" class="gb-sec-here" data-testid="still">{{ f.still }}</p>
-        <p v-if="f.only_here" class="gb-sec-here" data-testid="only-here">Only in this clone. Your team does not see it.</p>
+        <p v-if="f.only_here" class="gb-sec-here" data-testid="only-here">{{ whereItIs(cycle, f) }}</p>
         <p v-if="f.answer_here" class="gb-sec-here">What became of it is only in this clone. Your team does not see it.</p>
         <p v-if="f.waits" class="gb-hint" data-testid="waits">{{ f.waits }}</p>
         <div v-if="acting || publishable(cycle, f.id)" class="gb-sec-actions">
@@ -39,8 +40,9 @@
     <div v-if="done" class="gb-alert gb-sec-kept" role="status" data-testid="imported">
       <p v-for="(l, i) in done.says" :key="i">{{ forPage(l) }}</p>
     </div>
-    <div v-if="kept" class="gb-alert gb-alert-warning gb-sec-kept" role="status" data-testid="kept-here">
+    <div v-if="kept" class="gb-alert gb-sec-kept" :class="{ 'gb-alert-warning': !kept.place }" role="status" data-testid="kept-here">
       <p>{{ kept.says }}</p>
+      <p v-if="kept.not_sent"><b>Not sent.</b> {{ kept.not_sent }}</p>
       <p class="gb-sec-path-line">{{ kept.path }}</p>
     </div>
     <PublishDialog :publishing="asked" :busy="busy" :error="refused ? error : ''" :changed="changed" @cancel="asked = null" @publish="publish" />
@@ -81,7 +83,7 @@
 import { computed, ref, shallowRef, watch } from 'vue';
 import type { Cycle, CycleActBody, Publishing, SecurityFinding } from '@/api/cycletypes';
 import { allLabel, forPage } from '@/api/error';
-import { byWhom, publishable, short } from '@/cycleact';
+import { byWhom, publishable, short, whereItIs } from '@/cycleact';
 import PublishDialog from '@/components/PublishDialog.vue';
 
 const props = defineProps<{ cycle: Cycle; acting: boolean; busy: boolean; error: string; act: (action: string, body?: CycleActBody) => Promise<boolean> }>();
@@ -89,6 +91,7 @@ const emit = defineEmits<{ show: [path: string, line: number] }>();
 
 const looks = computed(() => props.cycle.evidence.security?.looks ?? []);
 const findings = computed(() => props.cycle.evidence.security?.findings ?? []);
+const place = computed(() => props.cycle.findings_place);
 const may = computed(() => !!props.cycle.actions?.includes('security-look'));
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -127,7 +130,7 @@ async function bring() {
 const kept = ref<Cycle['kept_here']>();
 watch(() => props.busy, (b) => b && (kept.value = undefined));
 watch(() => props.cycle.kept_here, (k) => k && (kept.value = k));
-const here = computed(() => findings.value.some((f) => f.only_here));
+const here = computed(() => findings.value.some((f) => f.only_here && !f.shared));
 // what the publish dialog shows, null for none: a copy, made when it opens.
 // The cycle moves on under it (another page records a finding), and a yes
 // is for the text the person has read alone

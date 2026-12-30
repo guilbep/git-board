@@ -246,6 +246,13 @@ export const publishable = (c: Pick<Cycle, 'publish'>, finding: string): Publish
 // it is published: rendered, it would hide a comment in it, or a link's target.
 export const plainHead = (text: string): string => text.replace(/^\*\*(Security finding[^\n]*?)\*\*/, '$1');
 
+// whereItIs says who sees a finding that is not in the board, as git board
+// cycle does (app.CycleView.WhereItIs).
+export function whereItIs(c: Cycle, f: { shared?: boolean }): string {
+  if (!c.findings_place) return 'Only in this clone. Your team does not see it.';
+  return f.shared ? `In the private place ${c.findings_place.name}. Who can read it sees this.` : 'Only in this clone until the private place answers.';
+}
+
 // onlyHere counts the security findings that are only in this clone, and the
 // notes there about others, as git board state says it.
 export function onlyHere(findings: number, notes = 0): string {

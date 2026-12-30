@@ -42,7 +42,10 @@ type State struct {
 	// Findings are the security findings kept only in this clone, by
 	// issue; none for a request from another machine.
 	Findings []HereFindings `json:"findings_here,omitempty"`
-	Next     []Action       `json:"next"` // in order: the first is the one to do first
+	// Place is the private place of the findings, as this clone last met it;
+	// none without one.
+	Place *FindingsPlace `json:"findings_place,omitempty"`
+	Next  []Action       `json:"next"` // in order: the first is the one to do first
 }
 
 // FileState is .git-board.toml: "none" (the defaults hold), "current",
@@ -130,6 +133,9 @@ func (b *Board) State(ctx context.Context) (State, error) {
 	}
 	s.Issues = len(ids)
 	s.Cycle = b.CycleOn()
+	if s.Place, _, err = b.placeNow(ctx); err != nil {
+		return s, err
+	}
 	if s.Findings, err = b.stateFindings(ctx); err != nil {
 		return s, err
 	}

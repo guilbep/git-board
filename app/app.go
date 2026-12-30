@@ -69,6 +69,7 @@ type keeps struct {
 	seals  kept[*seals]                 // the base's signers file (signing.go)
 	silent keySilent                    // a key that did not answer (signing.go)
 	asked  asked                        // what waits for a passkey (passkey.go)
+	place  placeKept                    // the private place's setting (findingsplace.go)
 }
 
 // Options say how to open a board.

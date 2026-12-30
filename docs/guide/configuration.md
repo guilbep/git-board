@@ -706,7 +706,26 @@ The name is what the agent says of itself. It is not proof, and an agent that gi
 - **All of them say "private":** the finding is a comment of the issue. A push and a sync take it to the team.
 - **Any other answer:** the finding stays in this clone, in `.git/board/security/<issue>.json`. This is the case when a place is public or internal, does not answer, has no login, is no forge, or has a port that no `[forges]` table names, and when the board has no remote at all. No push, sync, export or copy of the board takes it. The page and the command say where it is and why. A board in PostgreSQL with no forge counts as private.
 
-An answer goes where its finding is. A look stays in the clone while the issue has a finding there. The page and the commands show both places as one list, and say "Only in this clone. Your team does not see it."
+An answer goes where its finding is. A look stays in the clone while the issue has a finding there. The page and the commands show both places as one list, and say "Only in this clone. Your team does not see it.", or [which private place](#a-private-place) has it.
+
+<a id="a-private-place"></a>**A private place.** On a public project, several machines can share their findings in a place that only your team reads: a private git repository, or a PostgreSQL database. Set it in Settings, Cycle, or in the file:
+
+```toml
+[security]
+findings = "https://github.com/you/findings.git"   # or postgres://db.example.org/findings
+```
+
+- **Each clone keeps its own copy** and works without the network. The place is a second copy: entries are only added to it, and none is removed.
+- **It counts once it is on the base branch,** as `origin` has it. A change of this line on another branch does nothing: a branch could send your findings to someone else.
+- **When they are exchanged:** at once for a new finding, an answer or an import; before `git board cycle <issue>` answers; each minute while a page is open; as the last step of `git board sync`; and before a merge or a publish.
+- **When the place does not answer,** a finding stays in this clone, and the command ends with "NOT SENT". It goes the next time. **The merge waits,** as nobody knows if a high finding is open. A status still moves.
+- **Only to a private place.** For a repository on GitHub, GitLab or Forgejo, git-board asks the forge before each send. "Public", "internal" and no answer send nothing. It cannot ask a database or another git server: add `findings-private = true`, which is your word that it is private. A database on another machine needs an encrypted connection (`?sslmode=verify-full` or `require` in its URL).
+- **No login goes in the file.** A repository takes the login that git has. For a database, give this machine the whole URL: `git board config set board.findings "postgres://me:…@db.example.org/findings?sslmode=verify-full"`, or the variable `GIT_BOARD_FINDINGS`. With no line in the file, one of these sets the place for one machine (`board.findings-private true` is then your word).
+- **Who can read the place** reads all the findings in it, and who can write to it is trusted. Several projects can share one place: each clone takes the findings of its own board only.
+- **After a publish,** the text stays in the place too. When you change or remove the place, git-board does not empty the old one. To erase a text, delete it there, and in `.git/board/security/` of each clone.
+- A git-board server for many people (with logins) does not use the place.
+
+**On a cloud machine** that is deleted after its work, the place is what keeps the findings. Give the machine the right to read and write the second repository, beside the project's. Some cloud services give access to repositories that you name: add it there. Then nothing else is needed, as the project's file names the place. If the last line of a command is "NOT SENT", the finding goes away with the machine: correct the access, and run `git board cycle <issue>` again.
 
 <a id="import-a-scan"></a>**Import a scan.** A scanner can write its results in a SARIF file. Press **Import a scan…** in the step, or run `git board cycle <issue> import-findings results.sarif`. git-board runs no scanner itself. An import does what typing each finding would do: they are kept in the same place, and none is published.
 
@@ -718,7 +737,7 @@ An answer goes where its finding is. A look stays in the clone while the issue h
 - **An agent marked it fixed, and the scan still reports it:** a high finding then holds the merge until a person confirms that it is fixed, or accepts it. Another agent's word does not end it. The rule for who counts as a person is the one for accepting a finding. When a person marked it fixed, git-board only says that the scan still reports it. A scan of a commit before the fix says nothing of the fix, and the answer tells you so.
 - **A result that the code tells the scanner to skip** (`nosemgrep`, `#nosec`) is left out and counted. But when an agent marked a finding fixed, and the scan has it that way, it still counts as found: a high one waits for a person, as above. The same goes for a result that the scanner now calls no problem (level `none`, kind `informational`), as a setting can do that. A check that passed (kind `pass` or `notApplicable`) does not count as found.
 - **An import proves only what is in the file.** git-board does not know which rules ran, or if someone changed the file. No result is not a proof that a problem is gone.
-- **To know a finding again,** git-board keeps hashes of its line. In this clone they are made with a key that stays in `.git/board/security/scan.key`, and a publish leaves them out, so nobody can guess a secret from them. After a publish, another clone sees the same result as a new finding. On a private board the hashes are in the board, beside the finding. They stay there: if the repository turns public later, everyone can read them, as the finding itself.
+- **To know a finding again,** git-board keeps hashes of its line. In this clone they are made with a key that stays in `.git/board/security/scan.key`, and a publish leaves them out, so nobody can guess a secret from them. Machines that share a [private place](#a-private-place) share the key there, so the same scan gives the same findings on each. After a publish, a clone without the key sees the same result as a new finding. On a private board the hashes are in the board, beside the finding. They stay there: if the repository turns public later, everyone can read them, as the finding itself.
 - **An import is not a look.** The step still asks someone to look.
 
 **To publish one,** press **Publish…** on the finding, or run `git board cycle <issue> publish-findings` in a terminal. A person reads the whole text and says yes. An agent and a script are refused. The finding, its answers and, with the last finding, the looks become comments with their author and date. The next push or sync sends them. It cannot be undone, and `git board undo` refuses it: a comment that you delete later stays in the board's history, and on the forge.

@@ -92,6 +92,9 @@ type CycleView struct {
 	// KeptHere is where the action just done kept what it recorded, and
 	// why; none when it went to the board.
 	KeptHere *KeptHere `json:"kept_here,omitempty"`
+	// Place is the private place where the project's machines share their
+	// findings; none without one, or for another machine.
+	Place *FindingsPlace `json:"findings_place,omitempty"`
 	// Import is what the import just done did.
 	Import *Imported `json:"import,omitempty"`
 	// Publish is what can be published of the findings that are only in
@@ -181,6 +184,9 @@ func (b *Board) cycleRead(ctx context.Context, name, me string, force bool) (Cyc
 		v.Branches = &l
 	}
 	b.placeFindings(ctx, v.Evidence)
+	if err := b.sharedFindings(ctx, &v); err != nil {
+		return CycleView{}, err
+	}
 	if err := b.waitingFindings(ctx, th, v.Evidence); err != nil {
 		return CycleView{}, err
 	}
