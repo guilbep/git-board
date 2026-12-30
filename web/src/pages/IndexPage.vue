@@ -109,6 +109,7 @@
           </button>
           <button v-if="changed.size" type="button" class="changed-seen" @click="markAllSeen">Mark all seen</button>
         </template>
+        <BoardAge />
         <!-- What differs from the saved view (ViewBar), at the row's end:
              saved into .git-board.toml for everyone, or dropped -->
         <ViewBar :draft="draft" :view="view" :active-view="activeView" :view-layout="viewLayout" @saved="onViewSaved" @discard="resetAll" />
@@ -221,6 +222,7 @@ import { begin } from '@/interaction';
 import { prefetchThread } from '@/issue';
 import GbDialog from '@/components/GbDialog.vue';
 import FilterBox from '@/components/FilterBox.vue';
+import BoardAge from '@/components/BoardAge.vue';
 import ViewBar from '@/components/ViewBar.vue';
 import FilterHelp from '@/components/FilterHelp.vue';
 import { keyContext, noteUse } from '@/keys';

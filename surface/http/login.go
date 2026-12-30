@@ -286,7 +286,7 @@ var needs = map[string]need{
 	"GET /api/releases": needsCode, "GET /api/releases/discover": needsCode, "GET /api/releases/{tag}": needsCode, "GET /api/deployments": needsCode,
 	"GET /api/cycle/setup": needsCode, "GET /api/github-project": needsCode, "GET /api/github-project/choices": elsewhere, "GET /api/worktrees": needsCode,
 
-	"DELETE /api/issues/{id}": needsPush, "POST /api/remotes/{name}/{action}": needsPush, "POST /api/sync": needsPush, "DELETE /api/sync": needsPush, "POST /api/releases/{tag}/comments": needsPush,
+	"DELETE /api/issues/{id}": needsPush, "POST /api/remotes/{name}/{action}": needsPush, "POST /api/sync": needsPush, "DELETE /api/sync": needsPush, "POST /api/sync/read": needsPush, "POST /api/releases/{tag}/comments": needsPush,
 	"GET /api/datastore": needsPush, "GET /api/numbers": needsPush, "GET /api/copies": needsPush, "GET /api/sync": needsPush, "GET /api/forges/auth": needsPush, "GET /api/forges/credentials": needsPush, "POST /api/logins/check": needsPush,
 
 	// the settings of the server and of the project: in a clone, and pushed
@@ -305,7 +305,7 @@ var needs = map[string]need{
 // Library's server is for every project.
 var ofOne = map[string]bool{
 	"GET /api/releases/discover": true, "POST /api/releases/{tag}/comments": true, "GET /api/deployments": true,
-	"GET /api/github-project": true, "GET /api/copies": true, "GET /api/sync": true, "POST /api/sync": true, "DELETE /api/sync": true, "POST /api/remotes/{name}/{action}": true,
+	"GET /api/github-project": true, "GET /api/copies": true, "GET /api/sync": true, "POST /api/sync": true, "DELETE /api/sync": true, "POST /api/sync/read": true, "POST /api/remotes/{name}/{action}": true,
 	"GET /api/forges/auth": true, "GET /api/forges/credentials": true, "POST /api/logins/check": true, "GET /api/datastore": true,
 }
 

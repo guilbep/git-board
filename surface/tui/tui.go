@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/bubbles/list"
 	"github.com/charmbracelet/bubbles/textinput"
@@ -38,6 +39,12 @@ type Backend interface {
 	// List is the issues a filter matches, as the board is now: what a
 	// command changed.
 	List(filter string) ([]issues.Issue, error)
+	// ReadDue reads the forges when that is due and the clone does so by
+	// itself (app.ReadDue), and says so: "" when nothing was read. came: the
+	// issues are not as they were.
+	ReadDue() (said string, came bool)
+	// Age says how old the board is: "GitHub was read 2 hours ago".
+	Age() string
 	Close() error
 }
 
@@ -223,7 +230,12 @@ func New(list_ []issues.Issue, title string, backend Backend, cfg *issues.Schema
 	ci.Placeholder = `cycle .`
 	ci.Prompt = "git board "
 
+	status := ""
+	if backend != nil {
+		status = backend.Age()
+	}
 	return Model{
+		status:       status,
 		list:         l,
 		backend:      backend,
 		cfg:          cfg,
@@ -242,7 +254,29 @@ func New(list_ []issues.Issue, title string, backend Backend, cfg *issues.Schema
 	}
 }
 
-func (m Model) Init() tea.Cmd { return nil }
+func (m Model) Init() tea.Cmd { return readDue(m.backend) }
+
+// readMsg is a read of the forges that ended, with what it says.
+type readMsg struct {
+	said string
+	came bool
+}
+
+// readAgainMsg asks for the next one.
+type readAgainMsg struct{}
+
+func readDue(b Backend) tea.Cmd {
+	if b == nil {
+		return nil
+	}
+	return func() tea.Msg {
+		said, came := b.ReadDue()
+		return readMsg{said, came}
+	}
+}
+
+// lookAgain is how often the TUI looks whether a read is due.
+const lookAgain = 5 * time.Minute
 
 // bridgePullFinishedMsg is what bridgePullCmd sends back once the GitHub
 // Project is read and its pull planned.
@@ -264,6 +298,21 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case commandDoneMsg:
 		return m.commandDone(msg), nil
+
+	case readMsg:
+		narrowed := m.filterExpr == "" && len(m.baseIssues) != len(m.allIssues)
+		switch {
+		case msg.came && m.mode == modeList && m.list.FilterState() == list.Unfiltered && !narrowed:
+			m = m.reload(msg.said)
+		case msg.came: // the list stays as the person has it
+			m.status = msg.said + ", shown after the next filter"
+		case msg.said != "" && m.mode == modeList:
+			m.status = msg.said
+		}
+		return m, tea.Tick(lookAgain, func(time.Time) tea.Msg { return readAgainMsg{} })
+
+	case readAgainMsg:
+		return m, readDue(m.backend)
 
 	case bridgePullFinishedMsg:
 		m.bridgeBusy = false

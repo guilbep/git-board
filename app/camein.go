@@ -54,9 +54,10 @@ func (b *Board) readCame() (map[kernel.ID]cameFrom, string) {
 
 // noteCame keeps what a whole sync brought in from the forges it pulled
 // from, by key, in place of what the one before did; whole says which it pulled
-// to the end. A forge it did not get to keeps its own.
+// to the end. A forge it did not get to keeps its own. A read that nobody asked for
+// (alone) adds to it: what came in is what came since the person's last sync.
 // ponytail: no lock, as noteLeft.
-func (b *Board) noteCame(came map[string]map[string]int, whole map[string]bool, forges []NamedForge) error {
+func (b *Board) noteCame(came map[string]map[string]int, whole map[string]bool, forges []NamedForge, alone bool) error {
 	had, _ := b.readCame()
 	now := maps.Clone(had) // had is kept, for the readers
 	if now == nil {
@@ -71,7 +72,7 @@ func (b *Board) noteCame(came map[string]map[string]int, whole map[string]bool, 
 		id := bsync.StateID(f.Key())
 		was, noted := now[id]
 		next := cameFrom{Key: f.Key(), Project: f.Project, Cut: !whole[f.Key()], Issues: map[string]int{}}
-		if was.Cut {
+		if was.Cut || alone {
 			maps.Copy(next.Issues, was.Issues)
 		}
 		for issue, n := range got {

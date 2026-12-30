@@ -161,6 +161,16 @@ func (m Model) runLine(line string) (Model, tea.Cmd) {
 // commandDone shows the board as the command left it, under the filter
 // and the sort of before.
 func (m Model) commandDone(msg commandDoneMsg) Model {
+	said := "ran: git board " + msg.line
+	if msg.err != nil {
+		said = fmt.Sprintf("git board %s: %v", msg.line, msg.err)
+	}
+	return m.reload(said)
+}
+
+// reload shows the board as it is now, under the filter and the sort of
+// before, and says why.
+func (m Model) reload(said string) Model {
 	list, err := m.backend.List(m.defaultTitle)
 	if err != nil {
 		m.status = fmt.Sprintf("reading the board again: %v", err)
@@ -178,10 +188,7 @@ func (m Model) commandDone(msg commandDoneMsg) Model {
 	if m.mode == modeDetail && m.selected.ID != "" && !slices.ContainsFunc(list, func(is issues.Issue) bool { return is.ID == m.selected.ID }) {
 		m.mode = modeList // closed or deleted: no longer in the list
 	}
-	m.status = "ran: git board " + msg.line
-	if msg.err != nil {
-		m.status = fmt.Sprintf("git board %s: %v", msg.line, msg.err)
-	}
+	m.status = said
 	return m
 }
 

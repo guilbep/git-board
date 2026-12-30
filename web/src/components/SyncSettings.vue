@@ -104,6 +104,10 @@
     <p v-else-if="!error" class="sy-note">Loading…</p>
     <div class="sy-private">
       <label class="sy-check">
+        <input type="checkbox" :checked="st?.alone ?? false" :disabled="!st || busy === 'alone'" @change="setAlone(($event.target as HTMLInputElement).checked)" />
+        Read the forges by itself, every 15 minutes, while git-board is open. It sends nothing.
+      </label>
+      <label class="sy-check">
         <input type="checkbox" :checked="configModel?.publish_private ?? false" :disabled="!configModel || busy === publishKey || running" @change="setPublishPrivate(($event.target as HTMLInputElement).checked)" />
         {{ publishLabel }}
       </label>
@@ -231,7 +235,7 @@ import LoginFix from '@/components/LoginFix.vue';
 import { blockingLogin, blockWords } from '@/logins';
 import type { BadLogin } from '@/api';
 import { useRoute, useRouter } from 'vue-router';
-import { ApiError, forPage, message, patchConfig, publishLabel, remoteAction, type StartOverReport, type SyncPart, type SyncRequest, type SyncRun, type SyncStatus } from '@/api';
+import { ApiError, forPage, message, patchConfig, publishLabel, readAlone, remoteAction, type StartOverReport, type SyncPart, type SyncRequest, type SyncRun, type SyncStatus } from '@/api';
 import { useAsks } from '@/asks';
 import { configModel, loadConfigModel, takeFile } from '@/configmodel';
 import { keptIn, needsGit } from '@/datastore';
@@ -429,6 +433,19 @@ watch(run, (r) => r && asks.ended(r));
 async function took(r: SyncRun) {
   if (st.value) st.value = { ...st.value, run: r };
   await loadSync(); // a short run can end before this answer
+}
+
+// for this clone alone
+async function setAlone(on: boolean) {
+  busy.value = 'alone';
+  startError.value = '';
+  try {
+    await readAlone(on);
+  } catch (e) {
+    startError.value = message(e);
+  }
+  await loadSync();
+  busy.value = '';
 }
 
 // a run started: its buttons wait for the status (st), which holds the run

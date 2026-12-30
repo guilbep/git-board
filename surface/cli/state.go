@@ -83,6 +83,9 @@ func printState(out io.Writer, s app.State) {
 		if f.Discovered {
 			more = append(more, "found in the git remotes")
 		}
+		if f.ReadAt != "" {
+			more = append(more, "read "+f.ReadAt)
+		}
 		if f.LastRun != "" {
 			more = append(more, "last run "+f.LastRun)
 		}

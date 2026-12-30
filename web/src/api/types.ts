@@ -274,6 +274,7 @@ export interface SyncForge {
   sync: boolean;
   way: string; // push (a backup), pull (read-only), or both
   discovered?: boolean; // found in origin's URLs, no [forges] table
+  read_at?: string; // when this clone last read its issues
 }
 
 export interface SyncStep {
@@ -367,6 +368,7 @@ export interface SyncStatus {
   forges: SyncForge[];
   remotes: string[];
   run: SyncRun | null;
+  alone?: boolean; // this clone reads the forges by itself
   logins?: BadLogin[]; // the tokens the server knows bad: absent when every one is good or unknown
 }
 

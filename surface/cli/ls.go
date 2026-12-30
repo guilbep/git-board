@@ -65,6 +65,11 @@ func list(cmd *cobra.Command, req issues.ListReq, at time.Time, group, sort stri
 	}
 	defer b.Close()
 	firstPull(cmd, b)
+	if isTerminal(cmd.ErrOrStderr()) && at.IsZero() && !js.on() { // a person who reads it: the board can be behind
+		if said := b.ReadWords(ctx, time.Now().Add(-24*time.Hour)); said != "" {
+			defer fmt.Fprintln(cmd.ErrOrStderr(), said+": git board sync --receive takes in what changed there")
+		}
+	}
 
 	var found []issues.Issue
 	forge := func([]issues.Issue) {} // ListAt's come with their forges

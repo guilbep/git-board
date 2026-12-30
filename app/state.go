@@ -13,6 +13,7 @@ import (
 
 	"github.com/guilbep/git-board/conf"
 	"github.com/guilbep/git-board/domain/issues"
+	"github.com/guilbep/git-board/forge"
 	"github.com/guilbep/git-board/kernel"
 	"github.com/guilbep/git-board/store"
 	bsync "github.com/guilbep/git-board/sync"
@@ -84,6 +85,7 @@ type ForgeState struct {
 	Device     bool   `json:"device,omitempty"`     // logs in in the browser (the device flow)
 	Token      string `json:"token,omitempty"`      // where the token is: an environment variable, or git's credential helper
 	LastRun    string `json:"last_run,omitempty"`   // RFC 3339
+	ReadAt     string `json:"read_at,omitempty"`    // when this clone last read its issues, RFC 3339
 }
 
 // ProjectState is the GitHub Project bridge: "none", "broken" (the table
@@ -144,7 +146,7 @@ func (b *Board) State(ctx context.Context) (State, error) {
 	if err != nil {
 		return s, err
 	}
-	ran := false
+	ran, notes := false, b.reads()
 	for _, f := range statuses {
 		fs := ForgeState{Name: f.Name, Kind: f.Kind, Project: f.Project, Way: f.Way, Discovered: f.Discovered, Device: f.Device}
 		for _, t := range f.Tokens {
@@ -156,6 +158,9 @@ func (b *Board) State(ctx context.Context) (State, error) {
 		seen, last, known, err := forgeLastRun(ctx, b, f)
 		if err != nil {
 			return s, err
+		}
+		if r, ok := readIn(notes, forge.Table{Kind: f.Kind, Host: f.Host, Project: f.Project}); ok {
+			fs.ReadAt = r.At.Format(time.RFC3339)
 		}
 		if last > 0 {
 			fs.LastRun = time.Unix(last, 0).UTC().Format(time.RFC3339)

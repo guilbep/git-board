@@ -98,7 +98,7 @@ import { noteUse } from '@/keys';
 import { late } from '@/late';
 import { openShortcuts, paletteOpen, typedAhead } from '@/commands';
 import { board, boardState, cycleOn, loadMe, me, pushes, ofLibrary, sees } from '@/me';
-import { fetchOnOpen, loadSync, onStep, syncStatus, waiting } from '@/sync';
+import { fetchOnOpen, loadSync, onStep, readByItself, syncStatus, waiting } from '@/sync';
 import { runWords, waitTotal, waitWords } from '@/ways';
 import { setFavicon } from '@/favicon';
 import GbIcon from '@/components/GbIcon.vue';
@@ -180,6 +180,8 @@ watch([inboxCount, title], ([n, t]) => (document.title = n ? `(${n}) ${t}` : t),
 // recomputes it each time (inbox.go says when to keep it instead)
 const reloadInbox = debounced(() => void loadInbox());
 // a run started or ended
+let reads = 0;
+const onSeen = () => void readByItself();
 const reloadSync = debounced(() => void loadSync(), 200);
 // another identity (here, or in another tab: LiveNotice reloads me): another inbox
 watch(
@@ -246,6 +248,8 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeyAhead, { capture: true });
   window.removeEventListener('keydown', onKey);
   window.removeEventListener('focus', onFocus);
+  document.removeEventListener('visibilitychange', onSeen);
+  clearInterval(reads);
   document.removeEventListener('click', fold);
   stopLive();
 });
@@ -269,8 +273,11 @@ onMounted(() => {
     void (async () => {
       if (!syncStatus.value) await loadSync();
       await fetchOnOpen();
+      await readByItself();
     })();
   }, 600);
+  reads = window.setInterval(() => void readByItself(), 60_000);
+  document.addEventListener('visibilitychange', onSeen);
   if (!state.value) reloadState();
   stopLive = onLive((e) => {
     const own = e.by === clientId;

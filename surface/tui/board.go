@@ -2,8 +2,10 @@ package tui
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/guilbep/git-board/app"
 	"github.com/guilbep/git-board/domain/issues"
@@ -58,5 +60,15 @@ func (o *board) KeptOff(id string) []string { return o.b.Issues.KeptOff(o.ctx)[i
 func (o *board) List(filter string) ([]issues.Issue, error) {
 	return o.b.Issues.List(o.ctx, issues.ListReq{Filter: filter, Me: o.me})
 }
+
+func (o *board) ReadDue() (string, bool) {
+	rep, read, _ := o.b.ReadDue(o.ctx) // one that fails says it by the age
+	if !read {
+		return "", false
+	}
+	return fmt.Sprintf("the forges were read just now: %d new, %d changed", rep.Created, rep.Updated), rep.Created+rep.Updated > 0
+}
+
+func (o *board) Age() string { return o.b.ReadWords(o.ctx, time.Now()) }
 
 func (o *board) Close() error { return o.b.Close() }
