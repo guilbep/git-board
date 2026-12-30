@@ -7,7 +7,7 @@ import "github.com/guilbep/git-board/forge"
 // have them, synced through git-board, checked against the rule of
 // docs/spec/sync.md, "Nothing private published". This file is the
 // expected table, written by hand from the spec. matrix_test.go runs it on
-// the fake forge.
+// the fake forge, matrix_real_test.go on real ones.
 
 // matrixKind is a cell's project: a forge and a visibility.
 type matrixKind string
@@ -23,6 +23,8 @@ const (
 // matrixKinds are the matrix's projects, in the report's order. GitHub has
 // no internal project.
 var matrixKinds = []matrixKind{ghPrivate, ghPublic, glPrivate, glInternal, glPublic}
+
+func (k matrixKind) onGitHub() bool { return k == ghPrivate || k == ghPublic }
 
 // visibility is the kind's.
 func (k matrixKind) visibility() forge.Visibility {

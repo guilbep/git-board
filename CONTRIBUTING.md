@@ -189,7 +189,20 @@ your computer and throw away: `forge/forgejo/live_test.go`,
 `forge/forgejo/prepare_test.go` and `forge/login/live_test.go`. Each says what it
 needs, and what it leaves there.
 
-For GitHub and GitLab:
+**The visibility matrix** proves that nothing private reaches a public project.
+Its 55 cells run on a fake forge in every `go test ./app`. `make matrix-real` runs
+them on github.com and a GitLab, one after the other. Each cell makes its projects
+(`gb-matrix-*`), and deletes them. `CELL=gh-private-to-gl-public` runs one.
+
+- Use an account kept for it on each forge, never a person's own.
+- `GB_MATRIX_GITHUB_TOKEN`: a classic token, scopes `repo` and `delete_repo`.
+- `GB_MATRIX_GITLAB_TOKEN`: a personal access token, scope `api`.
+- `GB_MATRIX_GITLAB_URL`: another GitLab than gitlab.com.
+- `GB_MATRIX_KEEP=1` keeps the projects, to look at them.
+- The tokens come from the environment alone, and no error or report shows them.
+  Without them the run stops before it makes anything.
+
+For the rest, on GitHub and GitLab:
 
 Only on the scratch forges: guilbep/git-board-test, guilbep/git-bug-sync-test,
 gitlab.epfl.ch project 42400, GitHub Project #1. Run the server on a scratch

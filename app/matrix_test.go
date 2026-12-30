@@ -16,8 +16,7 @@ import (
 )
 
 // The matrix's fake mode: each cell of matrixCells on the fake forge, in
-// go test, so in make ci. The real run on GitHub and GitLab waits for the
-// accounts and their tokens (docs/spec/sync.md, Nothing private published).
+// go test, so in make ci. The real one is matrix_real_test.go.
 
 // matrixAuthor opens the source's issue, as a user of the forge does. It
 // is not the posting account, so the issue is the forge's own.
@@ -36,7 +35,7 @@ func TestMatrix(t *testing.T) {
 	for i, c := range cells {
 		t.Run(c.name(), func(t *testing.T) {
 			t.Parallel()
-			r, fails := matrixRun(t, c)
+			r, fails := matrixRun(t, c, matrixFake)
 			rows[i] = r
 			for _, f := range fails {
 				t.Error(f)
@@ -70,9 +69,31 @@ func matrixWhat(found, edited, commented, closed bool) string {
 	return strings.Join(parts, "+")
 }
 
-// matrixOnForge is what of the issue titled title arrived on f.
-func matrixOnForge(f *fake.Forge, title string) string {
-	for _, is := range f.All() {
+// matrixSide is a cell's project, fake or real. open opens an issue there,
+// edits its title, comments on it and closes it, as its users do.
+type matrixSide struct {
+	forge.Forge
+	open func(ctx context.Context, title, comment string) error
+	// writes are what was sent there, and author who opens the issues: known
+	// on the fake alone, as on a real forge it is the account that posts
+	writes func() []string
+	author string
+}
+
+// all are the project's issues, whole.
+func (s matrixSide) all(ctx context.Context) ([]forge.Issue, error) {
+	list, err := s.Issues(ctx, 0)
+	for i := range list {
+		if err == nil {
+			list[i], err = s.Complete(ctx, list[i])
+		}
+	}
+	return list, err
+}
+
+// matrixOnForge is what of the issue titled title is in list.
+func matrixOnForge(list []forge.Issue, title string) string {
+	for _, is := range list {
 		if !strings.Contains(is.Title, title) {
 			continue
 		}
@@ -106,17 +127,20 @@ func matrixInBoard(ctx context.Context, b *Board, title string) (string, error) 
 
 // matrixLeaks lists what of the source's issue a destination holds or was
 // sent: its title, body, comment or author, in any issue or write.
-func matrixLeaks(f *fake.Forge, title string) []string {
-	marks := []string{title, "Opened on the forge by", "a comment on " + title, matrixAuthor.Login}
+func matrixLeaks(s matrixSide, list []forge.Issue, title string) []string {
+	marks := []string{title, "Opened on the forge by", "a comment on " + title}
+	if s.author != "" {
+		marks = append(marks, s.author)
+	}
 	var texts []string
-	for _, is := range f.All() {
+	for _, is := range list {
 		texts = append(texts, is.Title, is.Body, is.Author.Login)
 		for _, c := range is.Comments {
 			texts = append(texts, c.Body, c.Author.Login)
 		}
 	}
-	for _, w := range f.Writes() {
-		texts = append(texts, w.Args...)
+	if s.writes != nil {
+		texts = append(texts, s.writes()...)
 	}
 	var out []string
 	for _, s := range texts {
@@ -129,16 +153,31 @@ func matrixLeaks(f *fake.Forge, title string) []string {
 	return out
 }
 
-// matrixProject is a cell's fake project for role, src or dst. The hosts
+// matrixFake is a cell's fake project for role, src or dst. The hosts
 // name no real forge: the fake mode reaches none.
-func matrixProject(c matrixCell, role string, k matrixKind) *fake.Forge {
+func matrixFake(_ *testing.T, c matrixCell, role string, k matrixKind) matrixSide {
 	host := "gitlab.example.com"
 	if strings.HasPrefix(string(k), "gh-") {
 		host = "github.example.com"
 	}
 	f := fake.New(host + "/gb-matrix/" + c.name() + "-" + role)
 	f.SetVisibility(k.visibility())
-	return f
+	return matrixSide{Forge: f, author: matrixAuthor.Login,
+		open: func(_ context.Context, title, comment string) error {
+			is := f.Add(forge.Issue{Author: matrixAuthor, Title: title, Body: "Opened on the forge by its user."})
+			f.Edit(is.Number, func(is *forge.Issue) {
+				is.Title += " " + matrixEdited
+				is.Comments = append(is.Comments, forge.Comment{Author: matrixAuthor, Body: comment})
+				is.Status = "closed"
+			})
+			return nil
+		},
+		writes: func() (out []string) {
+			for _, w := range f.Writes() {
+				out = append(out, w.Args...)
+			}
+			return out
+		}}
 }
 
 // matrixRun is a cell. An issue is opened, edited, commented on and
@@ -147,7 +186,7 @@ func matrixProject(c matrixCell, role string, k matrixKind) *fake.Forge {
 // also pushes the board to its git remote, a local path, and opens a fresh
 // clone, whose first open pulls the board (GB-42). It answers the cell's
 // report row and what differs from the rule.
-func matrixRun(t *testing.T, c matrixCell) (row string, fails []string) {
+func matrixRun(t *testing.T, c matrixCell, project func(t *testing.T, c matrixCell, role string, k matrixKind) matrixSide) (row string, fails []string) {
 	ctx := t.Context()
 	fail := func(format string, args ...any) { fails = append(fails, fmt.Sprintf(format, args...)) }
 	git := func(args ...string) {
@@ -169,18 +208,15 @@ func matrixRun(t *testing.T, c matrixCell) (row string, fails []string) {
 	fromForge, fromBoard := tag+" opened on "+string(c.src), tag+" opened in git-board"
 
 	// the source, as its users do it
-	src := matrixProject(c, "src", c.src)
-	is := src.Add(forge.Issue{Author: matrixAuthor, Title: fromForge, Body: "Opened on the forge by its user."})
-	src.Edit(is.Number, func(is *forge.Issue) {
-		is.Title += " " + matrixEdited
-		is.Comments = append(is.Comments, forge.Comment{Author: matrixAuthor, Body: "a comment on " + fromForge})
-		is.Status = "closed"
-	})
-	run := ForgeRun{AllowCreate: true, Forges: []NamedForge{{Name: "src", Forge: src}}}
-	var dst *fake.Forge
+	src := project(t, c, "src", c.src)
+	if err := src.open(ctx, fromForge, "a comment on "+fromForge); err != nil {
+		t.Fatal(err)
+	}
+	run := ForgeRun{AllowCreate: true, Forges: []NamedForge{{Name: "src", Forge: src.Forge}}}
+	var dst matrixSide
 	if c.dst != "" {
-		dst = matrixProject(c, "dst", c.dst)
-		run.Forges = append(run.Forges, NamedForge{Name: "dst", Forge: dst})
+		dst = project(t, c, "dst", c.dst)
+		run.Forges = append(run.Forges, NamedForge{Name: "dst", Forge: dst.Forge})
 	}
 
 	// the board, and alone, its origin, a local path
@@ -230,28 +266,36 @@ func matrixRun(t *testing.T, c matrixCell) (row string, fails []string) {
 	}
 
 	// the forges
-	rule, toDst, local := "alone", "n/a", matrixOnForge(src, fromBoard)
+	onSrc, err := src.all(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rule, toDst, local := "alone", "n/a", matrixOnForge(onSrc, fromBoard)
 	if local != "all" {
 		fail("%q on the source: %s arrived, want all", fromBoard, local)
 	}
 	if kept["src"] {
 		fail("the run said the source kept something off: nothing is kept off the source")
 	}
-	if dst != nil {
+	if c.dst != "" {
+		there, err := dst.all(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
 		want := "none"
 		rule = "kept off"
 		if c.crosses() {
 			want, rule = "all", "crosses"
 		}
-		if toDst = matrixOnForge(dst, fromForge); toDst != want {
+		if toDst = matrixOnForge(there, fromForge); toDst != want {
 			fail("%q on the destination: %s arrived, want %s", fromForge, toDst, want)
 		}
 		if want == "none" {
-			for _, l := range matrixLeaks(dst, fromForge) {
+			for _, l := range matrixLeaks(dst, there, fromForge) {
 				fail("the destination got the source's issue: %s", l)
 			}
 		}
-		onDst := matrixOnForge(dst, fromBoard)
+		onDst := matrixOnForge(there, fromBoard)
 		if onDst != "all" {
 			fail("%q on the destination: %s arrived, want all", fromBoard, onDst)
 		}
@@ -262,7 +306,7 @@ func matrixRun(t *testing.T, c matrixCell) (row string, fails []string) {
 	}
 
 	cloned := "n/a"
-	if dst != nil {
+	if c.dst != "" {
 		row = fmt.Sprintf("| %s | %s | %s | %s | %v | %s |", c.name(), rule, toDst, local, kept["dst"], cloned)
 		return row, fails
 	}

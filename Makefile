@@ -1,4 +1,4 @@
-.PHONY: help build test test-short test-budget ci-full ci-go ci-go-full web-e2e-full race flow test-pg perf perf-web obs-up obs-down web-e2e lint fmt fmt-check vet licences holes ci compat dogfood golden agents install install-latest web-dev web-check web-build dist image helm-check docs pocket docs-serve clean
+.PHONY: matrix-real help build test test-short test-budget ci-full ci-go ci-go-full web-e2e-full race flow test-pg perf perf-web obs-up obs-down web-e2e lint fmt fmt-check vet licences holes ci compat dogfood golden agents install install-latest web-dev web-check web-build dist image helm-check docs pocket docs-serve clean
 
 # The Go of go.mod, as on CI: a newer one formats and words a few things
 # differently, so a check could pass here and fail there. An exported
@@ -63,6 +63,11 @@ lint: vet ## go vet, then staticcheck: mistakes, not style
 # permissive ones (go test runs both).
 licences: ## Check every licence, Go modules and the web app's packages
 	go test -count=1 -run TestLicences -v ./cmd/git-board/
+
+# The visibility matrix on real forges, with accounts kept for it
+# (CONTRIBUTING.md, Live tests). CELL runs one: make matrix-real CELL=gh-private-alone
+matrix-real: ## Prove on real GitHub and GitLab projects that nothing private gets out
+	GB_MATRIX_REAL=1 go test ./app -count=1 -v -timeout 3h -run '^TestMatrixReal$$/^$(or $(CELL),.*)$$'
 
 # What is known against the Go modules that the program calls, and against the
 # web app's packages. Asks the network, so it is not in make ci: CI runs it

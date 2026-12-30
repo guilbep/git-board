@@ -39,6 +39,11 @@ their changes in and sends yours out.
   there. A script adds `--yes`.
 - **Look first:** `git board sync --check` writes nothing. A first sync that
   would create issues on a forge waits for `git board sync --allow-create`.
+- **It stays current by itself:** an open page reads the forge every 15
+  minutes, and sends nothing. The Issues page says when it last did.
+- **Everyone can sync.** Five people who each read the same new issue on their
+  own computer have one issue. For that, all of them need a git-board after
+  0.21.1: an older one can't read such an issue, and shows the others.
 - **One issue at a time:** the forge icons in an issue's bar have *Send now*
   and *Refresh*.
 
