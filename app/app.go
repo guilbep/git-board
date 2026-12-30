@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/guilbep/git-board/conf"
 	"github.com/guilbep/git-board/domain/issues"
@@ -383,10 +384,19 @@ func gitRun(ctx context.Context, dir string, args ...string) (string, error) {
 }
 
 // gitStdin runs git as gitRun does, stdin given.
-func gitStdin(ctx context.Context, dir string, stdin []byte, args ...string) (_ string, err error) {
+func gitStdin(ctx context.Context, dir string, stdin []byte, args ...string) (string, error) {
+	out, err := gitOnce(ctx, dir, stdin, args...)
+	for git.ClearCutOff(err) {
+		out, err = gitOnce(ctx, dir, stdin, args...)
+	}
+	return out, err
+}
+
+func gitOnce(ctx context.Context, dir string, stdin []byte, args ...string) (_ string, err error) {
 	ctx, end := obs.Start(ctx, "git "+args[0])
 	defer func() { end(err) }()
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
+	cmd.Cancel, cmd.WaitDelay = func() error { return cmd.Process.Signal(os.Interrupt) }, 5*time.Second // git then removes its lock files
 	if stdin != nil {
 		cmd.Stdin = bytes.NewReader(stdin)
 	}
