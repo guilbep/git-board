@@ -3,6 +3,7 @@
 // between, and the page offers to reload or to overwrite (the same write
 // without a version: the last writer wins, field by field).
 import { call, enc, get, send } from './http.ts';
+import type { IssueRefs } from './cycletypes.ts';
 import type { FollowState, Issue, Page, Thread, Undone } from './types.ts';
 
 const path = (id: string) => `/api/issues/${enc(id)}`;
@@ -115,6 +116,12 @@ export function deleteComment(id: string, version: string, comment: string): Pro
 
 export function undo(id: string, force = false): Promise<Undone> {
   return send('POST', `${path(id)}/undo`, { body: { force } });
+}
+
+// the issues that this one names in its issue fields (out), and those that
+// name it (in), by field
+export function getLinked(id: string): Promise<IssueRefs> {
+  return get(`${path(id)}/linked`);
 }
 
 export function getFollow(id: string, keep?: number): Promise<FollowState> {

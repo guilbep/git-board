@@ -181,6 +181,7 @@ event for each issue pulled.
 | 12 | `POST /api/issues/{id}/undo` | `{force}` | `{issue, title, undone, what}`, as `undo --json` |
 | 13 | `GET /api/issues/{id}/follow` | | `{following, reasons, set}`, as `follow --json` |
 | 14 | `PUT /api/issues/{id}/follow` | `{follow: true, false or null}` | the same |
+| 67 | `GET /api/issues/{id}/linked` | | `{out, in}`: by issue field, the issues it names and those that name it, each `{value, id, number, title, status}`; no `id` where no issue here has that name, or several have |
 | 64 | `GET /api/snapshot` | `If-None-Match` | `{stamp, cursor, issues}`: every issue, open and closed, as a list shows it; `ETag` its stamp, 304 when held |
 | 65 | `GET /api/changes` | `since`: a cursor | `{cursor, put, dropped}`: the issues changed since, as they are now, and those gone; 410 `gone` when the cursor is older than the server holds |
 | 66 | `GET /api/issues/ids` | `f` (up to 64), `sort`, `limit` (0: all), `offset` | `{stamp, lists, totals}`: the ids each filter matches, sorted, from `offset`, `limit` of them, and how many it matches, in the order asked |

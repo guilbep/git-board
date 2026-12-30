@@ -270,7 +270,7 @@ var needs = map[string]need{
 	"GET /api/issues": seesIssues, "GET /api/issues/batch": seesIssues, "GET /api/issues/ids": seesIssues, "GET /api/issues/find": seesIssues,
 	"GET /api/config": seesIssues, "GET /api/snapshot": seesIssues, "GET /api/changes": seesIssues, "GET /api/labels": seesIssues, "GET /api/fields": seesIssues,
 	"GET /api/people": seesIssues, "GET /api/people/all": seesIssues, "GET /api/insights": seesIssues, "GET /api/keys": seesIssues,
-	"GET /api/issues/{id}": seesIssues, "GET /api/issues/{id}/follow": seesIssues, "GET /api/issues/{id}/cycle": seesIssues, "GET /api/cycle": seesIssues,
+	"GET /api/issues/{id}": seesIssues, "GET /api/issues/{id}/follow": seesIssues, "GET /api/issues/{id}/linked": seesIssues, "GET /api/issues/{id}/cycle": seesIssues, "GET /api/cycle": seesIssues,
 	"GET /api/inbox": seesIssues, "GET /api/uploads": seesIssues, "GET /api/media": seesIssues, "GET /api/looks": seesIssues,
 	// their own words: a handler checks whose a text is (ownText)
 	"POST /api/issues": seesIssues, "PATCH /api/issues/{id}": seesIssues, "POST /api/issues/{id}/comments": seesIssues,

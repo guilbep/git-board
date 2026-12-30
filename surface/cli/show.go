@@ -1,10 +1,13 @@
 package cli
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -18,7 +21,7 @@ import (
 )
 
 func newShow() *cobra.Command {
-	var md, noComments, web, forge bool
+	var md, noComments, web, forge, linked bool
 	var at string
 	var js *jsonOut
 	cmd := &cobra.Command{
@@ -28,6 +31,9 @@ func newShow() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if n := countTrue(md, js.on(), web, forge); n > 1 {
 				return usageError{fmt.Errorf("one of --md, --json, --web and --forge")}
+			}
+			if linked && (md || web || forge || js.on() || at != "") {
+				return usageError{fmt.Errorf("--linked goes with no other way to show it")}
 			}
 			if web || forge {
 				if at != "" {
@@ -48,6 +54,14 @@ func newShow() *cobra.Command {
 				return err
 			}
 			defer b.Close()
+			if linked {
+				l, err := b.issues.Linked(ctx, args[0])
+				if err != nil {
+					return err
+				}
+				writeLinked(cmd.OutOrStdout(), l)
+				return nil
+			}
 			var th issues.Thread
 			if then.IsZero() {
 				th, err = b.issues.Show(issues.Reading(ctx), args[0])
@@ -90,10 +104,35 @@ func newShow() *cobra.Command {
 	cmd.Flags().StringVar(&at, "at", "", "as it was then: a date (its end), a time (2026-10-01T14:30) or a while ago (36h, 7d)")
 	cmd.Flags().BoolVar(&md, "md", false, "render as Markdown")
 	js = addJSON(cmd, "render as JSON", jsonFields(issues.Thread{}), true)
+	cmd.Flags().BoolVar(&linked, "linked", false, "the issues it names in its fields, and those that name it: its parent, its sub-issues, what it blocks")
 	cmd.Flags().BoolVar(&noComments, "no-comments", false, "leave the comments out")
 	cmd.Flags().BoolVarP(&web, "web", "w", false, "open it in this repository's web UI")
 	cmd.Flags().BoolVar(&forge, "forge", false, "open it on its forge")
 	return cmd
+}
+
+// writeLinked lists an issue's links, a line each: what the other issue is to
+// it, then the other issue.
+func writeLinked(out io.Writer, l issues.LinkedIssues) {
+	if len(l.Out)+len(l.In) == 0 {
+		fmt.Fprintln(out, "No issue is linked to it.")
+		return
+	}
+	tw := tabwriter.NewWriter(out, 0, 2, 2, ' ', 0)
+	side := func(by map[string][]issues.Linked, say func(string) string) {
+		for _, f := range slices.Sorted(maps.Keys(by)) {
+			for _, i := range by[f] {
+				if i.ID == "" {
+					fmt.Fprintf(tw, "%s\t%s\t\tno such issue here\n", say(f), i.Value)
+					continue
+				}
+				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", say(f), cmp.Or(i.Number, shortID(i.ID)), i.Status, i.Title)
+			}
+		}
+	}
+	side(l.Out, issues.DisplayName)
+	side(l.In, issues.Inverse)
+	tw.Flush()
 }
 
 func countTrue(bs ...bool) int {

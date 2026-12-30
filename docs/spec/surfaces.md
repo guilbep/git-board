@@ -27,6 +27,7 @@ In a cell, **missing** is work to do. **None** is a choice, with its reason.
 |---|---|---|---|
 | List and filter issues | `GET /api/issues`, `GET /api/issues/batch`, `GET /api/issues/ids`, `GET /api/labels`, `GET /api/fields` | `ls`, `view`, `labels` | `f`, `s`, `c` |
 | Read an issue | `GET /api/issues/{id}` | `show`, `get` | `enter` |
+| The issues it names, and those that name it | `GET /api/issues/{id}/linked` | `show` | |
 | Open an issue by any name, a full address too | `GET /api/issues/find` | `show` | |
 | Its history | `GET /api/issues/{id}/log` | `log`, `diff` | |
 | Create | `POST /api/issues` | `new` | `n` |

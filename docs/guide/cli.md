@@ -184,6 +184,7 @@ each comment, headed by its author, date, `(edited)` and its ref
 | `--md` | as Markdown: a heading, a fields table, a section per comment |
 | `--json` | the whole thread (below) |
 | `--no-comments` | leave the comments out |
+| `--linked` | only its links: the issues it names in its fields (its parent, what blocks it), and those that name it (its sub-issues, what it blocks) |
 | `-w, --web` | open it in this repository's web UI |
 | `--forge` | open it on its forge |
 | `--at <when>` | as it was then (see [The board as it was](#the-board-as-it-was)) |

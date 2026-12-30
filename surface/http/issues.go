@@ -220,6 +220,14 @@ func threadReply(ctx context.Context, th issues.Thread, status int) Reply {
 	return Reply{Status: status, ETag: string(th.Version), Body: threadJSON{Thread: th, Version: string(th.Version), Tag: string(th.Version), Markdown: th.Link}}
 }
 
+// linkedIssues are the issues that this one names in its issue fields, and
+// those that name it.
+func linkedIssues(ctx context.Context, r struct {
+	ID string `path:"id"`
+}) (issues.LinkedIssues, error) {
+	return board(ctx).Issues.Linked(ctx, r.ID)
+}
+
 type showReq struct {
 	ID          string `path:"id"`
 	At          string `query:"at"`
