@@ -98,7 +98,6 @@ func Build(program string) string {
 type Install struct {
 	Program string // git-board's own path
 	Path    string // PATH as it is now: an icon gets none that has git and gh
-	Folder  string
 	Me      string
 	AtLogin bool
 	Icon    []byte // a PNG of 512 by 512
@@ -137,7 +136,7 @@ func (i Install) files(p places) ([]appFile, error) {
 		if i.Me != "" {
 			text += "GIT_BOARD_ME=" + quoted(i.Me) + "\nexport GIT_BOARD_ME\n"
 		}
-		return appFile{at, []byte(text + "exec " + quoted(i.Program) + ` home app "$@" ` + quoted(i.Folder) + "\n"), 0o755}
+		return appFile{at, []byte(text + "exec " + quoted(i.Program) + ` home app "$@"` + "\n"), 0o755} // of the folder kept (folder.go), as it is then
 	}
 	var out []appFile
 	switch p.system {

@@ -57,11 +57,12 @@ type HomeOptions struct {
 }
 
 type homeServer struct {
-	o    HomeOptions
-	door *door
-	ctx  context.Context // the server's life, and its children's
-	kids sync.WaitGroup
-	stop context.CancelFunc // ends ctx; nil in a test that has no server
+	o     HomeOptions
+	door  *door
+	ctx   context.Context // the server's life, and its children's
+	kids  sync.WaitGroup
+	stop  context.CancelFunc // ends the server; nil in a test that has none
+	moves chan<- *home.Home  // the next home, for another folder (homefolder.go)
 
 	mu      sync.Mutex
 	looking bool
@@ -108,9 +109,12 @@ func ServeHome(ctx context.Context, o HomeOptions) error {
 	}
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
-	s := newHomeServer(ctx, o)
-	s.stop = stop
-	srv := &http.Server{Handler: s.handler(), BaseContext: func(net.Listener) context.Context { return ctx },
+	at := boardURL(host, ls[0])
+	first := newHomeServer(ctx, o)
+	first.stop = stop
+	hs := &homes{at: at}
+	hs.show(first)
+	srv := &http.Server{Handler: hs, BaseContext: func(net.Listener) context.Context { return ctx },
 		ReadHeaderTimeout: 10 * time.Second, ErrorLog: slog.NewLogLogger(o.Log.Handler(), slog.LevelWarn)}
 	errs := make(chan error, len(ls))
 	for _, l := range ls {
@@ -121,13 +125,9 @@ func ServeHome(ctx context.Context, o HomeOptions) error {
 			notChecked(o.Log, "the boards that home opens", err)
 		}
 	}
-	at := boardURL(host, ls[0])
-	defer s.keepHome(at)()
+	defer hs.wait() // the boards stop with home
 	if o.Ready != nil {
-		o.Ready(pageAt(at, s.door.invite()))
-	}
-	if o.Say != nil {
-		s.kids.Go(func() { s.tell(tellEvery) })
+		o.Ready(pageAt(at, first.door.invite()))
 	}
 	select {
 	case err = <-errs:
@@ -137,7 +137,6 @@ func ServeHome(ctx context.Context, o HomeOptions) error {
 	wait, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	_ = srv.Shutdown(wait)
-	s.kids.Wait() // the boards stop with home
 	if errors.Is(err, http.ErrServerClosed) {
 		err = nil
 	}
@@ -163,6 +162,8 @@ func (s *homeServer) handler() http.Handler {
 	Route(api, "GET /api/home/icon", s.icon)
 	Route(api, "GET /api/home/programs", s.programs)
 	Route(api, "PUT /api/home/programs", s.choose)
+	Route(api, "GET /api/home/folder", s.lookAtFolder)
+	Route(api, "PUT /api/home/folder", s.move)
 	Route(api, "GET /api/home/looks", looks)
 	Route(api, "PUT /api/home/looks", keepLook)
 	Route(api, "POST /api/home/start", s.startWith)

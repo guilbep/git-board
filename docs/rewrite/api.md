@@ -1069,6 +1069,8 @@ request that a proxy forwards.
 | `GET /api/home/icon` | `repository`: a `path` of the list | `{icon}`: its own picture as a `data:` address, `""` for none. `about.icon` of its row says that it has one |
 | `GET /api/home/programs` | | `{editors, terminals, editor, terminal, files, why}`: what home knows and finds on this computer, each `{id, name}`, and the person's. `why`: there is none, as over SSH |
 | `PUT /api/home/programs` | `{editor, terminal}`: ids of the list, `""` leaves one | the same |
+| `GET /api/home/folder` | `folder`: a whole path, or from `~`; without one, the page's own | `{folder, own, new, inside, others}`. `new`: it is not there, and choosing it makes it. `inside`: the repository that it is in, and `others`, up to 3 folders above that |
+| `PUT /api/home/folder` | `{folder}` | the same, once the page's home is that folder's. It is kept for the commands of home too. 409 while a job runs |
 | `GET /api/home/looks`, `PUT /api/home/looks` | `{look}` | as `GET /api/looks` and `PUT /api/looks` |
 | `POST /api/home/start` | `{repository, dir, with}`: a `path` of the list, one of its worktrees or `""`, and `editor`, `terminal`, `files` or `agent` (the tmux session in that folder) | `{}`, once the program runs. A request names a program of the list, and never a command |
 | `POST /api/home/open` | `{repository, issue}`: a `path` of the list, and an issue's whole id or `""` | `{url}`: the board that runs for it, else one started here |

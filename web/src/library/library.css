@@ -43,6 +43,8 @@ body { margin: 0; }
 .lib-acts > .lib-open { flex: 1 1 100%; }
 .lib-acts > .lib-open .gb-menu { width: 100%; }
 .lib-dialog { width: min(480px, calc(100vw - 28px)); border: 0; }
+/* no bottom: between a top and a bottom, Safari gives a grid all the height */
+.lib-dialog { position: fixed; inset: 50% auto auto 50%; height: auto; max-height: calc(100dvh - 28px); margin: 0; overflow: auto; transform: translate(-50%, -50%); align-content: start; grid-template-columns: minmax(0, 1fr); }
 .lib-dialog:not([open]) { display: none; }
 .lib-dialog::backdrop { background: rgb(0 0 0 / .5); }
 .lib-toast { position: fixed; z-index: 9; bottom: 24px; left: 50%; max-width: calc(100vw - 28px); transform: translateX(-50%); }
@@ -75,7 +77,9 @@ body { margin: 0; }
   .lib-looks { display: none; }
   .lib-main { padding: 18px 14px var(--space-6); }
 }
-.lib-dialog form{display:grid;gap:14px}
+.lib-dialog :is(form,.lib-step){display:grid;grid-template-columns:minmax(0,1fr);gap:14px;overflow-wrap:anywhere}.lib-step:focus{outline:0}.lib-dialog progress{width:100%;accent-color:var(--cool)}
+.lib-goes{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}.lib-goes>span{flex:1;min-width:0;overflow-wrap:anywhere}
+.lib-folder{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-bottom:14px}.lib-folder .lib-goes{flex:1;min-width:min(220px,100%)}.lib-folder>p:first-child:not(.lib-goes){flex-basis:100%}
 .lib-adds{display:flex;flex-wrap:wrap;gap:10px}
 .gb .lib-lines{margin:0;padding-left:28px;max-height:240px;overflow:auto;overflow-wrap:anywhere}
 .gb .gb-note>.lib-lines{padding-left:18px}

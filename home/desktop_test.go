@@ -50,14 +50,14 @@ func TestInstall(t *testing.T) {
 		if err := os.WriteFile(program, []byte("#!/bin/sh\nprintf '%s|' \"$@\" \"$PATH\" \"$GIT_BOARD_ME\"\n"), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		i := Install{Program: program, Path: "/bin:/" + odd, Folder: "/w/" + odd, Me: "ann", AtLogin: true, Icon: []byte("PNG")}
+		i := Install{Program: program, Path: "/bin:/" + odd, Me: "ann", AtLogin: true, Icon: []byte("PNG")}
 		if _, err := i.write(p); err != nil {
 			t.Fatal(err)
 		}
 		files, _ := i.files(p)
 		if runtime.GOOS != "windows" {
 			out, err := exec.Command(files[0].path, "--no-open").CombinedOutput()
-			if want := "home|app|--no-open|/w/" + odd + "|/bin:/" + odd + "|ann|"; err != nil || string(out) != want {
+			if want := "home|app|--no-open|/bin:/" + odd + "|ann|"; err != nil || string(out) != want {
 				t.Errorf("%s: the icon runs %q, %v; want %q", system, out, err, want)
 			}
 		}

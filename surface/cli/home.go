@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
@@ -28,7 +29,8 @@ func newHome() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "home [folder]",
 		Short: "One page over all the repositories of a folder: what waits for you",
-		Long: `Opens a page over all the repositories under a folder (default: this one):
+		Long: `Opens a page over all the repositories under a folder (default: the one that
+"git board home folder" keeps, else this one):
 what waits for you, what waits for anyone, what is at work, and each
 repository. It runs here until Ctrl-C. Where it runs already for the
 folder, it opens that one. "git board home ls" prints the same.
@@ -63,6 +65,10 @@ ls, is written ./ls.`,
 			}
 			if me := resolveMe(logs.me); me != "" {
 				h.Before = append(h.Before, "GIT_BOARD_ME="+me)
+			}
+			folder, _, err := h.Server()
+			if err != nil {
+				return err
 			}
 			out := cmd.OutOrStdout()
 			// the address to open works once: it is said only where no
@@ -115,6 +121,9 @@ ls, is written ./ls.`,
 				Command: []string{self, "--no-open", "--log-level", "error"},
 				Ready: func(url string) {
 					fmt.Fprintf(out, "git-board: home is at %s (Ctrl-C stops it, and the boards it opened)\n", said(url))
+					if f, err := home.FolderAt(folder); err == nil && f.Inside != "" {
+						fmt.Fprintf(out, "%s is in the repository %s: what you add goes among its files. Choose another on the page, or with git board home folder.\n", f.Folder, f.Inside)
+					}
 					show(url)
 				}})
 		},
@@ -124,7 +133,7 @@ ls, is written ./ls.`,
 	cmd.Flags().BoolVar(&notify, "notify", false, "show a notification when something is new for you, also with the page closed; then the forges of the organizations that you added are asked every 15 minutes")
 	cmd.Flags().StringVar(&logs.me, "me", "", homeMe)
 	logs.add(cmd)
-	cmd.AddCommand(newHomeApp(), newHomeInstall(), newHomeStop(), newHomeLs(), newHomeRepos(), newHomeOpen(), newHomePrograms(), newHomeTheme(), newHomeNews(), newHomeRead(), newHomeSearch(), newHomeShow(),
+	cmd.AddCommand(newHomeApp(), newHomeInstall(), newHomeStop(), newHomeFolder(), newHomeLs(), newHomeRepos(), newHomeOpen(), newHomePrograms(), newHomeTheme(), newHomeNews(), newHomeRead(), newHomeSearch(), newHomeShow(),
 		newHomeAdd(), newHomeRm(), newHomeRefresh(), newHomeSync(), newHomeGet(),
 		newHomeClone(), newHomeDeclone(), newHomeSend(), newHomeKind(), newHomeFork(), newHomeWorktree(), newHomeTidy(), newHomeRun())
 	return cmd
@@ -134,9 +143,9 @@ const homeMe = "the login that is you in a clone without a board.me (env GIT_BOA
 
 // homeOf is the home of the folder args name, the current one for none.
 func homeOf(args []string, me string) (*home.Home, error) {
-	folder := "."
-	if len(args) == 1 {
-		folder = args[0]
+	folder, err := folderOf(args)
+	if err != nil {
+		return nil, err
 	}
 	if st, err := os.Stat(folder); err != nil {
 		return nil, usageError{err}
@@ -145,6 +154,68 @@ func homeOf(args []string, me string) (*home.Home, error) {
 	}
 	return home.New(home.Options{Folder: folder, Me: resolveMe(me), Panes: home.TmuxPanes, Program: program(),
 		Runs: httpapi.MayRun})
+}
+
+// folderOf is the folder that args name, else the one the person kept
+// ("git board home folder"), else this one.
+func folderOf(args []string) (string, error) {
+	if len(args) == 1 && args[0] != "" {
+		return args[0], nil
+	}
+	kept, err := home.KeptFolder()
+	return cmp.Or(kept, "."), err
+}
+
+// newHomeFolder is home folder: where home is when a command names no folder.
+func newHomeFolder() *cobra.Command {
+	return &cobra.Command{
+		Use:   "folder [folder]",
+		Short: "Choose the folder of your repositories, for every command of home",
+		Long: `Keeps the folder that holds your repositories, for home and each of its commands
+when they name none. Without a folder, it prints the one kept.
+
+What home adds goes in it by host and organization, as ~/git/github.com/lab-a.
+A folder that is not there is made. Nothing is moved: the repositories of the
+folder before stay where they are.`,
+		Example: `  git board home folder ~/git
+  git board home`,
+		Args:              cobra.MaximumNArgs(1),
+		ValidArgsFunction: folders,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			out := cmd.OutOrStdout()
+			if len(args) == 0 {
+				kept, err := home.KeptFolder()
+				if err == nil && kept == "" {
+					fmt.Fprintln(out, "none is kept: home uses the folder that it is started in")
+					return nil
+				}
+				if err == nil {
+					fmt.Fprintln(out, kept)
+				}
+				return err
+			}
+			text := args[0]
+			if !strings.HasPrefix(text, "~") {
+				abs, err := filepath.Abs(text)
+				if err != nil {
+					return err
+				}
+				text = abs
+			}
+			f, err := home.FolderAt(text)
+			if err != nil {
+				return err
+			}
+			if err := home.KeepFolder(cmd.Context(), f); err != nil {
+				return err
+			}
+			fmt.Fprintf(out, "home uses %s\n", f.Folder)
+			if f.Inside != "" {
+				fmt.Fprintf(out, "It is in the repository %s: what you add goes among its files.\n", f.Inside)
+			}
+			return nil
+		},
+	}
 }
 
 func newHomeLs() *cobra.Command {
@@ -362,7 +433,7 @@ func clip(s string) string {
 // homeFolder adds the flags that name a home: its folder, and who you are.
 func homeFolder(cmd *cobra.Command) func() (*home.Home, error) {
 	var folder, me string
-	cmd.Flags().StringVar(&folder, "folder", ".", "the folder that holds the repositories")
+	cmd.Flags().StringVar(&folder, "folder", "", "the folder that holds the repositories (default: the one that git board home folder keeps, else this one)")
 	cmd.Flags().StringVar(&me, "me", "", homeMe)
 	_ = cmd.MarkFlagDirname("folder")
 	return func() (*home.Home, error) { return homeOf([]string{folder}, me) }

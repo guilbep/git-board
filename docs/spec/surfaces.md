@@ -44,6 +44,7 @@ In a cell, **missing** is work to do. **None** is a choice, with its reason.
 | Open a repository or a worktree in your editor, terminal or files, and choose them | `POST /api/home/start`, `GET /api/home/programs`, `PUT /api/home/programs` | `home open`, `home programs` | |
 | What is new for you in all of them, and in the forges' own lists, and mark it as read | `GET /api/home`, `POST /api/home/read` | `home news`, `home read` | |
 | Search all of them, and read an issue of one, with a board or without | `GET /api/home/search`, `GET /api/home/issue` | `home search`, `home show` | |
+| Choose the folder of your repositories | `GET /api/home/folder`, `PUT /api/home/folder` | `home folder` | |
 | Add an organization to a folder, and take it out | `POST /api/home/organizations`, `DELETE /api/home/organizations` | `home add`, `home rm` | |
 | Fetch what is new in the organizations, with the issues of repositories without a board, and stop it | `POST /api/home/refresh`, `PUT /api/home/refresh`, `DELETE /api/home/refresh` | `home refresh` | |
 | Sync all the boards of an organization, after one question | `POST /api/home/sync` | `home sync` | |

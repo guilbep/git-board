@@ -176,6 +176,17 @@ export const startWith = (repository: string, dir: string, with_: HomeWith) => s
 // opening may take some seconds: no act of this page waits for it
 export const openBoard = (repository: string, issue = '') => send<{ url: string }>('POST', '/api/home/open', { body: { repository, issue }, background: true, headers: headers() });
 
+// the folder that home shows, or one looked at for it
+export interface HomeFolder {
+  folder: string;
+  own: string; // the person's own folder, ~
+  new: boolean; // it is not there: choosing it makes it
+  inside?: string; // the repository that it is in
+  others: string[]; // folders around it, in no repository
+}
+export const lookAtFolder = (folder = '') => get<HomeFolder>('/api/home/folder', { query: { folder: folder || undefined }, background: true, headers: headers() });
+export const moveHome = (folder: string) => send<HomeFolder>('PUT', '/api/home/folder', { body: { folder }, background: true, headers: headers() });
+
 // an organization, a group or an account: the look is a
 // job that says what adding it does, and the second is yes to that
 export const lookAtOrganization = (name: string, kind: string) => send<object>('POST', '/api/home/organizations', { body: { name, kind }, background: true, headers: headers() });

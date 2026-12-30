@@ -227,11 +227,20 @@ test('the library adds an organization after a yes, gets the code of one and of 
   await page.getByRole('button', { name: 'Add an organization' }).press('Enter');
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('textbox')).toBeFocused();
+  // no higher than what is in it: Safari gave the rows all the window
+  expect((await dialog.boundingBox())!.height).toBeLessThan(520);
+  // where it goes, and another folder looked at: nothing changes, and it comes back here
+  await dialog.getByRole('button', { name: 'Change the folder' }).press('Enter');
+  await dialog.getByRole('textbox', { name: 'Folder' }).fill('/no/such/folder');
+  await expect(dialog.getByRole('alert')).toContainText('/no/such is not there');
+  await expect(dialog.getByRole('button', { name: 'Use this folder' })).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Cancel' }).press('Enter');
+  await expect(dialog.getByRole('textbox')).toBeFocused();
   const place = `127.0.0.1:${Number(process.env.E2E_PORT ?? '18421') + 12}/lab`;
   await page.keyboard.type(place);
   await dialog.getByRole('combobox').selectOption('GitHub');
   await dialog.getByRole('button', { name: 'Look at it' }).press('Enter');
-  const question = page.getByRole('group', { name: `Add ${place}?` });
+  const question = dialog.getByRole('group', { name: `Add ${place}?` });
   await expect(question).toBeFocused();
   await expect(question).toContainText('3 repositories: 1 with a board, 1 archived. This makes 2 folders in ');
   await question.getByRole('button', { name: 'Add it' }).press('Enter');
