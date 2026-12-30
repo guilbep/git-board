@@ -287,7 +287,7 @@ var needs = map[string]need{
 	"GET /api/cycle/setup": needsCode, "GET /api/github-project": needsCode, "GET /api/worktrees": needsCode,
 
 	"DELETE /api/issues/{id}": needsPush, "POST /api/remotes/{name}/{action}": needsPush, "POST /api/sync": needsPush, "DELETE /api/sync": needsPush, "POST /api/releases/{tag}/comments": needsPush,
-	"GET /api/datastore": needsPush, "GET /api/sync": needsPush, "GET /api/forges/auth": needsPush, "GET /api/forges/credentials": needsPush, "POST /api/logins/check": needsPush,
+	"GET /api/datastore": needsPush, "GET /api/numbers": needsPush, "GET /api/sync": needsPush, "GET /api/forges/auth": needsPush, "GET /api/forges/credentials": needsPush, "POST /api/logins/check": needsPush,
 
 	// the settings of the server and of the project: in a clone, and pushed
 	"PUT /api/me": elsewhere, "POST /api/people/{id}/accounts": elsewhere, "DELETE /api/people/{id}/accounts/{server}/{account}": elsewhere,

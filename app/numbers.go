@@ -62,6 +62,68 @@ func (b *Board) InitNumbers(ctx context.Context, prefix string, start int) (stri
 	return "in " + b.DatastoreName(), sentence(err)
 }
 
+// Numbers is where a project's own numbers stand, as this clone last read
+// them: it asks no remote. On false: they are not started.
+type Numbers struct {
+	On       bool   `json:"on"`
+	Prefix   string `json:"prefix,omitempty"`
+	Start    int    `json:"start,omitempty"`
+	Next     int    `json:"next,omitempty"`
+	Numbered int    `json:"numbered"`
+	Waiting  int    `json:"waiting"`  // without one: the next numbering gives them Next and on
+	Unpushed int    `json:"unpushed"` // without one, and not on origin yet
+	Ahead    bool   `json:"ahead"`    // this clone's counter has numbers that origin hasn't
+}
+
+func (b *Board) Numbers(ctx context.Context) (n Numbers, err error) {
+	if b.Kernel.Store().Caps().Counter == nil {
+		return n, nil
+	}
+	c, ours, ok, err := b.counterAt(ctx)
+	if !ok {
+		return n, err
+	}
+	var todo []string
+	if b.inGit() {
+		if todo, n.Unpushed, err = b.waitForNumbers(ctx, NumbersRemote, c); err != nil {
+			return n, err
+		}
+		theirs, err := b.ref(ctx, seqCopy(NumbersRemote))
+		if err != nil {
+			return n, err
+		}
+		n.Ahead = theirs != "" && !b.behind(ctx, ours, theirs)
+	} else if todo, err = b.Issues.Unnumbered(ctx, c); err != nil {
+		return n, err
+	}
+	rows, err := b.Issues.List(ctx, issues.ListReq{})
+	n.On, n.Prefix, n.Start, n.Next, n.Waiting = true, c.Prefix, c.Start, c.Next(), len(todo)
+	n.Numbered = len(rows) - n.Waiting - n.Unpushed
+	return n, err
+}
+
+// Words says it in lines, as the command prints it.
+func (n Numbers) Words() []string {
+	if !n.On {
+		return []string{"This project does not number its issues: git board numbers init"}
+	}
+	issues := func(k int) string { return count(k, "issue", "issues") }
+	out := []string{fmt.Sprintf("%s-N from %d, next %s-%d. %s numbered.", n.Prefix, n.Start, n.Prefix, n.Next, issues(n.Numbered))}
+	switch {
+	case n.Waiting == 1:
+		out = append(out, fmt.Sprintf("1 issue without a number takes %s-%d.", n.Prefix, n.Next))
+	case n.Waiting > 1:
+		out = append(out, fmt.Sprintf("%s without a number take %s-%d to %s-%d.", issues(n.Waiting), n.Prefix, n.Next, n.Prefix, n.Next+n.Waiting-1))
+	}
+	if n.Unpushed > 0 {
+		out = append(out, issues(n.Unpushed)+" not on "+NumbersRemote+" yet: the next sync sends and numbers them.")
+	}
+	if n.Ahead {
+		out = append(out, "This clone has numbers that "+NumbersRemote+" hasn't: the next sync sends them.")
+	}
+	return out
+}
+
 // Number numbers the issues without a number (numbers), and says how
 // many.
 func (b *Board) Number(ctx context.Context) (int, error) {

@@ -112,7 +112,7 @@ In a cell, **missing** is work to do. **None** is a choice, with its reason.
 | The project's file | `GET /api/config`, `PUT /api/config`, `PATCH /api/config` | `config`, `config get`, `config set`, `config unset`, `config list` | |
 | The file's schema version | none: an old file opens, and a newer one says so | `config schema`, `config upgrade`, `config downgrade` | |
 | Check the board against the file | missing | `lint` | |
-| Project numbers | `POST /api/numbers` | `numbers`, `numbers init` | |
+| Project numbers | `GET /api/numbers`, `POST /api/numbers` | `numbers`, `numbers init` | |
 | Sprints | `GET /api/config`, `PATCH /api/config` | `sprint ls`, `sprint current`, `sprint next`, `sprint previous`, `sprint new` | |
 | A sprint's report | none: Insights shows it | `sprint report` | |
 

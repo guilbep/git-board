@@ -209,7 +209,9 @@ func (b *Board) pushCounter(ctx context.Context, remote string, c issues.Counter
 		}
 		return true, errors.Join(err, b.setSeq(ctx, theirs))
 	}
-	return false, nil
+	// what the remote has now, for who asks no remote (Numbers)
+	_, err = gitRun(ctx, b.Dir, "update-ref", seqCopy(remote), commit)
+	return false, err
 }
 
 // numberIssues gives the issues the remote has without a number the next
@@ -238,26 +240,9 @@ func (b *Board) numberOnce(ctx context.Context, remote string) (int, bool, error
 	if err != nil {
 		return 0, false, err
 	}
-	all, err := b.Issues.Unnumbered(ctx, c)
-	if err != nil {
+	todo, _, err := b.waitForNumbers(ctx, remote, c)
+	if err != nil || len(todo) == 0 {
 		return 0, false, err
-	}
-	out, err := gitRun(ctx, b.Dir, "for-each-ref", "--format=%(refname)", "refs/board-remotes/"+remote+"/issue/")
-	if err != nil {
-		return 0, false, err
-	}
-	there := map[string]bool{}
-	for _, name := range strings.Fields(out) {
-		there[strings.TrimPrefix(name, "refs/board-remotes/"+remote+"/issue/")] = true
-	}
-	var todo []string
-	for _, id := range all {
-		if there[id] {
-			todo = append(todo, id)
-		}
-	}
-	if len(todo) == 0 {
-		return 0, false, nil
 	}
 	next := c.Next()
 	for i, id := range todo {
@@ -268,6 +253,29 @@ func (b *Board) numberOnce(ctx context.Context, remote string) (int, bool, error
 		return 0, rejected, err
 	}
 	return len(todo), false, nil
+}
+
+// waitForNumbers are the issues without a number, oldest first: todo, those
+// that the remote has; here, how many wait for their push.
+func (b *Board) waitForNumbers(ctx context.Context, remote string, c issues.Counter) (todo []string, here int, err error) {
+	all, err := b.Issues.Unnumbered(ctx, c)
+	if err != nil || len(all) == 0 {
+		return nil, 0, err
+	}
+	out, err := gitRun(ctx, b.Dir, "for-each-ref", "--format=%(refname)", "refs/board-remotes/"+remote+"/issue/")
+	if err != nil {
+		return nil, 0, err
+	}
+	there := map[string]bool{}
+	for _, name := range strings.Fields(out) {
+		there[strings.TrimPrefix(name, "refs/board-remotes/"+remote+"/issue/")] = true
+	}
+	for _, id := range all {
+		if there[id] {
+			todo = append(todo, id)
+		}
+	}
+	return todo, len(all) - len(todo), nil
 }
 
 // initOrigin makes the project number its issues, prefix-N from start:

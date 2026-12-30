@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { prefixProblem, suggestPrefix } from './numbers.ts';
+import { prefixProblem, span, suggestPrefix } from './numbers.ts';
 
 test('a prefix from the repository name: its initials, a first word with a digit kept, one word its first three letters', () => {
   assert.equal(suggestPrefix('git-board'), 'GB');
@@ -21,4 +21,9 @@ test('a prefix is checked as the server does: a letter, then letters or digits',
   assert.notEqual(prefixProblem('CO-2'), '');
   assert.notEqual(prefixProblem('2CO'), '');
   assert.notEqual(prefixProblem('C O'), '');
+});
+
+test('span: the numbers that the issues without one take', () => {
+  assert.equal(span({ prefix: 'GB', next: 7, waiting: 1 }), 'GB-7');
+  assert.equal(span({ prefix: 'GB', next: 7, waiting: 3 }), 'GB-7 to GB-9');
 });

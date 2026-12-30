@@ -61,6 +61,13 @@ func TestNumbersThroughOrigin(t *testing.T) {
 	if got := numbers(a)["One"]; got != "" {
 		t.Fatalf("numbered before its push: %q", got)
 	}
+	stands := func(b *Board, want Numbers) {
+		t.Helper()
+		if got, err := b.Numbers(t.Context()); err != nil || got != want {
+			t.Fatalf("the numbers stand at %+v, %v; want %+v", got, err, want)
+		}
+	}
+	stands(a, Numbers{On: true, Prefix: "GB", Start: 10, Next: 10, Unpushed: 1})
 	if _, err := a.Push(t.Context(), "origin"); err != nil {
 		t.Fatal(err)
 	}
@@ -79,6 +86,7 @@ func TestNumbersThroughOrigin(t *testing.T) {
 	if got := numbers(b); got["One"] != "GB-10" || got["Two"] != "GB-11" {
 		t.Fatalf("b reads %v", got)
 	}
+	stands(b, Numbers{On: true, Prefix: "GB", Start: 10, Next: 12, Numbered: 2})
 	if _, err := a.Pull(t.Context(), "origin"); err != nil {
 		t.Fatal(err)
 	}

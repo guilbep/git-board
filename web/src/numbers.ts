@@ -21,3 +21,11 @@ export function suggestPrefix(name: string): string {
   const p = /\d/.test(first) ? first : words.length > 1 ? words.map((w) => w[0]).join('') : first.slice(0, 3);
   return p.toUpperCase().slice(0, 5);
 }
+
+export const issuesOf = (n: number) => `${n} issue${n === 1 ? '' : 's'}`;
+
+// span is which numbers the issues that have none take: GB-7, or GB-7 to GB-9
+export function span(n: { prefix?: string; next?: number; waiting: number }): string {
+  const at = (k: number) => `${n.prefix}-${(n.next ?? 0) + k}`;
+  return n.waiting > 1 ? `${at(0)} to ${at(n.waiting - 1)}` : at(0);
+}
