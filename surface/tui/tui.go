@@ -8,13 +8,16 @@ package tui
 
 import (
 	"fmt"
+	"os"
 	"strings"
 
 	"github.com/charmbracelet/bubbles/list"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 
 	"github.com/guilbep/git-board/domain/issues"
+	"github.com/guilbep/git-board/surface/tui/quiet"
 )
 
 // Backend is what the TUI needs from the board: the filter's matches
@@ -54,10 +57,12 @@ type item struct {
 	issue issues.Issue
 }
 
-func (i item) Title() string { return i.issue.ShownTitle() }
+func (i item) Title() string {
+	return strings.Join(strings.Fields(issues.Plain(i.issue.ShownTitle())), " ")
+}
 
 func (i item) Description() string {
-	return fmt.Sprintf("%s  %s  %s", ref(i.issue), i.issue.Status, strings.Join(i.issue.Labels, ", "))
+	return issues.Plain(fmt.Sprintf("%s  %s  %s", ref(i.issue), i.issue.Status, strings.Join(i.issue.Labels, ", ")))
 }
 
 // ref is the issue's number (CO2-3075, else #2518), which its shown title
@@ -673,15 +678,19 @@ func (m Model) View() string {
 	default:
 		view := m.list.View()
 		if m.status != "" {
-			view += "\n" + m.status + "\n"
+			view += "\n" + m.status // the one line that the list leaves
 		}
 		return view
 	}
 }
 
+func init() { quiet.Restore() }
+
 // Run launches the interactive TUI over the issues until the user quits.
 // It owns backend for the run, and closes it when it returns.
 func Run(list_ []issues.Issue, title string, backend Backend, cfg *issues.Schema, bridge Bridge, exec Exec) error {
+	// asked here, and not by every command: before bubbletea reads the keys
+	lipgloss.SetHasDarkBackground(lipgloss.NewRenderer(os.Stdout).HasDarkBackground())
 	final, err := tea.NewProgram(New(list_, title, backend, cfg, bridge, exec), tea.WithAltScreen()).Run()
 	if fm, ok := final.(Model); ok && fm.backend != nil {
 		_ = fm.backend.Close()

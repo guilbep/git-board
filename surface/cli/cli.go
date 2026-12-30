@@ -35,6 +35,9 @@ func (e usageError) Unwrap() error { return e.error }
 
 // Main runs the command line args, and answers the exit code.
 func Main(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	if isTerminal(stdout) {
+		stdout = &plainTerminal{to: stdout}
+	}
 	out := bufio.NewWriterSize(stdout, 64<<10)
 	defer out.Flush()
 	root := newRoot()
@@ -56,7 +59,7 @@ func Main(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 	out.Flush() // what was printed before the error
-	fmt.Fprintln(stderr, "error:", err)
+	fmt.Fprintln(stderr, "error:", issues.Plain(err.Error()))
 	code := exitCode(err)
 	if code == exitNoMe {
 		fmt.Fprintln(stderr, "hint: git board me --new writes as you (git user.name and user.email); git board me --ls lists who is on the board, git board me <id> writes as one of them")

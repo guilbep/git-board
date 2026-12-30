@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/guilbep/git-board/domain/issues"
 	"github.com/guilbep/git-board/tools/boardgen"
 )
 
@@ -130,7 +131,7 @@ From this computer, without pull requests.
 			t.Errorf("home %v: exit %d, %s; want %d with %q", c.args, code, got, c.code, c.has)
 		}
 	}
-	if got := plainText("a\n\tb\x1b[31m \u202ec\u009b"); got != "a\n\tb[31m c" {
+	if got := issues.Plain("a\n\tb\x1b[31m \u202ec\u009b"); got != "a\n\tb[31m c" {
 		t.Errorf("a text for the terminal: %q", got)
 	}
 	if got, code := run("home", "ls", "nowhere"); code != exitUsage {

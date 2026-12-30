@@ -309,3 +309,20 @@ func TestDetailSaysTheForgesState(t *testing.T) {
 		t.Errorf("no %q in\n%s", want, got)
 	}
 }
+
+// A title is anyone's words: no page of the screen sends the terminal its
+// control characters.
+func TestATitleMovesNoCursor(t *testing.T) {
+	t.Parallel()
+	m, _ := model(t, map[string][]string{"One\x1b[2J\x07 \u009b31mtwo\tthree": {"cat:bug"}})
+	m = send(m, tea.WindowSizeMsg{Width: 80, Height: 24})
+	for page, msg := range map[string]tea.Msg{"list": nil, "command": key(':'), "detail": enter} {
+		v := send(m, msg).View()
+		if strings.ContainsAny(v, "\x07\u009b") || page == "list" && !strings.Contains(v, "two three") || strings.Contains(v, "\x1b[2J") || !strings.Contains(v, "two") {
+			t.Errorf("%s: %q", page, v)
+		}
+		if n := strings.Count(v, "\n") + 1; n > 24 {
+			t.Errorf("%s: %d lines", page, n)
+		}
+	}
+}
