@@ -12,7 +12,7 @@
     </ol>
     <div class="gb-cyc-actions">
       <button type="button" class="gb-btn gb-btn-sm" :disabled="busy" @click="add(rows.length)">Add a row</button>
-      <button type="submit" class="gb-btn gb-btn-primary gb-btn-sm" :disabled="busy || !filled.length || filled.join('\n') === items.join('\n')">{{ busy ? 'Saving…' : 'Save' }}</button>
+      <button type="submit" class="gb-btn gb-btn-primary gb-btn-sm" :disabled="busy || !filled.length || filled.join('\n') === items.join('\n')">{{ busy ? 'Saving…' : 'Save the criteria' }}</button>
       <button v-if="items.length" type="button" class="gb-btn gb-btn-sm" :disabled="busy" @click="editing = false">Cancel</button>
       <span class="gb-hint">Paste a list: each line is a row.</span>
     </div>

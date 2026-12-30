@@ -86,7 +86,7 @@ test('the acceptance criteria as rows: pasted, changed, and the rest of the desc
   await rows.getByRole('button', { name: 'Remove criterion 2' }).click();
   await rows.getByLabel('Criterion 2', { exact: true }).press('Enter');
   await rows.getByLabel('Criterion 3', { exact: true }).fill('it is quick');
-  await rows.getByRole('button', { name: 'Save' }).click();
+  await rows.getByRole('button', { name: 'Save the criteria' }).click();
   const panel = page.getByRole('region', { name: 'The cycle' });
   await expect(panel.getByText('Step 2 · Risk')).toBeVisible();
   const heading = '\n\n## It works\n\n';
@@ -96,9 +96,9 @@ test('the acceptance criteria as rows: pasted, changed, and the rest of the desc
   await panel.getByRole('link', { name: /^1 Intent$/ }).click();
   await expect(panel.getByRole('list', { name: 'The acceptance criteria' }).getByRole('listitem')).toHaveCount(3);
   await panel.getByRole('button', { name: 'Edit the criteria' }).click();
-  await expect(rows.getByRole('button', { name: 'Save' })).toBeDisabled(); // nothing changed
+  await expect(rows.getByRole('button', { name: 'Save the criteria' })).toBeDisabled(); // nothing changed
   await rows.getByLabel('Criterion 2', { exact: true }).fill('it prints on A4');
-  await rows.getByRole('button', { name: 'Save' }).click();
+  await rows.getByRole('button', { name: 'Save the criteria' }).click();
   await expect.poll(body).toBe(`Why it matters.${heading}- [ ] it folds\n- [ ] it prints on A4\n- [ ] it is quick\n`);
   expect(errs).toEqual([]);
 });
