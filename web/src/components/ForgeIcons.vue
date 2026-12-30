@@ -10,7 +10,7 @@
      put it there. Both sends say what they send and who can read it, and
      ask (SendDialog.vue). Waiting changes also go out at the next Sync. -->
 <template>
-  <span v-if="forges?.length || unplaced" class="gb-hforges">
+  <span v-if="forges?.length || unplaced || keptOff?.length" class="gb-hforges">
     <GbPopover v-for="f in states" :key="f.forge.url" :label="f.state.label" title="On the forges" button-class="gb-icon-btn gb-forge-btn" align="right">
       <template #button>
         <GbIcon :name="f.state.kind === 'other' ? 'external' : f.state.kind" />
@@ -48,7 +48,13 @@
       <p v-if="waiting.length" class="gb-pop-note">Waiting changes go out at the next <router-link to="/settings/sync">Sync</router-link>.</p>
       <p v-else class="gb-pop-note">Nothing waits to go out. What changed on the forges comes in at the next <router-link to="/settings/sync">Sync</router-link>.</p>
     </GbPopover>
-    <GbPopover v-if="!forges?.length && unplaced" label="Not on the forges yet" title="On the forges" button-class="gb-icon-btn gb-forge-btn" align="right">
+    <!-- why it is not there, or not all of it: nobody has to guess -->
+    <GbPopover v-if="keptOff?.length" :label="`Kept off ${keptOff.join(' and ')}`" title="Kept off" button-class="gb-icon-btn gb-forge-btn" align="right">
+      <template #button><GbIcon name="lock" /></template>
+      <ul class="gb-pop-list"><li v-for="k in keptOff" :key="k" class="gb-pop-forge">{{ k }}</li></ul>
+      <p class="gb-pop-note">Something of this issue came from a project that is not public. More people can read this place, so it did not go there, or not all of it. <router-link to="/settings/sync">Settings › Sync</router-link> can allow it.</p>
+    </GbPopover>
+    <GbPopover v-if="!forges?.length && !keptOff?.length && unplaced" label="Not on the forges yet" title="On the forges" button-class="gb-icon-btn gb-forge-btn" align="right">
       <template #button><GbIcon name="upload" /></template>
       <div class="gb-pop-run">
         <button type="button" class="gb-btn gb-btn-primary gb-btn-sm" :disabled="!!busy" @click="go('push')">
@@ -81,7 +87,7 @@ import LoginFix from '@/components/LoginFix.vue';
 import SendDialog from '@/components/SendDialog.vue';
 import WaitingChanges from '@/components/WaitingChanges.vue';
 
-const props = defineProps<{ id: string; forges?: Forge[] | null | undefined; events: IssueEvent[] }>();
+const props = defineProps<{ id: string; forges?: Forge[] | null | undefined; events: IssueEvent[]; keptOff?: string[] | undefined }>();
 const emit = defineEmits<{ changed: []; reveal: [id: string] }>();
 
 // texts and changes not on a forge yet, as the side column counts them

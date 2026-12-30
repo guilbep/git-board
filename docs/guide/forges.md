@@ -128,6 +128,46 @@ git board forge backup https://gitlab.example.com/team/repo
 
 The command reads the kind from the host's name (a host that names gitlab is GitLab, one that names github is GitHub, one that names forgejo or gitea is Forgejo; any other needs `--kind`), asks for a token at a hidden prompt (or reads it from stdin, as `forge login` does), and writes the `[forges.backup]` table with `way = "push"`. From then on, `git board sync` and `git board forge sync` send the issues there, and pull nothing from it.
 
+## Copies: go on when the forge is gone
+
+A backup, above, holds the issues alone, as a forge shows them. A **copy** is another place that holds the whole project: the board with all its history, the code and the tags. It can be a repository on another forge, on your own server, or a folder on a disk.
+
+```sh
+git board copy add git@gitlab.com:lab-a/maps.git --team   # for everyone: written in .git-board.toml
+git board copy add /Volumes/disk/maps.git                 # for this clone alone
+git board sync                                            # fills them
+git board copy                                            # says which are up to date
+```
+
+Make an empty repository there first. Settings › Sync, **Copies**, does the same.
+
+**Every sync** reads the copies after origin, and writes them last. A copy that does not answer is told, and holds nothing up.
+
+**When origin does not answer,** a sync goes on through the copies: you and your team still get each other's issues, comments and approvals. The push to origin waits, and the next sync after it is back sends all of it. Nothing is doubled, as it is the same board everywhere. What waits for origin: the project's numbers for new issues, and pull requests.
+
+**When origin is lost,** each person makes a copy the main place of their clone:
+
+```sh
+git board copy use git@gitlab.com:lab-a/maps.git
+```
+
+Origin is that address from then on. The place that was origin becomes a copy, and is filled again if it comes back. A new teammate clones the copy, and has everything. Not needed for a short outage.
+
+**What to know:**
+
+- **The team's copies** count once `.git-board.toml` is on the base branch, as origin has it: a branch could send your project to someone else.
+- **Who can read it.** The rules of a push to origin hold for the board. The code and the tags go to a copy on a forge only when no more people can read it there than at origin. For a folder or a server of your own, nobody is asked: you named it.
+- **The code** is the branches as origin has them, and the tags. A branch that is only in your clone does not go. Nothing is deleted in a copy, and nothing is overwritten: when a branch was rewritten at origin, the copy keeps the old commits, and the sync names the branch.
+- **No login goes in an address.** A copy takes the login that git has.
+- **Pictures and files** attached to issues are in your own storage, not in a copy.
+
+## A forge that holds another board's issues
+
+A new board can meet a forge where another git-board board already put its issues: a teammate's, or your own from a clone that you lost. To sync them would make each issue a second time. So the first sync stops before it writes, and says how many it found.
+
+- **The other board still exists,** in another clone or in a [copy](#copies-go-on-when-the-forge-is-gone): take it from there first, with `git board copy add <address>` and then `git board sync`. You get the same issues, with all their history.
+- **It is another board on purpose:** `git config board.apart true` in this clone, and the sync goes on. It leaves the other board's issues alone.
+
 ## Sync on or off
 
 With sync on, the forge takes part in the sync's forge step: each forge is read first, then every change is sent to each, so an issue, comment or change made on one forge reaches the others in one run. Reviews, line comments and their replies stay in git-board: they never go to a forge.
@@ -171,6 +211,10 @@ With nothing to send, there is no box: the sync runs at once. When the box waite
 - **The git push is not held.** The board's texts go to origin whole.
 - `git board release cut` publishes its notes itself, and does not ask.
 - A board kept outside plain git has no list of what a sync sends, so such a text stays there: take the address out to send it.
+
+## Why an issue is not on a forge
+
+What came from a project that is not public does not go to one that more people can read. The issue says so: a lock beside its forges on its page names the place, and `git board show` has a line "not sent". To send it all the same, tick **Publish what came from a project that isn't public** in Settings › Sync. That holds for every issue, so read it as "everyone may see this".
 
 ## A link to an issue
 

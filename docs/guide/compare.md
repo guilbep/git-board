@@ -100,7 +100,8 @@ server for all of this. A GitLab of your own needs yours, and no internet.
 | All your repositories on one page | Yes, from several forges | Yes | Its own | Its own |
 | Logins, teams and rights | The forge's, or your own login server's | Yes, on your computer | Yes | Yes |
 | Leave with all your data | Yes: it is in your clone | Yes | The API | An export |
-| Go on when the forge is down | Issues, reviews and checks, yes. The sync of a second forge waits: being built ([#68](https://github.com/guilbep/git-board/issues/68)) | Part | None | None |
+| Go on when the forge is down | Yes: issues, reviews and checks, and the team's sync goes on through a [copy](forges.md#copies-go-on-when-the-forge-is-gone). Pull requests wait | Yes | None | None |
+| Move to another place with the code, the issues and their history | Yes: a copy becomes the main place | Yes, once the copy is there | An import, by part | An import, by part |
 
 ## What a forge still has to do
 
@@ -118,5 +119,5 @@ git board keys             # who can sign, and what this computer signs
 ```
 
 [The development cycle](configuration.md#cycle) sets the checks. Newer than
-0.20.0: Pocket, a private place for security findings, what a check printed on the page, a
+0.20.0: copies, Pocket, a private place for security findings, what a check printed on the page, a
 bug's test before the fix, and criteria and plans edited on the page.

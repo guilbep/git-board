@@ -466,6 +466,15 @@ A value names an issue as a name does anywhere in git-board: `#12`, a project nu
 
 The sync writes labels, native assignees, GitHub's issue type and the links of a written `sub-issues` or `dependencies` mapping. A label is held on a forge unless its field goes to a label, a scoped label, the issue type or a written link there: the sync never sends it, never pulls it and never removes it. A `milestone:` label is always held. The assignees go to the forge's own assignees, and the Project's fields go to its columns. A field with any other home stays in git-board alone on that forge. Settings › Fields shows where each field goes on each forge.
 
+### Copies
+
+```toml
+[copies]
+places = ["git@gitlab.com:lab-a/maps.git"]
+```
+
+Other places that hold the whole project, for everyone. They count once the file is on the base branch. For one clone alone, git's config has them: `git config --add board.copy /Volumes/disk/maps.git`, which is what `git board copy add` writes. See [Copies](forges.md#copies-go-on-when-the-forge-is-gone).
+
 ## Attachments
 
 *These are the forms of Settings › Attachments; this section is the reference.*

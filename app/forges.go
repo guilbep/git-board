@@ -631,6 +631,34 @@ func (b *Board) adoptBefore(ctx context.Context) int64 {
 	return 0
 }
 
+// ApartKey is the git config key by which a person says that this board is
+// another one than the forge's marks name, on purpose.
+const ApartKey = "board.apart"
+
+// newHere says that this board has met no forge and has not started over, and
+// that nobody said it is another board on purpose: then a forge that holds
+// another board's issues stops the sync.
+func (b *Board) newHere(ctx context.Context) bool {
+	met, err := b.Kernel.Store().Heads(ctx, bsync.Kind.Name())
+	if err != nil || len(met) > 0 || !b.inGit() {
+		return false
+	}
+	if h, err := b.ref(ctx, resetRef); err != nil || h != "" {
+		return false
+	}
+	apart, _ := gitRun(ctx, b.Dir, "config", "--local", "--type=bool", "--get", ApartKey)
+	return strings.TrimSpace(apart) != "true"
+}
+
+// otherBoard says what to do about a forge that holds another board's issues.
+func otherBoard(err error) error {
+	var o issuesync.OtherBoard
+	if !errors.As(err, &o) {
+		return err
+	}
+	return usage(fmt.Errorf("%w. When another clone or a copy has that board, take it from there first: git board copy add <address>, then git board sync. When this is another board on purpose: git config %s true", o, ApartKey))
+}
+
 // SyncForges runs one way of the forges' sync.
 func (b *Board) SyncForges(ctx context.Context, way Way, run ForgeRun) (issuesync.Report, error) {
 	if way != WayPull && ctx.Value(receiving{}) != nil {
@@ -721,6 +749,7 @@ func (b *Board) SyncForges(ctx context.Context, way Way, run ForgeRun) (issuesyn
 		Check:          run.DryRun,
 		ForgeOnly:      forgeOnly,
 		AdoptBefore:    b.adoptBefore(ctx),
+		NewHere:        b.newHere(ctx),
 		PublishPrivate: cfg.Forges.PublishPrivate,
 		Local: func(meta map[string]string) bool {
 			for k := range meta {
@@ -783,6 +812,14 @@ func (b *Board) SyncForges(ctx context.Context, way Way, run ForgeRun) (issuesyn
 		},
 		Kept: func(key string, n int) {
 			see(SyncEvent{Forge: names[key], Way: "push", What: "kept", Ops: n})
+		},
+		KeptOff: func(key string, ids []string) {
+			if run.DryRun {
+				return // what a sync would do is not what it did
+			}
+			if err := b.noteKept(key, ids, run.Forges); err != nil {
+				see(SyncEvent{What: "warning", Line: err.Error()})
+			}
 		},
 		Left: func(key string, why error) {
 			left[key] = why
@@ -860,7 +897,7 @@ func (b *Board) SyncForges(ctx context.Context, way Way, run ForgeRun) (issuesyn
 	if err == nil {
 		adopt()
 	}
-	return im.Report, err
+	return im.Report, otherBoard(err)
 }
 
 // boardPulled marks the context of a whole sync's forge step: the board

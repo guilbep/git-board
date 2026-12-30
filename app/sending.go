@@ -116,7 +116,8 @@ type SendingGit struct {
 	Visibility forge.Visibility `json:"visibility"`
 	Issues     int              `json:"issues"`
 
-	findings int // the security findings among their comments
+	findings int    // the security findings among their comments
+	copies   string // the copies, which get them too, ", " between them
 }
 
 // NewSending is an empty summary, for a check to fill.

@@ -39,6 +39,7 @@ type Config struct {
 	Tools         tools.Tables
 	Signing       Signing
 	Security      Security // this checkout's: findingsPlace reads the base branch's
+	Copies        Copies   // this checkout's: Board.Copies reads the base branch's
 	// Features are [experimental] features: the file's, or this clone's
 	// board.experimental when it sets one.
 	Features []string
@@ -80,6 +81,7 @@ func readConfig(f *conf.File, local []string) (*Config, error) {
 	exp := conf.Declare(f, conf.Table[experimental]{Name: "experimental"})
 	signing := conf.Declare(f, conf.Table[Signing]{Name: "signing"})
 	security := declareSecurity(f)
+	copies := declareCopies(f)
 	c := &Config{File: f, SchemaVersion: f.Version(), Tools: tools.Declare(f)}
 	var probs []conf.Problem
 	add := func(p []conf.Problem) { probs = append(probs, p...) }
@@ -98,6 +100,8 @@ func readConfig(f *conf.File, local []string) (*Config, error) {
 	c.Signing, p = signing.Get()
 	add(p)
 	c.Security, p = security.Get()
+	add(p)
+	c.Copies, p = copies.Get()
 	add(p)
 	if local != nil {
 		c.Features = local

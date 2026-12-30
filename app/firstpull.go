@@ -107,13 +107,18 @@ func (n *FirstPull) Line() string {
 	return fmt.Sprintf("git-board: a fresh clone: pulled %d issues from %s", n.Issues, n.Remote)
 }
 
+// noPrompt is the environment of a git that asks nobody.
+func noPrompt() []string {
+	return append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_SSH_COMMAND=ssh -o BatchMode=yes", "GCM_INTERACTIVE=never", "GIT_ASKPASS=")
+}
+
 // remoteHasBoard asks the remote whether it holds a board (any
 // refs/board/issue/*), with no prompt and within ProbeTimeout.
 func remoteHasBoard(ctx context.Context, dir, remote string) (bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, ProbeTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", "-C", dir, "ls-remote", remote, "refs/board/issue/*")
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_SSH_COMMAND=ssh -o BatchMode=yes", "GCM_INTERACTIVE=never", "GIT_ASKPASS=")
+	cmd.Env = noPrompt()
 	cmd.WaitDelay = time.Second
 	var out, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &stderr
