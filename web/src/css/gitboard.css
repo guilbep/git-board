@@ -17,7 +17,7 @@ span.gb-hint{display:inline;margin:0}
 /* board */
 .gb-tag{display:inline-block;padding:0 .375rem;border:var(--border-w) solid var(--line);background:var(--bg);font-size:.75rem;line-height:1.125rem;color:var(--dim);white-space:nowrap;border-radius:6px}
 /* table */
-.gb-table-wrap{overflow-x:auto;border:var(--border-w) solid var(--line);border-radius:12px}
+.gb-table-wrap{position:relative;overflow-x:auto;border:var(--border-w) solid var(--line);border-radius:12px}
 .gb-table{width:100%;border-collapse:collapse;font-size:.9375rem}
 .gb-table th{padding:.625rem .75rem;border-bottom:var(--border-w) solid var(--line);font-size:.8125rem;text-align:left;white-space:nowrap;background:none;color:var(--dim);font-weight:600}
 .gb-table td{padding:.625rem .75rem;border-bottom:var(--border-w) solid var(--line);vertical-align:middle}
