@@ -1,0 +1,63 @@
+# The Mac window (mac/): built for both kinds of Mac, opened once, and given
+# as a download on the pull request.
+name: mac
+on:
+  pull_request:
+    paths: [mac/**, surface/cli/homeapp.go, .github/workflows/mac.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 20
+    outputs:
+      url: ${{ steps.up.outputs.artifact-url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --ignore-scripts && npm run build
+        working-directory: web
+      - run: mac/build.sh "0.0.$GITHUB_RUN_NUMBER" "$RUNNER_TEMP/mac"
+      - run: mac/try.sh "$RUNNER_TEMP/mac/git-board.app" "$RUNNER_TEMP/seen"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: seen
+          path: ${{ runner.temp }}/seen
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: up
+        with:
+          name: git-board-mac
+          path: ${{ runner.temp }}/mac/*.zip
+
+  say:
+    needs: build
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          URL: ${{ needs.build.outputs.url }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="The Mac app of ${SHA:0:8} is built: [download it]($URL)." --silent
