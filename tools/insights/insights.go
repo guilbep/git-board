@@ -207,7 +207,7 @@ func truncDay(t time.Time) time.Time {
 // order puts the values seen in workflow order, the others after it
 // (sorted), None last.
 func order(seen map[string]bool, workflow []string) []string {
-	var res, rest []string
+	res, rest := []string{}, []string(nil) // no issue: an empty list, not null
 	for _, v := range workflow {
 		if seen[v] {
 			res = append(res, v)

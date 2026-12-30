@@ -69,7 +69,7 @@ import { values } from '@/colors';
 import { filtersHidden, helpAfterPalette, newIssueRequested, openShortcuts, paletteOpen, recentIssues, recordRecent, typedAhead } from '@/commands';
 import { message } from '@/issue';
 import { isName, showIssue } from '@/openissue';
-import { when } from '@/me';
+import { cycleOn, me, sees, when } from '@/me';
 import { forgeNumbers } from '@/idlabel';
 import { example, jumps, latest, numberName, rank, recentName } from '@/palette';
 import { suggest } from '@/viewfilter';
@@ -206,9 +206,14 @@ const commands = computed<Entry[]>(() => [
   { key: 'new', label: 'New issue', group: 'Commands', icon: 'plus', keys: ['c'], act: () => { newIssueRequested.value = true; if (route.path !== '/') void router.push('/'); } },
   ...props.views.map((v): Entry => ({ key: `view-${v}`, label: `View: ${v}`, group: 'Commands', icon: 'tag', act: () => void router.push({ path: '/', query: { view: v } }) })),
   { key: 'inbox', label: 'Inbox', group: 'Commands', icon: 'inbox', act: go('/inbox') },
+  ...(cycleOn.value ? [{ key: 'work', label: 'Work', group: 'Commands', icon: 'user', act: go('/work') } satisfies Entry] : []),
+  { key: 'insights', label: 'Insights', group: 'Commands', icon: 'chart', act: go('/insights') },
+  ...(sees.value ? [{ key: 'releases', label: 'Releases', group: 'Commands', icon: 'tag', act: go('/releases') } satisfies Entry] : []),
   { key: 'settings', label: 'Settings', group: 'Commands', icon: 'settings', act: go('/settings') },
   { key: 'sync', label: 'Sync: where your issues go', group: 'Commands', icon: 'sync', act: go('/settings/sync') },
   { key: 'add-forge', label: 'Add a forge', group: 'Commands', icon: 'plus', act: go('/settings/sync?add=1') },
+  // its chip in the header goes with the last step
+  ...(me.value?.login ? [] : [{ key: 'start', label: 'Set up this board', group: 'Commands', icon: 'check', act: go('/start') } satisfies Entry]),
   { key: 'filters', label: filtersHidden.value ? 'Show the filters' : 'Hide the filters', group: 'Commands', icon: 'filter', act: () => { filtersHidden.value = !filtersHidden.value; if (route.path !== '/') void router.push('/'); } },
   { key: 'keys', label: 'Keyboard shortcuts', group: 'Commands', icon: 'title', keys: ['?'], act: () => (helpOpen.value = true) },
 ]);

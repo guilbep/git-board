@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { forgeBase, safeHref } from './links.ts';
+import { forgeBase, guideLinks, safeHref } from './links.ts';
 
 test('an https or http URL is kept', () => {
   assert.equal(safeHref('https://github.com/o/r/issues/12'), 'https://github.com/o/r/issues/12');
@@ -69,4 +69,15 @@ test('the pages bind no forge .url to an href without safeHref', () => {
   walk(join(import.meta.dirname, 'components'));
   walk(join(import.meta.dirname, 'pages'));
   assert.deepEqual(bare, []);
+});
+
+test("a guide's links go to the docs site, and each names a file that is there", () => {
+  const site = 'https://guilbep.github.io/git-board';
+  assert.equal(guideLinks('configuration', '[a](cli.md#lint) [b](../adr/0024-releases.md) [c](#worktrees) [d](https://x.org/y.md)'),
+    `[a](${site}/guide/cli/#lint) [b](${site}/adr/0024-releases/) [c](${site}/guide/configuration/#worktrees) [d](https://x.org/y.md)`);
+  const docs = join(import.meta.dirname, '../../docs');
+  for (const page of ['configuration', 'forges'])
+    for (const [, at] of guideLinks(page, readFileSync(join(docs, `guide/${page}.md`), 'utf8')).matchAll(/\]\(([^)\s]+)\)/g))
+      if (at!.startsWith(site)) readFileSync(join(docs, new URL(at!).pathname.replace('/git-board/', '').replace(/\/$/, '.md')));
+      else assert.match(at!, /^(https?:|(?!#|.*\.md(#|$)))/);
 });

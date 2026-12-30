@@ -16,6 +16,14 @@ export function safeHref(url: string | null | undefined): string | undefined {
   return u.protocol === 'https:' || u.protocol === 'http:' ? u.href : undefined;
 }
 
+// guideLinks sends a guide's links between its files to the docs site: the
+// page shows a part of one file, and serves none of the others.
+export const guideLinks = (page: string, text: string): string =>
+  text.replace(/\]\((?!\w+:)([^)\s#]+\.md|(?=#))(#[^)\s]*)?\)/g, (_, file: string, part = '') => {
+    const at = new URL(file ? file.replace(/(index)?\.md$/, '/') : `${page}/`, 'https://guilbep.github.io/git-board/guide/');
+    return `](${at.href}${part})`;
+  });
+
 // forgeBase is where an issue's #123 and @name go, from the URL of the
 // forge issue it came from: that URL without its number (null when it does
 // not end with one), and the forge's origin. null when the URL is not a

@@ -53,7 +53,7 @@ const budgets: [string, number][] = [
   ['/#/issues/{id}', 15], // the issue, its cycle, follow, the uploads' settings; and one more since the issue shows its worktrees and who works in them (GET /api/worktrees, after the page painted)
   ['/#/inbox', 9],
   ['/#/work?who=team', 10],
-  ['/#/settings', 17], // its sections' sources: datastore, forges, project, the guide (one Markdown), 2 dry runs of the file
+  ['/#/settings', 16], // its sections' sources: datastore, forges, project, the guide (one Markdown), 2 dry runs of the file
   ['/#/releases', 10], // local first, then fetched: 2
 ];
 

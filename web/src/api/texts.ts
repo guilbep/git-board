@@ -1,5 +1,6 @@
 // Texts and files (docs/rewrite/api.md, routes 39 to 42).
 import { API_BASE, ApiError, errorOf, get, send } from './http.ts';
+import { guideLinks } from '../links.ts';
 import type { UploadStatus } from './types.ts';
 
 export function renderMarkdown(body: string): Promise<{ html: string }> {
@@ -42,8 +43,7 @@ export interface DocSection {
 
 const idOf = (title: string) => title.toLowerCase().split(' ')[0] ?? '';
 
-// GET /api/docs/{page} comes later (api.md, 26): until it answers, the
-// guide this page was built with, its sections rendered as the server
+// The guide this page was built with, its sections rendered as the server
 // renders a text (POST /api/markdown). Asked once a page load.
 const docs = new Map<string, Promise<DocSection[]>>();
 export function getDocs(page: 'configuration' | 'forges'): Promise<DocSection[]> {
@@ -53,22 +53,19 @@ export function getDocs(page: 'configuration' | 'forges'): Promise<DocSection[]>
 }
 
 async function readDocs(page: 'configuration' | 'forges'): Promise<DocSection[]> {
-  try {
-    const { items } = await get<{ items: { title: string; html: string }[] }>(`/api/docs/${page}`);
-    return items.map((s) => ({ ...s, id: idOf(s.title) }));
-  } catch (e) {
-    if (!(e instanceof ApiError && e.code === 'not-found')) throw e;
-  }
   const text = (page === 'configuration' ? await import('../../../docs/guide/configuration.md?raw') : await import('../../../docs/guide/forges.md?raw')).default;
-  const sections = text.split(/^## /m).slice(1).map((s) => {
+  const sections = guideLinks(page, text).split(/^## /m).slice(1).map((s) => {
     const nl = s.indexOf('\n');
     return { title: s.slice(0, nl).trim(), body: s.slice(nl + 1) };
   });
   // one render for the whole guide, not one a section (19 requests): the
   // sections joined by a paragraph no guide writes, split on it after
-  const html = (await renderMarkdown(sections.map((s) => s.body).join(`\n\n${SPLIT}\n\n`))).html.split(new RegExp(`<p>${SPLIT}</p>\\s*`));
-  if (html.length !== sections.length) return Promise.all(sections.map(async (s) => ({ id: idOf(s.title), title: s.title, html: (await renderMarkdown(s.body)).html })));
+  const html = (await rendered(sections.map((s) => s.body).join(`\n\n${SPLIT}\n\n`))).split(new RegExp(`<p>${SPLIT}</p>\\s*`));
+  if (html.length !== sections.length) return Promise.all(sections.map(async (s) => ({ id: idOf(s.title), title: s.title, html: await rendered(s.body) })));
   return sections.map((s, i) => ({ id: idOf(s.title), title: s.title, html: html[i] ?? '' }));
 }
+
+// its links leave the board: beside it, not in its place
+const rendered = async (body: string) => (await renderMarkdown(body)).html.replaceAll('<a href="http', '<a target="_blank" rel="noopener noreferrer" href="http');
 
 const SPLIT = 'GBDOCSSPLIT7f3a';
