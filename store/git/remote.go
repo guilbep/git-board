@@ -7,9 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math/rand/v2"
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/guilbep/git-board/kernel/pack"
 	"github.com/guilbep/git-board/store"
@@ -58,8 +60,24 @@ func (s *Store) FetchWith(ctx context.Context, remote string, single []string, k
 	for _, name := range single { // a pattern, as git refuses a missing ref by its name
 		args = append(args, "+"+name+"*:refs/board-remotes/"+remote+"/"+strings.TrimPrefix(name, "refs/board/")+"*")
 	}
-	_, err := s.git(ctx, nil, args...)
-	return err
+	return s.again(ctx, nil, args...)
+}
+
+// again runs a git command that sets the remote's copies, whatever they
+// were, and runs it again while another one of this clone sets them too: a
+// sync in a second terminal, or the page's.
+func (s *Store) again(ctx context.Context, stdin []byte, args ...string) error {
+	for wait := 50 * time.Millisecond; ; wait *= 2 {
+		_, err := s.git(ctx, stdin, args...)
+		if err == nil || !strings.Contains(err.Error(), "cannot lock ref") || wait > 2*time.Second {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(wait + rand.N(wait)):
+		}
+	}
 }
 
 // copies are the heads of the remote's copies here, entities alone, in
@@ -347,8 +365,7 @@ func (s *Store) PushChanged(ctx context.Context, remote string, kinds ...string)
 		_, ferr := s.Fetch(ctx, remote, kinds...)
 		return errors.Join(err, ferr)
 	}
-	_, err := s.git(ctx, tx.Bytes(), "update-ref", "--stdin")
-	return err
+	return s.again(ctx, tx.Bytes(), "update-ref", "--stdin")
 }
 
 // Ahead counts what a merge of the remote's copies of kind would receive

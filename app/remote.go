@@ -170,8 +170,8 @@ func (b *Board) Push(ctx context.Context, remote string) (string, error) {
 		warn = strings.TrimPrefix(warn+"; "+note, "; ")
 	}
 	if err := b.push(ctx, g, remote); err != nil {
-		if msg := err.Error(); strings.Contains(msg, "non-fast-forward") || strings.Contains(msg, "fetch first") {
-			return "", fmt.Errorf("%s has changes this repository doesn't have: git board pull first", remote)
+		if originMoved(err) {
+			return "", behind{remote}
 		}
 		return "", err
 	}
@@ -195,6 +195,40 @@ func (b *Board) Push(ctx context.Context, remote string) (string, error) {
 		return warn + "; " + note, nil
 	}
 	return warn + note, nil
+}
+
+// behind is the push that the remote refused: it holds changes this clone
+// doesn't have.
+type behind struct{ remote string }
+
+func (e behind) Error() string {
+	return e.remote + " has changes this repository doesn't have: git board pull first"
+}
+
+// originMoved says that a push failed as another clone pushed: before it, or
+// at the very same time.
+func originMoved(err error) bool {
+	return slices.ContainsFunc([]string{"non-fast-forward", "fetch first", "failed to update ref", "reference already exists", "cannot lock ref"},
+		func(s string) bool { return strings.Contains(err.Error(), s) })
+}
+
+// pushTries is how often a sync pulls and pushes again when other clones
+// push at the same time.
+const pushTries = 5
+
+// pushAfter is Push at the end of a sync: when another clone pushed since
+// the pull, it pulls again and pushes again.
+func (b *Board) pushAfter(ctx context.Context, remote string) (string, error) {
+	for try := 1; ; try++ {
+		note, err := b.Push(ctx, remote)
+		if moved := (behind{}); !errors.As(err, &moved) || try == pushTries {
+			return note, err
+		}
+		exchangeOf(ctx).forget(remote)
+		if _, err := b.pull(ctx, remote, false); err != nil {
+			return "", err
+		}
+	}
 }
 
 // fetchProofs fetches every writer's proofs on remote into

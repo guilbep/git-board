@@ -455,6 +455,9 @@ func (s *Store) writeCommit(tree string, parents []string) (string, error) {
 // git's refusal, a moved ref, an existing one, a lock held, is ErrMoved.
 func (s *Store) updateRef(ctx context.Context, name, next, prev string) error {
 	err := s.moveRef(ctx, name, next, prev)
+	for ClearCutOff(err) {
+		err = s.moveRef(ctx, name, next, prev)
+	}
 	if err == nil {
 		return nil
 	}
@@ -468,8 +471,16 @@ func (s *Store) updateRef(ctx context.Context, name, next, prev string) error {
 
 // git runs git on the repository, in the C locale: updateRef reads its
 // refusals by their English text. A cancelled git gets SIGINT, on which it
-// removes its lock files.
-func (s *Store) git(ctx context.Context, stdin []byte, args ...string) (_ []byte, err error) {
+// removes its lock files; what a killed one left is cleared (cutoff.go).
+func (s *Store) git(ctx context.Context, stdin []byte, args ...string) ([]byte, error) {
+	out, err := s.gitOnce(ctx, stdin, args...)
+	for ClearCutOff(err) { // a file less each time
+		out, err = s.gitOnce(ctx, stdin, args...)
+	}
+	return out, err
+}
+
+func (s *Store) gitOnce(ctx context.Context, stdin []byte, args ...string) (_ []byte, err error) {
 	ctx, end := obs.Start(ctx, "git "+args[0])
 	defer func() { end(err) }()
 	cmd := s.command(ctx, args...)
@@ -479,7 +490,7 @@ func (s *Store) git(ctx context.Context, stdin []byte, args ...string) (_ []byte
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
-		return nil, fmt.Errorf("git %s: %w: %s", args[0], err, strings.TrimSpace(stderr.String()))
+		return nil, fmt.Errorf("git %s: %w: %s", args[0], err, plainHeld(strings.TrimSpace(stderr.String())))
 	}
 	return stdout.Bytes(), nil
 }

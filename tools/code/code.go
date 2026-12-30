@@ -495,7 +495,8 @@ func (r Repo) gitIn(ctx context.Context, in io.Reader, args ...string) (_ []byte
 		return nil, err
 	}
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", r.Dir}, args...)...)
-	if r.Scratch != "" { // to read a split index sets the time of its shared file
+	cmd.Cancel, cmd.WaitDelay = func() error { return cmd.Process.Signal(os.Interrupt) }, 5*time.Second // git then removes its lock files
+	if r.Scratch != "" {                                                                                // to read a split index sets the time of its shared file
 		cmd.Env = append(os.Environ(), "GIT_INDEX_FILE="+filepath.Join(r.Scratch, "no-index"))
 	}
 	out, stderr := answer{limit: r.Limit}, answer{}
