@@ -44,9 +44,10 @@ test('j/k go on after the open issue is closed out of the view', async ({ page, 
   const errs = errors(page);
   await identity(request);
   const titles = ['E2E nav one', 'E2E nav two', 'E2E nav three'];
+  const label = `e2enav${Date.now().toString(36)}`; // --repeat-each and a retry have their own
   const made = [];
-  for (const t of titles) made.push(await issue(request, t, [], ['e2enav']));
-  const filter = encodeURIComponent('is:open label:e2enav');
+  for (const t of titles) made.push(await issue(request, t, [], [label]));
+  const filter = encodeURIComponent(`is:open label:${label}`);
   // the change events' stream, open: a change made before it opens is
   // never heard (live.ts reloads on a reconnection, not on the first open)
   const listening = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/events');

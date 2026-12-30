@@ -33,7 +33,7 @@ func main() {
 	budgets := flag.String("budgets", "testdata/perf/budgets.txt", "the budgets file: name, budget, why")
 	tolerance := flag.Float64("tolerance", 0.15, "how far over its budget a median may be")
 	report := flag.String("report", "", "a Markdown table of the results, written there too")
-	gitRef := flag.Duration("git", 8*time.Millisecond, "what a plain git write takes on a machine at its usual speed")
+	gitRef := flag.Duration("git", 4*time.Millisecond, "what a plain git write takes on a machine at its usual speed: 3.3 ms on GitHub's runner")
 	flag.Parse()
 	bs, order, err := readBudgets(*budgets)
 	if err != nil {
