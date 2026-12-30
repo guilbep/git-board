@@ -35,6 +35,11 @@ type Options struct {
 	// mark: the reset guard refuses any board that holds the old ids, so
 	// they never arrive.
 	AdoptBefore int64
+	// NewHere says that this board has met no forge yet. When a forge then
+	// holds issues whose marker, from sync's accounts, names ids that are not
+	// here, they are another board's: the run stops with an OtherBoard before
+	// it writes, as it would make each a second time.
+	NewHere bool
 	// PublishPrivate lets what was pulled from a project that isn't public
 	// go to one that is.
 	PublishPrivate bool
@@ -132,6 +137,9 @@ type Options struct {
 	// held back from one read beyond its members. publish-private lifts it.
 	// Nil hears nothing.
 	Kept func(key string, issues int)
+	// KeptOff hears which issues those are, after each push that went over all
+	// of them: none too, as what was kept off can go now.
+	KeptOff func(key string, issues []string)
 	// Left hears each project left out of the run, by its key, with why:
 	// its visibility, its posting account or its issues couldn't be read.
 	// The run goes on with the others. Nil returns them all, joined, as
@@ -338,6 +346,13 @@ func start(ctx context.Context, s *kernel.Board, opt Options, forges []forge.For
 	if err := r.loadIssues(); err != nil {
 		return r.report, err
 	}
+	if opt.NewHere && !opt.ForgeOnly && opt.AdoptBefore == 0 {
+		for _, p := range r.projects {
+			if n := r.anothers(p); n > 0 {
+				return r.report, OtherBoard{Key: p.key, Issues: n}
+			}
+		}
+	}
 	if pull {
 		for _, p := range r.projects {
 			if !p.pull {
@@ -378,6 +393,9 @@ func start(ctx context.Context, s *kernel.Board, opt Options, forges []forge.For
 			}
 			if len(p.kept) > 0 && opt.Kept != nil {
 				opt.Kept(p.key, len(p.kept))
+			}
+			if opt.KeptOff != nil && opt.Issue == "" && opt.every() {
+				opt.KeptOff(p.key, slices.Sorted(maps.Keys(p.kept)))
 			}
 		}
 	}
@@ -425,6 +443,31 @@ func start(ctx context.Context, s *kernel.Board, opt Options, forges []forge.For
 		recorded = append(recorded, p.key)
 	}
 	return r.report, nil
+}
+
+// OtherBoard is a forge that holds the issues of another git-board board, met
+// by one that knows none of them. Nothing was written.
+type OtherBoard struct {
+	Key    string
+	Issues int
+}
+
+func (e OtherBoard) Error() string {
+	what := "issues of a board that is"
+	if e.Issues == 1 {
+		what = "issue of a board that is"
+	}
+	return fmt.Sprintf("%s holds %d %s not in this clone: a sync would make them twice, so nothing was written", e.Key, e.Issues, what)
+}
+
+// anothers counts the listed issues whose marker names an id that is not here.
+func (r *run) anothers(p *project) (n int) {
+	for _, fi := range p.list {
+		if w := bsync.Unwrap(fi.Body); w.Kind == "issue" && r.isSync(p, fi.Author) && r.issues[w.ID] == nil {
+			n++
+		}
+	}
+	return n
 }
 
 // loadIssues reads every issue.

@@ -171,7 +171,7 @@ event for each issue pulled.
 |---|---|---|---|
 | 3 | `GET /api/issues` | `filter`, `sort`, `limit`, `cursor`, `at` | a page of issues |
 | 4 | `POST /api/issues` | `{title, body, labels, set, force}` | 201, the thread |
-| 5 | `GET /api/issues/{id}` | `at` | the thread; `address`, its full address, and `markdown`, a link that holds its id, when it has one; each of its `forges` has `left`, why the last sync could not reach it, `conflict`, and `came_in`, how many changes the last whole sync brought in, when so |
+| 5 | `GET /api/issues/{id}` | `at` | the thread; `address`, its full address, and `markdown`, a link that holds its id, when it has one; each of its `forges` has `left`, why the last sync could not reach it, `conflict`, and `came_in`, how many changes the last whole sync brought in, when so; `kept_off`, the places that did not get all of it, as something of it is not public, when so |
 | 6 | `PATCH /api/issues/{id}` | `If-Match`; `{title, body, base, status, reason, duplicate_of, comment, labels, set, force}` | the thread |
 | 7 | `DELETE /api/issues/{id}` | `If-Match` | 204 |
 | 8 | `GET /api/issues/{id}/log` | `field`, `since` | `{"items": [log entry]}` |
@@ -378,6 +378,10 @@ page and the Start page download it.
 | 32 | `POST /api/remotes/{name}/{action}?quiet=` | `action`: `fetch`, `pull`, `push` | `{remote, action, note, issues, people, releases}` |
 | 57 | `POST /api/remotes/{name}` | `{url}`; loopback only | 204 |
 | 75 | `POST /api/remotes/{name}/start-over` | `{way}`: `take`, `give`, `empty` | `{remote, way, deleted, backup, me, warn}` |
+| 110 | `GET /api/copies` | | `{copies: [{address, team, waits, remote, sent_at, problem}]}` |
+| 111 | `POST /api/copies` | `{address, team}`; loopback only | as 110 |
+| 112 | `DELETE /api/copies?address=` | loopback only | as 110 |
+| 113 | `POST /api/copies/use` | `{address}`: the copy becomes origin; loopback only; 409 `busy` during a sync | as 110, with `note` |
 | 33 | `POST /api/forges` | `{kind, url, name, login, token, sync, way}`; loopback only | 201, `{name}` |
 | 34 | `PATCH /api/forges/{name}` | `{sync, way}` | `{name, sync, way}` |
 | 35 | `DELETE /api/forges/{name}` | | 204 |

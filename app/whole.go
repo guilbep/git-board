@@ -31,6 +31,7 @@ const (
 	StepProject = "project"
 	StepPush    = "push"
 	StepPlace   = "findings" // the private place of the security findings
+	StepCopies  = "copies"   // the places that hold the whole project beside origin
 )
 
 // Whole is one whole sync: its remote, its forge step (nil: none has its
@@ -65,6 +66,12 @@ type Whole struct {
 	Step    func(name, state, note string)
 }
 
+// stage is a step of a whole sync.
+type stage struct {
+	name, skip string // skip: why, when do is nil
+	do         func(context.Context) (string, error)
+}
+
 // hasRemote says the repository has the remote.
 func (b *Board) hasRemote(ctx context.Context, remote string) (bool, error) {
 	rs, err := b.Remotes(ctx)
@@ -78,19 +85,21 @@ func (b *Board) SyncWhole(ctx context.Context, w Whole) error {
 		step = func(string, string, string) {}
 	}
 	has := false
+	copies := &copying{b: b, forNow: w.DryRun}
 	if b.inGit() {
 		var err error
+		if w.Remote == BoardRemote {
+			if copies.all, err = b.Copies(ctx); err != nil {
+				return err
+			}
+		}
 		if has, err = b.hasRemote(ctx, w.Remote); err != nil {
 			return err
 		}
 		gp, _ := b.Config.Tools.GithubProject.Get()
-		if !has && w.Forges == nil && (gp.Number == 0 || w.NoProject) {
+		if !has && len(copies.all) == 0 && w.Forges == nil && (gp.Number == 0 || w.NoProject) {
 			return fmt.Errorf("nothing to sync: no git remote %s, no forge with its sync on, no [github-project]", w.Remote)
 		}
-	}
-	type stage struct {
-		name, skip string // skip: why, when do is nil
-		do         func(context.Context) (string, error)
 	}
 	noRemote := "no git remote " + w.Remote
 	if !b.inGit() {
@@ -114,6 +123,9 @@ func (b *Board) SyncWhole(ctx context.Context, w Whole) error {
 			}
 		}
 		steps = append(steps, place)
+	}
+	if len(copies.all) > 0 {
+		steps = append(steps, copies.step(w))
 	}
 	if w.Receive {
 		if err := ReceivesOnly(w.Only); err != nil {
@@ -149,10 +161,22 @@ func (b *Board) SyncWhole(ctx context.Context, w Whole) error {
 					if g, ok := b.Kernel.Store().(*git.Store); ok {
 						w.Sending.Git.findings, _, _ = b.pushedFindings(ctx, g, w.Remote)
 					}
+					w.Sending.Git.copies = copies.named()
 				}
 				return note, err
 			}
 			steps[3].do, steps[3].skip = nil, "a check pushes nothing: the fetch compared"
+		}
+	}
+	if len(copies.all) > 0 {
+		steps[0].do = copies.pullFirst(w, steps[0].do)
+		if send := steps[3].do; send != nil {
+			steps[3].do = func(ctx context.Context) (string, error) {
+				if copies.down != "" {
+					return "", fmt.Errorf("%w: %s", errOriginDown, copies.down)
+				}
+				return send(ctx)
+			}
 		}
 	}
 	if w.Forges != nil { // past the pull: a failed one stops here, and with no remote there is no other clone
@@ -177,6 +201,10 @@ func (b *Board) SyncWhole(ctx context.Context, w Whole) error {
 		end(err)
 		if err == nil {
 			step(s.name, "done", note)
+			continue
+		}
+		if errors.Is(err, errOriginDown) { // the copies stand in for it, and the next sync sends
+			step(s.name, "skipped", NoCredentials(err.Error()))
 			continue
 		}
 		step(s.name, "failed", NoCredentials(err.Error()))

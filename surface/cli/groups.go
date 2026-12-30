@@ -12,7 +12,7 @@ var groups = []struct{ title, commands string }{
 	{"Every day", "ls show new set move comment close status sync"},
 	{"One issue", "get edit reopen delete undo log diff branch follow unfollow"},
 	{"The whole board", "view tui serve home sprint insights labels state"},
-	{"Share it", "fetch pull push forge project library"},
+	{"Share it", "fetch pull push copy forge project library"},
 	{"Release", "release deploy verify cycle"},
 	{"Set it up", "init me config lint keys numbers datastore export import reset"},
 }

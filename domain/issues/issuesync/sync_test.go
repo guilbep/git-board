@@ -640,6 +640,34 @@ func TestPrivateTextNotCreatedOnPublic(t *testing.T) {
 	}
 }
 
+// A whole push says which issues it kept something of off a forge, and says
+// none once they may go.
+func TestKeptOffIsTold(t *testing.T) {
+	t.Parallel()
+	s := newStore(t)
+	q, p := fake.New("gitlab.example/q"), fake.New("github.com/p")
+	p.SetVisibility(forge.Public)
+	q.Add(forge.Issue{Author: ann(), Title: "from a private place", Body: "x"})
+	told := map[string][]string{}
+	opt := Options{KeptOff: func(key string, ids []string) { told[key] = ids }}
+	for range 2 { // the second time nothing changed, and it is kept off all the same
+		clear(told)
+		if _, err := Sync(t.Context(), s, opt, q, p); err != nil {
+			t.Fatal(err)
+		}
+		if ids, _ := ListIssues(s); len(ids) != 1 || !slices.Equal(told["github.com/p"], ids) || len(told["gitlab.example/q"]) != 0 {
+			t.Fatalf("told %v of %v", told, ids)
+		}
+	}
+	opt.PublishPrivate = true
+	if _, err := Sync(t.Context(), s, opt, q, p); err != nil {
+		t.Fatal(err)
+	}
+	if ids, ok := told["github.com/p"]; !ok || len(ids) != 0 || len(p.All()) != 1 {
+		t.Errorf("once it may go: %v, %v, %d issues there", ids, ok, len(p.All()))
+	}
+}
+
 type unreadable struct{ *fake.Forge }
 
 func (unreadable) Visibility(context.Context) (forge.Visibility, error) {

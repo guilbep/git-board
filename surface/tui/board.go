@@ -53,6 +53,8 @@ func (o *board) Forges(id string) ([]issues.Forge, error) {
 	return th.Forges, err
 }
 
+func (o *board) KeptOff(id string) []string { return o.b.Issues.KeptOff(o.ctx)[id] }
+
 func (o *board) List(filter string) ([]issues.Issue, error) {
 	return o.b.Issues.List(o.ctx, issues.ListReq{Filter: filter, Me: o.me})
 }

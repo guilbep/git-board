@@ -42,3 +42,18 @@ test('a forge out of reach and a change on both sides: a badge each, and a count
   expect(reads).toBe(1);
   expect(errs).toEqual([]);
 });
+
+test('an issue kept off a public forge says so, and why', async ({ page, request }) => {
+  const errs = errors(page);
+  await identity(request);
+  const made = await issue(request, 'From a private place');
+  await page.route(`**/api/issues/${made.id}`, async (route) => {
+    const res = await route.fetch();
+    await route.fulfill({ response: res, json: { ...((await res.json()) as object), kept_off: ['github.com/o/r'] } });
+  });
+  await page.goto(`/#/issues/${made.id}`);
+  await page.getByRole('button', { name: 'Kept off github.com/o/r' }).click();
+  await expect(page.getByRole('dialog', { name: 'Kept off' })).toContainText('came from a project that is not public');
+  await expect(page.getByRole('button', { name: 'Not on the forges yet' })).toHaveCount(0); // which says that the next sync puts it there
+  expect(errs).toEqual([]);
+});

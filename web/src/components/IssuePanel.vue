@@ -40,7 +40,7 @@
         </template>
       </p>
       <template v-if="thread && layout">
-        <ForgeIcons :id="thread.id" :forges="thread.forges" :events="thread.events" @changed="fieldsChanged" @reveal="reveal" />
+        <ForgeIcons :id="thread.id" :forges="thread.forges" :kept-off="thread.kept_off" :events="thread.events" @changed="fieldsChanged" @reveal="reveal" />
         <InboxBell :id="thread.id" :labels="thread.labels" :events="thread.events" />
         <GbPopover label="More" title="This issue" align="right">
           <template #button><GbIcon name="more" /></template>

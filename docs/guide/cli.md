@@ -1010,6 +1010,20 @@ agent that runs in a terminal of its own (a pty) passes `--yes`, or sets that
 variable to never be asked. `--yes` has no effect on `sync --migrate`, which
 never asks.
 
+## `copy`: the whole project in another place too
+
+A [copy](forges.md#copies-go-on-when-the-forge-is-gone) holds the board, the
+code and the tags. Each `git board sync` fills it, and goes on through it when
+origin does not answer.
+
+```sh
+git board copy                                            # the copies, and which are behind
+git board copy add git@gitlab.com:lab-a/maps.git --team   # for everyone
+git board copy add /Volumes/disk/maps.git                 # for this clone alone
+git board copy rm /Volumes/disk/maps.git                  # what it holds stays there
+git board copy use git@gitlab.com:lab-a/maps.git          # origin is lost: this is origin now
+```
+
 ## `project`: the GitHub Project
 
 `git board project` keeps a GitHub Project's field values and the
@@ -1199,6 +1213,7 @@ names and meanings. Times are RFC 3339.
 | `inherited` | labels it takes from its project's roles (when any) |
 | `number` | its project number, `CO2-3075` (when numbered) |
 | `forges` | `[{"name", "url", "number"}]`, where it is on forges (when any). In a thread also `left`, why the last sync could not reach it, and `conflict`, true while a value here stands over an edit made there, and `came_in`, how many changes the last whole sync brought in from there (when so) |
+| `kept_off` | In a thread: the places that did not get all of it, `["github.com/lab-a/maps"]`, as something of it came from a project that is not public (when so) |
 | `github_url` | its GitHub issue (when any) |
 | `created_at`, `updated_at` | |
 | `closed_at` | when it was last closed (closed issues only) |

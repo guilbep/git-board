@@ -152,7 +152,7 @@ func syncOne(cmd *cobra.Command, out io.Writer, path, remote string, run app.For
 	defer b.Close()
 	say := func(format string, a ...any) { fmt.Fprintf(out, path+": "+format+"\n", a...) }
 	labels := map[string]string{app.StepPull: "git pull from " + remote, app.StepForges: "the forges",
-		app.StepProject: "the GitHub Project", app.StepPush: "git push to " + remote, app.StepPlace: "the private place of the findings"}
+		app.StepProject: "the GitHub Project", app.StepPush: "git push to " + remote, app.StepPlace: "the private place of the findings", app.StepCopies: "the copies"}
 	if check {
 		labels[app.StepPull] = "git fetch from " + remote
 	}

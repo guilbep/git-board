@@ -92,6 +92,12 @@ func (s *Service) ThreadsMark(ctx context.Context) (string, error) {
 	if s.CameIn != nil {
 		fmt.Fprintf(h, "came in %s\n", s.CameIn(ctx).Mark)
 	}
+	if s.KeptOff != nil {
+		off := s.KeptOff(ctx)
+		for _, id := range slices.Sorted(maps.Keys(off)) {
+			fmt.Fprintf(h, "kept off %s %q\n", id, off[id])
+		}
+	}
 	for _, at := range s.sites(ctx) { // what its address depends on (addressOf)
 		if at.Origin || at.Backup {
 			fmt.Fprintf(h, "site %s %s %v %v\n", at.Place, at.Sync, at.Origin, at.Backup)
@@ -260,6 +266,9 @@ func (s *Service) thread(st *State, r *Row, log []kernel.Entry, dir people.Direc
 			f := &th.Forges[i]
 			f.Left, f.CameIn = rd.left[f.Sync], rd.came.Of[f.Sync][string(st.ID)]
 		}
+	}
+	if rd.now {
+		th.KeptOff = rd.off[string(st.ID)]
 	}
 	if len(st.Removed) > 0 { // deleted comments: no event, no text
 		removed := map[string]bool{}
