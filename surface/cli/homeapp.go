@@ -40,7 +40,7 @@ func self() (string, error) {
 // newHomeApp is home app: what the icon runs.
 func newHomeApp() *cobra.Command {
 	var me, at string
-	var noOpen bool
+	var noOpen, address bool
 	cmd := &cobra.Command{
 		Use:   "app [folder]",
 		Short: "Open home in a window of its own, without a terminal",
@@ -59,10 +59,16 @@ opens in your browser. "git board home install" makes an icon for it.`,
 			if err != nil {
 				return unseen(cmd, h, err)
 			}
-			return unseen(cmd, h, openApp(cmd.Context(), h, me, at, noOpen))
+			url, err := openApp(cmd.Context(), h, me, at, noOpen || address)
+			if address && err == nil {
+				fmt.Fprintln(cmd.OutOrStdout(), url)
+				return nil
+			}
+			return unseen(cmd, h, err)
 		},
 	}
 	cmd.Flags().BoolVar(&noOpen, "no-open", false, "start home, and open no window")
+	cmd.Flags().BoolVar(&address, "address", false, "start home, and print the address that opens its page, once: for a program with a window of its own")
 	cmd.Flags().StringVar(&at, "at", "", "the issue to open, by its full address or as lab/maps#12; \"new\" for what is new")
 	cmd.Flags().StringVar(&me, "me", "", homeMe)
 	return cmd
@@ -80,24 +86,21 @@ func unseen(cmd *cobra.Command, h *home.Home, err error) error {
 	return err
 }
 
-func openApp(ctx context.Context, h *home.Home, me, at string, noOpen bool) error {
+func openApp(ctx context.Context, h *home.Home, me, at string, noOpen bool) (string, error) {
 	program, err := self()
 	if err != nil {
-		return err
+		return "", err
 	}
 	if build, ok := httpapi.HomeApp(h); ok && build != home.Build(program) { // git-board was updated since
 		if err := stopApp(ctx, h); err != nil {
-			return err
+			return "", err
 		}
 	}
 	url, ok := httpapi.HomeRunning(ctx, h)
 	if !ok {
 		if url, err = startHome(ctx, h, program, resolveMe(me)); err != nil {
-			return err
+			return "", err
 		}
-	}
-	if noOpen {
-		return nil
 	}
 	if at != "" {
 		if at == "new" {
@@ -105,10 +108,13 @@ func openApp(ctx context.Context, h *home.Home, me, at string, noOpen bool) erro
 		}
 		url = httpapi.AtIssue(url, at)
 	}
-	if did, err := openWindow(h, url); did && err == nil {
-		return nil
+	if noOpen {
+		return url, nil
 	}
-	return openURL(url)
+	if did, err := openWindow(h, url); did && err == nil {
+		return url, nil
+	}
+	return url, openURL(url)
 }
 
 // stopApp stops the app that runs, and waits for its end.
