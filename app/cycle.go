@@ -75,6 +75,9 @@ type CycleView struct {
 	// Suites are the base's [cycle.tests.*] verdicts at the head, beside
 	// the checks: they never gate.
 	Suites []SuiteStatus `json:"suites,omitempty"`
+	// Red is the checks and suites at the commit that added the issue's
+	// tests, for a kind whose test must fail before the fix, at steps 4 to 6.
+	Red *RedRun `json:"red,omitempty"`
 	// Branches are the issue's, as its head shows them: here, so that the
 	// page asks once.
 	Branches *IssueBranches `json:"branches,omitempty"`
@@ -102,6 +105,13 @@ type CycleView struct {
 type SuiteStatus struct {
 	proof.CheckStatus
 	CI bool `json:"ci,omitempty"`
+}
+
+// RedRun is what a bug's tests said before its fix: every check and suite
+// that runs here, at the commit that added the first test.
+type RedRun struct {
+	Commit string        `json:"commit"`
+	Checks []SuiteStatus `json:"checks"`
 }
 
 // IssueEnv is a release environment ([release] environments), the
@@ -191,9 +201,17 @@ func (b *Board) cycleRead(ctx context.Context, name, me string, force bool) (Cyc
 	}
 	// steps 5 and 6: a status moved by hand skips ready for review's gate,
 	// so the step says when the base's checks are not proven at the head
-	if (v.Step == 5 || v.Step == 6) && !v.Done {
+	if v.Step >= 4 && v.Step <= 6 && !v.Done {
 		if rules, err := AtBase(ctx, b.Dir, cmp.Or(in.Base, b.BaseRef(ctx, b.Config.Branches.Base))); err == nil {
-			b.proofAtHead(ctx, &v, rules)
+			if v.Step > 4 {
+				b.proofAtHead(ctx, &v, rules)
+			} else if v.Evidence.Head != "" { // the tests are written: they run, and gate nothing yet
+				if g, err := rules.Gate(ctx, b.Dir, v.Evidence.Head); err == nil && len(g.Checks) > 0 {
+					v.Proof, v.ProofAt = &g, v.Evidence.Head
+				}
+				v.Suites = suites(ctx, b.Dir, rules, v.Evidence.Head)
+			}
+			v.Red = b.redRun(ctx, in, rules)
 		}
 	}
 	if v.Step == 7 && !v.Done {
@@ -301,6 +319,52 @@ func (b *Board) provenAt(ctx context.Context, in cycle.Input) (bool, string) {
 		return false, err.Error()
 	}
 	return g.Proven, "checks not proven" + at(in.Head) + ": " + g.Reason
+}
+
+// redCommit is the commit that added the issue's first test, "" when its kind
+// asks for no test that fails before the fix.
+func redCommit(in cycle.Input) string {
+	if in.Stages.KindRule(in.Kind) != cycle.FailingTest || len(in.Tests) == 0 {
+		return ""
+	}
+	return in.Tests[0].Commit
+}
+
+func (b *Board) redRun(ctx context.Context, in cycle.Input, rules proof.Base) *RedRun {
+	commit := redCommit(in)
+	if commit == "" || !b.hasCommit(ctx, commit) {
+		return nil
+	}
+	r := &RedRun{Commit: commit}
+	both := rules
+	both.Tests = maps.Clone(rules.Checks)
+	if both.Tests == nil {
+		both.Tests = map[string]proof.Suite{}
+	}
+	maps.Copy(both.Tests, rules.Tests)
+	r.Checks = slices.DeleteFunc(suites(ctx, b.Dir, both, commit), func(s SuiteStatus) bool { return s.CI })
+	if len(r.Checks) == 0 {
+		return nil
+	}
+	return r
+}
+
+// CheckLog is a run's output.
+type CheckLog struct {
+	Text string `json:"text"`
+	Cut  bool   `json:"cut,omitempty"` // its start is left out
+}
+
+// maxLog is what a page shows of a run: a failure is at the end.
+const maxLog = 100_000
+
+// CheckLog reads the output that a check's result names (Result.Log).
+func (b *Board) CheckLog(ctx context.Context, log string) (CheckLog, error) {
+	text, cut, err := proof.ReadLog(ctx, b.Dir, log, maxLog)
+	if errors.Is(err, proof.ErrNoLog) {
+		err = &Error{Class: NotFound, Err: err}
+	}
+	return CheckLog{Text: text, Cut: cut}, err
 }
 
 // suites are the verdicts of the suites the base declares at commit, by

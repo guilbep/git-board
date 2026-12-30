@@ -282,7 +282,7 @@ var needs = map[string]need{
 
 	// what the code says, or its history: a review's lines are in the log
 	"GET /api/issues/{id}/log": needsCode, "GET /api/export/markdown": needsCode,
-	"GET /api/issues/{id}/branches": needsCode, "GET /api/issues/{id}/cycle/changes": needsCode, "GET /api/issues/{id}/cycle/changes/file": needsCode,
+	"GET /api/issues/{id}/branches": needsCode, "GET /api/issues/{id}/cycle/plan": needsCode, "GET /api/tests/log/{log}": needsCode, "GET /api/issues/{id}/cycle/changes": needsCode, "GET /api/issues/{id}/cycle/changes/file": needsCode,
 	"GET /api/releases": needsCode, "GET /api/releases/discover": needsCode, "GET /api/releases/{tag}": needsCode, "GET /api/deployments": needsCode,
 	"GET /api/cycle/setup": needsCode, "GET /api/github-project": needsCode, "GET /api/worktrees": needsCode,
 

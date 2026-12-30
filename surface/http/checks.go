@@ -16,11 +16,20 @@ import (
 type checksReq struct {
 	ID    string   `path:"id"`
 	Names []string `json:"names"` // none: each check not proven at the head
+	Red   bool     `json:"red"`   // at the commit that added the tests: they fail before the fix
 }
 
 type checksRes struct {
 	Running []string `json:"running"`
 	Commit  string   `json:"commit"`
+}
+
+// checkLog is GET /api/tests/log/{log}: a run's output, as its result names
+// it. It is in the clone that ran it, and nowhere else.
+func checkLog(ctx context.Context, r struct {
+	Log string `path:"log"`
+}) (app.CheckLog, error) {
+	return board(ctx).CheckLog(ctx, r.Log)
 }
 
 // runChecks is POST /api/issues/{id}/tests/run: 202 at once, then a
@@ -31,7 +40,7 @@ func (s *Server) runChecks(ctx context.Context, r checksReq) (Reply, error) {
 	if err := runsCode(ctx, "the checks are run"); err != nil {
 		return Reply{}, err
 	}
-	run, err := board(ctx).PrepareIssueChecks(ctx, r.ID, r.Names)
+	run, err := board(ctx).PrepareIssueChecks(ctx, r.ID, r.Names, r.Red)
 	if err != nil {
 		return Reply{}, err
 	}

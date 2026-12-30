@@ -705,6 +705,68 @@ func Criteria(description string, headings []string) (items, problems []string) 
 	return items, problems
 }
 
+// SetCriteria is the description with items as its criteria, in their order:
+// in the place of the list that Criteria reads, else under the first heading,
+// which it adds at the end when there is none. An item that was there keeps
+// its line, its box and its markers. The rest of the text stays. False when
+// the items would not read back as they are.
+func SetCriteria(description string, headings, items []string) (string, bool) {
+	if len(headings) == 0 || len(items) == 0 {
+		return description, false
+	}
+	was, at, _ := criteria(description, headings)
+	lines := strings.Split(strings.TrimRight(description, "\n"), "\n")
+	kept := map[string][]string{} // an item -> its lines, in order
+	for i, text := range was {
+		kept[text] = append(kept[text], lines[at[i]])
+	}
+	list := make([]string, len(items))
+	for i, text := range items {
+		if ls := kept[text]; len(ls) > 0 {
+			list[i], kept[text] = ls[0], ls[1:]
+		} else {
+			list[i] = "- [ ] " + text
+		}
+	}
+	var out []string
+	switch head := headingAt(lines, headings); {
+	case len(at) > 0:
+		out = slices.Concat(lines[:at[0]], list, lines[at[len(at)-1]+1:])
+	case head >= 0:
+		rest := lines[head+1:]
+		for len(rest) > 0 && strings.TrimSpace(rest[0]) == "" {
+			rest = rest[1:]
+		}
+		if len(rest) > 0 {
+			rest = append([]string{""}, rest...)
+		}
+		out = slices.Concat(lines[:head+1], []string{""}, list, rest)
+	default:
+		h := strings.TrimSpace(headings[0])
+		out = slices.Concat(lines, []string{"", "## " + strings.ToUpper(h[:1]) + h[1:], ""}, list)
+	}
+	res := strings.TrimLeft(strings.Join(out, "\n"), "\n")
+	if strings.HasSuffix(description, "\n") {
+		res += "\n"
+	}
+	now, _ := Criteria(res, headings)
+	return res, slices.Equal(now, items)
+}
+
+// headingAt is the line of the first criteria heading, -1 for none.
+func headingAt(lines, headings []string) int {
+	re := criteriaHeading(headings)
+	return slices.IndexFunc(lines, re.MatchString)
+}
+
+func criteriaHeading(headings []string) *regexp.Regexp {
+	q := make([]string, len(headings))
+	for i, h := range headings {
+		q[i] = regexp.QuoteMeta(strings.TrimSpace(h))
+	}
+	return compiled(`(?i)^\s*(#{1,6}\s*|\*\*)(` + strings.Join(q, "|") + `):?(\*\*)?:?\s*$`)
+}
+
 // TickCriterion is the description with criterion i's "[ ]" box ticked;
 // false when it has no such box (ticked already, an item with no box: a
 // box added would be an edit, not a tick, so a version) or no such item.
@@ -739,11 +801,7 @@ func criteria(description string, headings []string) (items []string, at []int, 
 	if len(headings) == 0 {
 		return nil, nil, nil
 	}
-	q := make([]string, len(headings))
-	for i, h := range headings {
-		q[i] = regexp.QuoteMeta(strings.TrimSpace(h))
-	}
-	heading := compiled(`(?i)^\s*(#{1,6}\s*|\*\*)(` + strings.Join(q, "|") + `):?(\*\*)?:?\s*$`)
+	heading := criteriaHeading(headings)
 	lines := strings.Split(description, "\n")
 	head, ended, indent := -1, false, -1
 	for i, l := range lines {

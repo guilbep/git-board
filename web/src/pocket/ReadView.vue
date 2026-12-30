@@ -93,7 +93,8 @@ watch(() => pull.value?.sha, (sha, was) => {
   if (!was || !sha) return;
   // other commits: nothing of them was seen, and their lines are others
   seen.clear();
-  if (notes.value.length) text.value = [text.value.trim(), ...notes.value.map((x) => `\`${x.path}:${x.line}\` ${x.text}`)].filter(Boolean).join('\n\n');
+  const had = kept.value ? (JSON.parse(kept.value) as { notes: Note[] }).notes : []; // notes are those of the new commit already
+  if (had.length) text.value = [text.value.trim(), ...had.map((x) => `\`${x.path}:${x.line}\` ${x.text}`)].filter(Boolean).join('\n\n');
   notes.value = [];
   writing.value = '';
   void nextTick(() => {

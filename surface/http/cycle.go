@@ -101,7 +101,7 @@ func cycleAct(ctx context.Context, r actReq) (Reply, error) {
 	if err != nil {
 		return Reply{}, err
 	}
-	if (r.Action == "update-branch" || r.Action == "push-branch" || r.Action == "deliver-plan") && !fromLoopback(ctx) {
+	if (r.Action == "update-branch" || r.Action == "push-branch" || r.Action == "deliver-plan" || r.Action == "edit-plan") && !fromLoopback(ctx) {
 		return Reply{}, forbidden(errors.New("this action runs git in a checkout of the server's machine: it answers on localhost only"))
 	}
 	if a := accessOf(ctx); a != nil && forgeActs[r.Action] {

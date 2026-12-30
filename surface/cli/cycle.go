@@ -25,6 +25,7 @@ func newVerify() *cobra.Command {
 	var base string
 	var run bool
 	var suites []string
+	var log string
 	cmd := &cobra.Command{
 		Use:   "verify [commit]",
 		Short: "Tell whether a commit's checks are proven, as Mark ready for review does",
@@ -38,6 +39,7 @@ clone's proofs to origin.
 --suite names the checks or [cycle.tests.*] suites to read instead: it
 exits 0 only when each is proven at the commit. With --run it runs each
 named one not proven.
+--log prints what a check's last run printed: why it failed.
 The development cycle's: experimental, on with [experimental] features =
 ["cycle"] in .git-board.toml.`,
 		Example: `  git board verify
@@ -55,6 +57,24 @@ The development cycle's: experimental, on with [experimental] features =
 			commit := ""
 			if len(args) == 1 {
 				commit = args[0]
+			}
+			if log != "" {
+				_, _, g, err := b.VerifySuites(cmd.Context(), base, commit, []string{log})
+				if err != nil {
+					return err
+				}
+				if len(g.Checks) == 0 || g.Checks[0].Result == nil {
+					return fmt.Errorf("%s was not run at this commit: git board verify --suite %s --run", log, log)
+				}
+				l, err := b.CheckLog(cmd.Context(), g.Checks[0].Result.Log)
+				if err != nil {
+					return err
+				}
+				if l.Cut {
+					fmt.Fprintln(cmd.ErrOrStderr(), "its last part:")
+				}
+				fmt.Fprint(cmd.OutOrStdout(), l.Text)
+				return nil
 			}
 			verdict := func() (string, string, app.GateResult, error) {
 				return b.VerifySuites(cmd.Context(), base, commit, suites)
@@ -114,6 +134,7 @@ The development cycle's: experimental, on with [experimental] features =
 	}
 	cmd.Flags().StringVar(&base, "base", "", "the branch whose .git-board.toml and signers file rule (default: [branches] base, else origin's default branch, else main; origin/<name> when it exists)")
 	cmd.Flags().BoolVar(&run, "run", false, "first run the checks not proven at the commit, and sign their results")
+	cmd.Flags().StringVar(&log, "log", "", "print the output of this check's or suite's last run at the commit, kept in the clone that ran it")
 	cmd.Flags().StringSliceVar(&suites, "suite", nil, "read only these checks or [cycle.tests.*] suites, by name (repeat it, or a comma list)")
 	return cmd
 }

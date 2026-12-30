@@ -60,7 +60,7 @@ func TestVerifyProofAtMergedCommit(t *testing.T) {
 	if v.Proof == nil || v.Proof.Proven || v.ProofAt != merged || merged == head {
 		t.Fatalf("the proof at the merged commit %s (head %s): %+v at %q", merged, head, v.Proof, v.ProofAt)
 	}
-	r, err := b.PrepareIssueChecks(ctx, id, nil)
+	r, err := b.PrepareIssueChecks(ctx, id, nil, false)
 	if err != nil || r.Commit != merged {
 		t.Fatalf("the run is at %+v (%v), want the merged commit %s", r, err, merged)
 	}
@@ -127,7 +127,7 @@ func TestVerifyRunFetchesTheMergedCommit(t *testing.T) {
 	if _, err := b.Act(ctx, CycleAct{Name: id, Action: "signoff"}); err == nil {
 		t.Fatal("signed off with nothing proven and no reason")
 	}
-	r, err := b.PrepareIssueChecks(ctx, id, nil)
+	r, err := b.PrepareIssueChecks(ctx, id, nil, false)
 	if err != nil || r.Commit != merged {
 		t.Fatalf("the run is at %+v (%v), want the merged commit %s", r, err, merged)
 	}

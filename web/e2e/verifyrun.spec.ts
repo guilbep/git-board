@@ -196,3 +196,29 @@ test('the Review record names the agent that reviewed, and says if it is indepen
   await expect(page.getByTestId('by-agent')).toHaveText('by the reviewer agent (m2)');
   expect(errs).toEqual([]);
 });
+
+test('a bug: ticked suites run together, a verdict opens what it printed, and the test is red before the fix', async ({ page, request }) => {
+  const errs = errors(page);
+  await identity(request);
+  const made = await issue(request, 'E2E red before green', ['status=in-progress']);
+  const short = made.id.slice(0, 7);
+  expect((await request.patch(`/api/issues/${made.id}`, { data: { labels: { add: ['bug'] } } })).ok()).toBeTruthy();
+  const added = commitOn('refs/remotes/origin/main', `${short}_test.go`, 'package x\n');
+  git(['update-ref', `refs/heads/fix/${short}-red`, commitOn(added, `${short}-fix.txt`, 'fixed\n')]);
+  await page.goto(`/#/issues/${made.id}`);
+  const panel = page.getByRole('region', { name: 'The cycle' });
+  const suites = panel.getByRole('list', { name: 'Suites at the head' });
+  await suites.getByRole('checkbox', { name: 'Run e2e' }).check();
+  await suites.getByRole('checkbox', { name: 'Run unit' }).check();
+  await panel.getByRole('button', { name: 'Run the 2 ticked' }).click();
+  await expect(suites).toContainText('unit: PASSED', { timeout: 30_000 });
+  await expect(suites).toContainText('e2e: PASSED');
+  // the same suite, where the test was added
+  await expect(panel).toContainText(`at ${added.slice(0, 7)}, where the test was added. Run it there`);
+  await panel.getByRole('button', { name: 'Run the ticked before the fix' }).click();
+  await expect(panel).toContainText('It failed there, as it must.', { timeout: 30_000 });
+  const before = panel.getByRole('list', { name: 'Before the fix' });
+  await before.getByRole('listitem').filter({ hasText: 'unit' }).getByRole('button', { name: 'FAILED' }).click();
+  await expect(panel.getByLabel('What the run printed')).toHaveText('the text is lost');
+  expect(errs).toEqual([]);
+});

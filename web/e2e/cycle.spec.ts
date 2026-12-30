@@ -67,6 +67,42 @@ test('the step bar shows each step’s record: the plan before its step, a past 
   expect(errs).toEqual([]);
 });
 
+test('the acceptance criteria as rows: pasted, changed, and the rest of the description stays', async ({ page, request }) => {
+  const errs = errors(page);
+  await identity(request);
+  const made = await issue(request, 'E2E criteria rows', ['status=ready']);
+  expect((await request.patch(`/api/issues/${made.id}`, { data: { body: 'Why it matters.\n' } })).ok()).toBeTruthy();
+  const body = async () => ((await (await request.get(`/api/issues/${made.id}`)).json()) as { events: { body: string }[] }).events[0]!.body;
+
+  await page.goto(`/#/issues/${made.id}`);
+  const rows = page.getByRole('form', { name: 'The acceptance criteria, one a row' });
+  // a list pasted: a row a line
+  await rows.getByLabel('Criterion 1', { exact: true }).evaluate((el) => {
+    const data = new DataTransfer();
+    data.setData('text/plain', '- [ ] it folds\n* it opens\n\n3. it prints');
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  await expect(rows.getByRole('textbox')).toHaveCount(3);
+  await rows.getByRole('button', { name: 'Remove criterion 2' }).click();
+  await rows.getByLabel('Criterion 2', { exact: true }).press('Enter');
+  await rows.getByLabel('Criterion 3', { exact: true }).fill('it is quick');
+  await rows.getByRole('button', { name: 'Save the criteria' }).click();
+  const panel = page.getByRole('region', { name: 'The cycle' });
+  await expect(panel.getByText('Step 2 · Risk')).toBeVisible();
+  const heading = '\n\n## It works\n\n';
+  expect(await body()).toBe(`Why it matters.${heading}- [ ] it folds\n- [ ] it prints\n- [ ] it is quick\n`);
+
+  // changed after, at its step
+  await panel.getByRole('link', { name: /^1 Intent$/ }).click();
+  await expect(panel.getByRole('list', { name: 'The acceptance criteria' }).getByRole('listitem')).toHaveCount(3);
+  await panel.getByRole('button', { name: 'Edit the criteria' }).click();
+  await expect(rows.getByRole('button', { name: 'Save the criteria' })).toBeDisabled(); // nothing changed
+  await rows.getByLabel('Criterion 2', { exact: true }).fill('it prints on A4');
+  await rows.getByRole('button', { name: 'Save the criteria' }).click();
+  await expect.poll(body).toBe(`Why it matters.${heading}- [ ] it folds\n- [ ] it prints on A4\n- [ ] it is quick\n`);
+  expect(errs).toEqual([]);
+});
+
 test('the plan sent back with a comment, then approved', async ({ page, request }) => {
   const errs = errors(page);
   await identity(request);
@@ -83,6 +119,16 @@ test('the plan sent back with a comment, then approved', async ({ page, request 
   await page.goto(`/#/issues/${made.id}`);
   const panel = page.getByRole('region', { name: 'The cycle' });
   await expect(panel.getByText(/Step 3 · Plan/)).toBeVisible();
+  // the reviewer changes the plan itself: one commit on its branch
+  await panel.getByRole('button', { name: 'Edit the plan' }).click();
+  const editor = panel.getByRole('form', { name: 'Edit the plan' });
+  await expect(editor.getByLabel('The plan', { exact: true })).toHaveValue('One line to change.\n');
+  await editor.getByLabel('The plan', { exact: true }).fill('One line, changed in the page.');
+  await editor.getByRole('button', { name: 'Save the plan' }).click();
+  await expect(panel.getByText('One line, changed in the page.')).toBeVisible();
+  await expect(editor).toHaveCount(0);
+  expect(git('log', '-1', '--format=%s', `feat/${made.id.slice(0, 7)}-back`)).toBe('Edit the plan');
+  await expect(panel.getByText(/, status draft/)).toBeVisible();
   await panel.getByRole('button', { name: 'Send back with a comment' }).click();
   await panel.getByLabel('What to change in the plan').fill('Say which line.');
   await panel.getByRole('button', { name: 'Send back', exact: true }).click();
@@ -101,7 +147,7 @@ test('the issue page walks the cycle: no criteria, the risk, the start', async (
   await page.goto(`/#/issues/${made.id}`);
   const panel = page.getByRole('region', { name: 'The cycle' });
   await expect(panel.getByText(/Step 1 · Intent/)).toBeVisible();
-  await expect(panel.getByText(/^Write the criteria in the description/)).toBeVisible();
+  await expect(panel.getByRole('form', { name: 'The acceptance criteria, one a row' })).toBeVisible();
   await panel.getByRole('button', { name: 'Accept without criteria' }).click();
   await expect(panel.getByText('Step 2 · Risk')).toBeVisible();
   await expect(page.getByText('Accepted without acceptance criteria')).toBeVisible();

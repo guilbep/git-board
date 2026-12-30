@@ -15,6 +15,19 @@ export async function getCycle(id: string, keep?: number): Promise<Cycle> {
   return withStages(await get<Read>(`/api/issues/${enc(id)}/cycle`, { keep }));
 }
 
+// a plan as a person edits it: its Markdown below the front matter, and the
+// branch's commit it was read at
+export interface PlanText { path: string; branch: string; commit: string; text: string }
+export function getPlan(id: string): Promise<PlanText> {
+  return get(`/api/issues/${enc(id)}/cycle/plan`);
+}
+
+// what a check's run printed, as its result names it (proof.Result's log)
+export interface CheckLog { text: string; cut?: boolean }
+export function getCheckLog(log: string): Promise<CheckLog> {
+  return get(`/api/tests/log/${enc(log)}`);
+}
+
 // cycleAct does one of a step's actions from the version read (If-Match:
 // a 412 stale writes nothing), and answers the cycle after it.
 export async function cycleAct(id: string, action: string, version: string | undefined, body: CycleActBody = {}): Promise<Cycle> {

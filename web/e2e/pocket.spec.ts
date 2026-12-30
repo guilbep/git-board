@@ -382,11 +382,18 @@ test('a pull request: its checks and changes, offline too, and a review of what 
   await page.getByRole('button', { name: 'Show the new changes' }).click();
   await expect(page.getByRole('button', { name: 'Approve, once you saw all 2 files' })).toBeDisabled(); // nothing of them was seen
   await page.getByRole('button', { name: 'The next file' }).click();
-  // new commits between the reading and the yes
+  // new commits between the reading and the yes: what was noted on a line is kept
+  await page.getByRole('button', { name: 'The file before' }).click();
+  await page.getByRole('button', { name: 'const c = 3;' }).click();
+  await page.getByLabel('Note on line 3').fill('Too many?');
   f.sha = 'b'.repeat(40);
   await yes.click();
   await expect(page.getByRole('alert')).toContainText('The changes moved since you read them');
   expect(f.reviews).toEqual([]);
+  await expect(page.getByRole('button', { name: 'Approve, once you saw all 2 files' })).toBeDisabled(); // the new ones are here
+  await page.getByRole('button', { name: 'Your review' }).click();
+  await expect(page.getByLabel('Your review').getByRole('textbox')).toHaveValue('`src/legend.ts:3` Too many?');
+  await page.keyboard.press('Escape');
   // a note on a line, and the yes
   await page.getByRole('button', { name: 'const c = 3;' }).click();
   await page.getByLabel('Note on line 3').fill('Why three?');

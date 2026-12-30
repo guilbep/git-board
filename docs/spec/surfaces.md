@@ -76,6 +76,8 @@ In a cell, **missing** is work to do. **None** is a choice, with its reason.
 | Publish a security finding, kept in this clone or held back by a sync | `POST /api/issues/{id}/cycle/{action}` | `cycle` | |
 | Set up the checks, and who signs | `GET /api/cycle/setup`, `POST /api/cycle/setup`, `POST /api/cycle/signers`, `DELETE /api/cycle/signers` | `cycle setup`, `cycle signers` | |
 | Run the checks and suites | `POST /api/issues/{id}/tests/run` | `verify` | |
+| Read what a check's run printed | `GET /api/tests/log/{log}` | `verify` | |
+| Edit the plan before its approval | `GET /api/issues/{id}/cycle/plan`, `POST /api/issues/{id}/cycle/{action}` | `cycle` | |
 | The changes of the issue's branch | `GET /api/issues/{id}/cycle/changes`, `GET /api/issues/{id}/cycle/changes/file` | none: `git diff` shows them, and `cycle` names the branch | |
 | The Work page: every issue's step | `GET /api/cycle` | missing | |
 | The worktrees of the clone, by issue: see, open, make | `GET /api/worktrees`, `POST /api/worktrees`, `POST /api/worktrees/open` | `home ls`, `home open`, `home worktree` | |

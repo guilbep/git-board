@@ -137,29 +137,46 @@ func (b *Board) deliverPlan(ctx context.Context, cur CycleView) error {
 	case ev.PR != nil && ev.PR.State == "MERGED":
 		return usagef("#%d is merged: the plan changes in a new pull request now", ev.PR.Number)
 	}
-	path, ref := ev.Plan.Path, "refs/heads/"+branch
+	return b.writePlan(ctx, branch, ev.Plan.Path, "Mark the plan delivered", func(_, data string) (string, error) {
+		text, ok := delivered(data)
+		if !ok {
+			return "", usagef("%s has no front matter to write status: delivered in", ev.Plan.Path)
+		}
+		return text, nil
+	})
+}
+
+// writePlan commits a change of the plan's file on the issue's branch, as the
+// person whose git this is: through the worktree that has the branch checked
+// out, where the file must have no change of its own, else through one of its
+// own. change takes the branch's commit and the file there.
+func (b *Board) writePlan(ctx context.Context, branch, path, message string, change func(commit, data string) (string, error)) error {
+	ref := "refs/heads/" + branch
 	old, err := gitRunIn(ctx, b.Dir, "", "rev-parse", "--verify", "-q", ref)
-	if err != nil { // only on origin: the branch starts here from origin's
+	fromOrigin := err != nil // only on origin: the branch starts here from origin's
+	if fromOrigin {
 		if old, err = gitRunIn(ctx, b.Dir, "", "rev-parse", "--verify", "-q", "refs/remotes/"+NumbersRemote+"/"+branch); err != nil {
 			return usagef("no branch %s here or on %s", branch, NumbersRemote)
-		}
-		if _, err := gitRunIn(ctx, b.Dir, "", "update-ref", ref, old, ""); err != nil {
-			return err
 		}
 	}
 	data, err := gitStdin(ctx, b.Dir, nil, "show", old+":"+path)
 	if err != nil {
-		return usagef("%s is not on %s: the plan is marked delivered where it is", path, branch)
+		return usagef("%s is not on %s: the plan is written where it is", path, branch)
 	}
-	text, ok := delivered(data)
-	if !ok {
-		return usagef("%s has no front matter to write status: delivered in", path)
+	text, err := change(old, data)
+	if err != nil || text == data {
+		return err
+	}
+	if fromOrigin {
+		if _, err := gitRunIn(ctx, b.Dir, "", "update-ref", ref, old, ""); err != nil {
+			return err
+		}
 	}
 	commit := func(dir string) error {
 		if err := inside.Write(dir, filepath.FromSlash(path), []byte(text)); err != nil {
 			return err
 		}
-		_, err := gitRunIn(ctx, dir, "", "commit", "-q", "-m", "Mark the plan delivered", "--", path)
+		_, err := gitRunIn(ctx, dir, "", "commit", "-q", "-m", message, "--", path)
 		return err
 	}
 	wt, err := worktreeOf(ctx, b.Dir, ref)
@@ -175,6 +192,88 @@ func (b *Board) deliverPlan(ctx context.Context, cur CycleView) error {
 		return usagef("%s has uncommitted changes in the worktree at %s: commit them first", path, wt)
 	}
 	return commit(wt)
+}
+
+// PlanText is a plan as a person edits it: its Markdown below the front
+// matter, and the branch's commit it was read at.
+type PlanText struct {
+	Path   string `json:"path"`
+	Branch string `json:"branch"`
+	Commit string `json:"commit"`
+	Text   string `json:"text"`
+}
+
+// Plan is the plan's text on the issue's branch, here or on origin.
+func (b *Board) Plan(ctx context.Context, name string) (PlanText, error) {
+	cur, err := b.Cycle(ctx, name, "")
+	if err != nil {
+		return PlanText{}, err
+	}
+	branch, _, err := branchAct(cur)
+	if err != nil {
+		return PlanText{}, err
+	}
+	if cur.Evidence.Plan == nil {
+		return PlanText{}, usagef("no plan file names this issue")
+	}
+	p := PlanText{Path: cur.Evidence.Plan.Path, Branch: branch}
+	if p.Commit, err = gitRunIn(ctx, b.Dir, "", "rev-parse", "--verify", "-q", "refs/heads/"+branch); err != nil {
+		if p.Commit, err = gitRunIn(ctx, b.Dir, "", "rev-parse", "--verify", "-q", "refs/remotes/"+NumbersRemote+"/"+branch); err != nil {
+			return PlanText{}, usagef("no branch %s here or on %s", branch, NumbersRemote)
+		}
+	}
+	data, err := gitStdin(ctx, b.Dir, nil, "show", p.Commit+":"+p.Path)
+	if err != nil {
+		return PlanText{}, usagef("%s is not on %s: the plan is edited where it is", p.Path, branch)
+	}
+	_, p.Text = belowFrontMatter(data)
+	return p, nil
+}
+
+// editPlan writes the plan's text at the Plan step, before its approval. Its
+// front matter stays, so its status does too. a.Commit, when given, is the
+// commit the text was read at: a plan that moved since is not overwritten.
+func (b *Board) editPlan(ctx context.Context, cur CycleView, a CycleAct) error {
+	branch, _, err := branchAct(cur)
+	switch {
+	case err != nil:
+		return err
+	case cur.Evidence.Plan == nil:
+		return usagef("no plan file names this issue")
+	case cur.Step != 3 || cur.Done || cycle.ApprovedPlan(cur.Evidence):
+		return usagef("the plan is edited at the Plan step, before its approval")
+	case strings.TrimSpace(a.Body) == "":
+		return usagef("a plan has a text")
+	}
+	path := cur.Evidence.Plan.Path
+	return b.writePlan(ctx, branch, path, "Edit the plan", func(commit, data string) (string, error) {
+		if a.Commit != "" && a.Commit != commit {
+			if read, err := gitStdin(ctx, b.Dir, nil, "show", a.Commit+":"+path); err != nil || read != data {
+				return "", &Error{Class: Changed, Code: "changed", Err: errors.New("the plan changed since you opened it: open it again")}
+			}
+		}
+		head, _ := belowFrontMatter(data)
+		text := strings.TrimSpace(strings.ReplaceAll(a.Body, "\r\n", "\n")) + "\n"
+		if head != "" {
+			text = head + "\n" + text
+		}
+		return text, nil
+	})
+}
+
+// belowFrontMatter cuts a document after its front matter: head, with both of its
+// lines ("" for none), and the text below.
+func belowFrontMatter(doc string) (head, text string) {
+	if first, _, _ := strings.Cut(doc, "\n"); strings.TrimSpace(first) != "---" {
+		return "", doc
+	}
+	lines := strings.SplitAfter(doc, "\n")
+	for i := 1; i < len(lines); i++ {
+		if strings.TrimSpace(lines[i]) == "---" {
+			return strings.Join(lines[:i+1], ""), strings.TrimLeft(strings.Join(lines[i+1:], ""), "\r\n")
+		}
+	}
+	return "", doc
 }
 
 // delivered is a document with its front matter's status line set to

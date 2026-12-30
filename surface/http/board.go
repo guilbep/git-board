@@ -124,9 +124,11 @@ func (s *Server) routes(mux *http.ServeMux) {
 	Route(mux, "GET /api/worktrees", s.worktrees)
 	Route(mux, "GET /api/looks", looks)
 	Route(mux, "GET /api/issues/{id}/cycle", issueCycle)
+	Route(mux, "GET /api/issues/{id}/cycle/plan", cyclePlan)
+	Route(mux, "GET /api/tests/log/{log}", checkLog)
 	Route(mux, "GET /api/issues/{id}/cycle/changes", cycleChanges)
 	Route(mux, "GET /api/issues/{id}/cycle/changes/file", cycleFileDiff)
-	// update-branch, push-branch and deliver-plan run git in a checkout of this machine
+	// update-branch, push-branch, deliver-plan and edit-plan run git in a checkout of this machine
 	// (its hooks too): on loopback alone (cycleAct). The other actions
 	// answer anywhere.
 	Route(mux, "POST /api/issues/{id}/cycle/{action}", cycleAct)

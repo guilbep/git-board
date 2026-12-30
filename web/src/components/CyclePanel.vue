@@ -48,14 +48,15 @@
       <p v-else-if="!closed && !acting && !held(cycle, kind) && !(kind === 6 && lastRev)">Nothing yet.</p>
 
       <template v-if="kind === 1">
-        <ul v-if="checks.length" class="gb-cyc-criteria" aria-label="The acceptance criteria">
+        <ul v-if="checks.length && !writing" class="gb-cyc-criteria" aria-label="The acceptance criteria">
           <li v-for="k in checks" :key="k.index"><template v-if="k.by"><GbIcon name="check" small /> </template>{{ k.text }}<span v-if="k.by" class="gb-hint"> checked by {{ k.by }}</span></li>
         </ul>
         <p v-else-if="ev.no_criteria">Accepted with no criteria.</p>
         <ul v-if="ev.criteria_problems?.length" class="gb-cyc-criteria" aria-label="Where the description reads differently">
           <li v-for="p in ev.criteria_problems" :key="p" class="gb-note">{{ p }}</li>
         </ul>
-        <p v-if="acting && cycle.actions?.includes('no-criteria')">{{ criteriaHow }}</p>
+        <CriteriaRows v-if="rows" :key="cycle.version ?? ''" :items="rowsNow" :busy="busy" :open="acting && !checks.length" @editing="(on) => (writing = on)" @save="(lines) => act('set-criteria', { body: lines.join('\n') })" />
+        <p v-else-if="acting && cycle.actions?.includes('no-criteria')">{{ criteriaHow }}</p>
       </template>
       <p v-else-if="kind === 2 && risk">{{ cap(risk) }} risk<template v-if="riskSet">, set by {{ riskSet.by }} on {{ day(riskSet.at) }}</template>.</p>
       <template v-else-if="kind === 3">
@@ -68,7 +69,18 @@
           <p data-testid="plan-return">Sent back by {{ byWhom(ev.plan_return.by, ev.plan_return.agent) }} on {{ day(ev.plan_return.at) }}.<template v-if="returnMoved(cycle) !== null"> {{ returnMoved(cycle) ? 'The branch has new commits since.' : 'Nothing was committed since.' }}</template></p>
           <blockquote class="gb-cyc-quote">{{ ev.plan_return.body }}</blockquote>
         </template>
-        <details v-if="plan.html" class="gb-cyc-plan-box" :open="plan.html.length < 2000">
+        <form v-if="planText" class="gb-cyc-form" aria-label="Edit the plan" @submit.prevent="savePlan">
+          <MarkdownEditor v-model="planText.text" class="gb-cyc-wide" label="The plan" :disabled="busy" @submit="savePlan" />
+          <div class="gb-cyc-actions">
+            <button type="submit" class="gb-btn gb-btn-primary gb-btn-sm" :disabled="busy || !planText.text.trim()">{{ busy ? 'Saving…' : 'Save the plan' }}</button>
+            <button type="button" class="gb-btn gb-btn-sm" :disabled="busy" @click="planText = null">Cancel</button>
+            <span class="gb-hint">One commit of yours on {{ planText.branch }}. Its status stays.</span>
+          </div>
+        </form>
+        <div v-else-if="acting && cycle.step === 3 && ev.plan && !ev.plan_approval && sees && !me?.login" class="gb-cyc-actions">
+          <button type="button" class="gb-btn gb-btn-sm" :disabled="busy" @click="openPlan">Edit the plan</button>
+        </div>
+        <details v-if="plan.html && !planText" class="gb-cyc-plan-box" :open="plan.html.length < 2000">
           <summary>Read the plan</summary>
           <div class="gb-cyc-plan" v-html="plan.html" />
         </details>
@@ -110,24 +122,10 @@
     </div>
 
     <!-- the base's checks at the head (ADR 0001), and the run of those not proven -->
-    <div v-if="(proof.length || suites.length) && kind !== 7 && (acting || kind === 5 || kind === 6)" class="gb-cyc-proof" role="group" aria-label="Checks at the head">
-      <ul v-if="proof.length" class="gb-cyc-checks">
-        <li v-for="k in proof" :key="k.name" :class="k.verdict === 'FAILED' ? 'is-failure' : ''">{{ k.name }}: {{ k.verdict ?? 'not run' }}<template v-if="k.signer">, signed by {{ k.signer }}</template></li>
-      </ul>
-      <div v-if="acting && (unprovenNames.length || running)" class="gb-cyc-actions">
-        <button type="button" class="gb-btn gb-btn-sm" :disabled="running" data-testid="run-checks" @click="runChecks()">{{ running ? 'Running…' : 'Run the checks' }}</button>
-        <span v-if="!running" class="gb-hint">{{ unprovenNames.join(', ') }} at {{ short(ev.head ?? '') }}, on this machine</span>
-      </div>
-      <!-- the suites ([cycle.tests.*]): they never gate, each run on its own -->
-      <ul v-if="suites.length" class="gb-cyc-checks" aria-label="Suites at the head">
-        <li v-for="k in suites" :key="k.name" :class="k.verdict === 'FAILED' ? 'is-failure' : ''">
-          {{ k.name }}: {{ k.verdict ?? 'not run' }}<template v-if="k.signer">, signed by {{ k.signer }}</template>
-          <template v-if="k.ci">, run on the forge</template>
-          <button v-if="acting && !k.proven && !k.ci" type="button" class="gb-linkbtn gb-cyc-run" :disabled="running" @click="runChecks([k.name])">{{ running ? 'A run is busy' : `Run ${k.name}` }}</button>
-        </li>
-      </ul>
+    <template v-if="(proof.length || suites.length || red) && kind !== 7 && (acting || kind === 5 || kind === 6)">
+      <TestRuns :key="id" :proof="proof" :suites="suites" :red="red" :head="ev.head ?? ''" :acting="acting" :running="running" @run="runChecks" />
       <p v-if="runNote" class="gb-note" data-testid="run-note">{{ runNote }}</p>
-    </div>
+    </template>
 
     <p v-if="acting && cycle.no_checks" class="gb-note" data-testid="no-checks">
       <template v-if="cycle.no_checks === 'none'">This project has no check, so nothing can be proven here. <a href="#/settings/cycle">Set up the cycle</a></template>
@@ -195,7 +193,7 @@
       <span v-if="cycle.pushed === false" class="gb-hint" data-testid="cycle-unpushed">The branch is not on origin yet: push it to open a pull request.</span>
     </div>
 
-    <template v-for="c in acting ? shownControls : []" :key="c.kind === 'press' ? c.action : c.kind">
+    <template v-for="c in acting && !planText ? shownControls : []" :key="c.kind === 'press' ? c.action : c.kind">
       <div v-if="c.kind === 'press'" class="gb-cyc-actions">
         <button type="button" class="gb-btn gb-btn-sm" :class="c.action === 'no-criteria' || updatable ? '' : 'gb-btn-primary'" :disabled="busy" @click="act(c.action)">{{ c.label }}</button>
       </div>
@@ -254,8 +252,9 @@
           <!-- merged on a base that declares checks: their signed results at the merged commit -->
           <template v-if="proof.length">
             <ul v-if="namedProof.length" class="gb-cyc-checks">
-              <li v-for="k in namedProof" :key="k.name" :class="k.verdict === 'FAILED' ? 'is-failure' : ''">{{ k.name }}: {{ k.verdict ?? 'not run' }}<template v-if="k.signer">, signed by {{ k.signer }}</template></li>
+              <li v-for="k in namedProof" :key="k.name" :class="k.verdict === 'FAILED' ? 'is-failure' : ''"><RunVerdict :check="k" :open="shownLog === k.result?.log" @toggle="showLog" /></li>
             </ul>
+            <RunLog :name="shownLog" />
             <p v-if="!unprovenNames.length">Proven at the merged commit <code>{{ short(mergedAt) }}</code>. Nothing to paste.</p>
             <template v-else>
               <p data-testid="verify-unproven">No signed result at the merged commit <code>{{ short(mergedAt) }}</code><template v-if="proofWhy">: {{ proofWhy }}</template>. A run on the branch does not count, because the merge made a new commit.</p>
@@ -330,17 +329,22 @@
 
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue';
-import { cycleAct, enc, getCycle, isStale, message, send } from '@/api';
-import { checksEvent, proofAt, proofChecks, suiteChecks, unproven } from '@/checksrun';
+import { cycleAct, getCycle, getPlan, isStale, message, enc, send, type PlanText } from '@/api';
+import { checksEvent, proofAt, proofChecks, redRun, suiteChecks, unproven } from '@/checksrun';
 import { onLive } from '@/live';
 import type { Cycle, CycleActBody } from '@/api/cycletypes';
 import type { IssueEvent } from '@/api/types';
-import { me, on } from '@/me';
+import { me, on, sees, sets } from '@/me';
 import { RISKS, agentName, byWhom, cells, controls, criteria, criteriaHow as criteriaHowOf, failed, forgeName, held, independence, kindAt, lastReview, reviewLine, needsUpdate, noteStep, notOpen, planParts, planPull, planToDeliver, prLine, ranAtHead, reason, returnMoved, riskBy, riskLine, short, stepHref, testRule, verifyLeft } from '@/cycleact';
 import { SECURITY, STEPS, kindOf, linesLabel, listOf } from '@/cycle';
 import { safeHref } from '@/links';
 import { openThreads, ranges, type Say } from '@/review';
 import GbIcon from '@/components/GbIcon.vue';
+import MarkdownEditor from '@/components/MarkdownEditor.vue';
+import CriteriaRows from '@/components/CriteriaRows.vue';
+import RunLog from '@/components/RunLog.vue';
+import RunVerdict from '@/components/RunVerdict.vue';
+import TestRuns from '@/components/TestRuns.vue';
 import SecurityStep from '@/components/SecurityStep.vue';
 import ChangesView from '@/components/ChangesView.vue';
 
@@ -408,6 +412,13 @@ const signoffs = computed(() => {
   const status = listOf(props.cycle.stages).find((s) => s.id === shownId.value)?.status;
   return (ev.value.signoffs ?? []).filter((o) => !status || o.status === status);
 });
+// the criteria as rows, until the plan: after it they change in the
+// description, as any other text of a work that began
+const rows = computed(() => sets.value && props.cycle.step <= 3 && !props.cycle.done && !!props.cycle.stages.criteria?.length);
+const rowsNow = computed(() => (ev.value.criteria ?? []).map((text, i) => {
+  const m = ev.value.criteria_marks?.[i] ?? {};
+  return `${text}${m.how ? ` (how: ${m.how})` : ''}${m.proved_by ? ` (proved by: ${m.proved_by})` : ''}`;
+}));
 const criteriaHow = computed(() => criteriaHowOf(props.cycle));
 const day = (at: string) => new Date(at).toLocaleString();
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -418,6 +429,23 @@ const waits = computed(() => {
   return `${who} to ${w.what}.`;
 });
 
+// the plan's Markdown, while a person edits it
+const planText = ref<PlanText | null>(null);
+watch(() => props.id, () => (planText.value = null));
+async function openPlan() {
+  error.value = '';
+  try {
+    planText.value = await getPlan(props.id);
+  } catch (e) {
+    error.value = message(e);
+  }
+}
+async function savePlan() {
+  const p = planText.value;
+  if (p && (await act('edit-plan', { body: p.text, commit: p.commit }))) planText.value = null;
+}
+
+const writing = ref(false); // the criteria's rows are open: they stand for the list
 const busy = ref(false);
 const error = ref('');
 const stale = ref(false);
@@ -505,9 +533,13 @@ function endRun() {
 }
 onUnmounted(endRun);
 const suites = computed(() => suiteChecks(props.cycle));
+// what a run printed, at Verify
+const shownLog = ref('');
+const showLog = (log: string) => (shownLog.value = shownLog.value === log ? '' : log);
+const red = computed(() => redRun(props.cycle));
 // the run's note on its proofs: "proofs not pushed: ..." (app ChecksRun.Pushed)
 const runNote = ref('');
-async function runChecks(names: string[] = []) {
+async function runChecks(names: string[] = [], before = false) {
   running.value = true;
   error.value = '';
   runNote.value = '';
@@ -526,7 +558,7 @@ async function runChecks(names: string[] = []) {
     { own: true },
   );
   try {
-    await send('POST', `/api/issues/${enc(props.id)}/tests/run`, { body: names.length ? { names } : {} });
+    await send('POST', `/api/issues/${enc(props.id)}/tests/run`, { body: { ...(names.length ? { names } : {}), ...(before ? { red: true } : {}) } });
   } catch (e) {
     endRun();
     error.value = message(e);
@@ -568,7 +600,7 @@ function startEdit() {
 .gb-cyc-checks .is-failure { color: var(--warm); }
 .gb-cyc-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .gb-cyc-form { display: grid; gap: var(--space-2); justify-items: start; }
-.gb-cyc-form textarea, .gb-cyc-form input { width: 100%; }
+.gb-cyc-form textarea, .gb-cyc-form input, .gb-cyc-wide { width: 100%; }
 .gb-cyc-select { width: auto; }
 .gb-cyc-run { margin-left: var(--space-2); }
 .gb-cyc-envs { display: flex; flex-wrap: wrap; gap: var(--space-1); }
