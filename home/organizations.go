@@ -48,6 +48,7 @@ type homeSettings struct {
 	Kinds         map[string]string `toml:"kinds,omitempty"` // a person's word on what a repository is (about.go)
 	Look          string            `toml:"look,omitempty"`  // looks.go
 	ByHand        bool              `toml:"refresh-by-hand,omitempty"`
+	Notify        *bool             `toml:"notifications,omitempty"` // settings.go
 	Organizations []Organization    `toml:"organization"`
 }
 

@@ -46,7 +46,8 @@ func newHomeApp() *cobra.Command {
 		Short: "Open home in a window of its own, without a terminal",
 		Long: `Opens the page of home in a window of its own, and ends: home goes on without a
 terminal, and shows a notification when something is new for you. It then asks the
-forges of the organizations that you added every 15 minutes. "git board home stop"
+forges of the organizations that you added every 15 minutes. "git board home settings
+--notifications off" has it say nothing. "git board home stop"
 stops it. After an update of git-board, the next start is of the new one.
 
 The window is one of Chrome, Chromium, Edge, Brave or Vivaldi. Without them the page
@@ -167,6 +168,17 @@ func startHome(ctx context.Context, h *home.Home, program, me string) (string, e
 	return "", fmt.Errorf("home did not start in 10 seconds: %s", home.Short(string(said)))
 }
 
+// installer is this git-board, as an icon and a start with the computer run
+// it. Without its page it has no icon.
+func installer(me string) (home.Install, error) {
+	program, err := self()
+	if err != nil {
+		return home.Install{}, err
+	}
+	icon, _ := fs.ReadFile(httpapi.WebApp(), "icons/icon-512x512.png")
+	return home.Install{Program: program, Path: os.Getenv("PATH"), Me: resolveMe(me), Icon: icon}, nil
+}
+
 func newHomeInstall() *cobra.Command {
 	var me string
 	var atLogin, remove bool
@@ -208,15 +220,15 @@ after a change of your PATH: the icon has PATH as it is now. Another folder need
 			if err := home.KeepFolder(cmd.Context(), home.Folder{Folder: folder}); err != nil {
 				return err
 			}
-			program, err := self()
+			i, err := installer(me)
 			if err != nil {
 				return err
 			}
-			icon, err := fs.ReadFile(httpapi.WebApp(), "icons/icon-512x512.png")
-			if err != nil {
-				return fmt.Errorf("this git-board was built without its page: %w", err)
+			if len(i.Icon) == 0 {
+				return errors.New("this git-board was built without its page")
 			}
-			at, err := home.Install{Program: program, Path: os.Getenv("PATH"), Me: resolveMe(me), AtLogin: atLogin, Icon: icon}.Write()
+			i.AtLogin = atLogin
+			at, err := i.Write()
 			if err != nil {
 				return err
 			}

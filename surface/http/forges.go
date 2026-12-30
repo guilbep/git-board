@@ -186,39 +186,51 @@ func (s *Server) startDevice(ctx context.Context, r newToken) (Reply, error) {
 	if err != nil {
 		return Reply{}, on("forge", err)
 	}
-	wctx, cancel := context.WithCancel(s.base)
-	s.device.mu.Lock()
-	if s.device.cancel != nil {
-		s.device.cancel()
+	res := s.device.wait(s.base, r.Forge, d, func(login string) {
+		s.lookLater(s.base, true) // the new token, looked at
+		s.log.Info("a token was stored from the device flow", "forge", r.Forge, "login", login)
+	})
+	return Reply{Status: http.StatusAccepted, Body: res}, nil
+}
+
+// wait shows a flow that started, and its outcome once the person has
+// approved it: done runs then.
+func (l *deviceLogin) wait(ctx context.Context, name string, d *app.Device, done func(login string)) deviceRes {
+	ctx, cancel := context.WithCancel(ctx)
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.cancel != nil {
+		l.cancel()
 	}
-	s.device.cancel = cancel
-	s.device.cur = deviceRes{Forge: r.Forge, State: "waiting", UserCode: d.UserCode, URL: d.URL, Expires: d.Expires}
-	res := s.device.cur
-	s.device.mu.Unlock()
+	l.cancel = cancel
+	l.cur = deviceRes{Forge: name, State: "waiting", UserCode: d.UserCode, URL: d.URL, Expires: d.Expires}
 	go func() {
 		defer cancel()
-		login, err := d.Wait(wctx)
-		s.device.mu.Lock()
-		defer s.device.mu.Unlock()
-		if s.device.cur.UserCode != d.UserCode || wctx.Err() == context.Canceled && err != nil {
+		login, err := d.Wait(ctx)
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		if l.cur.UserCode != d.UserCode || ctx.Err() == context.Canceled && err != nil {
 			return // a newer flow, or the server's end
 		}
 		if err != nil {
-			s.device.cur.State, s.device.cur.Error = "failed", err.Error()
+			l.cur.State, l.cur.Error = "failed", err.Error()
 			return
 		}
-		s.device.cur.State, s.device.cur.Login = "done", login
-		s.lookLater(s.base, true) // the new token, looked at
-		s.device.cur.Docker, s.device.cur.DockerError = d.Docker, d.DockerError
-		s.log.Info("a token was stored from the device flow", "forge", r.Forge, "login", login)
+		l.cur.State, l.cur.Login = "done", login
+		l.cur.Docker, l.cur.DockerError = d.Docker, d.DockerError
+		done(login)
 	}()
-	return Reply{Status: http.StatusAccepted, Body: res}, nil
+	return l.cur
+}
+
+func (l *deviceLogin) now() deviceRes {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return cmp.Or(l.cur, deviceRes{State: "none"})
 }
 
 // deviceStatus (63) is the last device flow: state none when there was
 // none.
 func (s *Server) deviceStatus(context.Context, none) (deviceRes, error) {
-	s.device.mu.Lock()
-	defer s.device.mu.Unlock()
-	return cmp.Or(s.device.cur, deviceRes{State: "none"}), nil
+	return s.device.now(), nil
 }

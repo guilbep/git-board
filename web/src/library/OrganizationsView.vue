@@ -41,7 +41,6 @@
     <strong>No organization yet.</strong>
     <span class="gb-dim">Add a GitHub organization, a GitLab group or your own account. All of its repositories then show in the Library with their issues, before you get any code. Nothing is written there.</span>
   </div>
-  <label v-if="rows.length" class="gb-check"><input v-model="auto" type="checkbox" /><span>Refresh every 15 minutes<small>While you look at this page, and by the app.</small></span></label>
 </template>
 
 <script setup lang="ts">
@@ -54,7 +53,6 @@ import { plural, sentence } from './words';
 
 const props = defineProps<{ rows: HomeOrganization[]; job: HomeJob | undefined }>();
 defineEmits<{ changed: []; stop: []; show: [place: string]; all: [place: string]; refresh: [place: string]; sync: [place: string]; remove: [place: string] }>();
-const auto = defineModel<boolean>('auto', { required: true });
 const asked = ref<HTMLElement | null>(null);
 const { busy, error, act } = useAct();
 const busyJob = computed(() => !!props.job?.running);

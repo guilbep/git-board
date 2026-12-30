@@ -25,8 +25,11 @@ const (
 func (s *homeServer) tell(every time.Duration) {
 	var t home.Teller
 	for {
-		if r, err := s.look(s.ctx); err == nil {
-			if lines := t.New(r); len(lines) > 0 {
+		on := home.Notifies(s.o.Notify)
+		if !on && !s.o.Notify {
+			t = home.Teller{} // turned on again, it says what comes after that
+		} else if r, err := s.look(s.ctx); err == nil {
+			if lines := t.New(r); on && len(lines) > 0 {
 				if err := s.say(lines); err != nil {
 					s.o.Log.Error("no notification", "error", err)
 				}
@@ -38,6 +41,7 @@ func (s *homeServer) tell(every time.Duration) {
 		select {
 		case <-s.ctx.Done():
 			return
+		case <-s.wake:
 		case <-time.After(every):
 		}
 	}

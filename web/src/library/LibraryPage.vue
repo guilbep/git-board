@@ -2,7 +2,7 @@
      much of each is here; what waits for the person; and the worktrees. -->
 <template>
   <div class="gb lib" :data-detail="detail || undefined">
-    <LibraryRail :places="places" :kind-rows="kindRows" @kind="pickKind" @find="asks = 'find'" />
+    <LibraryRail :places="places" :settings="view === 'settings'" :kind-rows="kindRows" @kind="pickKind" @find="asks = 'find'" />
     <main class="lib-main">
       <p v-if="error" class="gb-note" data-needs role="alert"><strong>{{ out ? 'What to do' : 'Something did not work' }}</strong>{{ error }}</p>
       <p v-if="data?.job && !data.job.running && data.job.adding && view !== 'organizations'" class="gb-note">{{ data.job.place }} can be added. <a href="#/organizations">See what it does</a></p>
@@ -18,8 +18,8 @@
         <button v-else-if="view === 'worktrees' && data?.work.length" type="button" class="gb-btn" @click="asks = 'tidy'">Tidy up</button>
       </header>
 
-      <div v-if="data && folder && (view === 'organizations' || folder.inside)" class="lib-folder" :class="{ 'gb-note': folder.inside }" :data-needs="folder.inside ? true : undefined">
-        <p v-if="folder.inside"><strong>Your folder is a repository</strong>What you add would go among the files of {{ tilde(folder.inside, folder.own) }}.</p>
+      <div v-if="data && folder?.inside && view !== 'settings'" class="lib-folder gb-note" data-needs>
+        <p><strong>Your folder is a repository</strong>What you add would go among the files of {{ tilde(folder.inside, folder.own) }}.</p>
         <p class="lib-goes"><LineIcon name="files" :size="18" /><span class="gb-mono">{{ tilde(folder.folder, folder.own) }}</span></p>
         <button type="button" class="gb-btn" data-size="small" :disabled="data.job?.running" @click="chooseFolder('')">Change the folder</button>
       </div>
@@ -65,7 +65,9 @@
 
       <IssueView v-else-if="data && view === 'issue'" :key="named" :name="named" :data="data" :at="at" :opening="opening" :programs="programs" @loaded="loaded" @board="toBoard" @branch="branchFor" @repo="showRepo" @tree="openTree" />
 
-      <OrganizationsView v-else-if="data && view === 'organizations'" v-model:auto="auto" :rows="data.organizations" :job="asks === 'add' ? undefined : data.job" @changed="changed()" @stop="stop" @show="showPlace" @all="askOf('all', $event)" @remove="askOf('leave', $event)" @refresh="refresh" @sync="syncAll" />
+      <OrganizationsView v-else-if="data && view === 'organizations'" :rows="data.organizations" :job="asks === 'add' ? undefined : data.job" @changed="changed()" @stop="stop" @show="showPlace" @all="askOf('all', $event)" @remove="askOf('leave', $event)" @refresh="refresh" @sync="syncAll" />
+
+      <SettingsView v-else-if="data && view === 'settings'" v-model:auto="auto" v-model:programs="programs" :folder="folder" :busy="!!data.job?.running" @folder="chooseFolder('')" @said="say" />
 
       <div v-else-if="data">
         <TreeLine v-for="t in data.work" :key="t.dir" :tree="t" :repo="t.repository" :opening="opening === t.dir" :programs="programs" @open="openTree(t, $event)" />
@@ -73,8 +75,7 @@
       </div>
     </main>
     <RepoPanel v-if="data && chosen && view === 'library'" ref="panel" :repo="chosen" :name="nameOf(chosen)" :place="placeOf(chosen)" :trees="treesOf(chosen)" :ways="waysFor(chosen)" :last="last" :programs="programs" :gets="gets(chosen)" :busy="!!data.job?.running" :opening="opening"
-      @back="back" @open="go(chosen, $event)" @own="own(chosen)" @settings="choosing = true" @get="get(chosen)" @branch="asks = 'worktree'" @run="asks = 'run'" @fork="asks = 'fork'" @kind="correct(chosen, $event)" @remove="asks = 'remove'" @tag="toggle($event, true)" @tree="openTree" />
-    <ProgramsDialog v-if="choosing && programs" :programs="programs" @close="choosing = false" @chosen="programs = $event" />
+      @back="back" @open="go(chosen, $event)" @own="own(chosen)" @settings="toSettings" @get="get(chosen)" @branch="asks = 'worktree'" @run="asks = 'run'" @fork="asks = 'fork'" @kind="correct(chosen, $event)" @remove="asks = 'remove'" @tag="toggle($event, true)" @tree="openTree" />
     <CloneDialog v-if="asks === 'clone' && data" :folder="data.folder" @close="asks = ''" @done="changed()" />
     <AddDialog v-if="asks === 'add' && data && folder" :folder="folder" :known="placesOf(repos, data.organizations.map((o) => o.place))" :job="data.job" @close="asks === 'add' && (asks = '')" @done="changed()" @folder="chooseFolder('add')" />
     <FolderDialog v-if="asks === 'folder' && folder" :now="folder" :sample="data?.organizations[0]?.place ?? 'github.com/lab-a'" @close="asks = forAdd ? 'add' : ''" @done="moved" />
@@ -108,11 +109,11 @@ import LaunchDialog from './LaunchDialog.vue';
 import LevelBar from './LevelBar.vue';
 import LibraryRail from './LibraryRail.vue';
 import OrganizationsView from './OrganizationsView.vue';
-import ProgramsDialog from './ProgramsDialog.vue';
 import RemoveDialog from './RemoveDialog.vue';
 import RepoPanel from './RepoPanel.vue';
 import RepoTile from './RepoTile.vue';
 import RunDialog from './RunDialog.vue';
+import SettingsView from './SettingsView.vue';
 import ShelvesView from './ShelvesView.vue';
 import TidyDialog from './TidyDialog.vue';
 import TodayView from './TodayView.vue';
@@ -133,7 +134,6 @@ const error = ref('');
 const out = ref(false); // home does not answer this browser
 const opening = ref(''); // the row pressed, until its board is there
 const programs = ref<HomePrograms | null>(null);
-const choosing = ref(false); // the programs
 const asks = ref<'' | 'clone' | 'remove' | 'worktree' | 'tidy' | 'run' | 'fork' | 'add' | 'folder' | 'all' | 'leave' | 'find'>(''); // the dialog that is open
 const asksOf = ref(''); // the organization that it is about
 const toast = ref('');
@@ -186,6 +186,7 @@ const headline = computed(() => {
   if (view.value === 'library') return 'Library';
   if (view.value === 'issues') return 'Issues';
   if (view.value === 'organizations') return 'Organizations';
+  if (view.value === 'settings') return 'Settings';
   if (view.value === 'issue') return issue.value?.shown_title ?? (missed.value ? 'No such issue here' : 'Reading the issue');
   if (view.value === 'worktrees') return data.value.work.length ? plural(data.value.work.length, 'worktree', 'worktrees') : 'Worktrees';
   return yours.value ? `${plural(yours.value, 'thing waits', 'things wait')} for you` : data.value.left ? 'Reading your repositories' : 'Nothing waits for you';
@@ -406,14 +407,14 @@ const things = computed<Thing[]>(() => {
     ['Add an organization', 'plus', () => (asks.value = 'add')],
     ['Change the folder of your repositories', 'files', () => chooseFolder('')],
     ['Tidy up the worktrees', 'branch', () => (asks.value = 'tidy')],
-    ['Choose the programs', 'settings', () => (choosing.value = true)],
+    ['Choose the programs', 'settings', toSettings],
     ['Read again', 'clock', () => void load(true)],
     ['Stop home', 'x', () => void quit()],
   ];
   return [
     ...repos.value.slice(0, 4).map(of),
     ...d.work.slice(0, 2).map(tree),
-    ...places.value.map((p): Thing => ({ id: p.href, name: p.name, also: '', says: 'Go there', icon: p.icon, go: to(p.href) })),
+    ...[...places.value, { href: '#/settings', name: 'Settings', icon: 'settings' as const }].map((p): Thing => ({ id: p.href, name: p.name, also: '', says: 'Go there', icon: p.icon, go: to(p.href) })),
     ...repos.value.slice(4).map(of),
     ...d.work.slice(2).map(tree),
     ...acts.filter(([name]) => (name !== 'Choose the programs' || programs.value) && (name !== 'Tidy up the worktrees' || d.work.length) && !(d.job?.running && /^(Get|Add)/.test(name))).map(([name, icon, act]): Thing => ({ id: name, name, also: '', says: 'Do it', icon, go: act, asked: true })),
@@ -449,6 +450,7 @@ async function get(r: HomeRepository) {
     failed(e, `${r.path}: `);
   }
 }
+const toSettings = () => void (location.hash = '#/settings');
 const search = (filter: string) => (location.hash = searchHref(filter));
 const toBoard = (repository: string, id: string) => open(repository, id);
 function loaded(i: HomeIssue | null) {
@@ -496,7 +498,7 @@ const onSeen = () => !document.hidden && void load();
 const onShow = () => (opening.value = ''); // back from a board
 const onKey = (e: KeyboardEvent) => {
   const typing = (e.target instanceof HTMLInputElement && e.target.type !== 'radio') || e.target instanceof HTMLSelectElement;
-  if (choosing.value || asks.value) return;
+  if (asks.value) return;
   if (e.key === 'k' && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
     e.preventDefault();
     if (data.value) asks.value = 'find';

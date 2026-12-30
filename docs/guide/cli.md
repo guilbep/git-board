@@ -753,6 +753,11 @@ own, an icon, a start with the computer, and notifications.
 `home theme` lists the themes that the pages can have, and `home theme fir` takes
 one ([a theme of your own](home.md#the-theme)).
 
+`home settings` prints all the settings of home, with the command that changes each.
+`--at-login on` starts home with the computer, and `--notifications off` keeps it silent.
+`home login` says who you are on each forge, and `home login <host>` stores a token
+there, or logs in in the browser on github.com ([Settings](home.md#settings)).
+
 `home search "<filter>"` finds issues in all of them, and
 `home show <address>` prints one, both with `--folder <the folder>`, default here
 ([Home](home.md)):

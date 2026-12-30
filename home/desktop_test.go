@@ -78,7 +78,7 @@ func TestInstall(t *testing.T) {
 					texts = append(texts, string(c))
 				}
 			}
-			if !slices.Contains(texts, files[0].path) || !slices.Contains(texts, "--no-open") {
+			if !slices.Contains(texts, program) || !slices.Contains(texts, "--no-open") || !slices.Contains(texts, "PATH="+i.Path) || !slices.Contains(texts, "GIT_BOARD_ME=ann") {
 				t.Errorf("at login: %q", texts)
 			}
 		} else if want := "Exec=" + desktopWord(files[0].path) + " --no-open\n"; !strings.Contains(string(login), want) {
@@ -100,7 +100,18 @@ func TestInstall(t *testing.T) {
 				t.Errorf("%s: %s is still there", system, f.path)
 			}
 		}
-		// a file of somebody else is no icon of ours
+		// the start with the computer alone: on, then off, and no icon
+		if err := i.startAtLogin(p, true); err != nil || !p.starts() {
+			t.Errorf("%s: it does not start with the computer: %v", system, err)
+		}
+		if _, err := os.Stat(files[2].path); err == nil {
+			t.Errorf("%s: the start made an icon", system)
+		}
+		if err := i.startAtLogin(p, false); err != nil || p.starts() {
+			t.Errorf("%s: it still starts with the computer: %v", system, err)
+		}
+		// a file of somebody else is no icon of ours, nor is the app with a
+		// window of its own (mac/), which has our name in it
 		if err := os.MkdirAll(filepath.Dir(files[0].path), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -109,6 +120,12 @@ func TestInstall(t *testing.T) {
 		}
 		if _, err := i.write(p); err == nil {
 			t.Errorf("%s: a file of somebody else is written over", system)
+		}
+		if err := os.WriteFile(files[0].path, []byte(appID+".window"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := i.write(p); err == nil {
+			t.Errorf("%s: the window's app is written over", system)
 		}
 		if err := uninstall(p); err == nil {
 			t.Errorf("%s: a file of somebody else is deleted", system)

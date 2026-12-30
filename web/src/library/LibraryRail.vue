@@ -12,7 +12,7 @@
       <button v-for="k in kindRows" :key="k.kind" type="button" :aria-pressed="k.on" @click="$emit('kind', k.kind)"><LineIcon :name="k.kind" /><span>{{ kinds[k.kind] }}</span>{{ k.n }}</button>
     </div>
     <div class="lib-foot">
-      <LooksPicker />
+      <a href="#/settings" :aria-current="settings ? 'page' : undefined"><LineIcon name="settings" /><span>Settings</span></a>
     </div>
   </nav>
 </template>
@@ -21,10 +21,10 @@
 import type { IconName } from '@/design/icons';
 import LineIcon from '@/design/LineIcon.vue';
 import { kinds, type Kind } from './find';
-import LooksPicker from './LooksPicker.vue';
 
 defineProps<{
   places: { href: string; name: string; icon: IconName; n: number | string; needs?: boolean; now: boolean }[];
+  settings: boolean; // it is the page now
   kindRows: { kind: Kind; n: number; on: boolean }[];
 }>();
 defineEmits<{ kind: [kind: Kind]; find: [] }>();

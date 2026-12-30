@@ -74,6 +74,9 @@ body { margin: 0; }
   .lib-kinds { display: none; }
   .lib-foot { display: flex; flex: 1 0 100%; padding: 0; }
   .lib .lib-foot a { min-height: 36px; padding: 0 8px; font-size: 14px; }
+  .lib-foot:has(> a:only-child) { display: contents; }
+  .lib .lib-foot > a:only-child { flex: 1 1 auto; justify-content: center; gap: 7px; min-height: 44px; font-size: inherit; }
+  .lib-foot > a:only-child > span { flex: none; }
   .lib-looks { display: none; }
   .lib-main { padding: 18px 14px var(--space-6); }
 }
@@ -123,3 +126,15 @@ body { margin: 0; }
 .lib-shelf ul{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
 .lib .lib-shelf .gb-row{align-items:flex-start;padding:14px;border:1px solid var(--line)}.lib-shelf .gb-row[aria-current=true]{border-color:var(--cool)}.lib-shelf .gb-name{overflow-wrap:anywhere}
 @media(max-width:700px){.lib-shelf{width:100%}.lib-says{display:none}.lib .lib-find{flex:1 0 100%}}
+
+.lib-set{display:grid;grid-template-columns:minmax(0,1fr);justify-items:start;gap:16px;max-width:680px;padding-top:18px;border-top:1px solid var(--line)}.lib-top+.lib-set{padding-top:0;border:0}
+.lib-set>h2{display:flex;align-items:center;gap:10px}
+.lib-set>.gb-field{width:min(100%,360px)}
+.lib-set>.gb-check{align-items:center;min-height:44px}.lib-set>.gb-note{justify-self:stretch}
+.lib-set-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;width:100%;min-height:44px}
+.lib-set-row>:first-child{flex:1 1 240px;min-width:0;overflow-wrap:anywhere}.lib-set-row strong{display:block}
+.lib-looks[data-named]{display:flex;gap:8px;margin:0;padding:0;color:var(--ink);font-size:16px}
+.lib-looks[data-named] label{display:flex;align-items:center;gap:10px;width:auto;min-height:48px;padding:0 16px 0 10px;border:1px solid var(--line)}
+.lib-looks[data-named] label:hover{border-color:var(--cool)}.lib-looks[data-named] label:has(:checked){border-color:var(--cool);box-shadow:inset 0 0 0 1px var(--cool);background:var(--cool-bg)}
+.lib-looks[data-named] label:has(:focus-visible){outline-color:var(--ink)}
+.lib-code{font-size:28px;letter-spacing:.1em}

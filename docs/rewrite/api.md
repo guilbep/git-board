@@ -1077,6 +1077,11 @@ request that a proxy forwards.
 | `GET /api/home/folder` | `folder`: a whole path, or from `~`; without one, the page's own | `{folder, own, new, inside, others}`. `new`: it is not there, and choosing it makes it. `inside`: the repository that it is in, and `others`, up to 3 folders above that |
 | `PUT /api/home/folder` | `{folder}` | the same, once the page's home is that folder's. It is kept for the commands of home too. 409 while a job runs |
 | `GET /api/home/looks`, `PUT /api/home/looks` | `{look}` | as `GET /api/looks` and `PUT /api/looks` |
+| `GET /api/home/settings`, `PUT /api/home/settings` | `{at_login, notifications}`: each true or false; one left out stays | `{at_login: {on, can}, notifications: {on, can}}`: whether home starts with the computer, and says what is new. `can`: it can be changed here |
+| `POST /api/home/notifications` | | `{}`, once one is shown, to see whether they come |
+| `GET /api/home/logins` | | `{items: [{host, kind, login, source, problem, device}]}`: who you are on each forge of the organizations and the clones, asked now, 10 seconds at most. Neither `login` nor `problem`: no login is found; `device`: it can log in in the browser. Never a token |
+| `POST /api/home/logins` | `{host, kind, token}`: `kind` when the host does not say it | `{host, kind, login}`: git's credential helper has the token, for the login that the forge named. One that it refuses is 400 and not kept |
+| `POST /api/home/logins/device`, `GET /api/home/logins/device` | `{host, kind}` | as `/api/forges/auth/device`, for a host |
 | `POST /api/home/start` | `{repository, dir, with}`: a `path` of the list, one of its worktrees or `""`, and `editor`, `terminal`, `files` or `agent` (the tmux session in that folder) | `{}`, once the program runs. A request names a program of the list, and never a command |
 | `POST /api/home/open` | `{repository, issue}`: a `path` of the list, and an issue's whole id or `""` | `{url}`: the board that runs for it, else one started here |
 | `POST /api/home/read` | `{issues: [{repository, id, events}]}`: the ids of the events that the page showed, a row's `events` or the issue's own. A row of `on_forges` is given back in the same way. What came since stays new; without `events`, 400 | `{}`. Kept in the user's settings folder (`app/seen.go`), which each board's inbox reads too |

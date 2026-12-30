@@ -51,7 +51,9 @@ In a cell, **missing** is work to do. **None** is a choice, with its reason.
 | Get the code of a repository of an organization, or of all of them | `POST /api/home/get` | `home get` | |
 | Get the code of any repository | `POST /api/home/clones` | `home clone` | |
 | Open home in a window of its own, and stop it | `POST /api/home/stop` | `home app`, `home stop` | |
-| Put git-board among the computer's applications, and start it with the computer | none: it makes the icon that opens the page | `home install` | |
+| Put git-board among the computer's applications | none: it makes the icon that opens the page | `home install` | |
+| Start home with the computer, and turn its notifications on or off | `GET /api/home/settings`, `PUT /api/home/settings`, `POST /api/home/notifications` (shows one) | `home settings`, `home install` | |
+| Who you are on each forge, and a login to one | `GET /api/home/logins`, `POST /api/home/logins`, `GET /api/home/logins/device`, `POST /api/home/logins/device` | `home login` | |
 | Serve the boards of organizations to people who log in at the forge | `GET /api/library` (a server of its own) | `library`, `library prepare` (sets up a Forgejo for it) | |
 | Look for new projects on that server, and start a board in one without | `POST /api/library/look`, `GET /api/library/bare`, `POST /api/library/start` | none: in a clone, `push` starts a project's board | |
 | Save the Forgejo of the chart in a file, and put it back | none: it reaches the cluster with your own kubectl | `library backup`, `library restore` | |

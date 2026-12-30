@@ -173,6 +173,10 @@ func deviceLogin(cmd *cobra.Command, b *app.Board, name string) error {
 	if err != nil {
 		return err
 	}
+	return waitDevice(cmd, d)
+}
+
+func waitDevice(cmd *cobra.Command, d *app.Device) error {
 	fmt.Fprintf(cmd.ErrOrStderr(), "open %s and type the code %s (it expires at %s)\n", d.URL, d.UserCode, d.Expires.Format("15:04"))
 	who, err := d.Wait(cmd.Context())
 	if err != nil {

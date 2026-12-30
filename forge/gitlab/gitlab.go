@@ -84,6 +84,15 @@ func Token(ctx context.Context, baseURL, login string) (string, error) {
 	return p.token(ctx, login)
 }
 
+// Whose is the account of a token on the GitLab at baseURL.
+func Whose(ctx context.Context, baseURL, token string) (forge.Account, error) {
+	p, err := newProject(baseURL, "-")
+	if err != nil {
+		return forge.Account{}, err
+	}
+	return (&Forge{p: p, token: token}).Me(ctx)
+}
+
 func (p *project) token(ctx context.Context, login string) (string, error) {
 	if p.host == cmp.Or(os.Getenv("GITLAB_HOST"), "gitlab.com") { // no other host sees the variable
 		if t := os.Getenv(tokenEnv); t != "" {
