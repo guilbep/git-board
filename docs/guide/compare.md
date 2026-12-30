@@ -100,6 +100,7 @@ server for all of this. A GitLab of your own needs yours, and no internet.
 | All your repositories on one page | Yes, from several forges | Yes | Its own | Its own |
 | Logins, teams and rights | The forge's, or your own login server's | Yes, on your computer | Yes | Yes |
 | Leave with all your data | Yes: it is in your clone | Yes | The API | An export |
+| Take in what changed on the forge, by itself | Yes, every 15 minutes while it is open. It says how old the board is | It says it. The next read brings it | Its own | Its own |
 | Go on when the forge is down | Yes: issues, reviews and checks, and the team's sync goes on through a [copy](forges.md#copies-go-on-when-the-forge-is-gone). Pull requests wait | Yes | None | None |
 | Move to another place with the code, the issues and their history | Yes: a copy becomes the main place | Yes, once the copy is there | An import, by part | An import, by part |
 
