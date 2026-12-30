@@ -66,6 +66,12 @@ It writes a few small files, in your own folders: on Linux under `~/.local/share
 `~/Library/LaunchAgents`. It copies no program, so an update of git-board is
 an update of the app: the next time you open it, the old one stops and the new one starts.
 
+### On a Mac, without Chrome (a trial)
+
+`git-board.app` can also be a small program of its own: one window, drawn by the web engine that macOS has, with its own icon in the Dock. It shows the same page, and brings git-board with it. Each build of the `mac` workflow has it as a download.
+
+Nobody has signed it with an Apple account yet, so macOS stops the first start. Open **System Settings › Privacy & Security**, and press **Open Anyway**. Finding a word in the page (Command F) does not work in it yet.
+
 ## The page
 
 - **Waits for you**, then **Waits for anyone**: each issue with its address,
