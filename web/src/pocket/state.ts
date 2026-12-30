@@ -84,11 +84,12 @@ export async function start(): Promise<void> {
   addEventListener('offline', () => (online.value = false));
   document.addEventListener('visibilitychange', () => document.hidden || void refresh(60_000));
   kept.value = (await navigator.storage?.persisted?.().catch(() => false)) ?? false;
+  const at = location.hash;
   try {
     const back = await finish();
     if (back) {
       await addLogin(back.host, back.session.token, back.session);
-      go('#/');
+      if (location.hash === at) go('#/'); // a person who went on meanwhile stays there
       return; // addLogin reads all
     }
   } catch (e) {
