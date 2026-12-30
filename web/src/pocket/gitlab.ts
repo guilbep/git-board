@@ -5,6 +5,7 @@ import { marked } from 'marked';
 import { Limited, Moved, Offline, Refused, about, same } from './asking.ts';
 import type { Forge } from './forges.ts';
 import { keyOf, type Changed, type Check, type Comment, type Edit, type Issue, type Label } from './types.ts';
+import { whole } from './whole.ts';
 
 interface User { id: number; username: string }
 interface RawIssue {
@@ -26,12 +27,8 @@ export function gitlab(host: string): Forge {
   async function ask(token: string, method: string, url: string, body?: unknown): Promise<Response> {
     const init: RequestInit = { method, cache: 'no-cache', headers: { Authorization: `Bearer ${token}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) } };
     if (body !== undefined) init.body = JSON.stringify(body);
-    let r: Response;
-    try {
-      r = await fetch(url.startsWith('https:') ? url : api + url, init);
-    } catch {
-      throw new Offline(`${host} does not answer.`);
-    }
+    const r = await whole(url.startsWith('https:') ? url : api + url, init);
+    if (!r) throw new Offline(`${host} does not answer.`);
     if (r.ok) return r;
     if (r.status >= 500) throw new Offline(`${host} has a problem (${r.status}).`);
     if (r.status === 429) throw new Limited(429, `${host} asks to wait: too many requests.`);

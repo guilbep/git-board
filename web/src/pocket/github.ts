@@ -2,6 +2,7 @@
 // git-board's stands between.
 import { Limited, Moved, Offline, Refused, about, same } from './asking.ts';
 import { keyOf, type Changed, type Check, type Choices, type Comment, type Edit, type Issue, type Label, type Note, type Pull, type Review, type Say, type Way } from './types.ts';
+import { whole } from './whole.ts';
 
 const API = 'https://api.github.com';
 
@@ -12,12 +13,12 @@ async function ask(token: string, method: string, url: string, body?: unknown, m
     headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github.html+json' },
   };
   if (body !== undefined) init.body = JSON.stringify(body);
-  let r: Response;
-  try {
-    r = await fetch(url.startsWith(API) ? url : API + url, init);
-  } catch {
-    throw new Offline('GitHub does not answer.');
-  }
+  return answer(url, init, may);
+}
+
+async function answer(url: string, init: RequestInit, may: string): Promise<Response> {
+  const r = await whole(url.startsWith(API) ? url : API + url, init);
+  if (!r) throw new Offline('GitHub does not answer.');
   if (r.ok) return r;
   if (r.status >= 500) throw new Offline(`GitHub has a problem (${r.status}).`);
   const said = ((await r.json().catch(() => ({}))) as { message?: string }).message ?? '';
@@ -25,8 +26,9 @@ async function ask(token: string, method: string, url: string, body?: unknown, m
 }
 
 function refusal(r: Response, said: string, may: string): Refused {
-  const limit = r.status === 429 || r.headers.get('X-RateLimit-Remaining') === '0';
-  return limit ? new Limited(r.status, 'GitHub asks to wait: too many requests in an hour.') : new Refused(r.status, why(r, said, may));
+  // its second limit, for many at once, is told in words alone
+  const limit = r.status === 429 || r.headers.get('X-RateLimit-Remaining') === '0' || /rate limit/i.test(said);
+  return limit ? new Limited(r.status, 'GitHub asks to wait: too many requests.') : new Refused(r.status, why(r, said, may));
 }
 function why(r: Response, said: string, may: string): string {
   if (r.status === 401) return 'GitHub does not accept this token any more. Log in again in Settings, or make a new one.';
@@ -232,11 +234,7 @@ export async function asked(token: string, login: string): Promise<string[]> {
 // for what it would have made, by the same person since the first try.
 async function raw<T>(token: string, url: string): Promise<T[]> {
   const init = { cache: 'no-cache' as const, headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github.raw+json' } };
-  const r = await fetch(API + url, init).catch(() => {
-    throw new Offline('GitHub does not answer.');
-  });
-  if (!r.ok) throw r.status >= 500 ? new Offline(`GitHub has a problem (${r.status}).`) : refusal(r, '', '“Issues: read and write”');
-  return (await r.json()) as T[];
+  return (await (await answer(url, init, '“Issues: read and write”')).json()) as T[];
 }
 export async function commentThere(token: string, repo: string, n: number, login: string, body: string, since: string): Promise<boolean> {
   const got = await raw<{ user: { login: string } | null; body: string; created_at: string }>(token, `/repos/${repo}/issues/${n}/comments?per_page=100&since=${encodeURIComponent(since)}`);

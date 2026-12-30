@@ -3,7 +3,7 @@ body{margin:0;background:var(--bg)}
 html{-webkit-text-size-adjust:100%}
 .pk{min-height:100dvh;font-size:16px;-webkit-tap-highlight-color:transparent}
 .pk-top,.pk-state,.pk-main,.pk-find,.pk-bar{box-sizing:border-box;width:100%;max-width:720px;margin-inline:auto}
-.pk-main{display:grid;gap:var(--space-3);align-content:start;padding:var(--space-1) max(12px,env(safe-area-inset-right)) calc(120px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+.pk-main{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-3);align-content:start;padding:var(--space-1) max(12px,env(safe-area-inset-right)) calc(120px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
 .pk-main>*{min-width:0}.pk>.pk-main:first-child{padding-top:calc(20px + env(safe-area-inset-top))}
 .pk-main section{display:grid;gap:var(--space-2);min-width:0}
 .pk-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
@@ -120,7 +120,7 @@ html{overscroll-behavior-y:contain}
 /* an issue */
 .pk-lane{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}.pk-lane i{height:6px;border-radius:3px;background:var(--line);transition:background-color .2s}.pk-lane [data-is=past]{background:var(--cool)}.pk-lane [data-is=needs]{background:var(--warm)}
 .pk-labels{display:flex;flex-wrap:wrap;gap:4px}
-.pk-comment{justify-self:start;display:grid;gap:4px;box-sizing:border-box;min-width:0;max-width:94%;padding:11px 15px;border-radius:20px 20px 20px 6px;background:var(--panel)}
+.pk-comment{justify-self:start;display:grid;grid-template-columns:minmax(0,1fr);gap:4px;box-sizing:border-box;min-width:0;max-width:94%;padding:11px 15px;border-radius:20px 20px 20px 6px;background:var(--panel)}
 .pk-comment[data-mine]{justify-self:end;border-radius:20px 20px 6px 20px;background:var(--cool-bg)}
 .pk-comment>p{display:flex;flex-wrap:wrap;align-items:center;gap:0 6px;font-size:14px;color:var(--dim)}.pk-comment[data-mine]>p{color:var(--ink)}.pk-comment>p b{color:var(--ink)}
 .pk-comment .gb-prose :is(code,pre){background:var(--bg)}

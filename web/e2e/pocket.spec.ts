@@ -1060,3 +1060,25 @@ test('notifications: on with one press, a review that is asked reaches the phone
   await expect(page.getByRole('button', { name: 'Turn them on' })).toBeVisible();
   expect(await hook()).toBe(0);
 });
+
+test('a link that is cut shows the first page, code scrolls in its box, and a limit never hides a check', async ({ page, context }) => {
+  const errs = errors(page);
+  const f = await github(context);
+  await login(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const line = 'const a = 1; '.repeat(40);
+  Object.assign(f.issues[0]!, { body_html: `<p>x</p><pre>${line}</pre><table><tr>${`<td>${'word'.repeat(9)}</td>`.repeat(9)}</tr></table>`, updated_at: new Date().toISOString() });
+  for (const cut of ['i/lab%2', 'i/lab%2Fmaps/', 'r/']) {
+    await page.goto('about:blank');
+    await page.goto(`${app}#/${cut}`);
+    await expect(page.getByRole('link', { name: 'Now, 2 wait' })).toBeVisible();
+  }
+  await page.goto(`${app}#/i/lab%2Fmaps/1`);
+  await expect(page.locator('pre')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0); // once it moved in
+  // GitHub's second limit is a 403 with words alone: not a token without the right
+  await context.route('https://api.github.com/**/status?*', (r) => r.fulfill({ status: 403, headers: { 'Access-Control-Allow-Origin': '*' }, json: { message: 'You have exceeded a secondary rate limit.' } }));
+  await page.goto(`${app}#/i/lab%2Fmaps/3`);
+  await expect(page.getByText('GitHub asks to wait: too many requests.')).toBeVisible();
+  expect(errs).toEqual([]);
+});
