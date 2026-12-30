@@ -59,7 +59,7 @@ test('a running check can be stopped', async ({ page }) => {
   });
   await page.goto('/#/settings/sync');
   await page.getByRole('button', { name: 'Stop' }).click();
-  expect(stopped).toBe(1);
+  await expect.poll(() => stopped).toBe(1);
   await page.reload(); // the run's end comes as an event from a real server: here, read again
   await expect(page.getByText('Stopped. Nothing was written.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Stop' })).toHaveCount(0);

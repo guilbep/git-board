@@ -606,9 +606,16 @@ test('back to the same place, pulled down it reads again, and the icon says how 
   // nothing new: asked again to the letter, which GitHub does not count
   const said = () => f.asked.filter((a) => a.startsWith('GET /repos/lab/maps/issues?'));
   const ring = page.locator('.pk-pull');
+  // its steps are written down as they come: the last one is short
+  await page.evaluate(() => {
+    const steps: string[] = ((window as unknown as { steps: string[] }).steps = []);
+    new MutationObserver(() => {
+      const now = document.querySelector<HTMLElement>('.pk-pull')?.dataset.step ?? '';
+      if (now !== steps.at(-1)) steps.push(now);
+    }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-step'] });
+  });
   await pull(200);
-  await expect(ring).toHaveAttribute('data-step', 'read'); // it stays while it reads
-  await expect(ring).toHaveAttribute('data-step', 'done');
+  await expect.poll(() => page.evaluate(() => (window as unknown as { steps: string[] }).steps.slice(-3))).toEqual(['read', 'done', '']); // it stays while it reads
   await expect(ring).toHaveCount(0);
   expect(said().length).toBe(1);
   await expect(page.getByText(/^Read today/)).toBeVisible();
