@@ -41,7 +41,18 @@ type CopyChoices struct {
 var copyName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}$`)
 
 // copyHosts are offered beside the forges of the settings.
-var copyHosts = []forge.Table{{Host: "gitlab.com", Kind: "gitlab"}, {Host: "github.com", Kind: "github"}, {Host: "codeberg.org", Kind: "forgejo"}}
+var copyHosts = []HostLogin{{Host: "gitlab.com", Kind: "gitlab"}, {Host: "github.com", Kind: "github"}, {Host: "codeberg.org", Kind: "forgejo"}}
+
+// WithCopyHosts adds them to those that are known.
+func WithCopyHosts(known []HostLogin) []HostLogin {
+	out := []HostLogin{}
+	for _, l := range slices.Concat(known, copyHosts) {
+		if l.Kind != "" && !slices.ContainsFunc(out, func(x HostLogin) bool { return strings.EqualFold(x.Host, l.Host) }) {
+			out = append(out, l)
+		}
+	}
+	return out
+}
 
 // CopyChoices asks each forge who you are there. Origin's own is none: a copy
 // there goes down with it.
@@ -56,15 +67,13 @@ func (b *Board) CopyChoices(ctx context.Context) (CopyChoices, error) {
 	}
 	out.Name = b.ownName(remotes[BoardRemote])
 	at, _ := forge.FromRemote(remotes[BoardRemote])
-	for _, f := range append(slices.Clone(b.Config.Forges.List), copyHosts...) {
-		if f.Kind != "" && !strings.EqualFold(f.Host, at.Host) && !slices.ContainsFunc(out.Hosts, func(l HostLogin) bool { return strings.EqualFold(l.Host, f.Host) }) {
-			out.Hosts = append(out.Hosts, HostLogin{Host: f.Host, Kind: f.Kind})
-		}
+	var known []HostLogin
+	for _, f := range b.Config.Forges.List {
+		known = append(known, HostLogin{Host: f.Host, Kind: f.Kind})
 	}
+	hosts := slices.DeleteFunc(WithCopyHosts(known), func(l HostLogin) bool { return strings.EqualFold(l.Host, at.Host) })
 	var wg sync.WaitGroup
-	for i := range out.Hosts {
-		wg.Go(func() { out.Hosts[i] = LoginAt(ctx, out.Hosts[i].Host, out.Hosts[i].Kind) })
-	}
+	wg.Go(func() { out.Hosts = LoginsAt(ctx, hosts) })
 	wg.Go(func() { out.Open = remotes[BoardRemote] != "" && b.remoteVisibility(ctx, BoardRemote) == forge.Public })
 	wg.Wait()
 	return out, nil

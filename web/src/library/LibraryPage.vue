@@ -12,6 +12,7 @@
       <header class="lib-top">
         <h1 ref="head" class="gb-h1" tabindex="-1">{{ headline }}</h1>
         <div v-if="view === 'library' && data" class="lib-adds">
+          <button v-if="copyable(repos).length" type="button" class="gb-btn" :disabled="data.job?.running" @click="asks = 'copies'"><LineIcon name="files" />Copies <small>{{ copyable(repos).filter((r) => r.copied).length }} of {{ copyable(repos).length }}</small></button>
           <button type="button" class="gb-btn" data-tone="main" :disabled="data.job?.running" @click="asks = 'clone'"><LineIcon name="plus" />Get a repository</button>
         </div>
         <button v-else-if="view === 'organizations' && data" type="button" class="gb-btn" data-tone="main" :disabled="data.job?.running" @click="asks = 'add'"><LineIcon name="plus" />Add an organization</button>
@@ -77,6 +78,7 @@
     <RepoPanel v-if="data && chosen && view === 'library'" ref="panel" :repo="chosen" :name="nameOf(chosen)" :place="placeOf(chosen)" :trees="treesOf(chosen)" :ways="waysFor(chosen)" :last="last" :programs="programs" :gets="gets(chosen)" :busy="!!data.job?.running" :opening="opening"
       @back="back" @open="go(chosen, $event)" @own="own(chosen)" @settings="toSettings" @get="get(chosen)" @branch="asks = 'worktree'" @run="asks = 'run'" @fork="asks = 'fork'" @kind="correct(chosen, $event)" @remove="asks = 'remove'" @tag="toggle($event, true)" @tree="openTree" />
     <CloneDialog v-if="asks === 'clone' && data" :folder="data.folder" @close="asks = ''" @done="changed()" />
+    <CopiesDialog v-if="asks === 'copies'" :repos="repos" @close="asks = ''" @done="changed()" />
     <AddDialog v-if="asks === 'add' && data && folder" :folder="folder" :known="placesOf(repos, data.organizations.map((o) => o.place))" :job="data.job" @close="asks === 'add' && (asks = '')" @done="changed()" @folder="chooseFolder('add')" />
     <FolderDialog v-if="asks === 'folder' && folder" :now="folder" :sample="data?.organizations[0]?.place ?? 'github.com/lab-a'" @close="asks = forAdd ? 'add' : ''" @done="moved" />
     <AskDialog v-if="asks === 'all'" :title="`Get all the code of ${asksOf}?`" yes-word="Get all the code" :look="lookAll" :does="doAll" @close="asks = ''" @done="changed($event)" />
@@ -101,6 +103,8 @@ import { all as themes, look, share } from '@/design/looks';
 import AddDialog from './AddDialog.vue';
 import AskDialog from './AskDialog.vue';
 import CloneDialog from './CloneDialog.vue';
+import CopiesDialog from './CopiesDialog.vue';
+import { copyable } from './copies';
 import FolderDialog from './FolderDialog.vue';
 import ForkDialog from './ForkDialog.vue';
 import IssuesView from './IssuesView.vue';
@@ -134,7 +138,7 @@ const error = ref('');
 const out = ref(false); // home does not answer this browser
 const opening = ref(''); // the row pressed, until its board is there
 const programs = ref<HomePrograms | null>(null);
-const asks = ref<'' | 'clone' | 'remove' | 'worktree' | 'tidy' | 'run' | 'fork' | 'add' | 'folder' | 'all' | 'leave' | 'find'>(''); // the dialog that is open
+const asks = ref<'' | 'clone' | 'copies' | 'remove' | 'worktree' | 'tidy' | 'run' | 'fork' | 'add' | 'folder' | 'all' | 'leave' | 'find'>(''); // the dialog that is open
 const asksOf = ref(''); // the organization that it is about
 const toast = ref('');
 const picked = ref(''); // the path of the repository in the side panel
@@ -210,7 +214,7 @@ const lineOf = (r: HomeRepository) => {
 const opens = (r: HomeRepository) => !['broken', 'reading', 'listed'].includes(r.state);
 // home made its folder, or none: an archived one gets it with the code
 const gets = (r: HomeRepository) => !!r.address && (!!r.made || (r.state === 'listed' && !!r.archived && !r.reason));
-const doing = { look: 'Looking at', add: 'Adding', refresh: 'Refreshing', get: 'Getting the code of', clone: 'Getting the code of', fork: 'Forking', check: 'Looking at a sync of', sync: 'Syncing' };
+const doing = { look: 'Looking at', add: 'Adding', refresh: 'Refreshing', get: 'Getting the code of', clone: 'Getting the code of', fork: 'Forking', check: 'Looking at a sync of', sync: 'Syncing', copy: 'Making the copies on' };
 const jobSaid = (j: HomeJob) => (j.error ? `${j.place || 'The refresh'}: ${j.error}` : `${doing[j.kind]} ${j.place || 'your organizations'}${j.total ? `, ${j.done} of ${j.total}` : ''}`);
 const auto = useRefreshing(() => data.value, () => void load(), failed);
 const refresh = (place: string) => tryIt(() => refreshHome(place), place);

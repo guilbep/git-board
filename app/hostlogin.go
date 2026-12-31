@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/guilbep/git-board/domain/issues"
@@ -123,4 +125,15 @@ func ParseHost(name, kind string) (string, string, error) {
 	}
 	kind, err := OrganizationKind(host, kind)
 	return host, kind, err
+}
+
+// LoginsAt asks each host, all at once.
+func LoginsAt(ctx context.Context, hosts []HostLogin) []HostLogin {
+	out := slices.Clone(hosts)
+	var wg sync.WaitGroup
+	for i := range out {
+		wg.Go(func() { out[i] = LoginAt(ctx, out[i].Host, out[i].Kind) })
+	}
+	wg.Wait()
+	return out
 }

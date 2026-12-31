@@ -135,7 +135,7 @@ ls, is written ./ls.`,
 	logs.add(cmd)
 	cmd.AddCommand(newHomeApp(), newHomeInstall(), newHomeStop(), newHomeFolder(), newHomeLs(), newHomeRepos(), newHomeOpen(), newHomePrograms(), newHomeTheme(), newHomeSettings(), newHomeLogin(), newHomeNews(), newHomeRead(), newHomeSearch(), newHomeShow(),
 		newHomeAdd(), newHomeRm(), newHomeRefresh(), newHomeSync(), newHomeGet(),
-		newHomeClone(), newHomeDeclone(), newHomeSend(), newHomeKind(), newHomeFork(), newHomeWorktree(), newHomeTidy(), newHomeRun())
+		newHomeClone(), newHomeDeclone(), newHomeSend(), newHomeKind(), newHomeFork(), newHomeCopy(), newHomeWorktree(), newHomeTidy(), newHomeRun())
 	return cmd
 }
 

@@ -1101,6 +1101,8 @@ request that a proxy forwards.
 | `PUT /api/home/refresh` | `{alone}` | `{}`: whether the page and the app refresh the organizations by themselves, every 15 minutes. `alone` is in the answer of `GET /api/home` too |
 | `DELETE /api/home/refresh` | | `{}`: the job is stopped, or forgotten when it has ended |
 | `POST /api/home/sync` | `{place}`: an organization. Then `{place, go: true}`: yes to what it said | `{}`: a job, `check`, whose end has `says` and `syncing`: `{boards, sends: [{repository, lines, details}], failed, left}`; then a job `sync`, which sends what was listed and nothing newer. `go` without a look before is 400 |
+| `GET /api/home/copies` | | `{items}`: the forges where a copy can be made, and who you are there, as `GET /api/home/logins` |
+| `POST /api/home/copies` | `{host, kind, repositories}`: each a `path` of the list whose code is here | `{}`: a job, `copy`: a private repository on `host` for each, in the person's account, filled at once. With `host` empty it fills the copies that they have. In `GET /api/home`, `copied` of a repository is `{copies, sent_at, problem}`, as the last sync left them |
 | `POST /api/home/get` | `{address}`: a repository's in the list | `{}`: a job |
 | | `{address, go}`: an organization's | without `go`: `says`, `repositories`, `size` in bytes, `unsaid`, `archived`; with it, a job that gets them all |
 | `POST /api/home/clones` | `{address}`: `host/path`, a clone's address or a page's | `{}`: a job, `clone`. The person's own git clones it in `host/path` of the folder |

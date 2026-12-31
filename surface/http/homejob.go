@@ -20,7 +20,7 @@ import (
 
 // homeJob is the work going on, or the last one's end.
 type homeJob struct {
-	Kind    string       `json:"kind"`  // look, add, refresh, get, clone, fork, check, sync
+	Kind    string       `json:"kind"`  // look, add, refresh, get, clone, fork, check, sync, copy
 	Place   string       `json:"place"` // an organization, or a repository's address; "" for all
 	Running bool         `json:"running"`
 	Doing   string       `json:"doing,omitempty"` // of Done and Total
@@ -37,7 +37,7 @@ type homeJob struct {
 
 // busyHome says what a person waits for, and how to stop it. s.mu is held.
 func (s *homeServer) busyHome() error {
-	what := map[string]string{"look": "looks at", "add": "adds", "refresh": "refreshes", "get": "gets the code of", "clone": "gets the code of", "fork": "forks", "check": "looks at a sync of", "sync": "syncs"}[s.job.Kind]
+	what := map[string]string{"look": "looks at", "add": "adds", "refresh": "refreshes", "get": "gets the code of", "clone": "gets the code of", "fork": "forks", "check": "looks at a sync of", "sync": "syncs", "copy": "makes the copies on"}[s.job.Kind]
 	far := ""
 	if s.job.Total > 0 {
 		far = fmt.Sprintf(", %d of %d", s.job.Done, s.job.Total)
@@ -223,6 +223,42 @@ func (s *homeServer) syncAll(ctx context.Context, r homeSyncReq) (struct{}, erro
 			err = errors.Join(err, errors.New(strings.Join(notes[:min(3, len(notes))], ". ")+more))
 		}
 		return nil, err
+	})
+}
+
+// copyHosts are the forges where copies can be made, and who you are there.
+func (s *homeServer) copyHosts(ctx context.Context, _ struct{}) (items[app.HostLogin], error) {
+	if err := runsCode(ctx, "a forge is asked"); err != nil {
+		return items[app.HostLogin]{}, err
+	}
+	all, err := s.o.Home.CopyHosts(ctx)
+	return items[app.HostLogin]{Items: all}, err
+}
+
+type homeCopyReq struct {
+	Host         string   `json:"host"` // "" fills the copies that they have
+	Kind         string   `json:"kind"`
+	Repositories []string `json:"repositories"`
+}
+
+// makeCopies makes a private copy of each repository on a forge, and fills it.
+func (s *homeServer) makeCopies(ctx context.Context, r homeCopyReq) (struct{}, error) {
+	if err := runsCode(ctx, "copies are made"); err != nil {
+		return struct{}{}, err
+	}
+	if len(r.Repositories) == 0 {
+		return struct{}{}, invalid("repositories", errors.New("name the repositories to copy"))
+	}
+	place := "the forges that have them"
+	if r.Host != "" {
+		var err error
+		if r.Host, r.Kind, err = app.ParseHost(r.Host, r.Kind); err != nil {
+			return struct{}{}, on("host", err)
+		}
+		place = r.Host
+	}
+	return struct{}{}, s.work("copy", place, func(ctx context.Context, tell func(string, int, int)) (question, error) {
+		return nil, s.o.Home.MakeCopies(ctx, r.Host, r.Kind, r.Repositories, func(done, total int) { tell("repositories copied", done, total) })
 	})
 }
 

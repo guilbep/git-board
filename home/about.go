@@ -166,6 +166,7 @@ func (h *Home) withAbout(out *Rows, repos []Repo) {
 			x.Level = Code
 			x.Changed = changedAt(r)
 			x.Origin = r.Origin
+			x.Copied = copiedOf(r.Common)
 			if a, ok := abouts[r.Common]; ok {
 				a := a.about
 				if x.About != nil { // its forge's words, where it has none

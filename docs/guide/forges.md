@@ -150,6 +150,8 @@ git board copy                                            # says which are up to
 
 Make an empty repository there first. In Settings › Sync, **Copies**, open **By its address**.
 
+**Many at once.** On home, **Copies** in the Library says how many of your repositories have one, and makes a private copy of those you tick. `git board home copy --to gitlab.com` does the same.
+
 **Every sync** reads the copies after origin, and writes them last. A copy that does not answer is told, and holds nothing up.
 
 **When origin does not answer,** a sync goes on through the copies: you and your team still get each other's issues, comments and approvals. The push to origin waits, and the next sync after it is back sends all of it. Nothing is doubled, as it is the same board everywhere. What waits for origin: the project's numbers for new issues, and pull requests.

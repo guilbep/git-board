@@ -221,6 +221,7 @@ type Repository struct {
 	Changed time.Time `json:"changed,omitzero"`
 	Origin  string    `json:"origin,omitempty"` // host/path of a clone's origin
 	About   *About    `json:"about,omitempty"`  // nil until Describe has read it
+	Copied  *Copied   `json:"copied,omitempty"` // of a clone: nil without a copy
 }
 
 // lists says that home has a list of its issues.

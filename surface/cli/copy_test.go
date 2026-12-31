@@ -37,6 +37,7 @@ func TestCopyCommands(t *testing.T) {
 	do(2, "is origin itself", "copy", "add", origin)
 	do(0, "git board sync fills it", "copy", "add", other)
 	do(0, "never filled", "copy")
+	do(0, "filled "+other+": the board", "copy", "fill")
 	do(0, "the copies: "+other+": the board", "sync", "--git")
 	do(0, "(this clone)  up to date on", "copy")
 	if err := os.Rename(origin, origin+".gone"); err != nil {
