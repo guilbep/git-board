@@ -435,7 +435,15 @@ test('Settings has what home keeps: the logins, a start with the computer, the n
   await page.context().route('https://github.example/**', (r) => r.fulfill({ body: 'GitHub' }));
   let state = 'waiting';
   await page.route('**/api/home/logins/device', (r) => r.fulfill({ json: { state, user_code: 'AB12-CD34', verification_uri: 'https://github.example/login', login: 'ana2' } }));
-  await page.getByRole('button', { name: 'Change the login: github.com' }).press('Enter');
+  // pressed right as another dialog closes: that one's end does not end this one
+  await page.getByRole('button', { name: /gitlab\.example\.org$/ }).press('Enter');
+  await expect(dialog).toBeVisible();
+  await page.evaluate(() => {
+    for (const host of ['gitlab.example.org', 'github.com']) {
+      document.querySelector('dialog')!.close();
+      document.querySelector<HTMLElement>(`button[aria-label$=": ${host}"]`)!.click();
+    }
+  });
   await dialog.getByRole('button', { name: 'Log in on GitHub' }).press('Enter');
   await expect(dialog).toContainText('AB12-CD34');
   state = 'done';
