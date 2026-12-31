@@ -95,7 +95,7 @@ import RingPart from './RingPart.vue';
 import { from, hrefTo } from './route.ts';
 import SheetBox from './SheetBox.vue';
 import SlideTo from './SlideTo.vue';
-import { asHere, isMe, issues, kindHere, online, put, readTalk, sending, sent, take, talk, waiting, whole } from './state.ts';
+import { asHere, isMe, issues, kindHere, look, online, put, readTalk, sending, sent, take, talk, waiting, whole } from './state.ts';
 import TopBar from './TopBar.vue';
 import { keyOf, sayNumber, type Review, type Talk } from './types.ts';
 import WriteField from './WriteField.vue';
@@ -151,6 +151,7 @@ async function read() {
   }
 }
 watch([sent, online], () => void read(), { immediate: true });
+watch(() => issues.value.get(key)?.updated, () => void look(key), { immediate: true }); // you see it now
 
 const quick = computed<{ say: string; icon: PkIconName }[]>(() => [{ say: 'Good', icon: 'thumb' }, { say: 'Why?', icon: 'ask' }, ...(issue.value?.pull ? [{ say: 'Please add a test', icon: 'flask' as const }] : [{ say: 'I look at it', icon: 'eye' as const }])]);
 async function quickly(say: string) {

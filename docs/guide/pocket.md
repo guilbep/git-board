@@ -46,7 +46,12 @@ you.
 - **Now**: what waits for you, by what there is to do. **Read**: your review is asked.
   **Merge**: your pull request is ready, or its checks failed. **Answer**: the last word in
   your issue is another person's. **Do**: it is assigned to you. Below, **Under way**: yours,
-  and nothing waits for you.
+  and nothing waits for you. **New for you** is what changed there since you last looked, such as
+  an issue that someone closed: a dot marks it, and the check marks all as read.
+- **Filter**: a repository, labels and people, each with how many are left. The same filter
+  holds on Now, the board and Search, until you take it off or close Pocket. **Keep on Now**
+  puts it beside the pinned repositories, one press away. **By repository** shows Now one
+  repository after the other.
 - **Pin** a repository, in Search or on its page: it then stands at the top of Now, one press
   away, with how much waits for you there.
 - **Icons**: a repository shows its own picture, with what it is for as a badge: a map, a web
@@ -83,9 +88,11 @@ you.
 - **Board**: To do, Doing, Review, Done. A swipe moves an issue to the next step or the one
   before. The steps are the board's `status:` labels, so the next `git board sync` brings
   them to it. Done closes the issue. Pull requests are at Review, and move by their merge.
+  A repository's page leads to its own board. Where no issue has a step yet, press **Start** on
+  the first one.
 - **Search** in all the issues on the phone, and in the repositories: by name, description,
   language or topic. When nothing fits, what you wrote becomes a new issue. With nothing
-  written, it lists every repository.
+  written, it lists every repository, by owner or by kind.
 - **Hide** a repository on its page: Pocket no longer reads it, and it shows nowhere but at the
   end of Search, where you bring it back. A notification of it still comes.
 - **Theme**, in Settings: the six of git-board, or as the phone.
