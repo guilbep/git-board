@@ -52,6 +52,15 @@ html{overscroll-behavior-y:contain}
 /* the mark is black: in the dark themes it is turned */
 [data-theme=lake-night] .pk-mark,[data-theme=embers] .pk-mark,[data-theme=fir] .pk-mark{filter:invert(1)}
 
+/* the filter */
+.pk .pk-filter{position:relative}.pk .pk-filter[data-on]{color:var(--cool)}.pk-filter b{position:absolute;top:1px;right:1px;min-width:18px;height:18px;border-radius:9px;background:var(--cool);color:var(--on-cool);font-size:12px;line-height:18px;text-align:center}
+.pk .pk-on button{min-height:44px;background:var(--cool-bg);color:var(--cool)}.pk .pk-wrap{flex-wrap:wrap}
+.pk-sheet-top{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px}
+.pk .pk-owners .pk-dot{position:static;flex:none;width:12px;height:12px;border:1px solid var(--edge)}
+.pk-of a{display:flex;align-items:center;gap:12px;color:var(--ink);text-decoration:none}.pk-of a:has(.gb-tile){min-height:52px}
+.pk-h>.pk-round{margin-left:auto}
+.pk-fresh{display:inline-block;width:9px;height:9px;margin-right:7px;border-radius:5px;background:var(--cool);vertical-align:1px}
+
 /* tiles: a number, a word, one press */
 .pk-tiles{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:var(--space-2)}
 .pk .pk-tiles>*{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:74px;border-radius:20px;background:var(--panel);color:var(--ink);font-size:14px;font-weight:600;text-align:center;text-decoration:none}
@@ -98,7 +107,8 @@ html{overscroll-behavior-y:contain}
 .pk-about{display:flex;align-items:center;gap:16px}.pk-about>div{min-width:0}
 /* the pinned ones, as a phone shows its apps */
 .pk-pins{display:flex;gap:6px;min-width:0;margin:0 -12px;padding:4px 12px 0;overflow-x:auto;scrollbar-width:none}
-.pk .pk-pins a{flex:none;display:grid;justify-items:center;gap:6px;width:76px;overflow:hidden;padding:6px 0 0;font-size:13px;font-weight:600;text-align:center;text-decoration:none;text-overflow:ellipsis;white-space:nowrap}
+.pk .pk-pins>*{flex:none;display:grid;justify-items:center;gap:6px;width:76px;overflow:hidden;padding:6px 0 0;font-size:13px;font-weight:600;text-align:center;text-decoration:none;text-overflow:ellipsis;white-space:nowrap}
+.pk .pk-pins [aria-pressed=true]{color:var(--cool)}.pk .pk-pins [aria-pressed=true] .gb-tile{background:var(--cool);color:var(--on-cool)}
 .pk-pins a>span{position:relative}.pk-pins b{position:absolute;top:-5px;right:-7px;box-sizing:border-box;min-width:22px;height:22px;padding:0 5px;border:2px solid var(--bg);border-radius:11px;background:var(--warm);color:var(--on-warm);font-size:12px;line-height:18px}
 .pk-tags{display:flex;align-items:center;gap:10px;min-width:0;font-size:13px;color:var(--dim);white-space:nowrap}.pk-tags>span{display:inline-flex;align-items:center;gap:5px;min-width:0;overflow:hidden}
 .pk-tags i{flex:none;box-sizing:border-box;width:10px;height:10px;border:1px solid var(--edge);border-radius:5px}

@@ -6,7 +6,7 @@
     <div class="pk-card" :data-held="x ? '' : undefined" :style="x ? { transform: `translateX(${x}px)` } : undefined" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="stop" @contextmenu="(e) => moved && e.preventDefault()">
       <span class="pk-face" :data-bot="bot ? '' : undefined" aria-hidden="true"><PkIcon v-if="bot" name="agent" :size="26" /><template v-else>{{ face[0]?.toUpperCase() }}</template><i :data-needs="waits ? '' : undefined"><PkIcon :name="badge" :size="15" /></i></span>
       <a :href="href" draggable="false" @click="click">
-        <b>{{ issue.title }}</b>
+        <b><i v-if="isNew" class="pk-fresh"><span class="pk-sr">New: </span></i>{{ issue.title }}</b>
         <span class="pk-meta"><span class="pk-place">{{ place }}</span><span v-if="f?.total" class="pk-sum" :data-needs="f.bad?.length ? '' : undefined"><RingPart :part="f.pass! / f.total" :size="16" /><span class="pk-sr">checks passed: </span>{{ f.pass }}/{{ f.total }}</span><span v-if="!issue.open">{{ issue.pull ? 'Ended' : 'Closed' }}</span><span class="pk-when">{{ when(issue.updated).replace(/^today /, '') }}</span></span>
         <span v-if="tags.length" class="pk-tags"><span v-for="l in tags.slice(0, 2)" :key="l.name"><i :style="l.color ? { background: `#${l.color}` } : undefined" />{{ l.name }}</span><small v-if="tags.length > 2">+{{ tags.length - 2 }}</small></span>
         <span class="pk-sr">{{ kind && kind !== 'later' ? KINDS[kind].word : '' }}</span>
@@ -25,7 +25,7 @@ import { isStep } from './now.ts';
 import PkIcon, { type PkIconName } from './PkIcon.vue';
 import RingPart from './RingPart.vue';
 import { hrefOf } from './route.ts';
-import { facts, kindHere } from './state.ts';
+import { facts, kindHere, unseen } from './state.ts';
 import { sayNumber, type Issue } from './types.ts';
 
 // board: a swipe moves it to the step beside
@@ -36,6 +36,7 @@ const f = computed(() => (props.issue.pull ? facts.value.get(props.issue.key) : 
 const face = computed(() => (kind.value === 'answer' && f.value === undefined ? facts.value.get(props.issue.key)?.last : undefined) ?? props.issue.author);
 const bot = computed(() => face.value.endsWith('[bot]'));
 const badge = computed<PkIconName>(() => (kind.value === 'repair' ? 'x' : kind.value && waits.value ? KINDS[kind.value as 'do'].icon : !props.issue.open ? 'check' : props.issue.pull ? 'branch' : kind.value === 'going' ? 'clock' : 'list'));
+const isNew = computed(() => unseen.value.has(props.issue.key));
 const tags = computed(() => props.issue.labels.filter((l) => !isStep(l)));
 const place = computed(() => props.issue.repo.split('/').slice(-2).join('/') + sayNumber(props.issue.number));
 const href = computed(() => (kind.value === 'read' ? at(props.issue, 'read') : hrefOf(props.issue)));

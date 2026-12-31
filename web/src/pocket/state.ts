@@ -32,6 +32,8 @@ export const facts = shallowRef(new Map<string, Facts>()); // what the last read
 export const later = shallowRef(new Map<string, Later>()); // put off, on this phone alone
 export const pins = ref<string[]>([]); // the repositories one press away, the first pinned first
 export const hidden = ref<string[]>([]); // those that this phone does not read nor show
+const seen = shallowRef(new Map<string, string>()); // an issue, and its last change that you saw
+const seenFrom = ref(''); // all before is seen
 export const kept = ref(false); // the browser promised to keep the data
 
 export const refusedLogin = ref(''); // why the login that was tried did not work
@@ -63,9 +65,11 @@ export async function tokenOf(repo: string): Promise<string> {
 export async function start(): Promise<void> {
   try {
     // what the first page shows, in one small record; every issue after it
-    const [ls, rs, ws, at, about, fs, ps, first, pinned, hid] = await Promise.all([one<Login[]>('kv', 'logins'), all<Repo>('repos'), all<Waiting>('waiting'), one<string>('kv', 'updated'),
+    const [ls, rs, ws, at, about, fs, ps, first, pinned, hid, eyes, eyesFrom] = await Promise.all([one<Login[]>('kv', 'logins'), all<Repo>('repos'), all<Waiting>('waiting'), one<string>('kv', 'updated'),
       one<string[]>('kv', 'asked'), one<[string, Facts][]>('kv', 'facts'), one<[string, Later][]>('kv', 'later'), one<Issue[]>('kv', 'first'),
-      one<string[]>('kv', 'pins'), one<string[]>('kv', 'hidden')]);
+      one<string[]>('kv', 'pins'), one<string[]>('kv', 'hidden'), one<[string, string][]>('kv', 'seen'), one<string>('kv', 'seenFrom')]);
+    seen.value = new Map(eyes);
+    seenFrom.value = eyesFrom ?? '';
     pins.value = pinned ?? [];
     hidden.value = hid ?? [];
     logins.value = ls ?? [];
@@ -83,6 +87,7 @@ export async function start(): Promise<void> {
     await new Promise((r) => setTimeout(r, 40)); // that shows before the rest is taken in
     issues.value = new Map((await all<Issue>('issues')).map((i) => [i.key, i]));
     whole.value = true;
+    if (!seenFrom.value && updated.value) await lookAll();
     watch(yourList, keepFirst, { immediate: true });
     if (waiting.value.some((w) => w.after)) setTimeout(soon, UNDO); // it closed before they went
   } catch {
@@ -248,6 +253,7 @@ async function read(): Promise<void> {
   if (down.size) return; // not all of it: the time shown stays the last whole reading
   updated.value = new Date().toISOString();
   await write([{ store: 'kv', key: 'updated', value: updated.value }]);
+  if (!seenFrom.value) await lookAll(); // the first reading: nothing of it is new
 }
 
 async function readRepo(r: Repo): Promise<void> {
@@ -303,6 +309,26 @@ export const yourList = computed(() => here.value.flatMap((i) => {
   return kind ? [{ i, kind }] : [];
 }).sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || latest(a.i, b.i)));
 export const waits = computed(() => yourList.value.filter((x) => x.kind !== 'going' && x.kind !== 'later'));
+
+// what is about you, closed or not, and changed since you looked
+export const unseen = computed(() => new Set(seenFrom.value ? here.value.filter((i) => i.updated > seenFrom.value && i.updated > (seen.value.get(i.key) ?? '') &&
+  (asked.value.has(i.key) || i.assignees.some((a) => isMe(i.repo, a)) || isMe(i.repo, i.author)) && !(facts.value.get(i.key)?.last && isMe(i.repo, facts.value.get(i.key)!.last!))).map((i) => i.key) : []));
+// the news: what waits for you is above them already
+export const news = computed(() => {
+  const above = new Set(yourList.value.filter((x) => x.kind !== 'going').map((x) => x.i.key));
+  return here.value.filter((i) => unseen.value.has(i.key) && !above.has(i.key)).sort(latest);
+});
+export async function look(key: string): Promise<void> {
+  const at = issues.value.get(key)?.updated;
+  if (!at || (seen.value.get(key) ?? '') >= at) return;
+  seen.value = new Map(seen.value).set(key, at);
+  await write([{ store: 'kv', key: 'seen', value: [...seen.value].filter(([, t]) => t > seenFrom.value) }]);
+}
+// by the forges' own clock: the phone's may be ahead
+export async function lookAll(): Promise<void> {
+  seenFrom.value = [...issues.value.values()].reduce((m, i) => (i.updated > m ? i.updated : m), seenFrom.value || '1');
+  await write([{ store: 'kv', key: 'seenFrom', value: seenFrom.value }]);
+}
 
 // what is open in each repository, and what waits for you there
 export const counts = computed(() => {
@@ -430,6 +456,7 @@ export async function merge(i: Issue, read: Pull, way: Way): Promise<void> {
   await forgeOf(i.repo).merge(await tokenOf(i.repo), i.repo, i.number, read, way);
   asked.value.delete(i.key);
   await readTalk(i).catch(() => undefined); // it is closed now: the next reading says so too
+  await look(i.key);
 }
 
 export const talk = (key: string) => one<Talk>('talks', key);
@@ -495,6 +522,7 @@ async function send(): Promise<void> {
       triggerRef(issues);
       if (w.kind === 'comment') await know(now.key, { last: nameOf(l.login) });
       waiting.value = waiting.value.filter((x) => x.id !== w.id);
+      await look(now.key); // your own words are no news
       sent.value++;
     } catch (e) {
       if (!about(e)) {

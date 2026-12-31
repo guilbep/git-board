@@ -22,6 +22,7 @@
       </template>
       <DockBar v-if="logins.length && page !== 'i' && page !== 'new'" :page="page" :to="route[1] ?? ''" />
       <PullDown v-if="logins.length && (page === '' || page === 'board')" />
+      <FilterSheet v-if="sheetOpen" :page="page" :repo="page === 'r' ? (route[1] ?? '') : ''" />
       <ToastBar />
       <MoreSheet v-if="chosen" :key="chosen.key" :issue="chosen" />
     </template>
@@ -33,6 +34,8 @@ import { computed } from 'vue';
 import { sheet } from './acts.ts';
 import BoardView from './BoardView.vue';
 import DockBar from './DockBar.vue';
+import FilterSheet from './FilterSheet.vue';
+import { sheetOpen } from './filtering.ts';
 import IssueView from './IssueView.vue';
 import MoreSheet from './MoreSheet.vue';
 import NewView from './NewView.vue';

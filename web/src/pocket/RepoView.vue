@@ -9,14 +9,17 @@
   <p v-if="repo?.error" class="gb-note" data-needs>{{ repo.error }}</p>
   <div v-if="repo" class="pk-tiles">
     <button type="button" :aria-pressed="pins.includes(full)" @click="pin(full)"><span><PkIcon name="pin" /></span>{{ pins.includes(full) ? 'Pinned' : 'Pin' }}</button>
+    <a href="#/board" @click="set({ ...none(), repo: full })"><span><PkIcon name="board" /></span>Board</a>
     <a :href="web" target="_blank" rel="noopener"><span><PkIcon name="forge" /></span>{{ forgeOf(full).say.split('.')[0] }}</a>
     <button type="button" :aria-pressed="hidden.includes(full)" @click="hide(full)"><span><PkIcon :name="hidden.includes(full) ? 'eye' : 'cut-eye'" /></span>{{ hidden.includes(full) ? 'Show it' : 'Hide' }}</button>
   </div>
   <p v-if="hidden.includes(full)" class="gb-note">It is hidden on this phone: Pocket does not read it, and it shows on no other page. At the end of Search you find it again.</p>
   <template v-else>
     <div class="pk-owners" role="group" aria-label="Which issues">
+      <FilterButton />
       <button v-for="c in choices" :key="c.is" type="button" :aria-pressed="is === c.is" @click="is = c.is">{{ c.say }} <small>{{ c.list.length }}</small></button>
     </div>
+    <FilterChips here />
     <p v-if="is === 'closed'" class="gb-dim">Those closed since this phone knows the repository.</p>
     <IssueRows v-if="list.length" :key="is" :list="list" />
     <div v-else class="gb-empty"><strong>None here.</strong></div>
@@ -26,6 +29,10 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { forgeOf } from './forges.ts';
+import { matches, none } from './filter.ts';
+import FilterButton from './FilterButton.vue';
+import FilterChips from './FilterChips.vue';
+import { filter, ownerOf, set } from './filtering.ts';
 import { hostOf } from './hosts.ts';
 import IssueRows from './IssueRows.vue';
 import PkIcon from './PkIcon.vue';
@@ -37,7 +44,7 @@ const props = defineProps<{ full: string }>();
 const repo = computed(() => repos.value.get(props.full));
 const web = computed(() => (hostOf(props.full) === 'github.com' ? `https://github.com/${props.full}` : `https://${props.full}`));
 const is = ref('open');
-const here = computed(() => all.value.filter((i) => i.repo === props.full).sort(latest));
+const here = computed(() => all.value.filter((i) => matches(i, { ...filter, repo: props.full }, ownerOf)).sort(latest));
 const choices = computed(() => [
   { is: 'open', say: 'Open', list: here.value.filter((i) => i.open && !i.pull) },
   { is: 'pulls', say: 'Pull requests', list: here.value.filter((i) => i.open && i.pull) },

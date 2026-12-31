@@ -637,7 +637,7 @@ test('the board: a swipe moves an issue to the next step, search finds or makes 
   const f = await github(context);
   await login(page);
   await page.getByRole('link', { name: 'Board' }).click();
-  await expect(page.getByText('No steps yet')).toBeVisible();
+  await expect(page.getByText('What do you do first?')).toBeVisible();
   f.issues[0]!.labels = [{ name: 'status:ready', color: '' }, { name: 'prio:p1', color: '' }];
   f.issues[0]!.updated_at = new Date().toISOString();
   await page.getByRole('button', { name: 'Read again' }).click();
@@ -724,6 +724,70 @@ test('repositories: found by a word, pinned, with their own picture, or hidden',
   await page.getByRole('button', { name: 'Embers' }).click();
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'embers');
+  expect(errs).toEqual([]);
+});
+
+test('one filter for Now, the board and Search, kept on Now, and what is new', async ({ page, context }) => {
+  const errs = errors(page);
+  const f = await github(context);
+  f.issues.push({ ...f.issues[0]!, number: 4, title: 'Print the map', assignees: [{ login: 'me' }], labels: [{ name: 'print', color: '0000ff' }], comments: 0, user: { login: 'me' } });
+  await page.goto(app);
+  await page.getByRole('button', { name: 'Use a token instead' }).click();
+  await page.getByLabel('Your GitHub token').fill('good');
+  await page.getByRole('button', { name: 'Start' }).click();
+  await expect(page.getByRole('link', { name: 'Now, 3 wait' })).toBeVisible();
+  await expect(page.getByText(/^Read today/)).toBeVisible();
+  const print = row(page, 'Print the map');
+  const legend = row(page, 'The legend overlaps the map');
+  await page.getByRole('button', { name: 'Filter', exact: true }).click();
+  const sheet = page.getByRole('dialog', { name: 'Filter' });
+  await sheet.getByLabel('Find a label, a person or a repository').fill('pri');
+  await sheet.getByRole('button', { name: 'print 1' }).click();
+  await expect(sheet.getByRole('status')).toHaveText('1 issue');
+  await sheet.getByRole('button', { name: 'Keep on Now' }).click();
+  await page.keyboard.press('Escape');
+  await expect(print).toBeVisible();
+  await expect(legend).toHaveCount(0);
+  await page.getByRole('link', { name: 'Search' }).click();
+  await expect(print).toBeVisible();
+  await expect(legend).toHaveCount(0); // the same filter
+  await page.getByRole('button', { name: 'Take print off the filter' }).click();
+  await page.getByRole('button', { name: 'By kind' }).click();
+  await expect(page.getByRole('heading', { name: 'Maps 3 open' })).toBeVisible();
+  // a board with no step begins with one press
+  await page.getByRole('link', { name: 'Board' }).click();
+  await page.getByRole('button', { name: 'Start Print the map' }).click();
+  await expect(page.getByRole('button', { name: '1 Doing' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(print).toBeVisible();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  // the board of one repository
+  await page.goto(`${app}#/r/me%2Fnotes`);
+  await page.getByRole('main').getByRole('link', { name: 'Board' }).click();
+  await expect(page.getByText('Nothing is open here')).toBeVisible();
+  await page.getByRole('button', { name: 'Take notes off the filter' }).click();
+
+  // kept: one press
+  await home(page);
+  await page.reload();
+  await expect(legend).toBeVisible();
+  await page.getByRole('button', { name: 'Filter: print' }).click();
+  await expect(legend).toHaveCount(0);
+  await page.getByRole('button', { name: 'Filter: print' }).click();
+  await page.getByRole('button', { name: 'Filter', exact: true }).click();
+  await sheet.getByRole('button', { name: 'By repository' }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('region', { name: 'maps' }).locator('.pk-item')).toHaveCount(3);
+
+  // another person closes it: no longer to do, but new
+  Object.assign(f.issues[3]!, { state: 'closed', updated_at: new Date().toISOString() });
+  await page.getByRole('button', { name: 'Read again' }).click();
+  const news = page.getByRole('region', { name: /^New for you/ });
+  await expect(news.getByText('Print the map')).toBeVisible();
+  await page.getByRole('button', { name: 'Mark all as read' }).click();
+  await expect(news).toHaveCount(0);
+  await page.reload();
+  await expect(legend).toBeVisible();
+  await expect(news).toHaveCount(0);
   expect(errs).toEqual([]);
 });
 
