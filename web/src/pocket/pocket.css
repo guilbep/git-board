@@ -173,6 +173,7 @@ html{overscroll-behavior-y:contain}
 .pk textarea::placeholder{color:var(--dim);opacity:1}
 .pk .pk-write-row .pk-round{border-radius:22px;background:var(--cool);color:var(--on-cool)}.pk .pk-write-row .pk-round:disabled{background:none;color:var(--dim)}
 .pk .pk-big{min-height:60px;border-radius:30px;font-size:17px;white-space:normal}
+.pk .pk-wide{width:100%}.pk-goes{display:flex;align-items:center;gap:16px}.pk-came{padding-left:18px;list-style:disc;overflow-wrap:anywhere}
 .pk-two{display:flex;gap:var(--space-2)}.pk-two>*{flex:0 1 auto;min-width:104px}.pk-two>:first-child:not(:only-child){flex:1}.pk-sheet .pk-two>*{flex:1}
 .pk .pk-quiet{display:flex;align-items:center;justify-content:center;gap:10px;min-height:52px;padding:6px 16px;border-radius:26px;background:var(--panel);color:var(--dim);font-weight:600;text-align:center}.pk-quiet svg{flex:none}
 .pk-did{display:flex;align-items:center;justify-content:space-between;min-height:64px;box-sizing:border-box;padding:4px 4px 4px 22px;border-radius:32px;background:var(--cool);color:var(--on-cool);font-size:18px;font-weight:700;animation:pk-pop .3s ease-out both}.pk-did span{display:flex;align-items:center;gap:10px}.pk .pk-did .pk-round{width:56px;height:56px;border-radius:28px;background:var(--on-cool);color:var(--cool)}

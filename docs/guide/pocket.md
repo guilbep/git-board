@@ -31,7 +31,7 @@ issues alone, so this login allows its whole `api`: it can change your code too.
 **With a token instead.** For a GitLab of your own, choose **Another GitLab**, write its
 address, and paste a token with the scope `api`: give it a near end date. For GitHub, make a
 fine-grained token with **Issues, read and write**, and for pull requests **Pull requests,
-read and write**, **Actions, read** and **Commit statuses, read**. To merge, it needs
+read and write**, **Actions, read** and **Commit statuses, read**. To release, **Actions, read and write**. To merge, it needs
 **Contents, read and write** too, and can then change your code. A token like this is for
 one owner: add another one for the next organisation.
 
@@ -57,6 +57,10 @@ you.
 - **Icons**: a repository shows its own picture, with what it is for as a badge: a map, a web
   app, data and so on, as in `git board home`. Pocket guesses that from the topics, the name
   and the language. The picture is its favicon or logo, and needs the right to read the code.
+- **Release** from a repository's page, where it has the workflow `.github/workflows/release.yml` on GitHub, which a
+  person starts with a `version`. Pocket shows what came in since the last release and how the checks stand; choose
+  the version, and slide. The workflow does the rest, and Pocket shows how far it is. It needs a network, and the
+  right **Actions, read and write**. It releases the commit that you saw: where the branch moved, it asks you to look again.
 - **Tick a box** in the text of an issue or a pull request: press it, or its words. Pocket reads the
   text again before it writes, and changes that box alone. If the line is gone meanwhile, it writes nothing and says so.
 - **Swipe** a row to the left for **Later**: it comes back tomorrow at eight, or when something

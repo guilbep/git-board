@@ -7,7 +7,7 @@ import { whole } from './whole.ts';
 
 const API = 'https://api.github.com';
 
-async function ask(token: string, method: string, url: string, body?: unknown, may = '“Issues: read and write”'): Promise<Response> {
+export async function ask(token: string, method: string, url: string, body?: unknown, may = '“Issues: read and write”'): Promise<Response> {
   const init: RequestInit = {
     method,
     cache: 'no-cache', // the browser sends the ETag it has: what did not change costs nothing
@@ -195,7 +195,7 @@ export async function pull(token: string, repo: string, n: number): Promise<Pull
 // the checks of a commit come from three places: GitHub's checks, which a
 // fine-grained token may be refused; the runs of its Actions, which stand in
 // for them; and the statuses of other services
-async function checksOf(token: string, repo: string, sha: string): Promise<Check[]> {
+export async function checksOf(token: string, repo: string, sha: string): Promise<Check[]> {
   const may = '“Actions: read” and “Commit statuses: read”';
   const end = (status: string, c: string | null): Check['is'] => (status !== 'completed' ? 'running' : c === 'success' ? 'passed' : c === 'skipped' || c === 'neutral' ? 'skipped' : 'failed');
   type Run = { name: string; status: string; conclusion: string | null; html_url: string };
