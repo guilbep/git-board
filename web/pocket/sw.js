@@ -28,8 +28,28 @@ self.addEventListener('notificationclick', (e) => {
     return c.focus();
   }));
 });
+// GitHub's pictures of people: kept once seen, last month's when there is no network
+async function face(request) {
+  const c = await caches.open('pocket-faces');
+  const had = await c.match(request);
+  if (had) return had;
+  try {
+    const r = await fetch(request);
+    if (r.ok) {
+      await c.put(request, r.clone());
+      const all = await c.keys();
+      if (all.length > 300) await Promise.all(all.slice(0, 100).map((k) => c.delete(k)));
+    }
+    return r;
+  } catch (e) {
+    const old = await c.match(request, { ignoreSearch: true });
+    if (old) return old;
+    throw e;
+  }
+}
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
+  if (url.origin === 'https://avatars.githubusercontent.com') return e.respondWith(face(e.request));
   if (e.request.method !== 'GET' || url.origin !== self.location.origin) return;
   const key = e.request.mode === 'navigate' ? './' : e.request;
   e.respondWith(caches.open(CACHE).then((c) => c.match(key, { ignoreSearch: true })).then((hit) => hit || fetch(e.request)));

@@ -60,7 +60,8 @@ you.
 - **Swipe** a row to the left for **Later**: it comes back tomorrow at eight, or when something
   changes in it. Press **Another day** for tonight, Monday or in a month. This is kept on this
   phone alone. Swipe to the right for what the row says.
-  **Hold** a row, or press its dots, for all one can do with it.
+  **Hold** a row, or press its dots, for all one can do with it. **Select** there takes several
+  rows: put them off, give them a label or close them, with one **Undo** for all.
 - **Pull down** at the top of Now or of the board, or press the cloud, to read again. The ring
   shows how far the reading is, and ends with a check. Pocket reads by itself, too, when you
   open it. Reading again is cheap: where nothing changed, Pocket asks the same question as
@@ -95,6 +96,9 @@ you.
   written, it lists every repository, by owner or by kind.
 - **Hide** a repository on its page: Pocket no longer reads it, and it shows nowhere but at the
   end of Search, where you bring it back. A notification of it still comes.
+- **Faces**: people on GitHub show their picture, kept on the phone once seen. A GitLab shows
+  its pictures to its own pages alone, so there you see a letter.
+- **On a tablet** the list stays beside the issue.
 - **Theme**, in Settings: the six of git-board, or as the phone.
 - **Change** a title, the labels and who does it: press Labels or People. It sends what you
   changed alone, so what another person changed meanwhile stays. When the title is no
