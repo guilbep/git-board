@@ -712,13 +712,13 @@ test('@ shows the people, by thumb and by keyboard, offline too', async ({ page,
   expect(errs).toEqual([]);
 });
 
-// gitlab answers for gitlab.epfl.ch: one project in a group of a group
+// gitlab answers for gitlab.lab.ch: one project in a group of a group
 async function gitlab(ctx: BrowserContext) {
   const at = new Date(Date.now() - 3_600_000).toISOString().replace('Z', '+00:00');
   const f = { off: false, rules: true, merged: false, asked: [] as string[], posts: [] as string[], sha: 'c'.repeat(40), approved: [] as string[], notes: [{ id: 9, body: 'see `a.go`', author: { id: 2, username: 'ada' }, system: false, created_at: at }, { id: 10, body: 'changed the milestone', author: { id: 2, username: 'ada' }, system: true, created_at: at }] as Record<string, unknown>[],
     issue: { iid: 5, title: 'A station is silent', description: 'Since **Monday**\n\n<img src=x onerror="window.bad=1">', state: 'opened', author: { id: 2, username: 'ada' }, assignees: [{ id: 1, username: 'pierre' }], labels: [{ name: 'prio::high', color: '#ff0000' }], user_notes_count: 1, created_at: at, updated_at: at } as Record<string, unknown> };
   const mr = () => ({ ...f.issue, title: 'Read the station again', iid: 5, state: f.merged ? 'merged' : 'opened', author: { id: 1, username: 'pierre' }, sha: f.sha, draft: false, source_branch: '5-station', target_branch: 'main', has_conflicts: false, head_pipeline: { id: 7, project_id: 3 }, references: { full: 'alp/data/stations!5' } });
-  await ctx.route('https://gitlab.epfl.ch/**', async (r) => {
+  await ctx.route('https://gitlab.lab.ch/**', async (r) => {
     const q = r.request();
     if (f.off) return r.abort();
     const h = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*', 'Access-Control-Expose-Headers': 'Link' };
@@ -733,7 +733,7 @@ async function gitlab(ctx: BrowserContext) {
     const now = new Date().toISOString();
     if (p === '/user') return json({ id: 1, username: 'pierre' });
     if (p === '/users') return json([{ id: 2, username: 'ada' }]);
-    if (p === '/projects') return u.searchParams.get('page') ? json([{ path_with_namespace: 'alp/data/stations', name: 'stations' }]) : json([], 200, { Link: '<https://gitlab.epfl.ch/api/v4/projects?page=2>; rel="next"' });
+    if (p === '/projects') return u.searchParams.get('page') ? json([{ path_with_namespace: 'alp/data/stations', name: 'stations' }]) : json([], 200, { Link: '<https://gitlab.lab.ch/api/v4/projects?page=2>; rel="next"' });
     if (p === '/merge_requests') return json([mr()]);
     if (p === 'P/issues' && q.method() === 'POST') return json({ ...f.issue, iid: 6, title: b.title, description: b.description, author: { id: 1, username: 'pierre' }, labels: [], assignees: [], user_notes_count: 0, updated_at: now }, 201);
     if (p === 'P/issues') return json([f.issue]);
@@ -749,7 +749,7 @@ async function gitlab(ctx: BrowserContext) {
     if (p === 'P/merge_requests/5/diffs') return json([{ old_path: 'a.go', new_path: 'a.go', diff: '@@ -1 +1 @@\n-old\n+new\n' }]);
     if (p === 'P/merge_requests/5/approvals') return json({ approved_by: f.approved.map((username) => ({ user: { id: 1, username } })) });
     if (p === 'P/merge_requests/5/approve') return b.sha === f.sha ? (f.approved.push('pierre'), json({}, 201)) : json({ message: 'SHA does not match HEAD of source branch' }, 409);
-    if (p === '/projects/3/pipelines/7/jobs') return json([{ name: 'lint', status: 'success', web_url: 'https://gitlab.epfl.ch/j', allow_failure: false }]);
+    if (p === '/projects/3/pipelines/7/jobs') return json([{ name: 'lint', status: 'success', web_url: 'https://gitlab.lab.ch/j', allow_failure: false }]);
     if (p === 'P/merge_requests/5/merge') return f.rules ? json({ message: '405 Method Not Allowed' }, 405) : b.sha === f.sha ? ((f.merged = true), json(mr())) : json({ message: 'SHA does not match HEAD of source branch' }, 409);
     if (p === 'P/labels') return json([{ name: 'prio::high', color: '#ff0000' }, { name: 'prio::low', color: '#ff0000' }]);
     if (p === 'P/members/all') return json([{ id: 1, username: 'pierre' }, { id: 2, username: 'ada' }]);
@@ -764,13 +764,30 @@ test('GitLab beside GitHub: its issues and merge requests, offline too', async (
   const f = await gitlab(context);
   await login(page);
   await page.getByRole('link', { name: 'Settings' }).click();
-  await page.getByLabel('Where your issues are').selectOption('gitlab.epfl.ch');
+  const speaks = () => page.evaluate(() => fetch('https://gitlab.lab.ch/api/v4/user').then(() => true, () => false)).catch(() => false); // it may load again meanwhile
+  expect(await speaks()).toBe(false); // the page's rules: no address that nobody added
+  await page.getByLabel('Where your issues are').selectOption('Another GitLab');
+  await page.getByLabel('Its address').fill('gitlab');
+  await page.getByRole('button', { name: 'Add it' }).click();
+  await expect(page.getByRole('alert')).toContainText('gitlab.example.org');
+  await page.getByLabel('Its address').fill('https://gitlab.lab.ch/alp/data');
+  await page.getByRole('button', { name: 'Add it' }).click();
+  await expect(page.getByLabel('Where your issues are')).toHaveValue('gitlab.lab.ch'); // loaded again, with it
+  await expect(page.getByRole('button', { name: 'Remove this address' })).toBeVisible();
+  expect(await speaks()).toBe(true);
+  expect(await page.evaluate(() => fetch('https://elsewhere.lab.ch/').then(() => true, () => false))).toBe(false);
   await expect(page.getByText('It needs the scope “api”')).toBeVisible();
   await page.getByLabel('Add a token').fill('lab');
   await page.getByRole('button', { name: 'Add it' }).click();
-  await expect(page.getByText('pierre (gitlab.epfl.ch)')).toBeVisible();
+  await expect(page.getByText('pierre (gitlab.lab.ch)')).toBeVisible();
+  // a phone from before the list: the login brings its address back
+  await expect(page.getByText(/^Read today/).or(page.getByText(/issues of 2 repositories/)).first()).toBeVisible();
+  await page.evaluate(() => localStorage.removeItem('git-board-pocket-hosts'));
+  await page.reload();
+  await expect.poll(speaks).toBe(true);
+  await expect(page.getByText('pierre (gitlab.lab.ch)')).toBeVisible();
   await page.getByRole('link', { name: 'Search' }).click();
-  await expect(page.getByRole('heading', { name: 'gitlab.epfl.ch/alp/data 1 open' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'gitlab.lab.ch/alp/data 1 open' })).toBeVisible();
   await page.getByRole('link', { name: /^Now/ }).click();
   await expect(page.getByText('data/stations!5')).toBeVisible();
   await expect(page.getByText('The legend overlaps the map')).toBeVisible(); // GitHub's are there still
@@ -796,7 +813,7 @@ test('GitLab beside GitHub: its issues and merge requests, offline too', async (
   // GitLab does not answer: GitHub goes on without it
   f.off = true;
   await page.getByRole('button', { name: 'Read again' }).click();
-  await expect(page.getByText('gitlab.epfl.ch does not answer.')).toBeVisible();
+  await expect(page.getByText('gitlab.lab.ch does not answer.')).toBeVisible();
   await page.getByLabel('Add a comment').fill('Later');
   await page.getByRole('button', { name: 'Comment', exact: true }).click();
   await page.getByRole('link', { name: 'Back' }).click();

@@ -28,11 +28,12 @@ pull request, it may write your code too. It renews itself; after 6 months witho
 **For gitlab.com**, choose it and press **Log in at gitlab.com**. GitLab has no right for
 issues alone, so this login allows its whole `api`: it can change your code too.
 
-**With a token instead.** gitlab.epfl.ch lets only its administrators register such a
-page, so it needs a token for now, with the scope `api`: give it a near end date. For
-GitHub, make a fine-grained token with **Issues, read and write**, and for pull requests
-**Pull requests, read and write**, **Actions, read** and **Commit statuses, read**. To
-merge, it needs **Contents, read and write** too, and can then change your code. A token like this is for one owner: add another one for the next organisation.
+**With a token instead.** For a GitLab of your own, choose **Another GitLab**, write its
+address, and paste a token with the scope `api`: give it a near end date. For GitHub, make a
+fine-grained token with **Issues, read and write**, and for pull requests **Pull requests,
+read and write**, **Actions, read** and **Commit statuses, read**. To merge, it needs
+**Contents, read and write** too, and can then change your code. A token like this is for
+one owner: add another one for the next organisation.
 
 You can have several logins, and log out of each in Settings. When one of the forges
 does not answer, the others go on.
@@ -104,7 +105,7 @@ If your board syncs with GitHub, the next `git board sync` brings it to the boar
 - change the text of an issue or of a comment
 - notifications of GitLab
 - notifications for a team that is asked for a review: only for you by name
-- Forgejo, or another GitLab: the page's rules name the hosts it may speak to
+- Forgejo, or a GitLab that is not at the top of its address, such as `example.org/gitlab`
 - ask for changes on a merge request of GitLab. A free GitLab keeps one assignee alone:
   the one you add last
 - issues that were closed before the phone first read the repository
@@ -130,8 +131,8 @@ To set it up, make a long random text, and give it to both sides:
 
 ## Your token and your issues
 
-- **They stay in your browser.** The page speaks to GitHub, gitlab.epfl.ch, gitlab.com
-  and its own address only, and its security rules let it speak to nothing else. GitHub's
+- **They stay in your browser.** The page speaks to GitHub, gitlab.com, the GitLabs
+  you added and its own address only, and its security rules let it speak to nothing else. GitHub's
   login passes through the page's own small server, which does not keep it. What it does
   keep for the notifications is above.
 - **On GitHub Pages, the address is shared.** Every page of `guilbep.github.io` can read what

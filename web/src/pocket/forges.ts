@@ -2,6 +2,7 @@
 // owner/name, any other begins with its host.
 import * as gh from './github.ts';
 import { gitlab } from './gitlab.ts';
+import { GITHUB } from './hosts.ts';
 import type { Choices, Comment, Edit, Issue, Login, Note, Pull, Say, Way } from './types.ts';
 
 export interface Forge {
@@ -28,19 +29,18 @@ export interface Forge {
   asked(token: string, login: string): Promise<string[]>;
 }
 
-const GITHUB = 'github.com';
-// the page's CSP names each of them: another host is a line here and one there
-export const hosts = [GITHUB, 'gitlab.epfl.ch', 'gitlab.com'];
-
 const forges = new Map<string, Forge>([
   [GITHUB, { ...gh, say: 'GitHub', refuses: true, ownReviews: false, web: (repo, n, pull) => `https://github.com/${repo}/${pull ? 'pull' : 'issues'}/${n}` }],
-  ...hosts.slice(1).map((h) => [h, gitlab(h)] as const),
 ]);
 export const hostOf = (repo: string): string => {
   const first = repo.split('/')[0]!;
   return first.includes('.') ? first : GITHUB; // no owner on GitHub has a dot
 };
-export const forgeAt = (host: string): Forge => forges.get(host) ?? forges.get(GITHUB)!;
+// any other host is a GitLab: never GitHub, which would be sent its token
+export function forgeAt(host: string): Forge {
+  if (!forges.has(host)) forges.set(host, gitlab(host));
+  return forges.get(host)!;
+}
 export const forgeOf = (repo: string): Forge => forgeAt(hostOf(repo));
 export const hostOfLogin = (l: Login) => l.host ?? GITHUB;
 export const tokenPage = (host: string) =>
