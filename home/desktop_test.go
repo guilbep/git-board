@@ -56,7 +56,17 @@ func TestInstall(t *testing.T) {
 		}
 		files, _ := i.files(p)
 		if runtime.GOOS != "windows" {
-			out, err := exec.Command(files[0].path, "--no-open").CombinedOutput()
+			var out []byte
+			var err error
+			for range 100 {
+				// another test's process, started as the files were written, can
+				// hold them open for an instant: Linux then runs neither
+				out, err = exec.Command(files[0].path, "--no-open").CombinedOutput()
+				if err == nil || !strings.Contains(strings.ToLower(err.Error()+string(out)), "text file busy") {
+					break
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
 			if want := "home|app|--no-open|/bin:/" + odd + "|ann|"; err != nil || string(out) != want {
 				t.Errorf("%s: the icon runs %q, %v; want %q", system, out, err, want)
 			}
