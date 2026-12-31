@@ -1254,10 +1254,17 @@ test('a login that ended is done again in its place, and one that this page did 
   await page.getByRole('button', { name: 'Read again' }).click();
   await expect(page.getByText('Your login at gitlab.com has ended')).toBeVisible();
   await page.getByRole('link', { name: 'Settings' }).click();
+  // a phone that is slow to begin: who went on meanwhile stays there
+  await page.addInitScript(() => {
+    navigator.storage.persisted = () => new Promise((r) => setTimeout(() => r(false), 1500));
+  });
   await atGitLab(page);
   await expect(page.getByText(/^Read today/)).toBeVisible();
   await page.getByRole('link', { name: 'Settings' }).click();
+  await expect(page).not.toHaveURL(/code=/, { timeout: 8000 }); // the login is taken in
+  await expect(page.getByText('Your login at gitlab.com has ended')).toHaveCount(0);
   await expect(page.locator('.gb-line', { hasText: 'gitlab.com' })).toHaveCount(1);
+  expect(new URL(page.url()).hash).toBe('#/settings');
 });
 
 test('a login at GitHub: the repositories are chosen there, the secret stays on the server', async ({ page, context }) => {

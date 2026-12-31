@@ -63,9 +63,10 @@ export async function tokenOf(repo: string): Promise<string> {
 }
 
 export async function start(): Promise<void> {
+  const at = location.hash; // before anything can be pressed
   try {
     // what the first page shows, in one small record; every issue after it
-    const [ls, rs, ws, at, about, fs, ps, first, pinned, hid, eyes, eyesFrom] = await Promise.all([one<Login[]>('kv', 'logins'), all<Repo>('repos'), all<Waiting>('waiting'), one<string>('kv', 'updated'),
+    const [ls, rs, ws, read, about, fs, ps, first, pinned, hid, eyes, eyesFrom] = await Promise.all([one<Login[]>('kv', 'logins'), all<Repo>('repos'), all<Waiting>('waiting'), one<string>('kv', 'updated'),
       one<string[]>('kv', 'asked'), one<[string, Facts][]>('kv', 'facts'), one<[string, Later][]>('kv', 'later'), one<Issue[]>('kv', 'first'),
       one<string[]>('kv', 'pins'), one<string[]>('kv', 'hidden'), one<[string, string][]>('kv', 'seen'), one<string>('kv', 'seenFrom')]);
     seen.value = new Map(eyes);
@@ -78,7 +79,7 @@ export async function start(): Promise<void> {
     if (lost.length) return keepHosts([...added, ...lost]);
     repos.value = new Map(rs.map((r) => [r.full, r]));
     waiting.value = ws.sort((a, b) => (a.at < b.at ? -1 : 1));
-    updated.value = at ?? '';
+    updated.value = read ?? '';
     asked.value = new Set(about);
     facts.value = new Map(fs);
     later.value = new Map(ps);
@@ -98,7 +99,6 @@ export async function start(): Promise<void> {
   addEventListener('offline', () => (online.value = false));
   document.addEventListener('visibilitychange', () => document.hidden || void refresh(60_000));
   kept.value = (await navigator.storage?.persisted?.().catch(() => false)) ?? false;
-  const at = location.hash;
   try {
     const back = await finish();
     if (back) {
