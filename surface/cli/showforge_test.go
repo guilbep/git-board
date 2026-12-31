@@ -1,6 +1,9 @@
 package cli
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/guilbep/git-board/domain/issues"
@@ -21,5 +24,25 @@ func TestShowSaysTheForgesState(t *testing.T) {
 		if got := fieldLines(issues.Issue{Forges: []issues.Forge{f}}, &issues.Schema{}); len(got) != 1 || got[0] != [2]string{"GitHub", want} {
 			t.Errorf("%q, want %q", got, want)
 		}
+	}
+}
+
+// Each git process is a millisecond or more of a show. One without findings
+// asks for no private place: that is a dozen (#376). Serial: GIT_TRACE is the
+// process's.
+func TestShowGitProcesses(t *testing.T) {
+	dir, ids := newBoard(t)
+	t.Chdir(dir)
+	trace := filepath.Join(t.TempDir(), "trace")
+	t.Setenv("GIT_TRACE", trace)
+	if out, errs, code := run(t, "show", string(ids[0])); code != 0 {
+		t.Fatalf("show: %d\n%s%s", code, out, errs)
+	}
+	data, err := os.ReadFile(trace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(string(data), "trace: built-in: git "); n > 6 {
+		t.Errorf("show started %d git processes, more than 6:\n%s", n, data)
 	}
 }
