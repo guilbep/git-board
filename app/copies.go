@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"os"
 	"os/exec"
@@ -84,7 +85,10 @@ type copyNote struct {
 	Problem string    `json:"problem,omitempty"`
 }
 
-func (b *Board) copiesFile() string { return filepath.Join(b.Kernel.Store().Folder(), "copies.json") }
+// CopiesFile holds them, in the board's folder of the clone's git directory.
+const CopiesFile = "copies.json"
+
+func (b *Board) copiesFile() string { return filepath.Join(b.Kernel.Store().Folder(), CopiesFile) }
 
 func (b *Board) copyNotes() map[string]copyNote {
 	out := map[string]copyNote{}
@@ -258,7 +262,13 @@ func (b *Board) RemoveCopy(ctx context.Context, address string) error {
 	if !found {
 		return usagef("%s is no copy of this project: git board copy lists them", PlainLine(NoCredentials(address)))
 	}
-	return nil
+	notes := b.copyNotes()
+	had := len(notes)
+	maps.DeleteFunc(notes, func(p string, _ copyNote) bool { return samePlace(p, address) })
+	if len(notes) == had {
+		return nil
+	}
+	return writeNote(b.copiesFile(), notes)
 }
 
 // copyRemote is the git remote of a copy, made when there is none: the board

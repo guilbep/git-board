@@ -795,6 +795,11 @@ gets its code. `home run <repository>` lists the commands that its own files
 give (Docker Compose, Makefile, package.json, uv, Poetry, Go, Cargo), and
 `home run <repository> start` runs the first one of them that starts it.
 
+`home copy` says which repositories have a copy on another forge.
+`home copy --to gitlab.com` makes a private one of each that has none, less the
+forks and the archived ones, and fills it; name some repositories to copy those
+alone. `home copy --fill` brings the copies up to date.
+
 `home declone <repository>` removes a clone's code. It first asks origin what
 it has. When a file, a commit, a tag, a stash or a change of the board is on
 this computer only, it says which, and removes nothing. No option changes that.
@@ -1031,6 +1036,7 @@ origin does not answer.
 git board copy                                            # the copies, and which are behind
 git board copy add gitlab.com                             # make one in your account there, and fill it
 git board copy add git@gitlab.com:lab-a/maps.git --team   # by its address, for everyone
+git board copy fill                                       # bring them up to date, and send nothing else
 git board copy add /Volumes/disk/maps.git                 # for this clone alone
 git board copy rm /Volumes/disk/maps.git                  # what it holds stays there
 git board copy use git@gitlab.com:lab-a/maps.git          # origin is lost: this is origin now

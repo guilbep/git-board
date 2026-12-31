@@ -4,7 +4,6 @@ import (
 	"context"
 	"slices"
 	"strings"
-	"sync"
 
 	"github.com/guilbep/git-board/app"
 	"github.com/guilbep/git-board/forge"
@@ -36,6 +35,18 @@ func SetNotifies(ctx context.Context, on bool) error {
 // Logins asks each forge of this folder who you are there: those of the
 // organizations, then those that the clones come from; GitHub without any.
 func (h *Home) Logins(ctx context.Context) ([]app.HostLogin, error) {
+	out, err := h.hosts()
+	if err != nil {
+		return nil, err
+	}
+	if len(out) == 0 {
+		out = []app.HostLogin{{Host: "github.com", Kind: "github"}}
+	}
+	return app.LoginsAt(ctx, out), nil
+}
+
+// hosts are those forges, not asked.
+func (h *Home) hosts() ([]app.HostLogin, error) {
 	settings, err := readSettings()
 	if err != nil {
 		return nil, err
@@ -54,13 +65,5 @@ func (h *Home) Logins(ctx context.Context) ([]app.HostLogin, error) {
 		host, _, _ := strings.Cut(r.Origin, "/")
 		add(host, forge.KindOf(host))
 	}
-	if len(out) == 0 {
-		add("github.com", "github")
-	}
-	var wg sync.WaitGroup
-	for i := range out {
-		wg.Go(func() { out[i] = app.LoginAt(ctx, out[i].Host, out[i].Kind) })
-	}
-	wg.Wait()
 	return out, nil
 }

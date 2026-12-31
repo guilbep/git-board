@@ -197,7 +197,7 @@ func syncEach(ctx context.Context, all []*syncOf, tell func(done, total int), f 
 					row = 0
 				}
 				if row == inARow {
-					stop(fmt.Errorf("%d boards in a row did not sync, the last one %s: %w", row, x.Path, err))
+					stop(fmt.Errorf("%d in a row failed, the last one %s: %w", row, x.Path, err))
 				}
 				done++
 				if tell != nil {
@@ -218,10 +218,15 @@ func syncEach(ctx context.Context, all []*syncOf, tell func(done, total int), f 
 // syncs runs git board sync in a repository, in the person's own environment,
 // as they would there: this process only reads (SealGit).
 func (h *Home) syncs(ctx context.Context, r Repo, stdin []byte, how string) ([]byte, error) {
+	return h.boardRuns(ctx, r, stdin, "sync", how)
+}
+
+// boardRuns runs a git board command there, in the same way.
+func (h *Home) boardRuns(ctx context.Context, r Repo, stdin []byte, args ...string) ([]byte, error) {
 	if h.o.Program == "" {
 		return nil, errors.New("home does not know its own program")
 	}
-	cmd := exec.CommandContext(ctx, h.o.Program, "sync", how)
+	cmd := exec.CommandContext(ctx, h.o.Program, args...)
 	cmd.Dir, cmd.Stdin = r.Dir, bytes.NewReader(stdin)
 	cmd.Env = append(slices.Clip(h.Before), "GIT_BOARD_NO_PROMPT=1", "GIT_TERMINAL_PROMPT=0")
 	cmd.Cancel = func() error {

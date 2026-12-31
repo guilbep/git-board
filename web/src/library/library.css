@@ -87,6 +87,10 @@ body { margin: 0; }
 .gb .lib-lines{margin:0;padding-left:28px;max-height:240px;overflow:auto;overflow-wrap:anywhere}
 .gb .gb-note>.lib-lines{padding-left:18px}
 .lib-command{overflow-wrap:anywhere}
+.lib-picks{max-height:min(300px,34vh);overflow:auto}
+.lib-picks label{display:flex;gap:12px;align-items:center;min-height:44px}.lib-picks label>span{min-width:0;overflow-wrap:anywhere}
+.lib-picks input{width:20px;height:20px;flex:none;accent-color:var(--cool)}
+.lib-have{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between}
 .lib-tick{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line);min-height:44px}
 .lib-tick input{width:20px;height:20px;flex:none;margin-top:2px}
 .gb .lib-recipes{margin:0;padding:0;list-style:none;max-height:50vh;overflow:auto}

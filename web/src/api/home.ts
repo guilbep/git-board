@@ -76,6 +76,7 @@ export interface HomeRepository {
   changed?: string;
   origin?: string; // host/path of a clone's origin
   about?: HomeAbout; // not read yet
+  copied?: { copies: number; sent_at?: string; problem?: string }; // of a clone: none without a copy
 }
 
 // what a repository is, from its files or its forge's topics: the kind is a guess
@@ -101,7 +102,7 @@ export interface HomeOrganization {
 
 // what asks a forge: one at a time, beside the requests
 export interface HomeJob {
-  kind: 'look' | 'add' | 'refresh' | 'get' | 'clone' | 'fork' | 'check' | 'sync';
+  kind: 'look' | 'add' | 'refresh' | 'get' | 'clone' | 'fork' | 'check' | 'sync' | 'copy';
   place: string;
   running: boolean;
   doing?: string;
@@ -194,6 +195,10 @@ export interface HomeLogin {
 }
 export const getLogins = () => get<{ items: HomeLogin[] }>('/api/home/logins', { background: true, headers: headers() });
 export const keepToken = (host: string, kind: string, token: string) => send<HomeLogin>('POST', '/api/home/logins', { body: { host, kind, token }, background: true, headers: headers() });
+// the copies on another forge: where they can be, and who you are there.
+// Without a host, the copies that they have are filled
+export const getCopyHosts = () => get<{ items: HomeLogin[] }>('/api/home/copies', { background: true, headers: headers() });
+export const makeCopies = (repositories: string[], host = '', kind = '') => send<object>('POST', '/api/home/copies', { body: { repositories, host, kind }, background: true, headers: headers() });
 export const startLogin = (host: string, kind: string) => send<DeviceLogin>('POST', '/api/home/logins/device', { body: { host, kind }, background: true, headers: headers() });
 export const getLogin = () => get<DeviceLogin>('/api/home/logins/device', { background: true, headers: headers() });
 export type HomeWith = 'editor' | 'terminal' | 'files' | 'agent';

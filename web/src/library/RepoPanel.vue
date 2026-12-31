@@ -36,6 +36,10 @@
       <button v-if="here && repo.path !== '.'" type="button" class="gb-btn" data-size="small" @click="$emit('remove')"><LineIcon name="x" :size="16" />Remove the code</button>
       <p v-if="repo.level !== 'code'" class="gb-dim">{{ repo.level === 'issues' ? 'Its issues, to read offline. Not its code.' : 'Its name alone.' }}</p>
     </section>
+    <section v-if="repo.copied">
+      <h3>Copy on another forge</h3>
+      <p>{{ repo.copied.problem ? `Behind: ${repo.copied.problem}` : repo.copied.sent_at ? `Up to date ${when(repo.copied.sent_at)}.` : 'Not filled yet.' }}</p>
+    </section>
     <section>
       <h3>Issues</h3>
       <p>{{ said }}</p>
@@ -60,11 +64,13 @@ import { kinds, tagsOf, type Kind } from './find';
 import { searchHref, within } from './address';
 import type { Choice, Way } from './opening';
 import { sentence } from './words';
+import { ago } from '@/work';
 
 const props = defineProps<{ repo: HomeRepository; name: string; place: string; trees: HomeCheckout[]; ways: Choice[]; last?: HomeCheckout | undefined; programs: HomePrograms | null; gets: boolean; busy: boolean; opening: string }>();
 defineEmits<{ back: []; open: [way: Way]; own: []; settings: []; get: []; branch: []; run: []; fork: []; kind: [kind: string]; remove: []; tag: [tag: string]; tree: [tree: HomeCheckout, way: Way] }>();
 const head = ref<HTMLElement | null>(null);
 defineExpose({ focus: () => head.value?.focus() });
+const when = (at: string) => ago(at).replace(/^\d.*/, '$& ago');
 const guess = computed(() => (props.repo.about?.yours ? 'What git-board guesses' : `${kinds[props.repo.about?.kind as Kind] ?? 'Not known'}, a guess`));
 const here = computed(() => props.repo.level === 'code' && props.repo.state !== 'broken');
 const tags = computed(() => tagsOf(props.repo).slice(0, 12));

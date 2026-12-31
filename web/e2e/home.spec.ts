@@ -450,3 +450,49 @@ test('Settings has what home keeps: the logins, a start with the computer, the n
   await expect(page.getByText('You are ana2 on github.com')).toBeVisible();
   expect(thrown).toEqual([]);
 });
+
+test('Copies: how many have one, a private copy of those ticked on the forge you choose, and a login there first', async ({ page }) => {
+  const thrown = errors(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const asked: object[] = [];
+  let job: object | undefined;
+  await page.route(/\/api\/home(\?again=true)?$/, async (r) => {
+    const json = await (await r.fetch()).json();
+    const repo = (path: string, more: object = {}) => ({ path, state: 'read', open: 0, yours: 0, anyone: 0, level: 'code', origin: `github.com/${path}`, ...more });
+    json.repositories = [repo('lab/maps', { copied: { copies: 1, sent_at: new Date(Date.now() - 7_200_000).toISOString() } }), repo('lab/scans'), repo('lab/book'), repo('lab/fork', { fork: true })];
+    json.job = job;
+    await r.fulfill({ json });
+  });
+  let login = '';
+  await page.route('**/api/home/copies', (r) => {
+    if (r.request().method() === 'GET') return r.fulfill({ json: { items: [{ host: 'github.com', kind: 'github', login: 'ana' }, { host: 'gitlab.com', kind: 'gitlab', login }] } });
+    asked.push(r.request().postDataJSON());
+    job = { kind: 'copy', place: 'gitlab.com', running: true, doing: 'repositories copied', done: 1, total: 2 };
+    return r.fulfill({ json: {} });
+  });
+  await page.route('**/api/home/logins', (r) => {
+    login = 'ana.b';
+    return r.fulfill({ json: { host: 'gitlab.com', kind: 'gitlab', login } });
+  });
+  await page.goto(open());
+  await page.getByRole('button', { name: 'Copies 1 of 4' }).press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Copies on another forge' });
+  await expect(dialog).toContainText('1 of 4 repositories has a copy.');
+  await expect(dialog).toContainText('Every repository that can have a copy on github.com has one.');
+  await dialog.getByRole('button', { name: 'gitlab.com log in' }).press('Enter');
+  await dialog.getByRole('button', { name: 'Log in to gitlab.com' }).press('Enter');
+  const asks = page.getByRole('dialog', { name: 'Log in to gitlab.com' });
+  await asks.getByLabel('Token').fill('t0ken');
+  await asks.getByRole('button', { name: 'Log in' }).press('Enter');
+  // a fork is there to tick, and is not by itself
+  await expect(dialog.getByRole('checkbox', { checked: true })).toHaveCount(2);
+  await expect(dialog).toContainText('Each is private, in the account ana.b');
+  await dialog.getByRole('checkbox', { name: 'lab/book' }).press('Space');
+  await dialog.getByRole('checkbox', { name: 'lab/fork' }).press('Space');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await dialog.getByRole('button', { name: 'Make 2 copies' }).press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText('Making the copies on gitlab.com, 1 of 2')).toBeVisible();
+  expect(asked).toEqual([{ repositories: ['lab/scans', 'lab/fork'], host: 'gitlab.com', kind: 'gitlab' }]);
+  expect(thrown.map(String)).toEqual([]);
+});

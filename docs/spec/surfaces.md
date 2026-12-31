@@ -61,6 +61,7 @@ In a cell, **missing** is work to do. **None** is a choice, with its reason.
 | Remove a clone's code, when all of it is on its origin | `DELETE /api/home/clones` | `home declone` | |
 | Send the branches and tags that are only here | `POST /api/home/sends` | `home send` | |
 | Say what kind a repository is | `PUT /api/home/kinds` | `home kind` | |
+| Say which repositories have a copy on another forge, make them, and fill them | `GET /api/home/copies`, `POST /api/home/copies` | `home copy` | |
 | Fork a repository to your own account, and get its code | `POST /api/home/forks` | `home fork` | |
 | Run what a repository's files say starts, installs, builds or tests it | `GET /api/home/recipes`, `POST /api/home/recipes` | `home run` | |
 | Make a worktree for a branch | `POST /api/home/worktrees` | `home worktree` | |
@@ -102,7 +103,7 @@ In a cell, **missing** is work to do. **None** is a choice, with its reason.
 | Sync | `GET /api/sync`, `POST /api/sync`, `DELETE /api/sync` | `sync`, `forge pull`, `forge push`, `forge sync` | |
 | The git remote | `POST /api/remotes/{name}/{action}` | `fetch`, `pull`, `push` | |
 | Read the forges by itself | `POST /api/sync/read`, `PUT /api/sync/alone` | `sync` | |
-| Copies of the whole project | `GET /api/copies`, `POST /api/copies`, `DELETE /api/copies`, `POST /api/copies/use`, `GET /api/copies/choices`, `POST /api/copies/make`, `POST /api/copies/login`, `POST /api/copies/login/device` | `copy`, `copy add`, `copy rm`, `copy use` | |
+| Copies of the whole project | `GET /api/copies`, `POST /api/copies`, `DELETE /api/copies`, `POST /api/copies/use`, `GET /api/copies/choices`, `POST /api/copies/make`, `POST /api/copies/login`, `POST /api/copies/login/device` | `copy`, `copy add`, `copy fill`, `copy rm`, `copy use` | |
 | Add a git remote | `POST /api/remotes/{name}` | none: `git remote add` does it | |
 | Start over | `POST /api/remotes/{name}/start-over` | `reset` | |
 | The logins | `GET /api/forges/auth`, `GET /api/forges/credentials`, `POST /api/forges/auth`, `POST /api/forges/auth/device`, `GET /api/forges/auth/device`, `POST /api/logins/check` | `forge login`, `forge status` | |

@@ -81,6 +81,16 @@ branch. The code does not go to a copy that more people can read than origin.`,
 	add.Flags().BoolVarP(&yes, "yes", "y", false, "don't ask")
 	cmd.AddCommand(add,
 		&cobra.Command{
+			Use:   "fill",
+			Short: "Bring the copies up to date, and send nothing else",
+			Long: `Bring the copies up to date now. git board sync does it too, after the rest:
+this sends nothing to origin, and nothing to the issues of a forge.`,
+			Args: cobra.NoArgs,
+			RunE: func(cmd *cobra.Command, _ []string) error {
+				return withBoard(cmd, func(b *app.Board) error { return fillCopies(cmd, b) })
+			},
+		},
+		&cobra.Command{
 			Use:   "rm <address>",
 			Short: "Stop using a copy: what it holds stays there",
 			Args:  cobra.ExactArgs(1),
@@ -135,15 +145,19 @@ func makeCopy(cmd *cobra.Command, b *app.Board, r app.NewCopy, yes bool) error {
 	}
 	out := cmd.OutOrStdout()
 	fmt.Fprintln(out, "made "+address)
-	err = b.FillCopies(cmd.Context(), func(_, state, note string) {
-		if state == "done" {
-			fmt.Fprintln(out, "filled "+note)
-		}
-	}, nil)
+	err = fillCopies(cmd, b)
 	if err == nil && r.Team {
 		fmt.Fprintf(out, "written in .git-board.toml: it counts for the team once it is on %s\n", b.Config.Branches.Base)
 	}
 	return err
+}
+
+func fillCopies(cmd *cobra.Command, b *app.Board) error {
+	return b.FillCopies(cmd.Context(), func(_, state, note string) {
+		if state == "done" {
+			fmt.Fprintln(cmd.OutOrStdout(), "filled "+note)
+		}
+	}, nil)
 }
 
 func withBoard(cmd *cobra.Command, do func(*app.Board) error) error {
