@@ -380,9 +380,10 @@ page and the Start page download it.
 | 32 | `POST /api/remotes/{name}/{action}?quiet=` | `action`: `fetch`, `pull`, `push` | `{remote, action, note, issues, people, releases}` |
 | 57 | `POST /api/remotes/{name}` | `{url}`; loopback only | 204 |
 | 75 | `POST /api/remotes/{name}/start-over` | `{way}`: `take`, `give`, `empty` | `{remote, way, deleted, backup, me, warn}` |
-| 110 | `GET /api/copies` | | `{copies: [{address, team, waits, remote, sent_at, problem}]}` |
+| 110 | `GET /api/copies` | | `{copies: [{address, team, waits, remote, sent_at, problem, pull}]}`. `pull`: the pull request that offers it to the team |
 | | `GET /api/copies/choices` | loopback only; asks each forge | `{name, open, hosts: [{host, kind, login, source, problem, device}]}` |
 | | `POST /api/copies/make` | `{host, kind, name, public, team}`; loopback only | as 110 |
+| | `POST /api/copies/share` | `{address}`: a pull request on origin adds it to `.git-board.toml`; loopback only. When origin is on no forge, the file here gets it | as 110, with `note` |
 | | `POST /api/copies/login` | `{host, kind, token}`; loopback only | `{host, kind, login}` |
 | | `POST /api/copies/login/device` | `{host, kind}`; loopback only | 202, as 62 |
 | 111 | `POST /api/copies` | `{address, team}`; loopback only | as 110 |

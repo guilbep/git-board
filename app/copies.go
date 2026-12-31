@@ -77,12 +77,15 @@ type CopyPlace struct {
 	// Soon says that this clone uses it, and the team once the file is on
 	// the base branch.
 	Soon bool `json:"soon,omitempty"`
+	// Pull is the address of the pull request that offers it to the team.
+	Pull string `json:"pull,omitempty"`
 }
 
 // copyNote is what the last sync kept of a copy, by its address.
 type copyNote struct {
 	SentAt  time.Time `json:"sent_at,omitzero"`
 	Problem string    `json:"problem,omitempty"`
+	Pull    string    `json:"pull,omitempty"`
 }
 
 // CopiesFile holds them, in the board's folder of the clone's git directory.
@@ -132,6 +135,9 @@ func (b *Board) Copies(ctx context.Context) ([]CopyPlace, error) {
 			continue
 		}
 		c := CopyPlace{Address: address, Team: i < len(team), SentAt: notes[address].SentAt, Problem: notes[address].Problem}
+		if !c.Team {
+			c.Pull = notes[address].Pull
+		}
 		for name, url := range remotes {
 			if name != BoardRemote && samePlace(address, url) && (c.Remote == "" || name < c.Remote) {
 				c.Remote = name

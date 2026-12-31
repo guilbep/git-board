@@ -47,9 +47,9 @@ there is the one that git has: git board home login adds one.
 Or give the address of an empty repository, or of one that is a copy already:
 the next sync fills it.
 
-The copy is for this clone, or with --team for everyone: then its address is
-also written in .git-board.toml, and counts for them once that is on the base
-branch. The code does not go to a copy that more people can read than origin.`,
+The copy is for this clone. With --team it is for everyone: a pull request adds
+its address to .git-board.toml, and it counts once that is merged. With an
+address, --team writes the file here, for you to commit. The code does not go to a copy that more people can read than origin.`,
 		Example: `  git board copy add gitlab.com
   git board copy add codeberg.org --name maps-copy --team
   git board copy add /Volumes/disk/maps.git`,
@@ -88,6 +88,21 @@ this sends nothing to origin, and nothing to the issues of a forge.`,
 			Args: cobra.NoArgs,
 			RunE: func(cmd *cobra.Command, _ []string) error {
 				return withBoard(cmd, func(b *app.Board) error { return fillCopies(cmd, b) })
+			},
+		},
+		&cobra.Command{
+			Use:   "share <address>",
+			Short: "Offer a copy to the team: a pull request that adds it to .git-board.toml",
+			Long: `Open a pull request, on origin's forge, that adds the copy's address to
+.git-board.toml. Once it is merged, every sync of the team fills the copy. Your
+files and your branch stay as they are. Everyone who syncs needs access to the
+copy: give it to them on its forge.
+
+When origin is on no forge, the address is written in .git-board.toml here.`,
+			Example: "  git board copy share https://gitlab.com/ana/maps.git",
+			Args:    cobra.ExactArgs(1),
+			RunE: func(cmd *cobra.Command, args []string) error {
+				return withBoard(cmd, func(b *app.Board) error { return shareCopy(cmd, b, args[0]) })
 			},
 		},
 		&cobra.Command{
@@ -145,11 +160,19 @@ func makeCopy(cmd *cobra.Command, b *app.Board, r app.NewCopy, yes bool) error {
 	}
 	out := cmd.OutOrStdout()
 	fmt.Fprintln(out, "made "+address)
-	err = fillCopies(cmd, b)
-	if err == nil && r.Team {
-		fmt.Fprintf(out, "written in .git-board.toml: it counts for the team once it is on %s\n", b.Config.Branches.Base)
+	if err := fillCopies(cmd, b); err != nil || !r.Team {
+		return err
 	}
-	return err
+	return shareCopy(cmd, b, address)
+}
+
+func shareCopy(cmd *cobra.Command, b *app.Board, address string) error {
+	note, err := b.CopyForTeam(cmd.Context(), address, func(do func() error) error { return do() })
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(cmd.OutOrStdout(), app.PlainLine(note))
+	return nil
 }
 
 func fillCopies(cmd *cobra.Command, b *app.Board) error {
@@ -185,6 +208,9 @@ func printCopies(cmd *cobra.Command, b *app.Board) error {
 		}
 		if c.Soon {
 			who += ", and the team once .git-board.toml is on " + b.Config.Branches.Base
+		}
+		if c.Pull != "" {
+			who += ", and the team once this is merged: " + app.PlainLine(c.Pull)
 		}
 		if c.Waits {
 			when = "not used yet: it counts once .git-board.toml is on " + b.Config.Branches.Base

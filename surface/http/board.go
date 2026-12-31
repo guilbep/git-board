@@ -84,6 +84,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	Route(local, "POST /api/copies", s.addCopy)
 	Route(local, "DELETE /api/copies", s.removeCopy)
 	Route(local, "POST /api/copies/use", s.useCopy)
+	Route(local, "POST /api/copies/share", s.shareCopy)
 	Route(local, "GET /api/copies/choices", copyChoices)
 	Route(local, "POST /api/copies/make", s.makeCopy)
 	Route(local, "POST /api/copies/login", s.copyLogin)
