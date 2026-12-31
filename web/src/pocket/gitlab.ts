@@ -4,6 +4,7 @@
 import { marked } from 'marked';
 import { Limited, Moved, Offline, Refused, about, same } from './asking.ts';
 import type { Forge } from './forges.ts';
+import { ticked } from './boxes.ts';
 import { keyOf, type Changed, type Check, type Comment, type Edit, type Issue, type Label } from './types.ts';
 import { whole } from './whole.ts';
 
@@ -115,6 +116,7 @@ export function gitlab(host: string): Forge {
       if (e.title && now.title !== e.title.to && now.title !== e.title.was) throw new Moved(now.title);
       const body: Record<string, unknown> = {};
       if (e.title) body.title = e.title.to;
+      if (e.ticks) body.description = ticked(now.description ?? '', html(repo, now.description), repo, e.ticks);
       if (e.labels?.add.length) body.add_labels = e.labels.add.map((l) => l.name).join(',');
       if (e.labels?.drop.length) body.remove_labels = e.labels.drop.join(',');
       if (e.people) {

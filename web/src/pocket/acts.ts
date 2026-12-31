@@ -4,8 +4,8 @@ import type { PkIconName } from './PkIcon.vue';
 import { agent } from './agent.ts';
 import { LANES, laneOf, laters, toLane, type Kind } from './now.ts';
 import { go, hrefOf } from './route.ts';
-import { UNDO, choicesOf, facts, issues, kindHere, know, later, off, put, take, waits, type Fresh } from './state.ts';
-import type { Issue, Label, Waiting } from './types.ts';
+import { UNDO, choicesOf, facts, issues, kindHere, know, later, off, put, sending, take, waiting, waits, type Fresh } from './state.ts';
+import type { Issue, Label, Tick, Waiting } from './types.ts';
 
 export interface Toast { icon: PkIconName; word: string; undo: () => Promise<unknown>; other?: string } // other: the issue whose day one may still choose
 export const toast = shallowRef<Toast>();
@@ -57,6 +57,13 @@ export async function repair(i: Issue): Promise<void> {
   await know(i.key, { told: facts.value.get(i.key)?.sha }); // asked once for a commit
 }
 
+// pressed twice before it was sent: nothing to send
+export async function tick(i: Issue, t: Tick): Promise<void> {
+  const had = waiting.value.findLast((w) => w.kind === 'edit' && w.repo === i.repo && w.number === i.number && w.id !== sending.value && w.ticks?.some((x) => x.say === t.say && x.n === t.n && x.on !== t.on));
+  if (!had) return change('check', t.on ? 'Ticked' : 'Unticked', [{ kind: 'edit', repo: i.repo, number: i.number, ticks: [t] }]);
+  toast.value = undefined;
+  await take(had.id);
+}
 // the labels that a repository has, on its issues here and in its list
 export async function labelsOf(repo: string) {
   const has = [...issues.value.values()].filter((x) => x.repo === repo).flatMap((x) => x.labels);

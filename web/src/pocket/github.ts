@@ -1,7 +1,8 @@
 // GitHub's API, from the browser with the person's own token: no server of
 // git-board's stands between.
 import { Limited, Moved, Offline, Refused, about, same } from './asking.ts';
-import { keyOf, type About, type Changed, type Check, type Choices, type Comment, type Edit, type Issue, type Label, type Note, type Pull, type Review, type Say, type Way } from './types.ts';
+import { keyOf, type About, type Changed, type Check, type Choices, type Comment, type Edit, type Issue, type Label, type Note, type Pull, type Review, type Say, type Tick, type Way } from './types.ts';
+import { ticked } from './boxes.ts';
 import { whole } from './whole.ts';
 
 const API = 'https://api.github.com';
@@ -112,10 +113,26 @@ export async function choices(token: string, repo: string): Promise<Choices> {
   return { labels, people, at: new Date().toISOString() };
 }
 
+// a text is written whole, so it is read just before. GitHub may still show the
+// one before our last change: then ours is the one to go on from
+const wrote = new Map<string, RawText>();
+type RawText = RawIssue & { body: string | null };
+async function tick(token: string, repo: string, n: number, ticks: Tick[]): Promise<void> {
+  const at = `/repos/${repo}/issues/${n}`;
+  const full = async (method: string, body?: unknown) =>
+    (await (await answer(at, { method, cache: 'no-cache', headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github.full+json' }, ...(body ? { body: JSON.stringify(body) } : {}) }, '“Issues: read and write”')).json()) as RawText;
+  let now = await full('GET');
+  const ours = wrote.get(at);
+  if (ours && ours.updated_at > now.updated_at) now = ours;
+  const body = ticked(now.body ?? '', now.body_html ?? '', repo, ticks);
+  if (body !== now.body) wrote.set(at, await full('PATCH', { body }));
+}
+
 // edit may run twice, after an answer that was lost: each step then finds its
 // work done
 export async function edit(token: string, repo: string, n: number, e: Edit): Promise<Issue> {
   const at = `/repos/${repo}/issues/${n}`;
+  if (e.ticks) await tick(token, repo, n, e.ticks);
   if (e.title) {
     const now = (await issue(token, repo, n)).title;
     if (now !== e.title.to && now !== e.title.was) throw new Moved(now);
@@ -129,7 +146,9 @@ export async function edit(token: string, repo: string, n: number, e: Edit): Pro
   }
   if (e.people?.add.length) await ask(token, 'POST', `${at}/assignees`, { assignees: e.people.add });
   if (e.people?.drop.length) await ask(token, 'DELETE', `${at}/assignees`, { assignees: e.people.drop });
-  return issue(token, repo, n);
+  const now = await issue(token, repo, n);
+  const ours = wrote.get(at);
+  return ours && ours.updated_at > now.updated ? issueOf(repo, ours) : now;
 }
 
 const PULLS = '“Pull requests: read and write”';

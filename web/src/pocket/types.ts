@@ -33,12 +33,15 @@ export type Waiting =
 // An edit says what to add and what to take away, never the whole list: what
 // another person changed meanwhile stays. was is the title it replaces; theirs
 // is the one GitHub has now, when that is another.
+// a box of the text: its words, and which one of those that say the same
+export interface Tick { say: string; n: number; on: boolean }
 export interface Edit {
   kind: 'edit';
   number: number;
   title?: { to: string; was: string; theirs?: string | undefined } | undefined;
   labels?: { add: Label[]; drop: string[] } | undefined;
   people?: { add: string[]; drop: string[] } | undefined;
+  ticks?: Tick[] | undefined;
 }
 export interface Choices { labels: Label[]; people: string[]; at: string } // what a repository has to choose from
 

@@ -32,7 +32,7 @@
       <div v-if="p.next.value" class="gb-note" data-needs role="status"><strong>New commits came.</strong> You still see {{ pull!.sha.slice(0, 7) }}. A merge waits until you saw them. <span class="pk-acts"><button type="button" class="gb-btn" data-tone="needs" @click="p.show">Show the new changes</button></span></div>
       <p v-if="p.why.value" class="gb-dim" role="status">{{ p.why.value }}<template v-if="pull"> This is as of {{ when(pull.at, true) }}.</template></p>
 
-      <article class="pk-comment" :data-mine="isMe(repo, issue.author) ? '' : undefined"><p><span class="pk-face" aria-hidden="true"><PersonFace :name="issue.author" :repo="repo" :size="24" /></span><b>{{ issue.author }}</b> {{ when(issue.created) }}</p><div class="gb-prose pk-text" v-html="clean(issue.html, repo) || 'No text.'" /></article>
+      <article class="pk-comment" :data-mine="isMe(repo, issue.author) ? '' : undefined"><p><span class="pk-face" aria-hidden="true"><PersonFace :name="issue.author" :repo="repo" :size="24" /></span><b>{{ issue.author }}</b> {{ when(issue.created) }}</p><div ref="words" class="gb-prose pk-text" @click="press" v-html="body.html || 'No text.'" /></article>
       <p v-if="missing" class="gb-dim" role="status">{{ missing }}</p>
       <article v-for="c in said" :key="c.key" class="pk-comment" :data-mine="isMe(repo, c.author) ? '' : undefined">
         <p><span class="pk-face" aria-hidden="true"><PersonFace :name="c.author" :repo="repo" :size="24" /></span><b>{{ c.author }}</b> <template v-if="c.did"><PkIcon :name="c.icon" :size="16" /><span>{{ c.did }}</span></template> <span>{{ c.at && when(c.at, true) }}</span></p>
@@ -84,8 +84,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue';
 import { when } from '@/when';
-import { answer, at, repair, sheet, toNext } from './acts.ts';
+import { answer, at, repair, sheet, tick, toNext } from './acts.ts';
 import { agent } from './agent.ts';
+import { show } from './boxes.ts';
 import { clean } from './clean.ts';
 import { draft } from './draft.ts';
 import EditForm from './EditForm.vue';
@@ -100,7 +101,7 @@ import SheetBox from './SheetBox.vue';
 import SlideTo from './SlideTo.vue';
 import { asHere, isMe, issues, kindHere, look, online, put, readTalk, sending, sent, take, talk, waiting, whole } from './state.ts';
 import TopBar from './TopBar.vue';
-import { keyOf, sayNumber, type Review, type Talk } from './types.ts';
+import { keyOf, sayNumber, type Review, type Talk, type Waiting } from './types.ts';
 import WriteField from './WriteField.vue';
 
 const props = defineProps<{ repo: string; number: number; first: string }>(); // first: what it opens with, answer or change
@@ -120,7 +121,24 @@ const told = computed(() => p.listed.value.length - p.count('skipped'));
 const open = ref<'' | 'checks' | 'edit'>(props.first === 'change' ? 'edit' : '');
 const field = ref<InstanceType<typeof WriteField> | null>(null);
 onMounted(() => props.first === 'answer' && field.value?.focus());
-const changes = computed(() => waiting.value.some((w) => w.kind === 'edit' && w.repo === props.repo && w.number === props.number));
+const edits = computed(() => waiting.value.filter((w) => w.kind === 'edit' && w.repo === props.repo && w.number === props.number) as Extract<Waiting, { kind: 'edit' }>[]);
+// a box says itself that it is ticked: a line for it would move the page under the thumb
+const changes = computed(() => edits.value.some((w) => !w.ticks || w.error || !online.value));
+
+// the boxes of its text: a press on the box or on its words
+const words = ref<HTMLElement | null>(null);
+const body = computed(() => show(clean(issue.value?.html ?? '', props.repo), edits.value.flatMap((w) => w.ticks ?? [])));
+async function press(e: MouseEvent) {
+  const on = e.target as HTMLElement;
+  const box = on.closest('li')?.querySelector<HTMLInputElement>(':scope>input,:scope>p>input');
+  if (!box || on.closest('a,summary') || (on !== box && getSelection()?.toString())) return;
+  if (on !== box) box.checked = !box.checked;
+  const n = [...words.value!.querySelectorAll('input')].indexOf(box);
+  const focused = document.activeElement === box;
+  await tick(issue.value!, { ...body.value.boxes[n]!, on: box.checked });
+  await nextTick();
+  if (focused) words.value?.querySelectorAll('input')[n]?.focus({ preventScroll: true });
+}
 const talked = shallowRef<Talk>();
 const why = ref('');
 const text = draft(`comment ${key}`);

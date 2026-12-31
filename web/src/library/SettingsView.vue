@@ -33,9 +33,9 @@
         <span v-else-if="l.problem" class="lib-wrong"><LineIcon name="warn" :size="16" />{{ l.problem }}</span>
         <span v-else class="gb-dim">No login on this computer</span>
       </div>
-      <button type="button" class="gb-btn" :aria-label="`${l.login ? 'Change the login' : 'Log in'}: ${l.host}`" @click="asking = l">{{ l.login ? 'Change' : 'Log in' }}</button>
+      <button type="button" class="gb-btn" :aria-label="`${l.login ? 'Change the login' : 'Log in'}: ${l.host}`" @click="ask(l)">{{ l.login ? 'Change' : 'Log in' }}</button>
     </div>
-    <button type="button" class="gb-btn" @click="asking = { host: '', kind: '' }"><LineIcon name="plus" />Another forge</button>
+    <button type="button" class="gb-btn" @click="ask({ host: '', kind: '' })"><LineIcon name="plus" />Another forge</button>
   </section>
 
   <section v-if="now?.notifications.can" class="lib-set" aria-labelledby="set-news">
@@ -51,7 +51,7 @@
     <h2 id="set-look" class="gb-h2"><LineIcon name="look" />Look</h2>
     <LooksPicker named />
   </section>
-  <LoginDialog v-if="asking" :of="asking" @close="asking = null" @done="loggedIn" />
+  <LoginDialog v-if="asking" :key="nth" :of="asking" @close="asking = null" @done="loggedIn" />
 </template>
 
 <script setup lang="ts">
@@ -70,6 +70,12 @@ const programs = defineModel<HomePrograms | null>('programs', { required: true }
 const now = shallowRef<HomeSettings | null>(null);
 const logins = shallowRef<HomeLogin[] | null>(null);
 const asking = shallowRef<Pick<HomeLogin, 'host' | 'kind' | 'device'> | null>(null);
+// a new dialog each time: one that closes says so a moment later, and must not close the next
+let nth = 0;
+function ask(of: NonNullable<typeof asking.value>) {
+  nth++;
+  asking.value = { ...of };
+}
 const [wrong, unread, silent] = [ref(''), ref(''), ref('')];
 const saving = ref(false);
 const trying = ref(false);
