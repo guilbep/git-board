@@ -158,7 +158,7 @@ async function logIn() {
 }
 addEventListener('pageshow', (e) => e.persisted && (adding.value = false)); // back, without having logged in
 
-watch(at, () => (wrong.value = ''));
+watch([at, address], () => (wrong.value = ''));
 
 function addHost() {
   const host = hostIn(address.value);
