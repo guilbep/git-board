@@ -1,4 +1,5 @@
 // Pocket (docs/guide/pocket.md): a page of files alone.
+import './policy.ts'; // before anything is asked
 import { createApp, watch } from 'vue';
 import '@/design/fonts.css';
 import '@/design/tokens.css';

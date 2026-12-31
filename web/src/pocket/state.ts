@@ -6,6 +6,7 @@ import { all, clear, one, write, type Change } from './db.ts';
 import { Moved, Offline, Refused, about } from './asking.ts';
 import { forgeAt, forgeOf, hostOf, hostOfLogin } from './forges.ts';
 import { end, finish, renew, type Session } from './oauth.ts';
+import { added, forgetHosts, hostIn, hosts, keepHosts } from './hosts.ts';
 import { go } from './route.ts';
 import { factsOf, kindOf, type Facts, type Kind, type Later } from './now.ts';
 import { edited, keyOf, sayNumber, type Choices, type Edit, type Issue, type Login, type Note, type Pull, type Say, type Way, type Repo, type Talk, type Waiting } from './types.ts';
@@ -63,6 +64,9 @@ export async function start(): Promise<void> {
     const [ls, rs, ws, at, about, fs, ps, first] = await Promise.all([one<Login[]>('kv', 'logins'), all<Repo>('repos'), all<Waiting>('waiting'), one<string>('kv', 'updated'),
       one<string[]>('kv', 'asked'), one<[string, Facts][]>('kv', 'facts'), one<[string, Later][]>('kv', 'later'), one<Issue[]>('kv', 'first')]);
     logins.value = ls ?? [];
+    // a login whose address is no more in the list: it comes back into it
+    const lost = logins.value.map(hostOfLogin).filter((h) => !hosts.includes(h) && hostIn(h) === h);
+    if (lost.length) return keepHosts([...added, ...lost]);
     repos.value = new Map(rs.map((r) => [r.full, r]));
     waiting.value = ws.sort((a, b) => (a.at < b.at ? -1 : 1));
     updated.value = at ?? '';
@@ -130,6 +134,7 @@ export const waitsFor = (l: Login) => waiting.value.filter((w) => loginOf(w.repo
 export async function forget(): Promise<void> {
   await Promise.all(logins.value.filter((l) => l.until !== undefined).map((l) => end(hostOfLogin(l), l as Session)));
   await clear();
+  forgetHosts();
   location.hash = '';
   location.reload();
 }

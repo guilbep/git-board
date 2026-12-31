@@ -28,8 +28,16 @@
   <form class="pk-form" @submit.prevent="add">
     <div class="gb-field">
       <label for="pk-host">Where your issues are</label>
-      <select id="pk-host" v-model="at"><option v-for="h in hosts" :key="h" :value="h">{{ forgeAt(h).say }}</option></select>
+      <select id="pk-host" v-model="at"><option v-for="h in hosts" :key="h" :value="h">{{ forgeAt(h).say }}</option><option value="">Another GitLab</option></select>
     </div>
+    <template v-if="!at">
+      <div class="gb-field" :data-wrong="wrong ? '' : undefined">
+        <label for="pk-address">Its address</label>
+        <input id="pk-address" v-model="address" type="text" inputmode="url" placeholder="gitlab.example.org" autocomplete="off" autocapitalize="off" spellcheck="false" />
+        <small v-if="wrong" role="alert">{{ wrong }}</small>
+      </div>
+      <div class="pk-acts"><button type="submit" class="gb-btn" data-tone="main" :disabled="!address.trim()">Add it</button></div>
+    </template>
     <template v-if="canLogIn(at)">
       <div class="pk-acts">
         <button type="button" class="gb-btn" data-tone="main" :disabled="adding || !online" @click="logIn">Log in at {{ forgeAt(at).say }}</button>
@@ -37,7 +45,7 @@
       </div>
     </template>
     <p v-if="refusedLogin" class="gb-note" data-needs role="alert">{{ refusedLogin }}</p>
-    <template v-if="paste || !canLogIn(at)">
+    <template v-if="at && (paste || !canLogIn(at))">
       <div class="gb-field" :data-wrong="wrong ? '' : undefined">
         <label for="pk-token">{{ logins.length ? 'Add a token' : `Your ${forgeAt(at).say} token` }}</label>
         <input id="pk-token" v-model="token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" />
@@ -46,10 +54,11 @@
       <div class="pk-acts">
         <button type="submit" class="gb-btn" data-tone="main" :disabled="!token.trim() || adding">{{ logins.length ? 'Add it' : 'Start' }}</button>
         <a class="gb-btn" :href="tokenPage(at)" target="_blank" rel="noopener">Make a token on {{ forgeAt(at).say }}</a>
+        <button v-if="unused(at)" type="button" class="gb-btn" @click="keepHosts(added.filter((h) => h !== at))">Remove this address</button>
       </div>
     </template>
   </form>
-  <details class="gb-note pk-allow">
+  <details v-if="at" class="gb-note pk-allow">
     <summary>{{ canLogIn(at) && !paste ? 'What you allow' : 'What the token needs' }}<PkIcon name="next" :size="20" /></summary>
     <template v-if="at === 'github.com' && canLogIn(at) && !paste">Your issues and pull requests, to read and to write, and their checks to read. To merge a pull request it needs to write your code too. GitHub asks you which repositories. The login passes through this page’s own small server, which does not keep it.</template>
     <template v-else-if="at === 'github.com'">A fine-grained token, with “Issues: read and write”. For pull requests, “Pull requests: read and write”, “Actions: read” and “Commit statuses: read” too. To merge, “Contents: read and write” too: such a token can change your code. It is for one organisation, so make one for each.</template>
@@ -94,11 +103,12 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { onMounted, ref, watch } from 'vue';
 import { when } from '@/when';
 import PkIcon from './PkIcon.vue';
 import { agent, named } from './agent.ts';
-import { forgeAt, hosts, tokenPage } from './forges.ts';
+import { forgeAt, hostOfLogin, tokenPage } from './forges.ts';
+import { added, hostIn, hosts, keepHosts } from './hosts.ts';
 import { look, notices, turnOff, turnOn } from './notices.ts';
 import { CHOOSE, begin, canLogIn, chooses } from './oauth.ts';
 import { go } from './route.ts';
@@ -108,7 +118,9 @@ import { addLogin, forget, issues, kept, leave, logins, online, refusedLogin, re
 const host = location.host;
 const shared = location.pathname !== '/'; // an address of its own shares it with nobody
 const version = __VERSION__;
-const at = ref(hosts[0]!);
+const unused = (h: string) => added.includes(h) && !logins.value.some((l) => hostOfLogin(l) === h);
+const at = ref(added.find(unused) ?? hosts[0]!); // one just added: its token is next
+const address = ref('');
 const token = ref('');
 const wrong = ref('');
 const adding = ref(false);
@@ -146,8 +158,21 @@ async function logIn() {
 }
 addEventListener('pageshow', (e) => e.persisted && (adding.value = false)); // back, without having logged in
 
+watch(at, () => (wrong.value = ''));
+
+function addHost() {
+  const host = hostIn(address.value);
+  if (!host) return void (wrong.value = 'Write it as in your browser, such as gitlab.example.org.');
+  if (hosts.includes(host)) return void (at.value = host);
+  try {
+    keepHosts([...added, host]);
+  } catch {
+    wrong.value = 'This browser keeps no data for this page. A private window does that.';
+  }
+}
 async function add() {
   wrong.value = '';
+  if (!at.value) return addHost();
   adding.value = true;
   try {
     const first = !logins.value.length;
