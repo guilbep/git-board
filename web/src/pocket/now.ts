@@ -41,13 +41,23 @@ export function kindOf(i: Issue, a: Around): Kind | 'later' | undefined {
   return given ? 'do' : 'going';
 }
 
-// tomorrow at eight, on this phone's clock
-export function tomorrow(now = new Date()): string {
-  const d = new Date(now);
-  d.setDate(d.getDate() + 1);
-  d.setHours(8, 0, 0, 0);
-  return d.toISOString();
+// when later can be, on this phone's clock: at eight in the morning, or this evening
+export function laters(now = new Date()): { word: string; until: string }[] {
+  const at = (days: number, hour = 8) => {
+    const d = new Date(now);
+    d.setDate(d.getDate() + days);
+    d.setHours(hour, 0, 0, 0);
+    return d.toISOString();
+  };
+  const monday = (8 - now.getDay()) % 7 || 7;
+  return [
+    ...(now.getHours() < 17 ? [{ word: 'Tonight', until: at(0, 18) }] : []),
+    { word: 'Tomorrow', until: at(1) },
+    { word: monday === 1 ? 'Next Monday' : 'Monday', until: at(monday === 1 ? 8 : monday) },
+    { word: 'In a month', until: at(30) },
+  ];
 }
+export const tomorrow = (now = new Date()): string => laters(now).find((l) => l.word === 'Tomorrow')!.until;
 
 // The steps are git-board's status labels, status:in-progress, GitLab's
 // status::in-progress too. A board has names of its own: these are the known ones.

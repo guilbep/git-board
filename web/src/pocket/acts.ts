@@ -2,12 +2,12 @@
 import { ref, shallowRef } from 'vue';
 import type { PkIconName } from './PkIcon.vue';
 import { agent } from './agent.ts';
-import { LANES, laneOf, toLane, tomorrow, type Kind } from './now.ts';
+import { LANES, laneOf, laters, toLane, type Kind } from './now.ts';
 import { go, hrefOf } from './route.ts';
 import { UNDO, choicesOf, facts, issues, kindHere, know, later, off, put, take, waits, type Fresh } from './state.ts';
 import type { Issue, Waiting } from './types.ts';
 
-export interface Toast { icon: PkIconName; word: string; undo: () => Promise<unknown> }
+export interface Toast { icon: PkIconName; word: string; undo: () => Promise<unknown>; other?: string } // other: the issue whose day one may still choose
 export const toast = shallowRef<Toast>();
 let ends = 0;
 function told(t: Toast, since = Date.now()): void {
@@ -29,10 +29,10 @@ async function change(icon: PkIconName, word: string, list: Fresh<Waiting>[], mo
   if (ids.length) told({ icon, word, undo: () => Promise.all([...ids.map(take), more?.()]) }, since);
 }
 
-export async function away(i: Issue): Promise<void> {
+export async function away(i: Issue, day = laters().find((l) => l.word === 'Tomorrow')!): Promise<void> {
   const was = later.value.get(i.key);
-  await off(i.key, { until: tomorrow(), updated: i.updated });
-  told({ icon: 'clock', word: 'Tomorrow', undo: () => off(i.key, was) });
+  await off(i.key, { until: day.until, updated: i.updated });
+  told({ icon: 'clock', word: day.word, undo: () => off(i.key, was), other: i.key });
 }
 export const back = (i: Issue) => off(i.key);
 export const close = (i: Issue) => change('check', 'Closed', [{ kind: 'state', repo: i.repo, number: i.number, open: false }]);

@@ -2,8 +2,8 @@
 // owner/name, any other begins with its host.
 import * as gh from './github.ts';
 import { gitlab } from './gitlab.ts';
-import { GITHUB } from './hosts.ts';
-import type { Choices, Comment, Edit, Issue, Login, Note, Pull, Say, Way } from './types.ts';
+import { GITHUB, hostOf } from './hosts.ts';
+import type { About, Choices, Comment, Edit, Issue, Login, Note, Pull, Say, Way } from './types.ts';
 
 export interface Forge {
   say: string; // its name, for a person
@@ -11,7 +11,9 @@ export interface Forge {
   ownReviews: boolean; // a person can approve what they opened
   web(repo: string, n: number, pull: boolean): string;
   whoAmI(token: string): Promise<string>;
-  repos(token: string): Promise<{ full: string; owner: string; name: string }[]>;
+  repos(token: string): Promise<{ full: string; owner: string; name: string; about: About }[]>;
+  folder(token: string, repo: string, path: string): Promise<string[]>; // the names in it
+  file(token: string, repo: string, path: string): Promise<string>; // in base64
   issues(token: string, repo: string, since: string): AsyncGenerator<Issue[]>;
   issue(token: string, repo: string, n: number): Promise<Issue>;
   comments(token: string, repo: string, n: number): Promise<Comment[]>;
@@ -32,10 +34,6 @@ export interface Forge {
 const forges = new Map<string, Forge>([
   [GITHUB, { ...gh, say: 'GitHub', refuses: true, ownReviews: false, web: (repo, n, pull) => `https://github.com/${repo}/${pull ? 'pull' : 'issues'}/${n}` }],
 ]);
-export const hostOf = (repo: string): string => {
-  const first = repo.split('/')[0]!;
-  return first.includes('.') ? first : GITHUB; // no owner on GitHub has a dot
-};
 // any other host is a GitLab: never GitHub, which would be sent its token
 export function forgeAt(host: string): Forge {
   if (!forges.has(host)) forges.set(host, gitlab(host));

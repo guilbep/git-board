@@ -1,7 +1,7 @@
 // The HTML of a text that anyone can write. This page holds a token, so what is
 // not in the list goes, and its words stay. The page's CSP runs no script of it
 // either.
-import { hostOf } from './forges.ts';
+import { hostOf } from './hosts.ts';
 
 const TAGS = new Set('A B BLOCKQUOTE BR CODE DD DEL DETAILS DIV DL DT EM H1 H2 H3 H4 H5 H6 HR I IMG INPUT KBD LI OL P PRE S SPAN STRONG SUB SUMMARY SUP TABLE TBODY TD TH THEAD TR UL'.split(' '));
 const DROP = new Set('SCRIPT STYLE IFRAME OBJECT EMBED TEMPLATE FORM SVG MATH LINK META BASE NOSCRIPT TEXTAREA SELECT BUTTON'.split(' '));

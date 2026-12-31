@@ -4,6 +4,7 @@
   <TopBar><OwnerChips /></TopBar>
   <main class="pk-main">
     <h1 class="pk-sr">Now</h1>
+    <PinStrip />
     <div class="pk-tiles" role="group" aria-label="What to do">
       <button v-for="t in tiles" :key="t.word" type="button" :aria-pressed="only === t.word" @click="only = only === t.word ? '' : t.word"><span><PkIcon :name="t.icon" />{{ t.n }}</span>{{ t.word }}</button>
     </div>
@@ -36,6 +37,7 @@ import IssueRows from './IssueRows.vue';
 import type { Kind } from './now.ts';
 import { CHOOSE, chooses } from './oauth.ts';
 import OwnerChips, { owner } from './OwnerChips.vue';
+import PinStrip from './PinStrip.vue';
 import PkIcon, { type PkIconName } from './PkIcon.vue';
 import RingPart from './RingPart.vue';
 import { tried } from './hint.ts';

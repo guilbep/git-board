@@ -46,3 +46,10 @@ export function keepHosts(list: string[]): void {
   location.reload();
 }
 export const forgetHosts = () => localStorage.removeItem(KEY);
+
+// A repository's name says which host: GitHub's is owner/name, any other
+// begins with its host
+export const hostOf = (repo: string): string => {
+  const first = repo.split('/')[0]!;
+  return first.includes('.') ? first : GITHUB; // no owner on GitHub has a dot
+};

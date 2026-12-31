@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { factsOf, kindOf, laneOf, toLane, tomorrow, type Around } from './now.ts';
+import { factsOf, kindOf, laneOf, laters, toLane, tomorrow, type Around } from './now.ts';
 import type { Check, Issue, Pull } from './types.ts';
 
 const issue = (more: Partial<Issue> = {}): Issue => ({ key: 'lab/maps#1', repo: 'lab/maps', number: 1, title: 't', html: '', open: true, pull: false, author: 'ada', assignees: [], labels: [], comments: 0, created: '', updated: '2026-01-02', ...more });
@@ -53,4 +53,12 @@ test('the steps of a board: read, and changed with its own names', () => {
   assert.deepEqual(toLane(i, 0, []), { add: [], drop: [] });
   assert.deepEqual(toLane(i, 3, []), { add: [], drop: [] });
   assert.deepEqual(toLane(i, 3, label('status:done')), { add: label('status:done'), drop: ['status:ready'] });
+});
+
+test('later is a day a person means', () => {
+  const words = (d: Date) => laters(d).map((l) => l.word);
+  assert.deepEqual(words(new Date(2026, 11, 31, 9)), ['Tonight', 'Tomorrow', 'Monday', 'In a month']); // a Thursday
+  assert.deepEqual(words(new Date(2027, 0, 3, 20)), ['Tomorrow', 'Next Monday', 'In a month']); // Sunday evening: tomorrow is Monday
+  const monday = new Date(laters(new Date(2027, 0, 4, 9)).find((l) => l.word === 'Monday')!.until);
+  assert.deepEqual([monday.getDate(), monday.getHours()], [11, 8]); // on a Monday: the next one
 });

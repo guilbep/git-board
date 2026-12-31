@@ -2,7 +2,8 @@
 // its API gives them, cut to what a page shows.
 // no host: GitHub. renew and until: a login that renews itself (oauth.ts), not a pasted token
 export interface Login { token: string; login: string; host?: string | undefined; renew?: string | undefined; until?: number | undefined }
-export interface Repo { full: string; owner: string; name: string; login: string; since: string; error?: string | undefined }
+export interface Repo { full: string; owner: string; name: string; login: string; since: string; error?: string | undefined; about?: About | undefined }
+export interface About { text?: string | undefined; language?: string | undefined; topics?: string[] | undefined; changed?: string | undefined } // what its forge says of it
 export interface Label { name: string; color: string }
 export interface Issue {
   key: string; // owner/repo#12, or gitlab.example.org/group/project#12

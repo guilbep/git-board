@@ -1,7 +1,7 @@
 // GitHub's API, from the browser with the person's own token: no server of
 // git-board's stands between.
 import { Limited, Moved, Offline, Refused, about, same } from './asking.ts';
-import { keyOf, type Changed, type Check, type Choices, type Comment, type Edit, type Issue, type Label, type Note, type Pull, type Review, type Say, type Way } from './types.ts';
+import { keyOf, type About, type Changed, type Check, type Choices, type Comment, type Edit, type Issue, type Label, type Note, type Pull, type Review, type Say, type Way } from './types.ts';
 import { whole } from './whole.ts';
 
 const API = 'https://api.github.com';
@@ -50,10 +50,10 @@ export async function whoAmI(token: string): Promise<string> {
   return ((await (await ask(token, 'GET', '/user')).json()) as { login: string }).login;
 }
 
-interface RawRepo { full_name: string; name: string; owner: { login: string }; has_issues: boolean; archived: boolean }
-export async function repos(token: string): Promise<{ full: string; owner: string; name: string }[]> {
-  const out: { full: string; owner: string; name: string }[] = [];
-  const add = (p: RawRepo[]) => out.push(...p.filter((r) => r.has_issues && !r.archived).map((r) => ({ full: r.full_name, owner: r.owner.login, name: r.name })));
+interface RawRepo { full_name: string; name: string; owner: { login: string }; has_issues: boolean; archived: boolean; description?: string | null; language?: string | null; topics?: string[]; pushed_at?: string | null }
+export async function repos(token: string): Promise<{ full: string; owner: string; name: string; about: About }[]> {
+  const out: { full: string; owner: string; name: string; about: About }[] = [];
+  const add = (p: RawRepo[]) => out.push(...p.filter((r) => r.has_issues && !r.archived).map((r) => ({ full: r.full_name, owner: r.owner.login, name: r.name, about: { text: r.description ?? '', language: r.language ?? '', topics: r.topics ?? [], changed: r.pushed_at ?? '' } })));
   if (!token.startsWith('ghu_')) for await (const p of pages<RawRepo>(token, '/user/repos?per_page=100&sort=pushed')) add(p);
   else {
     // a login: what the person chose for the application, owner by owner
@@ -64,6 +64,13 @@ export async function repos(token: string): Promise<{ full: string; owner: strin
   }
   return out;
 }
+
+const CODE = '“Contents: read”';
+export async function folder(token: string, repo: string, path: string): Promise<string[]> {
+  const list = (await (await ask(token, 'GET', `/repos/${repo}/contents/${path}`, undefined, CODE)).json()) as { name: string }[];
+  return Array.isArray(list) ? list.map((f) => f.name) : [];
+}
+export const file = async (token: string, repo: string, path: string) => ((await (await ask(token, 'GET', `/repos/${repo}/contents/${path}`, undefined, CODE)).json()) as { content?: string }).content ?? '';
 
 interface RawIssue {
   number: number; title: string; body_html?: string | null; state: string; pull_request?: unknown; user: { login: string } | null; assignees?: { login: string }[] | null;
