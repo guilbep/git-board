@@ -3,6 +3,7 @@
   <TopBar><b class="pk-here">Search</b></TopBar>
   <main class="pk-main pk-search">
     <h1 class="pk-sr">Search</h1>
+    <section v-if="places.length" aria-label="Repositories"><ul class="pk-repos"><RepoRow v-for="r in places" :key="r.full" :repo="r" owner /></ul></section>
     <section v-if="typed.trim() || on.size" aria-label="Found">
       <p class="pk-sr" role="status">{{ found.length }} {{ found.length === 1 ? 'issue' : 'issues' }} on this phone</p>
       <IssueRows v-if="found.length" name="search" :list="found" />
@@ -12,14 +13,16 @@
     <section v-for="o in owners" v-else :key="o.name">
       <h2 class="pk-h">{{ o.name }} <span>{{ o.open }} open</span></h2>
       <ul class="pk-repos">
-        <li v-for="r in unfolded.has(o.name) ? o.repos : o.repos.slice(0, 5)" :key="r.full"><a :href="hrefTo('r', r.full)"><b>{{ r.name }}</b><span v-if="r.error">{{ r.error }}</span><i v-else>{{ r.open || '' }}</i></a></li>
+        <RepoRow v-for="r in unfolded.has(o.name) ? o.repos : o.repos.slice(0, 5)" :key="r.full" :repo="r" />
       </ul>
       <button v-if="o.repos.length > 5 && !unfolded.has(o.name)" type="button" class="gb-btn pk-more" @click="unfolded.add(o.name)">Show all {{ o.repos.length }}</button>
     </section>
+    <section v-if="!typed.trim() && !on.size && hid.length" aria-label="Hidden"><button type="button" class="pk-h pk-fold" :aria-expanded="unfolded.has('')" @click="unfolded.delete('') || unfolded.add('')"><PkIcon name="cut-eye" :size="18" />{{ hid.length }} hidden</button>
+      <ul v-if="unfolded.has('')" class="pk-repos"><li v-for="r in hid" :key="r.full" class="pk-repo"><a :href="hrefTo('r', r.full)"><RepoIcon :repo="r" /><span><b>{{ r.name }}</b><small>{{ r.owner }}</small></span></a><button type="button" class="gb-btn" :aria-label="`Show ${r.name}`" @click="hide(r.full)">Show it</button></li></ul></section>
   </main>
   <div class="pk-find">
     <div class="pk-owners" role="group" aria-label="Narrow it"><button v-for="w in WORDS" :key="w.say" type="button" :aria-pressed="on.has(w.say)" @click="on.delete(w.say) || on.add(w.say)"><PkIcon :name="w.icon" :size="18" />{{ w.say }}</button></div>
-    <label class="pk-field"><PkIcon name="search" /><input v-model="typed" type="search" placeholder="Search" aria-label="Search every issue here" autocomplete="off" enterkeyhint="search" /></label>
+    <label class="pk-field"><PkIcon name="search" /><input v-model="typed" type="search" placeholder="Issue or repository" aria-label="Search every issue here" autocomplete="off" enterkeyhint="search" /></label>
   </div>
 </template>
 
@@ -35,11 +38,14 @@ const on = reactive(new Set<string>());
 import { computed, onUnmounted, watch } from 'vue';
 import { draft } from './draft.ts';
 import IssueRows from './IssueRows.vue';
+import { kindOf, kinds } from './kind.ts';
 import PkIcon, { type PkIconName } from './PkIcon.vue';
+import RepoIcon from './RepoIcon.vue';
+import RepoRow from './RepoRow.vue';
 import { go, hrefTo } from './route.ts';
-import { here, issues, latest, repos, waits, whole } from './state.ts';
+import { counts, here, hidden, hide, latest, repos, waits, whole } from './state.ts';
 import TopBar from './TopBar.vue';
-import type { Issue } from './types.ts';
+import type { Issue, Repo } from './types.ts';
 
 const unfolded = reactive(new Set<string>());
 const waiting = computed(() => new Set(waits.value.map((x) => x.i.key)));
@@ -80,11 +86,24 @@ function make() {
   title.value = typed.value.trim();
   go('#/new');
 }
+const visible = computed(() => [...repos.value.values()].filter((r) => !hidden.value.includes(r.full)));
+const hid = computed(() => hidden.value.flatMap((h) => repos.value.get(h) ?? []));
+const openIn = (r: Repo) => counts.value.get(r.full)?.open ?? 0;
+const most = (a: Repo, b: Repo) => openIn(b) - openIn(a) || a.name.localeCompare(b.name);
+// the repositories that have every word, those that begin with it first
+const places = computed(() => {
+  const words = typed.value.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length || on.size) return [];
+  const first = (r: Repo) => Number(r.name.toLowerCase().startsWith(words[0]!));
+  return visible.value.filter((r) => {
+    const kind = kindOf(r.name, r.about);
+    const text = `${r.full} ${r.about?.text} ${r.about?.language} ${r.about?.topics?.join(' ')} ${kind && kinds[kind]}`.toLowerCase();
+    return words.every((w) => text.includes(w));
+  }).sort((a, b) => first(b) - first(a) || most(a, b)).slice(0, 5);
+});
 const owners = computed(() => {
-  const open = new Map<string, number>();
-  for (const i of issues.value.values()) if (i.open && !i.pull) open.set(i.repo, (open.get(i.repo) ?? 0) + 1);
-  const by = new Map<string, { name: string; full: string; error?: string | undefined; open: number }[]>();
-  for (const r of repos.value.values()) by.set(r.owner, [...(by.get(r.owner) ?? []), { name: r.name, full: r.full, error: r.error, open: open.get(r.full) ?? 0 }]);
-  return [...by].map(([name, rs]) => ({ name, repos: rs.sort((a, b) => b.open - a.open || a.name.localeCompare(b.name)), open: rs.reduce((n, r) => n + r.open, 0) })).sort((a, b) => b.open - a.open || a.name.localeCompare(b.name));
+  const by = new Map<string, Repo[]>();
+  for (const r of visible.value) by.set(r.owner, [...(by.get(r.owner) ?? []), r]);
+  return [...by].map(([name, rs]) => ({ name, repos: rs.sort(most), open: rs.reduce((n, r) => n + openIn(r), 0) })).sort((a, b) => b.open - a.open || a.name.localeCompare(b.name));
 });
 </script>

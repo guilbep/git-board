@@ -4,9 +4,9 @@ import { computed, ref, shallowRef, triggerRef, watch } from 'vue';
 import { agent } from './agent.ts';
 import { all, clear, one, write, type Change } from './db.ts';
 import { Moved, Offline, Refused, about } from './asking.ts';
-import { forgeAt, forgeOf, hostOf, hostOfLogin } from './forges.ts';
+import { forgeAt, forgeOf, hostOfLogin } from './forges.ts';
 import { end, finish, renew, type Session } from './oauth.ts';
-import { added, forgetHosts, hostIn, hosts, keepHosts } from './hosts.ts';
+import { added, forgetHosts, hostIn, hostOf, hosts, keepHosts } from './hosts.ts';
 import { go } from './route.ts';
 import { factsOf, kindOf, type Facts, type Kind, type Later } from './now.ts';
 import { edited, keyOf, sayNumber, type Choices, type Edit, type Issue, type Login, type Note, type Pull, type Say, type Way, type Repo, type Talk, type Waiting } from './types.ts';
@@ -30,6 +30,8 @@ export const updated = ref(''); // when all was last read
 export const asked = ref(new Set<string>()); // the pull requests that wait for your review
 export const facts = shallowRef(new Map<string, Facts>()); // what the last readings said of an issue (now.ts)
 export const later = shallowRef(new Map<string, Later>()); // put off, on this phone alone
+export const pins = ref<string[]>([]); // the repositories one press away, the first pinned first
+export const hidden = ref<string[]>([]); // those that this phone does not read nor show
 export const kept = ref(false); // the browser promised to keep the data
 
 export const refusedLogin = ref(''); // why the login that was tried did not work
@@ -52,7 +54,7 @@ export async function fresh(l: Login): Promise<string> {
   };
   return navigator.locks ? navigator.locks.request('git-board-pocket login', again) : again();
 }
-async function tokenOf(repo: string): Promise<string> {
+export async function tokenOf(repo: string): Promise<string> {
   const l = loginOf(repo);
   if (!l) throw new Offline('No token here reads this repository.');
   return fresh(l);
@@ -61,8 +63,11 @@ async function tokenOf(repo: string): Promise<string> {
 export async function start(): Promise<void> {
   try {
     // what the first page shows, in one small record; every issue after it
-    const [ls, rs, ws, at, about, fs, ps, first] = await Promise.all([one<Login[]>('kv', 'logins'), all<Repo>('repos'), all<Waiting>('waiting'), one<string>('kv', 'updated'),
-      one<string[]>('kv', 'asked'), one<[string, Facts][]>('kv', 'facts'), one<[string, Later][]>('kv', 'later'), one<Issue[]>('kv', 'first')]);
+    const [ls, rs, ws, at, about, fs, ps, first, pinned, hid] = await Promise.all([one<Login[]>('kv', 'logins'), all<Repo>('repos'), all<Waiting>('waiting'), one<string>('kv', 'updated'),
+      one<string[]>('kv', 'asked'), one<[string, Facts][]>('kv', 'facts'), one<[string, Later][]>('kv', 'later'), one<Issue[]>('kv', 'first'),
+      one<string[]>('kv', 'pins'), one<string[]>('kv', 'hidden')]);
+    pins.value = pinned ?? [];
+    hidden.value = hid ?? [];
     logins.value = ls ?? [];
     // a login whose address is no more in the list: it comes back into it
     const lost = logins.value.map(hostOfLogin).filter((h) => !hosts.includes(h) && hostIn(h) === h);
@@ -220,23 +225,24 @@ async function read(): Promise<void> {
   // ponytail: a request a repository, ten at a time: fine to some hundreds;
   // GitHub's search across an organisation past that
   // first the repositories where something is yours: Now is right long before the rest is
-  const mine = new Set(yourList.value.map((x) => x.i.repo));
+  const read = [...seen.values()].filter((r) => !hidden.value.includes(r.full));
+  const mine = new Set([...yourList.value.map((x) => x.i.repo), ...pins.value]);
   let done = 0;
   const each = async (queue: Repo[]) => {
     const worker = async () => {
       for (let r = queue.shift(); r; r = queue.shift()) {
         await readRepo(r);
-        busy.value = `Reading ${++done} of ${seen.size}`;
+        busy.value = `Reading ${++done} of ${read.length}`;
       }
     };
     const ends = await Promise.allSettled(Array.from({ length: 10 }, worker));
     for (const e of ends) if (e.status === 'rejected') throw e.reason;
   };
   if (mine.size) {
-    await each([...seen.values()].filter((r) => mine.has(r.full)));
+    await each(read.filter((r) => mine.has(r.full)));
     await readAhead();
   }
-  await each([...seen.values()].filter((r) => !mine.has(r.full)));
+  await each(read.filter((r) => !mine.has(r.full)));
   triggerRef(repos);
   await readAhead();
   if (down.size) return; // not all of it: the time shown stays the last whole reading
@@ -273,10 +279,16 @@ async function readRepo(r: Repo): Promise<void> {
 
 // yours are the open issues that are about you: your review is asked, they are
 // assigned to you, or you opened them
-export const yours = computed(() => [...issues.value.values()].filter((i) => i.open && (asked.value.has(i.key) || i.assignees.some((a) => isMe(i.repo, a)) || isMe(i.repo, i.author))).sort((a, b) => Number(asked.value.has(b.key)) - Number(asked.value.has(a.key)) || latest(a, b)));
+// the issues of the repositories that are not hidden
+const shown = computed(() => {
+  const all = [...issues.value.values()];
+  const not = new Set(hidden.value);
+  return not.size ? all.filter((i) => !not.has(i.repo)) : all;
+});
+export const yours = computed(() => shown.value.filter((i) => i.open && (asked.value.has(i.key) || i.assignees.some((a) => isMe(i.repo, a)) || isMe(i.repo, i.author))).sort((a, b) => Number(asked.value.has(b.key)) - Number(asked.value.has(a.key)) || latest(a, b)));
 // all the issues as they will be once what waits is sent
 export const here = computed(() => {
-  const all = [...issues.value.values()];
+  const all = shown.value;
   const touched = new Set(waiting.value.flatMap((w) => (w.kind === 'edit' || w.kind === 'state' ? [keyOf(w.repo, w.number)] : [])));
   return touched.size ? all.map((i) => (touched.has(i.key) ? asHere(i) : i)) : all;
 });
@@ -291,6 +303,28 @@ export const yourList = computed(() => here.value.flatMap((i) => {
   return kind ? [{ i, kind }] : [];
 }).sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || latest(a.i, b.i)));
 export const waits = computed(() => yourList.value.filter((x) => x.kind !== 'going' && x.kind !== 'later'));
+
+// what is open in each repository, and what waits for you there
+export const counts = computed(() => {
+  const by = new Map<string, { open: number; waits: number }>();
+  const at = (repo: string) => by.get(repo) ?? by.set(repo, { open: 0, waits: 0 }).get(repo)!;
+  for (const i of issues.value.values()) if (i.open && !i.pull) at(i.repo).open++;
+  for (const { i } of waits.value) at(i.repo).waits++;
+  return by;
+});
+
+// pin and hide turn it on, or off
+const turned = (list: string[], full: string) => (list.includes(full) ? list.filter((x) => x !== full) : [...list, full]);
+export async function pin(full: string): Promise<void> {
+  pins.value = turned(pins.value, full);
+  await write([{ store: 'kv', key: 'pins', value: [...pins.value] }]);
+}
+export async function hide(full: string): Promise<void> {
+  hidden.value = turned(hidden.value, full);
+  if (pins.value.includes(full)) await pin(full);
+  await write([{ store: 'kv', key: 'hidden', value: [...hidden.value] }]);
+  if (!hidden.value.includes(full)) soon(); // what it missed
+}
 
 // the next opening shows these at once
 let keeping = 0;

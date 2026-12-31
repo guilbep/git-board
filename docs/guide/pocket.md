@@ -47,8 +47,14 @@ you.
   **Merge**: your pull request is ready, or its checks failed. **Answer**: the last word in
   your issue is another person's. **Do**: it is assigned to you. Below, **Under way**: yours,
   and nothing waits for you.
+- **Pin** a repository, in Search or on its page: it then stands at the top of Now, one press
+  away, with how much waits for you there.
+- **Icons**: a repository shows its own picture, with what it is for as a badge: a map, a web
+  app, data and so on, as in `git board home`. Pocket guesses that from the topics, the name
+  and the language. The picture is its favicon or logo, and needs the right to read the code.
 - **Swipe** a row to the left for **Later**: it comes back tomorrow at eight, or when something
-  changes in it. This is kept on this phone alone. Swipe to the right for what the row says.
+  changes in it. Press **Another day** for tonight, Monday or in a month. This is kept on this
+  phone alone. Swipe to the right for what the row says.
   **Hold** a row, or press its dots, for all one can do with it.
 - **Pull down** at the top of Now or of the board, or press the cloud, to read again. The ring
   shows how far the reading is, and ends with a check. Pocket reads by itself, too, when you
@@ -77,8 +83,12 @@ you.
 - **Board**: To do, Doing, Review, Done. A swipe moves an issue to the next step or the one
   before. The steps are the board's `status:` labels, so the next `git board sync` brings
   them to it. Done closes the issue. Pull requests are at Review, and move by their merge.
-- **Search** in all the issues on the phone. When nothing fits, what you wrote becomes a new
-  issue. With nothing written, it lists every repository.
+- **Search** in all the issues on the phone, and in the repositories: by name, description,
+  language or topic. When nothing fits, what you wrote becomes a new issue. With nothing
+  written, it lists every repository.
+- **Hide** a repository on its page: Pocket no longer reads it, and it shows nowhere but at the
+  end of Search, where you bring it back. A notification of it still comes.
+- **Theme**, in Settings: the six of git-board, or as the phone.
 - **Change** a title, the labels and who does it: press Labels or People. It sends what you
   changed alone, so what another person changed meanwhile stays. When the title is no
   longer the one you saw, Pocket shows theirs and asks.

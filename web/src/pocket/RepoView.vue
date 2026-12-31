@@ -1,22 +1,41 @@
-<!-- A repository's issues. -->
+<!-- A repository: what it is, what one can do with it, and its issues. -->
 <template>
-  <h1 class="gb-h1 pk-title">{{ full.split('/').at(-1) }}</h1>
-  <p class="gb-dim">{{ full.split('/').slice(0, -1).join('/') }}</p>
-  <p v-if="repos.get(full)?.error" class="gb-note" data-needs>{{ repos.get(full)!.error }}</p>
-  <div class="pk-owners" role="group" aria-label="Which issues">
-    <button v-for="c in choices" :key="c.is" type="button" :aria-pressed="is === c.is" @click="is = c.is">{{ c.say }} <small>{{ c.list.length }}</small></button>
+  <header class="pk-about">
+    <RepoIcon v-if="repo" :repo="repo" large />
+    <div><h1 class="gb-h1 pk-title">{{ full.split('/').at(-1) }}</h1><p class="gb-dim">{{ full.split('/').slice(0, -1).join('/') }}</p></div>
+  </header>
+  <p v-if="repo?.about?.text">{{ repo.about.text }}</p>
+  <p v-if="repo && lineOf(repo)" class="gb-dim">{{ lineOf(repo) }}</p>
+  <p v-if="repo?.error" class="gb-note" data-needs>{{ repo.error }}</p>
+  <div v-if="repo" class="pk-tiles">
+    <button type="button" :aria-pressed="pins.includes(full)" @click="pin(full)"><span><PkIcon name="pin" /></span>{{ pins.includes(full) ? 'Pinned' : 'Pin' }}</button>
+    <a :href="web" target="_blank" rel="noopener"><span><PkIcon name="forge" /></span>{{ forgeOf(full).say.split('.')[0] }}</a>
+    <button type="button" :aria-pressed="hidden.includes(full)" @click="hide(full)"><span><PkIcon :name="hidden.includes(full) ? 'eye' : 'cut-eye'" /></span>{{ hidden.includes(full) ? 'Show it' : 'Hide' }}</button>
   </div>
-  <p v-if="is === 'closed'" class="gb-dim">Those closed since this phone knows the repository.</p>
-  <IssueRows v-if="list.length" :key="is" :list="list" />
-  <div v-else class="gb-empty"><strong>None here.</strong></div>
+  <p v-if="hidden.includes(full)" class="gb-note">It is hidden on this phone: Pocket does not read it, and it shows on no other page. At the end of Search you find it again.</p>
+  <template v-else>
+    <div class="pk-owners" role="group" aria-label="Which issues">
+      <button v-for="c in choices" :key="c.is" type="button" :aria-pressed="is === c.is" @click="is = c.is">{{ c.say }} <small>{{ c.list.length }}</small></button>
+    </div>
+    <p v-if="is === 'closed'" class="gb-dim">Those closed since this phone knows the repository.</p>
+    <IssueRows v-if="list.length" :key="is" :list="list" />
+    <div v-else class="gb-empty"><strong>None here.</strong></div>
+  </template>
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import { forgeOf } from './forges.ts';
+import { hostOf } from './hosts.ts';
 import IssueRows from './IssueRows.vue';
-import { here as all, latest, repos } from './state.ts';
+import PkIcon from './PkIcon.vue';
+import RepoIcon from './RepoIcon.vue';
+import { here as all, hidden, hide, latest, pin, pins, repos } from './state.ts';
+import { lineOf } from './words.ts';
 
 const props = defineProps<{ full: string }>();
+const repo = computed(() => repos.value.get(props.full));
+const web = computed(() => (hostOf(props.full) === 'github.com' ? `https://github.com/${props.full}` : `https://${props.full}`));
 const is = ref('open');
 const here = computed(() => all.value.filter((i) => i.repo === props.full).sort(latest));
 const choices = computed(() => [

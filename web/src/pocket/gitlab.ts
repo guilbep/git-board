@@ -90,9 +90,11 @@ export function gitlab(host: string): Forge {
     web: (repo, n) => `https://${host}/${pathOf(repo)}/-/${n < 0 ? 'merge_requests' : 'issues'}/${Math.abs(n)}`,
     whoAmI: async (token) => (await json<User>(token, '/user')).username,
     repos: async (token) =>
-      (await every<{ path_with_namespace: string; name: string }>(token, '/projects?membership=true&archived=false&with_issues_enabled=true&simple=true&order_by=last_activity_at&per_page=100')).map((p) => ({
-        full: `${host}/${p.path_with_namespace}`, owner: `${host}/${p.path_with_namespace.split('/').slice(0, -1).join('/')}`, name: p.name,
+      (await every<{ path_with_namespace: string; name: string; description?: string | null; topics?: string[]; last_activity_at?: string }>(token, '/projects?membership=true&archived=false&with_issues_enabled=true&simple=true&order_by=last_activity_at&per_page=100')).map((p) => ({
+        full: `${host}/${p.path_with_namespace}`, owner: `${host}/${p.path_with_namespace.split('/').slice(0, -1).join('/')}`, name: p.name, about: { text: p.description ?? '', topics: p.topics ?? [], changed: p.last_activity_at ? iso(p.last_activity_at) : '' },
       })),
+    folder: async (token, repo, path) => (await json<{ name: string }[]>(token, `${project(repo)}/repository/tree?per_page=100&path=${encodeURIComponent(path)}`)).map((f) => f.name),
+    file: async (token, repo, path) => (await json<{ content: string }>(token, `${project(repo)}/repository/files/${encodeURIComponent(path)}?ref=HEAD`)).content,
     issues,
     issue,
     comments: async (token, repo, n) => (await every<Note>(token, `${at(repo, n)}/notes?sort=asc&order_by=created_at&per_page=100`)).filter((x) => !x.system).map((x) => commentOf(repo, x)),

@@ -520,6 +520,12 @@ test('a swipe puts off and brings back, a held row shows all, a quick answer can
   await expect(page.getByRole('link', { name: 'Now, 2 wait' })).toBeVisible();
   await swipe(page, legend, -150);
   await expect(page.getByText('Tomorrow')).toBeVisible(); // said once it is on the disk
+  await page.getByRole('button', { name: 'Another day' }).click();
+  await page.getByRole('group', { name: 'Later' }).getByRole('button', { name: 'In a month' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'In a month' })).toBeVisible();
+  await page.getByRole('button', { name: 'Another day' }).click();
+  await page.getByRole('group', { name: 'Later' }).getByRole('button', { name: 'Tomorrow' }).click();
+  await expect(page.getByText('Tomorrow')).toBeVisible();
   await page.reload();
   await expect(page.getByRole('link', { name: 'Now, 1 wait' })).toBeVisible();
   await page.getByRole('button', { name: '1 later' }).click();
@@ -665,6 +671,59 @@ test('the board: a swipe moves an issue to the next step, search finds or makes 
   await field.fill('Print it in A3');
   await page.getByRole('button', { name: 'New issue: “Print it in A3”' }).click();
   await expect(page.getByLabel('Title')).toHaveValue('Print it in A3');
+  expect(errs).toEqual([]);
+});
+
+test('repositories: found by a word, pinned, with their own picture, or hidden', async ({ page, context }) => {
+  const errs = errors(page);
+  const f = await github(context);
+  const looked: string[] = [];
+  await context.route('https://api.github.com/repos/lab/maps/contents/**', async (r) => {
+    if (f.off) return r.abort();
+    const p = new URL(r.request().url()).pathname.replace('/repos/lab/maps/contents/', '');
+    const h = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' };
+    if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: h });
+    looked.push(p);
+    const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><circle cx="4" cy="4" r="4" fill="teal"/></svg>').toString('base64');
+    return r.fulfill({ headers: h, json: p === '' ? [{ name: 'README.md' }, { name: 'public' }] : p === 'public' ? [{ name: 'favicon.svg' }] : { content: svg } });
+  });
+  await login(page);
+  await page.getByRole('link', { name: 'Search' }).click();
+  await page.getByLabel('Search every issue here').fill('map');
+  const found = page.getByRole('region', { name: 'Repositories' });
+  await expect(found.getByRole('link')).toHaveCount(1);
+  await expect(found.getByRole('link')).toContainText('2 wait');
+  await expect(found.locator('img')).toHaveAttribute('src', /^data:image\/svg/);
+  await page.getByRole('button', { name: 'Pin maps' }).click();
+  await expect(page.getByRole('button', { name: 'Pin maps' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByLabel('Search every issue here').fill('');
+  await context.setOffline((f.off = true));
+  await home(page);
+  await page.reload();
+  const pins = page.getByRole('navigation', { name: 'Pinned' });
+  await expect(pins.getByRole('link', { name: 'maps, 2 wait' })).toBeVisible();
+  await expect(pins.locator('img')).toHaveAttribute('src', /^data:image\/svg/); // kept, with no network
+  expect(looked).toEqual(['', 'public', 'public/favicon.svg']); // looked for once
+  await pins.getByRole('link').click();
+  await expect(page.getByRole('heading', { name: 'maps' })).toBeVisible();
+  await page.getByRole('button', { name: 'Hide' }).click();
+  await home(page);
+  await expect(page.getByRole('link', { name: 'Now, 0 wait' })).toBeVisible();
+  await expect(pins).toHaveCount(0);
+  await context.setOffline((f.off = false));
+  f.asked.length = 0;
+  await page.getByRole('button', { name: 'Read again' }).click();
+  await expect.poll(() => f.asked.some((q) => q.startsWith('GET /repos/me/notes/issues'))).toBe(true);
+  expect(f.asked.filter((q) => q.startsWith('GET /repos/lab/maps/issues?'))).toEqual([]); // not read
+  await page.getByRole('link', { name: 'Search' }).click();
+  await page.getByRole('button', { name: '1 hidden' }).click();
+  await page.getByRole('button', { name: 'Show maps' }).click();
+  await expect(page.getByRole('link', { name: 'Now, 2 wait' })).toBeVisible();
+  // the theme stays
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await page.getByRole('button', { name: 'Embers' }).click();
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'embers');
   expect(errs).toEqual([]);
 });
 

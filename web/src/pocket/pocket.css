@@ -89,7 +89,22 @@ html{overscroll-behavior-y:contain}
 .pk-clear span::before,.pk-over>span::before{content:"";position:absolute;inset:0;border:3px solid var(--cool);border-radius:50%;animation:pk-ring .7s .2s ease-out both}
 .pk-more{width:100%;border-radius:22px!important}
 .pk-repos{display:grid;gap:2px;overflow:hidden;border-radius:20px}
-.pk .pk-repos a{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:50px;padding:0 16px;background:var(--panel);text-decoration:none}.pk-repos b{overflow-wrap:anywhere}.pk-repos :is(i,span){font-style:normal;font-size:14px;color:var(--dim)}
+.pk-repo{display:flex;align-items:center;gap:2px;padding-right:4px;background:var(--panel)}
+.pk .pk-repo a{flex:1;min-width:0;display:flex;align-items:center;gap:14px;min-height:64px;padding:6px 4px 6px 12px;text-decoration:none}
+.pk-repo a>span:nth-child(2){flex:1;min-width:0;display:grid;gap:2px}.pk-repo b{overflow-wrap:anywhere;line-height:1.25}.pk-repo small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;color:var(--dim)}
+.pk-repo i{font-style:normal;font-size:14px;color:var(--dim)}
+.pk .pk-repo .pk-round{color:var(--dim)}.pk .pk-repo .pk-round[aria-pressed=true]{color:var(--cool)}.pk .pk-round[aria-pressed=true] svg{fill:currentColor}
+.pk .gb-tile[data-kind=none]{color:var(--dim);background:var(--cool-bg)}.pk-repos .gb-badge{border-color:var(--panel)}
+.pk-about{display:flex;align-items:center;gap:16px}.pk-about>div{min-width:0}
+/* the pinned ones, as a phone shows its apps */
+.pk-pins{display:flex;gap:6px;min-width:0;margin:0 -12px;padding:4px 12px 0;overflow-x:auto;scrollbar-width:none}
+.pk .pk-pins a{flex:none;display:grid;justify-items:center;gap:6px;width:76px;overflow:hidden;padding:6px 0 0;font-size:13px;font-weight:600;text-align:center;text-decoration:none;text-overflow:ellipsis;white-space:nowrap}
+.pk-pins a>span{position:relative}.pk-pins b{position:absolute;top:-5px;right:-7px;box-sizing:border-box;min-width:22px;height:22px;padding:0 5px;border:2px solid var(--bg);border-radius:11px;background:var(--warm);color:var(--on-warm);font-size:12px;line-height:18px}
+.pk-tags{display:flex;align-items:center;gap:10px;min-width:0;font-size:13px;color:var(--dim);white-space:nowrap}.pk-tags>span{display:inline-flex;align-items:center;gap:5px;min-width:0;overflow:hidden}
+.pk-tags i{flex:none;box-sizing:border-box;width:10px;height:10px;border:1px solid var(--edge);border-radius:5px}
+.pk-looks{display:grid;grid-template-columns:repeat(auto-fill,minmax(82px,1fr));gap:8px}
+.pk .pk-looks button{display:grid;justify-items:center;gap:6px;min-height:84px;padding:10px 4px;border-radius:18px;font-size:14px;font-weight:600;line-height:1.2;text-align:center}.pk .pk-looks [aria-pressed=true]{background:var(--cool);color:var(--on-cool)}
+.pk .pk-toast .pk-other{min-height:44px;padding:0 10px;color:inherit;font-weight:700;text-decoration:underline;text-underline-offset:3px}
 
 /* the bar at the thumb */
 .pk-dock{position:fixed;z-index:3;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;justify-content:space-between;align-items:center;box-sizing:border-box;width:100%;max-width:720px;padding:0 12px;pointer-events:none}

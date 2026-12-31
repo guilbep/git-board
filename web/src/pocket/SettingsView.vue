@@ -79,6 +79,11 @@
     </template>
   </section>
 
+  <section>
+    <h2 class="gb-h2">Theme</h2>
+    <LookPicker />
+  </section>
+
   <section v-if="logins.length">
     <h2 class="gb-h2">Your agent</h2>
     <div class="gb-field">
@@ -109,6 +114,7 @@ import PkIcon from './PkIcon.vue';
 import { agent, named } from './agent.ts';
 import { forgeAt, hostOfLogin, tokenPage } from './forges.ts';
 import { added, hostIn, hosts, keepHosts } from './hosts.ts';
+import LookPicker from './LookPicker.vue';
 import { look, notices, turnOff, turnOn } from './notices.ts';
 import { CHOOSE, begin, canLogIn, chooses } from './oauth.ts';
 import { go } from './route.ts';
