@@ -107,7 +107,7 @@ func countFindings(here []issues.Event) (findings, notes int) {
 // place has: what is lost with this clone.
 func (b *Board) FindingsNotSent(ctx context.Context, th issues.Thread) (findings, notes int, err error) {
 	here, err := b.OnlyHere(ctx, th)
-	if err != nil {
+	if err != nil || len(here) == 0 { // most issues: the place, a dozen git runs, is not asked for
 		return 0, 0, err
 	}
 	place, n, err := b.placeNow(ctx)
