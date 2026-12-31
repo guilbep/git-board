@@ -572,6 +572,7 @@ export function sayEdit(w: Edit): string {
     w.labels?.add.length && `Add ${list(w.labels.add.map((l) => l.name))}`,
     w.labels?.drop.length && `Take off ${list(w.labels.drop)}`,
     w.people?.add.length && `Give it to ${list(w.people.add)}`,
+    ...(w.ticks ?? []).map((t) => `${t.on ? 'Tick' : 'Untick'} “${t.say}”`),
     w.people?.drop.length && `Take it from ${list(w.people.drop)}`,
   ].filter(Boolean).join('\n');
 }

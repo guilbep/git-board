@@ -796,6 +796,42 @@ test('one filter for Now, the board and Search, kept on Now, and what is new', a
   expect(errs).toEqual([]);
 });
 
+test('a box of the text is ticked with one press, and what another person wrote meanwhile stays', async ({ page, context }) => {
+  const errs = errors(page);
+  const f = await github(context);
+  const text = 'To do\n\n- [ ] Print **two** maps\n  - [x] Ask ada\n- [ ] Call\n- [ ] Call\n';
+  const list = { ...f.issues[0]!, number: 4, title: 'The fair', assignees: [], body: text, comments: 0, get body_html(): string {
+    return (this as { body: string }).body.replace('To do\n\n', '<p>To do</p><ul>\n').replace(/^(?: *)- \[(.)\] (.*)\n/gm, (_, x: string, t: string) => `<li><input type="checkbox" disabled${x === 'x' ? ' checked' : ''}> ${t.replace(/\*\*(.+?)\*\*/, '<strong>$1</strong>')}</li>`);
+  } };
+  f.issues.push(list as never);
+  await login(page);
+  await page.goto(`${app}#/i/lab%2Fmaps/4`);
+  const box = (name: string) => page.getByRole('checkbox', { name });
+  await page.getByText('Print two maps').click(); // on its words, too
+  await expect(box('Print two maps')).toBeChecked();
+  await box('Call').last().press('Space');
+  await expect(box('Call').last()).toBeFocused();
+  await box('Ask ada').click();
+  await box('Ask ada').click(); // taken back before it was sent
+  await expect(box('Ask ada')).toBeChecked();
+  (list as { body: string }).body = text.replace('- [ ] Print', '- [ ] New line\n- [ ] Print'); // ada, meanwhile
+  await expect.poll(() => f.posts.length, { timeout: 15_000 }).toBe(2);
+  expect((list as { body: string }).body).toBe('To do\n\n- [ ] New line\n- [x] Print **two** maps\n  - [x] Ask ada\n- [ ] Call\n- [x] Call\n');
+  await expect(box('New line')).not.toBeChecked();
+  await expect(box('Print two maps')).toBeChecked();
+
+  // offline, and its line is gone: nothing is written, and it says so
+  await context.setOffline((f.off = true));
+  await box('Ask ada').click();
+  await expect(page.getByText('Your changes are not sent')).toBeVisible();
+  (list as { body: string }).body = text.replace('Ask ada', 'Ask ben');
+  await context.setOffline((f.off = false));
+  await page.goto(`${app}#/waiting`);
+  await expect(page.getByText('This box is no longer in the text: “Ask ada”.')).toBeVisible({ timeout: 15_000 });
+  expect(f.posts).toHaveLength(2);
+  expect(errs).toEqual([]);
+});
+
 test('several at once: put off, labelled or closed, and taken back at once', async ({ page, context }) => {
   const errs = errors(page);
   const f = await github(context);
@@ -902,7 +938,7 @@ test('@ shows the people, by thumb and by keyboard, offline too', async ({ page,
 async function gitlab(ctx: BrowserContext) {
   const at = new Date(Date.now() - 3_600_000).toISOString().replace('Z', '+00:00');
   const f = { off: false, rules: true, merged: false, asked: [] as string[], posts: [] as string[], sha: 'c'.repeat(40), approved: [] as string[], notes: [{ id: 9, body: 'see `a.go`', author: { id: 2, username: 'ada' }, system: false, created_at: at }, { id: 10, body: 'changed the milestone', author: { id: 2, username: 'ada' }, system: true, created_at: at }] as Record<string, unknown>[],
-    issue: { iid: 5, title: 'A station is silent', description: 'Since **Monday**\n\n<img src=x onerror="window.bad=1">', state: 'opened', author: { id: 2, username: 'ada' }, assignees: [{ id: 1, username: 'pierre' }], labels: [{ name: 'prio::high', color: '#ff0000' }], user_notes_count: 1, created_at: at, updated_at: at } as Record<string, unknown> };
+    issue: { iid: 5, title: 'A station is silent', description: 'Since **Monday**\n\n- [ ] Call Arolla\n\n<img src=x onerror="window.bad=1">', state: 'opened', author: { id: 2, username: 'ada' }, assignees: [{ id: 1, username: 'pierre' }], labels: [{ name: 'prio::high', color: '#ff0000' }], user_notes_count: 1, created_at: at, updated_at: at } as Record<string, unknown> };
   const mr = () => ({ ...f.issue, title: 'Read the station again', iid: 5, state: f.merged ? 'merged' : 'opened', author: { id: 1, username: 'pierre' }, sha: f.sha, draft: false, source_branch: '5-station', target_branch: 'main', has_conflicts: false, head_pipeline: { id: 7, project_id: 3 }, references: { full: 'alp/data/stations!5' } });
   await ctx.route('https://gitlab.lab.ch/**', async (r) => {
     const q = r.request();
@@ -924,7 +960,7 @@ async function gitlab(ctx: BrowserContext) {
     if (p === 'P/issues' && q.method() === 'POST') return json({ ...f.issue, iid: 6, title: b.title, description: b.description, author: { id: 1, username: 'pierre' }, labels: [], assignees: [], user_notes_count: 0, updated_at: now }, 201);
     if (p === 'P/issues') return json([f.issue]);
     if (p === 'P/merge_requests') return json([mr()]);
-    if (p === 'P/issues/5' && q.method() === 'PUT') return json(Object.assign(f.issue, b.title ? { title: b.title } : {}, b.state_event ? { state: 'closed' } : {}));
+    if (p === 'P/issues/5' && q.method() === 'PUT') return json(Object.assign(f.issue, b.title ? { title: b.title } : {}, b.description ? { description: b.description } : {}, b.state_event ? { state: 'closed' } : {}));
     if (p === 'P/issues/5') return json(f.issue);
     if (p === 'P/merge_requests/5') return json(mr());
     if (/^P\/(issues|merge_requests)\/5\/notes$/.test(p)) {
@@ -996,6 +1032,9 @@ test('GitLab beside GitHub: its issues and merge requests, offline too', async (
   await context.setOffline((f.off = false));
   await expect(page.getByRole('link', { name: /not sent/ })).toHaveCount(0);
   expect(f.posts).toEqual(['POST P/issues/5/notes {"body":"I look on Friday"}', 'PUT P/issues/5 {"title":"The station of Arolla is silent","assignee_ids":[2,1]}']);
+  await page.getByRole('checkbox', { name: 'Call Arolla' }).click();
+  await expect.poll(() => f.posts.length, { timeout: 12_000 }).toBe(3);
+  expect(f.posts.pop()).toContain('- [x] Call Arolla');
 
   // GitLab does not answer: GitHub goes on without it
   f.off = true;

@@ -57,6 +57,8 @@ you.
 - **Icons**: a repository shows its own picture, with what it is for as a badge: a map, a web
   app, data and so on, as in `git board home`. Pocket guesses that from the topics, the name
   and the language. The picture is its favicon or logo, and needs the right to read the code.
+- **Tick a box** in the text of an issue or a pull request: press it, or its words. Pocket reads the
+  text again before it writes, and changes that box alone. If the line is gone meanwhile, it writes nothing and says so.
 - **Swipe** a row to the left for **Later**: it comes back tomorrow at eight, or when something
   changes in it. Press **Another day** for tonight, Monday or in a month. This is kept on this
   phone alone. Swipe to the right for what the row says.
@@ -123,7 +125,7 @@ If your board syncs with GitHub, the next `git board sync` brings it to the boar
   not ask for signatures
 - show the notes that others wrote on lines, merge once the checks pass, or use a merge
   queue. On GitLab, your own notes on lines go as one comment
-- change the text of an issue or of a comment
+- change the words of an issue or of a comment, or tick a box in a comment
 - notifications of GitLab
 - notifications for a team that is asked for a review: only for you by name
 - Forgejo, or a GitLab that is not at the top of its address, such as `example.org/gitlab`
