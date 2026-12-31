@@ -85,7 +85,7 @@ func (s *homeServer) keepToken(ctx context.Context, r homeTokenReq) (app.HostLog
 	if err := runsCode(ctx, "a token is kept"); err != nil {
 		return app.HostLogin{}, err
 	}
-	host, kind, err := home.ParseHost(r.Host, r.Kind)
+	host, kind, err := app.ParseHost(r.Host, r.Kind)
 	if err != nil {
 		return app.HostLogin{}, on("host", err)
 	}
@@ -97,7 +97,7 @@ func (s *homeServer) startDeviceAtHost(ctx context.Context, r homeTokenReq) (Rep
 	if err := runsCode(ctx, "a login starts"); err != nil {
 		return Reply{}, err
 	}
-	host, kind, err := home.ParseHost(r.Host, r.Kind)
+	host, kind, err := app.ParseHost(r.Host, r.Kind)
 	if err != nil {
 		return Reply{}, on("host", err)
 	}

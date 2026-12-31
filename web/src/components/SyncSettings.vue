@@ -130,7 +130,7 @@
     </p>
 
     <!-- the run in progress, or the last one: its steps as they came -->
-    <section v-if="run" class="sy-report" aria-labelledby="sy-report">
+    <section v-if="run && run.scope !== 'copies'" class="sy-report" aria-labelledby="sy-report">
       <div class="sy-report-head">
         <h3 id="sy-report" class="h5">{{ reportTitle }}</h3>
         <span class="gb-hint">{{ run.dry_run ? 'A check: nothing was written.' : run.state === 'asks' ? 'Nothing was written. Sync looks again, and asks.' : running && run.checking ? 'Nothing is written yet. It asks before it sends.' : running ? 'Changes you make meanwhile are saved as you make them. It goes on if you leave this page.' : '' }}</span>

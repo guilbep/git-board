@@ -22,6 +22,7 @@ test('a copy is added, told, and taken away', async ({ page }) => {
   const asked = page.waitForRequest((r) => r.url().endsWith('/api/copies') && r.method() === 'GET');
   await panel.scrollIntoViewIfNeeded();
   await asked;
+  await panel.getByText('By its address').click();
   const address = panel.getByLabel('Address of an empty repository');
   await address.fill('https://me:secret@example.org/x.git');
   await panel.getByRole('button', { name: 'Add a copy' }).click();
@@ -61,4 +62,56 @@ test('a copy becomes the main place after a question', async ({ page }) => {
   await ask.getByRole('button', { name: 'Make it the main place' }).click();
   await expect(panel.getByRole('status')).toContainText(`origin is ${c.address}`);
   expect(used).toBe(c.address);
+});
+
+// The forge's answers are made up here: app/makecopy_test.go makes and fills
+// a real one, over HTTP, for each kind of forge.
+test('a copy on another forge: log in, one press, and it is filled', async ({ page }) => {
+  const errs = errors(page);
+  const address = 'https://gitlab.com/ana/maps.git';
+  const asked: unknown[] = [];
+  let copies: unknown[] = [];
+  await page.route('**/api/copies', (r) => r.fulfill({ json: { copies } }));
+  await page.route('**/api/copies/choices', (r) =>
+    r.fulfill({ json: { name: 'maps', open: true, hosts: [{ host: 'gitlab.com', kind: 'gitlab' }, { host: 'codeberg.org', kind: 'forgejo', problem: 'codeberg.org did not answer' }] } }),
+  );
+  await page.route('**/api/copies/login', (r) => {
+    const b = r.request().postDataJSON() as { host: string; kind: string; token: string };
+    if (b.token !== 'good') return r.fulfill({ status: 400, json: { error: { code: 'invalid', message: 'gitlab.com refuses this token' } } });
+    return r.fulfill({ json: { host: b.host, kind: b.kind, login: 'ana' } });
+  });
+  await page.route('**/api/copies/make', (r) => {
+    asked.push(r.request().postDataJSON());
+    copies = [{ address, team: false }];
+    return r.fulfill({ json: { copies } });
+  });
+  await page.route('**/api/sync', async (r) => {
+    if (r.request().method() !== 'POST') return r.fallback();
+    asked.push(r.request().postDataJSON());
+    copies = [{ address, team: false, sent_at: '2026-12-01T10:00:00Z' }];
+    return r.fulfill({ status: 202, json: {} });
+  });
+  await page.goto('/#/settings/sync');
+  const panel = page.getByRole('region', { name: 'Copies' });
+  await panel.scrollIntoViewIfNeeded();
+  await panel.getByRole('button', { name: 'Make a copy on another forge' }).click();
+  const box = page.getByRole('dialog', { name: 'Where do you want a copy?' });
+  await expect(box.getByRole('radio', { name: 'gitlab.com' })).toBeChecked();
+  const make = box.getByRole('button', { name: 'Make the copy' });
+  await expect(make).toBeDisabled(); // not logged in
+  await expect(box.getByRole('link', { name: 'Make a token on gitlab.com' })).toHaveAttribute('href', /scopes=api,write_repository$/);
+  await box.getByLabel('Token').fill('bad');
+  await box.getByRole('button', { name: 'Log in' }).click();
+  await expect(box.getByRole('alert')).toContainText('refuses this token');
+  await box.getByLabel('Token').fill('good');
+  await box.getByRole('button', { name: 'Log in' }).click();
+  await expect(box.getByText('as ana')).toBeVisible();
+  await expect(box.getByLabel('Token')).toHaveCount(0);
+  await expect(box.getByText('It is private.')).toBeVisible(); // until the person says otherwise
+  await expect(box.getByLabel('Name there')).toHaveValue('maps');
+  await make.click();
+  await expect(box).toHaveCount(0);
+  await expect(panel.getByRole('listitem')).toContainText(address);
+  expect(asked).toEqual([{ host: 'gitlab.com', kind: 'gitlab', name: 'maps', public: false, team: false }, { scope: 'copies' }]);
+  expect(errs.filter((e) => !String(e).includes('400'))).toEqual([]);
 });

@@ -128,3 +128,30 @@ func (o *Owner) Fork(ctx context.Context, path string) (string, error) {
 	}
 	return got.FullName, err
 }
+
+// Create makes an empty repository in the token's own account, private unless
+// public, whose workflows are off: the branches that go there would run them
+// a second time. With forge.ErrTaken, it answers the one that has the name.
+func (o *Owner) Create(ctx context.Context, name string, public bool) (string, error) {
+	me, err := o.Me(ctx)
+	if err != nil {
+		return "", err
+	}
+	var got struct {
+		FullName string `json:"full_name"`
+	}
+	at := o.f.s.api + "/repos/" + url.PathEscape(me.Login) + "/" + url.PathEscape(name)
+	if err := o.f.call(ctx, http.MethodGet, at, nil, &got); err == nil {
+		return got.FullName, forge.ErrTaken
+	} else if !errors.Is(err, forge.ErrNotFound) {
+		return "", err
+	}
+	err = o.f.call(ctx, http.MethodPost, o.f.s.api+"/user/repos", map[string]any{"name": name, "private": !public}, &got)
+	if err == nil && got.FullName == "" {
+		err = errors.New("github: it named no repository")
+	}
+	if err == nil {
+		_ = o.f.call(ctx, http.MethodPut, at+"/actions/permissions", map[string]any{"enabled": false}, nil) // it is made all the same
+	}
+	return got.FullName, err
+}

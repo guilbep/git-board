@@ -307,7 +307,7 @@ export interface SyncTally {
 }
 
 export interface SyncRequest {
-  scope: 'forges' | 'all';
+  scope: 'forges' | 'all' | 'copies';
   way?: 'sync' | 'pull' | 'push';
   forges?: string[];
   remote?: string;
@@ -343,7 +343,7 @@ export interface SendingPlace {
 
 export interface SyncRun {
   id: string;
-  scope: 'forges' | 'all';
+  scope: 'forges' | 'all' | 'copies';
   way: 'sync' | 'pull' | 'push';
   dry_run: boolean;
   started_at: string;

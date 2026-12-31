@@ -253,7 +253,7 @@ type syncReq struct {
 // looks says the run could send, and no one said yes: it looks at what it
 // would send first. A check writes nothing, and a pull sends nothing.
 func (r syncReq) looks(only []app.Part) bool {
-	return !r.DryRun && !r.Yes && r.Way != string(app.WayPull) && (only == nil || app.ReceivesOnly(only) != nil)
+	return r.Scope != "copies" && !r.DryRun && !r.Yes && r.Way != string(app.WayPull) && (only == nil || app.ReceivesOnly(only) != nil)
 }
 
 // asked is a summary that waits for a yes, and the run it was made for.
@@ -343,8 +343,12 @@ func (s *Server) startSync(ctx context.Context, r syncReq) (Reply, error) {
 		r.Way = string(app.WaySync)
 	}
 	switch {
+	case r.Scope == "copies": // the copies alone: no forge is asked, and none is written to
+		if !reflect.DeepEqual(r, syncReq{Scope: r.Scope, Way: string(app.WaySync)}) {
+			return Reply{}, invalid("scope", errors.New("scope copies goes alone"))
+		}
 	case r.Scope != "forges" && r.Scope != "all":
-		return Reply{}, invalid("scope", fmt.Errorf("scope %q: forges or all", r.Scope))
+		return Reply{}, invalid("scope", fmt.Errorf("scope %q: forges, all or copies", r.Scope))
 	case r.Way != "sync" && r.Way != "pull" && r.Way != "push":
 		return Reply{}, invalid("way", fmt.Errorf("way %q: both (or sync), pull or push", r.Way))
 	case r.Scope == "all" && r.Way == "push":
@@ -369,8 +373,10 @@ func (s *Server) startSync(ctx context.Context, r syncReq) (Reply, error) {
 		}
 		r.Issue = th.ID
 	}
-	if err := s.loginBlocks(ctx, r.Forges); err != nil { // a token known bad: the run stops on it
-		return Reply{}, err
+	if r.Scope != "copies" {
+		if err := s.loginBlocks(ctx, r.Forges); err != nil { // a token known bad: the run stops on it
+			return Reply{}, err
+		}
 	}
 	s.stopReading(ctx)        // someone asks: that goes first
 	if board(ctx).Syncing() { // this server's run, the CLI's, or another server's
@@ -550,6 +556,13 @@ func unsent(run *Run, sending *app.Sending) []string {
 // send first: with something to send it answers the summary and errWaits;
 // with nothing it goes on, and what is new since waits.
 func (s *Server) runSync(ctx context.Context, b *app.Board, run *Run, r syncReq, only []app.Part, sending *app.Sending) (*report, *app.Sending, error) {
+	if r.Scope == "copies" {
+		return nil, nil, b.FillCopies(ctx, func(name, state, note string) {
+			s.step(ctx, run, Step{Name: name, State: state, Line: note})
+		}, func(done, total int) {
+			s.step(ctx, run, Step{What: "progress", Line: "Sending the code:", Done: done, Total: total})
+		})
+	}
 	tables, err := b.Forges(ctx, func(line string) { s.step(ctx, run, Step{What: "note", Line: line}) })
 	if err != nil {
 		return nil, nil, err

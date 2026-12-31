@@ -69,6 +69,7 @@ export function runWords(run: SyncRun | null): string {
   if (run.state === 'running') return run.checking ? 'looking at what a sync sends' : 'syncing now';
   if (run.state === 'asks') return 'nothing sent: the last sync waits for a yes';
   if (run.state === 'failed') return `the last sync failed${run.error ? `: ${forPage(run.error)}` : ''}`;
+  if (run.scope === 'copies') return 'filled the copies';
   const what = run.scope === 'all' ? 'synced' : run.dry_run ? 'checked the forges' : 'synced the forges';
   const counts = reportWords(run.report);
   return counts ? `${what}: ${counts}` : what;

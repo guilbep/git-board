@@ -116,6 +116,34 @@ func (o *Owner) Fork(ctx context.Context, path string) (string, error) {
 	return got.FullName, err
 }
 
+// Create makes an empty repository in the token's own account, private unless
+// public, without actions: the branches that go there would run them a second
+// time. With forge.ErrTaken, it answers the one that has the name.
+func (o *Owner) Create(ctx context.Context, name string, public bool) (string, error) {
+	me, err := o.Me(ctx)
+	if err != nil {
+		return "", err
+	}
+	at, err := o.repo(forge.Repository{Path: me.Login + "/" + name})
+	if err != nil {
+		return "", err
+	}
+	var got repo
+	if err := o.f.call(ctx, http.MethodGet, at, nil, nil, &got); err == nil {
+		return got.FullName, forge.ErrTaken
+	} else if !errors.Is(err, forge.ErrNotFound) {
+		return "", err
+	}
+	err = o.f.call(ctx, http.MethodPost, o.f.p.root+"/user/repos", nil, map[string]any{"name": name, "private": !public}, &got)
+	if err == nil && got.FullName == "" {
+		err = errors.New("forgejo: it named no repository")
+	}
+	if err == nil {
+		_ = o.f.call(ctx, http.MethodPatch, at, nil, map[string]any{"has_actions": false}, nil) // it is made all the same
+	}
+	return got.FullName, err
+}
+
 func (o *Owner) page(ctx context.Context, at string, q url.Values, c forge.Cursor) (got []issue, last int64, more bool, err error) {
 	q.Set("state", "all")
 	q.Set("type", "issues")

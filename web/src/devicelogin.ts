@@ -10,10 +10,10 @@ export function useDeviceLogin(onDone: () => void | Promise<void>) {
   const copied = ref(false);
   let poll: ReturnType<typeof setInterval> | undefined;
   // start answers why the login did not start, '' when it did
-  async function start(forge: string, packages = false): Promise<string> {
+  async function start(forge: string | (() => Promise<DeviceLogin>), packages = false): Promise<string> {
     copied.value = false;
     try {
-      dev.value = await startDeviceLogin(forge, packages);
+      dev.value = await (typeof forge === 'string' ? startDeviceLogin(forge, packages) : forge());
     } catch (e) {
       return message(e);
     }

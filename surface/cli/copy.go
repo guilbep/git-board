@@ -1,12 +1,15 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/guilbep/git-board/app"
+	"github.com/guilbep/git-board/forge"
 )
 
 func newCopy() *cobra.Command {
@@ -23,6 +26,7 @@ When origin is lost, git board copy use makes a copy the main place.
 
 With no command, it lists the copies.`,
 		Example: `  git board copy
+  git board copy add gitlab.com
   git board copy add git@gitlab.com:lab-a/maps.git --team
   git board copy add /Volumes/disk/maps.git
   git board copy use git@gitlab.com:lab-a/maps.git`,
@@ -31,17 +35,33 @@ With no command, it lists the copies.`,
 			return withBoard(cmd, func(b *app.Board) error { return printCopies(cmd, b) })
 		},
 	}
-	var team bool
+	var team, public, yes bool
+	var name, kind string
 	add := &cobra.Command{
-		Use:   "add <address>",
-		Short: "Add a copy: the address of an empty repository, or of one that is a copy already",
-		Long: `Add a copy for this clone, or with --team for everyone: then its address is
-written in .git-board.toml, and counts once that is on the base branch. The
-repository must be there: make an empty one first. The code does not go to a
-copy that more people can read than origin.`,
+		Use:   "add <forge or address>",
+		Short: "Add a copy: name a forge, and its repository is made there and filled",
+		Long: `Name a forge, as gitlab.com, and git-board makes a private repository in your
+account there, with this project's name, and fills it. It asks first. Your login
+there is the one that git has: git board home login adds one.
+
+Or give the address of an empty repository, or of one that is a copy already:
+the next sync fills it.
+
+The copy is for this clone, or with --team for everyone: then its address is
+also written in .git-board.toml, and counts for them once that is on the base
+branch. The code does not go to a copy that more people can read than origin.`,
+		Example: `  git board copy add gitlab.com
+  git board copy add codeberg.org --name maps-copy --team
+  git board copy add /Volumes/disk/maps.git`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return withBoard(cmd, func(b *app.Board) error {
+				if host := args[0]; !strings.ContainsAny(host, `/\@`) {
+					return makeCopy(cmd, b, app.NewCopy{Host: host, Kind: kind, Name: name, Public: public, Team: team}, yes)
+				}
+				if name != "" || public || kind != "" {
+					return usageError{errors.New("--name, --public and --kind go with a forge's name, as gitlab.com: an address says where the copy is")}
+				}
 				if err := b.AddCopy(cmd.Context(), args[0], team); err != nil {
 					return err
 				}
@@ -55,6 +75,10 @@ copy that more people can read than origin.`,
 		},
 	}
 	add.Flags().BoolVar(&team, "team", false, "for everyone: write it in .git-board.toml")
+	add.Flags().StringVar(&name, "name", "", "the name of the repository to make (default: the project's)")
+	add.Flags().BoolVar(&public, "public", false, "make a public repository, for a project that is public")
+	add.Flags().StringVar(&kind, "kind", "", "the kind of forge, when its name does not say it: "+forge.Kinds)
+	add.Flags().BoolVarP(&yes, "yes", "y", false, "don't ask")
 	cmd.AddCommand(add,
 		&cobra.Command{
 			Use:   "rm <address>",
@@ -91,6 +115,37 @@ answers again. Each person does it in their own clone.`,
 	return cmd
 }
 
+// makeCopy makes the copy's repository on a forge after a question, and fills it.
+func makeCopy(cmd *cobra.Command, b *app.Board, r app.NewCopy, yes bool) error {
+	host, kind, err := app.ParseHost(r.Host, r.Kind)
+	if err != nil {
+		return err
+	}
+	r.Host, r.Kind = host, kind
+	who := "private"
+	if r.Public {
+		who = "public"
+	}
+	if err := confirm(cmd, yes, app.PlainLine("Make a "+who+" repository in your account on "+host+", and send the board, the code and the tags there?")); err != nil {
+		return err
+	}
+	address, err := b.MakeCopy(cmd.Context(), r)
+	if err != nil {
+		return err
+	}
+	out := cmd.OutOrStdout()
+	fmt.Fprintln(out, "made "+address)
+	err = b.FillCopies(cmd.Context(), func(_, state, note string) {
+		if state == "done" {
+			fmt.Fprintln(out, "filled "+note)
+		}
+	}, nil)
+	if err == nil && r.Team {
+		fmt.Fprintf(out, "written in .git-board.toml: it counts for the team once it is on %s\n", b.Config.Branches.Base)
+	}
+	return err
+}
+
 func withBoard(cmd *cobra.Command, do func(*app.Board) error) error {
 	b, err := open(cmd, false)
 	if err != nil {
@@ -107,12 +162,15 @@ func printCopies(cmd *cobra.Command, b *app.Board) error {
 	}
 	var out io.Writer = cmd.OutOrStdout()
 	if len(all) == 0 {
-		fmt.Fprintln(out, "no copy: git board copy add <address> adds one")
+		fmt.Fprintln(out, "no copy: git board copy add gitlab.com makes one there, or name another forge or an address")
 	}
 	for _, c := range all {
 		who, when := "this clone", "never filled: git board sync does it"
 		if c.Team {
 			who = "the team"
+		}
+		if c.Soon {
+			who += ", and the team once .git-board.toml is on " + b.Config.Branches.Base
 		}
 		if c.Waits {
 			when = "not used yet: it counts once .git-board.toml is on " + b.Config.Branches.Base

@@ -132,6 +132,15 @@ The command reads the kind from the host's name (a host that names gitlab is Git
 
 A backup, above, holds the issues alone, as a forge shows them. A **copy** is another place that holds the whole project: the board with all its history, the code and the tags. It can be a repository on another forge, on your own server, or a folder on a disk.
 
+**On another forge, in one step.** Settings › Sync, **Copies**, **Make a copy on another forge**: choose the forge, and press **Make the copy**. git-board makes a repository in your account there, with the project's name, and fills it. `git board copy add gitlab.com` does the same.
+
+- It is private. A public project can have a public copy, when you say so.
+- Its workflows are turned off: they run at origin already. Turn them on when the copy becomes the main place.
+- You need a login there. The page asks for one, and links to where you make a token. On GitLab the token needs the scopes `api` and `write_repository`; on GitHub `repo` and `workflow`; on Forgejo the right to read and write repositories and the user.
+- When the name is taken by a repository that holds something, nothing is made: choose another name.
+
+**Anywhere else, by its address:**
+
 ```sh
 git board copy add git@gitlab.com:lab-a/maps.git --team   # for everyone: written in .git-board.toml
 git board copy add /Volumes/disk/maps.git                 # for this clone alone
@@ -139,7 +148,7 @@ git board sync                                            # fills them
 git board copy                                            # says which are up to date
 ```
 
-Make an empty repository there first. Settings › Sync, **Copies**, does the same.
+Make an empty repository there first. In Settings › Sync, **Copies**, open **By its address**.
 
 **Every sync** reads the copies after origin, and writes them last. A copy that does not answer is told, and holds nothing up.
 

@@ -1029,11 +1029,18 @@ origin does not answer.
 
 ```sh
 git board copy                                            # the copies, and which are behind
-git board copy add git@gitlab.com:lab-a/maps.git --team   # for everyone
+git board copy add gitlab.com                             # make one in your account there, and fill it
+git board copy add git@gitlab.com:lab-a/maps.git --team   # by its address, for everyone
 git board copy add /Volumes/disk/maps.git                 # for this clone alone
 git board copy rm /Volumes/disk/maps.git                  # what it holds stays there
 git board copy use git@gitlab.com:lab-a/maps.git          # origin is lost: this is origin now
 ```
+
+`copy add` with a forge's name asks before it makes the repository, which is
+private; `--yes` says yes. `--name` gives another name, `--public` makes it
+public when the project is, and `--kind` says what kind of forge it is when its
+name does not. The login is the one that git has: `git board home login` adds
+one.
 
 ## `project`: the GitHub Project
 
