@@ -52,7 +52,7 @@ test.afterAll(() => {
   rmSync(dir, { recursive: true });
 });
 
-interface Fake { issues: Record<string, unknown>[]; comments: Record<number, Record<string, unknown>[]>; posts: string[]; off: boolean; lose: boolean; refuse: string; asked: string[]; tokens: string[]; sha: string; reviews: Record<string, unknown>[]; noChecks: boolean; good: string[]; chosen: boolean; stands: string[]; merged: boolean; may: boolean; fine: boolean }
+interface Fake { issues: Record<string, unknown>[]; comments: Record<number, Record<string, unknown>[]>; posts: string[]; off: boolean; lose: boolean; refuse: string; asked: string[]; tokens: string[]; sha: string; reviews: Record<string, unknown>[]; noChecks: boolean; good: string[]; chosen: boolean; stands: string[]; merged: boolean; may: boolean; fine: boolean; faces: string[] }
 
 // github answers for api.github.com: two organisations, the issues of one
 async function github(ctx: BrowserContext): Promise<Fake> {
@@ -65,8 +65,13 @@ async function github(ctx: BrowserContext): Promise<Fake> {
       make(3, 'A pull request', { pull_request: {} }),
     ],
     comments: { 1: [{ id: 1, user: { login: 'ada' }, body: 'On small screens', body_html: '<p>On small screens</p>', created_at: at(2) }] },
-    posts: [], off: false, lose: false, refuse: '', asked: [], tokens: [], sha: 'a'.repeat(40), reviews: [], noChecks: false, good: ['good'], chosen: false, stands: ['clean'], merged: false, may: true, fine: false,
+    posts: [], off: false, lose: false, refuse: '', asked: [], tokens: [], sha: 'a'.repeat(40), reviews: [], noChecks: false, good: ['good'], chosen: false, stands: ['clean'], merged: false, may: true, fine: false, faces: [],
   };
+  await ctx.route('https://avatars.githubusercontent.com/**', async (r) => {
+    if (f.off) return r.abort();
+    f.faces.push(new URL(r.request().url()).pathname);
+    return r.fulfill({ contentType: 'image/svg+xml', headers: { 'Access-Control-Allow-Origin': '*' }, body: '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="teal"/></svg>' });
+  });
   const repo = (full: string) => ({ full_name: full, name: full.split('/')[1], owner: { login: full.split('/')[0] }, private: true, has_issues: true, archived: false, open_issues_count: 1 });
   await ctx.route('https://api.github.com/**', async (r) => {
     const q = r.request();
@@ -791,6 +796,64 @@ test('one filter for Now, the board and Search, kept on Now, and what is new', a
   expect(errs).toEqual([]);
 });
 
+test('several at once: put off, labelled or closed, and taken back at once', async ({ page, context }) => {
+  const errs = errors(page);
+  const f = await github(context);
+  await login(page);
+  await page.goto(`${app}#/r/lab%2Fmaps`);
+  const legend = row(page, 'The legend overlaps the map');
+  await legend.getByRole('button', { name: 'More for The legend overlaps the map' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Select' }).click();
+  await page.getByRole('checkbox', { name: /An unkind text/ }).click();
+  const bar = page.getByRole('toolbar', { name: 'The chosen issues' });
+  await expect(bar.getByRole('status')).toHaveText('2');
+  await bar.getByRole('button', { name: 'Label' }).click();
+  await page.getByRole('dialog', { name: 'Label' }).getByRole('button', { name: 'kind:bug' }).click();
+  await expect(bar).toHaveCount(0);
+  await expect(legend).toContainText('kind:bug');
+  await expect(row(page, 'An unkind text')).toContainText('kind:bug');
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByText('kind:bug')).toHaveCount(0);
+  await legend.getByRole('button', { name: 'More for The legend overlaps the map' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Select' }).click();
+  await page.getByRole('checkbox', { name: /An unkind text/ }).press('Space');
+  await bar.getByRole('button', { name: 'Close' }).click();
+  await expect(page.locator('.pk-item')).toHaveCount(0);
+  await expect.poll(() => f.posts.filter((p) => p.includes('closed')).length, { timeout: 12_000 }).toBe(2);
+  expect(f.posts.length).toBe(2); // what was taken back never went
+  expect(errs).toEqual([]);
+});
+
+test('faces, kept offline, and on a tablet the list beside the issue', async ({ page, context }) => {
+  const errs = errors(page);
+  const f = await github(context);
+  await login(page);
+  const face = row(page, 'The legend overlaps the map').locator('.pk-face img');
+  await expect.poll(() => face.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(8);
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+  await page.reload(); // now by the worker
+  await expect.poll(() => page.evaluate(async () => (await (await caches.open('pocket-faces')).keys()).length)).toBe(1);
+  await context.setOffline((f.off = true));
+  await page.reload();
+  await expect.poll(() => face.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(8);
+  await context.setOffline((f.off = false));
+  expect(new Set(f.faces)).toEqual(new Set(['/ada']));
+
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await page.getByRole('link', { name: /^The legend overlaps the map/ }).click();
+  const list = page.getByRole('complementary', { name: 'The list' });
+  await expect(list.locator('[aria-current]')).toContainText('The legend overlaps the map');
+  await expect(page.getByRole('heading', { name: 'The legend overlaps the map' })).toBeVisible();
+  await page.waitForTimeout(300);
+  await list.getByRole('link', { name: /^A pull request/ }).click();
+  await page.getByRole('link', { name: 'Back' }).click(); // from its changes
+  await expect(list).toHaveCount(0);
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(300);
+  expect(errs).toEqual([]);
+});
+
 test('@ shows the people, by thumb and by keyboard, offline too', async ({ page, context }) => {
   const errs = errors(page);
   const f = await github(context);
@@ -887,6 +950,7 @@ test('GitLab beside GitHub: its issues and merge requests, offline too', async (
   const f = await gitlab(context);
   await login(page);
   await page.getByRole('link', { name: 'Settings' }).click();
+  await page.getByRole('button', { name: 'Add a login' }).click();
   const speaks = () => page.evaluate(() => fetch('https://gitlab.lab.ch/api/v4/user').then(() => true, () => false)).catch(() => false); // it may load again meanwhile
   expect(await speaks()).toBe(false); // the page's rules: no address that nobody added
   await page.getByLabel('Where your issues are').selectOption('Another GitLab');
@@ -1133,6 +1197,7 @@ test('a login at GitHub: the repositories are chosen there, the secret stays on 
   await page.getByRole('link', { name: 'Settings' }).click();
   await expect(page.getByText('2 repositories of lab, me')).toBeVisible(); // both accounts, together
   f.good.push('good');
+  await page.getByRole('button', { name: 'Add a login' }).click();
   await page.getByRole('button', { name: 'Use a token instead' }).click();
   await page.getByLabel('Add a token').fill('good');
   await page.getByRole('button', { name: 'Add it' }).click();

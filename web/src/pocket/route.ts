@@ -2,14 +2,14 @@
 // #/i/<repository>/12/read, #/board, #/search, #/new/<repository>, #/waiting,
 // #/settings. The repository is one part, its slashes written %2F: GitLab's
 // have any number of them.
-import { nextTick, ref } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 import type { Issue } from './types.ts';
 
 // a page that is not there is the first one
-const parse = () => {
+const parse = (hash = location.hash) => {
   let at: string[];
   try {
-    at = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
+    at = hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
   } catch {
     return ['']; // a link cut in the middle of a %2F
   }
@@ -19,6 +19,7 @@ const parse = () => {
 export const route = ref(parse());
 // the list that an issue was opened from: back leads there
 export const from = ref('#/');
+export const beside = computed(() => parse(from.value)); // that list, for a wide page
 const isList = (r: string[]) => ['', 'board', 'search', 'r'].includes(r[0] ?? '');
 addEventListener('hashchange', () => {
   const left = isList(route.value);

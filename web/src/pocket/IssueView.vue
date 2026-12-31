@@ -1,5 +1,6 @@
 <!-- One issue, as a conversation. What you do with it is at the thumb. -->
 <template>
+  <div class="pk-issue">
   <TopBar>
     <a class="pk-round" :href="from" aria-label="Back"><PkIcon name="back" :size="24" /></a>
     <a class="pk-here" :href="hrefTo('r', repo)">{{ repo.split('/').slice(-2).join('/') }}{{ sayNumber(number) }}</a>
@@ -31,10 +32,10 @@
       <div v-if="p.next.value" class="gb-note" data-needs role="status"><strong>New commits came.</strong> You still see {{ pull!.sha.slice(0, 7) }}. A merge waits until you saw them. <span class="pk-acts"><button type="button" class="gb-btn" data-tone="needs" @click="p.show">Show the new changes</button></span></div>
       <p v-if="p.why.value" class="gb-dim" role="status">{{ p.why.value }}<template v-if="pull"> This is as of {{ when(pull.at, true) }}.</template></p>
 
-      <article class="pk-comment" :data-mine="isMe(repo, issue.author) ? '' : undefined"><p><b>{{ issue.author }}</b> {{ when(issue.created) }}</p><div class="gb-prose pk-text" v-html="clean(issue.html, repo) || 'No text.'" /></article>
+      <article class="pk-comment" :data-mine="isMe(repo, issue.author) ? '' : undefined"><p><span class="pk-face" aria-hidden="true"><PersonFace :name="issue.author" :repo="repo" :size="24" /></span><b>{{ issue.author }}</b> {{ when(issue.created) }}</p><div class="gb-prose pk-text" v-html="clean(issue.html, repo) || 'No text.'" /></article>
       <p v-if="missing" class="gb-dim" role="status">{{ missing }}</p>
       <article v-for="c in said" :key="c.key" class="pk-comment" :data-mine="isMe(repo, c.author) ? '' : undefined">
-        <p><b>{{ c.author }}</b> <template v-if="c.did"><PkIcon :name="c.icon" :size="16" /><span>{{ c.did }}</span></template> <span>{{ c.at && when(c.at, true) }}</span></p>
+        <p><span class="pk-face" aria-hidden="true"><PersonFace :name="c.author" :repo="repo" :size="24" /></span><b>{{ c.author }}</b> <template v-if="c.did"><PkIcon :name="c.icon" :size="16" /><span>{{ c.did }}</span></template> <span>{{ c.at && when(c.at, true) }}</span></p>
         <div v-if="c.html" class="gb-prose" v-html="clean(c.html, repo)" />
       </article>
       <article v-for="w in mineHere" :key="w.id" class="pk-comment" data-mine>
@@ -77,6 +78,7 @@
       <div class="pk-two"><button type="button" class="gb-btn pk-big" @click="p.asking.value = false">Cancel</button><button type="button" class="gb-btn pk-big" data-tone="needs" autofocus :disabled="!p.ready.value" @click="p.join">Merge into {{ pull!.into }}</button></div>
     </SheetBox>
   </template>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -89,6 +91,7 @@ import { draft } from './draft.ts';
 import EditForm from './EditForm.vue';
 import { forgeOf } from './forges.ts';
 import { LANES, isStep, laneOf } from './now.ts';
+import PersonFace from './PersonFace.vue';
 import PkIcon, { type PkIconName } from './PkIcon.vue';
 import { WAYS, usePull } from './pull.ts';
 import RingPart from './RingPart.vue';

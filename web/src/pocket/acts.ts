@@ -5,7 +5,7 @@ import { agent } from './agent.ts';
 import { LANES, laneOf, laters, toLane, type Kind } from './now.ts';
 import { go, hrefOf } from './route.ts';
 import { UNDO, choicesOf, facts, issues, kindHere, know, later, off, put, take, waits, type Fresh } from './state.ts';
-import type { Issue, Waiting } from './types.ts';
+import type { Issue, Label, Waiting } from './types.ts';
 
 export interface Toast { icon: PkIconName; word: string; undo: () => Promise<unknown>; other?: string } // other: the issue whose day one may still choose
 export const toast = shallowRef<Toast>();
@@ -34,6 +34,20 @@ export async function away(i: Issue, day = laters().find((l) => l.word === 'Tomo
   await off(i.key, { until: day.until, updated: i.updated });
   told({ icon: 'clock', word: day.word, undo: () => off(i.key, was), other: i.key });
 }
+// several at once, taken back at once
+export async function awayAll(list: Issue[], day: { word: string; until: string }): Promise<void> {
+  const was = list.map((i) => [i.key, later.value.get(i.key)] as const);
+  for (const i of list) await off(i.key, { until: day.until, updated: i.updated });
+  told({ icon: 'clock', word: `${list.length}: ${day.word}`, undo: async () => {
+    for (const [key, l] of was) await off(key, l);
+  } });
+}
+export const closeAll = (list: Issue[]) => change('check', `${list.length} closed`, list.map((i) => ({ kind: 'state', repo: i.repo, number: i.number, open: false })));
+export const labelAll = (list: Issue[], l: Label, on: boolean) =>
+  change('tag', on ? l.name : `No ${l.name}`, list.filter((i) => i.labels.some((x) => x.name === l.name) !== on).map((i) => ({ kind: 'edit', repo: i.repo, number: i.number, labels: { add: on ? [{ ...l }] : [], drop: on ? [] : [l.name] } })));
+// the rows that are chosen: none while it is undefined
+export const picked = ref<Set<string>>();
+addEventListener('hashchange', () => (picked.value = undefined));
 export const back = (i: Issue) => off(i.key);
 export const close = (i: Issue) => change('check', 'Closed', [{ kind: 'state', repo: i.repo, number: i.number, open: false }]);
 export const open = (i: Issue) => change('undo', 'Open again', [{ kind: 'state', repo: i.repo, number: i.number, open: true }]);

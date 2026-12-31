@@ -145,6 +145,7 @@ export async function forget(): Promise<void> {
   await Promise.all(logins.value.filter((l) => l.until !== undefined).map((l) => end(hostOfLogin(l), l as Session)));
   await clear();
   forgetHosts();
+  await caches?.delete('pocket-faces').catch(() => false);
   location.hash = '';
   location.reload();
 }

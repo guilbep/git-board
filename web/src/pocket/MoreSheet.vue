@@ -13,11 +13,11 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
-import { LANE_ICONS, at, away, back, close, open, sheet, toStep } from './acts.ts';
+import { LANE_ICONS, at, away, back, close, open, picked, sheet, toStep } from './acts.ts';
 import { forgeOf } from './forges.ts';
 import { LANES, isStep, laneOf, laters } from './now.ts';
 import PkIcon, { type PkIconName } from './PkIcon.vue';
-import { go } from './route.ts';
+import { go, route } from './route.ts';
 import SheetBox from './SheetBox.vue';
 import { kindHere } from './state.ts';
 import type { Issue } from './types.ts';
@@ -38,6 +38,7 @@ const all = computed(() => {
     { icon: 'tag', word: 'Change', go: () => go(at(i, 'change')) },
     { icon: 'undo', word: 'Back', go: () => back(i), if: kind.value === 'later' },
     { icon: 'copy', word: 'Share', go: share },
+    { icon: 'select', word: 'Select', go: () => (picked.value = new Set([i.key])), if: route.value[0] !== 'i' },
     { icon: 'check', word: 'Close', go: () => close(i), if: i.open && !i.pull },
     { icon: 'undo', word: 'Open again', go: () => open(i), if: !i.open && !i.pull },
   ];

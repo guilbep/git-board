@@ -77,6 +77,7 @@ html{overscroll-behavior-y:contain}
 .pk-card{position:relative;display:grid;grid-template-columns:48px minmax(0,1fr) 44px;align-items:center;gap:12px;min-height:76px;box-sizing:border-box;padding:8px 4px 8px 12px;border-radius:20px;background:var(--panel);color:var(--ink);touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transition:transform .2s ease-out}
 .pk-card[data-held]{transition:none}
 .pk-face{position:relative;display:grid;place-items:center;width:46px;height:46px;border-radius:23px;background:var(--cool-bg);color:var(--cool);font-size:18px;font-weight:700}.pk-face[data-bot]{border-radius:15px}
+.pk-face img{border-radius:inherit}.pk-face[data-picked]{background:var(--cool);color:var(--on-cool)}
 .pk-face i{position:absolute;right:-5px;bottom:-5px;display:grid;place-items:center;box-sizing:border-box;width:26px;height:26px;border:2px solid var(--panel);border-radius:13px;background:var(--cool);color:var(--on-cool)}.pk-face i[data-needs]{background:var(--warm);color:var(--on-warm)}
 .pk .pk-card>a{display:flex;flex-direction:column;justify-content:center;gap:4px;min-height:52px;color:inherit;text-decoration:none}
 .pk-card b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;line-height:1.25;overflow-wrap:anywhere}
@@ -125,6 +126,8 @@ html{overscroll-behavior-y:contain}
 .pk-dock :focus-visible{outline-color:var(--rail-ink)}.pk-dock .pk-plus:focus-visible{outline-color:var(--ink)}
 .pk-left{position:relative;display:grid;place-items:center;width:36px;height:36px}.pk-left b{position:absolute;font-size:15px}
 .pk .pk-plus{display:grid;place-items:center;width:68px;height:68px;border-radius:34px;background:var(--cool);color:var(--on-cool)}
+.pk-pick{align-items:center}.pk-pick>b{min-width:44px;text-align:center;font-size:19px;color:var(--rail-ink)}
+.pk .pk-pick button{display:grid;justify-items:center;align-content:center;gap:2px;min-width:62px;height:56px;border-radius:28px;color:var(--rail-ink);font-size:13px;font-weight:600}.pk .pk-pick button:disabled{opacity:.45}
 .pk-toast{position:fixed;z-index:4;left:max(12px,calc(50% - 348px));bottom:calc(94px + env(safe-area-inset-bottom))}
 .pk[data-page=i] .pk-toast{bottom:calc(164px + env(safe-area-inset-bottom))}
 .pk-toast:not(:empty){display:flex;align-items:center;gap:14px;padding:4px 4px 4px 18px;border-radius:26px;background:var(--ink);color:var(--bg);font-weight:700;animation:pk-rise .18s ease-out both}
@@ -153,7 +156,13 @@ html{overscroll-behavior-y:contain}
 .pk-plain{white-space:pre-wrap;overflow-wrap:anywhere}
 .pk-checks li{display:flex;align-items:center;gap:10px;min-height:44px}.pk-checks li>:nth-child(2){flex:1;min-width:0;overflow-wrap:anywhere;font-weight:600}.pk-checks li>span{font-size:14px;color:var(--dim)}
 .pk-checks svg{color:var(--cool)}.pk-checks :is([data-is=running],[data-is=skipped]) svg{color:var(--dim)}.pk-checks [data-is=failed] :is(svg,span){color:var(--warm)}
-.pk[data-page=i]{display:flex;flex-direction:column}.pk[data-page=i] .pk-main{flex:1;padding-bottom:20px}
+.pk-issue{display:flex;flex-direction:column;min-width:0;min-height:100dvh}.pk-issue .pk-main{flex:1;padding-bottom:20px}
+.pk-comment .pk-face{width:24px;height:24px;border-radius:12px;font-size:13px}
+/* a tablet: the list beside the issue */
+.pk[data-wide]{display:grid;grid-template-columns:400px minmax(0,1fr)}
+.pk-side{position:sticky;top:0;height:100dvh;overflow:hidden auto;border-right:1px solid var(--line)}
+.pk-side :is(.pk-top>.pk-round,.pk-state){display:none}.pk-side .pk-main{padding-bottom:24px}.pk-side .pk-find{padding-bottom:14px}.pk-side .pk-search{min-height:calc(100dvh - 190px)}
+.pk-card:has([aria-current]){background:var(--cool-bg)}
 .pk-bar{position:sticky;bottom:0;z-index:2;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:8px 12px calc(14px + env(safe-area-inset-bottom));background:var(--bg)}
 .pk-write-row{display:flex;align-items:flex-end;gap:4px;margin:0;padding:3px;border:1px solid var(--edge);border-radius:26px;background:var(--panel)}
 .pk-write-row:focus-within{outline:2px solid var(--ink);outline-offset:1px}
@@ -198,6 +207,7 @@ html{overscroll-behavior-y:contain}
 .pk-over{position:fixed;inset:0;z-index:5;display:grid;place-content:center;justify-items:center;gap:18px;background:var(--bg);font-size:24px}.pk-over>div{display:flex;gap:10px}
 
 /* forms and settings */
+.pk-part{display:flex;align-items:center;gap:10px}.pk-part svg{color:var(--cool)}
 .pk-form{display:grid;gap:var(--space-3)}
 /* 16px: under it, iOS zooms the page when a field is tapped */
 .gb .gb-field :where(input,select,textarea){font-size:16px}.gb .gb-field textarea{padding-block:10px;resize:vertical}
