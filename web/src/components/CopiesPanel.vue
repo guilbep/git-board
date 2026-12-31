@@ -12,11 +12,13 @@
       <li v-for="c in copies" :key="c.address" class="cp-row">
         <span class="cp-what">
           <code class="cp-address">{{ c.address }}</code>
-          <span class="cp-state">{{ c.team ? 'For the team' : c.soon ? 'For this clone, and the team once .git-board.toml is on the base branch' : 'For this clone' }} · {{ stateOf(c) }}</span>
+          <span class="cp-state">{{ c.team ? 'For the team' : c.soon && !c.pull ? 'For this clone, and the team once .git-board.toml is on the base branch' : 'For this clone' }} · {{ stateOf(c) }}</span>
+          <a v-if="c.pull" class="cp-pull" :href="c.pull" target="_blank" rel="noopener noreferrer">For the team once this pull request is merged</a>
           <span v-if="c.problem" class="cp-behind">Behind: {{ c.problem }}</span>
         </span>
         <span class="cp-acts">
           <button v-if="!c.waits && c.sent_at" type="button" class="gb-btn" :disabled="!!busy" title="For when origin is lost: origin becomes this address" @click="asking = c">Make it the main place</button>
+          <button v-if="shareable(c)" type="button" class="gb-btn" :disabled="!!busy || running" title="Opens a pull request that adds it to .git-board.toml" @click="run(c.address, () => shareCopy(c.address))">{{ busy === c.address ? 'Working…' : 'Offer it to the team' }}</button>
           <button type="button" class="gb-btn" :disabled="!!busy" title="What it holds stays there" @click="run(c.address, () => removeCopy(c.address))">Stop using it</button>
         </span>
       </li>
@@ -68,7 +70,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue';
 import { message } from '@/api';
-import { addCopy, getCopies, removeCopy, useCopy, type CopiesStatus, type CopyPlace } from '@/api/copies';
+import { addCopy, getCopies, removeCopy, shareCopy, useCopy, type CopiesStatus, type CopyPlace } from '@/api/copies';
 import CopyDialog from '@/components/CopyDialog.vue';
 import GbDialog from '@/components/GbDialog.vue';
 import GbIcon from '@/components/GbIcon.vue';
@@ -88,6 +90,8 @@ const team = ref(false);
 const asking = ref<CopyPlace | null>(null);
 const open = computed({ get: () => !!asking.value, set: (on) => { if (!on) asking.value = null; } });
 
+// a folder is this computer's alone
+const shareable = (c: CopyPlace) => (!c.team || !!c.waits) && !c.pull && !/^([/\\]|[A-Za-z]:)/.test(c.address);
 function stateOf(c: CopyPlace): string {
   if (c.waits) return 'not used yet, .git-board.toml has to be on the base branch';
   if (!c.sent_at) return 'the next sync fills it';
@@ -128,6 +132,7 @@ async function made(st: CopiesStatus) {
   acts++;
   copies.value = st.copies;
   await fill();
+  note.value = st.note ?? ''; // how the team gets it
 }
 // fill sends the copies what they lack, and nothing to anything else
 async function fill() {
@@ -166,6 +171,7 @@ onBeforeUnmount(off);
 .cp-what { display: grid; gap: .125rem; min-width: 0; flex: 1 1 18rem; }
 .cp-address { overflow-wrap: anywhere; }
 .cp-state { font-size: .875rem; color: var(--dim); }
+.cp-pull { display: inline-flex; align-items: center; min-height: 44px; font-size: .875rem; }
 .cp-behind { font-size: .875rem; color: var(--warm); }
 .cp-acts { display: flex; flex-wrap: wrap; gap: .5rem; }
 .cp-acts .gb-btn, .cp-add .gb-btn, .cp-add .gb-input { min-height: 44px; }

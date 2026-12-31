@@ -903,6 +903,10 @@ read from the base branch and never from the files checked out; the git config
   workflows off. An empty one with the name is used, so a step that stopped
   halfway goes on. One that holds something is left alone. The base branch goes
   first, as a forge shows the first branch that it gets.
+- **One offered to the team.** The offer is a pull request on origin's forge. Its
+  branch, `git-board/copy-<hash of the address>`, is one commit on origin's base
+  branch that adds the address to `[copies] places`, made without the files
+  checked out. An open one is used again.
 - **A fill alone** (`POST /api/sync`, scope `copies`) reads and writes the copies
   and nothing else.
 - **A copy that fails** is told in the sync's report and noted for the page. It

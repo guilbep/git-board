@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/guilbep/git-board/app"
 )
@@ -14,7 +15,7 @@ import (
 // copiesRes is every answer here.
 type copiesRes struct {
 	Copies []app.CopyPlace `json:"copies"`
-	Note   string          `json:"note,omitempty"` // use: what origin is now
+	Note   string          `json:"note,omitempty"` // what origin is now, or how the team gets the copy
 }
 
 type placeReq struct {
@@ -62,16 +63,36 @@ func (s *Server) makeCopy(ctx context.Context, r app.NewCopy) (copiesRes, error)
 		return copiesRes{}, on("host", err)
 	}
 	team := r.Team
-	r.Host, r.Kind, r.Team = host, kind, false // the forge answers first: the file is not held meanwhile
+	r.Host, r.Kind = host, kind
 	address, err := board(ctx).MakeCopy(ctx, r)
-	if err == nil && team {
-		err = s.writeConfig(ctx, func() error { return board(ctx).TeamCopy(ctx, address) })
-	}
 	if err != nil {
 		return copiesRes{}, on("name", err)
 	}
 	s.log.Info("a copy was made", "host", host)
-	return s.copiesNow(ctx, "")
+	note := ""
+	if team {
+		if note, err = s.forTeam(ctx, address); err != nil { // the copy is made all the same
+			note = "This clone has the copy, the team not yet: " + app.PlainLine(app.NoCredentials(err.Error()))
+		}
+	}
+	return s.copiesNow(ctx, note)
+}
+
+func (s *Server) forTeam(ctx context.Context, address string) (string, error) {
+	note, err := board(ctx).CopyForTeam(ctx, address, func(do func() error) error { return s.writeConfig(ctx, do) })
+	if note != "" {
+		note = strings.ToUpper(note[:1]) + note[1:]
+	}
+	return note, err
+}
+
+// shareCopy offers a copy to the team, by a pull request on origin's forge.
+func (s *Server) shareCopy(ctx context.Context, r placeReq) (copiesRes, error) {
+	note, err := s.forTeam(ctx, r.Address)
+	if err != nil {
+		return copiesRes{}, on("address", err)
+	}
+	return s.copiesNow(ctx, note)
 }
 
 // copyLogin keeps a token for the forge of a copy, as home's logins do.

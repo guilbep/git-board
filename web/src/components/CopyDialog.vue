@@ -42,7 +42,8 @@
           <template v-if="login">
           <label class="cd-field">Name there<input v-model.trim="name" class="gb-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" /></label>
           <label v-if="choices.open" class="cd-check"><input v-model="open_" type="checkbox" /> Anyone can read it, as they can this project</label>
-          <label class="cd-check"><input v-model="team" type="checkbox" /> For the whole team</label>
+          <label class="cd-check"><input v-model="team" type="checkbox" /> Offer it to the team</label>
+          <p v-if="team" class="gb-hint">This opens a pull request that adds its address to .git-board.toml. Give your team access to the copy on {{ host }}.</p>
           <p class="gb-hint">{{ choices.open && open_ ? 'It is public.' : 'It is private.' }} It gets the issues, the code and the tags. Its workflows are turned off.</p>
           </template>
         </template>

@@ -8,6 +8,7 @@ export interface CopyPlace {
   team: boolean; // the project's file names it, else this clone alone
   waits?: boolean; // in the file here, not on the base branch yet
   soon?: boolean; // this clone uses it, the team once the file is on the base branch
+  pull?: string; // the pull request that offers it to the team
   sent_at?: string; // when a sync last left it up to date
   problem?: string; // of the last sync with it
 }
@@ -18,6 +19,7 @@ export interface CopiesStatus {
 export const getCopies = (): Promise<CopiesStatus> => get('/api/copies', { background: true });
 export const addCopy = (address: string, team: boolean): Promise<CopiesStatus> => send('POST', '/api/copies', { body: { address, team } });
 export const removeCopy = (address: string): Promise<CopiesStatus> => send('DELETE', '/api/copies', { query: { address } });
+export const shareCopy = (address: string): Promise<CopiesStatus> => send('POST', '/api/copies/share', { body: { address } });
 export const useCopy = (address: string): Promise<CopiesStatus> => send('POST', '/api/copies/use', { body: { address } });
 
 // a copy made on a forge in one step: where it can be, and who you are there

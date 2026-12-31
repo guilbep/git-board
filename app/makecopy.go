@@ -27,7 +27,7 @@ type NewCopy struct {
 	Kind   string `json:"kind"` // "" where the host says it
 	Name   string `json:"name"` // of the repository, "" for the project's own
 	Public bool   `json:"public"`
-	Team   bool   `json:"team"` // the project's file names it too
+	Team   bool   `json:"team"` // offered to the team too: CopyForTeam, once it is made
 }
 
 // CopyChoices are where a copy can be made with one press.
@@ -92,7 +92,7 @@ func (b *Board) ownName(origin string) string {
 }
 
 // MakeCopy makes an empty repository on a forge and names it as a copy of this
-// clone, and with Team of the project too. It answers its address. An empty
+// clone. It answers its address. An empty
 // one that has the name already is taken: an earlier press made it. One that
 // holds something is not. FillCopies, or the next sync, fills it.
 func (b *Board) MakeCopy(ctx context.Context, r NewCopy) (string, error) {
@@ -147,9 +147,6 @@ func (b *Board) MakeCopy(ctx context.Context, r NewCopy) (string, error) {
 		if err := b.AddCopy(ctx, address, false); err != nil {
 			return "", err
 		}
-	}
-	if r.Team {
-		return address, b.TeamCopy(ctx, address)
 	}
 	return address, nil
 }

@@ -115,3 +115,27 @@ test('a copy on another forge: log in, one press, and it is filled', async ({ pa
   expect(asked).toEqual([{ host: 'gitlab.com', kind: 'gitlab', name: 'maps', public: false, team: false }, { scope: 'copies' }]);
   expect(errs.filter((e) => !String(e).includes('400'))).toEqual([]);
 });
+
+test('a copy is offered to the team by a pull request', async ({ page }) => {
+  const errs = errors(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mine: { address: string; team: boolean; sent_at: string; pull?: string } = { address: 'https://gitlab.com/ana/maps.git', team: false, sent_at: '2026-12-01T10:00:00Z' };
+  const pull = 'https://github.com/lab-a/maps/pull/7';
+  await page.route('**/api/copies', (r) => r.fulfill({ json: { copies: [mine, { address: '/mnt/maps.git', team: false }] } }));
+  await page.route('**/api/copies/share', (r) => {
+    expect(r.request().postDataJSON()).toEqual({ address: mine.address });
+    mine.pull = pull;
+    return r.fulfill({ json: { copies: [mine], note: `For the team once this pull request is merged: ${pull}` } });
+  });
+  await page.goto('/#/settings/sync');
+  const panel = page.getByRole('region', { name: 'Copies' });
+  await panel.scrollIntoViewIfNeeded();
+  const offer = panel.getByRole('button', { name: 'Offer it to the team' });
+  await expect(offer).toHaveCount(1); // a folder on this computer is nobody else's
+  await offer.press('Enter');
+  await expect(panel.getByRole('status')).toContainText(pull);
+  await expect(panel.getByRole('link', { name: 'For the team once this pull request is merged' })).toHaveAttribute('href', pull);
+  await expect(offer).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  expect(errs.map(String)).toEqual([]);
+});

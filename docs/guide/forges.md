@@ -139,6 +139,8 @@ A backup, above, holds the issues alone, as a forge shows them. A **copy** is an
 - You need a login there. The page asks for one, and links to where you make a token. On GitLab the token needs the scopes `api` and `write_repository`; on GitHub `repo` and `workflow`; on Forgejo the right to read and write repositories and the user.
 - When the name is taken by a repository that holds something, nothing is made: choose another name.
 
+**For the team.** Tick **Offer it to the team** in that dialog, or press it beside a copy. git-board opens a pull request that adds the copy to `.git-board.toml`, and your files stay as they are. Once it is merged, every sync of the team fills the copy. Give your team access to it on its forge. `git board copy share <address>` does the same.
+
 **Anywhere else, by its address:**
 
 ```sh

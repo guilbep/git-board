@@ -1038,6 +1038,7 @@ git board copy add gitlab.com                             # make one in your acc
 git board copy add git@gitlab.com:lab-a/maps.git --team   # by its address, for everyone
 git board copy fill                                       # bring them up to date, and send nothing else
 git board copy add /Volumes/disk/maps.git                 # for this clone alone
+git board copy share https://gitlab.com/ana/maps.git      # offer it to the team, by a pull request
 git board copy rm /Volumes/disk/maps.git                  # what it holds stays there
 git board copy use git@gitlab.com:lab-a/maps.git          # origin is lost: this is origin now
 ```
