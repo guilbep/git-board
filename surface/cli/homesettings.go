@@ -149,7 +149,7 @@ reads a token there too.`,
 				writeColumns(out, rows)
 				return nil
 			}
-			host, kind, err := home.ParseHost(args[0], kind)
+			host, kind, err := app.ParseHost(args[0], kind)
 			if err != nil {
 				return err
 			}

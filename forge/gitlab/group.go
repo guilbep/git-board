@@ -120,3 +120,28 @@ func (g *Group) Fork(ctx context.Context, path string) (string, error) {
 	}
 	return got.Path, err
 }
+
+// Create makes an empty project in the token's own namespace, private unless
+// public, without pipelines: the branches that go there would run them a
+// second time. With forge.ErrTaken, it answers the one that has the name.
+func (g *Group) Create(ctx context.Context, name string, public bool) (string, error) {
+	me, err := g.Me(ctx)
+	if err != nil {
+		return "", err
+	}
+	var got groupProject
+	if _, err := g.f.call(ctx, http.MethodGet, g.f.p.root+"/projects/"+url.PathEscape(me.Login+"/"+name), nil, nil, &got); err == nil {
+		return got.Path, forge.ErrTaken
+	} else if !errors.Is(err, forge.ErrNotFound) {
+		return "", err
+	}
+	who := forge.Private
+	if public {
+		who = forge.Public
+	}
+	_, err = g.f.call(ctx, http.MethodPost, g.f.p.root+"/projects", nil, map[string]any{"name": name, "path": name, "visibility": who, "builds_access_level": "disabled"}, &got)
+	if err == nil && got.Path == "" {
+		err = errors.New("gitlab: it named no project")
+	}
+	return got.Path, err
+}

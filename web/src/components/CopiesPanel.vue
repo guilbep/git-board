@@ -12,7 +12,7 @@
       <li v-for="c in copies" :key="c.address" class="cp-row">
         <span class="cp-what">
           <code class="cp-address">{{ c.address }}</code>
-          <span class="cp-state">{{ c.team ? 'For the team' : 'For this clone' }} · {{ stateOf(c) }}</span>
+          <span class="cp-state">{{ c.team ? 'For the team' : c.soon ? 'For this clone, and the team once .git-board.toml is on the base branch' : 'For this clone' }} · {{ stateOf(c) }}</span>
           <span v-if="c.problem" class="cp-behind">Behind: {{ c.problem }}</span>
         </span>
         <span class="cp-acts">
@@ -22,6 +22,18 @@
       </li>
     </ul>
 
+    <div v-if="filling" class="cp-fill">
+      <SyncProgress :run="filling" />
+      <button type="button" class="gb-btn" @click="stopSync().catch(() => {})">Stop</button>
+    </div>
+    <div class="cp-make">
+      <button type="button" class="gb-btn" :class="{ 'gb-btn-primary': !copies.length }" :disabled="!!busy || running" @click="making = true">Make a copy on another forge</button>
+      <button v-if="copies.some((c) => !c.waits)" type="button" class="gb-btn" :disabled="!!busy || running" @click="fill">Fill now</button>
+    </div>
+    <CopyDialog v-model="making" @made="made" />
+
+    <details class="cp-by">
+      <summary>By its address: a disk, or a server of your own</summary>
     <form class="cp-add" @submit.prevent="add">
       <label class="cp-field">Address of an empty repository
         <input v-model.trim="address" class="gb-input" type="text" placeholder="git@gitlab.com:lab-a/maps.git" autocomplete="off" autocapitalize="off" spellcheck="false" required />
@@ -30,6 +42,7 @@
       <button type="submit" class="gb-btn" :disabled="!!busy || !address">{{ busy === 'add' ? 'Adding…' : 'Add a copy' }}</button>
     </form>
     <p class="gb-hint">Another forge, your own server, or a folder on a disk. The code does not go where more people can read it than at origin.</p>
+    </details>
 
     <GbDialog v-model="open">
       <section class="gb-dialog" role="dialog" aria-modal="true" aria-labelledby="cp-use">
@@ -56,9 +69,13 @@
 import { computed, onBeforeUnmount, ref } from 'vue';
 import { message } from '@/api';
 import { addCopy, getCopies, removeCopy, useCopy, type CopiesStatus, type CopyPlace } from '@/api/copies';
+import CopyDialog from '@/components/CopyDialog.vue';
 import GbDialog from '@/components/GbDialog.vue';
 import GbIcon from '@/components/GbIcon.vue';
+import SyncProgress from '@/components/SyncProgress.vue';
+import { startSync, stopSync } from '@/api/sync';
 import { onLive } from '@/live';
+import { loadSync, syncStatus } from '@/sync';
 import { whenSeen } from '@/whenseen';
 
 const emit = defineEmits<{ changed: [] }>();
@@ -104,6 +121,24 @@ async function run(what: string, act: () => Promise<CopiesStatus>): Promise<bool
     busy.value = '';
   }
 }
+const making = ref(false);
+const running = computed(() => syncStatus.value?.run?.state === 'running');
+const filling = computed(() => (running.value && syncStatus.value?.run?.scope === 'copies' ? syncStatus.value.run : null));
+async function made(st: CopiesStatus) {
+  acts++;
+  copies.value = st.copies;
+  await fill();
+}
+// fill sends the copies what they lack, and nothing to anything else
+async function fill() {
+  error.value = note.value = '';
+  try {
+    await startSync({ scope: 'copies' });
+    await loadSync();
+  } catch (e) {
+    error.value = message(e);
+  }
+}
 async function add() {
   if (await run('add', () => addCopy(address.value, team.value))) address.value = '';
 }
@@ -137,4 +172,9 @@ onBeforeUnmount(off);
 .cp-add { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem .75rem; margin-top: .75rem; }
 .cp-field { display: grid; gap: .25rem; flex: 1 1 18rem; font-size: .875rem; }
 .cp-team { display: inline-flex; align-items: center; gap: .375rem; min-height: 44px; font-size: .875rem; }
+.cp-make, .cp-fill { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; margin-top: .75rem; }
+.cp-fill > :first-child { flex: 1 1 16rem; }
+.cp-make .gb-btn, .cp-fill .gb-btn { min-height: 44px; }
+.cp-by { margin-top: .75rem; }
+.cp-by > summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; color: var(--dim); }
 </style>

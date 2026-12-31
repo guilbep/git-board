@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -51,6 +52,9 @@ func declareCopies(f *conf.File) *conf.Handle[Copies] {
 // does, and no database's.
 func goodCopy(address string) error {
 	err := goodAddress(address)
+	if u, uerr := url.Parse(address); uerr == nil && u.Scheme == "http" && u.User == nil && u.Host != "" && baseURL(forge.Table{Host: u.Host}) == "http://"+u.Host {
+		err = goodAddress("https" + strings.TrimPrefix(address, "http")) // a forge on this computer: nothing leaves it
+	}
 	if address == "" || pg.IsURL(address) || err != nil {
 		return fmt.Errorf("%s is no address of a git repository: https://, ssh://, git@host:path or a folder's whole path, with no login in it", cmp.Or(PlainLine(NoCredentials(address)), "the copy"))
 	}
@@ -69,6 +73,9 @@ type CopyPlace struct {
 	// SentAt is when a sync last left it with all that this clone had.
 	SentAt  time.Time `json:"sent_at,omitzero"`
 	Problem string    `json:"problem,omitempty"` // of the last sync with it
+	// Soon says that this clone uses it, and the team once the file is on
+	// the base branch.
+	Soon bool `json:"soon,omitempty"`
 }
 
 // copyNote is what the last sync kept of a copy, by its address.
@@ -139,8 +146,10 @@ func (b *Board) ListCopies(ctx context.Context) ([]CopyPlace, error) {
 		return out, err
 	}
 	for _, p := range b.Config.Copies.Places {
-		if !slices.ContainsFunc(out, func(c CopyPlace) bool { return samePlace(p, c.Address) }) {
+		if i := slices.IndexFunc(out, func(c CopyPlace) bool { return samePlace(p, c.Address) }); i < 0 {
 			out = append(out, CopyPlace{Address: p, Team: true, Waits: true})
+		} else {
+			out[i].Soon = !out[i].Team
 		}
 	}
 	return out, nil
@@ -514,8 +523,12 @@ func (b *Board) copyCode(ctx context.Context, remote string, theirs map[string]s
 	if err != nil {
 		return "", err
 	}
-	var specs []string
+	var specs, first []string
 	branches, tags := 0, 0
+	empty := true
+	for name := range theirs {
+		empty = empty && !strings.HasPrefix(name, "refs/heads/")
+	}
 	for line := range strings.Lines(out) {
 		f := strings.Fields(line)
 		if len(f) != 2 { // origin/HEAD names another
@@ -528,20 +541,29 @@ func (b *Board) copyCode(ctx context.Context, remote string, theirs map[string]s
 		if theirs[to] == f[0] {
 			continue
 		}
+		if empty && to == "refs/heads/"+b.Config.Branches.Base { // a forge shows the first branch that it gets
+			first = append(first, f[0]+":"+to)
+			branches++
+			continue
+		}
 		if specs = append(specs, f[0]+":"+to); strings.HasPrefix(to, "refs/tags/") {
 			tags++
 		} else {
 			branches++
 		}
 	}
-	if len(specs) == 0 {
+	if len(specs)+len(first) == 0 {
 		return "", nil
 	}
 	if why := b.whyNoCode(ctx, remote); why != "" {
 		return "not the code: " + why, nil
 	}
 	var kept []string
-	for some := range slices.Chunk(specs, 200) {
+	groups := slices.Collect(slices.Chunk(specs, 200))
+	if len(first) > 0 {
+		groups = slices.Insert(groups, 0, first)
+	}
+	for _, some := range groups {
 		out, err := b.pushSome(ctx, remote, some)
 		for line := range strings.Lines(out) { // "!\t<from>:<to>\t[rejected] (non-fast-forward)"
 			if f := strings.Split(strings.TrimSpace(line), "\t"); len(f) >= 3 && f[0] == "!" {
@@ -567,13 +589,15 @@ func (b *Board) copyCode(ctx context.Context, remote string, theirs map[string]s
 // pushSome pushes refs, not forced, and answers git's word on each, also when
 // one was refused.
 func (b *Board) pushSome(ctx context.Context, remote string, specs []string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", b.Dir, "push", "--porcelain", "--no-verify", remote}, specs...)...)
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", b.Dir, "push", "--porcelain", "--progress", "--no-verify", remote}, specs...)...)
 	cmd.Env = noPrompt()
-	var out, stderr bytes.Buffer
+	var out bytes.Buffer
+	stderr := pushWords{see: seesPush(ctx)}
 	cmd.Stdout, cmd.Stderr = &out, &stderr
 	err := cmd.Run()
+	stderr.end()
 	if err != nil {
-		err = errors.New(PlainLine(NoCredentials(gitSaid(stderr.String(), err))))
+		err = errors.New(PlainLine(NoCredentials(gitSaid(stderr.said.String(), err))))
 	}
 	return out.String(), err
 }

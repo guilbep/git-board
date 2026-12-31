@@ -22,6 +22,8 @@ var (
 	// ErrRefused: the forge refused the write for good, as the account may
 	// not make it.
 	ErrRefused = errors.New("forge: refused")
+	// ErrTaken: a repository has that name already.
+	ErrTaken = errors.New("forge: the name is taken")
 	// ErrNoToken: the account has no token on this forge.
 	ErrNoToken = errors.New("forge: no token")
 )

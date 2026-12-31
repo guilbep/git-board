@@ -381,6 +381,10 @@ page and the Start page download it.
 | 57 | `POST /api/remotes/{name}` | `{url}`; loopback only | 204 |
 | 75 | `POST /api/remotes/{name}/start-over` | `{way}`: `take`, `give`, `empty` | `{remote, way, deleted, backup, me, warn}` |
 | 110 | `GET /api/copies` | | `{copies: [{address, team, waits, remote, sent_at, problem}]}` |
+| | `GET /api/copies/choices` | loopback only; asks each forge | `{name, open, hosts: [{host, kind, login, source, problem, device}]}` |
+| | `POST /api/copies/make` | `{host, kind, name, public, team}`; loopback only | as 110 |
+| | `POST /api/copies/login` | `{host, kind, token}`; loopback only | `{host, kind, login}` |
+| | `POST /api/copies/login/device` | `{host, kind}`; loopback only | 202, as 62 |
 | 111 | `POST /api/copies` | `{address, team}`; loopback only | as 110 |
 | 112 | `DELETE /api/copies?address=` | loopback only | as 110 |
 | 113 | `POST /api/copies/use` | `{address}`: the copy becomes origin; loopback only; 409 `busy` during a sync | as 110, with `note` |
@@ -412,7 +416,8 @@ run (31) started while another process holds the lock answers 409.
 
 **A run (31)** is one sync, in the background; its steps come as
 `progress` events, and `GET /api/sync` answers it at any time. `scope`
-is `forges` (`forge sync`), or `all` (fetch, the forges, push: `sync`).
+is `forges` (`forge sync`), `all` (fetch, the forges, push: `sync`), or
+`copies`, which fills the copies alone and goes with nothing else.
 `way` is `sync` (or `both`, the forge table's word), `pull` or `push` (`forge pull|push|sync`); `forges`
 limits it to those named; `remote` is the whole sync's git remote
 (`origin`); `dry_run` says what the run does and writes nothing (`--check`),

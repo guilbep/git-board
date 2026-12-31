@@ -2,13 +2,11 @@ package home
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"strings"
 	"sync"
 
 	"github.com/guilbep/git-board/app"
-	"github.com/guilbep/git-board/domain/issues"
 	"github.com/guilbep/git-board/forge"
 )
 
@@ -65,15 +63,4 @@ func (h *Home) Logins(ctx context.Context) ([]app.HostLogin, error) {
 	}
 	wg.Wait()
 	return out, nil
-}
-
-// ParseHost reads the host of a forge, and its kind: named, or what the host
-// says.
-func ParseHost(name, kind string) (string, string, error) {
-	host := strings.ToLower(strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(name), "https://"), "/"))
-	if _, ok := issues.NewPlace(host, "x"); !ok {
-		return "", "", &app.Error{Class: app.Usage, Err: fmt.Errorf("%s: name the forge's host, as gitlab.example.org", app.PlainLine(name))}
-	}
-	kind, err := app.OrganizationKind(host, kind)
-	return host, kind, err
 }

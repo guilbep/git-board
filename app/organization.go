@@ -26,8 +26,8 @@ import (
 )
 
 // Organization is a GitHub or Forgejo organization, a GitLab group with its
-// subgroups, or the person's own account, on their forge: read, and never
-// written to. It has no way to write.
+// subgroups, or the person's own account, on their forge: read, and written to
+// for a fork and for the place of a copy alone, in the person's own account.
 type Organization struct {
 	Place issues.Place
 	Login string // who the token is
@@ -46,6 +46,7 @@ type owner interface {
 	Comments(ctx context.Context, r forge.Repository, number string) ([]forge.Comment, error)
 	Notices(ctx context.Context, since string) (forge.Notices, error)
 	Fork(ctx context.Context, path string) (fork string, err error)
+	Create(ctx context.Context, name string, public bool) (path string, err error)
 }
 
 // OrganizationKind is the kind of forge at host: named, or what the host
@@ -144,8 +145,7 @@ func (o *Organization) Notices(ctx context.Context, since string) (forge.Notices
 }
 
 // Fork makes a copy of the repository at path in the login's own account, and
-// answers its path. It is the one thing that home writes on a forge, for a
-// person who said yes to it.
+// answers its path, for a person who said yes to it.
 func (o *Organization) Fork(ctx context.Context, path string) (string, error) {
 	fork, err := o.o.Fork(ctx, path)
 	if errors.Is(err, forge.ErrRefused) {

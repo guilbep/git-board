@@ -102,7 +102,7 @@ In a cell, **missing** is work to do. **None** is a choice, with its reason.
 | Sync | `GET /api/sync`, `POST /api/sync`, `DELETE /api/sync` | `sync`, `forge pull`, `forge push`, `forge sync` | |
 | The git remote | `POST /api/remotes/{name}/{action}` | `fetch`, `pull`, `push` | |
 | Read the forges by itself | `POST /api/sync/read`, `PUT /api/sync/alone` | `sync` | |
-| Copies of the whole project | `GET /api/copies`, `POST /api/copies`, `DELETE /api/copies`, `POST /api/copies/use` | `copy`, `copy add`, `copy rm`, `copy use` | |
+| Copies of the whole project | `GET /api/copies`, `POST /api/copies`, `DELETE /api/copies`, `POST /api/copies/use`, `GET /api/copies/choices`, `POST /api/copies/make`, `POST /api/copies/login`, `POST /api/copies/login/device` | `copy`, `copy add`, `copy rm`, `copy use` | |
 | Add a git remote | `POST /api/remotes/{name}` | none: `git remote add` does it | |
 | Start over | `POST /api/remotes/{name}/start-over` | `reset` | |
 | The logins | `GET /api/forges/auth`, `GET /api/forges/credentials`, `POST /api/forges/auth`, `POST /api/forges/auth/device`, `GET /api/forges/auth/device`, `POST /api/logins/check` | `forge login`, `forge status` | |

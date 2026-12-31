@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"net/http"
 
 	"github.com/guilbep/git-board/app"
 )
@@ -46,6 +47,57 @@ func (s *Server) copiesNow(ctx context.Context, note string) (copiesRes, error) 
 	defer s.boards.release(h)
 	list, err := h.b.ListCopies(ctx)
 	return copiesRes{Copies: list, Note: note}, err
+}
+
+// copyChoices are the forges where a copy can be made, and who you are there.
+func copyChoices(ctx context.Context, _ none) (app.CopyChoices, error) {
+	return board(ctx).CopyChoices(ctx)
+}
+
+// makeCopy makes the repository of a copy on a forge, and names it. A sync of
+// scope copies fills it.
+func (s *Server) makeCopy(ctx context.Context, r app.NewCopy) (copiesRes, error) {
+	host, kind, err := app.ParseHost(r.Host, r.Kind)
+	if err != nil {
+		return copiesRes{}, on("host", err)
+	}
+	team := r.Team
+	r.Host, r.Kind, r.Team = host, kind, false // the forge answers first: the file is not held meanwhile
+	address, err := board(ctx).MakeCopy(ctx, r)
+	if err == nil && team {
+		err = s.writeConfig(ctx, func() error { return board(ctx).TeamCopy(ctx, address) })
+	}
+	if err != nil {
+		return copiesRes{}, on("name", err)
+	}
+	s.log.Info("a copy was made", "host", host)
+	return s.copiesNow(ctx, "")
+}
+
+// copyLogin keeps a token for the forge of a copy, as home's logins do.
+func (s *Server) copyLogin(ctx context.Context, r homeTokenReq) (app.HostLogin, error) {
+	host, kind, err := app.ParseHost(r.Host, r.Kind)
+	if err != nil {
+		return app.HostLogin{}, on("host", err)
+	}
+	login, err := app.KeepToken(ctx, host, kind, r.Token)
+	return app.HostLogin{Host: host, Kind: kind, Login: login}, on("token", err)
+}
+
+// copyDevice starts a login in the browser there; GET /api/forges/auth/device
+// says how it went.
+func (s *Server) copyDevice(ctx context.Context, r homeTokenReq) (Reply, error) {
+	host, kind, err := app.ParseHost(r.Host, r.Kind)
+	if err != nil {
+		return Reply{}, on("host", err)
+	}
+	d, err := app.StartDeviceAt(ctx, host, kind)
+	if err != nil {
+		return Reply{}, on("host", err)
+	}
+	return Reply{Status: http.StatusAccepted, Body: s.device.wait(s.base, host, d, func(login string) {
+		s.log.Info("a token was stored from the device flow", "host", host, "login", login)
+	})}, nil
 }
 
 type removeCopyReq struct {

@@ -113,3 +113,14 @@ func CanLogInAt(host, kind string) bool { return DeviceLogin(hostForge(host, kin
 func StartDeviceAt(ctx context.Context, host, kind string) (*Device, error) {
 	return startDevice(ctx, hostForge(host, kind), false)
 }
+
+// ParseHost reads the host of a forge, and its kind: named, or what the host
+// says.
+func ParseHost(name, kind string) (string, string, error) {
+	host := strings.ToLower(strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(name), "https://"), "/"))
+	if _, ok := issues.NewPlace(host, "x"); !ok {
+		return "", "", &Error{Class: Usage, Err: fmt.Errorf("%s: name the forge's host, as gitlab.example.org", PlainLine(name))}
+	}
+	kind, err := OrganizationKind(host, kind)
+	return host, kind, err
+}

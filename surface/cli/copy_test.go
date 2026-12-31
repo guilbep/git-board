@@ -31,6 +31,9 @@ func TestCopyCommands(t *testing.T) {
 		}
 	}
 	do(0, "no copy: git board copy add", "copy")
+	do(2, "--yes confirms it", "copy", "add", "gitlab.com")
+	do(2, "go with a forge's name", "copy", "add", other, "--name", "x")
+	do(2, "what kind of forge", "copy", "add", "forge.example.org", "--yes")
 	do(2, "is origin itself", "copy", "add", origin)
 	do(0, "git board sync fills it", "copy", "add", other)
 	do(0, "never filled", "copy")

@@ -898,6 +898,13 @@ read from the base branch and never from the files checked out; the git config
   to a forge only when it says that no more people read the copy than origin; an
   answer that is missing is no. The board follows
   [Nothing private published](#nothing-private-published) for each copy.
+- **One made in one step.** git-board makes the repository in the person's own
+  account, private unless they say otherwise and origin is public, with its
+  workflows off. An empty one with the name is used, so a step that stopped
+  halfway goes on. One that holds something is left alone. The base branch goes
+  first, as a forge shows the first branch that it gets.
+- **A fill alone** (`POST /api/sync`, scope `copies`) reads and writes the copies
+  and nothing else.
 - **A copy that fails** is told in the sync's report and noted for the page. It
   fails no sync.
 
