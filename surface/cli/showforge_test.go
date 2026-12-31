@@ -32,6 +32,7 @@ func TestShowSaysTheForgesState(t *testing.T) {
 // process's.
 func TestShowGitProcesses(t *testing.T) {
 	dir, ids := newBoard(t)
+	commitIn(t, dir, map[string]string{".git-board.toml": "[experimental]\nfeatures = [\"cycle\"]\n"}) // only there is a place asked for
 	t.Chdir(dir)
 	trace := filepath.Join(t.TempDir(), "trace")
 	t.Setenv("GIT_TRACE", trace)
