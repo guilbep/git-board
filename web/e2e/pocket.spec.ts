@@ -127,7 +127,7 @@ async function github(ctx: BrowserContext): Promise<Fake> {
     if (one) return json(issue);
     if (u.pathname === '/search/issues') return json({ items: f.reviews.length ? [] : [{ number: 3, repository_url: 'https://api.github.com/repos/lab/maps' }] });
     if (u.pathname === '/repos/lab/maps/pulls/3') return json({ state: f.merged ? 'closed' : 'open', merged: f.merged, mergeable_state: f.stands.length > 1 ? f.stands.shift() : f.stands[0], user: { login: 'ada' }, additions: 2, deletions: 1, changed_files: 2, head: { sha: f.sha, ref: '31-legend' }, base: { ref: 'main' } });
-    if (u.pathname === '/repos/lab/maps') return json({ ...repo('lab/maps'), permissions: { push: true }, allow_merge_commit: true, allow_squash_merge: true, allow_rebase_merge: false });
+    if (u.pathname === '/repos/lab/maps') return json({ ...repo('lab/maps'), default_branch: 'main', permissions: { push: true }, allow_merge_commit: true, allow_squash_merge: true, allow_rebase_merge: false });
     if (u.pathname === '/repos/lab/maps/pulls/3/files') return json([{ filename: 'src/legend.ts', status: 'modified', additions: 2, deletions: 1, patch: '@@ -1,2 +1,3 @@\n const a = 1;\n-const b = 2;\n+const b = "<img src=x onerror=window.bad=1>";\n+const c = 3;' }, { filename: 'map.png', status: 'added', additions: 0, deletions: 0 }]);
     if (u.pathname === '/repos/lab/maps/pulls/3/reviews') return json(f.reviews);
     if (u.pathname.endsWith('/check-runs')) return f.noChecks ? json({ message: 'Resource not accessible' }, 403) : json({ check_runs: [{ name: 'build', status: 'completed', conclusion: 'success', html_url: 'https://github.com/x' }, { name: 'test', status: 'completed', conclusion: f.fine ? 'success' : 'failure', html_url: 'https://github.com/x' }] });
@@ -829,6 +829,70 @@ test('a box of the text is ticked with one press, and what another person wrote 
   await page.goto(`${app}#/waiting`);
   await expect(page.getByText('This box is no longer in the text: “Ask ada”.')).toBeVisible({ timeout: 15_000 });
   expect(f.posts).toHaveLength(2);
+  expect(errs).toEqual([]);
+});
+
+test('a release: what is in it, one slide, and how far it is; never of a commit that was not shown', async ({ page, context }) => {
+  const errs = errors(page);
+  const f = await github(context);
+  f.fine = true;
+  const g = { sha: 'c'.repeat(40), runs: [] as { id: number; status: string; conclusion: string | null; html_url: string }[], posts: [] as unknown[], lose: false, may: true };
+  await context.route(/api\.github\.com\/repos\/lab\/maps\/(contents|actions|releases|commits\/main$|compare)/, async (r) => {
+    const h = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' };
+    const q = r.request();
+    const p = new URL(q.url()).pathname.replace('/repos/lab/maps/', '');
+    const json = (v: unknown, status = 200) => r.fulfill({ status, headers: h, json: v });
+    if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: h });
+    if (p === 'contents/.github/workflows/release.yml') return json({ content: btoa('on:\n  workflow_dispatch:\n    inputs:\n      version:\n        required: true\n') });
+    if (p === 'releases/latest') return json({ tag_name: 'v1.4.2' });
+    if (p === 'commits/main') return json({ sha: g.sha });
+    if (p.startsWith('compare/v1.4.2...')) return json({ ahead_by: 3, commits: ['wip', 'Merge pull request #7 from ada/x\n\nA legend for all', 'Print the map (#9)'].map((message) => ({ commit: { message } })) });
+    if (p === 'actions/workflows/release.yml/runs') return json({ workflow_runs: g.runs });
+    if (p === 'actions/workflows/release.yml/dispatches') {
+      if (!g.may) return json({ message: 'Resource not accessible by integration' }, 403);
+      g.posts.push(q.postDataJSON());
+      g.runs.unshift({ id: g.posts.length + 10, status: 'in_progress', conclusion: null, html_url: 'https://github.com/lab/maps/actions/runs/11' });
+      return g.lose ? r.abort() : r.fulfill({ status: 204, headers: h });
+    }
+    const run = g.runs.find((x) => p.startsWith(`actions/runs/${x.id}`));
+    if (run && p.endsWith('/jobs')) return json({ jobs: [{ steps: [{ name: 'Set up', status: 'completed', conclusion: 'success' }, { name: 'Build the programs', status: run.status, conclusion: run.conclusion }] }] });
+    return run ? json(run) : json({ message: 'Not Found' }, 404);
+  });
+  await login(page);
+  await page.goto(`${app}#/r/lab%2Fmaps`);
+  await page.getByRole('button', { name: 'Release' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Release maps' });
+  await expect(sheet.getByRole('listitem')).toHaveText(['Print the map #9', 'A legend for all #7']);
+  await expect(sheet.getByText('All checks of main passed.')).toBeVisible();
+  await expect(sheet.getByRole('button', { name: /^1\.4\.3/ })).toHaveAttribute('aria-pressed', 'true');
+  await sheet.getByRole('button', { name: /^1\.5\.0/ }).click();
+  // main moves while one looks: nothing is released
+  g.sha = 'd'.repeat(40);
+  await sheet.getByRole('button', { name: 'Release 1.5.0' }).press('Enter');
+  expect(g.posts).toEqual([]); // one press asks
+  await sheet.getByRole('button', { name: 'Release 1.5.0' }).click();
+  await expect(sheet.getByRole('alert')).toContainText('main moved');
+  // a login without the right says which one it lacks
+  g.may = false;
+  await sheet.getByRole('button', { name: 'Look again' }).click();
+  await sheet.getByRole('button', { name: 'Release 1.4.3' }).press('Enter');
+  await sheet.getByRole('button', { name: 'Release 1.4.3' }).click();
+  await expect(sheet.getByRole('alert')).toContainText('Actions: read and write');
+  // pressed once, also when the answer is lost
+  Object.assign(g, { may: true, lose: true });
+  await sheet.getByRole('button', { name: 'Look again' }).click();
+  await sheet.getByRole('button', { name: 'Release 1.4.3' }).press('Enter');
+  await sheet.getByRole('button', { name: 'Release 1.4.3' }).click();
+  await expect(sheet.getByRole('status')).toHaveText('Releasing 1.4.3');
+  await expect(sheet).toContainText('Build the programs');
+  expect(g.posts).toEqual([{ ref: 'main', inputs: { version: '1.4.3' } }]);
+  // closed and opened again, it is still followed
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Release' }).click();
+  await expect(sheet.getByRole('status')).toHaveText('Releasing 1.4.3');
+  Object.assign(g.runs[0]!, { status: 'completed', conclusion: 'success' });
+  await expect(sheet.getByRole('status')).toHaveText('1.4.3 is released', { timeout: 8000 });
+  await expect(sheet.getByRole('link', { name: 'See it' })).toHaveAttribute('href', 'https://github.com/lab/maps/releases/tag/v1.4.3');
   expect(errs).toEqual([]);
 });
 
