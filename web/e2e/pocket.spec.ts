@@ -1389,7 +1389,8 @@ test('a link that is cut shows the first page, code scrolls in its box, and a li
   await login(page);
   await page.setViewportSize({ width: 390, height: 844 });
   const line = 'const a = 1; '.repeat(40);
-  Object.assign(f.issues[0]!, { body_html: `<p>x</p><pre>${line}</pre><table><tr>${`<td>${'word'.repeat(9)}</td>`.repeat(9)}</tr></table>`, updated_at: new Date().toISOString() });
+  const times = `<table><tr>${['Build', 'Config and listing', 'Compare with the last build', 'Pages', 'Rest', 'Total'].map((h) => `<th>${h}</th>`).join('')}</tr><tr><td>Nothing changed</td>${'<td>13.5</td>'.repeat(5)}</tr></table>`;
+  Object.assign(f.issues[0]!, { body_html: `<p>x</p><pre>${line}</pre>${times}<table><tr>${`<td>${'word'.repeat(9)}</td>`.repeat(9)}</tr></table>`, updated_at: new Date().toISOString() });
   for (const cut of ['i/lab%2', 'i/lab%2Fmaps/', 'r/']) {
     await page.goto('about:blank');
     await page.goto(`${app}#/${cut}`);
@@ -1398,6 +1399,10 @@ test('a link that is cut shows the first page, code scrolls in its box, and a li
   await page.goto(`${app}#/i/lab%2Fmaps/1`);
   await expect(page.locator('pre')).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0); // once it moved in
+  // a word or a number is never cut in letters: the table slides in its box
+  const cells = page.locator('table').first().locator('tr').last().locator('td');
+  const lines = await cells.evaluateAll((all) => all.map((c) => { const r = document.createRange(); r.selectNodeContents(c); return new Set([...r.getClientRects()].map((x) => x.top)).size; }));
+  expect(lines).toEqual([2, 1, 1, 1, 1, 1]);
   // GitHub's second limit is a 403 with words alone: not a token without the right
   await context.route('https://api.github.com/**/status?*', (r) => r.fulfill({ status: 403, headers: { 'Access-Control-Allow-Origin': '*' }, json: { message: 'You have exceeded a secondary rate limit.' } }));
   await page.goto(`${app}#/i/lab%2Fmaps/3`);
