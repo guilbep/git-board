@@ -104,7 +104,8 @@ span.gb-hint{display:inline;margin:0}
 .gb-md pre{margin:.75rem 0 0;padding:.875rem 1rem;overflow-x:auto;background:var(--panel);border:var(--border-w) solid var(--line);border-radius:var(--radius);font-family:var(--font-mono);font-size:.8125rem;line-height:1.55}
 .gb-md pre code{padding:0;border:0;background:none;font-size:inherit}
 .gb-md table{border-collapse:collapse;font-size:.875rem}
-.gb-md th, .gb-md td{padding:.375rem .75rem;border:var(--border-w) solid var(--line);text-align:left;vertical-align:top}
+/* a word stays whole: the table slides instead */
+.gb-md th, .gb-md td{overflow-wrap:break-word;padding:.375rem .75rem;border:var(--border-w) solid var(--line);text-align:left;vertical-align:top}
 .gb-md th{background:var(--panel);font-weight:700}
 /* a quote in issue text as GitHub shows it: the text's own size, upright,
    a grey bar */
